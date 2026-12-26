@@ -60,9 +60,7 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
     }
 
     func startRecording() throws -> URL {
-        let session = AVAudioSession.sharedInstance()
-        try session.setCategory(.playAndRecord, mode: .spokenAudio, options: [.defaultToSpeaker, .allowBluetoothA2DP])
-        try session.setActive(true)
+        try KODEAudioSession.activate(mode: .spokenAudio, preferSpeaker: true)
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("kode-\(UUID().uuidString).m4a")
         let settings: [String: Any] = [
             AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
@@ -103,14 +101,9 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
     }
 
     func play(data: Data, earpiece: Bool) {
-        let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playAndRecord, mode: earpiece ? .voiceChat : .spokenAudio, options: earpiece ? [] : [.defaultToSpeaker])
-        try? session.setActive(true)
+        try? KODEAudioSession.activate(mode: earpiece ? .voiceChat : .spokenAudio, preferSpeaker: !earpiece)
         if earpiece {
-            try? session.overrideOutputAudioPort(.none)
             UIDevice.current.isProximityMonitoringEnabled = true
-        } else {
-            try? session.overrideOutputAudioPort(.speaker)
         }
         player = try? AVAudioPlayer(data: data)
         player?.delegate = self

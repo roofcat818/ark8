@@ -13,9 +13,7 @@ final class VoiceCallEngine {
 
     func start() throws {
         guard !running else { return }
-        let session = AVAudioSession.sharedInstance()
-        try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetoothA2DP, .defaultToSpeaker])
-        try session.setActive(true)
+        try KODEAudioSession.activate(mode: .voiceChat, preferSpeaker: true)
         let input = engine.inputNode
         let format = input.inputFormat(forBus: 0)
         engine.attach(player)

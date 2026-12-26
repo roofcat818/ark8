@@ -22,6 +22,18 @@ final class KODEAppTests: XCTestCase {
         XCTAssertEqual(contact.shownName, "Ayşe")
     }
 
+    func testAirPodsSessionAllowsHFPAndKeepsSpeakerOffExternalRoutes() {
+        let speaker = KODEAudioSession.options(preferSpeaker: true, externalRouteActive: false)
+        XCTAssertTrue(speaker.contains(.allowBluetoothHFP))
+        XCTAssertTrue(speaker.contains(.allowBluetoothA2DP))
+        XCTAssertTrue(speaker.contains(.defaultToSpeaker))
+
+        let airpods = KODEAudioSession.options(preferSpeaker: true, externalRouteActive: true)
+        XCTAssertTrue(airpods.contains(.allowBluetoothHFP))
+        XCTAssertTrue(airpods.contains(.allowBluetoothA2DP))
+        XCTAssertFalse(airpods.contains(.defaultToSpeaker))
+    }
+
     func testAccentPaletteAvoidsMessengerGreensAndBlues() {
         let forbidden = ["25D366", "128C7E", "34B7F1", "2AABEE", "3A76F0", "2090EA"]
         for accent in AccentChoice.allCases {
