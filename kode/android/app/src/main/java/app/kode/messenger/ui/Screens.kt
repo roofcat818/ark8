@@ -38,7 +38,10 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Switch
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
@@ -71,6 +74,8 @@ import app.kode.messenger.KodeModel
 import app.kode.messenger.MessageRec
 import app.kode.messenger.media.VoiceRecorder
 import com.google.zxing.BarcodeFormat
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import com.google.zxing.qrcode.QRCodeWriter
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -223,6 +228,15 @@ private fun ChatScreen(model: KodeModel, contact: ContactRec, back: () -> Unit) 
             context.contentResolver.openInputStream(uri)?.use { model.sendViewOnce(it.readBytes(), contact) }
         }
     }
+    val videoFile = remember { java.io.File(context.cacheDir, "note.mp4") }
+    val videoUri = remember {
+        androidx.core.content.FileProvider.getUriForFile(context, "app.kode.messenger.files", videoFile)
+    }
+    val videoCapture = rememberLauncherForActivityResult(ActivityResultContracts.CaptureVideo()) { ok ->
+        if (ok && videoFile.exists()) {
+            model.sendVideoNote(videoFile.readBytes(), 10_000, true, contact)
+        }
+    }
     val live = model.contacts.firstOrNull { it.id == contact.id } ?: contact
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -244,6 +258,7 @@ private fun ChatScreen(model: KodeModel, contact: ContactRec, back: () -> Unit) 
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(draft, { draft = it }, modifier = Modifier.weight(1f), placeholder = { Text(model.t("chat.placeholder")) })
             TextButton(onClick = { photoPicker.launch("image/*") }) { Text("Foto") }
+            TextButton(onClick = { videoCapture.launch(videoUri) }) { Text("Video") }
             TextButton(onClick = {
                 model.sendText(draft, live, reply?.id)
                 draft = ""; reply = null
@@ -289,6 +304,8 @@ private fun MessageBubble(model: KodeModel, message: MessageRec, onReply: () -> 
                     Text("▶", color = MaterialTheme.colorScheme.primary)
                 }
             }
+            "voice" -> VoiceBubble(model, message)
+            "videoNote" -> VideoNoteBubble(message)
             "viewOnce", "viewOnceVideo" -> {
                 val label = when {
                     message.viewOnceOpened -> model.t("viewonce.gone")
@@ -420,19 +437,38 @@ private fun ActiveCall(model: KodeModel) {
 private fun ContactsScreen(model: KodeModel, open: (ContactRec) -> Unit) {
     var code by remember { mutableStateOf("") }
     var detail by remember { mutableStateOf<ContactRec?>(null) }
+    val scanner = rememberLauncherForActivityResult(ScanContract()) { result ->
+        result.contents?.let { model.joinMeet(it) }
+    }
     Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState())) {
         Text(model.t("contacts.meet"), fontWeight = FontWeight.Bold)
         Text(model.meetCode, fontSize = 22.sp, color = MaterialTheme.colorScheme.primary)
         QrImage(MeetCode.qrPayload(model.meetCode))
         OutlinedTextField(code, { code = it }, label = { Text(model.t("contacts.meet")) }, modifier = Modifier.fillMaxWidth())
-        Button(onClick = { model.joinMeet(code) }) { Text("Ekle") }
+        Row {
+            Button(onClick = { model.joinMeet(code) }) { Text("Ekle") }
+            TextButton(onClick = {
+                scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setBeepEnabled(false).setOrientationLocked(true))
+            }) { Text(model.t("contacts.scan")) }
+        }
         model.contacts.forEach { contact ->
-            Row(Modifier.fillMaxWidth().clickable { detail = contact }.padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Column {
-                    Text(contact.shownName)
-                    NowPlayingLine(model, contact)
+            val dismiss = rememberSwipeToDismissBoxState(confirmValueChange = { value ->
+                if (value == SwipeToDismissBoxValue.EndToStart) {
+                    model.deleteContact(contact)
+                    true
+                } else false
+            })
+            SwipeToDismissBox(state = dismiss, backgroundContent = {
+                Box(Modifier.fillMaxSize().background(Color(0xFFC81E32)).padding(16.dp), contentAlignment = Alignment.CenterEnd) {
+                    Text("Sil", color = Color.White)
                 }
-                TextButton(onClick = { model.deleteContact(contact) }) { Text("Sil") }
+            }) {
+                Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).clickable { detail = contact }.padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column {
+                        Text(contact.shownName)
+                        NowPlayingLine(model, contact)
+                    }
+                }
             }
         }
     }
@@ -447,6 +483,55 @@ private fun ContactsScreen(model: KodeModel, open: (ContactRec) -> Unit) {
             TextButton(onClick = { model.setBlocked(contact, !contact.blocked) }) { Text("Engelle") }
             TextButton(onClick = { detail = null }) { Text("Kapat") }
         }
+    }
+}
+
+@Composable
+private fun VoiceBubble(model: KodeModel, message: MessageRec) {
+    val context = LocalContext.current
+    var rate by remember { mutableStateOf(1f) }
+    Row(
+        Modifier.clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface).padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("▮▮▮▮▮▮", color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable {
+            val bytes = message.mediaB64?.let { Bytes.unb64(it) } ?: return@clickable
+            val file = java.io.File(context.cacheDir, "play-${message.id}.m4a")
+            file.writeBytes(bytes)
+            val player = android.media.MediaPlayer()
+            player.setDataSource(file.absolutePath)
+            player.playbackParams = player.playbackParams.setSpeed(rate)
+            player.setOnCompletionListener { it.release() }
+            player.prepare()
+            player.start()
+        })
+        Spacer(Modifier.width(8.dp))
+        Text(model.t("chat.voice"))
+        TextButton(onClick = {
+            rate = when (rate) {
+                1f -> 1.5f
+                1.5f -> 2f
+                else -> 1f
+            }
+        }) { Text(if (rate == 1.5f) "1.5×" else "${rate.toInt()}×") }
+    }
+}
+
+@Composable
+private fun VideoNoteBubble(message: MessageRec) {
+    val context = LocalContext.current
+    Box(
+        Modifier.size(160.dp).clip(CircleShape).background(Color.Black).clickable {
+            val bytes = message.mediaB64?.let { Bytes.unb64(it) } ?: return@clickable
+            val file = java.io.File(context.cacheDir, "play-${message.id}.mp4")
+            file.writeBytes(bytes)
+            val view = android.widget.VideoView(context)
+            view.setVideoPath(file.absolutePath)
+            view.start()
+        },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("▶", color = Color.White, fontSize = 28.sp)
     }
 }
 
