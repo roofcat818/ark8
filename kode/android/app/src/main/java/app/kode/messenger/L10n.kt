@@ -8,7 +8,7 @@ object L10n {
 
     private val tr = mapOf(
         "tab.chats" to "Sohbetler", "tab.feeds" to "Akış", "tab.calls" to "Aramalar",
-        "tab.contacts" to "Kişiler", "tab.settings" to "Ayarlar",
+        "tab.contacts" to "Kişiler", "tab.settings" to "Ayarlar", "tab.identity" to "Kimliğim",
         "onboard.tagline" to "Kayıt yok. Numara yok. İz yok.",
         "onboard.create" to "Kimliğimi oluştur", "onboard.name" to "Görünen ad",
         "guide.skip" to "Atla", "guide.next" to "İleri", "guide.start" to "Başla",
@@ -40,7 +40,7 @@ object L10n {
 
     private val en = mapOf(
         "tab.chats" to "Chats", "tab.feeds" to "Feeds", "tab.calls" to "Calls",
-        "tab.contacts" to "Contacts", "tab.settings" to "Settings",
+        "tab.contacts" to "Contacts", "tab.settings" to "Settings", "tab.identity" to "My ID",
         "onboard.tagline" to "No signup. No number. No trace.",
         "onboard.create" to "Create my identity", "onboard.name" to "Display name",
         "guide.skip" to "Skip", "guide.next" to "Next", "guide.start" to "Get Started",

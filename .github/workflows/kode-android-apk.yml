@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   apk:
-    name: Android unit tests and debug APK
+    name: Android unit tests and release APK
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -40,11 +40,26 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Run unit tests and assemble debug APK
-        run: ./gradlew :core:test testDebugUnitTest assembleDebug
+      - name: Run unit tests and assemble release APK
+        run: ./gradlew :core:test testDebugUnitTest assembleRelease
+
+      - name: Verify signed release APK
+        run: |
+          set -euo pipefail
+          APK=app/build/outputs/apk/release/app-release.apk
+          test -f "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
+          if "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -q "application-debuggable"; then
+            echo "Release APK is still debuggable"
+            exit 1
+          fi
+          if "$ANDROID_HOME/build-tools/35.0.0/aapt" dump xmltree "$APK" AndroidManifest.xml | grep -q BIND_NOTIFICATION_LISTENER_SERVICE; then
+            echo "Release APK still declares BIND_NOTIFICATION_LISTENER_SERVICE"
+            exit 1
+          fi
 
       - name: Copy installable APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk KODE-Android.apk
+        run: cp app/build/outputs/apk/release/app-release.apk KODE-Android.apk
 
       - name: Upload KODE Android APK
         uses: actions/upload-artifact@v4

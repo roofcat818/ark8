@@ -40,6 +40,7 @@ certs/
 *.jks
 *.keystore
 !mobile/android/app/ark8-beta.jks
+!kode/android/app/kode-release.jks
 mobile/android/key.properties
 relay/data/
 coverage/

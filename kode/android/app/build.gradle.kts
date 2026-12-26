@@ -5,6 +5,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
+fun envOrNull(name: String): String? = System.getenv(name)?.trim()?.takeIf { it.isNotEmpty() }
+
 android {
     namespace = "app.kode.messenger"
     compileSdk = 35
@@ -17,9 +19,37 @@ android {
         versionName = "1.0.0"
     }
 
+    signingConfigs {
+        getByName("debug") {
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
+        }
+        create("release") {
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
+            val envStorePath = envOrNull("ANDROID_KEYSTORE_PATH")
+            if (envStorePath != null) {
+                storeFile = file(envStorePath)
+                storePassword = envOrNull("ANDROID_KEYSTORE_PASSWORD") ?: "kodebeta-sideload"
+                keyAlias = envOrNull("ANDROID_KEY_ALIAS") ?: "kodebeta"
+                keyPassword = envOrNull("ANDROID_KEY_PASSWORD") ?: storePassword
+            } else {
+                storeFile = file("kode-release.jks")
+                storePassword = "kodebeta-sideload"
+                keyAlias = "kodebeta"
+                keyPassword = "kodebeta-sideload"
+            }
+        }
+    }
+
     buildTypes {
         release {
+            isDebuggable = false
             isMinifyEnabled = false
+            isShrinkResources = false
+            signingConfig = signingConfigs.getByName("release")
         }
         debug {
             isMinifyEnabled = false

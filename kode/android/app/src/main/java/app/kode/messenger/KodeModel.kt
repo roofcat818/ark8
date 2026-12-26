@@ -22,13 +22,14 @@ import app.kode.crypto.RatchetState
 import app.kode.crypto.SealedSender
 import app.kode.crypto.SocialCodec
 import app.kode.crypto.SymmetricRatchet
-import app.kode.crypto.callAudioKey
+import app.kode.crypto.CallFrame
 import app.kode.crypto.inboxTokenHex
 import app.kode.crypto.isInitiator
 import app.kode.crypto.pairwiseRoot
 import app.kode.crypto.sharedSecret
 import app.kode.messenger.media.CallEngine
-import app.kode.messenger.media.NowPlayingBridge
+import app.kode.messenger.R
+import app.kode.messenger.net.CallRelay
 import app.kode.messenger.net.RelayClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -97,8 +98,9 @@ import java.util.UUID
     var shareAvatar: Boolean = true,
     var shareAbout: Boolean = true,
     var lastFmUser: String = "",
-    var nowPlayingSource: String = "device",
+    var nowPlayingSource: String = "off",
     var feedChannels: List<String> = emptyList(),
+    var feedRegion: String = "",
     var displayName: String = "",
     var bio: String = "Güvenlik için KODE",
     var presence: String = "available",
@@ -161,14 +163,29 @@ class KodeModel(private val app: Application) {
     var nowPlaying by mutableStateOf<NowPlayingTrack?>(null)
     var feeds by mutableStateOf<List<FeedVideoCard>>(emptyList())
     var pollWaitMs = 5000
+    var selectedTab by mutableStateOf(2)
+    var showFeeds by mutableStateOf(false)
+    var showNowPlaying by mutableStateOf(false)
+    var showSettings by mutableStateOf(false)
+    var miniPlayer by mutableStateOf<FeedVideoCard?>(null)
+    var incomingBanner by mutableStateOf<Pair<String, String>?>(null)
+    var emojiEffect by mutableStateOf<String?>(null)
+    var emojiEventID by mutableStateOf(0)
+    var callMuted by mutableStateOf(false)
+    var callSpeaker by mutableStateOf(false)
+    var callBluetooth by mutableStateOf(false)
+    var radioMode by mutableStateOf(false)
 
     private val sessions = mutableMapOf<String, RatchetState>()
     private val outbox = mutableListOf<OutboxItem>()
     private var pollJob: Job? = null
     private var meetJob: Job? = null
-    private val callEngine = CallEngine()
-    private var callKey: ByteArray? = null
-    private var callPCM = ByteArray(0)
+    private var persistJob: Job? = null
+    private var ringJob: Job? = null
+    private val callEngine = CallEngine(app)
+    private val callRelay = CallRelay()
+    private var callRoom = ""
+    private var callSecret = ByteArray(0)
 
     init {
         instance = this
@@ -206,6 +223,7 @@ class KodeModel(private val app: Application) {
         val message = MessageRec(UUID.randomUUID().toString(), contact.id, "text", trimmed, true, now, now + 86_400_000, replyTo = replyTo)
         messages.add(message)
         persist()
+        triggerEmoji(trimmed)
         transmit("text", trimmed.toByteArray(), contact, replyTo, message.id)
         transmit("typing", "idle".toByteArray(), contact, null, null)
     }
@@ -305,8 +323,21 @@ class KodeModel(private val app: Application) {
         val record = CallRec(UUID.randomUUID().toString(), contact.id, contact.shownName, true, false, System.currentTimeMillis())
         activeCall = record
         callPhase = "ringing"
+        callRoom = CallFrame.roomToken()
         pollWaitMs = 200
-        transmit("callSignal", JSONObject().put("type", "ring").put("callId", record.id).toString().toByteArray(), contact, null, null)
+        transmit(
+            "callSignal",
+            JSONObject().put("type", "ring").put("callId", record.id).put("room", callRoom).toString().toByteArray(),
+            contact, null, null,
+        )
+        ringJob?.cancel()
+        ringJob = scope.launch {
+            delay(30_000)
+            if (callPhase == "ringing" && activeCall?.id == record.id) {
+                toast = "Yanıt yok"
+                hangup(localOnly = true, missed = true)
+            }
+        }
     }
 
     fun answerCall() {
@@ -315,16 +346,55 @@ class KodeModel(private val app: Application) {
         activeCall = call.copy(missed = false)
         callPhase = "active"
         val contact = contacts.firstOrNull { it.id == call.contactID } ?: return
-        transmit("callSignal", JSONObject().put("type", "answer").put("callId", call.id).toString().toByteArray(), contact, null, null)
+        transmit(
+            "callSignal",
+            JSONObject().put("type", "answer").put("callId", call.id).put("room", callRoom).toString().toByteArray(),
+            contact, null, null,
+        )
         startCallAudio(contact)
     }
 
-    fun hangup() {
+    fun declineCall() {
+        val call = incomingCall ?: return
+        val contact = contacts.firstOrNull { it.id == call.contactID }
+        if (contact != null) {
+            transmit("callSignal", JSONObject().put("type", "decline").put("callId", call.id).toString().toByteArray(), contact, null, null)
+        }
+        calls.add(0, call.copy(missed = true))
+        incomingCall = null
+        callPhase = ""
+        persist()
+    }
+
+    fun hangup() = hangup(localOnly = false, missed = callPhase != "active")
+
+    fun updateCallMuted(muted: Boolean) {
+        callMuted = muted
+        callEngine.muted = muted
+    }
+
+    fun updateCallSpeaker(speaker: Boolean) {
+        callSpeaker = speaker
+        if (speaker) callBluetooth = false
+        callEngine.applyRoute(callSpeaker, callBluetooth)
+    }
+
+    fun updateCallBluetooth(bluetooth: Boolean) {
+        callBluetooth = bluetooth
+        if (bluetooth) callSpeaker = false
+        callEngine.applyRoute(callSpeaker, callBluetooth)
+    }
+
+    private fun hangup(localOnly: Boolean, missed: Boolean) {
+        ringJob?.cancel()
+        ringJob = null
         val call = activeCall ?: incomingCall
         val contact = contacts.firstOrNull { it.id == call?.contactID }
-        if (call != null && contact != null) {
+        if (!localOnly && call != null && contact != null) {
             transmit("callSignal", JSONObject().put("type", "hangup").put("callId", call.id).toString().toByteArray(), contact, null, null)
-            calls.add(0, call.copy(duration = System.currentTimeMillis() - call.startedAt, missed = callPhase != "active"))
+        }
+        if (call != null) {
+            calls.add(0, call.copy(duration = System.currentTimeMillis() - call.startedAt, missed = missed || call.missed))
         }
         stopCallAudio()
         activeCall = null
@@ -365,6 +435,8 @@ class KodeModel(private val app: Application) {
     fun loadFeeds(category: String) {
         scope.launch {
             val query = mutableMapOf("category" to category)
+            val region = settings.feedRegion.ifBlank { java.util.Locale.getDefault().country.ifBlank { "GLOBAL" } }
+            query["region"] = if (region.equals("GLOBAL", true) || region.equals("Global", true)) "GLOBAL" else region.uppercase()
             if (settings.feedChannels.isNotEmpty()) query["channels"] = settings.feedChannels.joinToString(",")
             val json = relay.get("/v1/feeds", query) ?: return@launch
             val items = json.optJSONArray("items") ?: return@launch
@@ -445,11 +517,11 @@ class KodeModel(private val app: Application) {
                 if (ok) {
                     val envelopes = relay.poll(ownInbox(), pollWaitMs)
                     for (env in envelopes) {
-                        if (ingestBlob(env.blob)) relay.ack(ownInbox(), env.id)
+                        ingestBlob(env.blob)
+                        relay.ack(ownInbox(), env.id)
                     }
                     flushOutbox()
                     purgeExpired()
-                    if (settings.nowPlayingSource == "device") NowPlayingBridge.refresh(app)
                     if (settings.nowPlayingSource == "lastfm") refreshLastFm()
                 } else {
                     delay(1500)
@@ -580,7 +652,7 @@ class KodeModel(private val app: Application) {
             val state = sessions[contact.id] ?: continue
             val opened = runCatching { SealedSender.open(blob, state) }.getOrNull() ?: continue
             scope.launch { ingest(opened, contact) }
-            persist()
+            if (opened.kind != "callSignal" && opened.kind != "typing" && opened.kind != "dummy") persist()
             return true
         }
         return false
@@ -661,60 +733,60 @@ class KodeModel(private val app: Application) {
         messages.add(MessageRec(id, contact.id, kind, text, false, now, now + 86_400_000, "delivered", payload.replyTo, payload.reaction, payloadJSON, media))
         transmit("receipt", id.toByteArray(), contact, null, null)
         persist()
+        if (kind == "text") triggerEmoji(text)
+        if (activeChat != contact.id) incomingBanner = contact.id to contact.shownName
     }
 
     private fun handleCall(body: ByteArray, contact: ContactRec) {
         val json = JSONObject(body.decodeToString())
         when (json.optString("type")) {
             "ring" -> {
+                callRoom = json.optString("room").ifBlank { CallFrame.roomToken() }
                 incomingCall = CallRec(json.optString("callId"), contact.id, contact.shownName, false, true, System.currentTimeMillis())
                 callPhase = "incoming"
                 pollWaitMs = 200
             }
             "answer" -> {
+                json.optString("room").takeIf { it.isNotBlank() }?.let { callRoom = it }
                 callPhase = "active"
                 startCallAudio(contact)
             }
-            "hangup" -> hangup()
-            "audio" -> {
-                val sealed = Bytes.unb64(json.optString("audio"))
-                val key = callKey ?: callAudioKey(sharedSecret(identity.agreementPrivate, Bytes.unb64(contact.agreementPub)))
-                CallEngine.open(sealed, key)?.let { callEngine.play(it) }
+            "decline" -> {
+                ringJob?.cancel()
+                stopCallAudio()
+                activeCall?.let { calls.add(0, it.copy(missed = true, duration = System.currentTimeMillis() - it.startedAt)) }
+                incomingCall = null
+                activeCall = null
+                callPhase = ""
+                toast = "Arama reddedildi"
+                persist()
             }
+            "hangup" -> hangup(localOnly = true, missed = callPhase != "active")
         }
     }
 
     private fun startCallAudio(contact: ContactRec) {
-        callKey = callAudioKey(sharedSecret(identity.agreementPrivate, Bytes.unb64(contact.agreementPub)))
-        callPCM = ByteArray(0)
+        ringJob?.cancel()
+        callSecret = sharedSecret(identity.agreementPrivate, Bytes.unb64(contact.agreementPub))
+        callMuted = false
+        callSpeaker = false
+        callBluetooth = false
+        callEngine.muted = false
         pollWaitMs = 200
-        callEngine.onCaptured = { pcm ->
-            callPCM += pcm
-            if (callPCM.size >= 6400) flushCall(contact)
-        }
+        if (callRoom.isBlank()) callRoom = CallFrame.roomToken()
+        callRelay.onFrame = { pcm -> scope.launch { callEngine.play(pcm) } }
+        callRelay.connect("https://kode-relay.apps.grok.bot", callRoom, callSecret)
+        callEngine.onCaptured = { pcm -> callRelay.send(pcm) }
         runCatching { callEngine.start() }
-        scope.launch {
-            while (activeCall != null) {
-                delay(200)
-                flushCall(contact)
-            }
-        }
-    }
-
-    private fun flushCall(contact: ContactRec) {
-        val key = callKey ?: return
-        if (callPCM.isEmpty()) return
-        val sealed = CallEngine.seal(callPCM, key)
-        callPCM = ByteArray(0)
-        val callID = activeCall?.id ?: return
-        val body = JSONObject().put("type", "audio").put("callId", callID).put("audio", Bytes.b64(sealed)).toString().toByteArray()
-        transmit("callSignal", body, contact, null, null)
+        callEngine.applyRoute(callSpeaker, callBluetooth)
     }
 
     private fun stopCallAudio() {
+        callRelay.disconnect()
         callEngine.stop()
-        callKey = null
-        callPCM = ByteArray(0)
+        callSecret = ByteArray(0)
+        callRoom = ""
+        callMuted = false
     }
 
     private fun triggerNudge() {
@@ -725,15 +797,60 @@ class KodeModel(private val app: Application) {
         } else {
             app.getSystemService(android.os.Vibrator::class.java)
         }
-        vibrator?.vibrate(android.os.VibrationEffect.createWaveform(longArrayOf(0, 120, 80, 160, 80, 120), -1))
+        vibrator?.vibrate(
+            android.os.VibrationEffect.createWaveform(
+                longArrayOf(0, 180, 60, 220, 60, 220, 60, 220, 60, 180, 60, 160),
+                intArrayOf(0, 255, 0, 255, 0, 255, 0, 255, 0, 220, 0, 200),
+                -1,
+            ),
+        )
         runCatching {
             android.media.ToneGenerator(android.media.AudioManager.STREAM_NOTIFICATION, 90)
                 .startTone(android.media.ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 280)
         }
         scope.launch {
-            delay(550)
+            delay(1400)
             nudgeShake = false
         }
+    }
+
+    fun triggerEmoji(text: String) {
+        val effect = when {
+            text.contains("💦") || text.contains("💧") -> "splash"
+            text.contains("💋") || text.contains("😘") -> "kiss"
+            text.contains("😡") || text.contains("🤬") -> "shatter"
+            text.contains("❄️") || text.contains("⛄") -> "winter"
+            text.contains("🎄") || text.contains("🎅") -> "christmas"
+            text.contains("🌧️") || text.contains("☔") -> "rain"
+            else -> return
+        }
+        emojiEffect = effect
+        emojiEventID += 1
+        playEffect(effect)
+    }
+
+    private fun playEffect(effect: String) {
+        val res = when (effect) {
+            "splash" -> R.raw.fx_splash
+            "kiss" -> R.raw.fx_kiss
+            "shatter" -> R.raw.fx_shatter
+            "winter" -> R.raw.fx_winter
+            "christmas" -> R.raw.fx_christmas
+            else -> R.raw.fx_rain
+        }
+        runCatching {
+            android.media.MediaPlayer.create(app, res)?.apply {
+                setOnCompletionListener { it.release() }
+                start()
+            }
+        }
+    }
+
+    fun openBanner() {
+        val banner = incomingBanner ?: return
+        incomingBanner = null
+        selectedTab = 2
+        activeChat = banner.first
     }
 
     private fun mark(id: String?, status: String) {
@@ -784,7 +901,11 @@ class KodeModel(private val app: Application) {
                 SessionSnap(Bytes.b64(state.rootKey), Bytes.b64(state.sendChain), Bytes.b64(state.recvChain), state.sendCount, state.recvCount, state.previousSendCount)
             },
         )
-        vaultFile.writeText(json.encodeToString(snap))
+        persistJob?.cancel()
+        persistJob = scope.launch(Dispatchers.IO) {
+            delay(280)
+            vaultFile.writeText(json.encodeToString(snap))
+        }
     }
 
     private fun silentWipe() {

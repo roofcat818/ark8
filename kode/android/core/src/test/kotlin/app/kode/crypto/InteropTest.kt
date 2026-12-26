@@ -135,6 +135,19 @@ class InteropTest {
         return opened
     }
 
+    @Test
+    fun callFrameRoundTripMatchesSequenceAndRoomKey() {
+        val key = CallFrame.deriveKey(ByteArray(32) { 9 }, "room-token-abcdefgh")
+        val pcm = byteArrayOf(1, 2, 3, 4, 5, 6)
+        val sealed = CallFrame.seal(pcm, 7, key)
+        val opened = CallFrame.open(sealed, key)
+        assertNotNull(opened)
+        assertEquals(7, opened!!.first)
+        assertArrayEquals(pcm, opened.second)
+        assertNull(CallFrame.open(byteArrayOf(0, 1), key))
+        assertTrue(CallFrame.roomToken().length >= 16)
+    }
+
     private fun fixture(): File {
         val candidates = listOf(
             File("src/test/resources/swift-sealed.json"),

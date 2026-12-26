@@ -3,7 +3,6 @@ package app.kode.messenger.ui
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.graphics.Bitmap
-import android.provider.Settings
 import android.webkit.CookieManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -20,6 +19,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -157,22 +163,45 @@ private fun OnboardingScreen(model: KodeModel) {
 
 @Composable
 private fun MainTabs(model: KodeModel) {
-    var tab by remember { mutableIntStateOf(0) }
     var chat by remember { mutableStateOf<ContactRec?>(null) }
     val shake = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(model.activeChat) {
+        val id = model.activeChat ?: return@LaunchedEffect
+        chat = model.contacts.firstOrNull { it.id == id }
+    }
     LaunchedEffect(model.nudgeEventID) {
         if (model.nudgeEventID == 0) return@LaunchedEffect
-        val steps = listOf(14f, -14f, 12f, -12f, 8f, -8f, 4f, 0f)
+        val steps = listOf(18f, -16f, 14f, -12f, 10f, -8f, 6f, -4f, 2f, 0f)
         for (step in steps) {
-            shake.animateTo(step, androidx.compose.animation.core.tween(68))
+            shake.animateTo(step, androidx.compose.animation.core.tween(120))
         }
     }
     Scaffold(
+        topBar = {
+            if (chat == null && !model.showFeeds) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Spacer(Modifier.weight(1f))
+                    Text(model.t("tab.identity"), fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = { model.showFeeds = true }) { Text("▶") }
+                    TextButton(onClick = { model.showNowPlaying = true }) { Text("🎵") }
+                    TextButton(onClick = { model.showSettings = true }) { Text("⚙") }
+                }
+            }
+        },
         bottomBar = {
-            if (chat == null) {
+            if (chat == null && !model.showFeeds) {
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                    listOf("tab.chats", "tab.feeds", "tab.calls", "tab.contacts", "tab.settings").forEachIndexed { index, key ->
-                        NavigationBarItem(selected = tab == index, onClick = { tab = index }, icon = {}, label = { Text(model.t(key), fontSize = 11.sp) })
+                    listOf(0 to "tab.calls", 1 to "tab.contacts", 2 to "tab.chats").forEach { (index, key) ->
+                        NavigationBarItem(
+                            selected = model.selectedTab == index,
+                            onClick = { model.selectedTab = index },
+                            icon = {},
+                            label = { Text(model.t(key), fontSize = 11.sp) },
+                        )
                     }
                 }
             }
@@ -181,13 +210,27 @@ private fun MainTabs(model: KodeModel) {
         Box(Modifier.padding(padding).offset(x = shake.value.dp).fillMaxSize()) {
             val open = chat
             if (open != null) ChatScreen(model, open) { chat = null; model.activeChat = null }
-            else when (tab) {
-                0 -> ChatList(model) { chat = it; model.activeChat = it.id }
-                1 -> FeedsScreen(model)
-                2 -> CallsScreen(model)
-                3 -> ContactsScreen(model) { chat = it; model.activeChat = it.id }
-                else -> SettingsScreen(model)
+            else when (model.selectedTab) {
+                0 -> CallsScreen(model)
+                1 -> ContactsScreen(model) { chat = it; model.activeChat = it.id }
+                else -> ChatList(model) { chat = it; model.activeChat = it.id }
             }
+            if (model.showFeeds) FeedsScreen(model)
+            if (model.showNowPlaying) NowPlayingSheet(model)
+            if (model.showSettings) SettingsScreen(model) { model.showSettings = false }
+            model.incomingBanner?.let { banner ->
+                Text(
+                    banner.second,
+                    modifier = Modifier.align(Alignment.TopCenter).padding(12.dp).clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.surface).clickable {
+                            model.openBanner()
+                            chat = model.contacts.firstOrNull { it.id == banner.first }
+                        }.padding(12.dp),
+                )
+            }
+            model.miniPlayer?.let { card -> MiniPlayer(model, card) }
+            model.emojiEffect?.let { EmojiFx(it, model.emojiEventID) { model.emojiEffect = null } }
+            model.toast?.let { Text(it, modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp), color = Color.White) }
             model.incomingCall?.let { IncomingCall(model) }
             model.activeCall?.let { ActiveCall(model) }
         }
@@ -253,7 +296,6 @@ private fun ChatScreen(model: KodeModel, contact: ContactRec, back: () -> Unit) 
                 Text(if (live.aboutHidden) "" else live.presence, fontSize = 12.sp, color = Color.Gray)
                 NowPlayingLine(model, live)
             }
-            TextButton(onClick = { model.sendNudge(live) }) { Text(model.t("chat.nudge")) }
             TextButton(onClick = { model.startCall(live) }) { Text(model.t("calls.call")) }
         }
         LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp)) {
@@ -262,31 +304,55 @@ private fun ChatScreen(model: KodeModel, contact: ContactRec, back: () -> Unit) 
             }
         }
         reply?.let { Text("${model.t("chat.reply")}: ${it.text}", modifier = Modifier.padding(horizontal = 12.dp), color = Color.Gray) }
-        Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(draft, { draft = it }, modifier = Modifier.weight(1f), placeholder = { Text(model.t("chat.placeholder")) })
+        var showEmoji by remember { mutableStateOf(false) }
+        if (!model.radioMode) {
+            OutlinedTextField(draft, { draft = it }, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp), placeholder = { Text(model.t("chat.placeholder")) })
+        } else {
+            Text(
+                model.t("chat.hold"),
+                modifier = Modifier.fillMaxWidth().padding(8.dp).pointerInput(live.id) {
+                    detectTapGestures(onPress = {
+                        val started = System.currentTimeMillis()
+                        micPermission.launch(android.Manifest.permission.RECORD_AUDIO)
+                        runCatching { recorder.start() }
+                        val released = tryAwaitRelease()
+                        val bytes = recorder.stop()
+                        if (released && System.currentTimeMillis() - started > 400 && bytes.isNotEmpty()) {
+                            model.sendVoice(bytes, live)
+                        }
+                    })
+                },
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = { showEmoji = !showEmoji }) { Text("☺") }
             TextButton(onClick = { photoPicker.launch("image/*") }) { Text("Foto") }
             TextButton(onClick = { videoCapture.launch(videoUri) }) { Text("Video") }
-            TextButton(onClick = {
-                model.sendText(draft, live, reply?.id)
-                draft = ""; reply = null
-            }) { Text(model.t("chat.send")) }
+            TextButton(onClick = { model.sendNudge(live) }) { Text("📳") }
+            TextButton(onClick = { model.radioMode = !model.radioMode }) { Text("📻") }
+            Spacer(Modifier.weight(1f))
+            Box(
+                Modifier.size(36.dp).clip(CircleShape).background(Color(0xFFC81E32)).clickable {
+                    model.sendText(draft, live, reply?.id)
+                    draft = ""; reply = null
+                },
+                contentAlignment = Alignment.Center,
+            ) { Text("➤", color = Color.White) }
         }
-        Text(
-            model.t("chat.hold"),
-            modifier = Modifier.fillMaxWidth().padding(8.dp).pointerInput(live.id) {
-                detectTapGestures(onPress = {
-                    val started = System.currentTimeMillis()
-                    micPermission.launch(android.Manifest.permission.RECORD_AUDIO)
-                    runCatching { recorder.start() }
-                    val released = tryAwaitRelease()
-                    val bytes = recorder.stop()
-                    if (released && System.currentTimeMillis() - started > 400 && bytes.isNotEmpty()) {
-                        model.sendVoice(bytes, live)
-                    }
-                })
-            },
-            color = MaterialTheme.colorScheme.primary,
-        )
+        if (showEmoji) {
+            val emojis = listOf("😀","😂","😍","😘","💋","😡","🤬","💦","💧","❄️","⛄","🎄","🎅","🌧️","☔","👍","❤️")
+            Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                emojis.take(8).forEach { emoji ->
+                    Text(emoji, fontSize = 22.sp, modifier = Modifier.clickable { draft += emoji; showEmoji = false })
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                emojis.drop(8).forEach { emoji ->
+                    Text(emoji, fontSize = 22.sp, modifier = Modifier.clickable { draft += emoji; showEmoji = false })
+                }
+            }
+        }
     }
     playing?.let { FeedPlayer(it) { playing = null } }
 }
@@ -342,8 +408,20 @@ private fun FeedsScreen(model: KodeModel) {
     var category by remember { mutableStateOf("all") }
     var source by remember { mutableStateOf("") }
     var share by remember { mutableStateOf<FeedVideoCard?>(null) }
-    LaunchedEffect(category) { model.loadFeeds(category) }
-    Column(Modifier.fillMaxSize().background(Color.Black)) {
+    var skipToast by remember { mutableStateOf(false) }
+    val pager = rememberPagerState { model.feeds.size.coerceAtLeast(1) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    LaunchedEffect(category, model.settings.feedRegion) { model.loadFeeds(category) }
+    Column(Modifier.fillMaxSize().background(Color.Black).padding(top = 12.dp, bottom = 12.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = {
+                model.feeds.getOrNull(pager.currentPage)?.let { model.miniPlayer = it }
+                model.showFeeds = false
+            }) { Text("Kapat", color = Color.White) }
+            Text(model.t("tab.feeds"), color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            TextButton(onClick = { model.updateSettings { it.copy(feedRegion = "TR") }; model.loadFeeds(category) }) { Text("TR", color = Color.White) }
+            TextButton(onClick = { model.updateSettings { it.copy(feedRegion = "GLOBAL") }; model.loadFeeds(category) }) { Text("Global", color = Color.White) }
+        }
         Row(Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("all", "tech", "comedy", "music", "science", "sports").forEach { key ->
                 Text(key, color = if (category == key) Color(0xFFC81E32) else Color.White, modifier = Modifier.clickable { category = key }.padding(6.dp))
@@ -356,13 +434,20 @@ private fun FeedsScreen(model: KodeModel) {
         if (model.feeds.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(model.t("feeds.empty"), color = Color.White) }
         } else {
-            val pager = rememberPagerState { model.feeds.size }
-            VerticalPager(pager, Modifier.fillMaxSize()) { page ->
+            VerticalPager(pager, Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) { page ->
                 val card = model.feeds[page]
-                Box(Modifier.fillMaxSize()) {
-                    FeedPlayer(card) {}
+                Box(Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp))) {
+                    FeedPlayer(card, onFailure = {
+                        skipToast = true
+                        scope.launch {
+                            val next = (page + 1).coerceAtMost(model.feeds.lastIndex)
+                            pager.animateScrollToPage(next)
+                            kotlinx.coroutines.delay(2000)
+                            skipToast = false
+                        }
+                    }) {}
                     Row(
-                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 96.dp),
+                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
                         verticalAlignment = Alignment.Bottom,
                     ) {
                         Column(Modifier.weight(1f)) {
@@ -372,13 +457,20 @@ private fun FeedsScreen(model: KodeModel) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             FeedAction(label = if (model.settings.language == "en") "Send" else "Gönder", crimson = true) { share = card }
                             val context = LocalContext.current
-                            FeedAction(label = "YouTube", crimson = false) {
+                            FeedAction(label = sourceLabel(card.source), crimson = false) {
                                 context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(card.videoUrl)))
+                            }
+                            FeedAction(label = "PiP", crimson = false) {
+                                model.miniPlayer = card
+                                model.showFeeds = false
                             }
                         }
                     }
                 }
             }
+        }
+        if (skipToast) {
+            Text("Bu video bölgede oynatılamıyor, sonrakine geçiliyor", color = Color.White, modifier = Modifier.padding(12.dp))
         }
     }
     share?.let { card ->
@@ -393,13 +485,17 @@ private fun FeedsScreen(model: KodeModel) {
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun FeedPlayer(card: FeedVideoCard, onClose: () -> Unit) {
+private fun FeedPlayer(card: FeedVideoCard, onFailure: () -> Unit = {}, onClose: () -> Unit) {
     val direct = card.videoUrl.contains(".mp4") || card.videoUrl.contains(".m3u8")
     if (direct) {
         AndroidView(factory = { context ->
             android.widget.VideoView(context).apply {
                 setVideoPath(card.videoUrl)
                 setOnPreparedListener { it.start() }
+                setOnErrorListener { _, _, _ ->
+                    onFailure()
+                    true
+                }
             }
         }, modifier = Modifier.fillMaxSize())
     } else {
@@ -408,15 +504,28 @@ private fun FeedPlayer(card: FeedVideoCard, onClose: () -> Unit) {
             WebView(context).apply {
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = false
-                webViewClient = WebViewClient()
+                webViewClient = object : WebViewClient() {
+                    override fun onReceivedError(view: WebView?, request: android.webkit.WebResourceRequest?, error: android.webkit.WebResourceError?) {
+                        onFailure()
+                    }
+                }
                 CookieManager.getInstance().removeAllCookies(null)
                 settings.mediaPlaybackRequiresUserGesture = false
-                val player = card.playerUrl.ifBlank { "https://kode-relay.apps.grok.bot/v1/feeds/player?v=${card.videoId}" }
+                val player = card.playerUrl.ifBlank {
+                    if (card.source == "youtube") "https://kode-relay.apps.grok.bot/v1/feeds/player?v=${card.videoId}" else card.embedUrl
+                }
                 loadUrl(player, mapOf("Referer" to "https://kode-relay.apps.grok.bot/"))
             }
         }, modifier = Modifier.fillMaxSize())
     }
     TextButton(onClick = onClose) { Text(" ") }
+}
+
+private fun sourceLabel(source: String) = when (source) {
+    "dailymotion" -> "Dailymotion"
+    "archive" -> "Archive.org"
+    "peertube" -> "PeerTube"
+    else -> "YouTube"
 }
 
 @Composable
@@ -450,7 +559,7 @@ private fun IncomingCall(model: KodeModel) {
     Column(Modifier.fillMaxSize().background(Color(0xEE060608)).padding(24.dp), verticalArrangement = Arrangement.Center) {
         Text(model.incomingCall?.contactName ?: "", color = Color.White, fontSize = 24.sp)
         Button(onClick = { model.answerCall() }) { Text("Yanıtla") }
-        TextButton(onClick = { model.hangup() }) { Text(model.t("calls.hangup")) }
+        TextButton(onClick = { model.declineCall() }) { Text("Reddet") }
     }
 }
 
@@ -459,7 +568,12 @@ private fun ActiveCall(model: KodeModel) {
     if (model.callPhase != "active" && model.callPhase != "ringing") return
     Column(Modifier.fillMaxSize().background(Color(0xEE060608)).padding(24.dp), verticalArrangement = Arrangement.Center) {
         Text(model.activeCall?.contactName ?: "", color = Color.White, fontSize = 24.sp)
-        Text(model.callPhase, color = Color.Gray)
+        Text(if (model.callPhase == "ringing") "Aranıyor..." else model.callPhase, color = Color.Gray)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            TextButton(onClick = { model.updateCallMuted(!model.callMuted) }) { Text(if (model.callMuted) "Sessiz açık" else "Sessiz", color = Color.White) }
+            TextButton(onClick = { model.updateCallSpeaker(!model.callSpeaker) }) { Text(if (model.callSpeaker) "Hoparlör açık" else "Hoparlör", color = Color.White) }
+            TextButton(onClick = { model.updateCallBluetooth(!model.callBluetooth) }) { Text(if (model.callBluetooth) "Bluetooth açık" else "Bluetooth", color = Color.White) }
+        }
         Button(onClick = { model.hangup() }) { Text(model.t("calls.hangup")) }
     }
 }
@@ -580,8 +694,7 @@ private fun QrImage(payload: String) {
 }
 
 @Composable
-private fun SettingsScreen(model: KodeModel) {
-    val context = LocalContext.current
+private fun SettingsScreen(model: KodeModel, onClose: () -> Unit = {}) {
     var title by remember { mutableStateOf("") }
     var artist by remember { mutableStateOf("") }
     var link by remember { mutableStateOf("") }
@@ -590,7 +703,8 @@ private fun SettingsScreen(model: KodeModel) {
         GuideScreen(model)
         return
     }
-    Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(16.dp).verticalScroll(rememberScrollState())) {
+        TextButton(onClick = onClose) { Text("Kapat") }
         Text(model.settings.displayName, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Text(model.identity.kodeID, color = Color.Gray)
         OutlinedTextField(model.settings.bio, { value -> model.updateSettings { it.copy(bio = value) } }, label = { Text(model.t("profile.bio")) })
@@ -603,9 +717,6 @@ private fun SettingsScreen(model: KodeModel) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(model.t("nowplaying.hide"), modifier = Modifier.weight(1f))
             Switch(model.settings.hideNowPlaying, { value -> model.updateSettings { it.copy(hideNowPlaying = value) } })
-        }
-        Button(onClick = { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }) {
-            Text(model.t("nowplaying.access"))
         }
         OutlinedTextField(model.settings.lastFmUser, { value -> model.updateSettings { it.copy(lastFmUser = value, nowPlayingSource = "lastfm") } }, label = { Text("Last.fm") })
         OutlinedTextField(title, { title = it }, label = { Text("Şarkı") })
@@ -628,10 +739,96 @@ private fun SettingsScreen(model: KodeModel) {
             }
         }
         TextButton(onClick = { showGuide = true }) { Text(model.t("settings.guide")) }
+        TextButton(onClick = onClose) { Text("Kapat") }
         Button(
             onClick = { model.destroyAccount() },
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC81E32)),
             modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
         ) { Text(model.t("settings.destroy")) }
+    }
+}
+
+@Composable
+private fun NowPlayingSheet(model: KodeModel) {
+    var title by remember { mutableStateOf("") }
+    var artist by remember { mutableStateOf("") }
+    var link by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(16.dp).verticalScroll(rememberScrollState())) {
+        TextButton(onClick = { model.showNowPlaying = false }) { Text("Kapat") }
+        Text(model.t("nowplaying.title"), fontWeight = FontWeight.Bold, fontSize = 22.sp)
+        OutlinedTextField(model.settings.lastFmUser, { value -> model.updateSettings { it.copy(lastFmUser = value, nowPlayingSource = "lastfm") } }, label = { Text("Last.fm") }, modifier = Modifier.fillMaxWidth())
+        Button(onClick = { model.refreshLastFm() }) { Text("Last.fm yenile") }
+        OutlinedTextField(title, { title = it }, label = { Text("Şarkı") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(artist, { artist = it }, label = { Text("Sanatçı") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(link, { link = it }, label = { Text("Link") }, modifier = Modifier.fillMaxWidth())
+        Button(onClick = { model.shareManualTrack(title, artist, link) }) { Text("Manuel paylaş") }
+        TextButton(onClick = { model.shareLink(link) }) { Text("Linkten paylaş") }
+        model.nowPlaying?.let { Text(it.line, color = MaterialTheme.colorScheme.primary) }
+    }
+}
+
+@Composable
+private fun BoxScope.MiniPlayer(model: KodeModel, card: FeedVideoCard) {
+    var offsetX by remember { mutableStateOf(0f) }
+    var offsetY by remember { mutableStateOf(0f) }
+    Column(
+        Modifier.align(Alignment.BottomEnd).padding(16.dp).offset { androidx.compose.ui.unit.IntOffset(offsetX.toInt(), offsetY.toInt()) }
+            .width(168.dp).clip(RoundedCornerShape(14.dp)).background(Color.Black)
+            .pointerInput(card.videoId) {
+                detectDragGestures { change, drag ->
+                    change.consume()
+                    offsetX += drag.x
+                    offsetY += drag.y
+                }
+            },
+    ) {
+        Box(Modifier.height(96.dp).fillMaxWidth()) { FeedPlayer(card) {} }
+        Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Aç", color = Color.White, modifier = Modifier.clickable { model.showFeeds = true; model.miniPlayer = null })
+            Text("Kapat", color = Color.White, modifier = Modifier.clickable { model.miniPlayer = null })
+        }
+    }
+}
+
+@Composable
+private fun EmojiFx(effect: String, trigger: Int, onDone: () -> Unit) {
+    LaunchedEffect(trigger) {
+        kotlinx.coroutines.delay(2400)
+        onDone()
+    }
+    val glyph = when (effect) {
+        "kiss" -> "💋"
+        "winter" -> "❄️"
+        "christmas" -> "🎄"
+        else -> ""
+    }
+    Canvas(Modifier.fillMaxSize()) {
+        val t = (trigger % 7 + 1) / 7f
+        when (effect) {
+            "splash", "rain" -> {
+                for (i in 0 until 24) {
+                    val x = size.width * ((i * 37) % 100) / 100f
+                    val y = (size.height * ((i * 19) % 100) / 100f + t * 80f) % size.height
+                    drawCircle(Color(0xAA4FC3F7), radius = 6f, center = Offset(x, y))
+                }
+            }
+            "shatter" -> {
+                val origin = Offset(size.width / 2, size.height / 2)
+                for (i in 0 until 16) {
+                    val angle = i / 16f * Math.PI.toFloat() * 2
+                    drawLine(Color.White, origin, Offset(origin.x + kotlin.math.cos(angle) * 280f, origin.y + kotlin.math.sin(angle) * 280f), strokeWidth = 2f)
+                }
+            }
+            else -> {
+                for (i in 0 until 10) {
+                    drawContext.canvas.nativeCanvas.drawText(
+                        glyph,
+                        size.width * (i % 5) / 5f,
+                        size.height - i * 40f,
+                        android.graphics.Paint().apply { textSize = 64f },
+                    )
+                }
+            }
+        }
     }
 }

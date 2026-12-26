@@ -1,21 +1,27 @@
 package app.kode.messenger.media
 
+import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
-import app.kode.crypto.SealedSender
+import android.os.Build
 import kotlin.concurrent.thread
 
-class CallEngine {
+class CallEngine(private val context: Context) {
     @Volatile private var running = false
+    @Volatile var muted = false
     private var recorder: AudioRecord? = null
     private var track: AudioTrack? = null
     var onCaptured: ((ByteArray) -> Unit)? = null
+    private val audio = context.getSystemService(AudioManager::class.java)
 
     fun start() {
         if (running) return
+        audio.mode = AudioManager.MODE_IN_COMMUNICATION
         val sampleRate = 16000
         val min = AudioRecord.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         recorder = AudioRecord(
@@ -49,13 +55,36 @@ class CallEngine {
             val buf = ByteArray(3200)
             while (running) {
                 val read = recorder?.read(buf, 0, buf.size) ?: break
-                if (read > 0) onCaptured?.invoke(buf.copyOf(read))
+                if (read > 0 && !muted) onCaptured?.invoke(buf.copyOf(read))
             }
         }
     }
 
     fun play(pcm: ByteArray) {
         track?.write(pcm, 0, pcm.size)
+    }
+
+    fun applyRoute(speaker: Boolean, bluetooth: Boolean) {
+        audio.mode = AudioManager.MODE_IN_COMMUNICATION
+        if (bluetooth) {
+            audio.isSpeakerphoneOn = false
+            if (Build.VERSION.SDK_INT >= 31) {
+                val device = audio.availableCommunicationDevices.firstOrNull {
+                    it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || it.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+                }
+                if (device != null) audio.setCommunicationDevice(device)
+            } else {
+                @Suppress("DEPRECATION")
+                audio.startBluetoothSco()
+                @Suppress("DEPRECATION")
+                audio.isBluetoothScoOn = true
+            }
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 31) audio.clearCommunicationDevice()
+        @Suppress("DEPRECATION")
+        audio.isBluetoothScoOn = false
+        audio.isSpeakerphoneOn = speaker
     }
 
     fun stop() {
@@ -66,10 +95,8 @@ class CallEngine {
         track?.release()
         recorder = null
         track = null
-    }
-
-    companion object {
-        fun seal(pcm: ByteArray, key: ByteArray): ByteArray = SealedSender.sealAes(pcm, key)
-        fun open(blob: ByteArray, key: ByteArray): ByteArray? = runCatching { SealedSender.openAes(blob, key) }.getOrNull()
+        if (Build.VERSION.SDK_INT >= 31) audio.clearCommunicationDevice()
+        audio.isSpeakerphoneOn = false
+        audio.mode = AudioManager.MODE_NORMAL
     }
 }
