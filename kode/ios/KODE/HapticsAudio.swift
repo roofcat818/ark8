@@ -10,6 +10,12 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
     private var player: AVAudioPlayer?
     private var recorder: AVAudioRecorder?
     private var recordURL: URL?
+    private var recordStartedAt: Date?
+    private var recordSamples: [Float] = []
+    private var meterTimer: Timer?
+    private var progressTimer: Timer?
+    var onPlaybackProgress: ((TimeInterval, TimeInterval, Bool) -> Void)?
+    var onPlaybackFinished: (() -> Void)?
 
     override init() {
         super.init()
@@ -72,6 +78,9 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
         recorder?.isMeteringEnabled = true
         recorder?.record()
         recordURL = url
+        recordStartedAt = Date()
+        recordSamples = []
+        startMetering()
         return url
     }
 
@@ -80,24 +89,37 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
         return recorder?.averagePower(forChannel: 0) ?? -60
     }
 
-    func stopRecording() -> Data? {
+    func recordingSnapshot() -> (duration: TimeInterval, samples: [Float]) {
+        let duration = recordStartedAt.map { Date().timeIntervalSince($0) } ?? 0
+        return (duration, recordSamples)
+    }
+
+    func stopRecording() -> (data: Data, duration: TimeInterval, samples: [Float])? {
+        let snapshot = recordingSnapshot()
+        stopMetering()
         recorder?.stop()
         recorder = nil
         guard let url = recordURL, var data = try? Data(contentsOf: url) else { return nil }
         try? FileManager.default.removeItem(at: url)
         recordURL = nil
+        recordStartedAt = nil
         let copy = data
         MemoryZeroize.wipe(&data)
-        return copy
+        let bars = VoiceNoteFormat.normalizedBars(snapshot.samples)
+        recordSamples = []
+        return (copy, max(snapshot.duration, 0.4), bars)
     }
 
     func cancelRecording() {
+        stopMetering()
         recorder?.stop()
         recorder = nil
         if let url = recordURL {
             try? FileManager.default.removeItem(at: url)
         }
         recordURL = nil
+        recordStartedAt = nil
+        recordSamples = []
     }
 
     func play(data: Data, earpiece: Bool) {
@@ -105,13 +127,77 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
         if earpiece {
             UIDevice.current.isProximityMonitoringEnabled = true
         }
+        stopProgressTimer()
         player = try? AVAudioPlayer(data: data)
         player?.delegate = self
         player?.play()
+        startProgressTimer()
+    }
+
+    func pausePlayback() {
+        player?.pause()
+        stopProgressTimer()
+        publishProgress(playing: false)
+    }
+
+    func resumePlayback() {
+        player?.play()
+        startProgressTimer()
+    }
+
+    func stopPlayback() {
+        player?.stop()
+        player = nil
+        stopProgressTimer()
+        UIDevice.current.isProximityMonitoringEnabled = false
+    }
+
+    var isPlaying: Bool { player?.isPlaying == true }
+
+    static func duration(of data: Data) -> TimeInterval {
+        (try? AVAudioPlayer(data: data))?.duration ?? 0
     }
 
     func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        stopProgressTimer()
         UIDevice.current.isProximityMonitoringEnabled = false
+        onPlaybackProgress?(player.duration, player.duration, false)
+        onPlaybackFinished?()
+    }
+
+    private func startMetering() {
+        stopMetering()
+        meterTimer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            let power = self.currentPower()
+            let normalized = max(0.12, min(1, (power + 50) / 50))
+            self.recordSamples.append(normalized)
+            if self.recordSamples.count > 240 {
+                self.recordSamples.removeFirst(self.recordSamples.count - 240)
+            }
+        }
+    }
+
+    private func stopMetering() {
+        meterTimer?.invalidate()
+        meterTimer = nil
+    }
+
+    private func startProgressTimer() {
+        stopProgressTimer()
+        progressTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
+            self?.publishProgress(playing: self?.player?.isPlaying == true)
+        }
+    }
+
+    private func stopProgressTimer() {
+        progressTimer?.invalidate()
+        progressTimer = nil
+    }
+
+    private func publishProgress(playing: Bool) {
+        guard let player else { return }
+        onPlaybackProgress?(player.currentTime, player.duration, playing)
     }
 
     private func playTransient(intensity: Float, sharpness: Float) {

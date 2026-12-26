@@ -25,6 +25,8 @@ final class KODEAppTests: XCTestCase {
         XCTAssertEqual(BlindMailbox.directions(isInitiator: contact.isInitiator).send, .responderToInitiator)
         XCTAssertEqual(PresenceStatus.available.pillLabel, "Çevrimiçi")
         XCTAssertEqual(PresenceStatus.offline.pillLabel, "Çevrimdışı")
+        XCTAssertEqual(VoiceNoteFormat.durationLabel(4), "0:04")
+        XCTAssertEqual(VoiceNoteFormat.fallbackBars(seed: "voice").count, 28)
     }
 
     func testAirPodsSessionAllowsHFPAndKeepsSpeakerOffExternalRoutes() {

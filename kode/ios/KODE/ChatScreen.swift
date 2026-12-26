@@ -13,7 +13,7 @@ struct ChatScreen: View {
     @State private var holding = false
     @State private var cancelArmed = false
     @State private var lockedRecord = false
-    @State private var wave: CGFloat = 0.2
+    @State private var recordStartedAt: Date?
     @State private var revealID: String?
     @State private var confirmClear = false
     @State private var confirmDelete = false
@@ -167,17 +167,15 @@ struct ChatScreen: View {
                         .clipShape(RoundedRectangle(cornerRadius: 12))
                         .transition(.asymmetric(insertion: .opacity, removal: .move(edge: .leading).combined(with: .opacity)))
                 } else if message.kind == .voice {
-                    Button {
-                        model.playVoice(message)
-                    } label: {
-                        Label(model.t("chat.voice"), systemImage: "play.fill")
-                            .padding(12)
-                            .foregroundStyle(message.outgoing ? model.palette.onAccent : model.palette.text)
-                            .background(message.outgoing ? model.palette.bubbleMine : model.palette.bubbleTheirs)
-                            .clipShape(RoundedRectangle(cornerRadius: model.settings.bubbleStyle == .rounded ? 18 : 8))
+                    VoiceNoteBubble(message: message)
+                } else if message.kind == .viewOncePhoto || message.kind == .viewOnceVideo {
+                    ViewOnceCard(message: message, revealed: revealID == message.id) {
+                        revealID = message.id
+                        model.openViewOnce(message)
+                    } onFinished: {
+                        if revealID == message.id { revealID = nil }
+                        model.consumeViewOnce(message)
                     }
-                } else if message.kind == .viewOncePhoto {
-                    viewOnceTile(message)
                 } else if message.kind == .nudge {
                     Text(model.t("chat.nudge"))
                         .padding(10)
@@ -211,41 +209,6 @@ struct ChatScreen: View {
         }
     }
 
-    private func viewOnceTile(_ message: ChatMessage) -> some View {
-        let revealed = revealID == message.id
-        return ZStack {
-            if revealed, let file = message.mediaFile, let data = model.vault.readBlob(file), let image = UIImage(data: data) {
-                Image(uiImage: image).resizable().scaledToFill()
-            } else {
-                model.palette.elevated
-                VStack(spacing: 8) {
-                    Image(systemName: "lock.circle")
-                        .font(.title2)
-                        .foregroundStyle(model.palette.accent)
-                    Text(message.kind == .viewOnceVideo ? "Tek kullanımlık video · Açmak için dokun" : "Tek kullanımlık fotoğraf · Açmak için dokun")
-                        .font(.caption.weight(.semibold))
-                        .multilineTextAlignment(.center)
-                        .foregroundStyle(model.palette.text)
-                        .padding(.horizontal, 8)
-                }
-            }
-        }
-        .frame(width: 180, height: 180)
-        .clipped()
-        .blur(radius: revealed ? 0 : 16)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .onTapGesture {
-            revealID = message.id
-        }
-        .onLongPressGesture(minimumDuration: 0.15, pressing: { pressing in
-            revealID = pressing ? message.id : revealID
-        }, perform: {})
-        .onChange(of: revealID) { _, value in
-            if value != message.id, revealID == nil, let file = message.mediaFile {
-                model.vault.deleteBlob(file)
-            }
-        }
-    }
 
     private var composer: some View {
         VStack(spacing: 8) {
@@ -299,6 +262,8 @@ struct ChatScreen: View {
                         .padding(.vertical, 16)
                         .background(holding ? model.palette.accent.opacity(0.35) : model.palette.elevated)
                         .clipShape(RoundedRectangle(cornerRadius: 16))
+                        .scaleEffect(holding ? 0.985 : 1)
+                        .animation(.easeOut(duration: 0.12), value: holding)
                         .gesture(radioGesture)
                 }
             }
@@ -315,21 +280,23 @@ struct ChatScreen: View {
                 if !holding {
                     holding = true
                     cancelArmed = false
+                    recordStartedAt = Date()
                     model.destructListenedVoiceIfNeeded(contactID: contact.id, replyStarted: true)
                     if model.settings.radioClickHaptic { model.haptics.radioClick() }
                     if model.settings.radioChirp { model.haptics.chirp() }
                     try? model.haptics.startRecording()
                 }
-                cancelArmed = value.translation.height < -70
+                let nextCancel = value.translation.height < -70
+                if nextCancel != cancelArmed { cancelArmed = nextCancel }
                 if value.translation.width > 80 { lockedRecord = true }
-                wave = CGFloat(min(1, max(0.15, (model.haptics.currentPower() + 60) / 60)))
             }
             .onEnded { _ in
                 holding = false
+                recordStartedAt = nil
                 if cancelArmed && !lockedRecord {
                     model.haptics.cancelRecording()
-                } else if let data = model.haptics.stopRecording() {
-                    model.sendVoice(data, to: contact)
+                } else if let recorded = model.haptics.stopRecording() {
+                    model.sendVoice(recorded.data, to: contact, duration: recorded.duration, waveform: recorded.samples)
                     if model.settings.radioClickHaptic { model.haptics.radioClick() }
                 }
                 lockedRecord = false
@@ -338,26 +305,12 @@ struct ChatScreen: View {
     }
 
     private var waveformOverlay: some View {
-        ZStack {
-            Color.black.opacity(0.35).ignoresSafeArea()
-            VStack(spacing: 16) {
-                ZStack {
-                    Circle()
-                        .stroke(model.palette.accent.opacity(0.25), lineWidth: 10)
-                        .frame(width: 160, height: 160)
-                    Circle()
-                        .trim(from: 0, to: wave)
-                        .stroke(cancelArmed ? model.palette.danger : model.palette.accent, style: StrokeStyle(lineWidth: 10, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                        .frame(width: 160, height: 160)
-                    Text(cancelArmed ? "İptal" : "Konuş")
-                        .foregroundStyle(.white)
-                }
-                Text("Yukarı kaydır: iptal · sağa kaydır: kilitle")
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.8))
-            }
-        }
+        RadioRecordOverlay(
+            startedAt: recordStartedAt ?? Date(),
+            cancelArmed: cancelArmed,
+            accent: model.palette.accent,
+            danger: model.palette.danger
+        )
     }
 
     private func sendDraft() {
@@ -374,6 +327,178 @@ struct ChatScreen: View {
         case .read: return "✓✓"
         case .failed: return "!"
         }
+    }
+}
+
+struct RadioRecordOverlay: View {
+    let startedAt: Date
+    let cancelArmed: Bool
+    let accent: Color
+    let danger: Color
+    @State private var pulse = false
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.38).ignoresSafeArea()
+            VStack(spacing: 16) {
+                ZStack {
+                    Circle()
+                        .fill((cancelArmed ? danger : accent).opacity(0.18))
+                        .frame(width: 168, height: 168)
+                        .scaleEffect(pulse ? 1.08 : 0.94)
+                        .opacity(pulse ? 0.55 : 0.9)
+                    Circle()
+                        .stroke((cancelArmed ? danger : accent).opacity(0.85), lineWidth: 3)
+                        .frame(width: 132, height: 132)
+                    VStack(spacing: 6) {
+                        Text(cancelArmed ? "İptal" : "Konuş")
+                            .font(.headline)
+                            .foregroundStyle(.white)
+                        TimelineView(.periodic(from: startedAt, by: 0.2)) { context in
+                            Text(VoiceNoteFormat.durationLabel(context.date.timeIntervalSince(startedAt)))
+                                .font(.system(.title3, design: .monospaced).weight(.semibold))
+                                .foregroundStyle(.white)
+                        }
+                    }
+                }
+                Text("Yukarı kaydır: iptal · sağa kaydır: kilitle")
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.8))
+            }
+        }
+        .onAppear {
+            withAnimation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) {
+                pulse = true
+            }
+        }
+    }
+}
+
+struct VoiceNoteBubble: View {
+    @EnvironmentObject var model: AppModel
+    let message: ChatMessage
+
+    var body: some View {
+        let playing = model.playingVoiceID == message.id && model.voicePlaybackPlaying
+        let progress = model.playingVoiceID == message.id ? model.voicePlaybackProgress : 0
+        let bars = message.waveform.isEmpty
+            ? VoiceNoteFormat.fallbackBars(seed: message.id)
+            : VoiceNoteFormat.normalizedBars(message.waveform)
+        let tint = message.outgoing ? model.palette.onAccent : model.palette.text
+        HStack(spacing: 10) {
+            Button {
+                model.playVoice(message)
+            } label: {
+                Image(systemName: playing ? "pause.fill" : "play.fill")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(message.outgoing ? model.palette.accent : model.palette.onAccent)
+                    .frame(width: 32, height: 32)
+                    .background(message.outgoing ? model.palette.onAccent : model.palette.accent)
+                    .clipShape(Circle())
+            }
+            .buttonStyle(.plain)
+            HStack(alignment: .center, spacing: 2) {
+                ForEach(Array(bars.enumerated()), id: \.offset) { index, value in
+                    let filled = Double(index) / Double(max(bars.count - 1, 1)) <= progress
+                    Capsule()
+                        .fill(filled ? tint : tint.opacity(0.35))
+                        .frame(width: 3, height: 8 + CGFloat(value) * 18)
+                }
+            }
+            Text(VoiceNoteFormat.durationLabel(message.duration))
+                .font(.caption.monospacedDigit().weight(.semibold))
+                .foregroundStyle(tint.opacity(0.9))
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(message.outgoing ? model.palette.bubbleMine : model.palette.bubbleTheirs)
+        .clipShape(RoundedRectangle(cornerRadius: model.settings.bubbleStyle == .rounded ? 18 : 8))
+    }
+}
+
+struct ViewOnceCard: View {
+    @EnvironmentObject var model: AppModel
+    let message: ChatMessage
+    let revealed: Bool
+    var onOpen: () -> Void
+    var onFinished: () -> Void
+
+    var body: some View {
+        Group {
+            if message.viewOnceOpened {
+                consumed
+            } else if revealed, message.kind == .viewOncePhoto, let file = message.mediaFile, let data = model.vault.readBlob(file), let image = UIImage(data: data) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 196, height: 196)
+                    .clipped()
+                    .clipShape(RoundedRectangle(cornerRadius: 18))
+                    .overlay(alignment: .topTrailing) {
+                        Button("Kapat") { onFinished() }
+                            .font(.caption.weight(.semibold))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 5)
+                            .background(.black.opacity(0.55))
+                            .foregroundStyle(.white)
+                            .clipShape(Capsule())
+                            .padding(8)
+                    }
+                    .onTapGesture { onFinished() }
+            } else {
+                sealed
+            }
+        }
+    }
+
+    private var sealed: some View {
+        HStack(spacing: 12) {
+            ZStack {
+                Circle()
+                    .fill(model.palette.accent.opacity(0.18))
+                    .frame(width: 42, height: 42)
+                Text("1")
+                    .font(.headline.weight(.bold))
+                    .foregroundStyle(model.palette.accent)
+                Image(systemName: "eye.slash.fill")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(model.palette.accent)
+                    .offset(x: 12, y: 12)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(message.kind == .viewOnceVideo ? "Tek kullanımlık video" : "Tek kullanımlık fotoğraf")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(model.palette.text)
+                Text("Açmak için dokun")
+                    .font(.caption)
+                    .foregroundStyle(model.palette.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(width: 228)
+        .background(Color(red: 0.06, green: 0.06, blue: 0.07))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18)
+                .stroke(model.palette.accent.opacity(0.55), lineWidth: 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .onTapGesture(perform: onOpen)
+    }
+
+    private var consumed: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "checkmark.seal.fill")
+                .foregroundStyle(model.palette.accent)
+            Text("Açıldı · İmha edildi")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(model.palette.secondary)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(model.palette.surface)
+        .clipShape(Capsule())
     }
 }
 

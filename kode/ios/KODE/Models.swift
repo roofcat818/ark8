@@ -104,6 +104,102 @@ struct ChatMessage: Identifiable, Codable, Equatable {
     var reaction: String?
     var listened: Bool
     var collapsed: Bool
+    var duration: TimeInterval = 0
+    var waveform: [Float] = []
+    var viewOnceOpened: Bool = false
+
+    enum CodingKeys: String, CodingKey {
+        case id, contactID, kind, text, audioFile, mediaFile, outgoing
+        case createdAt, expiresAt, status, replyTo, reaction, listened, collapsed
+        case duration, waveform, viewOnceOpened
+    }
+
+    init(
+        id: String,
+        contactID: String,
+        kind: MessageKind,
+        text: String,
+        audioFile: String?,
+        mediaFile: String?,
+        outgoing: Bool,
+        createdAt: Date,
+        expiresAt: Date,
+        status: DeliveryStatus,
+        replyTo: String?,
+        reaction: String?,
+        listened: Bool,
+        collapsed: Bool,
+        duration: TimeInterval = 0,
+        waveform: [Float] = [],
+        viewOnceOpened: Bool = false
+    ) {
+        self.id = id
+        self.contactID = contactID
+        self.kind = kind
+        self.text = text
+        self.audioFile = audioFile
+        self.mediaFile = mediaFile
+        self.outgoing = outgoing
+        self.createdAt = createdAt
+        self.expiresAt = expiresAt
+        self.status = status
+        self.replyTo = replyTo
+        self.reaction = reaction
+        self.listened = listened
+        self.collapsed = collapsed
+        self.duration = duration
+        self.waveform = waveform
+        self.viewOnceOpened = viewOnceOpened
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        contactID = try c.decode(String.self, forKey: .contactID)
+        kind = try c.decode(MessageKind.self, forKey: .kind)
+        text = try c.decode(String.self, forKey: .text)
+        audioFile = try c.decodeIfPresent(String.self, forKey: .audioFile)
+        mediaFile = try c.decodeIfPresent(String.self, forKey: .mediaFile)
+        outgoing = try c.decode(Bool.self, forKey: .outgoing)
+        createdAt = try c.decode(Date.self, forKey: .createdAt)
+        expiresAt = try c.decode(Date.self, forKey: .expiresAt)
+        status = try c.decode(DeliveryStatus.self, forKey: .status)
+        replyTo = try c.decodeIfPresent(String.self, forKey: .replyTo)
+        reaction = try c.decodeIfPresent(String.self, forKey: .reaction)
+        listened = try c.decode(Bool.self, forKey: .listened)
+        collapsed = try c.decode(Bool.self, forKey: .collapsed)
+        duration = try c.decodeIfPresent(TimeInterval.self, forKey: .duration) ?? 0
+        waveform = try c.decodeIfPresent([Float].self, forKey: .waveform) ?? []
+        viewOnceOpened = try c.decodeIfPresent(Bool.self, forKey: .viewOnceOpened) ?? false
+    }
+}
+
+enum VoiceNoteFormat {
+    static func durationLabel(_ seconds: TimeInterval) -> String {
+        let total = max(0, Int(seconds.rounded()))
+        return String(format: "%d:%02d", total / 60, total % 60)
+    }
+
+    static func fallbackBars(seed: String, count: Int = 28) -> [Float] {
+        var hash: UInt64 = 5381
+        for byte in seed.utf8 {
+            hash = ((hash << 5) &+ hash) &+ UInt64(byte)
+        }
+        return (0..<count).map { index in
+            hash = hash &* 1_103_515_245 &+ 12_345 &+ UInt64(index)
+            let unit = Float(hash % 1000) / 1000
+            return 0.22 + unit * 0.7
+        }
+    }
+
+    static func normalizedBars(_ samples: [Float], count: Int = 28) -> [Float] {
+        guard !samples.isEmpty else { return fallbackBars(seed: "kode", count: count) }
+        if samples.count == count { return samples.map { min(1, max(0.12, $0)) } }
+        return (0..<count).map { index in
+            let source = Int(Double(index) / Double(count) * Double(samples.count))
+            return min(1, max(0.12, samples[min(source, samples.count - 1)]))
+        }
+    }
 }
 
 struct CallRecord: Identifiable, Codable, Equatable {

@@ -29,6 +29,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var lastNudgeAt: [String: Date] = [:]
     @Published var dissolving = false
     @Published var typingContactID: String?
+    @Published var playingVoiceID: String?
+    @Published var voicePlaybackProgress: Double = 0
+    @Published var voicePlaybackPlaying = false
 
     let identity = IdentityStore()
     let vault = SecureVault()
@@ -82,6 +85,20 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     init() {
         Hardening.applyProcessWide()
         relay.delegate = self
+        haptics.onPlaybackProgress = { [weak self] current, duration, playing in
+            Task { @MainActor in
+                guard let self else { return }
+                self.voicePlaybackProgress = duration > 0 ? current / duration : 0
+                self.voicePlaybackPlaying = playing
+            }
+        }
+        haptics.onPlaybackFinished = { [weak self] in
+            Task { @MainActor in
+                self?.playingVoiceID = nil
+                self?.voicePlaybackPlaying = false
+                self?.voicePlaybackProgress = 0
+            }
+        }
         restore()
         inferMissingInitiatorRoles()
         composerMode = settings.defaultComposer
@@ -375,10 +392,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
     }
 
-    func sendVoice(_ data: Data, to contact: Contact) {
+    func sendVoice(_ data: Data, to contact: Contact, duration: TimeInterval = 0, waveform: [Float] = []) {
         destructListenedVoiceIfNeeded(contactID: contact.id, replyStarted: true)
         let now = Date()
         let name = vault.writeBlob(data, name: "voice-\(UUID().uuidString).m4a")
+        let resolvedDuration = duration > 0 ? duration : HapticsAudio.duration(of: data)
         let message = ChatMessage(
             id: UUID().uuidString,
             contactID: contact.id,
@@ -393,7 +411,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             replyTo: nil,
             reaction: nil,
             listened: false,
-            collapsed: false
+            collapsed: false,
+            duration: resolvedDuration,
+            waveform: waveform.isEmpty ? VoiceNoteFormat.fallbackBars(seed: name) : waveform
         )
         messages.append(message)
         persist()
@@ -508,6 +528,12 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         messages[idx].text = "Dinlendi ve silindi"
         messages[idx].audioFile = nil
         messages[idx].collapsed = true
+        messages[idx].waveform = []
+        if playingVoiceID == messages[idx].id {
+            haptics.stopPlayback()
+            playingVoiceID = nil
+            voicePlaybackPlaying = false
+        }
         haptics.softTick()
     }
 
@@ -525,12 +551,43 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func playVoice(_ message: ChatMessage) {
+        if playingVoiceID == message.id {
+            if voicePlaybackPlaying {
+                haptics.pausePlayback()
+            } else {
+                haptics.resumePlayback()
+            }
+            return
+        }
         guard let file = message.audioFile, let data = vault.readBlob(file) else { return }
+        haptics.stopPlayback()
+        playingVoiceID = message.id
+        voicePlaybackProgress = 0
         haptics.play(data: data, earpiece: settings.proximityEarpiece)
+        if let idx = messages.firstIndex(where: { $0.id == message.id }), messages[idx].duration <= 0 {
+            messages[idx].duration = HapticsAudio.duration(of: data)
+        }
         markVoiceListened(message)
         if !message.outgoing {
             transmit(kind: .voiceListened, body: Data(message.id.utf8), to: contacts.first(where: { $0.id == message.contactID }) ?? Contact(id: message.contactID, displayName: "", statusText: "", agreementPub: Data(), signingPub: Data(), verified: false, blockedUnknown: false, isDemo: false), replyTo: nil, messageID: nil)
         }
+    }
+
+    func openViewOnce(_ message: ChatMessage) {
+        guard let idx = messages.firstIndex(where: { $0.id == message.id }) else { return }
+        messages[idx].listened = true
+        persist()
+    }
+
+    func consumeViewOnce(_ message: ChatMessage) {
+        guard let idx = messages.firstIndex(where: { $0.id == message.id }) else { return }
+        if let file = messages[idx].mediaFile {
+            vault.deleteBlob(file)
+        }
+        messages[idx].mediaFile = nil
+        messages[idx].viewOnceOpened = true
+        messages[idx].listened = true
+        persist()
     }
 
     func createInvite() {
@@ -974,11 +1031,15 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         var text = String(data: payload.body, encoding: .utf8) ?? ""
         var audio: String?
         var media: String?
+        var duration: TimeInterval = 0
+        var waveform: [Float] = []
         switch payload.kind {
         case .voice:
             kind = .voice
             text = "Sesli not"
             audio = vault.writeBlob(payload.body, name: "voice-\(UUID().uuidString).m4a")
+            duration = HapticsAudio.duration(of: payload.body)
+            waveform = VoiceNoteFormat.fallbackBars(seed: audio ?? payload.senderKodeID)
         case .nudge:
             kind = .nudge
             text = "Titreşim"
@@ -1032,7 +1093,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 replyTo: payload.replyTo,
                 reaction: payload.reaction,
                 listened: false,
-                collapsed: false
+                collapsed: false,
+                duration: duration,
+                waveform: waveform
             )
         )
         if settings.hideNotificationPreview {
