@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -1032,6 +1034,8 @@ class _AddContactScreenState extends State<AddContactScreen> {
     );
   }
 
+  bool get _desktopPairing => !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
+
   Future<void> _addByPin() async {
     if (_busy) return;
     setState(() {
@@ -1092,8 +1096,27 @@ class _AddContactScreenState extends State<AddContactScreen> {
               controller: pin,
               textCapitalization: TextCapitalization.characters,
               style: Ark8Theme.mono,
-              decoration: const InputDecoration(hintText: '7K4M-9X2P'),
+              decoration: InputDecoration(
+                hintText: '7K4M-9X2P',
+                labelText: _desktopPairing ? l10n.t('desktopPinHint') : null,
+              ),
             ),
+            if (_desktopPairing) ...[
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: _busy
+                    ? null
+                    : () async {
+                        final data = await Clipboard.getData(Clipboard.kTextPlain);
+                        final text = data?.text?.trim() ?? '';
+                        if (text.isEmpty) return;
+                        pin.text = text;
+                        await _addByPin();
+                      },
+                icon: const Icon(Icons.content_paste),
+                label: Text(l10n.t('pastePin')),
+              ),
+            ],
             const SizedBox(height: 12),
             FilledButton(
               onPressed: _busy ? null : _addByPin,
@@ -1106,31 +1129,38 @@ class _AddContactScreenState extends State<AddContactScreen> {
                   : Text(l10n.t('addByPin')),
             ),
             const SizedBox(height: 24),
-            Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 360),
-                child: AspectRatio(
-                  aspectRatio: 1,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(20),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        MobileScanner(onDetect: _onDetect),
-                        const IgnorePointer(child: _AmberViewfinder()),
-                        if (_scanning)
-                          const ColoredBox(
-                            color: Color(0x66000000),
-                            child: Center(
-                              child: CircularProgressIndicator(color: Ark8Theme.amber),
+            if (_desktopPairing)
+              Text(
+                l10n.t('scannerUnavailable'),
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Ark8Theme.muted, height: 1.4),
+              )
+            else
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 360),
+                  child: AspectRatio(
+                    aspectRatio: 1,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(20),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          MobileScanner(onDetect: _onDetect),
+                          const IgnorePointer(child: _AmberViewfinder()),
+                          if (_scanning)
+                            const ColoredBox(
+                              color: Color(0x66000000),
+                              child: Center(
+                                child: CircularProgressIndicator(color: Ark8Theme.amber),
+                              ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
           ],
         ),
       ),

@@ -516,9 +516,11 @@ class AppState extends ChangeNotifier {
       preview: 'PING!',
       kind: 'ping',
     );
-    if (await Vibration.hasVibrator()) {
-      Vibration.vibrate(duration: 80);
-    }
+    try {
+      if (await Vibration.hasVibrator()) {
+        Vibration.vibrate(duration: 80);
+      }
+    } catch (_) {}
   }
 
   Future<bool> sendNudge(String peerPin) async {
@@ -1029,9 +1031,11 @@ class AppState extends ChangeNotifier {
       kind: 'system',
     );
     if (activeChatPin == from) await markChatRead(from);
-    if (payload.type == 'ping' && await Vibration.hasVibrator()) {
-      Vibration.vibrate(duration: 120);
-    }
+    try {
+      if (payload.type == 'ping' && await Vibration.hasVibrator()) {
+        Vibration.vibrate(duration: 120);
+      }
+    } catch (_) {}
   }
 
   Future<void> _storeIncomingMedia(String from, InnerPayload payload, String kind, String preview) async {
@@ -1281,13 +1285,17 @@ class AppState extends ChangeNotifier {
       return true;
     }
     if (biometricEnabled) {
-      final auth = LocalAuthentication();
-      final ok = await auth.authenticate(localizedReason: l10n.t('unlockReason'));
-      if (ok) {
-        locked = false;
-        notifyListeners();
+      try {
+        final auth = LocalAuthentication();
+        final ok = await auth.authenticate(localizedReason: l10n.t('unlockReason'));
+        if (ok) {
+          locked = false;
+          notifyListeners();
+        }
+        return ok;
+      } catch (_) {
+        return false;
       }
-      return ok;
     }
     return false;
   }

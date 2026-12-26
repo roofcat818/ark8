@@ -14,6 +14,7 @@ class SecureStore {
                 accessibility: KeychainAccessibility.first_unlock_this_device,
                 synchronizable: false,
               ),
+              wOptions: WindowsOptions(),
             );
 
   final FlutterSecureStorage _storage;

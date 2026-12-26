@@ -18,6 +18,16 @@ class MediaIo {
   File? _voiceTemp;
 
   Future<String?> pickProfilePhotoB64() async {
+    try {
+      return await _pickProfilePhotoB64();
+    } catch (_) {
+      final bytes = await pickPhotoBytes();
+      if (bytes == null) return null;
+      return _encodeProfileThumb(bytes);
+    }
+  }
+
+  Future<String?> _pickProfilePhotoB64() async {
     final picked = await ImagePicker().pickImage(
       source: ImageSource.gallery,
       maxWidth: 512,
@@ -26,6 +36,10 @@ class MediaIo {
     );
     if (picked == null) return null;
     final raw = await picked.readAsBytes();
+    return _encodeProfileThumb(raw);
+  }
+
+  String? _encodeProfileThumb(Uint8List raw) {
     final decoded = img.decodeImage(raw);
     if (decoded == null) return null;
     final side = decoded.width < decoded.height ? decoded.width : decoded.height;

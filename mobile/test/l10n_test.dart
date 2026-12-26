@@ -64,6 +64,9 @@ void main() {
       expect(l10n.t('introSecurityTitle'), isNotEmpty);
       expect(l10n.t('introContinue'), isNotEmpty);
       expect(l10n.t('avatarPhoto'), isNotEmpty);
+      expect(l10n.t('desktopPinHint'), isNotEmpty);
+      expect(l10n.t('pastePin'), isNotEmpty);
+      expect(l10n.t('scannerUnavailable'), isNotEmpty);
       expect(l10n.fill('nudge', {'quota': '2/2'}), contains('2/2'));
     }
     expect(const Ark8L10n('tr').t('nickname'), 'Takma isim');

@@ -26,10 +26,17 @@ class CallService {
       'sdpSemantics': 'unified-plan',
     };
     pc = await createPeerConnection(config);
-    local = await navigator.mediaDevices.getUserMedia({
-      'audio': true,
-      'video': video ? {'facingMode': 'user'} : false,
-    });
+    try {
+      local = await navigator.mediaDevices.getUserMedia({
+        'audio': true,
+        'video': video ? {'facingMode': 'user'} : false,
+      });
+    } catch (_) {
+      local = await navigator.mediaDevices.getUserMedia({
+        'audio': true,
+        'video': false,
+      });
+    }
     for (final track in local!.getTracks()) {
       await pc!.addTrack(track, local!);
     }
