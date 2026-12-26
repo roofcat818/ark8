@@ -1,0 +1,19 @@
+{
+  "name": "ark8",
+  "private": true,
+  "description": "ARK8 — exclusive zero-trace sanctuary for a private circle, with a zero-knowledge relay",
+  "workspaces": [
+    "packages/protocol",
+    "relay"
+  ],
+  "scripts": {
+    "test": "npm test --workspace=@ark8/protocol && npm test --workspace=@ark8/relay",
+    "test:protocol": "npm test --workspace=@ark8/protocol",
+    "test:relay": "npm test --workspace=@ark8/relay",
+    "build": "npm run build --workspace=@ark8/protocol && npm run build --workspace=@ark8/relay",
+    "relay": "npm run start --workspace=@ark8/relay"
+  },
+  "engines": {
+    "node": ">=20.19.0"
+  }
+}
