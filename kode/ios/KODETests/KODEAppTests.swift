@@ -23,8 +23,10 @@ final class KODEAppTests: XCTestCase {
         XCTAssertTrue(contact.isInitiator)
         contact.isInitiator = false
         XCTAssertEqual(BlindMailbox.directions(isInitiator: contact.isInitiator).send, .responderToInitiator)
-        XCTAssertEqual(PresenceStatus.available.pillLabel, "Çevrimiçi")
-        XCTAssertEqual(PresenceStatus.offline.pillLabel, "Çevrimdışı")
+        XCTAssertEqual(PresenceStatus.online.pillLabel, "Çevrimiçi")
+        XCTAssertEqual(PresenceStatus.available.pillLabel, "Müsait")
+        XCTAssertEqual(PresenceStatus.switcherCases.map(\.pillLabel), ["Çevrimiçi", "Müsait", "Meşgul", "Görünmez"])
+        XCTAssertEqual(PresenceStatus.available.englishLabel, "Available")
         XCTAssertEqual(VoiceNoteFormat.durationLabel(4), "0:04")
         XCTAssertEqual(VoiceNoteFormat.fallbackBars(seed: "voice").count, 28)
     }

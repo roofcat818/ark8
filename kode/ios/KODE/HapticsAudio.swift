@@ -14,6 +14,7 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
     private var recordSamples: [Float] = []
     private var meterTimer: Timer?
     private var progressTimer: Timer?
+    private var playbackRate: Float = 1
     var onPlaybackProgress: ((TimeInterval, TimeInterval, Bool) -> Void)?
     var onPlaybackFinished: (() -> Void)?
 
@@ -122,7 +123,7 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
         recordSamples = []
     }
 
-    func play(data: Data, earpiece: Bool) {
+    func play(data: Data, earpiece: Bool, rate: Float = 1) {
         try? KODEAudioSession.activate(mode: earpiece ? .voiceChat : .spokenAudio, preferSpeaker: !earpiece)
         if earpiece {
             UIDevice.current.isProximityMonitoringEnabled = true
@@ -130,8 +131,24 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
         stopProgressTimer()
         player = try? AVAudioPlayer(data: data)
         player?.delegate = self
+        playbackRate = rate
+        player?.enableRate = true
+        player?.rate = rate
         player?.play()
         startProgressTimer()
+    }
+
+    func setPlaybackRate(_ rate: Float) {
+        playbackRate = rate
+        player?.enableRate = true
+        player?.rate = rate
+    }
+
+    func seekPlayback(progress: Double) {
+        guard let player else { return }
+        let clamped = min(1, max(0, progress))
+        player.currentTime = player.duration * clamped
+        publishProgress(playing: player.isPlaying)
     }
 
     func pausePlayback() {
@@ -141,6 +158,8 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
     }
 
     func resumePlayback() {
+        player?.enableRate = true
+        player?.rate = playbackRate
         player?.play()
         startProgressTimer()
     }

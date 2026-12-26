@@ -16,16 +16,25 @@ struct OnboardingView: View {
                     .foregroundStyle(model.palette.secondary)
 
                 ProfileAvatarView(size: 88)
-                HStack {
+                HStack(spacing: 12) {
                     ForEach(AvatarPreset.allCases) { preset in
-                        Button(preset.turkishLabel) {
+                        Button {
                             model.profile.avatarPreset = preset
                             model.profile.avatarSymbol = preset.symbol
+                        } label: {
+                            VStack(spacing: 6) {
+                                KODEMascotAvatar(
+                                    style: KODEAvatarStyle.from(preset: preset),
+                                    size: 54,
+                                    accent: model.palette.accent
+                                )
+                                Text(preset.turkishLabel).font(.caption2)
+                            }
+                            .padding(8)
+                            .background(model.profile.avatarPreset == preset ? model.palette.accent.opacity(0.25) : model.palette.elevated)
+                            .clipShape(RoundedRectangle(cornerRadius: 14))
                         }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 8)
-                        .background(model.profile.avatarPreset == preset ? model.palette.accent.opacity(0.25) : model.palette.elevated)
-                        .clipShape(Capsule())
+                        .buttonStyle(.plain)
                     }
                 }
                 HStack {
@@ -41,7 +50,7 @@ struct OnboardingView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12))
 
                 Picker("Durum", selection: $model.profile.presence) {
-                    ForEach(PresenceStatus.allCases, id: \.self) { status in
+                    ForEach(PresenceStatus.switcherCases, id: \.self) { status in
                         Text(status.turkishLabel).tag(status)
                     }
                 }

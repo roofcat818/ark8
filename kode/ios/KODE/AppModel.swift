@@ -32,6 +32,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var playingVoiceID: String?
     @Published var voicePlaybackProgress: Double = 0
     @Published var voicePlaybackPlaying = false
+    @Published var voicePlaybackRate: Float = 1
 
     let identity = IdentityStore()
     let vault = SecureVault()
@@ -563,7 +564,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         haptics.stopPlayback()
         playingVoiceID = message.id
         voicePlaybackProgress = 0
-        haptics.play(data: data, earpiece: settings.proximityEarpiece)
+        haptics.play(data: data, earpiece: settings.proximityEarpiece, rate: voicePlaybackRate)
         if let idx = messages.firstIndex(where: { $0.id == message.id }), messages[idx].duration <= 0 {
             messages[idx].duration = HapticsAudio.duration(of: data)
         }
@@ -571,6 +572,23 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         if !message.outgoing {
             transmit(kind: .voiceListened, body: Data(message.id.utf8), to: contacts.first(where: { $0.id == message.contactID }) ?? Contact(id: message.contactID, displayName: "", statusText: "", agreementPub: Data(), signingPub: Data(), verified: false, blockedUnknown: false, isDemo: false), replyTo: nil, messageID: nil)
         }
+    }
+
+    func cycleVoicePlaybackRate() {
+        switch voicePlaybackRate {
+        case 1: voicePlaybackRate = 1.5
+        case 1.5: voicePlaybackRate = 2
+        default: voicePlaybackRate = 1
+        }
+        haptics.setPlaybackRate(voicePlaybackRate)
+    }
+
+    func seekVoice(_ message: ChatMessage, progress: Double) {
+        if playingVoiceID != message.id {
+            playVoice(message)
+        }
+        haptics.seekPlayback(progress: progress)
+        voicePlaybackProgress = min(1, max(0, progress))
     }
 
     func openViewOnce(_ message: ChatMessage) {

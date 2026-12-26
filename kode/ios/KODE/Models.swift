@@ -271,13 +271,17 @@ enum LockTimeout: String, Codable, CaseIterable {
 }
 
 enum PresenceStatus: String, Codable, CaseIterable {
+    case online
     case available
     case busy
     case invisible
     case offline
 
+    static var switcherCases: [PresenceStatus] { [.online, .available, .busy, .invisible] }
+
     var turkishLabel: String {
         switch self {
+        case .online: return "Çevrimiçi"
         case .available: return "Müsait"
         case .busy: return "Meşgul"
         case .invisible: return "Görünmez"
@@ -285,18 +289,22 @@ enum PresenceStatus: String, Codable, CaseIterable {
         }
     }
 
-    var pillLabel: String {
+    var pillLabel: String { turkishLabel }
+
+    var englishLabel: String {
         switch self {
-        case .available: return "Çevrimiçi"
-        case .busy: return "Meşgul"
-        case .invisible: return "Görünmez"
-        case .offline: return "Çevrimdışı"
+        case .online: return "Online"
+        case .available: return "Available"
+        case .busy: return "Busy"
+        case .invisible: return "Invisible"
+        case .offline: return "Offline"
         }
     }
 
     var pillSymbol: String {
         switch self {
-        case .available: return "circle.fill"
+        case .online: return "circle.fill"
+        case .available: return "checkmark.circle.fill"
         case .busy: return "minus.circle.fill"
         case .invisible: return "eye.slash.fill"
         case .offline: return "circle"

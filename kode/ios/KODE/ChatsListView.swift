@@ -30,10 +30,9 @@ struct ChatsListView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
-                        presenceButton(.available)
-                        presenceButton(.busy)
-                        presenceButton(.invisible)
-                        presenceButton(.offline)
+                        ForEach(PresenceStatus.switcherCases, id: \.self) { status in
+                            presenceButton(status)
+                        }
                     } label: {
                         HStack(spacing: 6) {
                             Image(systemName: pillPresence.pillSymbol)
@@ -75,10 +74,7 @@ struct ChatsListView: View {
             ChatScreen(contact: contact)
         } label: {
             HStack(spacing: 12) {
-                Circle()
-                    .fill(model.palette.elevated)
-                    .frame(width: 44, height: 44)
-                    .overlay(Text(String(contact.shownName.prefix(1))).foregroundStyle(model.palette.accent))
+                ContactAvatarView(contact: contact, size: 44)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(contact.shownName).foregroundStyle(model.palette.text)
                     Text(preview(for: contact))
@@ -127,7 +123,7 @@ struct ChatsListView: View {
 
     private var pillColor: Color {
         switch pillPresence {
-        case .available: return model.palette.accent
+        case .online, .available: return model.palette.accent
         case .busy: return Color(hex: "E5A03B")
         case .invisible: return model.palette.secondary
         case .offline: return model.palette.secondary
@@ -138,7 +134,7 @@ struct ChatsListView: View {
         Button {
             model.setPresence(presence)
         } label: {
-            Label(presence.pillLabel, systemImage: presence.pillSymbol)
+            Label(model.language.resolvedCode == "en" ? presence.englishLabel : presence.pillLabel, systemImage: presence.pillSymbol)
         }
     }
 }

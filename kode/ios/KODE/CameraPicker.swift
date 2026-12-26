@@ -49,12 +49,11 @@ struct ProfileAvatarView: View {
                     .resizable()
                     .scaledToFill()
             } else {
-                ZStack {
-                    Circle().fill(model.palette.elevated)
-                    Image(systemName: model.profile.avatarPreset.symbol)
-                        .font(.system(size: size * 0.38))
-                        .foregroundStyle(model.palette.accent)
-                }
+                KODEMascotAvatar(
+                    style: KODEAvatarStyle.from(preset: model.profile.avatarPreset),
+                    size: size,
+                    accent: model.palette.accent
+                )
             }
         }
         .frame(width: size, height: size)

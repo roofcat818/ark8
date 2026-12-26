@@ -59,6 +59,26 @@ struct IdentityProfileSettings: View {
                     ProfileAvatarView(size: 108)
                     Spacer()
                 }
+                HStack(spacing: 12) {
+                    ForEach(AvatarPreset.allCases) { preset in
+                        Button {
+                            model.updateProfile {
+                                $0.avatarPreset = preset
+                                $0.avatarSymbol = preset.symbol
+                            }
+                        } label: {
+                            KODEMascotAvatar(
+                                style: KODEAvatarStyle.from(preset: preset),
+                                size: 48,
+                                accent: model.palette.accent
+                            )
+                            .overlay(
+                                Circle().stroke(model.profile.avatarPreset == preset ? model.palette.accent : Color.clear, lineWidth: 2)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
                 PhotosPicker(selection: $pickerItem, matching: .images) {
                     Text(model.t("profile.pick"))
                 }
@@ -81,7 +101,7 @@ struct IdentityProfileSettings: View {
                     get: { model.profile.presence },
                     set: { value in model.updateProfile { $0.presence = value } }
                 )) {
-                    ForEach(PresenceStatus.allCases, id: \.self) { status in
+                    ForEach(PresenceStatus.switcherCases, id: \.self) { status in
                         Text(status.turkishLabel).tag(status)
                     }
                 }
