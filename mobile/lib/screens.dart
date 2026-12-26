@@ -547,6 +547,7 @@ class _MainShellState extends State<MainShell> {
                           state: state,
                           pin: _selectedPin!,
                           embedded: true,
+                          onClose: () => setState(() => _selectedPin = null),
                         ),
             ),
           ],
@@ -604,6 +605,8 @@ class _WideEmptyChat extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              const Ark8Emblem(size: 168),
+              const SizedBox(height: 16),
               const Ark8Wordmark(size: 28),
               const SizedBox(height: 12),
               Text(
@@ -1283,6 +1286,7 @@ class _AddContactScreenState extends State<AddContactScreen> {
       final state = widget.state;
       final pin = pending.pin;
       if (nav.canPop()) nav.pop();
+      if (!mounted) return;
       await nav.push(MaterialPageRoute(builder: (_) => ChatScreen(state: state, pin: pin)));
     } catch (e) {
       _showError(e);
@@ -1743,10 +1747,11 @@ class _PendingLinkBanner extends StatelessWidget {
 }
 
 class ChatScreen extends StatefulWidget {
-  const ChatScreen({super.key, required this.state, required this.pin, this.embedded = false});
+  const ChatScreen({super.key, required this.state, required this.pin, this.embedded = false, this.onClose});
   final AppState state;
   final String pin;
   final bool embedded;
+  final VoidCallback? onClose;
   @override
   State<ChatScreen> createState() => _ChatScreenState();
 }
@@ -1800,10 +1805,24 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     });
   }
 
+  void _releaseChatShield() {
+    unawaited(widget.state.privacy.setChatProtected(false));
+  }
+
+  void _leaveChat() {
+    _releaseChatShield();
+    if (widget.embedded) {
+      widget.onClose?.call();
+      return;
+    }
+    final nav = Navigator.of(context);
+    if (nav.canPop()) nav.pop();
+  }
+
   @override
   void dispose() {
     _closed = true;
-    unawaited(widget.state.privacy.disableSecureFlag());
+    _releaseChatShield();
     widget.state.removeListener(_onState);
     input.removeListener(_inputListener);
     if (widget.state.activeChatPin == widget.pin) widget.state.activeChatPin = null;
@@ -1851,7 +1870,12 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
           child: Transform.translate(offset: shake, child: child),
         );
       },
-      child: Stack(
+      child: PopScope(
+        canPop: !widget.embedded,
+        onPopInvokedWithResult: (didPop, _) {
+          _releaseChatShield();
+        },
+        child: Stack(
         children: [
           Scaffold(
         appBar: ChatAppBar(
@@ -1894,7 +1918,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
               );
               if (ok == true) {
                 await widget.state.deleteChat(widget.pin);
-                if (context.mounted) Navigator.pop(context);
+                if (context.mounted) _leaveChat();
               }
             } else {
               await widget.state.setDisappear(widget.pin, int.parse(v));
@@ -2180,6 +2204,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
               ),
             ),
         ],
+      ),
       ),
     );
   }

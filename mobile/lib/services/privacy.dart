@@ -13,16 +13,18 @@ class PrivacyBridge {
     } catch (_) {}
   }
 
-  Future<void> enableSecureFlag() async {
-    try {
-      await _methods.invokeMethod('enableSecureFlag');
-    } catch (_) {}
-  }
+  Future<void> enableSecureFlag() => setChatProtected(true);
 
-  Future<void> disableSecureFlag() async {
+  Future<void> disableSecureFlag() => setChatProtected(false);
+
+  Future<void> setChatProtected(bool enabled) async {
     try {
-      await _methods.invokeMethod('disableSecureFlag');
-    } catch (_) {}
+      await _methods.invokeMethod('setChatProtected', {'enabled': enabled});
+    } catch (_) {
+      try {
+        await _methods.invokeMethod(enabled ? 'enableSecureFlag' : 'disableSecureFlag');
+      } catch (_) {}
+    }
   }
 
   Future<void> setBlurShield(bool enabled) async {

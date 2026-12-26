@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@color/ark8_obsidian" />
+    <item android:drawable="@color/ark8_icon_bg" />
     <item>
         <bitmap
             android:gravity="center"

@@ -32,10 +32,10 @@ import CoreHaptics
       if UIScreen.main.isCaptured {
         if self?.privacy.isSecureEnabled == true {
           self?.privacy.emit("recording")
-          self?.privacy.showBlur()
+          self?.privacy.showCaptureCover()
         }
-      } else if self?.privacy.isSecureEnabled == true {
-        self?.privacy.hideBlur()
+      } else {
+        self?.privacy.hideCaptureCover()
       }
     }
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
@@ -50,25 +50,24 @@ import CoreHaptics
   }
 
   override func applicationWillResignActive(_ application: UIApplication) {
-    privacy.showBlur()
+    privacy.showCaptureCover()
     privacy.emit("background")
     super.applicationWillResignActive(application)
   }
 
   override func applicationDidBecomeActive(_ application: UIApplication) {
     if !(privacy.isSecureEnabled && UIScreen.main.isCaptured) {
-      privacy.hideBlur()
+      privacy.hideCaptureCover()
     }
     privacy.emit("foreground")
     super.applicationDidBecomeActive(application)
   }
 }
 
+/// Chat-only privacy. Never reparents `window.layer` or Flutter's view tree.
 final class PrivacyShield {
   private var sink: FlutterEventSink?
-  private var blur: UIVisualEffectView?
-  private var secureField: UITextField?
-  private var originalSuperlayer: CALayer?
+  private var cover: UIView?
   private var secureEnabled = false
   var isSecureEnabled: Bool { secureEnabled }
 
@@ -76,10 +75,14 @@ final class PrivacyShield {
     FlutterMethodChannel(name: "app.ark8.messenger/privacy", binaryMessenger: messenger)
       .setMethodCallHandler { call, result in
         if call.method == "enableSecureFlag" {
-          self.enableSecureField()
+          self.setChatProtected(true)
           result(true)
         } else if call.method == "disableSecureFlag" {
-          self.disableSecureField()
+          self.setChatProtected(false)
+          result(true)
+        } else if call.method == "setChatProtected" {
+          let enabled = (call.arguments as? [String: Any])?["enabled"] as? Bool ?? false
+          self.setChatProtected(enabled)
           result(true)
         } else if call.method == "excludeFromBackup" {
           let path = (call.arguments as? [String: Any])?["path"] as? String ?? ""
@@ -90,7 +93,7 @@ final class PrivacyShield {
           result(true)
         } else if call.method == "setBlurShield" {
           let enabled = (call.arguments as? [String: Any])?["enabled"] as? Bool ?? false
-          enabled ? self.showBlur() : self.hideBlur()
+          enabled ? self.showCaptureCover() : self.hideCaptureCover()
           result(true)
         } else {
           result(FlutterMethodNotImplemented)
@@ -104,51 +107,28 @@ final class PrivacyShield {
     sink?(event)
   }
 
-  func showBlur() {
-    guard blur == nil, let window = UIApplication.shared.connectedScenes
-      .compactMap({ $0 as? UIWindowScene }).first?.windows.first else { return }
-    let view = UIVisualEffectView(effect: UIBlurEffect(style: .dark))
-    view.frame = window.bounds
+  func setChatProtected(_ enabled: Bool) {
+    secureEnabled = enabled
+    if !enabled {
+      hideCaptureCover()
+    } else if UIScreen.main.isCaptured {
+      showCaptureCover()
+    }
+  }
+
+  func showCaptureCover() {
+    guard cover == nil, let window = keyWindow() else { return }
+    let view = UIView(frame: window.bounds)
     view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    view.backgroundColor = UIColor(red: 0.043137, green: 0.050980, blue: 0.066667, alpha: 1)
+    view.isUserInteractionEnabled = false
     window.addSubview(view)
-    blur = view
+    cover = view
   }
 
-  func hideBlur() {
-    blur?.removeFromSuperview()
-    blur = nil
-  }
-
-  func enableSecureField() {
-    secureEnabled = true
-    guard let window = keyWindow() else { return }
-    if let field = secureField {
-      field.isSecureTextEntry = true
-      return
-    }
-    let field = UITextField()
-    field.isSecureTextEntry = true
-    field.isUserInteractionEnabled = false
-    window.addSubview(field)
-    originalSuperlayer = window.layer.superlayer
-    originalSuperlayer?.addSublayer(field.layer)
-    field.layer.sublayers?.first?.addSublayer(window.layer)
-    secureField = field
-  }
-
-  func disableSecureField() {
-    secureEnabled = false
-    hideBlur()
-    if let window = keyWindow() {
-      originalSuperlayer?.addSublayer(window.layer)
-    }
-    if let field = secureField {
-      field.isSecureTextEntry = false
-      field.layer.removeFromSuperlayer()
-      field.removeFromSuperview()
-    }
-    secureField = nil
-    originalSuperlayer = nil
+  func hideCaptureCover() {
+    cover?.removeFromSuperview()
+    cover = nil
   }
 
   private func keyWindow() -> UIWindow? {

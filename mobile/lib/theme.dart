@@ -101,6 +101,16 @@ class Ark8Theme {
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
         ),
       ),
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.iOS: Ark8FadeSlideTransitionsBuilder(),
+          TargetPlatform.android: Ark8FadeSlideTransitionsBuilder(),
+          TargetPlatform.macOS: Ark8FadeSlideTransitionsBuilder(),
+          TargetPlatform.windows: Ark8FadeSlideTransitionsBuilder(),
+          TargetPlatform.linux: Ark8FadeSlideTransitionsBuilder(),
+        },
+      ),
+      canvasColor: canvas,
       inputDecorationTheme: const InputDecorationTheme(
         filled: true,
         fillColor: surfaceAlt,
@@ -119,6 +129,47 @@ class Ark8Theme {
           borderSide: BorderSide(color: amber, width: 1),
         ),
       ),
+    );
+  }
+}
+
+class Ark8FadeSlideTransitionsBuilder extends PageTransitionsBuilder {
+  const Ark8FadeSlideTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
+    return ColoredBox(
+      color: Ark8Theme.canvas,
+      child: FadeTransition(
+        opacity: curved,
+        child: SlideTransition(
+          position: Tween<Offset>(begin: const Offset(0.035, 0), end: Offset.zero).animate(curved),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+class Ark8Emblem extends StatelessWidget {
+  const Ark8Emblem({super.key, this.size = 168});
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Image.asset(
+      'assets/icon/ark8_icon.png',
+      width: size,
+      height: size,
+      filterQuality: FilterQuality.high,
+      gaplessPlayback: true,
     );
   }
 }
