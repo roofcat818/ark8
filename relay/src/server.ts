@@ -11,7 +11,7 @@ import {
   signedPreKeyMessage,
   MAX_UNREAD_RETENTION_MS,
 } from '@ark8/protocol';
-import { loadConfig, type RelayConfig } from './config.js';
+import { loadConfig, resolveIceServers, type RelayConfig } from './config.js';
 import { log } from './log.js';
 import { RelayStore, type StoredAccount } from './store.js';
 import { verifyAuth, verifySignedRequest } from './auth.js';
@@ -80,6 +80,11 @@ function headerValue(req: http.IncomingMessage, name: string): string {
 
 export async function startRelay(overrides: Partial<RelayConfig> = {}): Promise<RelayHandle> {
   const config = { ...loadConfig(), ...overrides };
+  if (overrides.turnUrls) {
+    const ice = resolveIceServers(overrides.turnUrls);
+    config.turnUrls = ice.urls;
+    config.iceTransportPolicy = ice.iceTransportPolicy;
+  }
   config.envelopeTtlMs = Math.min(config.envelopeTtlMs || MAX_UNREAD_RETENTION_MS, MAX_UNREAD_RETENTION_MS);
   const store = new RelayStore(config.dataDir === ':memory:' ? null : config.dataDir, config.envelopeTtlMs);
   store.seedInvites(config.inviteCodes, config.inviteSingleUse);
@@ -109,7 +114,7 @@ export async function startRelay(overrides: Partial<RelayConfig> = {}): Promise<
           json(res, 200, {
             inviteRequired: config.inviteRequired,
             turn: true,
-            iceTransportPolicy: 'relay',
+            iceTransportPolicy: config.iceTransportPolicy,
           });
           return;
         }
@@ -335,7 +340,7 @@ export async function startRelay(overrides: Partial<RelayConfig> = {}): Promise<
             type: 'auth_ok',
             pin,
             turn: { urls: config.turnUrls, username: turn.username, credential: turn.credential, ttl: turn.ttl },
-            iceTransportPolicy: 'relay',
+            iceTransportPolicy: config.iceTransportPolicy,
           });
           deliverPending(pin, ws);
           return;
@@ -401,8 +406,10 @@ export async function startRelay(overrides: Partial<RelayConfig> = {}): Promise<
           store.sweepExpired(config.envelopeTtlMs);
           store.putEnvelope({ id, to, from: authed, blob, createdAt: Date.now() });
           const dest = clients.get(to);
-          if (dest) {
+          if (dest && dest.socket.readyState === dest.socket.OPEN) {
             send(dest.socket, { type: 'envelope', id, from: authed, blob });
+          } else if (dest) {
+            clients.delete(to);
           }
           send(ws, { type: 'sent', id });
           return;
@@ -458,7 +465,7 @@ export async function startRelay(overrides: Partial<RelayConfig> = {}): Promise<
             username: turn.username,
             credential: turn.credential,
             ttl: turn.ttl,
-            iceTransportPolicy: 'relay',
+            iceTransportPolicy: config.iceTransportPolicy,
           });
           return;
         }

@@ -26,12 +26,17 @@ Future<String?> showAttachSheet(BuildContext context) {
             children: [
               ListTile(
                 leading: const Icon(Icons.photo_outlined, color: Ark8Theme.amber),
-                title: Text(l10n.t('photo')),
+                title: Text(l10n.t('photoGallery')),
                 onTap: () => Navigator.pop(context, 'photo'),
               ),
               ListTile(
+                leading: const Icon(Icons.photo_camera_outlined, color: Ark8Theme.amber),
+                title: Text(l10n.t('photoCamera')),
+                onTap: () => Navigator.pop(context, 'camera'),
+              ),
+              ListTile(
                 leading: const Icon(Icons.videocam_outlined, color: Ark8Theme.amber),
-                title: Text(l10n.t('video')),
+                title: Text(l10n.t('videoGallery')),
                 onTap: () => Navigator.pop(context, 'video'),
               ),
             ],

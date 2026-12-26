@@ -1,42 +1,48 @@
 import 'dart:async';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
+const kDefaultStunUrls = [
+  'stun:stun.l.google.com:19302',
+  'stun:stun1.l.google.com:19302',
+  'stun:stun.cloudflare.com:3478',
+];
+
 class CallService {
   RTCPeerConnection? pc;
   MediaStream? local;
   MediaStream? remote;
+  bool remoteDescriptionSet = false;
+  bool muted = false;
+  bool speakerOn = true;
+  final _pendingIce = <Map<String, dynamic>>[];
   final _remote = StreamController<MediaStream>.broadcast();
   Stream<MediaStream> get remoteStream => _remote.stream;
 
   Future<void> start({
     required bool video,
     required Map<String, dynamic>? turn,
+    required String iceTransportPolicy,
     required Future<void> Function(Map<String, dynamic> signal) sendSignal,
   }) async {
-    final urls = (turn?['urls'] as List?)?.cast<String>() ?? ['turn:127.0.0.1:3478'];
+    await hangup();
+    final urls = (turn?['urls'] as List?)?.map((e) => e.toString()).where((u) => u.isNotEmpty).toList();
+    final iceUrls = (urls == null || urls.isEmpty) ? kDefaultStunUrls : urls;
     final config = {
       'iceServers': [
         {
-          'urls': urls,
-          'username': turn?['username'],
-          'credential': turn?['credential'],
+          'urls': iceUrls,
+          if (turn?['username'] != null) 'username': turn?['username'],
+          if (turn?['credential'] != null) 'credential': turn?['credential'],
         }
       ],
-      'iceTransportPolicy': 'relay',
+      'iceTransportPolicy': iceTransportPolicy == 'relay' ? 'relay' : 'all',
       'sdpSemantics': 'unified-plan',
     };
     pc = await createPeerConnection(config);
-    try {
-      local = await navigator.mediaDevices.getUserMedia({
-        'audio': true,
-        'video': video ? {'facingMode': 'user'} : false,
-      });
-    } catch (_) {
-      local = await navigator.mediaDevices.getUserMedia({
-        'audio': true,
-        'video': false,
-      });
-    }
+    local = await navigator.mediaDevices.getUserMedia({
+      'audio': true,
+      'video': video ? {'facingMode': 'user'} : false,
+    });
     for (final track in local!.getTracks()) {
       await pc!.addTrack(track, local!);
     }
@@ -55,6 +61,7 @@ class CallService {
         'sdpMLineIndex': candidate.sdpMLineIndex,
       });
     };
+    await Helper.setSpeakerphoneOn(speakerOn);
   }
 
   Future<Map<String, dynamic>> createOffer() async {
@@ -65,6 +72,8 @@ class CallService {
 
   Future<Map<String, dynamic>> acceptOffer(Map<String, dynamic> offer) async {
     await pc!.setRemoteDescription(RTCSessionDescription(offer['sdp'] as String, offer['type'] as String));
+    remoteDescriptionSet = true;
+    await _flushIce();
     final answer = await pc!.createAnswer();
     await pc!.setLocalDescription(answer);
     return {'kind': 'answer', 'sdp': answer.sdp, 'type': answer.type};
@@ -72,20 +81,66 @@ class CallService {
 
   Future<void> acceptAnswer(Map<String, dynamic> answer) async {
     await pc!.setRemoteDescription(RTCSessionDescription(answer['sdp'] as String, answer['type'] as String));
+    remoteDescriptionSet = true;
+    await _flushIce();
   }
 
   Future<void> addIce(Map<String, dynamic> ice) async {
+    if (pc == null || !remoteDescriptionSet) {
+      _pendingIce.add(ice);
+      return;
+    }
+    await _applyIce(ice);
+  }
+
+  Future<void> _flushIce() async {
+    final queued = List<Map<String, dynamic>>.from(_pendingIce);
+    _pendingIce.clear();
+    for (final ice in queued) {
+      await _applyIce(ice);
+    }
+  }
+
+  Future<void> _applyIce(Map<String, dynamic> ice) async {
+    final index = ice['sdpMLineIndex'];
     await pc!.addCandidate(RTCIceCandidate(
       ice['candidate'] as String?,
       ice['sdpMid'] as String?,
-      ice['sdpMLineIndex'] as int?,
+      index is int ? index : int.tryParse('$index'),
     ));
   }
 
+  Future<void> setMuted(bool value) async {
+    muted = value;
+    for (final track in local?.getAudioTracks() ?? const <MediaStreamTrack>[]) {
+      track.enabled = !value;
+    }
+  }
+
+  Future<void> setSpeaker(bool value) async {
+    speakerOn = value;
+    await Helper.setSpeakerphoneOn(value);
+  }
+
+  Future<void> flipCamera() async {
+    final tracks = local?.getVideoTracks() ?? const <MediaStreamTrack>[];
+    if (tracks.isEmpty) return;
+    await Helper.switchCamera(tracks.first);
+  }
+
   Future<void> hangup() async {
-    await local?.dispose();
-    await remote?.dispose();
-    await pc?.close();
+    _pendingIce.clear();
+    remoteDescriptionSet = false;
+    muted = false;
+    try {
+      await local?.dispose();
+    } catch (_) {}
+    try {
+      await remote?.dispose();
+    } catch (_) {}
+    try {
+      await pc?.close();
+    } catch (_) {}
     local = null;
     remote = null;
     pc = null;

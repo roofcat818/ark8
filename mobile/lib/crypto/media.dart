@@ -3,9 +3,9 @@ import 'dart:typed_data';
 const maxGifBytes = 400000;
 const gifMime = 'image/gif';
 
-const maxVoiceBytes = 350000;
-const maxPhotoBytes = 450000;
-const maxVideoBytes = 550000;
+const maxVoiceBytes = 1500000;
+const maxPhotoBytes = 1500000;
+const maxVideoBytes = 4500000;
 const voiceMime = 'audio/mp4';
 const photoMime = 'image/jpeg';
 const videoMime = 'video/mp4';
@@ -35,6 +35,17 @@ bool isJpegBytes(Uint8List bytes) =>
 bool isPngBytes(Uint8List bytes) =>
     bytes.length >= 8 && bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4e && bytes[3] == 0x47;
 
+bool isWebpBytes(Uint8List bytes) =>
+    bytes.length >= 12 &&
+    bytes[0] == 0x52 &&
+    bytes[1] == 0x49 &&
+    bytes[2] == 0x46 &&
+    bytes[3] == 0x46 &&
+    bytes[8] == 0x57 &&
+    bytes[9] == 0x45 &&
+    bytes[10] == 0x42 &&
+    bytes[11] == 0x50;
+
 bool isMp4Bytes(Uint8List bytes) =>
     bytes.length >= 12 && bytes[4] == 0x66 && bytes[5] == 0x74 && bytes[6] == 0x79 && bytes[7] == 0x70;
 
@@ -48,8 +59,8 @@ void assertVoicePayload(Uint8List bytes) {
 }
 
 void assertPhotoPayload(Uint8List bytes) {
-  if (!isJpegBytes(bytes) && !isPngBytes(bytes) && !isGifBytes(bytes)) {
-    throw const FormatException('photo must be JPEG, PNG, or GIF');
+  if (!isJpegBytes(bytes) && !isPngBytes(bytes) && !isGifBytes(bytes) && !isWebpBytes(bytes)) {
+    throw const FormatException('photo must be JPEG, PNG, GIF, or WebP');
   }
   if (bytes.length > maxPhotoBytes) {
     throw const FormatException('photo exceeds size limit');
@@ -58,7 +69,7 @@ void assertPhotoPayload(Uint8List bytes) {
 
 void assertVideoPayload(Uint8List bytes) {
   if (!isMp4Bytes(bytes)) {
-    throw const FormatException('video must be MP4');
+    throw const FormatException('video must be MP4 or MOV');
   }
   if (bytes.length > maxVideoBytes) {
     throw const FormatException('video exceeds size limit');

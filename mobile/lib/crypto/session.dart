@@ -26,6 +26,7 @@ class InnerPayload {
     this.pin,
     this.identitySignPub,
     this.identityDhPub,
+    this.durationMs,
   });
 
   final String type;
@@ -45,6 +46,7 @@ class InnerPayload {
   final String? pin;
   final String? identitySignPub;
   final String? identityDhPub;
+  final int? durationMs;
 
   Map<String, dynamic> toJson() => {
         'type': type,
@@ -64,6 +66,7 @@ class InnerPayload {
         if (pin != null) 'pin': pin,
         if (identitySignPub != null) 'identitySignPub': identitySignPub,
         if (identityDhPub != null) 'identityDhPub': identityDhPub,
+        if (durationMs != null) 'durationMs': durationMs,
       };
 
   factory InnerPayload.fromJson(Map<String, dynamic> j) => InnerPayload(
@@ -84,6 +87,7 @@ class InnerPayload {
         pin: j['pin'] as String?,
         identitySignPub: j['identitySignPub'] as String?,
         identityDhPub: j['identityDhPub'] as String?,
+        durationMs: j['durationMs'] as int?,
       );
 }
 

@@ -61,6 +61,8 @@ export interface InnerPayload {
   pin?: string;
   identitySignPub?: string;
   identityDhPub?: string;
+  durationMs?: number;
+  viewOnce?: boolean;
 }
 
 export interface SessionEnvelope {

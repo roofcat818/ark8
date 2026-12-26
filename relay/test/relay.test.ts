@@ -116,6 +116,13 @@ describe('relay config and health', () => {
     const render = loadConfig({ PORT: '10000' });
     assert.equal(render.port, 10000);
     assert.equal(render.inviteRequired, false);
+    assert.equal(render.maxEnvelopeBytes, 8 * 1024 * 1024);
+    assert.equal(render.iceTransportPolicy, 'all');
+    assert.deepEqual(render.turnUrls, [
+      'stun:stun.l.google.com:19302',
+      'stun:stun1.l.google.com:19302',
+      'stun:stun.cloudflare.com:3478',
+    ]);
 
     const explicit = loadConfig({ RELAY_PORT: '8443', PORT: '10000', INVITE_REQUIRED: 'true' });
     assert.equal(explicit.port, 8443);
@@ -199,7 +206,8 @@ describe('relay delivery and deletion', () => {
 
     const alice = await connectAuthed(relay.port, aliceReg.identity);
     const bob = await connectAuthed(relay.port, bobReg.identity);
-    assert.equal(alice.ok.iceTransportPolicy, 'relay');
+    assert.equal(alice.ok.iceTransportPolicy, 'all');
+    assert.equal((alice.ok.turn as { urls: string[] }).urls.some((u) => u.includes('127.0.0.1')), false);
 
     alice.ws.send(JSON.stringify({ type: 'fetch_bundle', pin: bobReg.identity.pin }));
     const bundleMsg = await alice.inbox.expect('bundle');

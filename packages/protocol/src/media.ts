@@ -2,9 +2,9 @@
 export const MAX_GIF_BYTES = 400_000;
 export const GIF_MIME = 'image/gif';
 
-export const MAX_VOICE_BYTES = 350_000;
-export const MAX_PHOTO_BYTES = 450_000;
-export const MAX_VIDEO_BYTES = 550_000;
+export const MAX_VOICE_BYTES = 1_500_000;
+export const MAX_PHOTO_BYTES = 1_500_000;
+export const MAX_VIDEO_BYTES = 4_500_000;
 export const VOICE_MIME = 'audio/mp4';
 export const PHOTO_MIME = 'image/jpeg';
 export const VIDEO_MIME = 'video/mp4';
@@ -47,15 +47,21 @@ export function assertVoicePayload(bytes: Uint8Array): void {
   if (bytes.length > MAX_VOICE_BYTES) throw new Error('voice note exceeds size limit');
 }
 
+export function isWebpBytes(bytes: Uint8Array): boolean {
+  if (bytes.length < 12) return false;
+  return bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46
+    && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50;
+}
+
 export function assertPhotoPayload(bytes: Uint8Array): void {
-  if (!isJpegBytes(bytes) && !isPngBytes(bytes) && !isGifBytes(bytes)) {
-    throw new Error('photo must be JPEG, PNG, or GIF');
+  if (!isJpegBytes(bytes) && !isPngBytes(bytes) && !isGifBytes(bytes) && !isWebpBytes(bytes)) {
+    throw new Error('photo must be JPEG, PNG, GIF, or WebP');
   }
   if (bytes.length > MAX_PHOTO_BYTES) throw new Error('photo exceeds size limit');
 }
 
 export function assertVideoPayload(bytes: Uint8Array): void {
-  if (!isMp4Bytes(bytes)) throw new Error('video must be MP4');
+  if (!isMp4Bytes(bytes)) throw new Error('video must be MP4 or MOV');
   if (bytes.length > MAX_VIDEO_BYTES) throw new Error('video exceeds size limit');
 }
 

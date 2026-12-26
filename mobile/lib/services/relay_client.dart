@@ -20,7 +20,7 @@ class RelayClient {
   bool connected = false;
   bool _closing = false;
   Map<String, dynamic>? turn;
-  String iceTransportPolicy = 'relay';
+  String iceTransportPolicy = 'all';
   void Function()? onDisconnect;
 
   Uri get _http => Uri.parse(baseUrl);
@@ -141,7 +141,7 @@ class RelayClient {
       if (msg['type'] == 'auth_ok') {
         connected = true;
         turn = msg['turn'] as Map<String, dynamic>?;
-        iceTransportPolicy = msg['iceTransportPolicy'] as String? ?? 'relay';
+        iceTransportPolicy = msg['iceTransportPolicy'] as String? ?? 'all';
       }
       _emit(msg);
     }, onDone: () {
@@ -252,6 +252,14 @@ class RelayClient {
 
   void send(Map<String, dynamic> msg) {
     _channel?.sink.add(jsonEncode(msg));
+  }
+
+  Future<void> drainInbox(Future<void> Function(Map<String, dynamic> msg) handler) async {
+    final pending = _inbox.where((m) => m['type'] == 'envelope' || m['type'] == 'delivered' || m['type'] == 'chat_delete' || m['type'] == 'pair_wiped').toList();
+    _inbox.removeWhere((m) => m['type'] == 'envelope' || m['type'] == 'delivered' || m['type'] == 'chat_delete' || m['type'] == 'pair_wiped');
+    for (final msg in pending) {
+      await handler(msg);
+    }
   }
 
   Future<void> disconnect() async {

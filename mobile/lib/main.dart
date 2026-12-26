@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'app_state.dart';
@@ -40,6 +42,13 @@ class _Ark8AppState extends State<Ark8App> with WidgetsBindingObserver {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(widget.state.onAppResumed());
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: widget.state,
@@ -47,16 +56,24 @@ class _Ark8AppState extends State<Ark8App> with WidgetsBindingObserver {
         final state = widget.state;
         Widget home;
         if (!state.ready) {
-          home = const Scaffold(body: Center(child: CircularProgressIndicator()));
+          home = const Scaffold(
+            backgroundColor: Ark8Theme.canvas,
+            body: Center(child: Ark8Emblem(size: 168)),
+          );
         } else if (state.identity == null) {
           home = OnboardingScreen(state: state);
         } else if (state.locked) {
           home = LockScreen(state: state);
         } else {
-          home = Column(
+          home = Stack(
             children: [
-              IncomingCallBanner(state: state),
-              Expanded(child: MainShell(state: state)),
+              Column(
+                children: [
+                  if (state.activeCallPin != null && state.callMinimized) ActiveCallBar(state: state),
+                  Expanded(child: MainShell(state: state)),
+                ],
+              ),
+              if (state.incomingCallFrom != null) IncomingCallScreen(state: state),
             ],
           );
         }
@@ -64,6 +81,7 @@ class _Ark8AppState extends State<Ark8App> with WidgetsBindingObserver {
           title: 'ARK8',
           debugShowCheckedModeBanner: false,
           theme: Ark8Theme.dark(),
+          color: Ark8Theme.canvas,
           locale: state.languageOverride == 'system' ? null : Locale(state.resolvedLanguage),
           supportedLocales: [for (final code in supportedLanguages) Locale(code)],
           localeResolutionCallback: (device, supported) {

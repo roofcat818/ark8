@@ -270,4 +270,80 @@ describe('two-client pairing and bidirectional E2EE delivery', () => {
     alice.ws.close();
     bob.ws.close();
   });
+
+  it('delivers a contact request to a rotating alias while the peer is offline and reconnecting', async () => {
+    const aliceReg = await register(relay.port);
+    const bobReg = await register(relay.port);
+    const aliasPin = '3K7M-2P9X';
+    await registerAlias(relay.port, bobReg.identity, aliasPin);
+
+    const lookedUp = await fetchBundle(relay.port, aliasPin);
+    assert.equal(lookedUp.pin, bobReg.identity.pin);
+
+    const alice = await connectAuthed(relay.port, aliceReg.identity);
+    const session = startSessionAlice(aliceReg.identity, lookedUp);
+    const request: InnerPayload = {
+      type: 'contact_request',
+      id: 'offline-req',
+      sentAt: Date.now(),
+      body: 'Alice',
+      pin: aliceReg.identity.pin,
+      identitySignPub: bytesToB64(aliceReg.identity.sign.publicKey),
+      identityDhPub: bytesToB64(aliceReg.identity.dh.publicKey),
+    };
+    await sendPayload(alice.ws, alice.inbox, aliceReg.identity, aliasPin, session.session, request, session.x3dh);
+    assert.equal(relay.store.getEnvelope('offline-req')?.to, bobReg.identity.pin);
+
+    const bob = await connectAuthed(relay.port, bobReg.identity);
+    const incoming = await bob.inbox.expect('envelope');
+    assert.equal(incoming.id, 'offline-req');
+    const decoded = decodeBlob(String(incoming.blob));
+    const bobSession = startSessionBob(bobReg.identity, bobReg.pre, decoded);
+    const got = decryptPayload(bobSession, decoded);
+    assert.equal(got.type, 'contact_request');
+    assert.equal(got.body, 'Alice');
+    bob.ws.send(JSON.stringify({ type: 'ack', id: 'offline-req' }));
+    await bob.inbox.expect('ack_ok');
+
+    const accept: InnerPayload = { type: 'contact_accept', id: 'offline-acc', sentAt: Date.now(), body: 'Bob' };
+    await sendPayload(bob.ws, bob.inbox, bobReg.identity, aliceReg.identity.pin, bobSession, accept);
+    const acceptEnv = await alice.inbox.expect('envelope');
+    const acceptGot = decryptPayload(session.session, decodeBlob(String(acceptEnv.blob)));
+    assert.equal(acceptGot.type, 'contact_accept');
+
+    const wink: InnerPayload = { type: 'wink', id: 'wink-a', sentAt: Date.now(), body: 'kiss', characterId: 'ark8_char_2' };
+    await sendPayload(alice.ws, alice.inbox, aliceReg.identity, bobReg.identity.pin, session.session, wink);
+    const winkEnv = await bob.inbox.expect('envelope');
+    assert.equal(decryptPayload(bobSession, decodeBlob(String(winkEnv.blob))).body, 'kiss');
+
+    const winkBack: InnerPayload = { type: 'wink', id: 'wink-b', sentAt: Date.now(), body: 'hug', characterId: 'ark8_char_3' };
+    await sendPayload(bob.ws, bob.inbox, bobReg.identity, aliceReg.identity.pin, bobSession, winkBack);
+    const winkBackEnv = await alice.inbox.expect('envelope');
+    assert.equal(decryptPayload(session.session, decodeBlob(String(winkBackEnv.blob))).body, 'hug');
+
+    const voice: InnerPayload = { type: 'voice_note', id: 'voice-a', sentAt: Date.now(), body: 'VOICE', mediaMime: 'audio/mp4', mediaB64: 'AAAA', durationMs: 1800 };
+    await sendPayload(alice.ws, alice.inbox, aliceReg.identity, bobReg.identity.pin, session.session, voice);
+    const voiceEnv = await bob.inbox.expect('envelope');
+    assert.equal(decryptPayload(bobSession, decodeBlob(String(voiceEnv.blob))).durationMs, 1800);
+
+    const photo: InnerPayload = { type: 'photo', id: 'photo-b', sentAt: Date.now(), body: 'PHOTO', mediaMime: 'image/jpeg', mediaB64: 'AAAA', viewOnce: true };
+    await sendPayload(bob.ws, bob.inbox, bobReg.identity, aliceReg.identity.pin, bobSession, photo);
+    const photoEnv = await alice.inbox.expect('envelope');
+    assert.equal(decryptPayload(session.session, decodeBlob(String(photoEnv.blob))).type, 'photo');
+
+    const offer: InnerPayload = { type: 'call_signal', id: 'call-offer', sentAt: Date.now(), call: { kind: 'offer', video: false } };
+    await sendPayload(alice.ws, alice.inbox, aliceReg.identity, bobReg.identity.pin, session.session, offer);
+    assert.equal(decryptPayload(bobSession, decodeBlob(String((await bob.inbox.expect('envelope')).blob))).call?.kind, 'offer');
+    for (const kind of ['answer', 'ice', 'call_reject', 'call_cancel', 'call_end']) {
+      const signal: InnerPayload = { type: 'call_signal', id: `call-${kind}`, sentAt: Date.now(), call: { kind } };
+      await sendPayload(bob.ws, bob.inbox, bobReg.identity, aliceReg.identity.pin, bobSession, signal);
+      const env = await alice.inbox.expect('envelope');
+      assert.equal(decryptPayload(session.session, decodeBlob(String(env.blob))).call?.kind, kind);
+    }
+
+    assert.equal(relay.config.iceTransportPolicy, 'all');
+    assert.equal(relay.config.turnUrls.some((u) => u.includes('127.0.0.1')), false);
+    alice.ws.close();
+    bob.ws.close();
+  });
 });

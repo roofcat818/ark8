@@ -14,6 +14,7 @@ import 'models.dart';
 import 'services/call_service.dart';
 import 'services/haptics.dart';
 import 'services/nearby_native.dart';
+import 'services/permissions.dart';
 import 'services/privacy.dart';
 import 'services/relay_client.dart';
 import 'services/secure_store.dart';
@@ -86,12 +87,23 @@ class AppState extends ChangeNotifier {
   bool ready = false;
   bool locked = false;
   bool biometricEnabled = false;
+  int autoLockSeconds = 0;
+  bool shareOnlineStatus = true;
+  bool shareLastSeen = false;
+  int? _backgroundedAt;
+  String? lockError;
   String? lockPin;
   String? error;
   bool relayConnecting = false;
   String? incomingCallFrom;
   bool incomingVideo = false;
   Map<String, dynamic>? incomingOffer;
+  String? activeCallPin;
+  bool activeCallVideo = false;
+  bool callMinimized = false;
+  int? callStartedAt;
+  Timer? _incomingCallTimer;
+  final permissions = PermissionsService();
   String? activeChatPin;
   String? lastNudgePin;
   String lastNudgeCharacter = 'ark8_char_1';
@@ -152,6 +164,9 @@ class AppState extends ChangeNotifier {
     callsFromContactsOnly = settings['callsFromContactsOnly'] as bool? ?? false;
     chatScreenshotProtection = settings['chatScreenshotProtection'] as bool? ?? true;
     biometricEnabled = settings['biometric'] as bool? ?? false;
+    autoLockSeconds = settings['autoLockSeconds'] as int? ?? 0;
+    shareOnlineStatus = settings['shareOnlineStatus'] as bool? ?? true;
+    shareLastSeen = settings['shareLastSeen'] as bool? ?? false;
     languageOverride = settings['language'] as String? ?? 'system';
     _loadAvatar(settings);
     await refreshCosmeticHandle();
@@ -342,13 +357,22 @@ class AppState extends ChangeNotifier {
     bool? typingIndicator,
     bool? callsFromContactsOnly,
     bool? chatScreenshotProtection,
+    bool? shareOnlineStatus,
+    bool? shareLastSeen,
   }) async {
     if (readReceipts != null) this.readReceipts = readReceipts;
     if (typingIndicator != null) this.typingIndicator = typingIndicator;
     if (callsFromContactsOnly != null) this.callsFromContactsOnly = callsFromContactsOnly;
     if (chatScreenshotProtection != null) this.chatScreenshotProtection = chatScreenshotProtection;
+    if (shareOnlineStatus != null) this.shareOnlineStatus = shareOnlineStatus;
+    if (shareLastSeen != null) this.shareLastSeen = shareLastSeen;
     await _writeSettings();
     notifyListeners();
+    if (shareOnlineStatus != null && identity != null) {
+      for (final pin in vault.contacts.keys.toList()) {
+        if (isAcceptedContact(pin)) await _sendProfile(pin);
+      }
+    }
   }
 
   Future<void> rotateContactPin() async {
@@ -447,6 +471,8 @@ class AppState extends ChangeNotifier {
     for (var attempt = 0; attempt < 3; attempt++) {
       try {
         relay ??= RelayClient(baseUrl: relayUrl);
+        await _relaySub?.cancel();
+        _relaySub = relay!.messages.listen(_onRelay);
         try {
           await relay!.connect(identity!);
         } catch (e) {
@@ -465,6 +491,7 @@ class AppState extends ChangeNotifier {
         error = null;
         await _relaySub?.cancel();
         _relaySub = relay!.messages.listen(_onRelay);
+        await relay!.drainInbox(_onRelay);
         await flushOutbox();
         relayConnecting = false;
         notifyListeners();
@@ -599,7 +626,8 @@ class AppState extends ChangeNotifier {
     await _persist();
     notifyListeners();
     await _ensureRelayReady();
-    await _sendContactSignal(pending.pin, 'contact_request');
+    final sent = await _sendContactSignal(pending.pin, 'contact_request');
+    if (!sent) throw StateError(error ?? 'send_failed');
   }
 
   Future<void> acceptContact(String pin, String displayName) async {
@@ -634,9 +662,9 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _sendContactSignal(String peerPin, String type) async {
-    if (identity == null) return;
-    await _sendPayload(
+  Future<bool> _sendContactSignal(String peerPin, String type) async {
+    if (identity == null) return false;
+    return _sendPayload(
       peerPin,
       InnerPayload(
         type: type,
@@ -644,8 +672,8 @@ class AppState extends ChangeNotifier {
         sentAt: DateTime.now().millisecondsSinceEpoch,
         body: nickname.isEmpty ? null : nickname,
         characterId: characterId,
-        status: statusPreset,
-        statusText: customStatus.trim().isEmpty ? null : customStatus.trim(),
+        status: shareOnlineStatus ? statusPreset : 'invisible',
+        statusText: shareOnlineStatus && customStatus.trim().isNotEmpty ? customStatus.trim() : null,
         mediaMime: 'image/jpeg',
         mediaB64: avatarMode == 'photo' ? profilePhotoB64 : '',
         pin: identity!.pin,
@@ -655,6 +683,17 @@ class AppState extends ChangeNotifier {
       preview: '',
       kind: 'system',
     );
+  }
+
+  Future<void> onAppResumed() async {
+    if (identity == null) return;
+    if (relay?.connected != true) {
+      await connectRelay();
+    } else {
+      await relay!.drainInbox(_onRelay);
+      await flushOutbox();
+    }
+    await _tickAlias();
   }
 
   void _applyPeerProfile(Contact contact, InnerPayload payload, {required bool allowRename}) {
@@ -688,6 +727,11 @@ class AppState extends ChangeNotifier {
   }
 
   final Map<String, X3dhHeader> _pendingX3dh = {};
+
+  void setCallMinimized(bool value) {
+    callMinimized = value;
+    notifyListeners();
+  }
 
   void reportError(String message) {
     error = message;
@@ -724,7 +768,7 @@ class AppState extends ChangeNotifier {
       return false;
     }
     error = null;
-    await _sendPayload(
+    final sent = await _sendPayload(
       peerPin,
       InnerPayload(
         type: 'nudge',
@@ -737,6 +781,11 @@ class AppState extends ChangeNotifier {
       kind: 'nudge',
       characterId: characterId,
     );
+    if (!sent) {
+      error ??= l10n.t('sendFailed');
+      notifyListeners();
+      return false;
+    }
     lastNudgePin = peerPin;
     lastNudgeCharacter = characterId;
     nudgeNonce++;
@@ -748,7 +797,7 @@ class AppState extends ChangeNotifier {
   Future<void> sendWink(String peerPin, String winkId) async {
     if (!isWinkId(winkId)) return;
     final snapshot = characterId;
-    await _sendPayload(
+    final sent = await _sendPayload(
       peerPin,
       InnerPayload(
         type: 'wink',
@@ -762,6 +811,11 @@ class AppState extends ChangeNotifier {
       messageBody: winkId,
       characterId: snapshot,
     );
+    if (!sent) {
+      error ??= l10n.t('sendFailed');
+      notifyListeners();
+      return;
+    }
     lastWinkChat = peerPin;
     lastWinkId = winkId;
     lastWinkCharacter = snapshot;
@@ -834,6 +888,7 @@ class AppState extends ChangeNotifier {
         mediaMime: mime,
         mediaB64: b64,
         viewOnce: kind == 'photo' || kind == 'video',
+        durationMs: durationMs,
       ),
       preview: preview,
       kind: kind,
@@ -889,7 +944,7 @@ class AppState extends ChangeNotifier {
     return '${seconds ~/ 3600}h';
   }
 
-  Future<void> _sendPayload(
+  Future<bool> _sendPayload(
     String peerPin,
     InnerPayload payload, {
     required String preview,
@@ -906,7 +961,7 @@ class AppState extends ChangeNotifier {
         payload.type == 'contact_accept' ||
         payload.type == 'contact_decline';
     if (!handshake && payload.type != 'receipt' && !isAcceptedContact(peerPin) && vault.contacts[peerPin] != null) {
-      return;
+      return false;
     }
     final silent = payload.type == 'receipt' ||
         payload.type == 'call_signal' ||
@@ -947,12 +1002,18 @@ class AppState extends ChangeNotifier {
         outbox.enqueue(OutboxItem(id: envId, toPin: peerPin, blob: blob, createdAt: payload.sentAt));
         await _sendNearby(peerPin, blob);
       }
+      await _persist();
+      notifyListeners();
+      return true;
     } catch (e) {
-      msg.status = 'sending';
+      if (!silent && preview.isNotEmpty) {
+        chat.messages.removeWhere((m) => m.id == msg.id);
+      }
       error = e.toString();
+      await _persist();
+      notifyListeners();
+      return false;
     }
-    await _persist();
-    notifyListeners();
   }
 
   Future<void> _sendNearby(String peerPin, String blob) async {
@@ -988,9 +1049,10 @@ class AppState extends ChangeNotifier {
         vault.fullWipe(msg['peer'] as String);
         await _persist();
       }
+    } catch (e) {
+      error = e.toString();
+    } finally {
       notifyListeners();
-    } catch (_) {
-      // Keep the socket listener alive if a single envelope fails to decode.
     }
   }
 
@@ -1254,6 +1316,7 @@ class AppState extends ChangeNotifier {
           assertVideoPayload(bytes);
         }
       } catch (_) {
+        await _storeMediaNotice(from, payload, l10n.t('mediaReceiveFailed'));
         return;
       }
       final preview = payload.type == 'voice_note' ? 'VOICE' : payload.type == 'photo' ? 'PHOTO' : 'VIDEO';
@@ -1308,7 +1371,7 @@ class AppState extends ChangeNotifier {
       mediaB64: payload.mediaB64,
       mediaMime: payload.mediaMime,
       viewOnce: kind == 'photo' || kind == 'video',
-      durationMs: kind == 'voice_note' ? 14000 : null,
+      durationMs: kind == 'voice_note' ? (payload.durationMs ?? 1000) : null,
       status: 'delivered',
       expiresAt: unreadExpiresAtMs(payload.sentAt),
     ));
@@ -1404,6 +1467,28 @@ class AppState extends ChangeNotifier {
     await _persist();
   }
 
+  String contactLabel(String pin) {
+    final contact = vault.contacts[pin];
+    if (contact != null && contact.displayName != null && contact.displayName!.trim().isNotEmpty) {
+      return contact.displayName!.trim();
+    }
+    return pin;
+  }
+
+  Future<bool> _sendCallSignal(String peerPin, Map<String, dynamic> signal) {
+    return _sendPayload(
+      peerPin,
+      InnerPayload(
+        type: 'call_signal',
+        id: _uuid.v4(),
+        sentAt: DateTime.now().millisecondsSinceEpoch,
+        call: signal,
+      ),
+      preview: '',
+      kind: 'system',
+    );
+  }
+
   Future<void> startCall(String peerPin, {required bool video}) async {
     if (!isAcceptedContact(peerPin)) return;
     vault.callLogs.add(CallLog(
@@ -1413,70 +1498,75 @@ class AppState extends ChangeNotifier {
       video: video,
       outgoing: true,
     ));
-    await calls.start(
-      video: video,
-      turn: relay?.turn,
-      sendSignal: (signal) => _sendPayload(
-        peerPin,
-        InnerPayload(
-          type: 'call_signal',
-          id: _uuid.v4(),
-          sentAt: DateTime.now().millisecondsSinceEpoch,
-          call: signal,
-        ),
-        preview: '',
-        kind: 'system',
-      ),
-    );
+    try {
+      await calls.start(
+        video: video,
+        turn: relay?.turn,
+        iceTransportPolicy: relay?.iceTransportPolicy ?? 'all',
+        sendSignal: (signal) => _sendCallSignal(peerPin, signal),
+      );
+    } catch (e) {
+      error = video ? l10n.t('cameraMicFailed') : l10n.t('micFailed');
+      notifyListeners();
+      rethrow;
+    }
+    activeCallPin = peerPin;
+    activeCallVideo = video;
+    callMinimized = false;
+    callStartedAt = DateTime.now().millisecondsSinceEpoch;
     final offer = await calls.createOffer();
-    await _sendPayload(
-      peerPin,
-      InnerPayload(
-        type: 'call_signal',
-        id: _uuid.v4(),
-        sentAt: DateTime.now().millisecondsSinceEpoch,
-        call: {...offer, 'video': video},
-      ),
-      preview: video ? 'Video call' : 'Voice call',
-      kind: 'system',
-    );
+    await _sendCallSignal(peerPin, {...offer, 'video': video});
     notifyListeners();
   }
 
   Future<void> acceptCall() async {
     final from = incomingCallFrom;
     final offer = incomingOffer;
+    final video = incomingVideo;
     if (from == null || offer == null) return;
-    await calls.start(
-      video: incomingVideo,
-      turn: relay?.turn,
-      sendSignal: (signal) => _sendPayload(
-        from,
-        InnerPayload(
-          type: 'call_signal',
-          id: _uuid.v4(),
-          sentAt: DateTime.now().millisecondsSinceEpoch,
-          call: signal,
-        ),
-        preview: '',
-        kind: 'system',
-      ),
-    );
+    _incomingCallTimer?.cancel();
+    try {
+      await calls.start(
+        video: video,
+        turn: relay?.turn,
+        iceTransportPolicy: relay?.iceTransportPolicy ?? 'all',
+        sendSignal: (signal) => _sendCallSignal(from, signal),
+      );
+    } catch (e) {
+      error = video ? l10n.t('cameraMicFailed') : l10n.t('micFailed');
+      incomingCallFrom = null;
+      incomingOffer = null;
+      notifyListeners();
+      rethrow;
+    }
     final answer = await calls.acceptOffer(offer);
-    await _sendPayload(
-      from,
-      InnerPayload(
-        type: 'call_signal',
-        id: _uuid.v4(),
-        sentAt: DateTime.now().millisecondsSinceEpoch,
-        call: answer,
-      ),
-      preview: '',
-      kind: 'system',
-    );
+    await _sendCallSignal(from, answer);
+    activeCallPin = from;
+    activeCallVideo = video;
+    callMinimized = false;
+    callStartedAt = DateTime.now().millisecondsSinceEpoch;
     incomingCallFrom = null;
     incomingOffer = null;
     notifyListeners();
+  }
+
+  Future<void> rejectCall() async {
+    final from = incomingCallFrom;
+    _incomingCallTimer?.cancel();
+    incomingCallFrom = null;
+    incomingOffer = null;
+    notifyListeners();
+    if (from != null) await _sendCallSignal(from, {'kind': 'call_reject'});
+  }
+
+  Future<void> cancelCall() async {
+    final pin = activeCallPin;
+    await calls.hangup();
+    activeCallPin = null;
+    callMinimized = false;
+    callStartedAt = null;
+    notifyListeners();
+    if (pin != null) await _sendCallSignal(pin, {'kind': 'call_cancel'});
   }
 
   Future<void> _onCallSignal(String from, Map<String, dynamic> signal) async {
@@ -1488,28 +1578,48 @@ class AppState extends ChangeNotifier {
       incomingCallFrom = from;
       incomingOffer = signal;
       incomingVideo = signal['video'] == true;
+      _incomingCallTimer?.cancel();
+      _incomingCallTimer = Timer(const Duration(seconds: 45), () {
+        if (incomingCallFrom == from) unawaited(rejectCall());
+      });
     } else if (kind == 'answer') {
       await calls.acceptAnswer(signal);
+      callStartedAt ??= DateTime.now().millisecondsSinceEpoch;
     } else if (kind == 'ice') {
       await calls.addIce(signal);
-    } else if (kind == 'hangup') {
+    } else if (kind == 'hangup' || kind == 'call_end' || kind == 'call_reject' || kind == 'call_cancel') {
+      _incomingCallTimer?.cancel();
       await calls.hangup();
+      incomingCallFrom = null;
+      incomingOffer = null;
+      activeCallPin = null;
+      callMinimized = false;
+      callStartedAt = null;
     }
   }
 
   Future<void> hangup(String peerPin) async {
     await calls.hangup();
-    await _sendPayload(
-      peerPin,
-      InnerPayload(
-        type: 'call_signal',
-        id: _uuid.v4(),
-        sentAt: DateTime.now().millisecondsSinceEpoch,
-        call: {'kind': 'hangup'},
-      ),
-      preview: '',
+    activeCallPin = null;
+    callMinimized = false;
+    callStartedAt = null;
+    notifyListeners();
+    if (peerPin.isEmpty) return;
+    await _sendCallSignal(peerPin, {'kind': 'call_end'});
+  }
+
+  Future<void> _storeMediaNotice(String from, InnerPayload payload, String body) async {
+    final chat = vault.chats.putIfAbsent(from, () => ChatThread(pin: from));
+    chat.messages.add(ChatMessage(
+      id: payload.id,
+      chatPin: from,
+      outgoing: false,
+      body: body,
+      sentAt: payload.sentAt,
       kind: 'system',
-    );
+      status: 'delivered',
+    ));
+    await _persist();
   }
 
   Future<void> _onPrivacyEvent(String event) async {
@@ -1529,15 +1639,22 @@ class AppState extends ChangeNotifier {
     }
     if (event == 'background') {
       await privacy.setBlurShield(true);
-      if (lockPin != null || biometricEnabled) locked = true;
+      _backgroundedAt = DateTime.now().millisecondsSinceEpoch;
+      if ((lockPin != null || biometricEnabled) && autoLockSeconds <= 0) locked = true;
     }
     if (event == 'foreground') {
       await privacy.setBlurShield(false);
+      final started = _backgroundedAt;
+      if ((lockPin != null || biometricEnabled) && started != null) {
+        final away = DateTime.now().millisecondsSinceEpoch - started;
+        if (away >= autoLockSeconds * 1000) locked = true;
+      }
     }
     notifyListeners();
   }
 
   Future<bool> unlock({String? pin}) async {
+    lockError = null;
     if (pin != null && pin == lockPin) {
       locked = false;
       notifyListeners();
@@ -1546,16 +1663,33 @@ class AppState extends ChangeNotifier {
     if (biometricEnabled) {
       try {
         final auth = LocalAuthentication();
-        final ok = await auth.authenticate(localizedReason: l10n.t('unlockReason'));
+        final supported = await auth.isDeviceSupported();
+        final canCheck = await auth.canCheckBiometrics;
+        if (!supported && !canCheck) {
+          lockError = l10n.t('biometricUnavailable');
+          notifyListeners();
+          return false;
+        }
+        final ok = await auth.authenticate(
+          localizedReason: l10n.t('unlockReason'),
+          options: const AuthenticationOptions(biometricOnly: true, stickyAuth: true),
+        );
         if (ok) {
           locked = false;
           notifyListeners();
+        } else {
+          lockError = l10n.t('biometricFailed');
+          notifyListeners();
         }
         return ok;
-      } catch (_) {
+      } catch (e) {
+        lockError = l10n.t('biometricUnavailable');
+        notifyListeners();
         return false;
       }
     }
+    lockError = l10n.t('biometricFailed');
+    notifyListeners();
     return false;
   }
 
@@ -1566,7 +1700,42 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> setBiometric(bool enabled) async {
+    lockError = null;
+    if (enabled) {
+      try {
+        final auth = LocalAuthentication();
+        final supported = await auth.isDeviceSupported();
+        final canCheck = await auth.canCheckBiometrics;
+        if (!supported && !canCheck) {
+          lockError = l10n.t('biometricUnavailable');
+          error = lockError;
+          notifyListeners();
+          return;
+        }
+        final ok = await auth.authenticate(
+          localizedReason: l10n.t('unlockReason'),
+          options: const AuthenticationOptions(biometricOnly: true, stickyAuth: true),
+        );
+        if (!ok) {
+          lockError = l10n.t('biometricFailed');
+          error = lockError;
+          notifyListeners();
+          return;
+        }
+      } catch (_) {
+        lockError = l10n.t('biometricUnavailable');
+        error = lockError;
+        notifyListeners();
+        return;
+      }
+    }
     biometricEnabled = enabled;
+    await _writeSettings();
+    notifyListeners();
+  }
+
+  Future<void> setAutoLockSeconds(int seconds) async {
+    autoLockSeconds = seconds < 0 ? 0 : seconds;
     await _writeSettings();
     notifyListeners();
   }
@@ -1650,8 +1819,8 @@ class AppState extends ChangeNotifier {
         sentAt: DateTime.now().millisecondsSinceEpoch,
         characterId: characterId,
         body: nickname.isEmpty ? null : nickname,
-        status: statusPreset,
-        statusText: customStatus.trim().isEmpty ? null : customStatus.trim(),
+        status: shareOnlineStatus ? statusPreset : 'invisible',
+        statusText: shareOnlineStatus && customStatus.trim().isNotEmpty ? customStatus.trim() : null,
         mediaMime: 'image/jpeg',
         mediaB64: avatarMode == 'photo' ? profilePhotoB64 : '',
       ),
@@ -1674,6 +1843,9 @@ class AppState extends ChangeNotifier {
     settings['callsFromContactsOnly'] = callsFromContactsOnly;
     settings['chatScreenshotProtection'] = chatScreenshotProtection;
     settings['biometric'] = biometricEnabled;
+    settings['autoLockSeconds'] = autoLockSeconds;
+    settings['shareOnlineStatus'] = shareOnlineStatus;
+    settings['shareLastSeen'] = shareLastSeen;
     settings['language'] = languageOverride;
     settings['characterId'] = characterId;
     settings['avatarMode'] = avatarMode;
@@ -1755,6 +1927,7 @@ class AppState extends ChangeNotifier {
   void dispose() {
     _relayClosing = true;
     _purgeTimer?.cancel();
+    _incomingCallTimer?.cancel();
     _aliasTimer?.cancel();
     _reconnectTimer?.cancel();
     _relaySub?.cancel();
