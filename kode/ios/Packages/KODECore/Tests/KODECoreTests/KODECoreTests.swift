@@ -86,7 +86,7 @@ final class KODECoreTests: XCTestCase {
             state: &aliceState,
             mailboxHex: BlindMailbox.inboxTokenHex(agreementPublic: bob.publicIdentity.agreement)
         )
-        XCTAssertTrue([4096, 16384, 65536].contains(packet.blob.count))
+        XCTAssertTrue([4096, 16384, 65536, 524288, 1048576, 2097152, 4194304].contains(packet.blob.count))
         XCTAssertFalse(String(data: packet.blob, encoding: .utf8)?.contains(alice.kodeID) ?? false)
 
         let opened = try SealedSender.open(blob: packet.blob, state: &bobState)
@@ -414,6 +414,153 @@ final class KODECoreTests: XCTestCase {
         XCTAssertEqual(PacketBucket.kb4.rawValue, 4096)
         XCTAssertEqual(PacketBucket.kb16.rawValue, 16384)
         XCTAssertEqual(PacketBucket.kb64.rawValue, 65536)
-        XCTAssertNil(PacketBucket.fitting(70000))
+        XCTAssertEqual(PacketBucket.kb512.rawValue, 524288)
+        XCTAssertEqual(PacketBucket.mb1.rawValue, 1048576)
+        XCTAssertEqual(PacketBucket.mb2.rawValue, 2097152)
+        XCTAssertEqual(PacketBucket.mb4.rawValue, 4194304)
+        XCTAssertEqual(PacketBucket.fitting(70000), .kb512)
+        XCTAssertNil(PacketBucket.fitting(4_194_304))
+    }
+
+    func testProfilePrivacyMaskingOmitsAvatarAndAbout() {
+        let open = ProfilePrivacy.outgoing(
+            displayName: "Ayşe",
+            bio: "Güvenlik için KODE",
+            presence: "available",
+            avatarStyle: "woman",
+            photoJPEG: Data([0xFF, 0xD8, 0xFF]),
+            shareAvatar: true,
+            shareAbout: true
+        )
+        XCTAssertEqual(open.bio, "Güvenlik için KODE")
+        XCTAssertEqual(open.presence, "available")
+        XCTAssertEqual(open.avatarStyle, "woman")
+        XCTAssertEqual(open.photoJPEG, Data([0xFF, 0xD8, 0xFF]))
+        XCTAssertFalse(open.avatarHidden)
+        XCTAssertFalse(open.aboutHidden)
+
+        let masked = ProfilePrivacy.outgoing(
+            displayName: "Ayşe",
+            bio: "Güvenlik için KODE",
+            presence: "busy",
+            avatarStyle: "man",
+            photoJPEG: Data([0x01, 0x02]),
+            shareAvatar: false,
+            shareAbout: false
+        )
+        XCTAssertEqual(masked.displayName, "Ayşe")
+        XCTAssertNil(masked.bio)
+        XCTAssertNil(masked.presence)
+        XCTAssertNil(masked.avatarStyle)
+        XCTAssertNil(masked.photoJPEG)
+        XCTAssertTrue(masked.avatarHidden)
+        XCTAssertTrue(masked.aboutHidden)
+    }
+
+    func testVideoNoteTypingAndReactionPayloadsRoundTrip() throws {
+        let video = VideoNoteWire(viewOnce: true, duration: 4.2, mp4: Data(repeating: 9, count: 32))
+        let decoded = try XCTUnwrap(VideoNoteWire.decode(video.encode()))
+        XCTAssertTrue(decoded.viewOnce)
+        XCTAssertEqual(decoded.duration, 4.2, accuracy: 0.001)
+        XCTAssertEqual(decoded.mp4, Data(repeating: 9, count: 32))
+
+        XCTAssertEqual(TypingState.recordingAudio.rawValue, "recordingAudio")
+        XCTAssertEqual(TypingState.recordingVideo.turkishLabel, "video kaydediyor…")
+        XCTAssertTrue(ActivitySignal.shouldSend(lastSent: nil))
+        XCTAssertFalse(ActivitySignal.shouldSend(lastSent: Date(), now: Date()))
+        XCTAssertTrue(ActivitySignal.shouldSend(lastSent: Date().addingTimeInterval(-3), now: Date()))
+
+        let reaction = ReactionSignal(messageID: "msg-1", emoji: "🔥")
+        let encoded = try JSONEncoder().encode(reaction)
+        XCTAssertEqual(try JSONDecoder().decode(ReactionSignal.self, from: encoded), reaction)
+        XCTAssertEqual(PayloadKind.videoNote.rawValue, "videoNote")
+        XCTAssertEqual(PayloadKind.typing.rawValue, "typing")
+        XCTAssertEqual(PayloadKind.reaction.rawValue, "reaction")
+    }
+
+    func testHandshakeCardCarriesMaskedProfileAndDeadDropInboxFlow() throws {
+        let deviceA = LocalIdentity.generate()
+        let deviceB = LocalIdentity.generate()
+        let aInbox = BlindMailbox.inboxTokenHex(agreementPublic: deviceA.publicIdentity.agreement)
+        let shared = ProfilePrivacy.outgoing(
+            displayName: "A",
+            bio: "Güvenlik için KODE",
+            presence: "available",
+            avatarStyle: "man",
+            photoJPEG: Data([0xFF, 0xD8]),
+            shareAvatar: false,
+            shareAbout: true
+        )
+        let card = HandshakeCard(
+            kodeID: deviceA.kodeID,
+            displayName: shared.displayName,
+            avatarStyle: shared.avatarStyle ?? "anonim",
+            agreementPub: deviceA.publicIdentity.agreement,
+            signingPub: deviceA.publicIdentity.signing,
+            inboxToken: aInbox,
+            bio: shared.bio,
+            presence: shared.presence,
+            photoJPEG: shared.photoJPEG,
+            avatarHidden: shared.avatarHidden,
+            aboutHidden: shared.aboutHidden
+        )
+        let opened = try HandshakeCard.open(blob: try card.sealedBlob())
+        XCTAssertEqual(opened.inboxToken, aInbox)
+        XCTAssertTrue(opened.avatarHidden)
+        XCTAssertNil(opened.photoJPEG)
+        XCTAssertEqual(opened.bio, "Güvenlik için KODE")
+        XCTAssertEqual(opened.presence, "available")
+
+        let secretA = try PairwiseSession.sharedSecret(
+            myAgreementPrivate: deviceA.agreementPrivate,
+            theirAgreementPublic: deviceB.publicIdentity.agreement
+        )
+        let secretB = try PairwiseSession.sharedSecret(
+            myAgreementPrivate: deviceB.agreementPrivate,
+            theirAgreementPublic: deviceA.publicIdentity.agreement
+        )
+        XCTAssertEqual(secretA, secretB)
+        let aIsInitiator = PairwiseRole.isInitiator(localID: deviceA.kodeID, remoteID: deviceB.kodeID)
+        let root = PairwiseSession.rootKey(
+            sharedSecret: secretA,
+            initiatorID: aIsInitiator ? deviceA.kodeID : deviceB.kodeID,
+            responderID: aIsInitiator ? deviceB.kodeID : deviceA.kodeID
+        )
+        var stateA = SymmetricRatchet.initialize(root: root, initiator: aIsInitiator)
+        var stateB = SymmetricRatchet.initialize(root: root, initiator: !aIsInitiator)
+        let bInbox = BlindMailbox.inboxTokenHex(agreementPublic: deviceB.publicIdentity.agreement)
+
+        func seal(_ kind: PayloadKind, _ body: Data, from: LocalIdentity, mailbox: String, state: inout RatchetState, replyTo: String? = nil, messageID: String? = nil) throws -> SealedPacket {
+            let payload = InnerPayload(
+                kind: kind,
+                senderKodeID: from.kodeID,
+                senderAgreementPub: from.publicIdentity.agreement,
+                senderSigningPub: from.publicIdentity.signing,
+                body: body,
+                replyTo: replyTo,
+                messageID: messageID
+            )
+            return try SealedSender.seal(payload: payload, state: &state, mailboxHex: mailbox)
+        }
+
+        let profilePacket = try seal(.profile, try JSONEncoder().encode(shared), from: deviceA, mailbox: bInbox, state: &stateA)
+        let profileOpened = try SealedSender.open(blob: profilePacket.blob, state: &stateB)
+        XCTAssertEqual(profileOpened.kind, .profile)
+        XCTAssertTrue(try JSONDecoder().decode(SharedProfile.self, from: profileOpened.body).avatarHidden)
+
+        let typing = try seal(.typing, Data(TypingState.typing.rawValue.utf8), from: deviceB, mailbox: aInbox, state: &stateB)
+        XCTAssertEqual(try SealedSender.open(blob: typing.blob, state: &stateA).kind, .typing)
+
+        let videoBody = VideoNoteWire(viewOnce: false, duration: 3, mp4: Data(repeating: 3, count: 48)).encode()
+        let video = try seal(.videoNote, videoBody, from: deviceA, mailbox: bInbox, state: &stateA, replyTo: "prev", messageID: "video-1")
+        let videoOpened = try SealedSender.open(blob: video.blob, state: &stateB)
+        XCTAssertEqual(videoOpened.kind, .videoNote)
+        XCTAssertEqual(videoOpened.replyTo, "prev")
+        XCTAssertEqual(videoOpened.messageID, "video-1")
+        XCTAssertEqual(VideoNoteWire.decode(videoOpened.body)?.mp4.count, 48)
+
+        let reactionBody = try JSONEncoder().encode(ReactionSignal(messageID: "video-1", emoji: "❤️"))
+        let reaction = try seal(.reaction, reactionBody, from: deviceB, mailbox: aInbox, state: &stateB)
+        XCTAssertEqual(try SealedSender.open(blob: reaction.blob, state: &stateA).kind, .reaction)
     }
 }

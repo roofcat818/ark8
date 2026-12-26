@@ -21,6 +21,8 @@ struct ChatScreen: View {
     @State private var nicknameDraft = ""
     @State private var showContactDetail = false
     @State private var showSafety = false
+    @State private var showVideoNote = false
+    @State private var actionMessage: ChatMessage?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -41,13 +43,6 @@ struct ChatScreen: View {
                         proxy.scrollTo(last.id, anchor: .bottom)
                     }
                 }
-            }
-            if model.typingContactID == contact.id, model.settings.typingIndicator {
-                Text(model.t("chat.typing"))
-                    .font(.caption)
-                    .foregroundStyle(model.palette.secondary)
-                    .padding(.horizontal, 16)
-                    .transition(.opacity)
             }
             if showDrawer { EmojiStickerDrawer { emoji in
                 draft += emoji
@@ -98,10 +93,41 @@ struct ChatScreen: View {
         .overlay {
             if holding { waveformOverlay }
         }
+        .overlay {
+            if let actionMessage {
+                MessageActionBar(
+                    message: actionMessage,
+                    onReact: { emoji in
+                        model.react(actionMessage, emoji: emoji)
+                        self.actionMessage = nil
+                    },
+                    onReply: {
+                        replyTo = actionMessage
+                        self.actionMessage = nil
+                    },
+                    onCopy: {
+                        UIPasteboard.general.string = actionMessage.text
+                        self.actionMessage = nil
+                    },
+                    onDismiss: { self.actionMessage = nil }
+                )
+            }
+        }
+        .sheet(isPresented: $showVideoNote) {
+            VideoNoteRecorderSheet(contact: contact, replyTo: replyTo?.id)
+        }
     }
 
     private var liveContact: Contact {
         model.contacts.first(where: { $0.id == contact.id }) ?? contact
+    }
+
+    private var headerStatus: String {
+        if model.typingContactID == contact.id, model.settings.typingIndicator, model.typingState != .idle {
+            return model.typingState.turkishLabel
+        }
+        if !liveContact.presenceLine.isEmpty { return liveContact.presenceLine }
+        return liveContact.verified ? "Parmak izi doğrulandı" : "Doğrulanmadı"
     }
 
     private var header: some View {
@@ -113,7 +139,7 @@ struct ChatScreen: View {
                     ContactAvatarView(contact: liveContact, size: 36)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(model.displayName(for: contact)).font(.headline).foregroundStyle(model.palette.text)
-                        Text(liveContact.statusText.isEmpty ? (liveContact.verified ? "Parmak izi doğrulandı" : "Doğrulanmadı") : liveContact.statusText)
+                        Text(headerStatus)
                             .font(.caption2)
                             .foregroundStyle(model.palette.secondary)
                     }
@@ -151,6 +177,15 @@ struct ChatScreen: View {
         HStack {
             if message.outgoing { Spacer(minLength: 48) }
             VStack(alignment: message.outgoing ? .trailing : .leading, spacing: 4) {
+                if let quote = model.quotedPreview(for: message) {
+                    Text(quote)
+                        .font(.caption)
+                        .foregroundStyle(model.palette.secondary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(model.palette.elevated)
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                }
                 if message.kind == .destructedVoice {
                     Text(model.t("chat.listened"))
                         .italic()
@@ -161,6 +196,8 @@ struct ChatScreen: View {
                         .transition(.asymmetric(insertion: .opacity, removal: .move(edge: .leading).combined(with: .opacity)))
                 } else if message.kind == .voice {
                     VoiceNoteBubble(message: message)
+                } else if message.kind == .videoNote {
+                    VideoNoteBubble(message: message)
                 } else if message.kind == .viewOncePhoto || message.kind == .viewOnceVideo {
                     ViewOnceCard(message: message, revealed: revealID == message.id) {
                         revealID = message.id
@@ -190,15 +227,22 @@ struct ChatScreen: View {
                                 if message.status == .failed { model.retryFailed(message) }
                             }
                     }
-                    if let reaction = message.reaction { Text(reaction) }
                 }
                 .font(.caption2)
                 .foregroundStyle(model.palette.secondary)
+                if let reaction = message.reaction {
+                    Text(reaction)
+                        .font(.caption)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(model.palette.elevated)
+                        .clipShape(Capsule())
+                        .offset(y: -6)
+                }
             }
-            .contextMenu {
-                Button(model.t("chat.reply")) { replyTo = message }
-                Button(model.t("chat.react")) { model.react(message, emoji: "✦") }
-                Button(model.t("chat.delete"), role: .destructive) { model.deleteMessage(message) }
+            .onLongPressGesture {
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                actionMessage = message
             }
             .animation(KODEMotion.fade, value: message.collapsed)
             if !message.outgoing { Spacer(minLength: 48) }
@@ -210,7 +254,10 @@ struct ChatScreen: View {
         VStack(spacing: 8) {
             if let replyTo {
                 HStack {
-                    Text("Yanıt: \(replyTo.text)").font(.caption).foregroundStyle(model.palette.secondary)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Yanıt").font(.caption2.weight(.semibold)).foregroundStyle(model.palette.accent)
+                        Text(replyTo.text).font(.caption).foregroundStyle(model.palette.secondary).lineLimit(2)
+                    }
                     Spacer()
                     Button("Kapat") { self.replyTo = nil }
                 }
@@ -241,6 +288,9 @@ struct ChatScreen: View {
                         .onChange(of: draft) { _, value in
                             if !value.isEmpty {
                                 model.destructListenedVoiceIfNeeded(contactID: contact.id, replyStarted: true)
+                                model.sendActivity(.typing, to: contact)
+                            } else {
+                                model.sendActivity(.idle, to: contact)
                             }
                             if model.settings.enterToSend, value.contains("\n") {
                                 sendDraft()
@@ -249,6 +299,9 @@ struct ChatScreen: View {
                     Button { showDrawer.toggle() } label: { Image(systemName: "face.smiling") }
                     PhotosPicker(selection: $pickerItem, matching: .images) {
                         Image(systemName: "camera.viewfinder")
+                    }
+                    Button { showVideoNote = true } label: {
+                        Image(systemName: "video.circle")
                     }
                     Button(model.t("chat.send")) { sendDraft() }
                         .font(.subheadline.weight(.semibold))
@@ -278,6 +331,7 @@ struct ChatScreen: View {
                     cancelArmed = false
                     recordStartedAt = Date()
                     model.destructListenedVoiceIfNeeded(contactID: contact.id, replyStarted: true)
+                    model.sendActivity(.recordingAudio, to: contact)
                     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                     if model.settings.radioChirp { model.haptics.chirp() }
                     try? model.haptics.startRecording()
@@ -296,9 +350,11 @@ struct ChatScreen: View {
                 recordStartedAt = nil
                 if cancelArmed && !lockedRecord {
                     model.haptics.cancelRecording()
+                    model.sendActivity(.idle, to: contact)
                     UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
                 } else if let recorded = model.haptics.stopRecording() {
-                    model.sendVoice(recorded.data, to: contact, duration: recorded.duration, waveform: recorded.samples)
+                    model.sendVoice(recorded.data, to: contact, duration: recorded.duration, waveform: recorded.samples, replyTo: replyTo?.id)
+                    replyTo = nil
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 }
                 lockedRecord = false
@@ -512,7 +568,7 @@ struct ViewOnceCard: View {
         HStack(spacing: 8) {
             Image(systemName: "checkmark.seal.fill")
                 .foregroundStyle(model.palette.accent)
-            Text("Açıldı · İmha edildi")
+            Text("İzlendi · İmha edildi")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(model.palette.secondary)
         }
@@ -535,11 +591,23 @@ struct ViewOnceViewer: View {
             let remain = max(0, 10 - elapsed)
             ZStack(alignment: .topTrailing) {
                 media
+                if model.screenCaptured || UIScreen.main.isCaptured {
+                    ZStack {
+                        Color.black
+                        VStack(spacing: 8) {
+                            Image(systemName: "eye.slash.fill")
+                                .foregroundStyle(model.palette.accent)
+                            Text("Ekran kaydı engellendi")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.white)
+                        }
+                    }
+                }
                 countdown(remain: remain)
                     .padding(8)
             }
-            .frame(width: 196, height: 196)
-            .clipShape(RoundedRectangle(cornerRadius: 18))
+            .frame(width: message.kind == .viewOnceVideo ? 220 : 196, height: message.kind == .viewOnceVideo ? 220 : 196)
+            .clipShape(message.kind == .viewOnceVideo ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: 18)))
             .onChange(of: remain <= 0) { _, done in
                 if done { onFinished() }
             }
@@ -557,6 +625,8 @@ struct ViewOnceViewer: View {
             Image(uiImage: image)
                 .resizable()
                 .scaledToFill()
+        } else if message.kind == .viewOnceVideo {
+            VideoNoteBubble(message: message, autoplay: true, onFinished: onFinished)
         } else {
             ZStack {
                 Color(red: 0.06, green: 0.06, blue: 0.07)
@@ -677,9 +747,14 @@ struct ContactDetailSheet: View {
                         ContactAvatarView(contact: contact, size: 52)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(contact.shownName).font(.headline)
-                            Text(contact.statusText.isEmpty ? contact.id : contact.statusText)
+                            Text(contact.presenceLine.isEmpty ? contact.id : contact.presenceLine)
                                 .font(.caption)
                                 .foregroundStyle(model.palette.secondary)
+                            if !contact.aboutHidden, !contact.bio.isEmpty {
+                                Text(contact.bio)
+                                    .font(.caption2)
+                                    .foregroundStyle(model.palette.secondary)
+                            }
                         }
                     }
                 }
@@ -746,6 +821,53 @@ struct SafetyView: View {
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(model.palette.background)
+        .foregroundStyle(model.palette.text)
+    }
+}
+
+struct MessageActionBar: View {
+    @EnvironmentObject var model: AppModel
+    let message: ChatMessage
+    var onReact: (String) -> Void
+    var onReply: () -> Void
+    var onCopy: () -> Void
+    var onDismiss: () -> Void
+
+    private let reactions = ["❤️", "😂", "👍", "🔥", "😮", "😢"]
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.35)
+                .ignoresSafeArea()
+                .onTapGesture(perform: onDismiss)
+            VStack(spacing: 12) {
+                HStack(spacing: 10) {
+                    ForEach(reactions, id: \.self) { emoji in
+                        Button(emoji) { onReact(emoji) }
+                            .font(.title2)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(model.palette.surface)
+                .clipShape(Capsule())
+
+                VStack(spacing: 0) {
+                    Button("Yanıtla", action: onReply)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                    if message.kind == .text {
+                        Divider()
+                        Button("Kopyala", action: onCopy)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                    }
+                }
+                .background(model.palette.surface)
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+                .frame(width: 220)
+            }
+        }
         .foregroundStyle(model.palette.text)
     }
 }

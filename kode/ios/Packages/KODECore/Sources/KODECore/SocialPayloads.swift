@@ -1,0 +1,117 @@
+import Foundation
+
+public struct SharedProfile: Codable, Equatable, Sendable {
+    public var displayName: String
+    public var bio: String?
+    public var presence: String?
+    public var avatarStyle: String?
+    public var photoJPEG: Data?
+    public var avatarHidden: Bool
+    public var aboutHidden: Bool
+
+    public init(
+        displayName: String,
+        bio: String? = nil,
+        presence: String? = nil,
+        avatarStyle: String? = nil,
+        photoJPEG: Data? = nil,
+        avatarHidden: Bool = false,
+        aboutHidden: Bool = false
+    ) {
+        self.displayName = displayName
+        self.bio = bio
+        self.presence = presence
+        self.avatarStyle = avatarStyle
+        self.photoJPEG = photoJPEG
+        self.avatarHidden = avatarHidden
+        self.aboutHidden = aboutHidden
+    }
+}
+
+public enum ProfilePrivacy {
+    public static func outgoing(
+        displayName: String,
+        bio: String,
+        presence: String,
+        avatarStyle: String,
+        photoJPEG: Data?,
+        shareAvatar: Bool,
+        shareAbout: Bool
+    ) -> SharedProfile {
+        SharedProfile(
+            displayName: displayName,
+            bio: shareAbout ? bio : nil,
+            presence: shareAbout ? presence : nil,
+            avatarStyle: shareAvatar ? avatarStyle : nil,
+            photoJPEG: shareAvatar ? photoJPEG : nil,
+            avatarHidden: !shareAvatar,
+            aboutHidden: !shareAbout
+        )
+    }
+}
+
+public enum TypingState: String, Codable, Sendable {
+    case idle
+    case typing
+    case recordingAudio
+    case recordingVideo
+
+    public var turkishLabel: String {
+        switch self {
+        case .idle: return ""
+        case .typing: return "yazıyor…"
+        case .recordingAudio: return "ses kaydediyor…"
+        case .recordingVideo: return "video kaydediyor…"
+        }
+    }
+}
+
+public enum ActivitySignal {
+    public static let throttle: TimeInterval = 2.5
+    public static let expire: TimeInterval = 4
+
+    public static func shouldSend(lastSent: Date?, now: Date = Date()) -> Bool {
+        guard let lastSent else { return true }
+        return now.timeIntervalSince(lastSent) >= throttle
+    }
+}
+
+public struct ReactionSignal: Codable, Equatable, Sendable {
+    public var messageID: String
+    public var emoji: String
+
+    public init(messageID: String, emoji: String) {
+        self.messageID = messageID
+        self.emoji = emoji
+    }
+}
+
+public struct VideoNoteWire: Equatable, Sendable {
+    public var viewOnce: Bool
+    public var duration: TimeInterval
+    public var mp4: Data
+
+    public init(viewOnce: Bool, duration: TimeInterval, mp4: Data) {
+        self.viewOnce = viewOnce
+        self.duration = duration
+        self.mp4 = mp4
+    }
+
+    public func encode() -> Data {
+        var out = Data()
+        out.append(viewOnce ? 1 : 0)
+        var millis = UInt32(max(0, duration) * 1000).bigEndian
+        withUnsafeBytes(of: &millis) { out.append(contentsOf: $0) }
+        out.append(mp4)
+        return out
+    }
+
+    public static func decode(_ data: Data) -> VideoNoteWire? {
+        guard data.count >= 5 else { return nil }
+        let viewOnce = data[data.startIndex] == 1
+        let millis = data.dropFirst().prefix(4).reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
+        let mp4 = Data(data.dropFirst(5))
+        guard !mp4.isEmpty else { return nil }
+        return VideoNoteWire(viewOnce: viewOnce, duration: TimeInterval(millis) / 1000, mp4: mp4)
+    }
+}

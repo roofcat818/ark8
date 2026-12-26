@@ -16,6 +16,8 @@ public enum PayloadKind: String, Codable, Sendable {
     case dummy
     case destructNotice
     case accountDestroyed
+    case videoNote
+    case reaction
 }
 
 public struct InnerPayload: Codable, Equatable, Sendable {
@@ -27,6 +29,7 @@ public struct InnerPayload: Codable, Equatable, Sendable {
     public var sentAt: Date
     public var replyTo: String?
     public var reaction: String?
+    public var messageID: String?
 
     public init(
         kind: PayloadKind,
@@ -36,7 +39,8 @@ public struct InnerPayload: Codable, Equatable, Sendable {
         body: Data,
         sentAt: Date = Date(),
         replyTo: String? = nil,
-        reaction: String? = nil
+        reaction: String? = nil,
+        messageID: String? = nil
     ) {
         self.kind = kind
         self.senderKodeID = senderKodeID
@@ -46,6 +50,7 @@ public struct InnerPayload: Codable, Equatable, Sendable {
         self.sentAt = sentAt
         self.replyTo = replyTo
         self.reaction = reaction
+        self.messageID = messageID
     }
 }
 

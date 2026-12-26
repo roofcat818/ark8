@@ -29,6 +29,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var lastNudgeAt: [String: Date] = [:]
     @Published var dissolving = false
     @Published var typingContactID: String?
+    @Published var typingState: TypingState = .idle
+    @Published var viewingViewOnceID: String?
+    @Published var screenCaptured = false
     @Published var playingVoiceID: String?
     @Published var voicePlaybackProgress: Double = 0
     @Published var voicePlaybackPlaying = false
@@ -55,7 +58,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     private var purgeTimer: Timer?
     private var coverTimer: Timer?
     private var screenshotObserver: NSObjectProtocol?
+    private var captureObserver: NSObjectProtocol?
     private var backgroundedAt: Date?
+    private var lastActivitySent: [String: Date] = [:]
+    private var typingExpiry: [String: Date] = [:]
 
     var palette: KODEPalette { KODEPalette.make(theme: settings.theme, accentHex: settings.accentHex) }
     var kodeID: String { identity.kodeID }
@@ -72,12 +78,24 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         profile.photoFile = vault.writeBlob(cleaned, name: "avatar.sealed.jpg")
         MemoryZeroize.wipe(&cleaned)
         persist()
+        broadcastProfile()
     }
 
     func removeProfilePhoto() {
         if let file = profile.photoFile { vault.deleteBlob(file) }
         profile.photoFile = nil
         persist()
+        broadcastProfile()
+    }
+
+    func contactImage(_ contact: Contact) -> UIImage? {
+        guard !contact.avatarHidden, let file = contact.photoFile, let data = vault.readBlob(file) else { return nil }
+        return UIImage(data: data)
+    }
+
+    func profileThumbnail() -> Data? {
+        guard let image = profileImage(), let data = image.jpegData(compressionQuality: 0.72) else { return nil }
+        return MediaSanitizer.squareThumbnail(from: data, side: 96)
     }
 
     func profileImage() -> UIImage? {
@@ -138,13 +156,23 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func handshakeCard() -> HandshakeCard {
-        HandshakeCard(
+        let shared = profile.sharedProfile(
+            photoJPEG: profileThumbnail(),
+            shareAvatar: settings.shareAvatar,
+            shareAbout: settings.shareAbout
+        )
+        return HandshakeCard(
             kodeID: kodeID,
-            displayName: profile.displayName.isEmpty ? kodeID : profile.displayName,
-            avatarStyle: profile.avatarPreset.rawValue,
+            displayName: shared.displayName.isEmpty ? kodeID : shared.displayName,
+            avatarStyle: shared.avatarStyle ?? "anonim",
             agreementPub: identity.publicIdentity.agreement,
             signingPub: identity.publicIdentity.signing,
-            inboxToken: ownInbox
+            inboxToken: ownInbox,
+            bio: shared.bio,
+            presence: shared.presence,
+            photoJPEG: shared.photoJPEG,
+            avatarHidden: shared.avatarHidden,
+            aboutHidden: shared.aboutHidden
         )
     }
 
@@ -203,8 +231,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             contacts[idx].avatarPreset = card.avatarStyle
             contacts[idx].inboxToken = card.inboxToken
             contacts[idx].isInitiator = initiator
+            applySharedProfile(card.sharedProfile, at: idx)
         } else {
-            let contact = Contact(
+            var contact = Contact(
                 id: card.kodeID,
                 displayName: card.displayName,
                 statusText: "",
@@ -217,6 +246,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 isInitiator: initiator,
                 inboxToken: card.inboxToken
             )
+            applySharedProfile(card.sharedProfile, to: &contact)
             contacts.append(contact)
             _ = session(for: contact, initiator: initiator)
         }
@@ -244,6 +274,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             return
         }
         profile.displayName = name
+        if profile.bio.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            profile.bio = "Güvenlik için KODE"
+        }
+        profile.presence = .available
         profile.statusText = profile.presence.turkishLabel
         profile.avatarSymbol = profile.avatarPreset.symbol
         profile.setupComplete = true
@@ -262,9 +296,58 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func broadcastProfile() {
-        guard let data = try? JSONEncoder().encode(profile.card) else { return }
+        let shared = profile.sharedProfile(
+            photoJPEG: profileThumbnail(),
+            shareAvatar: settings.shareAvatar,
+            shareAbout: settings.shareAbout
+        )
+        guard let data = try? JSONEncoder().encode(shared) else { return }
         for contact in contacts where !contact.blocked {
             transmit(kind: .profile, body: data, to: contact, replyTo: nil, messageID: nil)
+        }
+    }
+
+    func applySharedProfile(_ shared: SharedProfile, from contact: Contact) {
+        guard let idx = contacts.firstIndex(where: { $0.id == contact.id }) else { return }
+        applySharedProfile(shared, at: idx)
+        persist()
+    }
+
+    private func applySharedProfile(_ shared: SharedProfile, at idx: Int) {
+        applySharedProfile(shared, to: &contacts[idx])
+    }
+
+    private func applySharedProfile(_ shared: SharedProfile, to contact: inout Contact) {
+        if !shared.displayName.isEmpty {
+            contact.displayName = shared.displayName
+        }
+        contact.avatarHidden = shared.avatarHidden
+        contact.aboutHidden = shared.aboutHidden
+        if shared.avatarHidden {
+            if let file = contact.photoFile { vault.deleteBlob(file) }
+            contact.photoFile = nil
+            contact.avatarPreset = "anonim"
+        } else {
+            if let style = shared.avatarStyle, !style.isEmpty {
+                contact.avatarPreset = style
+            }
+            if let jpeg = shared.photoJPEG, !jpeg.isEmpty {
+                if let old = contact.photoFile { vault.deleteBlob(old) }
+                contact.photoFile = vault.writeBlob(jpeg, name: "peer-\(contact.id).jpg")
+            } else if shared.photoJPEG == nil, shared.avatarStyle != nil {
+                if let old = contact.photoFile { vault.deleteBlob(old) }
+                contact.photoFile = nil
+            }
+        }
+        if shared.aboutHidden {
+            contact.bio = ""
+            contact.statusText = ""
+        } else {
+            contact.bio = shared.bio ?? contact.bio
+            if let raw = shared.presence, let presence = PresenceStatus(rawValue: raw) {
+                contact.presence = presence
+            }
+            contact.statusText = contact.presenceLine
         }
     }
 
@@ -273,17 +356,16 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func applyProfileCard(_ card: ProfileCard?, from contact: Contact) {
-        guard let idx = contacts.firstIndex(where: { $0.id == contact.id }) else { return }
-        if let card {
-            if contacts[idx].localNickname.isEmpty {
-                contacts[idx].displayName = card.nickname
-            } else {
-                contacts[idx].displayName = card.nickname
-            }
-            contacts[idx].statusText = card.note.isEmpty ? card.presence.turkishLabel : card.note
-            contacts[idx].avatarPreset = card.avatarPreset
-        }
-        persist()
+        guard let card else { return }
+        applySharedProfile(
+            SharedProfile(
+                displayName: card.nickname,
+                bio: card.note,
+                presence: card.presence.rawValue,
+                avatarStyle: card.avatarPreset
+            ),
+            from: contact
+        )
     }
 
     func clearChat(_ contact: Contact) {
@@ -415,6 +497,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         messages.append(message)
         persist()
         transmit(kind: .text, body: Data(trimmed.utf8), to: contact, replyTo: replyTo, messageID: message.id)
+        sendActivity(.idle, to: contact)
         if contact.isDemo {
             typingContactID = contact.id
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
@@ -424,7 +507,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
     }
 
-    func sendVoice(_ data: Data, to contact: Contact, duration: TimeInterval = 0, waveform: [Float] = []) {
+    func sendVoice(_ data: Data, to contact: Contact, duration: TimeInterval = 0, waveform: [Float] = [], replyTo: String? = nil) {
         destructListenedVoiceIfNeeded(contactID: contact.id, replyStarted: true)
         let now = Date()
         let name = vault.writeBlob(data, name: "voice-\(UUID().uuidString).m4a")
@@ -440,7 +523,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             createdAt: now,
             expiresAt: AutoDestructEngine.expiry(createdAt: now, interval: settings.defaultDestruct),
             status: .sending,
-            replyTo: nil,
+            replyTo: replyTo,
             reaction: nil,
             listened: false,
             collapsed: false,
@@ -449,7 +532,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         )
         messages.append(message)
         persist()
-        transmit(kind: .voice, body: data, to: contact, replyTo: nil, messageID: message.id)
+        transmit(kind: .voice, body: data, to: contact, replyTo: replyTo, messageID: message.id)
+        sendActivity(.idle, to: contact)
         if contact.isDemo {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                 self.receiveDemo(kind: .voice, body: data, from: contact)
@@ -494,6 +578,50 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 self.receiveDemo(kind: .nudge, body: Data("nudge".utf8), from: contact)
             }
         }
+    }
+
+    func sendVideoNote(_ mp4: Data, duration: TimeInterval, viewOnce: Bool, to contact: Contact, replyTo: String? = nil) {
+        guard mp4.count <= 1_400_000 else {
+            toast = "Video not çok büyük"
+            return
+        }
+        let wire = VideoNoteWire(viewOnce: viewOnce, duration: min(10, duration), mp4: mp4)
+        let body = wire.encode()
+        let now = Date()
+        let name = vault.writeBlob(mp4, name: "video-\(UUID().uuidString).mp4")
+        let message = ChatMessage(
+            id: UUID().uuidString,
+            contactID: contact.id,
+            kind: viewOnce ? .viewOnceVideo : .videoNote,
+            text: viewOnce ? "Tek izlenmelik video" : "Video not",
+            audioFile: nil,
+            mediaFile: name,
+            outgoing: true,
+            createdAt: now,
+            expiresAt: AutoDestructEngine.expiry(createdAt: now, interval: settings.defaultDestruct),
+            status: .sending,
+            replyTo: replyTo,
+            reaction: nil,
+            listened: false,
+            collapsed: false,
+            duration: wire.duration
+        )
+        messages.append(message)
+        persist()
+        transmit(kind: .videoNote, body: body, to: contact, replyTo: replyTo, messageID: message.id)
+        sendActivity(.idle, to: contact)
+        if contact.isDemo {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                self.receiveDemo(kind: .videoNote, body: body, from: contact)
+            }
+        }
+    }
+
+    func sendActivity(_ state: TypingState, to contact: Contact) {
+        guard settings.typingIndicator else { return }
+        if state != .idle, !ActivitySignal.shouldSend(lastSent: lastActivitySent[contact.id]) { return }
+        lastActivitySent[contact.id] = Date()
+        transmit(kind: .typing, body: Data(state.rawValue.utf8), to: contact, replyTo: nil, messageID: nil)
     }
 
     func sendViewOnce(imageData: Data, to contact: Contact) {
@@ -576,6 +704,17 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         guard let idx = messages.firstIndex(where: { $0.id == message.id }) else { return }
         messages[idx].reaction = emoji
         persist()
+        guard let contact = contacts.first(where: { $0.id == message.contactID }) else { return }
+        let signal = ReactionSignal(messageID: message.id, emoji: emoji)
+        if let data = try? JSONEncoder().encode(signal) {
+            transmit(kind: .reaction, body: data, to: contact, replyTo: nil, messageID: nil)
+        }
+    }
+
+    func quotedPreview(for message: ChatMessage) -> String? {
+        guard let replyTo = message.replyTo,
+              let original = messages.first(where: { $0.id == replyTo }) else { return nil }
+        return original.text
     }
 
     func deleteMessage(_ message: ChatMessage) {
@@ -628,6 +767,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     func openViewOnce(_ message: ChatMessage) {
         guard let idx = messages.firstIndex(where: { $0.id == message.id }) else { return }
         messages[idx].listened = true
+        viewingViewOnceID = message.id
         persist()
     }
 
@@ -639,6 +779,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         messages[idx].mediaFile = nil
         messages[idx].viewOnceOpened = true
         messages[idx].listened = true
+        messages[idx].text = "İzlendi · İmha edildi"
+        if viewingViewOnceID == message.id { viewingViewOnceID = nil }
         persist()
     }
 
@@ -907,6 +1049,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         if !relayConnected {
             relay.connect(urlString: Self.liveRelayURL)
         }
+        broadcastProfile()
     }
 
     func clearCache() {
@@ -999,7 +1142,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             senderAgreementPub: identity.publicIdentity.agreement,
             senderSigningPub: identity.publicIdentity.signing,
             body: body,
-            replyTo: replyTo
+            replyTo: replyTo,
+            messageID: messageID
         )
         let mailbox = mailboxOverride ?? contact.resolvedInbox
         if let packet = try? SealedSender.seal(payload: payload, state: &state, mailboxHex: mailbox) {
@@ -1110,7 +1254,23 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             media = vault.writeBlob(payload.body, name: "once-\(UUID().uuidString).jpg")
         case .screenshotAlert:
             kind = .system
-            text = "Karşı taraf ekran görüntüsü aldı"
+            text = "Ekran görüntüsü alındı"
+        case .typing:
+            applyTyping(payload.body, from: contact)
+            return
+        case .reaction:
+            if let signal = try? JSONDecoder().decode(ReactionSignal.self, from: payload.body),
+               let idx = messages.firstIndex(where: { $0.id == signal.messageID && $0.contactID == contact.id }) {
+                messages[idx].reaction = signal.emoji
+                persist()
+            }
+            return
+        case .videoNote:
+            guard let wire = VideoNoteWire.decode(payload.body) else { return }
+            kind = wire.viewOnce ? .viewOnceVideo : .videoNote
+            text = wire.viewOnce ? "Tek izlenmelik video" : "Video not"
+            media = vault.writeBlob(wire.mp4, name: "video-\(UUID().uuidString).mp4")
+            duration = wire.duration
         case .receipt:
             if let id = String(data: payload.body, encoding: .utf8),
                let idx = messages.firstIndex(where: { $0.id == id && $0.outgoing }) {
@@ -1130,7 +1290,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             applyProfileCard(nil, from: contact)
             return
         case .profile:
-            if let card = try? JSONDecoder().decode(ProfileCard.self, from: payload.body) {
+            if let shared = try? JSONDecoder().decode(SharedProfile.self, from: payload.body) {
+                applySharedProfile(shared, from: contact)
+            } else if let card = try? JSONDecoder().decode(ProfileCard.self, from: payload.body) {
                 applyProfileCard(card, from: contact)
             }
             return
@@ -1140,10 +1302,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         default:
             break
         }
-        transmit(kind: .receipt, body: Data((messages.last?.id ?? "").utf8), to: contact, replyTo: nil, messageID: nil)
+        let incomingID = payload.messageID ?? UUID().uuidString
+        transmit(kind: .receipt, body: Data(incomingID.utf8), to: contact, replyTo: nil, messageID: nil)
         messages.append(
             ChatMessage(
-                id: UUID().uuidString,
+                id: incomingID,
                 contactID: contact.id,
                 kind: kind,
                 text: text,
@@ -1218,9 +1381,54 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func screenshotTaken() {
-        guard settings.screenshotAlerts, let chat = activeChatID, let contact = contacts.first(where: { $0.id == chat }) else { return }
+        let viewing = viewingViewOnceID != nil
+        guard (settings.screenshotAlerts || viewing), let chat = activeChatID, let contact = contacts.first(where: { $0.id == chat }) else { return }
         transmit(kind: .screenshotAlert, body: Data("screenshot".utf8), to: contact, replyTo: nil, messageID: nil)
+        let now = Date()
+        messages.append(
+            ChatMessage(
+                id: UUID().uuidString,
+                contactID: contact.id,
+                kind: .system,
+                text: "Ekran görüntüsü alındı",
+                audioFile: nil,
+                mediaFile: nil,
+                outgoing: true,
+                createdAt: now,
+                expiresAt: AutoDestructEngine.expiry(createdAt: now, interval: settings.defaultDestruct),
+                status: .delivered,
+                replyTo: nil,
+                reaction: nil,
+                listened: true,
+                collapsed: false
+            )
+        )
+        persist()
         toast = "Ekran görüntüsü uyarısı gönderildi"
+    }
+
+    private func applyTyping(_ body: Data, from contact: Contact) {
+        let raw = String(data: body, encoding: .utf8) ?? ""
+        let state = TypingState(rawValue: raw) ?? .idle
+        if state == .idle {
+            if typingContactID == contact.id {
+                typingContactID = nil
+                typingState = .idle
+            }
+            typingExpiry[contact.id] = nil
+            return
+        }
+        typingContactID = contact.id
+        typingState = state
+        let until = Date().addingTimeInterval(ActivitySignal.expire)
+        typingExpiry[contact.id] = until
+        DispatchQueue.main.asyncAfter(deadline: .now() + ActivitySignal.expire) { [weak self] in
+            guard let self else { return }
+            if self.typingExpiry[contact.id] == until, self.typingContactID == contact.id {
+                self.typingContactID = nil
+                self.typingState = .idle
+            }
+        }
     }
 
     private func startPurgeLoop() {
@@ -1275,6 +1483,16 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor in self?.screenshotTaken() }
+        }
+        screenCaptured = UIScreen.main.isCaptured
+        captureObserver = NotificationCenter.default.addObserver(
+            forName: UIScreen.capturedDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.screenCaptured = UIScreen.main.isCaptured
+            }
         }
         NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in

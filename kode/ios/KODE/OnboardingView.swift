@@ -15,6 +15,11 @@ struct OnboardingView: View {
                 Text(model.t("onboard.tagline"))
                     .foregroundStyle(model.palette.secondary)
 
+                TextField("Görünen Ad", text: $model.profile.displayName)
+                    .padding(12)
+                    .background(model.palette.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+
                 ProfileAvatarView(size: 88)
                 HStack(spacing: 12) {
                     ForEach(AvatarPreset.allCases) { preset in
@@ -44,24 +49,7 @@ struct OnboardingView: View {
                     Button(model.t("profile.camera")) { showCamera = true }
                 }
 
-                TextField("Görünen Ad", text: $model.profile.displayName)
-                    .padding(12)
-                    .background(model.palette.surface)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-
-                Picker("Durum", selection: $model.profile.presence) {
-                    ForEach(PresenceStatus.switcherCases, id: \.self) { status in
-                        Text(status.turkishLabel).tag(status)
-                    }
-                }
-                .pickerStyle(.segmented)
-
-                TextField("Kısa durum notu", text: $model.profile.bio)
-                    .padding(12)
-                    .background(model.palette.surface)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-
-                Button(model.t("onboard.enter")) {
+                Button("Başla") {
                     model.completeOnboarding()
                 }
                 .buttonStyle(KODEPrimaryButton())
@@ -69,6 +57,12 @@ struct OnboardingView: View {
             .padding(24)
         }
         .foregroundStyle(model.palette.text)
+        .onAppear {
+            model.profile.presence = .available
+            if model.profile.bio.isEmpty {
+                model.profile.bio = "Güvenlik için KODE"
+            }
+        }
         .onChange(of: pickerItem) { _, item in
             Task {
                 if let data = try? await item?.loadTransferable(type: Data.self) {

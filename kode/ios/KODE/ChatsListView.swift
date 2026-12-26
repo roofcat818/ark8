@@ -81,6 +81,12 @@ struct ChatsListView: View {
                         .font(.caption)
                         .foregroundStyle(model.palette.secondary)
                         .lineLimit(1)
+                    if !contact.presenceLine.isEmpty {
+                        Text(contact.presenceLine)
+                            .font(.caption2)
+                            .foregroundStyle(model.palette.secondary)
+                            .lineLimit(1)
+                    }
                 }
                 Spacer()
                 if contact.blocked {

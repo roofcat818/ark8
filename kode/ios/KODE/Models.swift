@@ -6,7 +6,7 @@ enum DeliveryStatus: String, Codable {
 }
 
 enum MessageKind: String, Codable {
-    case text, voice, nudge, viewOncePhoto, viewOnceVideo, system, destructedVoice
+    case text, voice, nudge, viewOncePhoto, viewOnceVideo, videoNote, system, destructedVoice
 }
 
 struct Contact: Identifiable, Codable, Equatable {
@@ -24,6 +24,11 @@ struct Contact: Identifiable, Codable, Equatable {
     var avatarPreset: String = "anonim"
     var isInitiator: Bool = true
     var inboxToken: String = ""
+    var bio: String = ""
+    var presence: PresenceStatus = .available
+    var photoFile: String? = nil
+    var avatarHidden: Bool = false
+    var aboutHidden: Bool = false
 
     var publicIdentity: IdentityPublic {
         IdentityPublic(agreement: agreementPub, signing: signingPub)
@@ -40,6 +45,7 @@ struct Contact: Identifiable, Codable, Equatable {
     enum CodingKeys: String, CodingKey {
         case id, displayName, statusText, agreementPub, signingPub, verified, blockedUnknown, isDemo
         case localNickname, archived, blocked, avatarPreset, isInitiator, inboxToken
+        case bio, presence, photoFile, avatarHidden, aboutHidden
     }
 
     init(
@@ -56,7 +62,12 @@ struct Contact: Identifiable, Codable, Equatable {
         blocked: Bool = false,
         avatarPreset: String = "anonim",
         isInitiator: Bool = true,
-        inboxToken: String = ""
+        inboxToken: String = "",
+        bio: String = "",
+        presence: PresenceStatus = .available,
+        photoFile: String? = nil,
+        avatarHidden: Bool = false,
+        aboutHidden: Bool = false
     ) {
         self.id = id
         self.displayName = displayName
@@ -72,6 +83,11 @@ struct Contact: Identifiable, Codable, Equatable {
         self.avatarPreset = avatarPreset
         self.isInitiator = isInitiator
         self.inboxToken = inboxToken.isEmpty ? BlindMailbox.inboxTokenHex(agreementPublic: agreementPub) : inboxToken
+        self.bio = bio
+        self.presence = presence
+        self.photoFile = photoFile
+        self.avatarHidden = avatarHidden
+        self.aboutHidden = aboutHidden
     }
 
     init(from decoder: Decoder) throws {
@@ -91,6 +107,18 @@ struct Contact: Identifiable, Codable, Equatable {
         isInitiator = try c.decodeIfPresent(Bool.self, forKey: .isInitiator) ?? true
         let storedInbox = try c.decodeIfPresent(String.self, forKey: .inboxToken) ?? ""
         inboxToken = storedInbox.isEmpty ? BlindMailbox.inboxTokenHex(agreementPublic: agreementPub) : storedInbox
+        bio = try c.decodeIfPresent(String.self, forKey: .bio) ?? ""
+        presence = try c.decodeIfPresent(PresenceStatus.self, forKey: .presence) ?? .available
+        photoFile = try c.decodeIfPresent(String.self, forKey: .photoFile)
+        avatarHidden = try c.decodeIfPresent(Bool.self, forKey: .avatarHidden) ?? false
+        aboutHidden = try c.decodeIfPresent(Bool.self, forKey: .aboutHidden) ?? false
+    }
+
+    var presenceLine: String {
+        if aboutHidden { return "" }
+        let status = presence.turkishLabel
+        if bio.isEmpty { return status }
+        return "\(status) · \(bio)"
     }
 
     var resolvedInbox: String {
@@ -353,7 +381,7 @@ struct ProfileCard: Codable, Equatable {
 struct ProfileState: Codable, Equatable {
     var displayName: String = ""
     var statusText: String = "Müsait"
-    var bio: String = ""
+    var bio: String = "Güvenlik için KODE"
     var avatarSymbol: String = "circle.hexagongrid.fill"
     var photoFile: String? = nil
     var presence: PresenceStatus = .available
@@ -370,7 +398,8 @@ struct ProfileState: Codable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         displayName = try c.decodeIfPresent(String.self, forKey: .displayName) ?? ""
         statusText = try c.decodeIfPresent(String.self, forKey: .statusText) ?? "Müsait"
-        bio = try c.decodeIfPresent(String.self, forKey: .bio) ?? ""
+        let storedBio = try c.decodeIfPresent(String.self, forKey: .bio) ?? ""
+        bio = storedBio.isEmpty ? "Güvenlik için KODE" : storedBio
         avatarSymbol = try c.decodeIfPresent(String.self, forKey: .avatarSymbol) ?? "circle.hexagongrid.fill"
         photoFile = try c.decodeIfPresent(String.self, forKey: .photoFile)
         presence = try c.decodeIfPresent(PresenceStatus.self, forKey: .presence) ?? .available
@@ -378,12 +407,15 @@ struct ProfileState: Codable, Equatable {
         setupComplete = try c.decodeIfPresent(Bool.self, forKey: .setupComplete) ?? false
     }
 
-    var card: ProfileCard {
-        ProfileCard(
-            nickname: displayName,
-            presence: presence,
-            note: bio.isEmpty ? statusText : bio,
-            avatarPreset: avatarPreset.rawValue
+    func sharedProfile(photoJPEG: Data?, shareAvatar: Bool, shareAbout: Bool) -> SharedProfile {
+        ProfilePrivacy.outgoing(
+            displayName: displayName,
+            bio: bio.isEmpty ? "Güvenlik için KODE" : bio,
+            presence: presence.rawValue,
+            avatarStyle: avatarPreset.rawValue,
+            photoJPEG: photoJPEG,
+            shareAvatar: shareAvatar,
+            shareAbout: shareAbout
         )
     }
 }
@@ -399,6 +431,8 @@ struct KODESettings: Codable, Equatable {
     var screenshotAlerts: Bool = true
     var readReceipts: Bool = true
     var typingIndicator: Bool = true
+    var shareAvatar: Bool = true
+    var shareAbout: Bool = true
     var blockUnknownInvites: Bool = false
     var defaultDestruct: DestructInterval = .twentyFourHours
     var voiceRule: VoiceDestructRule = .afterListenThenReply
@@ -427,6 +461,64 @@ struct KODESettings: Codable, Equatable {
     var callNotifications: Bool = true
     var disablePredictiveKeyboard: Bool = true
     var alternateIcon: String = "AppIcon"
+
+    enum CodingKeys: String, CodingKey {
+        case theme, accentHex, language, biometricLock, pinLock, lockTimeout
+        case hideAppSwitcher, screenshotAlerts, readReceipts, typingIndicator
+        case shareAvatar, shareAbout, blockUnknownInvites, defaultDestruct, voiceRule
+        case callLogRule, forceTURN, lowData, relayURL, demoMode, coverTraffic
+        case nudgeEnabled, nudgeSpamGuard, shakeAnimation, hapticPattern
+        case radioClickHaptic, radioChirp, defaultComposer, liveRadio, proximityEarpiece
+        case bubbleStyle, fontSize, enterToSend, viewOnceDefault, stripEXIF
+        case hideNotificationPreview, quietHours, callNotifications
+        case disablePredictiveKeyboard, alternateIcon
+    }
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        theme = try c.decodeIfPresent(AppThemeKind.self, forKey: .theme) ?? .graphite
+        accentHex = try c.decodeIfPresent(String.self, forKey: .accentHex) ?? "C81E32"
+        language = try c.decodeIfPresent(String.self, forKey: .language) ?? "system"
+        biometricLock = try c.decodeIfPresent(Bool.self, forKey: .biometricLock) ?? false
+        pinLock = try c.decodeIfPresent(Bool.self, forKey: .pinLock) ?? false
+        lockTimeout = try c.decodeIfPresent(LockTimeout.self, forKey: .lockTimeout) ?? .immediately
+        hideAppSwitcher = try c.decodeIfPresent(Bool.self, forKey: .hideAppSwitcher) ?? true
+        screenshotAlerts = try c.decodeIfPresent(Bool.self, forKey: .screenshotAlerts) ?? true
+        readReceipts = try c.decodeIfPresent(Bool.self, forKey: .readReceipts) ?? true
+        typingIndicator = try c.decodeIfPresent(Bool.self, forKey: .typingIndicator) ?? true
+        shareAvatar = try c.decodeIfPresent(Bool.self, forKey: .shareAvatar) ?? true
+        shareAbout = try c.decodeIfPresent(Bool.self, forKey: .shareAbout) ?? true
+        blockUnknownInvites = try c.decodeIfPresent(Bool.self, forKey: .blockUnknownInvites) ?? false
+        defaultDestruct = try c.decodeIfPresent(DestructInterval.self, forKey: .defaultDestruct) ?? .twentyFourHours
+        voiceRule = try c.decodeIfPresent(VoiceDestructRule.self, forKey: .voiceRule) ?? .afterListenThenReply
+        callLogRule = try c.decodeIfPresent(CallLogDestructRule.self, forKey: .callLogRule) ?? .twentyFourHours
+        forceTURN = try c.decodeIfPresent(Bool.self, forKey: .forceTURN) ?? true
+        lowData = try c.decodeIfPresent(Bool.self, forKey: .lowData) ?? false
+        relayURL = try c.decodeIfPresent(String.self, forKey: .relayURL) ?? "https://kode-relay.apps.grok.bot"
+        demoMode = try c.decodeIfPresent(Bool.self, forKey: .demoMode) ?? false
+        coverTraffic = try c.decodeIfPresent(Bool.self, forKey: .coverTraffic) ?? false
+        nudgeEnabled = try c.decodeIfPresent(Bool.self, forKey: .nudgeEnabled) ?? true
+        nudgeSpamGuard = try c.decodeIfPresent(Bool.self, forKey: .nudgeSpamGuard) ?? true
+        shakeAnimation = try c.decodeIfPresent(Bool.self, forKey: .shakeAnimation) ?? true
+        hapticPattern = try c.decodeIfPresent(Bool.self, forKey: .hapticPattern) ?? true
+        radioClickHaptic = try c.decodeIfPresent(Bool.self, forKey: .radioClickHaptic) ?? true
+        radioChirp = try c.decodeIfPresent(Bool.self, forKey: .radioChirp) ?? false
+        defaultComposer = try c.decodeIfPresent(ComposerMode.self, forKey: .defaultComposer) ?? .keyboard
+        liveRadio = try c.decodeIfPresent(Bool.self, forKey: .liveRadio) ?? true
+        proximityEarpiece = try c.decodeIfPresent(Bool.self, forKey: .proximityEarpiece) ?? true
+        bubbleStyle = try c.decodeIfPresent(BubbleStyle.self, forKey: .bubbleStyle) ?? .rounded
+        fontSize = try c.decodeIfPresent(Double.self, forKey: .fontSize) ?? 16
+        enterToSend = try c.decodeIfPresent(Bool.self, forKey: .enterToSend) ?? false
+        viewOnceDefault = try c.decodeIfPresent(Bool.self, forKey: .viewOnceDefault) ?? true
+        stripEXIF = try c.decodeIfPresent(Bool.self, forKey: .stripEXIF) ?? true
+        hideNotificationPreview = try c.decodeIfPresent(Bool.self, forKey: .hideNotificationPreview) ?? true
+        quietHours = try c.decodeIfPresent(Bool.self, forKey: .quietHours) ?? false
+        callNotifications = try c.decodeIfPresent(Bool.self, forKey: .callNotifications) ?? true
+        disablePredictiveKeyboard = try c.decodeIfPresent(Bool.self, forKey: .disablePredictiveKeyboard) ?? true
+        alternateIcon = try c.decodeIfPresent(String.self, forKey: .alternateIcon) ?? "AppIcon"
+    }
 }
 
 enum SASEmoji {

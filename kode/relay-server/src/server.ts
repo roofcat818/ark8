@@ -526,7 +526,7 @@ function readJson(
     let size = 0;
     req.on("data", (chunk: Buffer) => {
       size += chunk.length;
-      if (size > 512_000) {
+      if (size > 8_000_000) {
         req.destroy();
         resolve(null);
         return;

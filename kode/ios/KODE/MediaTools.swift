@@ -34,6 +34,26 @@ enum MediaSanitizer {
         CGImageDestinationFinalize(dest)
         return destData as Data
     }
+
+    static func squareThumbnail(from imageData: Data, side: CGFloat) -> Data? {
+        guard let image = UIImage(data: imageData) else { return nil }
+        let length = min(image.size.width, image.size.height)
+        let origin = CGPoint(x: (image.size.width - length) / 2, y: (image.size.height - length) / 2)
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        format.opaque = true
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format)
+        let cropped = renderer.image { _ in
+            image.draw(in: CGRect(
+                x: -origin.x * side / length,
+                y: -origin.y * side / length,
+                width: image.size.width * side / length,
+                height: image.size.height * side / length
+            ))
+        }
+        guard let jpeg = cropped.jpegData(compressionQuality: 0.62) else { return nil }
+        return stripEXIF(from: jpeg)
+    }
 }
 
 final class QRScannerController: NSObject, AVCaptureMetadataOutputObjectsDelegate {

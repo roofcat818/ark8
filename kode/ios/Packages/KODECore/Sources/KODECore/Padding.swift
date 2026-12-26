@@ -5,6 +5,10 @@ public enum PacketBucket: Int, CaseIterable, Sendable {
     case kb4 = 4096
     case kb16 = 16384
     case kb64 = 65536
+    case kb512 = 524288
+    case mb1 = 1048576
+    case mb2 = 2097152
+    case mb4 = 4194304
 
     public static func fitting(_ payloadSize: Int) -> PacketBucket? {
         // 4 byte length prefix + payload must fit.

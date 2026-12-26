@@ -157,11 +157,28 @@ struct ContactAvatarView: View {
     var size: CGFloat = 44
 
     var body: some View {
-        KODEMascotAvatar(
-            style: KODEAvatarStyle.from(preset: contact.avatarPreset),
-            size: size,
-            accent: model.palette.accent
-        )
+        Group {
+            if let image = model.contactImage(contact) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            } else if contact.avatarHidden {
+                ZStack {
+                    Circle().fill(model.palette.elevated)
+                    Text("K")
+                        .font(.system(size: size * 0.38, weight: .bold, design: .rounded))
+                        .foregroundStyle(model.palette.accent)
+                }
+            } else {
+                KODEMascotAvatar(
+                    style: KODEAvatarStyle.from(preset: contact.avatarPreset),
+                    size: size,
+                    accent: model.palette.accent
+                )
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
         .overlay(Circle().stroke(model.palette.accent.opacity(0.55), lineWidth: 1.5))
     }
 }

@@ -105,7 +105,7 @@ struct IdentityProfileSettings: View {
                         Text(status.turkishLabel).tag(status)
                     }
                 }
-                TextField(model.t("profile.bio"), text: Binding(
+                TextField("Hakkında", text: Binding(
                     get: { model.profile.bio },
                     set: { value in model.updateProfile { $0.bio = value } }
                 ), axis: .vertical)
@@ -201,7 +201,9 @@ struct PrivacySettings: View {
             Toggle("App Switcher gizleme", isOn: bind(\.hideAppSwitcher))
             Toggle("Ekran görüntüsü uyarısı", isOn: bind(\.screenshotAlerts))
             Toggle("Okundu bilgisi", isOn: bind(\.readReceipts))
-            Toggle("Yazıyor göstergesi", isOn: bind(\.typingIndicator))
+            Toggle("Yazıyor / Kaydediyor Göstergesi", isOn: bind(\.typingIndicator))
+            Toggle("Profil Fotoğrafı / Avatarı Göster", isOn: bind(\.shareAvatar))
+            Toggle("Hakkında ve Durumu Göster", isOn: bind(\.shareAbout))
             Toggle("Bilinmeyen davetleri engelle", isOn: bind(\.blockUnknownInvites))
             Button(model.t("privacy.panic"), role: .destructive) { confirmPanic = true }
         }
