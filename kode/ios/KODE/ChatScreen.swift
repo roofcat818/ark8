@@ -1,0 +1,376 @@
+import SwiftUI
+import PhotosUI
+import UIKit
+import KODECore
+
+struct ChatScreen: View {
+    @EnvironmentObject var model: AppModel
+    let contact: Contact
+    @State private var draft = ""
+    @State private var replyTo: ChatMessage?
+    @State private var showDrawer = false
+    @State private var pickerItem: PhotosPickerItem?
+    @State private var holding = false
+    @State private var cancelArmed = false
+    @State private var lockedRecord = false
+    @State private var wave: CGFloat = 0.2
+    @State private var revealID: String?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(spacing: 10) {
+                        ForEach(model.messages(for: contact.id)) { message in
+                            bubble(message)
+                                .id(message.id)
+                                .snappyAppear()
+                        }
+                    }
+                    .padding(12)
+                }
+                .onChange(of: model.messages.count) { _, _ in
+                    if let last = model.messages(for: contact.id).last {
+                        proxy.scrollTo(last.id, anchor: .bottom)
+                    }
+                }
+            }
+            if model.typingContactID == contact.id, model.settings.typingIndicator {
+                Text(model.t("chat.typing"))
+                    .font(.caption)
+                    .foregroundStyle(model.palette.secondary)
+                    .padding(.horizontal, 16)
+                    .transition(.opacity)
+            }
+            if showDrawer { EmojiStickerDrawer { emoji in
+                draft += emoji
+                showDrawer = false
+            } sticker: { sticker in
+                model.sendText(sticker, to: contact, replyTo: replyTo?.id)
+                showDrawer = false
+            } }
+            composer
+        }
+        .background(model.palette.background)
+        .navigationBarTitleDisplayMode(.inline)
+        .animation(KODEMotion.snap, value: model.composerMode)
+        .animation(KODEMotion.fade, value: model.typingContactID)
+        .animation(KODEMotion.snap, value: showDrawer)
+        .onAppear {
+            model.activeChatID = contact.id
+            model.composerMode = model.settings.defaultComposer
+        }
+        .onDisappear { model.activeChatID = nil }
+        .onChange(of: pickerItem) { _, item in
+            Task {
+                if let data = try? await item?.loadTransferable(type: Data.self) {
+                    model.sendViewOnce(imageData: data, to: contact)
+                }
+            }
+        }
+        .overlay {
+            if holding { waveformOverlay }
+        }
+    }
+
+    private var header: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(contact.displayName).font(.headline).foregroundStyle(model.palette.text)
+                Text(contact.verified ? "Parmak izi doğrulandı" : "Doğrulanmadı")
+                    .font(.caption2)
+                    .foregroundStyle(model.palette.secondary)
+            }
+            Spacer()
+            NavigationLink(model.t("chat.security")) {
+                SafetyView(contact: contact)
+            }
+            .font(.caption)
+            Button {
+                model.sendNudge(to: contact)
+            } label: {
+                Image(systemName: "waveform.path")
+                    .padding(8)
+                    .background(model.palette.elevated)
+                    .clipShape(Circle())
+            }
+            Button {
+                model.startCall(with: contact)
+            } label: {
+                Image(systemName: "phone.fill")
+                    .padding(8)
+                    .background(model.palette.elevated)
+                    .clipShape(Circle())
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(model.palette.surface)
+    }
+
+    @ViewBuilder
+    private func bubble(_ message: ChatMessage) -> some View {
+        HStack {
+            if message.outgoing { Spacer(minLength: 48) }
+            VStack(alignment: message.outgoing ? .trailing : .leading, spacing: 4) {
+                if message.kind == .destructedVoice {
+                    Text(model.t("chat.listened"))
+                        .italic()
+                        .foregroundStyle(model.palette.secondary)
+                        .padding(10)
+                        .background(model.palette.surface)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .transition(.asymmetric(insertion: .opacity, removal: .move(edge: .leading).combined(with: .opacity)))
+                } else if message.kind == .voice {
+                    Button {
+                        model.playVoice(message)
+                    } label: {
+                        Label(message.listened ? model.t("chat.listened") : model.t("chat.voice"), systemImage: "play.fill")
+                            .padding(12)
+                            .foregroundStyle(message.outgoing ? model.palette.onAccent : model.palette.text)
+                            .background(message.outgoing ? model.palette.bubbleMine : model.palette.bubbleTheirs)
+                            .clipShape(RoundedRectangle(cornerRadius: model.settings.bubbleStyle == .rounded ? 18 : 8))
+                    }
+                } else if message.kind == .viewOncePhoto {
+                    viewOnceTile(message)
+                } else if message.kind == .nudge {
+                    Text(model.t("chat.nudge"))
+                        .padding(10)
+                        .background(model.palette.accent.opacity(0.2))
+                        .clipShape(Capsule())
+                } else {
+                    Text(message.text)
+                        .font(.system(size: model.settings.fontSize))
+                        .foregroundStyle(message.outgoing ? model.palette.onAccent : model.palette.text)
+                        .padding(12)
+                        .background(message.outgoing ? model.palette.bubbleMine : model.palette.bubbleTheirs)
+                        .clipShape(RoundedRectangle(cornerRadius: model.settings.bubbleStyle == .rounded ? 18 : 8))
+                }
+                HStack(spacing: 6) {
+                    Text(AutoDestructEngineLabel.short(message.expiresAt))
+                    if message.outgoing {
+                        Text(statusTicks(message.status))
+                    }
+                    if let reaction = message.reaction { Text(reaction) }
+                }
+                .font(.caption2)
+                .foregroundStyle(model.palette.secondary)
+            }
+            .contextMenu {
+                Button(model.t("chat.reply")) { replyTo = message }
+                Button(model.t("chat.react")) { model.react(message, emoji: "✦") }
+                Button(model.t("chat.delete"), role: .destructive) { model.deleteMessage(message) }
+            }
+            .animation(KODEMotion.fade, value: message.collapsed)
+            if !message.outgoing { Spacer(minLength: 48) }
+        }
+    }
+
+    private func viewOnceTile(_ message: ChatMessage) -> some View {
+        let revealed = revealID == message.id
+        return ZStack {
+            if revealed, let file = message.mediaFile, let data = model.vault.readBlob(file), let image = UIImage(data: data) {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                model.palette.elevated
+                Text("Basılı tut ve gör")
+                    .font(.caption)
+                    .foregroundStyle(model.palette.secondary)
+            }
+        }
+        .frame(width: 180, height: 180)
+        .clipped()
+        .blur(radius: revealed ? 0 : 16)
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .onLongPressGesture(minimumDuration: 0.15, pressing: { pressing in
+            revealID = pressing ? message.id : nil
+            if !pressing, let file = message.mediaFile {
+                model.vault.deleteBlob(file)
+            }
+        }, perform: {})
+    }
+
+    private var composer: some View {
+        VStack(spacing: 8) {
+            if let replyTo {
+                HStack {
+                    Text("Yanıt: \(replyTo.text)").font(.caption).foregroundStyle(model.palette.secondary)
+                    Spacer()
+                    Button("Kapat") { self.replyTo = nil }
+                }
+                .padding(.horizontal)
+            }
+            HStack(spacing: 8) {
+                Button(model.composerMode == .keyboard ? model.t("chat.radio") : model.t("chat.keyboard")) {
+                    withAnimation(KODEMotion.snap) {
+                        model.composerMode = model.composerMode == .keyboard ? .radio : .keyboard
+                    }
+                    if model.composerMode == .radio {
+                        model.destructListenedVoiceIfNeeded(contactID: contact.id, replyStarted: true)
+                    }
+                }
+                .font(.caption.weight(.semibold))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .background(model.palette.elevated)
+                .clipShape(Capsule())
+
+                if model.composerMode == .keyboard {
+                    TextField(model.t("chat.placeholder"), text: $draft, axis: .vertical)
+                        .textInputAutocapitalization(model.settings.disablePredictiveKeyboard ? .never : .sentences)
+                        .autocorrectionDisabled(model.settings.disablePredictiveKeyboard)
+                        .padding(10)
+                        .background(model.palette.elevated)
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                        .onChange(of: draft) { _, value in
+                            if !value.isEmpty {
+                                model.destructListenedVoiceIfNeeded(contactID: contact.id, replyStarted: true)
+                            }
+                            if model.settings.enterToSend, value.contains("\n") {
+                                sendDraft()
+                            }
+                        }
+                    Button { showDrawer.toggle() } label: { Image(systemName: "face.smiling") }
+                    PhotosPicker(selection: $pickerItem, matching: .images) {
+                        Image(systemName: "camera.viewfinder")
+                    }
+                    Button(model.t("chat.send")) { sendDraft() }
+                        .font(.subheadline.weight(.semibold))
+                } else {
+                    Text(lockedRecord ? model.t("chat.hold") : model.t("chat.hold"))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 16)
+                        .background(holding ? model.palette.accent.opacity(0.35) : model.palette.elevated)
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                        .gesture(radioGesture)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.bottom, 10)
+        }
+        .background(model.palette.surface)
+        .foregroundStyle(model.palette.text)
+    }
+
+    private var radioGesture: some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { value in
+                if !holding {
+                    holding = true
+                    cancelArmed = false
+                    model.destructListenedVoiceIfNeeded(contactID: contact.id, replyStarted: true)
+                    if model.settings.radioClickHaptic { model.haptics.radioClick() }
+                    if model.settings.radioChirp { model.haptics.chirp() }
+                    try? model.haptics.startRecording()
+                }
+                cancelArmed = value.translation.height < -70
+                if value.translation.width > 80 { lockedRecord = true }
+                wave = CGFloat(min(1, max(0.15, (model.haptics.currentPower() + 60) / 60)))
+            }
+            .onEnded { _ in
+                holding = false
+                if cancelArmed && !lockedRecord {
+                    model.haptics.cancelRecording()
+                } else if let data = model.haptics.stopRecording() {
+                    model.sendVoice(data, to: contact)
+                    if model.settings.radioClickHaptic { model.haptics.radioClick() }
+                }
+                lockedRecord = false
+                cancelArmed = false
+            }
+    }
+
+    private var waveformOverlay: some View {
+        ZStack {
+            Color.black.opacity(0.35).ignoresSafeArea()
+            VStack(spacing: 16) {
+                ZStack {
+                    Circle()
+                        .stroke(model.palette.accent.opacity(0.25), lineWidth: 10)
+                        .frame(width: 160, height: 160)
+                    Circle()
+                        .trim(from: 0, to: wave)
+                        .stroke(cancelArmed ? model.palette.danger : model.palette.accent, style: StrokeStyle(lineWidth: 10, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .frame(width: 160, height: 160)
+                    Text(cancelArmed ? "İptal" : "Konuş")
+                        .foregroundStyle(.white)
+                }
+                Text("Yukarı kaydır: iptal · sağa kaydır: kilitle")
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.8))
+            }
+        }
+    }
+
+    private func sendDraft() {
+        model.sendText(draft, to: contact, replyTo: replyTo?.id)
+        draft = ""
+        replyTo = nil
+    }
+
+    private func statusTicks(_ status: DeliveryStatus) -> String {
+        switch status {
+        case .sending: return "…"
+        case .sent: return "✓"
+        case .delivered: return "✓✓"
+        case .read: return "✓✓"
+        }
+    }
+}
+
+struct EmojiStickerDrawer: View {
+    var onEmoji: (String) -> Void
+    var sticker: (String) -> Void
+    private let emojis = ["😀", "😂", "🥲", "😍", "🤝", "🔥", "✨", "🛡️", "🛰️", "🗝️"]
+    private let stickers = ["🜁 KODE", "◆ SESSİZ", "▲ NÖBET", "● MÜHÜR"]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Emoji").font(.caption)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 8)) {
+                ForEach(emojis, id: \.self) { item in
+                    Button(item) { onEmoji(item) }
+                }
+            }
+            Text("Yerel sticker").font(.caption)
+            HStack {
+                ForEach(stickers, id: \.self) { item in
+                    Button(item) { sticker(item) }
+                        .font(.caption)
+                        .padding(8)
+                        .background(.thinMaterial)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+            }
+        }
+        .padding(12)
+    }
+}
+
+struct SafetyView: View {
+    @EnvironmentObject var model: AppModel
+    let contact: Contact
+
+    var body: some View {
+        let hex = model.safetyNumber(for: contact)
+        VStack(spacing: 16) {
+            Text("Güvenlik parmak izi")
+                .font(.headline)
+            if let image = QRRenderer.image(from: hex) {
+                Image(uiImage: image).interpolation(.none).resizable().scaledToFit().frame(width: 180, height: 180)
+            }
+            Text(hex)
+                .font(.system(.footnote, design: .monospaced))
+                .multilineTextAlignment(.center)
+            Text("Karşı taraftaki kodla karşılaştırın.")
+                .font(.footnote)
+                .foregroundStyle(model.palette.secondary)
+        }
+        .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(model.palette.background)
+        .foregroundStyle(model.palette.text)
+    }
+}

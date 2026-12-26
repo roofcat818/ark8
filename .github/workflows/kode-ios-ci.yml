@@ -1,0 +1,82 @@
+name: KODE iOS CI
+
+on:
+  pull_request:
+    paths:
+      - "kode/**"
+  push:
+    paths:
+      - "kode/**"
+
+jobs:
+  relay:
+    name: Relay tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: kode/relay-server
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: kode/relay-server/package-lock.json
+
+      - name: Install relay dependencies
+        run: npm ci || npm install
+
+      - name: Run relay tests
+        run: npm test
+
+  ios:
+    name: iOS build and unit tests
+    runs-on: macos-15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Run KODECore Swift tests
+        working-directory: kode/ios/Packages/KODECore
+        run: swift test
+
+      - name: Generate Xcode project if needed
+        working-directory: kode/ios
+        run: |
+          if [ ! -f KODE.xcodeproj/project.pbxproj ]; then
+            python3 generate_xcodeproj.py
+          fi
+
+      - name: Build KODE for iOS Simulator
+        working-directory: kode/ios
+        run: |
+          xcodebuild \
+            -project KODE.xcodeproj \
+            -scheme KODE \
+            -destination 'platform=iOS Simulator,name=iPhone 16' \
+            -configuration Debug \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Run KODE iOS unit tests
+        working-directory: kode/ios
+        run: |
+          xcodebuild \
+            -project KODE.xcodeproj \
+            -scheme KODE \
+            -destination 'platform=iOS Simulator,name=iPhone 16' \
+            -configuration Debug \
+            CODE_SIGNING_ALLOWED=NO \
+            test
+
+      - name: Run relay tests on macOS as well
+        working-directory: kode/relay-server
+        run: |
+          npm ci || npm install
+          npm test

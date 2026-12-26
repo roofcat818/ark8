@@ -1,0 +1,86 @@
+# KODE
+
+KODE, kayıt gerektirmeyen, iz bırakmayan, neo-BBM esintili yerel bir iOS sohbet uygulamasıdır. Bu klasör `roofcat818/ark8` içindeki mevcut Flutter projesinden tamamen ayrıdır; KODE’nin tüm kodu, testleri ve belgeleri yalnızca `kode/` altındadır.
+
+## Mimari
+
+| Katman | Görev |
+| --- | --- |
+| `kode/ios` | Yerel SwiftUI istemci (iOS 17+). Kimlik, oturum ve kasa cihazda kalır. |
+| `kode/ios/Packages/KODECore` | Platformdan bağımsız kripto, dolgu, kör posta kutusu, ratchet ve imha motoru. |
+| `kode/relay-server` | Sıfır log, yalnızca RAM, mühürlü gönderici rölesi. |
+
+### Kimlik
+İlk açılışta cihaz Curve25519 + Ed25519 anahtar çifti üretir. Özel anahtarlar iOS Keychain’de `WhenUnlockedThisDeviceOnly` ile durur. Kısa kod `KODE-XXXX-XXXX` biçimindedir. Telefon, e-posta veya hesap yoktur.
+
+### Mühürlü gönderici ve kör posta kutusu
+Röle, kimin kime yazdığını bilmez. Her kişi çifti paylaşılan sır + saatlik epoch ile dönen 32 baytlık posta kutusu jetonu türetir. Gönderen kimliği yalnızca AES-GCM yükünün içindedir. Röle yalnızca opak jeton ve sabit boyutlu blob görür.
+
+### Sabit boyut ve sahte trafik
+Tüm zarflar şifrelemeden önce 4 KB / 16 KB / 64 KB kovalarına kriptografik rastgele dolgu ile oturtulur. `Ayarlar → Ağ & Arama Gizliliği → Sahte Trafik` açıkken uygulama aynı boyutta kukla zarfları rastgele aralıklarla gönderir.
+
+### Hibrit PQ-hazır anahtar değişimi
+Faz 1 klasik X25519 kullanır. `HybridKEM` katmanı `X25519KEM` ile birlikte boş bir `PQKEMSlot` taşır. İleride ML-KEM-768 gibi bir KEM eklendiğinde kök anahtar `HKDF(X25519 || PQ)` ile türetilir; posta kutusu, dolgu ve mühürlü gönderici çerçevesi değişmez. Her kişi için ayrı oturum anahtarı ve her mesaj için simetrik ratchet vardır (ileri gizlilik + uzlaşma sonrası toparlanma).
+
+### Yerel kasa ve 24 saat imha
+Mesajlar ve arama kaydı Keychain korumalı simetrik anahtarla AES-GCM olarak saklanır. Dosyalar iCloud/iTunes yedeklerinden `isExcludedFromBackup` ile çıkarılır. `URLCache` bellek ve disk kapasitesi sıfırlanır. Süre dolunca veya dinlenmiş sesli nota yanıt verilince içerik RAM ve kasadan silinir.
+
+### Tuzak PIN ve Hesabı İmha Et
+Kilit ekranında tuzak PIN girilirse anahtarlar, sohbetler ve arama kaydı sessizce silinir; uygulama boş bir KODE olarak açılır. `Ayarlar` ekranındaki **Hesabı İmha Et** aynı imhayı onay penceresinden sonra çalıştırır: Keychain, kimlik, profil fotoğrafı, mesajlar, arama kaydı silinir, kör posta kutusu aboneliği kapanır ve sıfır kayıt açılış ekranına dönülür.
+
+## Röle sunucusunu çalıştırma
+
+```bash
+cd kode/relay-server
+npm install
+npm test
+npm run dev
+```
+
+Varsayılan adres: `ws://127.0.0.1:8787`. Sağlık kontrolü: `GET /health`. Süreç IP, User-Agent veya başlık yazmaz; diske zarf yazmaz.
+
+Docker:
+
+```bash
+cd kode/relay-server
+docker build -t kode-relay .
+docker run --rm -p 8787:8787 kode-relay
+```
+
+## Swift çekirdek testleri
+
+Linux veya macOS üzerinde:
+
+```bash
+cd kode/ios/Packages/KODECore
+swift test
+```
+
+## Xcode’da açma ve TestFlight
+
+1. Xcode 15+ ile `kode/ios/KODE.xcodeproj` dosyasını açın. Proje yoksa:
+   ```bash
+   cd kode/ios
+   python3 generate_xcodeproj.py
+   # veya: xcodegen generate
+   ```
+2. `KODE` hedefini seçin → **Signing & Capabilities**.
+3. **Team** olarak Apple Developer hesabınızı seçin.
+4. **Bundle Identifier** değerini kendi kimliğinizle değiştirin (ör. `com.sirketiniz.kode`).
+5. Gerçek cihazda bir kez çalıştırıp Kamera, Mikrofon ve Face ID izinlerini doğrulayın.
+6. Şema: `KODE`, hedef: **Any iOS Device (arm64)**.
+7. **Product → Archive**.
+8. Organizer’da **Distribute App → App Store Connect → Upload**.
+9. App Store Connect’te uygulamayı oluşturun, derlemeyi TestFlight’a alın, iç testçileri ekleyin.
+
+Tek cihazda denemek için `Ayarlar → Ağ & Arama Gizliliği → Tek cihaz test / demo modu` açık kalsın. Röle olmadan sohbet, telsiz, titreşim ve imha akışları `Deneme Kişisi` üzerinden çalışır.
+
+Röleye bağlamak için demo modunu kapatın ve `wss://` adresini girin.
+
+## Tema ve dil
+
+Varsayılan vurgu **KODE Kızıl `#C81E32`** (basılı `#A81628`). Yüzey temaları: Saf Siyah (OLED), Grafit Koyu (varsayılan), Gece Taşı, Kağıt Açık. Dil: Sistem, Türkçe, English, Deutsch, Español, Français, Русский, العربية (RTL), 中文, 日本語, Português.
+
+## CI
+
+`.github/workflows/kode-ios-ci.yml` yalnızca `kode/**` değişince çalışır: röle testleri, `swift test`, `macos-15` üzerinde `xcodebuild` ve iOS birim testleri.

@@ -1,0 +1,304 @@
+import { describe, it, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { randomBytes } from "node:crypto";
+import {
+  b64,
+  closeAll,
+  connect,
+  deriveMailbox,
+  envelopeId,
+  inviteSlot,
+  mailbox,
+  paddedBlob,
+  send,
+  startRelay,
+  waitFor,
+} from "./helpers.js";
+import { containsForbiddenTrace } from "../src/log.js";
+import { INVITE_TTL_MS, MAX_ENVELOPE_TTL_MS } from "../src/constants.js";
+import { decodeBlob, parseClientMessage } from "../src/protocol.js";
+
+describe("KODE relay", () => {
+  it("delivers a sealed envelope to a blind mailbox subscriber", async () => {
+    const { relay, port } = await startRelay();
+    const a = await connect(port);
+    const b = await connect(port);
+    const box = mailbox();
+    const id = envelopeId();
+    const blob = paddedBlob(4096);
+
+    send(b, { t: "sub", m: [box] });
+    await waitFor(b, (m) => m.t === "ok");
+
+    const incoming = waitFor(b, (m) => m.t === "env");
+    send(a, { t: "put", m: box, id, b: b64(blob) });
+    await waitFor(a, (m) => m.t === "ok");
+    const env = await incoming;
+
+    assert.equal(env.m, box);
+    assert.equal(env.id, id);
+    assert.equal(Buffer.from(String(env.b), "base64").length, 4096);
+    assert.deepEqual(Buffer.from(String(env.b), "base64"), blob);
+
+    await closeAll(relay, [a, b]);
+  });
+
+  it("purges the envelope from RAM immediately on ACK", async () => {
+    const { relay, port } = await startRelay();
+    const a = await connect(port);
+    const box = mailbox();
+    const id = envelopeId();
+
+    send(a, { t: "put", m: box, id, b: b64(paddedBlob(4096)) });
+    await waitFor(a, (m) => m.t === "ok");
+    assert.equal(relay.store.stats().envelopes, 1);
+
+    send(a, { t: "ack", m: box, id });
+    await waitFor(a, (m) => m.t === "ok");
+    assert.equal(relay.store.stats().envelopes, 0);
+    assert.equal(relay.store.list(box).length, 0);
+
+    await closeAll(relay, [a]);
+  });
+
+  it("hard-expires undelivered envelopes at 24 hours", async () => {
+    const { relay, port, clock } = await startRelay();
+    const a = await connect(port);
+    const box = mailbox();
+    send(a, { t: "put", m: box, id: envelopeId(), b: b64(paddedBlob(16384)) });
+    await waitFor(a, (m) => m.t === "ok");
+    assert.equal(relay.store.stats().envelopes, 1);
+
+    clock.advance(MAX_ENVELOPE_TTL_MS - 1);
+    relay.store.sweep();
+    assert.equal(relay.store.stats().envelopes, 1);
+
+    clock.advance(2);
+    relay.store.sweep();
+    assert.equal(relay.store.stats().envelopes, 0);
+
+    await closeAll(relay, [a]);
+  });
+
+  it("exchanges a single-use invite blob and rejects a second take", async () => {
+    const { relay, port } = await startRelay();
+    const a = await connect(port);
+    const b = await connect(port);
+    const slot = inviteSlot();
+    const blob = paddedBlob(4096);
+
+    send(a, { t: "inv.put", s: slot, b: b64(blob) });
+    await waitFor(a, (m) => m.t === "inv.ok");
+
+    send(b, { t: "inv.take", s: slot });
+    const taken = await waitFor(b, (m) => m.t === "inv.blob" || m.t === "err");
+    assert.equal(taken.t, "inv.blob");
+    assert.deepEqual(Buffer.from(String(taken.b), "base64"), blob);
+
+    send(a, { t: "inv.take", s: slot });
+    const second = await waitFor(a, (m) => m.t === "inv.blob" || m.t === "err");
+    assert.equal(second.t, "err");
+    assert.equal(second.c, "invite_missing");
+    assert.equal(relay.store.stats().invites, 0);
+
+    await closeAll(relay, [a, b]);
+  });
+
+  it("expires unused invite codes after 10 minutes", async () => {
+    const { relay, port, clock } = await startRelay();
+    const a = await connect(port);
+    const slot = inviteSlot();
+    send(a, { t: "inv.put", s: slot, b: b64(paddedBlob(4096)) });
+    await waitFor(a, (m) => m.t === "inv.ok");
+
+    clock.advance(INVITE_TTL_MS + 1);
+    send(a, { t: "inv.take", s: slot });
+    const miss = await waitFor(a, (m) => m.t === "inv.blob" || m.t === "err");
+    assert.equal(miss.t, "err");
+    assert.equal(relay.store.stats().invites, 0);
+
+    await closeAll(relay, [a]);
+  });
+
+  it("never writes envelopes or invites to disk", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "kode-relay-"));
+    const before = snapshot(dir);
+    const cwd = process.cwd();
+    process.chdir(dir);
+    try {
+      const { relay, port } = await startRelay();
+      const a = await connect(port);
+      send(a, {
+        t: "put",
+        m: mailbox(),
+        id: envelopeId(),
+        b: b64(paddedBlob(65536)),
+      });
+      await waitFor(a, (m) => m.t === "ok");
+      send(a, { t: "inv.put", s: inviteSlot(), b: b64(paddedBlob(4096)) });
+      await waitFor(a, (m) => m.t === "inv.ok");
+      assert.equal(relay.store.diskWrites, 0);
+      assert.equal(relay.store.stats().envelopes, 1);
+      await closeAll(relay, [a]);
+      const after = snapshot(dir);
+      assert.deepEqual(after, before);
+    } finally {
+      process.chdir(cwd);
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("routes only by opaque mailbox tokens and never stores identities", async () => {
+    const { relay, port } = await startRelay();
+    const alice = await connect(port);
+    const bob = await connect(port);
+    const shared = randomBytes(32);
+    const epoch = 42;
+    const a2b = deriveMailbox(shared, epoch, "a2b");
+    const b2a = deriveMailbox(shared, epoch, "b2a");
+    const nextEpoch = deriveMailbox(shared, epoch + 1, "a2b");
+
+    send(bob, { t: "sub", m: [a2b] });
+    await waitFor(bob, (m) => m.t === "ok");
+
+    const blob = paddedBlob(4096);
+    const incoming = waitFor(bob, (m) => m.t === "env");
+    send(alice, { t: "put", m: a2b, id: envelopeId(), b: b64(blob) });
+    const env = await incoming;
+    assert.equal(env.m, a2b);
+
+    const keys = relay.store.inspectKeys();
+    const serialized = JSON.stringify(keys) + JSON.stringify(relay.store.stats());
+    assert.equal(serialized.includes("alice"), false);
+    assert.equal(serialized.includes("bob"), false);
+    assert.equal(serialized.includes("KODE-"), false);
+    assert.ok(keys.mailboxes.every((k) => /^[0-9a-f]{64}$/.test(k)));
+    assert.notEqual(a2b, b2a);
+    assert.notEqual(a2b, nextEpoch);
+
+    // A subscriber of the reverse / next-epoch mailbox must not receive this blob.
+    const eve = await connect(port);
+    send(eve, { t: "sub", m: [b2a, nextEpoch] });
+    await waitFor(eve, (m) => m.t === "ok");
+    let leaked = false;
+    eve.on("message", (data) => {
+      const msg = JSON.parse(data.toString()) as { t: string };
+      if (msg.t === "env") leaked = true;
+    });
+    send(alice, {
+      t: "put",
+      m: a2b,
+      id: envelopeId(),
+      b: b64(paddedBlob(4096)),
+    });
+    await waitFor(alice, (m) => m.t === "ok");
+    await new Promise((r) => setTimeout(r, 80));
+    assert.equal(leaked, false);
+
+    await closeAll(relay, [alice, bob, eve]);
+  });
+
+  it("rejects envelopes that are not padded to a fixed bucket", async () => {
+    const { relay, port } = await startRelay();
+    const a = await connect(port);
+    send(a, {
+      t: "put",
+      m: mailbox(),
+      id: envelopeId(),
+      b: b64(randomBytes(100)),
+    });
+    const err = await waitFor(a, (m) => m.t === "err" || m.t === "ok");
+    assert.equal(err.t, "err");
+    assert.equal(err.c, "bad_bucket");
+    assert.equal(relay.store.stats().envelopes, 0);
+
+    send(a, {
+      t: "put",
+      m: mailbox(),
+      id: envelopeId(),
+      b: b64(paddedBlob(4096)),
+    });
+    await waitFor(a, (m) => m.t === "ok");
+    assert.equal(relay.store.stats().envelopes, 1);
+
+    await closeAll(relay, [a]);
+  });
+
+  it("accepts cover-traffic dummy blobs that are indistinguishable in size", async () => {
+    const { relay, port } = await startRelay();
+    const a = await connect(port);
+    const b = await connect(port);
+    const box = mailbox();
+    send(b, { t: "sub", m: [box] });
+    await waitFor(b, (m) => m.t === "ok");
+
+    const real = paddedBlob(16384);
+    const dummy = paddedBlob(16384);
+    const first = waitFor(b, (m) => m.t === "env");
+    send(a, { t: "put", m: box, id: envelopeId(), b: b64(real) });
+    const env1 = await first;
+    const second = waitFor(b, (m) => m.t === "env");
+    send(a, { t: "put", m: box, id: envelopeId(), b: b64(dummy) });
+    const env2 = await second;
+
+    assert.equal(Buffer.from(String(env1.b), "base64").length, 16384);
+    assert.equal(Buffer.from(String(env2.b), "base64").length, 16384);
+    assert.equal(
+      Buffer.from(String(env1.b), "base64").length,
+      Buffer.from(String(env2.b), "base64").length,
+    );
+
+    await closeAll(relay, [a, b]);
+  });
+
+  it("never logs client IPs, user agents, or request headers", async () => {
+    const { relay, port, log } = await startRelay();
+    const a = await connect(port);
+    send(a, { t: "ping" });
+    await waitFor(a, (m) => m.t === "pong");
+    send(a, {
+      t: "put",
+      m: mailbox(),
+      id: envelopeId(),
+      b: b64(paddedBlob(4096)),
+    });
+    await waitFor(a, (m) => m.t === "ok");
+
+    const dump = log.snapshot().join("\n");
+    assert.equal(containsForbiddenTrace(dump), false);
+    assert.equal(dump.includes("127.0.0.1"), false);
+    assert.equal(dump.toLowerCase().includes("user-agent"), false);
+    assert.equal(dump.toLowerCase().includes("x-forwarded-for"), false);
+    assert.equal(/\b\d{1,3}(?:\.\d{1,3}){3}\b/.test(dump), false);
+
+    await closeAll(relay, [a]);
+  });
+
+  it("rejects identity-bearing protocol fields", () => {
+    assert.equal(
+      parseClientMessage(
+        JSON.stringify({ t: "put", from: "KODE-AAAA-BBBB", to: "x" }),
+      ),
+      null,
+    );
+    assert.equal(decodeBlob(b64(randomBytes(12))), null);
+    assert.ok(decodeBlob(b64(paddedBlob(4096))));
+  });
+});
+
+function snapshot(dir: string): string[] {
+  const out: string[] = [];
+  const walk = (p: string) => {
+    for (const name of readdirSync(p)) {
+      const full = join(p, name);
+      const st = statSync(full);
+      if (st.isDirectory()) walk(full);
+      else out.push(`${full}:${st.size}:${st.mtimeMs}`);
+    }
+  };
+  walk(dir);
+  return out.sort();
+}

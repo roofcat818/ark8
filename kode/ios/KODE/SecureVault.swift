@@ -1,0 +1,105 @@
+import Foundation
+import CryptoKit
+import KODECore
+
+final class SecureVault {
+    private let fileURL: URL
+    private var key: SymmetricKey
+
+    init() {
+        Hardening.applyProcessWide()
+        fileURL = Hardening.vaultDirectory().appendingPathComponent("store.sealed")
+        Hardening.excludeFromBackup(fileURL)
+        if let existing = KeychainStore.get("vault.symmetric") {
+            key = SymmetricKey(data: existing)
+        } else {
+            let fresh = SymmetricKey(size: .bits256)
+            fresh.withUnsafeBytes { KeychainStore.set(Data($0), account: "vault.symmetric") }
+            key = fresh
+        }
+    }
+
+    struct Snapshot: Codable {
+        var contacts: [Contact]
+        var messages: [ChatMessage]
+        var calls: [CallRecord]
+        var profile: ProfileState
+        var settings: KODESettings
+        var sessions: [String: RatchetState]
+        var onboarded: Bool
+    }
+
+    func load() -> Snapshot? {
+        guard let sealed = try? Data(contentsOf: fileURL) else { return nil }
+        do {
+            let box = try AES.GCM.SealedBox(combined: sealed)
+            let plain = try AES.GCM.open(box, using: key)
+            return try JSONDecoder().decode(Snapshot.self, from: plain)
+        } catch {
+            return nil
+        }
+    }
+
+    func save(_ snapshot: Snapshot) {
+        do {
+            let plain = try JSONEncoder().encode(snapshot)
+            let sealed = try AES.GCM.seal(plain, using: key)
+            guard var combined = sealed.combined else { return }
+            try combined.write(to: fileURL, options: .atomic)
+            Hardening.excludeFromBackup(fileURL)
+            MemoryZeroize.wipe(&combined)
+        } catch {
+            return
+        }
+    }
+
+    func wipeFiles() {
+        let dir = Hardening.vaultDirectory()
+        if let items = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) {
+            for item in items {
+                if var data = try? Data(contentsOf: item) {
+                    MemoryZeroize.wipe(&data)
+                }
+                try? FileManager.default.removeItem(at: item)
+            }
+        }
+        try? FileManager.default.removeItem(at: fileURL)
+    }
+
+    func rotateKeyAfterWipe() {
+        let fresh = SymmetricKey(size: .bits256)
+        fresh.withUnsafeBytes { KeychainStore.set(Data($0), account: "vault.symmetric") }
+        key = fresh
+    }
+
+    func writeBlob(_ data: Data, name: String) -> String {
+        var url = Hardening.vaultDirectory().appendingPathComponent(name)
+        try? data.write(to: url, options: .atomic)
+        Hardening.excludeFromBackup(url)
+        return name
+    }
+
+    func readBlob(_ name: String) -> Data? {
+        let url = Hardening.vaultDirectory().appendingPathComponent(name)
+        return try? Data(contentsOf: url)
+    }
+
+    func deleteBlob(_ name: String) {
+        let url = Hardening.vaultDirectory().appendingPathComponent(name)
+        if var data = try? Data(contentsOf: url) {
+            MemoryZeroize.wipe(&data)
+        }
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    func cacheBytes() -> Int64 {
+        let dir = Hardening.vaultDirectory()
+        guard let items = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.fileSizeKey]) else {
+            return 0
+        }
+        return items.reduce(0) { sum, url in
+            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            return sum + Int64(size)
+        }
+    }
+}

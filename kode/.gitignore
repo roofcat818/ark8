@@ -1,0 +1,10 @@
+# KODE-local ignores. Do not rely on editing the repository root .gitignore.
+relay-server/node_modules/
+relay-server/dist/
+relay-server/coverage/
+ios/.build/
+ios/Packages/KODECore/.build/
+ios/DerivedData/
+**/.DS_Store
+*.xcuserstate
+xcuserdata/

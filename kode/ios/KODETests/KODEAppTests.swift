@@ -1,0 +1,72 @@
+import XCTest
+@testable import KODE
+import KODECore
+
+final class KODEAppTests: XCTestCase {
+    func testDefaultThemeIsGraphiteAndCrimson() {
+        let settings = KODESettings()
+        XCTAssertEqual(settings.theme, .graphite)
+        XCTAssertEqual(settings.accentHex, "C81E32")
+        XCTAssertEqual(AccentChoice.crimson.rawValue, "C81E32")
+        XCTAssertEqual(AccentChoice.crimson.pressedHex, "A81628")
+        XCTAssertEqual(AppThemeKind.allCases.count, 4)
+        XCTAssertEqual(AccentChoice.allCases.count, 5)
+        XCTAssertEqual(settings.language, "system")
+    }
+
+    func testAccentPaletteAvoidsMessengerGreensAndBlues() {
+        let forbidden = ["25D366", "128C7E", "34B7F1", "2AABEE", "3A76F0", "2090EA"]
+        for accent in AccentChoice.allCases {
+            XCTAssertFalse(forbidden.contains(accent.rawValue))
+        }
+        XCTAssertTrue(AccentChoice.allCases.map(\.rawValue).contains("E5A03B"))
+        XCTAssertTrue(AccentChoice.allCases.map(\.rawValue).contains("D4D8E0"))
+        XCTAssertTrue(AccentChoice.allCases.map(\.rawValue).contains("9B72F2"))
+        XCTAssertTrue(AccentChoice.allCases.map(\.rawValue).contains("D4B483"))
+    }
+
+    func testLocalizationCoversTabsAndArabicRTL() {
+        for language in AppLanguage.allCases where language != .system {
+            XCTAssertFalse(L10n.t("tab.chats", language: language).isEmpty)
+            XCTAssertFalse(L10n.t("tab.settings", language: language).isEmpty)
+            XCTAssertFalse(L10n.t("settings.language", language: language).isEmpty)
+            XCTAssertFalse(L10n.t("profile.photo", language: language).isEmpty)
+        }
+        XCTAssertEqual(L10n.t("tab.chats", language: .tr), "Sohbetler")
+        XCTAssertEqual(L10n.t("tab.chats", language: .en), "Chats")
+        XCTAssertTrue(AppLanguage.ar.isRTL)
+        XCTAssertFalse(AppLanguage.tr.isRTL)
+        XCTAssertEqual(AppLanguage.allCases.count, 11)
+        XCTAssertEqual(L10n.t("settings.destroy", language: .tr), "Hesabı İmha Et")
+        XCTAssertEqual(L10n.t("settings.destroy", language: .en), "Destroy Account")
+    }
+
+    func testDestructEngineAndVoiceRuleStayWired() {
+        let created = Date()
+        let expiry = AutoDestructEngine.expiry(createdAt: created, interval: .fiveMinutes)
+        XCTAssertEqual(expiry.timeIntervalSince(created), 300, accuracy: 0.5)
+        XCTAssertTrue(
+            VoiceNoteLifecycle.shouldDestruct(
+                rule: .afterListenThenReply,
+                isInbound: true,
+                listened: true,
+                userStartedReply: true
+            )
+        )
+    }
+
+    func testDuressDecision() {
+        let salt = PINHasher.randomSalt()
+        let hash = PINHasher.hash(pin: "1357", salt: salt)
+        XCTAssertEqual(
+            DuressPIN.evaluate(
+                entered: "1357",
+                unlockHash: hash,
+                unlockSalt: salt,
+                duressHash: nil,
+                duressSalt: nil
+            ),
+            .unlock
+        )
+    }
+}
