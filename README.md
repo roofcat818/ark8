@@ -14,7 +14,7 @@ The product rule is simple: **leave no trace**. Unread messages and undelivered 
 | TURN (`ark8-turn`) | coturn with REST credentials. Clients force `iceTransportPolicy: relay` so peers never see each other’s IPs. |
 
 ### Identity
-On first launch the app generates Ed25519 + X25519 keys, derives an 8-character PIN (`XXXX-XXXX`), and shows a scannable QR card. The relay can require an invite code (`ARK8-INVITE` by default).
+On first launch the app generates Ed25519 + X25519 keys, derives an 8-character PIN (`XXXX-XXXX`), and shows a scannable QR card. The relay can require an invite code when `INVITE_REQUIRED=true`; the default is open registration with a nickname.
 
 ### Retention
 - Client vault: purge on launch, on every query, and every 30 seconds.

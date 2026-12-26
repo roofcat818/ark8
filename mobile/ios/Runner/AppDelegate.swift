@@ -63,11 +63,17 @@ import CoreHaptics
 final class PrivacyShield {
   private var sink: FlutterEventSink?
   private var blur: UIVisualEffectView?
+  private var secureField: UITextField?
+  private var secureEnabled = false
 
   func attach(messenger: FlutterBinaryMessenger) {
     FlutterMethodChannel(name: "app.ark8.messenger/privacy", binaryMessenger: messenger)
       .setMethodCallHandler { call, result in
         if call.method == "enableSecureFlag" {
+          self.enableSecureField()
+          result(true)
+        } else if call.method == "disableSecureFlag" {
+          self.disableSecureField()
           result(true)
         } else if call.method == "setBlurShield" {
           let enabled = (call.arguments as? [String: Any])?["enabled"] as? Bool ?? false
@@ -98,6 +104,43 @@ final class PrivacyShield {
   func hideBlur() {
     blur?.removeFromSuperview()
     blur = nil
+  }
+
+  func enableSecureField() {
+    secureEnabled = true
+    guard let window = keyWindow() else { return }
+    if let field = secureField {
+      field.isSecureTextEntry = true
+      return
+    }
+    let field = UITextField()
+    field.isSecureTextEntry = true
+    field.isUserInteractionEnabled = false
+    window.addSubview(field)
+    window.layer.superlayer?.addSublayer(field.layer)
+    field.layer.sublayers?.first?.addSublayer(window.layer)
+    secureField = field
+  }
+
+  func disableSecureField() {
+    secureEnabled = false
+    if let field = secureField {
+      if let window = keyWindow() {
+        window.layer.superlayer?.addSublayer(window.layer)
+      }
+      field.layer.removeFromSuperlayer()
+      field.removeFromSuperview()
+    }
+    secureField = nil
+  }
+
+  private func keyWindow() -> UIWindow? {
+    UIApplication.shared.connectedScenes
+      .compactMap({ $0 as? UIWindowScene })
+      .flatMap(\.windows)
+      .first(where: \.isKeyWindow)
+      ?? UIApplication.shared.connectedScenes
+        .compactMap({ $0 as? UIWindowScene }).first?.windows.first
   }
 }
 

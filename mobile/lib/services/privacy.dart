@@ -14,6 +14,12 @@ class PrivacyBridge {
     } catch (_) {}
   }
 
+  Future<void> disableSecureFlag() async {
+    try {
+      await _methods.invokeMethod('disableSecureFlag');
+    } catch (_) {}
+  }
+
   Future<void> setBlurShield(bool enabled) async {
     try {
       await _methods.invokeMethod('setBlurShield', {'enabled': enabled});

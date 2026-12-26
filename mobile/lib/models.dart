@@ -6,6 +6,8 @@ class Contact {
     this.displayName,
     this.verified = false,
     this.characterId,
+    this.status,
+    this.statusText,
   });
 
   final String pin;
@@ -14,6 +16,8 @@ class Contact {
   String? displayName;
   bool verified;
   String? characterId;
+  String? status;
+  String? statusText;
 
   String get label => (displayName != null && displayName!.trim().isNotEmpty) ? displayName! : pin;
 
@@ -24,6 +28,8 @@ class Contact {
         'displayName': displayName,
         'verified': verified,
         if (characterId != null) 'characterId': characterId,
+        if (status != null) 'status': status,
+        if (statusText != null) 'statusText': statusText,
       };
 
   factory Contact.fromJson(Map<String, dynamic> j) => Contact(
@@ -33,6 +39,8 @@ class Contact {
         displayName: j['displayName'] as String?,
         verified: j['verified'] as bool? ?? false,
         characterId: j['characterId'] as String?,
+        status: j['status'] as String?,
+        statusText: j['statusText'] as String?,
       );
 }
 

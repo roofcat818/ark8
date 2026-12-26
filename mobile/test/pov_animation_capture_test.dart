@@ -69,8 +69,21 @@ Future<void> _loadFont(String family, String path) async {
   await loader.load();
 }
 
+String _materialFontsDir() {
+  final roots = <String>[
+    if (Platform.environment['FLUTTER_ROOT'] != null) Platform.environment['FLUTTER_ROOT']!,
+    '/tmp/flutter-sdk/flutter',
+    '/home/ubuntu/develop/flutter',
+  ];
+  for (final root in roots) {
+    final dir = Directory('$root/bin/cache/artifacts/material_fonts');
+    if (dir.existsSync()) return dir.path;
+  }
+  return '${roots.first}/bin/cache/artifacts/material_fonts';
+}
+
 Future<void> _loadFonts() async {
-  const material = '/home/ubuntu/develop/flutter/bin/cache/artifacts/material_fonts';
+  final material = _materialFontsDir();
   await _loadFont('Roboto', '$material/Roboto-Regular.ttf');
   await _loadFont('Roboto', '$material/Roboto-Medium.ttf');
   await _loadFont('Roboto', '$material/Roboto-Bold.ttf');

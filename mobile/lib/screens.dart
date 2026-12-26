@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'app_state.dart';
+import 'config.dart';
 import 'avatar_view.dart';
 import 'composer_sheets.dart';
 import 'media_drawer.dart';
@@ -15,7 +16,6 @@ import 'l10n/locale_resolve.dart';
 import 'media_view.dart';
 import 'models.dart';
 import 'services/media_io.dart';
-import 'services/nearby_native.dart';
 import 'sticker_view.dart';
 import 'theme.dart';
 import 'wink_view.dart';
@@ -72,8 +72,7 @@ class OnboardingScreen extends StatefulWidget {
 }
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
-  final relay = TextEditingController(text: 'http://127.0.0.1:8443');
-  final invite = TextEditingController(text: 'ARK8-INVITE');
+  final nickname = TextEditingController();
   bool busy = false;
   String? error;
   late String selectedCharacter;
@@ -82,6 +81,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   void initState() {
     super.initState();
     selectedCharacter = widget.state.pendingCharacterId;
+    nickname.text = widget.state.nickname;
+    unawaited(widget.state.privacy.disableSecureFlag());
+  }
+
+  @override
+  void dispose() {
+    nickname.dispose();
+    super.dispose();
   }
 
   @override
@@ -112,9 +119,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 },
               ),
               const SizedBox(height: 16),
-              TextField(controller: relay, decoration: InputDecoration(labelText: l10n.t('relayUrl'))),
-              const SizedBox(height: 12),
-              TextField(controller: invite, decoration: InputDecoration(labelText: l10n.t('inviteCode'))),
+              TextField(
+                controller: nickname,
+                textCapitalization: TextCapitalization.words,
+                decoration: InputDecoration(
+                  labelText: l10n.t('nickname'),
+                  hintText: l10n.t('nicknameHint'),
+                ),
+              ),
               if (error != null) ...[
                 const SizedBox(height: 12),
                 Text(error!, style: const TextStyle(color: Ark8Theme.danger)),
@@ -126,23 +138,29 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   onPressed: busy
                       ? null
                       : () async {
+                          final chosen = nickname.text.trim();
+                          if (chosen.isEmpty) {
+                            setState(() => error = l10n.t('nicknameRequired'));
+                            return;
+                          }
                           setState(() {
                             busy = true;
                             error = null;
                           });
                           try {
                             await widget.state.completeOnboarding(
-                              relayUrl: relay.text.trim(),
-                              inviteCode: invite.text.trim(),
+                              relayUrl: kDefaultRelayUrl,
+                              inviteCode: '',
                               characterId: selectedCharacter,
+                              nickname: chosen,
                             );
                           } catch (e) {
-                            setState(() => error = e.toString());
+                            setState(() => error = widget.state.friendlyRelayMessage(e));
                           } finally {
                             if (mounted) setState(() => busy = false);
                           }
                         },
-                  child: Text(busy ? l10n.t('forgingIdentity') : l10n.t('createPin')),
+                  child: Text(busy ? l10n.t('forgingIdentity') : l10n.t('start')),
                 ),
               ),
             ],
@@ -206,9 +224,22 @@ class CharacterPickerGrid extends StatelessWidget {
   }
 }
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.state});
   final AppState state;
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  AppState get state => widget.state;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(state.privacy.disableSecureFlag());
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -219,7 +250,7 @@ class HomeScreen extends StatelessWidget {
         title: const Ark8Wordmark(),
         actions: [
           IconButton(
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => IdentityScreen(state: state))),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => QrHubScreen(state: state))),
             icon: const Icon(Icons.qr_code_2),
           ),
           IconButton(
@@ -230,20 +261,32 @@ class HomeScreen extends StatelessWidget {
       ),
       floatingActionButton: FloatingActionButton(
         backgroundColor: Ark8Theme.amber,
-        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => AddContactScreen(state: state))),
+        onPressed: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => QrHubScreen(state: state, initialTab: 1)),
+        ),
         child: const Icon(Icons.person_add_alt_1, color: Colors.black),
       ),
       body: Column(
         children: [
-          if (state.identity != null)
+          if (state.relayConnecting || state.error != null)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-              child: PinCard(state: state),
-            ),
-          if (state.error != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Text(state.error!, style: const TextStyle(color: Ark8Theme.phosphor, fontSize: 12)),
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: Ark8Theme.surfaceAlt,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: Ark8Theme.line),
+                  ),
+                  child: Text(
+                    state.relayConnecting ? l10n.t('connectingRelay') : state.error!,
+                    style: const TextStyle(color: Ark8Theme.muted, fontSize: 12),
+                  ),
+                ),
+              ),
             ),
           Expanded(
             child: threads.isEmpty
@@ -301,89 +344,308 @@ class HomeScreen extends StatelessWidget {
   }
 }
 
-class PinCard extends StatelessWidget {
-  const PinCard({super.key, required this.state});
+class IdentityScreen extends StatelessWidget {
+  const IdentityScreen({super.key, required this.state});
   final AppState state;
+  @override
+  Widget build(BuildContext context) => QrHubScreen(state: state);
+}
+
+class QrHubScreen extends StatefulWidget {
+  const QrHubScreen({super.key, required this.state, this.initialTab = 0});
+  final AppState state;
+  final int initialTab;
+  @override
+  State<QrHubScreen> createState() => _QrHubScreenState();
+}
+
+class _QrHubScreenState extends State<QrHubScreen> {
+  late int _tab;
+
+  @override
+  void initState() {
+    super.initState();
+    _tab = widget.initialTab.clamp(0, 1);
+    unawaited(widget.state.privacy.disableSecureFlag());
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = Ark8L10n.of(context);
-    final id = state.identity!;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Ark8Theme.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Ark8Theme.line, width: 1),
-      ),
-      child: Row(
+    return Scaffold(
+      appBar: AppBar(title: Text(l10n.t('qrHub'))),
+      body: Column(
         children: [
-          QrImageView(
-            data: identityQr(id),
-            size: 84,
-            backgroundColor: Colors.white,
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(l10n.t('yourPin'), style: const TextStyle(color: Ark8Theme.muted, letterSpacing: 1.4, fontSize: 11)),
-                const SizedBox(height: 6),
-                Text(id.pin, style: Ark8Theme.mono.copyWith(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: 1.8)),
-                const SizedBox(height: 4),
-                Text(l10n.t('sharePin'), style: const TextStyle(color: Ark8Theme.muted, fontSize: 12)),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            child: SegmentedButton<int>(
+              segments: [
+                ButtonSegment(value: 0, label: Text(l10n.t('myCode')), icon: const Icon(Icons.qr_code_2)),
+                ButtonSegment(value: 1, label: Text(l10n.t('addContact')), icon: const Icon(Icons.person_add_alt_1)),
               ],
+              selected: {_tab},
+              onSelectionChanged: (value) => setState(() => _tab = value.first),
             ),
           ),
-          const SizedBox(width: 8),
-          Ark8Avatar(characterId: state.characterId, size: 44),
+          Expanded(
+            child: _tab == 0
+                ? _MyCodePane(state: widget.state)
+                : AddContactScreen(state: widget.state, embedded: true),
+          ),
         ],
       ),
     );
   }
 }
 
-class IdentityScreen extends StatelessWidget {
-  const IdentityScreen({super.key, required this.state});
+class _MyCodePane extends StatefulWidget {
+  const _MyCodePane({required this.state});
   final AppState state;
+
+  @override
+  State<_MyCodePane> createState() => _MyCodePaneState();
+}
+
+class _MyCodePaneState extends State<_MyCodePane> {
+  Timer? _tick;
+  bool _rotating = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.state.addListener(_onState);
+    unawaited(_refreshAlias());
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      final left = widget.state.rotatingPinExpiresAt - DateTime.now().millisecondsSinceEpoch;
+      if (widget.state.rotatingPin != null && left <= 0) {
+        unawaited(_refreshAlias());
+      } else {
+        setState(() {});
+      }
+    });
+  }
+
+  void _onState() {
+    if (!mounted) return;
+    if (widget.state.relay?.connected == true && widget.state.rotatingPin == null) {
+      unawaited(_refreshAlias());
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.state.removeListener(_onState);
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _refreshAlias() async {
+    if (_rotating || widget.state.relay?.connected != true) return;
+    _rotating = true;
+    try {
+      await widget.state.rotateContactPin();
+    } catch (_) {
+      // Keep showing the last shareable PIN if the relay is waking up.
+    } finally {
+      _rotating = false;
+      if (mounted) setState(() {});
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = Ark8L10n.of(context);
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.t('ark8Pin'))),
-      body: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          children: [
-            PinCard(state: state),
-            const SizedBox(height: 24),
-            Text(l10n.t('scanOrType'), style: const TextStyle(color: Ark8Theme.muted)),
-          ],
+    final id = widget.state.identity!;
+    final sharePin = widget.state.rotatingPin ?? id.pin;
+    final remainingMs = widget.state.rotatingPinExpiresAt - DateTime.now().millisecondsSinceEpoch;
+    final remaining = remainingMs <= 0 ? 0 : ((remainingMs + 999) ~/ 1000).clamp(0, 60);
+    final progress = remaining / 60;
+    final qrData = encodeQrPayload(
+      sharePin,
+      bytesToB64(id.sign.publicKey),
+      bytesToB64(id.dh.publicKey),
+    );
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+      children: [
+        Center(child: Ark8Avatar(characterId: widget.state.characterId, size: 72)),
+        const SizedBox(height: 12),
+        Text(
+          widget.state.nickname.isEmpty ? l10n.t('ark8Pin') : widget.state.nickname,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
         ),
-      ),
+        const SizedBox(height: 20),
+        Center(
+          child: SizedBox(
+            width: 252,
+            height: 252,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                SizedBox(
+                  width: 252,
+                  height: 252,
+                  child: CircularProgressIndicator(
+                    value: progress,
+                    strokeWidth: 5,
+                    color: Ark8Theme.amber,
+                    backgroundColor: Ark8Theme.line,
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: QrImageView(
+                    data: qrData,
+                    size: 196,
+                    backgroundColor: Colors.white,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Text(
+          l10n.fill('pinRotatesIn', {'seconds': '$remaining'}),
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Ark8Theme.muted, fontSize: 12),
+        ),
+        const SizedBox(height: 12),
+        Text(l10n.t('yourPin'), textAlign: TextAlign.center, style: const TextStyle(color: Ark8Theme.muted, letterSpacing: 1.4, fontSize: 11)),
+        const SizedBox(height: 8),
+        Text(
+          sharePin,
+          textAlign: TextAlign.center,
+          style: Ark8Theme.mono.copyWith(fontSize: 28, fontWeight: FontWeight.w800, letterSpacing: 1.8),
+        ),
+        const SizedBox(height: 16),
+        FilledButton.icon(
+          onPressed: () {
+            copyPin(sharePin);
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.t('pinCopied'))));
+          },
+          icon: const Icon(Icons.copy_rounded),
+          label: Text(l10n.t('copyPin')),
+        ),
+      ],
     );
   }
 }
 
 class AddContactScreen extends StatefulWidget {
-  const AddContactScreen({super.key, required this.state});
+  const AddContactScreen({super.key, required this.state, this.embedded = false});
   final AppState state;
+  final bool embedded;
   @override
   State<AddContactScreen> createState() => _AddContactScreenState();
 }
 
 class _AddContactScreenState extends State<AddContactScreen> {
   final pin = TextEditingController();
+  bool _scanning = false;
+  bool _busy = false;
   String? error;
+  String? success;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(widget.state.privacy.disableSecureFlag());
+  }
+
+  @override
+  void dispose() {
+    pin.dispose();
+    super.dispose();
+  }
+
+  Future<void> _finishSuccess() async {
+    if (!mounted) return;
+    setState(() {
+      success = Ark8L10n.of(context).t('contactAdded');
+      error = null;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(Ark8L10n.of(context).t('contactAdded'))),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 350));
+    if (mounted) Navigator.pop(context);
+  }
+
+  void _showError(Object e) {
+    if (!mounted) return;
+    final message = widget.state.friendlyRelayMessage(e);
+    setState(() {
+      error = message;
+      success = null;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), backgroundColor: Ark8Theme.danger),
+    );
+  }
+
+  Future<void> _addByPin() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      error = null;
+      success = null;
+    });
+    try {
+      await widget.state.addContactFromPin(pin.text);
+      await _finishSuccess();
+    } catch (e) {
+      _showError(e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _onDetect(BarcodeCapture capture) async {
+    if (_scanning || _busy) return;
+    final raw = capture.barcodes.isEmpty ? null : capture.barcodes.first.rawValue;
+    if (raw == null || raw.isEmpty) return;
+    setState(() {
+      _scanning = true;
+      _busy = true;
+      error = null;
+      success = null;
+    });
+    try {
+      await widget.state.addContactFromQr(raw);
+      await _finishSuccess();
+    } catch (e) {
+      _showError(e);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _scanning = false;
+          _busy = false;
+        });
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = Ark8L10n.of(context);
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.t('addContact'))),
-      body: Padding(
+    final body = SafeArea(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (error != null)
+              _StatusBanner(message: error!, color: Ark8Theme.danger)
+            else if (success != null)
+              _StatusBanner(message: success!, color: Ark8Theme.amber),
+            if (error != null || success != null) const SizedBox(height: 16),
             TextField(
               controller: pin,
               textCapitalization: TextCapitalization.characters,
@@ -392,38 +654,113 @@ class _AddContactScreenState extends State<AddContactScreen> {
             ),
             const SizedBox(height: 12),
             FilledButton(
-              onPressed: () async {
-                try {
-                  await widget.state.addContactFromPin(pin.text);
-                  if (context.mounted) Navigator.pop(context);
-                } catch (e) {
-                  setState(() => error = e.toString());
-                }
-              },
-              child: Text(l10n.t('addByPin')),
+              onPressed: _busy ? null : _addByPin,
+              child: _busy && !_scanning
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black),
+                    )
+                  : Text(l10n.t('addByPin')),
             ),
-            const SizedBox(height: 20),
-            SizedBox(
-              height: 240,
-              child: MobileScanner(
-                onDetect: (capture) async {
-                  final raw = capture.barcodes.first.rawValue;
-                  if (raw == null) return;
-                  try {
-                    await widget.state.addContactFromQr(raw);
-                    if (context.mounted) Navigator.pop(context);
-                  } catch (e) {
-                    setState(() => error = e.toString());
-                  }
-                },
+            const SizedBox(height: 24),
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 360),
+                child: AspectRatio(
+                  aspectRatio: 1,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(20),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        MobileScanner(onDetect: _onDetect),
+                        const IgnorePointer(child: _AmberViewfinder()),
+                        if (_scanning)
+                          const ColoredBox(
+                            color: Color(0x66000000),
+                            child: Center(
+                              child: CircularProgressIndicator(color: Ark8Theme.amber),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ),
-            if (error != null) Text(error!, style: const TextStyle(color: Ark8Theme.danger)),
           ],
         ),
       ),
     );
+    if (widget.embedded) return body;
+    return Scaffold(
+      appBar: AppBar(title: Text(l10n.t('addContact'))),
+      body: body,
+    );
   }
+}
+
+class _StatusBanner extends StatelessWidget {
+  const _StatusBanner({required this.message, required this.color});
+  final String message;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color.withValues(alpha: 0.7)),
+      ),
+      child: Text(message, style: TextStyle(color: color, fontWeight: FontWeight.w600)),
+    );
+  }
+}
+
+class _AmberViewfinder extends StatelessWidget {
+  const _AmberViewfinder();
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(painter: _AmberViewfinderPainter());
+  }
+}
+
+class _AmberViewfinderPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = const Color(0xFFE2A23B)
+      ..strokeWidth = 4
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+    const inset = 18.0;
+    const arm = 28.0;
+    final corners = <List<Offset>>[
+      [const Offset(inset, inset + arm), const Offset(inset, inset), const Offset(inset + arm, inset)],
+      [Offset(size.width - inset - arm, inset), Offset(size.width - inset, inset), Offset(size.width - inset, inset + arm)],
+      [Offset(inset, size.height - inset - arm), Offset(inset, size.height - inset), Offset(inset + arm, size.height - inset)],
+      [
+        Offset(size.width - inset - arm, size.height - inset),
+        Offset(size.width - inset, size.height - inset),
+        Offset(size.width - inset, size.height - inset - arm),
+      ],
+    ];
+    for (final points in corners) {
+      final path = Path()
+        ..moveTo(points[0].dx, points[0].dy)
+        ..lineTo(points[1].dx, points[1].dy)
+        ..lineTo(points[2].dx, points[2].dy);
+      canvas.drawPath(path, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 /// Chat header: contact character + saved name stay screen-centered.
@@ -540,8 +877,17 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   @override
   void initState() {
     super.initState();
+    if (widget.state.chatScreenshotProtection) {
+      unawaited(widget.state.privacy.enableSecureFlag());
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(widget.state.privacy.enableSecureFlag());
+      });
+    } else {
+      unawaited(widget.state.privacy.disableSecureFlag());
+    }
     input.addListener(() {
       if (mounted) setState(() {});
+      unawaited(widget.state.sendTyping(widget.pin, typing: input.text.trim().isNotEmpty));
     });
     _shake = AnimationController(vsync: this, duration: const Duration(milliseconds: 2000));
     widget.state.addListener(_onState);
@@ -562,6 +908,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
 
   @override
   void dispose() {
+    unawaited(widget.state.privacy.disableSecureFlag());
     widget.state.removeListener(_onState);
     if (widget.state.activeChatPin == widget.pin) widget.state.activeChatPin = null;
     _countdown?.cancel();
@@ -610,7 +957,9 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
           Scaffold(
         appBar: ChatAppBar(
           characterId: widget.state.characterFor(widget.pin),
-          label: widget.state.vault.contacts[widget.pin]?.label ?? widget.pin,
+          label: widget.state.isPeerTyping(widget.pin)
+              ? l10n.t('typingNow')
+              : (widget.state.vault.contacts[widget.pin]?.label ?? widget.pin),
           onVoice: () async {
             await widget.state.startCall(widget.pin, video: false);
             if (context.mounted) {
@@ -989,16 +1338,93 @@ class SafetyScreen extends StatelessWidget {
   }
 }
 
-class SettingsScreen extends StatelessWidget {
+class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, required this.state});
   final AppState state;
   @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  AppState get state => widget.state;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(state.privacy.disableSecureFlag());
+    unawaited(state.refreshCosmeticHandle());
+  }
+
+  Future<void> _editNickname() async {
+    final l10n = Ark8L10n.of(context);
+    final controller = TextEditingController(text: state.nickname);
+    final next = await showDialog<String>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text(l10n.t('nickname')),
+        content: TextField(
+          controller: controller,
+          textCapitalization: TextCapitalization.words,
+          decoration: InputDecoration(hintText: l10n.t('nicknameHint')),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, controller.text), child: Text(l10n.t('save'))),
+        ],
+      ),
+    );
+    if (next != null && next.trim().isNotEmpty) await state.setNickname(next);
+  }
+
+  @override
   Widget build(BuildContext context) {
     final l10n = Ark8L10n.of(context);
-    return Scaffold(
+    return AnimatedBuilder(
+      animation: state,
+      builder: (context, _) {
+        return Scaffold(
       appBar: AppBar(title: Text(l10n.t('settingsTitle'))),
       body: ListView(
         children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Ark8Theme.surface,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: Ark8Theme.line),
+              ),
+              child: Row(
+                children: [
+                  InkWell(
+                    onTap: () => _pickCharacter(context),
+                    customBorder: const CircleBorder(),
+                    child: Ark8Avatar(characterId: state.characterId, size: 64),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: InkWell(
+                      onTap: _editNickname,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            state.nickname.isEmpty ? l10n.t('nicknameHint') : state.nickname,
+                            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            state.cosmeticHandle.isEmpty ? '@ark8' : state.cosmeticHandle,
+                            style: const TextStyle(color: Ark8Theme.muted, fontSize: 13),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
           ListTile(
             title: Text(l10n.t('language')),
             subtitle: Text(
@@ -1030,15 +1456,36 @@ class SettingsScreen extends StatelessWidget {
             },
           ),
           ListTile(
-            title: Text(l10n.t('avatar')),
-            subtitle: Text(characterById(state.characterId)?.codename ?? state.characterId),
-            leading: Ark8Avatar(characterId: state.characterId, size: 40),
-            onTap: () => _pickCharacter(context),
+            title: Text(l10n.t('status')),
+            subtitle: Text(
+              state.customStatus.trim().isNotEmpty
+                  ? state.customStatus
+                  : l10n.t('status_${state.statusPreset}'),
+            ),
+            onTap: () => _editStatus(context),
+          ),
+          ListTile(
+            title: Text(l10n.t('privacy')),
+            subtitle: Text(l10n.t('privacySubtitle')),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => PrivacySettingsScreen(state: state)),
+            ),
           ),
           SwitchListTile(
             title: Text(l10n.t('biometricLock')),
             value: state.biometricEnabled,
             onChanged: state.setBiometric,
+          ),
+          ExpansionTile(
+            title: Text(l10n.t('advancedRelay')),
+            subtitle: Text(state.relayUrl, maxLines: 1, overflow: TextOverflow.ellipsis),
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                child: _RelayOverrideField(state: state),
+              ),
+            ],
           ),
           ListTile(
             title: Text(l10n.t('setAppPin')),
@@ -1055,15 +1502,6 @@ class SettingsScreen extends StatelessWidget {
                 ),
               );
               if (pin != null && pin.length >= 4) await state.setLockPin(pin);
-            },
-          ),
-          ListTile(
-            title: Text(l10n.t('nearbyMode')),
-            subtitle: Text(l10n.t('nearbySubtitle')),
-            onTap: () async {
-              final nearby = NativeNearbyTransport(Theme.of(context).platform == TargetPlatform.iOS ? 'multipeer' : 'ble');
-              await nearby.start();
-              if (state.identity != null) await nearby.advertise(state.identity!.pin);
             },
           ),
           ListTile(
@@ -1089,7 +1527,54 @@ class SettingsScreen extends StatelessWidget {
           ),
         ],
       ),
+        );
+      },
     );
+  }
+
+  Future<void> _editStatus(BuildContext context) async {
+    final l10n = Ark8L10n.of(context);
+    final custom = TextEditingController(text: state.customStatus);
+    var preset = state.statusPreset;
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      backgroundColor: Ark8Theme.surface,
+      isScrollControlled: true,
+      builder: (sheetContext) {
+        return Padding(
+          padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.of(sheetContext).viewInsets.bottom),
+          child: StatefulBuilder(
+            builder: (context, setSheet) {
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(l10n.t('status'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 8),
+                  for (final value in const ['available', 'busy', 'dnd', 'invisible'])
+                    ListTile(
+                      title: Text(l10n.t('status_$value')),
+                      trailing: preset == value ? const Icon(Icons.check, color: Ark8Theme.amber) : null,
+                      onTap: () => setSheet(() => preset = value),
+                    ),
+                  TextField(
+                    controller: custom,
+                    maxLength: 40,
+                    decoration: InputDecoration(labelText: l10n.t('customStatus')),
+                  ),
+                  FilledButton(
+                    onPressed: () => Navigator.pop(sheetContext, true),
+                    child: Text(l10n.t('save')),
+                  ),
+                ],
+              );
+            },
+          ),
+        );
+      },
+    );
+    if (saved == true) {
+      await state.setStatus(preset: preset, custom: custom.text);
+    }
   }
 
   Future<void> _pickCharacter(BuildContext context) async {
@@ -1114,6 +1599,49 @@ class SettingsScreen extends StatelessWidget {
                   await state.setCharacter(id);
                   if (sheetContext.mounted) Navigator.pop(sheetContext);
                 },
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class PrivacySettingsScreen extends StatelessWidget {
+  const PrivacySettingsScreen({super.key, required this.state});
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = Ark8L10n.of(context);
+    return AnimatedBuilder(
+      animation: state,
+      builder: (context, _) {
+        return Scaffold(
+          appBar: AppBar(title: Text(l10n.t('privacy'))),
+          body: ListView(
+            children: [
+              SwitchListTile(
+                title: Text(l10n.t('readReceipts')),
+                value: state.readReceipts,
+                onChanged: (v) => state.setPrivacy(readReceipts: v),
+              ),
+              SwitchListTile(
+                title: Text(l10n.t('typingIndicator')),
+                value: state.typingIndicator,
+                onChanged: (v) => state.setPrivacy(typingIndicator: v),
+              ),
+              SwitchListTile(
+                title: Text(l10n.t('callsFromContactsOnly')),
+                value: state.callsFromContactsOnly,
+                onChanged: (v) => state.setPrivacy(callsFromContactsOnly: v),
+              ),
+              SwitchListTile(
+                title: Text(l10n.t('chatScreenshotProtection')),
+                subtitle: Text(l10n.t('chatScreenshotProtectionHint')),
+                value: state.chatScreenshotProtection,
+                onChanged: (v) => state.setPrivacy(chatScreenshotProtection: v),
               ),
             ],
           ),
@@ -1187,6 +1715,51 @@ class IncomingCallBanner extends StatelessWidget {
           child: Text(l10n.t('accept')),
         ),
       ),
+    );
+  }
+}
+
+class _RelayOverrideField extends StatefulWidget {
+  const _RelayOverrideField({required this.state});
+  final AppState state;
+
+  @override
+  State<_RelayOverrideField> createState() => _RelayOverrideFieldState();
+}
+
+class _RelayOverrideFieldState extends State<_RelayOverrideField> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.state.relayUrl);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = Ark8L10n.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(l10n.t('relayOverrideHint'), style: const TextStyle(color: Ark8Theme.muted, fontSize: 12)),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _controller,
+          decoration: InputDecoration(labelText: l10n.t('relayUrl')),
+        ),
+        const SizedBox(height: 8),
+        FilledButton(
+          onPressed: () => widget.state.setRelayUrl(_controller.text),
+          child: Text(l10n.t('save')),
+        ),
+      ],
     );
   }
 }

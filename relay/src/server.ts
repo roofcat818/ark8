@@ -9,8 +9,10 @@ import {
   formatPin,
   verifyBytes,
   signedPreKeyMessage,
+  aliasRegisterMessage,
   MAX_UNREAD_RETENTION_MS,
 } from '@ark8/protocol';
+import { ed25519 } from '@noble/curves/ed25519.js';
 import { loadConfig, type RelayConfig } from './config.js';
 import { log } from './log.js';
 import { RelayStore, type StoredAccount } from './store.js';
@@ -87,6 +89,57 @@ export async function startRelay(overrides: Partial<RelayConfig> = {}): Promise<
             turn: true,
             iceTransportPolicy: 'relay',
           });
+          return;
+        }
+        if (req.method === 'GET' && url.pathname.startsWith('/v1/bundles/')) {
+          const pin = normalizePinSafe(decodeURIComponent(url.pathname.slice('/v1/bundles/'.length)));
+          const bundle = store.takeBundle(pin);
+          if (!bundle) {
+            json(res, 404, { error: 'not_found' });
+            return;
+          }
+          json(res, 200, {
+            pin: bundle.pin,
+            identitySignPub: bundle.identitySignPub,
+            identityDhPub: bundle.identityDhPub,
+            signedPreKey: bundle.signedPreKey,
+            oneTimePreKey: bundle.oneTimePreKeys[0],
+          });
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/v1/alias') {
+          const body = JSON.parse(await readBody(req, 16 * 1024)) as {
+            pin: string;
+            aliasPin: string;
+            timestamp: number;
+            signature: string;
+          };
+          const pin = normalizePinSafe(body.pin);
+          const aliasPin = normalizePinSafe(body.aliasPin);
+          const account = store.getAccount(pin);
+          if (!account) {
+            json(res, 404, { error: 'unknown_pin' });
+            return;
+          }
+          if (Math.abs(Date.now() - Number(body.timestamp)) > config.authSkewMs) {
+            json(res, 401, { error: 'stale_alias' });
+            return;
+          }
+          const ok = ed25519.verify(
+            b64ToBytes(body.signature),
+            aliasRegisterMessage(pin, aliasPin, Number(body.timestamp)),
+            b64ToBytes(account.identitySignPub),
+          );
+          if (!ok) {
+            json(res, 401, { error: 'bad_alias_signature' });
+            return;
+          }
+          try {
+            const record = store.putAlias(aliasPin, pin, 75_000);
+            json(res, 200, { aliasPin: record.aliasPin, expiresAt: record.expiresAt, ttlMs: 75_000 });
+          } catch {
+            json(res, 409, { error: 'alias_taken' });
+          }
           return;
         }
         if (req.method === 'POST' && url.pathname === '/v1/register') {
@@ -212,6 +265,7 @@ export async function startRelay(overrides: Partial<RelayConfig> = {}): Promise<
 
         if (type === 'fetch_bundle') {
           const pin = normalizePinSafe(String(msg.pin ?? ''));
+          store.sweepAliases();
           const bundle = store.takeBundle(pin);
           if (!bundle) {
             send(ws, { type: 'error', error: 'not_found', pin });
@@ -317,8 +371,10 @@ export async function startRelay(overrides: Partial<RelayConfig> = {}): Promise<
   });
 
   store.sweepExpired(config.envelopeTtlMs);
+  store.sweepAliases();
   const sweep = setInterval(() => {
     store.sweepExpired(config.envelopeTtlMs);
+    store.sweepAliases();
   }, 30_000);
   sweep.unref();
 

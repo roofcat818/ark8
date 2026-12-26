@@ -7,6 +7,7 @@ import {
   bytesToB64,
   signBytes,
   authChallengeMessage,
+  aliasRegisterMessage,
   startSessionAlice,
   startSessionBob,
   encryptPayload,
@@ -17,6 +18,7 @@ import {
   type InnerPayload,
 } from '@ark8/protocol';
 import { startRelay, type RelayHandle } from '../src/server.js';
+import { loadConfig } from '../src/config.js';
 
 function onceMessage(ws: WebSocket): Promise<Record<string, unknown>> {
   return new Promise((resolve, reject) => {
@@ -100,6 +102,32 @@ async function connectAuthed(port: number, identity: ReturnType<typeof generateI
   const ok = await inbox.expect('auth_ok');
   return { ws, inbox, ok };
 }
+
+describe('relay config and health', () => {
+  it('reads Render PORT and defaults invite gating off', () => {
+    const render = loadConfig({ PORT: '10000' });
+    assert.equal(render.port, 10000);
+    assert.equal(render.inviteRequired, false);
+
+    const explicit = loadConfig({ RELAY_PORT: '8443', PORT: '10000', INVITE_REQUIRED: 'true' });
+    assert.equal(explicit.port, 8443);
+    assert.equal(explicit.inviteRequired, true);
+  });
+
+  it('returns 200 JSON from GET /health', async () => {
+    const relay = await startRelay({
+      host: '127.0.0.1',
+      port: 0,
+      dataDir: ':memory:',
+      inviteRequired: false,
+      inviteCodes: [],
+    });
+    const res = await fetch(`http://127.0.0.1:${relay.port}/health`);
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), { ok: true });
+    await relay.close();
+  });
+});
 
 describe('relay invite gate', () => {
   let relay: RelayHandle;
@@ -329,6 +357,46 @@ describe('relay mutual chat deletion', () => {
 
     alice.ws.close();
     bob.ws.close();
+    await relay.close();
+  });
+});
+
+describe('relay rotating contact aliases', () => {
+  it('maps a 60s alias PIN to the permanent identity bundle and rejects expired aliases', async () => {
+    const relay = await startRelay({
+      host: '127.0.0.1',
+      port: 0,
+      dataDir: ':memory:',
+      inviteRequired: false,
+      inviteCodes: [],
+    });
+    const registered = await register(relay.port, undefined);
+    const aliasPin = '7K4M-9X2P';
+    const timestamp = Date.now();
+    const signature = bytesToB64(signBytes(registered.identity, aliasRegisterMessage(registered.identity.pin, aliasPin, timestamp)));
+    const created = await fetch(`http://127.0.0.1:${relay.port}/v1/alias`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        pin: registered.identity.pin,
+        aliasPin,
+        timestamp,
+        signature,
+      }),
+    });
+    assert.equal(created.status, 200);
+
+    const live = await fetch(`http://127.0.0.1:${relay.port}/v1/bundles/${aliasPin}`);
+    assert.equal(live.status, 200);
+    const bundle = await live.json() as { pin: string };
+    assert.equal(bundle.pin, registered.identity.pin);
+
+    relay.store.putAlias(aliasPin, registered.identity.pin, 1, Date.now() - 10);
+    const expired = await fetch(`http://127.0.0.1:${relay.port}/v1/bundles/${aliasPin}`);
+    assert.equal(expired.status, 404);
+
+    const permanent = await fetch(`http://127.0.0.1:${relay.port}/v1/bundles/${registered.identity.pin}`);
+    assert.equal(permanent.status, 200);
     await relay.close();
   });
 });

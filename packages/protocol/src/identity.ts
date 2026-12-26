@@ -89,3 +89,7 @@ export function signedPreKeyMessage(spkId: number, spkPub: Uint8Array): Uint8Arr
 export function authChallengeMessage(pin: string, timestamp: number, nonceB64: string): Uint8Array {
   return utf8(`ARK8-AUTH-v1|${formatPin(pin)}|${timestamp}|${nonceB64}`);
 }
+
+export function aliasRegisterMessage(pin: string, aliasPin: string, timestamp: number): Uint8Array {
+  return utf8(`ARK8-ALIAS-v1|${formatPin(pin)}|${formatPin(aliasPin)}|${timestamp}`);
+}

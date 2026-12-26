@@ -49,10 +49,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.setFlags(
-            WindowManager.LayoutParams.FLAG_SECURE,
-            WindowManager.LayoutParams.FLAG_SECURE
-        )
+        window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -65,6 +62,10 @@ class MainActivity : FlutterFragmentActivity() {
                             WindowManager.LayoutParams.FLAG_SECURE,
                             WindowManager.LayoutParams.FLAG_SECURE
                         )
+                        result.success(true)
+                    }
+                    "disableSecureFlag" -> {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                         result.success(true)
                     }
                     "setBlurShield" -> result.success(true)

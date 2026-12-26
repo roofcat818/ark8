@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 import 'package:cryptography/cryptography.dart';
 import 'bytes.dart';
 
@@ -26,6 +27,12 @@ String normalizePin(String pin) {
       .replaceAll('I', '1')
       .replaceAll('L', '1')
       .replaceAll('U', 'V');
+}
+
+String generateAliasPin([Random? random]) {
+  final rng = random ?? Random.secure();
+  final chars = List<String>.generate(8, (_) => _alphabet[rng.nextInt(_alphabet.length)]);
+  return formatPin(chars.join());
 }
 
 String _encodeCrockford(List<int> bytes) {

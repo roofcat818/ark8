@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:uuid/uuid.dart';
 import 'package:vibration/vibration.dart';
+import 'config.dart';
 import 'crypto/crypto.dart';
 import 'l10n/ark8_l10n.dart';
 import 'l10n/locale_resolve.dart';
@@ -33,13 +35,26 @@ class AppState extends ChangeNotifier {
   Identity? identity;
   LocalPreKeys? preKeys;
   RelayClient? relay;
-  String relayUrl = 'http://127.0.0.1:8443';
+  String relayUrl = kDefaultRelayUrl;
   String? inviteCode;
+  String nickname = '';
+  String cosmeticHandle = '';
+  int cosmeticHandleAt = 0;
+  String statusPreset = 'available';
+  String customStatus = '';
+  bool readReceipts = true;
+  bool typingIndicator = true;
+  bool callsFromContactsOnly = false;
+  bool chatScreenshotProtection = true;
+  String? rotatingPin;
+  int rotatingPinExpiresAt = 0;
+  final typingUntil = <String, int>{};
   bool ready = false;
   bool locked = false;
   bool biometricEnabled = false;
   String? lockPin;
   String? error;
+  bool relayConnecting = false;
   String? incomingCallFrom;
   bool incomingVideo = false;
   Map<String, dynamic>? incomingOffer;
@@ -73,16 +88,26 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> boot() async {
-    await privacy.enableSecureFlag();
+    await privacy.disableSecureFlag();
     _privacySub = privacy.events.listen(_onPrivacyEvent);
     identity = await store.readIdentity();
     preKeys = await store.readPreKeys();
     final settings = await store.readSettings();
-    relayUrl = settings['relayUrl'] as String? ?? relayUrl;
+    relayUrl = _resolveRelayUrl(settings['relayUrl'] as String?);
     inviteCode = settings['inviteCode'] as String?;
+    nickname = (settings['nickname'] as String?)?.trim() ?? '';
+    cosmeticHandle = (settings['cosmeticHandle'] as String?) ?? '';
+    cosmeticHandleAt = settings['cosmeticHandleAt'] as int? ?? 0;
+    statusPreset = settings['statusPreset'] as String? ?? 'available';
+    customStatus = (settings['customStatus'] as String?) ?? '';
+    readReceipts = settings['readReceipts'] as bool? ?? true;
+    typingIndicator = settings['typingIndicator'] as bool? ?? true;
+    callsFromContactsOnly = settings['callsFromContactsOnly'] as bool? ?? false;
+    chatScreenshotProtection = settings['chatScreenshotProtection'] as bool? ?? true;
     biometricEnabled = settings['biometric'] as bool? ?? false;
     languageOverride = settings['language'] as String? ?? 'system';
     _loadAvatar(settings);
+    await refreshCosmeticHandle();
     refreshSystemLocale();
     lockPin = await store.readLockPin();
     locked = lockPin != null || biometricEnabled;
@@ -94,7 +119,6 @@ class AppState extends ChangeNotifier {
       vault.purge();
       outbox.purgeExpired();
       await _persist();
-      await connectRelay();
     }
     _purgeTimer = Timer.periodic(const Duration(seconds: 30), (_) async {
       vault.purge();
@@ -104,6 +128,9 @@ class AppState extends ChangeNotifier {
     });
     ready = true;
     notifyListeners();
+    if (identity != null) {
+      unawaited(connectRelay());
+    }
   }
 
   Future<void> _loadVault() async {
@@ -158,43 +185,207 @@ class AppState extends ChangeNotifier {
     });
   }
 
+  String _resolveRelayUrl(String? saved) {
+    final value = saved?.trim() ?? '';
+    if (value.isEmpty || value == kLegacyLocalRelayUrl) return kDefaultRelayUrl;
+    return value;
+  }
+
   Future<void> completeOnboarding({
-    required String relayUrl,
+    String? relayUrl,
     String? inviteCode,
     String? characterId,
+    String? nickname,
   }) async {
-    this.relayUrl = relayUrl;
-    this.inviteCode = inviteCode;
+    this.relayUrl = _resolveRelayUrl(relayUrl ?? this.relayUrl);
+    this.inviteCode = inviteCode?.trim().isEmpty == true ? null : inviteCode?.trim();
+    this.nickname = (nickname ?? this.nickname).trim();
+    await refreshCosmeticHandle();
     identity = await generateIdentity();
     preKeys = await generateLocalPreKeys(identity!);
     await store.writeIdentity(identity!);
     await store.writePreKeys(preKeys!);
     this.characterId = resolveCharacterId(characterId ?? pendingCharacterId, identity!.pin);
     await store.writeSettings({
-      'relayUrl': relayUrl,
-      'inviteCode': inviteCode,
+      'relayUrl': this.relayUrl,
+      'inviteCode': this.inviteCode,
+      'nickname': this.nickname,
+      'cosmeticHandle': cosmeticHandle,
+      'cosmeticHandleAt': cosmeticHandleAt,
       'biometric': biometricEnabled,
       'language': languageOverride,
       'characterId': this.characterId,
     });
-    relay = RelayClient(baseUrl: relayUrl);
-    await relay!.register(identity: identity!, preKeys: preKeys!, inviteCode: inviteCode);
+    relay = RelayClient(baseUrl: this.relayUrl);
+    await relay!.register(
+      identity: identity!,
+      preKeys: preKeys!,
+      inviteCode: this.inviteCode,
+    );
     await connectRelay();
     notifyListeners();
   }
 
+  Future<void> setRelayUrl(String url) async {
+    relayUrl = _resolveRelayUrl(url);
+    await relay?.disconnect();
+    relay = identity == null ? null : RelayClient(baseUrl: relayUrl);
+    await _writeSettings();
+    if (identity != null) await connectRelay();
+    notifyListeners();
+  }
+
+  static const _handleTtlMs = 24 * 60 * 60 * 1000;
+  static const _handleAdjectives = [
+    'amber', 'silent', 'quiet', 'hidden', 'velvet', 'lunar', 'copper', 'misty', 'noble', 'rapid',
+  ];
+  static const _handleNouns = [
+    'fox', 'kite', 'rook', 'vane', 'hex', 'lumen', 'nyx', 'sol', 'wisp', 'owl',
+  ];
+
+  String _freshCosmeticHandle() {
+    final rng = Random();
+    final adjective = _handleAdjectives[rng.nextInt(_handleAdjectives.length)];
+    final noun = _handleNouns[rng.nextInt(_handleNouns.length)];
+    final suffix = 10 + rng.nextInt(90);
+    return '@${adjective}_${noun}_$suffix';
+  }
+
+  Future<void> refreshCosmeticHandle() async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final expired = cosmeticHandleAt <= 0 || now - cosmeticHandleAt >= _handleTtlMs;
+    if (cosmeticHandle.isNotEmpty && !expired) return;
+    cosmeticHandle = _freshCosmeticHandle();
+    cosmeticHandleAt = now;
+    await _writeSettings();
+    notifyListeners();
+  }
+
+  Future<void> setStatus({required String preset, String? custom}) async {
+    statusPreset = preset;
+    customStatus = (custom ?? customStatus).trim();
+    await _writeSettings();
+    notifyListeners();
+    if (identity == null) return;
+    for (final pin in vault.contacts.keys.toList()) {
+      await _sendProfile(pin);
+    }
+  }
+
+  Future<void> setPrivacy({
+    bool? readReceipts,
+    bool? typingIndicator,
+    bool? callsFromContactsOnly,
+    bool? chatScreenshotProtection,
+  }) async {
+    if (readReceipts != null) this.readReceipts = readReceipts;
+    if (typingIndicator != null) this.typingIndicator = typingIndicator;
+    if (callsFromContactsOnly != null) this.callsFromContactsOnly = callsFromContactsOnly;
+    if (chatScreenshotProtection != null) this.chatScreenshotProtection = chatScreenshotProtection;
+    await _writeSettings();
+    notifyListeners();
+  }
+
+  Future<void> rotateContactPin() async {
+    if (identity == null) return;
+    await _ensureRelayReady();
+    Object? lastError;
+    for (var attempt = 0; attempt < 4; attempt++) {
+      final alias = generateAliasPin();
+      try {
+        final result = await relay!.registerAlias(identity: identity!, aliasPin: alias);
+        rotatingPin = alias;
+        rotatingPinExpiresAt = (result['expiresAt'] as num?)?.toInt() ??
+            DateTime.now().millisecondsSinceEpoch + 60_000;
+        notifyListeners();
+        return;
+      } catch (e) {
+        lastError = e;
+      }
+    }
+    throw lastError ?? StateError('alias_failed');
+  }
+
+  Future<void> sendTyping(String peerPin, {required bool typing}) async {
+    if (!typingIndicator || identity == null) return;
+    try {
+      await _sendPayload(
+        peerPin,
+        InnerPayload(
+          type: 'typing',
+          id: _uuid.v4(),
+          sentAt: DateTime.now().millisecondsSinceEpoch,
+          body: typing ? 'start' : 'stop',
+        ),
+        preview: '',
+        kind: 'system',
+      );
+    } catch (_) {}
+  }
+
+  bool isPeerTyping(String pin) {
+    final until = typingUntil[pin];
+    return until != null && until > DateTime.now().millisecondsSinceEpoch;
+  }
+
+  Future<void> setNickname(String value) async {
+    nickname = value.trim();
+    await _writeSettings();
+    notifyListeners();
+    if (identity == null) return;
+    for (final pin in vault.contacts.keys.toList()) {
+      await _sendProfile(pin);
+    }
+  }
+
+  String friendlyRelayMessage(Object error) {
+    final text = error.toString();
+    if (error is TimeoutException || text.contains('TimeoutException')) {
+      return l10n.t('relayTimeout');
+    }
+    if (text.contains('contact_not_found')) return l10n.t('contactNotFound');
+    if (text.contains('SocketException') ||
+        text.contains('Failed host lookup') ||
+        text.contains('Connection refused') ||
+        text.contains('Network is unreachable') ||
+        text.contains('relay_unavailable') ||
+        text.contains('HandshakeException')) {
+      return l10n.t('relayOffline');
+    }
+    if (text.contains('Exception') || text.startsWith('Bad state:')) {
+      return l10n.t('relayOffline');
+    }
+    return text;
+  }
+
   Future<void> connectRelay() async {
     if (identity == null) return;
-    relay ??= RelayClient(baseUrl: relayUrl);
-    try {
-      await relay!.connect(identity!);
-      error = null;
-      await _relaySub?.cancel();
-      _relaySub = relay!.messages.listen(_onRelay);
-      await flushOutbox();
-    } catch (e) {
-      error = e.toString();
+    relayConnecting = true;
+    error = null;
+    notifyListeners();
+    Object? lastError;
+    for (var attempt = 0; attempt < 3; attempt++) {
+      try {
+        relay ??= RelayClient(baseUrl: relayUrl);
+        await relay!.connect(identity!);
+        error = null;
+        await _relaySub?.cancel();
+        _relaySub = relay!.messages.listen(_onRelay);
+        await flushOutbox();
+        relayConnecting = false;
+        notifyListeners();
+        return;
+      } catch (e) {
+        lastError = e;
+        await relay?.disconnect();
+        relay = RelayClient(baseUrl: relayUrl);
+        if (attempt < 2) {
+          await Future<void>.delayed(Duration(seconds: 2 * (attempt + 1)));
+        }
+      }
     }
+    relayConnecting = false;
+    error = friendlyRelayMessage(lastError ?? StateError('relay_unavailable'));
     notifyListeners();
   }
 
@@ -206,26 +397,47 @@ class AppState extends ChangeNotifier {
     await _persist();
   }
 
+  Future<void> _ensureRelayReady() async {
+    if (identity == null) {
+      throw StateError('identity_missing');
+    }
+    relay ??= RelayClient(baseUrl: relayUrl);
+    if (relay!.connected != true) {
+      await connectRelay();
+    }
+    if (relay?.connected != true) {
+      throw StateError(error ?? l10n.t('relayOffline'));
+    }
+  }
+
   Future<void> addContactFromPin(String pin) async {
+    await _ensureRelayReady();
     final bundle = await relay!.fetchBundle(formatPin(pin));
     await _storeContact(bundle);
   }
 
   Future<void> addContactFromQr(String raw) async {
     final qr = decodeQrPayload(raw);
-    vault.contacts[qr.pin] = Contact(
-      pin: qr.pin,
+    final permanentPin = await derivePin(b64ToBytes(qr.signPub), b64ToBytes(qr.dhPub));
+    vault.contacts[permanentPin] = Contact(
+      pin: permanentPin,
       signPub: qr.signPub,
       dhPub: qr.dhPub,
-      characterId: pendingCharacters.remove(qr.pin),
+      displayName: vault.contacts[permanentPin]?.displayName,
+      verified: vault.contacts[permanentPin]?.verified ?? false,
+      characterId: pendingCharacters.remove(permanentPin) ?? vault.contacts[permanentPin]?.characterId,
     );
+    vault.chats.putIfAbsent(permanentPin, () => ChatThread(pin: permanentPin));
     try {
+      await _ensureRelayReady();
       final bundle = await relay!.fetchBundle(qr.pin);
       await _storeContact(bundle);
     } catch (_) {
       await _persist();
       notifyListeners();
-      await _sendProfile(qr.pin);
+      try {
+        await _sendProfile(permanentPin);
+      } catch (_) {}
     }
   }
 
@@ -234,12 +446,18 @@ class AppState extends ChangeNotifier {
       pin: bundle.pin,
       signPub: bundle.identitySignPub,
       dhPub: bundle.identityDhPub,
+      displayName: vault.contacts[bundle.pin]?.displayName,
+      verified: vault.contacts[bundle.pin]?.verified ?? false,
       characterId: pendingCharacters.remove(bundle.pin) ?? vault.contacts[bundle.pin]?.characterId,
+      status: vault.contacts[bundle.pin]?.status,
+      statusText: vault.contacts[bundle.pin]?.statusText,
     );
     vault.chats.putIfAbsent(bundle.pin, () => ChatThread(pin: bundle.pin));
     await _persist();
     notifyListeners();
-    await _sendProfile(bundle.pin);
+    try {
+      await _sendProfile(bundle.pin);
+    } catch (_) {}
   }
 
   Future<SessionState> _ensureSession(String peerPin) async {
@@ -471,7 +689,8 @@ class AppState extends ChangeNotifier {
     final silent = payload.type == 'receipt' ||
         payload.type == 'call_signal' ||
         payload.type == 'chat_delete_request' ||
-        payload.type == 'profile';
+        payload.type == 'profile' ||
+        payload.type == 'typing';
     final chat = vault.chats.putIfAbsent(peerPin, () => ChatThread(pin: peerPin));
     final msg = ChatMessage(
       id: payload.id,
@@ -698,11 +917,27 @@ class AppState extends ChangeNotifier {
       if (activeChatPin == from) await markChatRead(from);
       return;
     }
+    if (payload.type == 'typing') {
+      if (!typingIndicator) return;
+      if (payload.body == 'stop') {
+        typingUntil.remove(from);
+      } else {
+        typingUntil[from] = DateTime.now().millisecondsSinceEpoch + 4000;
+      }
+      notifyListeners();
+      return;
+    }
     if (payload.type == 'profile') {
       final id = resolveCharacterId(payload.characterId, from);
+      final incomingName = payload.body?.trim();
       final contact = vault.contacts[from];
       if (contact != null) {
         contact.characterId = id;
+        if (incomingName != null && incomingName.isNotEmpty) {
+          contact.displayName = incomingName;
+        }
+        if (payload.status != null) contact.status = payload.status;
+        if (payload.statusText != null) contact.statusText = payload.statusText;
       } else {
         pendingCharacters[from] = id;
       }
@@ -818,19 +1053,21 @@ class AppState extends ChangeNotifier {
     if (chat == null) return;
     final unreadIds = chat.messages.where((m) => m.unread).map((m) => m.id).toList();
     vault.markChatRead(pin);
-    for (final id in unreadIds) {
-      await _sendPayload(
-        pin,
-        InnerPayload(
-          type: 'receipt',
-          id: _uuid.v4(),
-          sentAt: DateTime.now().millisecondsSinceEpoch,
-          receipt: 'read',
-          targetId: id,
-        ),
-        preview: '',
-        kind: 'system',
-      );
+    if (readReceipts) {
+      for (final id in unreadIds) {
+        await _sendPayload(
+          pin,
+          InnerPayload(
+            type: 'receipt',
+            id: _uuid.v4(),
+            sentAt: DateTime.now().millisecondsSinceEpoch,
+            receipt: 'read',
+            targetId: id,
+          ),
+          preview: '',
+          kind: 'system',
+        );
+      }
     }
     await _persist();
     notifyListeners();
@@ -955,6 +1192,9 @@ class AppState extends ChangeNotifier {
   Future<void> _onCallSignal(String from, Map<String, dynamic> signal) async {
     final kind = signal['kind'];
     if (kind == 'offer') {
+      if (callsFromContactsOnly && !vault.contacts.containsKey(from)) {
+        return;
+      }
       incomingCallFrom = from;
       incomingOffer = signal;
       incomingVideo = signal['video'] == true;
@@ -983,20 +1223,19 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> _onPrivacyEvent(String event) async {
-    if (event == 'screenshot' || event == 'recording') {
-      for (final pin in vault.chats.keys) {
-        await _sendPayload(
-          pin,
-          InnerPayload(
-            type: 'screenshot',
-            id: _uuid.v4(),
-            sentAt: DateTime.now().millisecondsSinceEpoch,
-            body: event == 'screenshot' ? l10n.t('screenshotCaptured') : l10n.t('screenRecording'),
-          ),
-          preview: event == 'screenshot' ? l10n.t('screenshotCaptured') : l10n.t('screenRecording'),
-          kind: 'screenshot',
-        );
-      }
+    if ((event == 'screenshot' || event == 'recording') && activeChatPin != null) {
+      final pin = activeChatPin!;
+      await _sendPayload(
+        pin,
+        InnerPayload(
+          type: 'screenshot',
+          id: _uuid.v4(),
+          sentAt: DateTime.now().millisecondsSinceEpoch,
+          body: event == 'screenshot' ? l10n.t('screenshotCaptured') : l10n.t('screenRecording'),
+        ),
+        preview: event == 'screenshot' ? l10n.t('screenshotCaptured') : l10n.t('screenRecording'),
+        kind: 'screenshot',
+      );
     }
     if (event == 'background') {
       await privacy.setBlurShield(true);
@@ -1082,6 +1321,9 @@ class AppState extends ChangeNotifier {
         id: _uuid.v4(),
         sentAt: DateTime.now().millisecondsSinceEpoch,
         characterId: characterId,
+        body: nickname.isEmpty ? null : nickname,
+        status: statusPreset,
+        statusText: customStatus.trim().isEmpty ? null : customStatus.trim(),
       ),
       preview: '',
       kind: 'system',
@@ -1092,6 +1334,15 @@ class AppState extends ChangeNotifier {
     final settings = await store.readSettings();
     settings['relayUrl'] = relayUrl;
     settings['inviteCode'] = inviteCode;
+    settings['nickname'] = nickname;
+    settings['cosmeticHandle'] = cosmeticHandle;
+    settings['cosmeticHandleAt'] = cosmeticHandleAt;
+    settings['statusPreset'] = statusPreset;
+    settings['customStatus'] = customStatus;
+    settings['readReceipts'] = readReceipts;
+    settings['typingIndicator'] = typingIndicator;
+    settings['callsFromContactsOnly'] = callsFromContactsOnly;
+    settings['chatScreenshotProtection'] = chatScreenshotProtection;
     settings['biometric'] = biometricEnabled;
     settings['language'] = languageOverride;
     settings['characterId'] = characterId;
@@ -1107,6 +1358,20 @@ class AppState extends ChangeNotifier {
     languageOverride = 'system';
     characterId = 'ark8_char_1';
     pendingCharacterId = 'ark8_char_1';
+    nickname = '';
+    cosmeticHandle = '';
+    cosmeticHandleAt = 0;
+    statusPreset = 'available';
+    customStatus = '';
+    readReceipts = true;
+    typingIndicator = true;
+    callsFromContactsOnly = false;
+    chatScreenshotProtection = true;
+    rotatingPin = null;
+    rotatingPinExpiresAt = 0;
+    typingUntil.clear();
+    relayUrl = kDefaultRelayUrl;
+    inviteCode = null;
     pendingCharacters.clear();
     refreshSystemLocale();
     vault.chats.clear();

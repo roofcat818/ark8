@@ -20,6 +20,8 @@ class InnerPayload {
     this.mediaB64,
     this.characterId,
     this.viewOnce,
+    this.status,
+    this.statusText,
   });
 
   final String type;
@@ -34,6 +36,8 @@ class InnerPayload {
   final String? mediaB64;
   final String? characterId;
   final bool? viewOnce;
+  final String? status;
+  final String? statusText;
 
   Map<String, dynamic> toJson() => {
         'type': type,
@@ -48,6 +52,8 @@ class InnerPayload {
         if (mediaB64 != null) 'mediaB64': mediaB64,
         if (characterId != null) 'characterId': characterId,
         if (viewOnce != null) 'viewOnce': viewOnce,
+        if (status != null) 'status': status,
+        if (statusText != null) 'statusText': statusText,
       };
 
   factory InnerPayload.fromJson(Map<String, dynamic> j) => InnerPayload(
@@ -63,6 +69,8 @@ class InnerPayload {
         mediaB64: j['mediaB64'] as String?,
         characterId: j['characterId'] as String?,
         viewOnce: j['viewOnce'] as bool?,
+        status: j['status'] as String?,
+        statusText: j['statusText'] as String?,
       );
 }
 

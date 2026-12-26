@@ -34,11 +34,18 @@ export interface Tombstone {
   createdAt: number;
 }
 
+export interface AliasRecord {
+  aliasPin: string;
+  ownerPin: string;
+  expiresAt: number;
+}
+
 interface DiskState {
   accounts: Record<string, StoredAccount>;
   envelopes: StoredEnvelope[];
   invites: Record<string, InviteRecord>;
   tombstones: Record<string, Tombstone>;
+  aliases: Record<string, AliasRecord>;
 }
 
 export class RelayStore {
@@ -46,6 +53,7 @@ export class RelayStore {
   private envelopes = new Map<string, StoredEnvelope>();
   private invites = new Map<string, InviteRecord>();
   private tombstones = new Map<string, Tombstone>();
+  private aliases = new Map<string, AliasRecord>();
   private readonly file: string | null;
   ttlMs = MAX_RETENTION_MS;
 
@@ -64,6 +72,7 @@ export class RelayStore {
     for (const env of raw.envelopes ?? []) this.envelopes.set(env.id, env);
     for (const [k, v] of Object.entries(raw.invites ?? {})) this.invites.set(k, v);
     for (const [k, v] of Object.entries(raw.tombstones ?? {})) this.tombstones.set(k, v);
+    for (const [k, v] of Object.entries(raw.aliases ?? {})) this.aliases.set(k, v);
   }
 
   persist(): void {
@@ -73,6 +82,7 @@ export class RelayStore {
       envelopes: [...this.envelopes.values()],
       invites: Object.fromEntries(this.invites),
       tombstones: Object.fromEntries(this.tombstones),
+      aliases: Object.fromEntries(this.aliases),
     };
     const tmp = `${this.file}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(state));
@@ -113,8 +123,51 @@ export class RelayStore {
     return this.accounts.get(pin);
   }
 
+  sweepAliases(now = Date.now()): void {
+    let changed = false;
+    for (const [pin, alias] of this.aliases) {
+      if (alias.expiresAt <= now) {
+        this.aliases.delete(pin);
+        changed = true;
+      }
+    }
+    if (changed) this.persist();
+  }
+
+  putAlias(aliasPin: string, ownerPin: string, ttlMs = 75_000, now = Date.now()): AliasRecord {
+    this.sweepAliases(now);
+    if (this.accounts.has(aliasPin)) {
+      throw new Error('alias_taken');
+    }
+    const existing = this.aliases.get(aliasPin);
+    if (existing && existing.ownerPin !== ownerPin && existing.expiresAt > now) {
+      throw new Error('alias_taken');
+    }
+    for (const [pin, alias] of this.aliases) {
+      if (alias.ownerPin === ownerPin) this.aliases.delete(pin);
+    }
+    const record = { aliasPin, ownerPin, expiresAt: now + ttlMs };
+    this.aliases.set(aliasPin, record);
+    this.persist();
+    return record;
+  }
+
+  resolvePin(pin: string, now = Date.now()): string | undefined {
+    if (this.accounts.has(pin)) return pin;
+    const alias = this.aliases.get(pin);
+    if (!alias) return undefined;
+    if (alias.expiresAt <= now) {
+      this.aliases.delete(pin);
+      this.persist();
+      return undefined;
+    }
+    return alias.ownerPin;
+  }
+
   takeBundle(pin: string): StoredAccount | undefined {
-    const acc = this.accounts.get(pin);
+    const resolved = this.resolvePin(pin);
+    if (!resolved) return undefined;
+    const acc = this.accounts.get(resolved);
     if (!acc) return undefined;
     const oneTime = acc.oneTimePreKeys.shift();
     this.persist();

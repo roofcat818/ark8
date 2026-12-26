@@ -31,9 +31,9 @@ function clampTtl(raw: string | undefined): number {
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): RelayConfig {
   return {
     host: env.RELAY_HOST ?? '0.0.0.0',
-    port: Number(env.RELAY_PORT ?? 8443),
+    port: Number(env.RELAY_PORT ?? env.PORT ?? 8443),
     dataDir: env.RELAY_DATA_DIR ?? './data',
-    inviteRequired: (env.INVITE_REQUIRED ?? 'true').toLowerCase() !== 'false',
+    inviteRequired: (env.INVITE_REQUIRED ?? 'false').toLowerCase() === 'true',
     inviteCodes: splitList(env.INVITE_CODES),
     inviteSingleUse: (env.INVITE_SINGLE_USE ?? 'false').toLowerCase() === 'true',
     envelopeTtlMs: clampTtl(env.ENVELOPE_TTL_MS),

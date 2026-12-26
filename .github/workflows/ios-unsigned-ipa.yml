@@ -2,8 +2,13 @@ name: iOS unsigned IPA
 
 on:
   workflow_dispatch:
+    inputs:
+      relay_url:
+        description: Relay URL baked into the unsigned IPA
+        required: false
+        default: https://ark8-relay.onrender.com
+        type: string
   push:
-    branches: [main, master]
     tags:
       - "ipa-*"
 
@@ -30,7 +35,7 @@ jobs:
         run: flutter pub get
 
       - name: Build unsigned iOS release
-        run: flutter build ios --release --no-codesign
+        run: flutter build ios --release --no-codesign --dart-define=ARK8_RELAY_URL=${{ inputs.relay_url || 'https://ark8-relay.onrender.com' }}
 
       - name: Package ARK8-unsigned.ipa
         run: |

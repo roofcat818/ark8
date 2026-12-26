@@ -47,8 +47,28 @@ void main() {
       expect(l10n.t('languageSystem'), isNotEmpty);
       expect(l10n.t('chooseCharacter'), isNotEmpty);
       expect(l10n.t('characterHint'), isNotEmpty);
+      expect(l10n.t('nickname'), isNotEmpty);
+      expect(l10n.t('nicknameHint'), isNotEmpty);
+      expect(l10n.t('contactAdded'), isNotEmpty);
+      expect(l10n.t('myCode'), isNotEmpty);
+      expect(l10n.t('connectingRelay'), isNotEmpty);
+      expect(l10n.t('relayOffline'), isNotEmpty);
+      expect(l10n.t('start'), isNotEmpty);
+      expect(l10n.t('panicWipe'), isNotEmpty);
+      expect(l10n.t('status_available'), isNotEmpty);
+      expect(l10n.t('privacy'), isNotEmpty);
+      expect(l10n.t('pinRotatesIn'), contains('{seconds}'));
       expect(l10n.fill('nudge', {'quota': '2/2'}), contains('2/2'));
     }
+    expect(const Ark8L10n('tr').t('nickname'), 'Takma isim');
+    expect(const Ark8L10n('tr').t('myCode'), 'Benim Kodum');
+    expect(const Ark8L10n('tr').t('connectingRelay'), 'Sunucuya bağlanılıyor...');
+    expect(const Ark8L10n('tr').t('panicWipe'), 'İmha');
+    expect(const Ark8L10n('en').t('start'), 'Start');
+    expect(const Ark8L10n('tr').t('status'), 'Durum');
+    expect(const Ark8L10n('tr').t('privacy'), 'Gizlilik');
+    expect(const Ark8L10n('tr').t('readReceipts'), 'Okundu bilgisi');
+    expect(const Ark8L10n('en').t('nickname'), 'Nickname');
     expect(const Ark8L10n('tr').t('kiss'), 'Öpücük');
     expect(const Ark8L10n('tr').t('hug'), 'Sarılma');
     expect(const Ark8L10n('tr').t('knock'), 'Tık Tık');

@@ -37,7 +37,8 @@ export type PayloadType =
   | 'voice_note'
   | 'photo'
   | 'video'
-  | 'profile';
+  | 'profile'
+  | 'typing';
 
 export interface InnerPayload {
   type: PayloadType;
@@ -51,6 +52,8 @@ export interface InnerPayload {
   mediaMime?: string;
   mediaB64?: string;
   characterId?: string;
+  status?: string;
+  statusText?: string;
 }
 
 export interface SessionEnvelope {

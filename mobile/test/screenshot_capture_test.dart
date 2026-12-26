@@ -69,8 +69,21 @@ Future<void> _loadFont(String family, String path) async {
   await loader.load();
 }
 
+String _materialFontsDir() {
+  final roots = <String>[
+    if (Platform.environment['FLUTTER_ROOT'] != null) Platform.environment['FLUTTER_ROOT']!,
+    '/tmp/flutter-sdk/flutter',
+    '/home/ubuntu/develop/flutter',
+  ];
+  for (final root in roots) {
+    final dir = Directory('$root/bin/cache/artifacts/material_fonts');
+    if (dir.existsSync()) return dir.path;
+  }
+  return '${roots.first}/bin/cache/artifacts/material_fonts';
+}
+
 Future<void> _loadScreenshotFonts() async {
-  const material = '/home/ubuntu/develop/flutter/bin/cache/artifacts/material_fonts';
+  final material = _materialFontsDir();
   await _loadFont('Roboto', '$material/Roboto-Regular.ttf');
   await _loadFont('Roboto', '$material/Roboto-Medium.ttf');
   await _loadFont('Roboto', '$material/Roboto-Bold.ttf');
@@ -243,10 +256,12 @@ void main() {
   testWidgets('capture home PIN and QR identity screen', (tester) async {
     final state = await _seededState();
     await _pumpPhone(tester, HomeScreen(state: state));
-    expect(find.text('YOUR ARK8 PIN'), findsOneWidget);
-    expect(find.text(state.identity!.pin), findsOneWidget);
-    expect(find.byType(PinCard), findsOneWidget);
+    expect(find.text('YOUR ARK8 PIN'), findsNothing);
     await _writeShot(tester, 'ark8-home-pin.png');
+    await _pumpPhone(tester, QrHubScreen(state: state));
+    expect(find.text('My Code'), findsOneWidget);
+    expect(find.text(state.identity!.pin), findsOneWidget);
+    await _writeShot(tester, 'ark8-qr-hub.png');
   });
 
   testWidgets('capture chat screen with compact view-once pills and voice countdown', (tester) async {

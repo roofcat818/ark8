@@ -98,6 +98,10 @@ Uint8List authChallengeMessage(String pin, int timestamp, String nonceB64) {
   return utf8Bytes('ARK8-AUTH-v1|${formatPin(pin)}|$timestamp|$nonceB64');
 }
 
+Uint8List aliasRegisterMessage(String pin, String aliasPin, int timestamp) {
+  return utf8Bytes('ARK8-ALIAS-v1|${formatPin(pin)}|${formatPin(aliasPin)}|$timestamp');
+}
+
 Future<Uint8List> x25519Shared(List<int> secretKey, List<int> publicKey) async {
   final kp = SimpleKeyPairData(
     secretKey,
