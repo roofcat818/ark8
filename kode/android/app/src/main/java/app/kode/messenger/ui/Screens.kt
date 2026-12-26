@@ -55,6 +55,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -67,6 +69,7 @@ import app.kode.crypto.SocialCodec
 import app.kode.messenger.ContactRec
 import app.kode.messenger.KodeModel
 import app.kode.messenger.MessageRec
+import app.kode.messenger.media.VoiceRecorder
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import java.text.SimpleDateFormat
@@ -212,6 +215,14 @@ private fun ChatScreen(model: KodeModel, contact: ContactRec, back: () -> Unit) 
     var draft by remember { mutableStateOf("") }
     var reply by remember { mutableStateOf<MessageRec?>(null) }
     var playing by remember { mutableStateOf<FeedVideoCard?>(null) }
+    val context = LocalContext.current
+    val recorder = remember { VoiceRecorder(context) }
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            context.contentResolver.openInputStream(uri)?.use { model.sendViewOnce(it.readBytes(), contact) }
+        }
+    }
     val live = model.contacts.firstOrNull { it.id == contact.id } ?: contact
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -232,6 +243,7 @@ private fun ChatScreen(model: KodeModel, contact: ContactRec, back: () -> Unit) 
         reply?.let { Text("${model.t("chat.reply")}: ${it.text}", modifier = Modifier.padding(horizontal = 12.dp), color = Color.Gray) }
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(draft, { draft = it }, modifier = Modifier.weight(1f), placeholder = { Text(model.t("chat.placeholder")) })
+            TextButton(onClick = { photoPicker.launch("image/*") }) { Text("Foto") }
             TextButton(onClick = {
                 model.sendText(draft, live, reply?.id)
                 draft = ""; reply = null
@@ -242,9 +254,12 @@ private fun ChatScreen(model: KodeModel, contact: ContactRec, back: () -> Unit) 
             modifier = Modifier.fillMaxWidth().padding(8.dp).pointerInput(live.id) {
                 detectTapGestures(onPress = {
                     val started = System.currentTimeMillis()
-                    tryAwaitRelease()
-                    if (System.currentTimeMillis() - started > 400) {
-                        model.sendVoice(ByteArray(0), live)
+                    micPermission.launch(android.Manifest.permission.RECORD_AUDIO)
+                    runCatching { recorder.start() }
+                    val released = tryAwaitRelease()
+                    val bytes = recorder.stop()
+                    if (released && System.currentTimeMillis() - started > 400 && bytes.isNotEmpty()) {
+                        model.sendVoice(bytes, live)
                     }
                 })
             },
