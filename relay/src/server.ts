@@ -272,6 +272,10 @@ export async function startRelay(overrides: Partial<RelayConfig> = {}): Promise<
     const nonce = randomUUID();
     let windowStart = Date.now();
     let windowCount = 0;
+    const beat = setInterval(() => {
+      if (ws.readyState === ws.OPEN) ws.ping();
+    }, 25_000);
+    beat.unref();
     send(ws, { type: 'challenge', nonce, t: Date.now() });
 
     ws.on('message', (data) => {
@@ -376,13 +380,21 @@ export async function startRelay(overrides: Partial<RelayConfig> = {}): Promise<
 
         if (type === 'send') {
           const id = String(msg.id ?? randomUUID());
-          const to = normalizePinSafe(String(msg.to ?? ''));
+          let requested: string;
+          try {
+            requested = normalizePinSafe(String(msg.to ?? ''));
+          } catch {
+            send(ws, { type: 'error', error: 'unknown_recipient' });
+            return;
+          }
           const blob = String(msg.blob ?? '');
           if (!blob || blob.length > config.maxEnvelopeBytes) {
             send(ws, { type: 'error', error: 'bad_envelope' });
             return;
           }
-          if (!store.getAccount(to)) {
+          store.sweepAliases();
+          const to = store.resolvePin(requested);
+          if (!to || !store.getAccount(to)) {
             send(ws, { type: 'error', error: 'unknown_recipient' });
             return;
           }
@@ -411,8 +423,16 @@ export async function startRelay(overrides: Partial<RelayConfig> = {}): Promise<
         }
 
         if (type === 'chat_delete') {
-          const peer = normalizePinSafe(String(msg.peer ?? ''));
-          if (!store.getAccount(peer)) {
+          let requestedPeer: string;
+          try {
+            requestedPeer = normalizePinSafe(String(msg.peer ?? ''));
+          } catch {
+            send(ws, { type: 'error', error: 'unknown_recipient' });
+            return;
+          }
+          store.sweepAliases();
+          const peer = store.resolvePin(requestedPeer);
+          if (!peer || !store.getAccount(peer)) {
             send(ws, { type: 'error', error: 'unknown_recipient' });
             return;
           }
@@ -448,6 +468,7 @@ export async function startRelay(overrides: Partial<RelayConfig> = {}): Promise<
     });
 
     ws.on('close', () => {
+      clearInterval(beat);
       if (authed && clients.get(authed)?.socket === ws) clients.delete(authed);
     });
   });

@@ -5,6 +5,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import '../crypto/crypto.dart';
 
 const Duration kRelayTimeout = Duration(seconds: 45);
+const Duration kLookupTimeout = Duration(seconds: 20);
 
 class RelayClient {
   RelayClient({required this.baseUrl});
@@ -13,10 +14,14 @@ class RelayClient {
   WebSocketChannel? _channel;
   StreamSubscription? _sub;
   final _messages = StreamController<Map<String, dynamic>>.broadcast();
+  final _inbox = <Map<String, dynamic>>[];
+  final _waiters = <void Function()>[];
   Stream<Map<String, dynamic>> get messages => _messages.stream;
   bool connected = false;
+  bool _closing = false;
   Map<String, dynamic>? turn;
   String iceTransportPolicy = 'relay';
+  void Function()? onDisconnect;
 
   Uri get _http => Uri.parse(baseUrl);
   Uri get _ws {
@@ -25,11 +30,45 @@ class RelayClient {
     return u.replace(scheme: scheme, path: '/v1/ws');
   }
 
-  HttpClient _client() {
+  HttpClient _client({Duration timeout = kRelayTimeout}) {
     final client = HttpClient();
-    client.connectionTimeout = kRelayTimeout;
-    client.idleTimeout = kRelayTimeout;
+    client.connectionTimeout = timeout;
+    client.idleTimeout = timeout;
     return client;
+  }
+
+  void _emit(Map<String, dynamic> msg) {
+    _inbox.add(msg);
+    if (!_messages.isClosed) _messages.add(msg);
+    final waiters = List<void Function()>.from(_waiters);
+    _waiters.clear();
+    for (final waiter in waiters) {
+      waiter();
+    }
+  }
+
+  Future<Map<String, dynamic>> _waitFor(
+    bool Function(Map<String, dynamic> msg) match, {
+    Duration timeout = kRelayTimeout,
+  }) async {
+    final deadline = DateTime.now().add(timeout);
+    while (true) {
+      final index = _inbox.indexWhere(match);
+      if (index >= 0) return _inbox.removeAt(index);
+      final left = deadline.difference(DateTime.now());
+      if (left <= Duration.zero) {
+        throw TimeoutException('relay_timeout', timeout);
+      }
+      final gate = Completer<void>();
+      _waiters.add(() {
+        if (!gate.isCompleted) gate.complete();
+      });
+      try {
+        await gate.future.timeout(left);
+      } on TimeoutException {
+        throw TimeoutException('relay_timeout', timeout);
+      }
+    }
   }
 
   Future<Map<String, dynamic>> info() async {
@@ -93,26 +132,28 @@ class RelayClient {
 
   Future<void> connect(Identity identity) async {
     await disconnect();
+    _closing = false;
+    _inbox.clear();
     final channel = WebSocketChannel.connect(_ws);
     _channel = channel;
-    final challenge = Completer<Map<String, dynamic>>();
     _sub = channel.stream.listen((event) {
       final msg = jsonDecode(event as String) as Map<String, dynamic>;
-      if (!challenge.isCompleted && msg['type'] == 'challenge') {
-        challenge.complete(msg);
-      }
       if (msg['type'] == 'auth_ok') {
         connected = true;
         turn = msg['turn'] as Map<String, dynamic>?;
         iceTransportPolicy = msg['iceTransportPolicy'] as String? ?? 'relay';
       }
-      _messages.add(msg);
+      _emit(msg);
     }, onDone: () {
+      final wasConnected = connected;
       connected = false;
+      if (!_closing && wasConnected) onDisconnect?.call();
     }, onError: (_) {
+      final wasConnected = connected;
       connected = false;
+      if (!_closing && wasConnected) onDisconnect?.call();
     });
-    final ch = await challenge.future.timeout(kRelayTimeout);
+    final ch = await _waitFor((m) => m['type'] == 'challenge');
     final timestamp = DateTime.now().millisecondsSinceEpoch;
     final nonce = ch['nonce'] as String;
     final signature = bytesToB64(
@@ -125,12 +166,11 @@ class RelayClient {
       'nonce': nonce,
       'signature': signature,
     }));
-    final result = await messages
-        .firstWhere((m) => m['type'] == 'auth_ok' || m['type'] == 'error')
-        .timeout(kRelayTimeout);
+    final result = await _waitFor((m) => m['type'] == 'auth_ok' || m['type'] == 'error');
     if (result['type'] != 'auth_ok') {
       throw StateError(result['error']?.toString() ?? 'auth_failed');
     }
+    connected = true;
   }
 
   Future<Map<String, dynamic>> registerAlias({
@@ -159,16 +199,47 @@ class RelayClient {
     }
   }
 
+  Future<PreKeyBundlePublic> fetchBundleHttp(String pin) async {
+    final client = _client(timeout: kLookupTimeout);
+    try {
+      final req = await client
+          .getUrl(_http.replace(path: '/v1/bundles/${Uri.encodeComponent(pin)}'))
+          .timeout(kLookupTimeout);
+      final res = await req.close().timeout(kLookupTimeout);
+      final text = await res.transform(utf8.decoder).join().timeout(kLookupTimeout);
+      final decoded = jsonDecode(text) as Map<String, dynamic>;
+      if (res.statusCode == 404 || decoded['error'] == 'not_found') {
+        throw StateError('contact_not_found');
+      }
+      if (res.statusCode >= 400) {
+        throw StateError(decoded['error']?.toString() ?? 'contact_not_found');
+      }
+      final bundle = PreKeyBundlePublic.fromJson(decoded);
+      await verifyBundle(bundle);
+      return bundle;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
   Future<PreKeyBundlePublic> fetchBundle(String pin) async {
-    final waiter = messages.firstWhere(
-      (m) => m['type'] == 'bundle' || (m['type'] == 'error' && (m['pin'] == pin || m['error'] == 'not_found')),
-    );
-    send({'type': 'fetch_bundle', 'pin': pin});
-    final msg = await waiter.timeout(kRelayTimeout);
-    if (msg['type'] != 'bundle') throw StateError('contact_not_found');
-    final bundle = PreKeyBundlePublic.fromJson(msg);
-    await verifyBundle(bundle);
-    return bundle;
+    try {
+      return await fetchBundleHttp(pin);
+    } catch (httpError) {
+      if (connected != true) rethrow;
+      send({'type': 'fetch_bundle', 'pin': pin});
+      final msg = await _waitFor(
+        (m) => m['type'] == 'bundle' || (m['type'] == 'error' && (m['pin'] == pin || m['error'] == 'not_found')),
+        timeout: kLookupTimeout,
+      );
+      if (msg['type'] != 'bundle') {
+        if (httpError is StateError) rethrow;
+        throw StateError('contact_not_found');
+      }
+      final bundle = PreKeyBundlePublic.fromJson(msg);
+      await verifyBundle(bundle);
+      return bundle;
+    }
   }
 
   void sendEnvelope({required String id, required String to, required String blob}) {
@@ -184,10 +255,14 @@ class RelayClient {
   }
 
   Future<void> disconnect() async {
+    _closing = true;
     connected = false;
     await _sub?.cancel();
     _sub = null;
-    await _channel?.sink.close();
+    try {
+      await _channel?.sink.close();
+    } catch (_) {}
     _channel = null;
+    _inbox.clear();
   }
 }

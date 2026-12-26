@@ -9,6 +9,8 @@ class Contact {
     this.photoB64,
     this.status,
     this.statusText,
+    this.linkStatus = 'accepted',
+    this.nameCustomized = false,
   });
 
   final String pin;
@@ -20,6 +22,12 @@ class Contact {
   String? photoB64;
   String? status;
   String? statusText;
+  String linkStatus; // accepted | pending_outgoing | pending_incoming
+  bool nameCustomized;
+
+  bool get accepted => linkStatus == 'accepted';
+  bool get pendingOutgoing => linkStatus == 'pending_outgoing';
+  bool get pendingIncoming => linkStatus == 'pending_incoming';
 
   String get label => (displayName != null && displayName!.trim().isNotEmpty) ? displayName! : pin;
 
@@ -29,6 +37,8 @@ class Contact {
         'dhPub': dhPub,
         'displayName': displayName,
         'verified': verified,
+        'linkStatus': linkStatus,
+        'nameCustomized': nameCustomized,
         if (characterId != null) 'characterId': characterId,
         if (photoB64 != null) 'photoB64': photoB64,
         if (status != null) 'status': status,
@@ -45,6 +55,8 @@ class Contact {
         photoB64: j['photoB64'] as String?,
         status: j['status'] as String?,
         statusText: j['statusText'] as String?,
+        linkStatus: j['linkStatus'] as String? ?? 'accepted',
+        nameCustomized: j['nameCustomized'] as bool? ?? false,
       );
 }
 

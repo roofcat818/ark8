@@ -663,8 +663,10 @@ class ChatsTab extends StatelessWidget {
                 ),
               ),
             ),
+          if (state.incomingRequests.isNotEmpty)
+            _IncomingRequestList(state: state, onOpenChat: onOpenChat),
           Expanded(
-            child: threads.isEmpty
+            child: threads.isEmpty && state.incomingRequests.isEmpty
                 ? _EmptyState(
                     icon: Icons.forum_outlined,
                     text: l10n.t('noChats'),
@@ -697,7 +699,11 @@ class ChatsTab extends StatelessWidget {
                           style: contact?.displayName == null ? Ark8Theme.mono : null,
                         ),
                         subtitle: Text(
-                          _chatPreview(l10n, chat.last),
+                          contact?.pendingOutgoing == true
+                              ? l10n.t('requestSent')
+                              : contact?.pendingIncoming == true
+                                  ? l10n.t('contactRequest')
+                                  : _chatPreview(l10n, chat.last),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(color: Ark8Theme.muted),
@@ -781,7 +787,12 @@ class ContactsTab extends StatelessWidget {
                 MaterialPageRoute(builder: (_) => QrHubScreen(state: state, initialTab: 1)),
               ),
             )
-          : ListView.separated(
+          : Column(
+              children: [
+                if (state.incomingRequests.isNotEmpty)
+                  _IncomingRequestList(state: state, onOpenChat: onOpenChat),
+                Expanded(
+                  child: ListView.separated(
               itemCount: contacts.length,
               separatorBuilder: (_, _) => const Divider(height: 1),
               itemBuilder: (context, i) {
@@ -795,9 +806,13 @@ class ContactsTab extends StatelessWidget {
                   ),
                   title: Text(contact.label),
                   subtitle: Text(
-                    (contact.statusText != null && contact.statusText!.trim().isNotEmpty)
-                        ? contact.statusText!
-                        : l10n.t('status_${contact.status ?? 'available'}'),
+                    contact.pendingOutgoing
+                        ? l10n.t('requestSent')
+                        : contact.pendingIncoming
+                            ? l10n.t('contactRequest')
+                            : (contact.statusText != null && contact.statusText!.trim().isNotEmpty)
+                                ? contact.statusText!
+                                : l10n.t('status_${contact.status ?? 'available'}'),
                     style: const TextStyle(color: Ark8Theme.muted),
                   ),
                   trailing: Row(
@@ -832,7 +847,79 @@ class ContactsTab extends StatelessWidget {
                   },
                 );
               },
+                  ),
+                ),
+              ],
             ),
+    );
+  }
+}
+
+class _IncomingRequestList extends StatelessWidget {
+  const _IncomingRequestList({required this.state, this.onOpenChat});
+  final AppState state;
+  final ValueChanged<String>? onOpenChat;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = Ark8L10n.of(context);
+    return Column(
+      children: [
+        for (final contact in state.incomingRequests)
+          Container(
+            margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Ark8Theme.surfaceAlt,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Ark8Theme.amber.withValues(alpha: 0.35)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(l10n.t('contactRequest'), style: const TextStyle(color: Ark8Theme.amber, fontWeight: FontWeight.w700, fontSize: 12)),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Ark8ProfileAvatar(characterId: state.characterFor(contact.pin), photoB64: state.photoFor(contact.pin), size: 44),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(contact.label, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => state.declineContact(contact.pin),
+                        child: Text(l10n.t('declineContact')),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () async {
+                          final name = await showAcceptContactSheet(context, contact);
+                          if (name == null) return;
+                          await state.acceptContact(contact.pin, name);
+                          if (!context.mounted) return;
+                          if (onOpenChat != null) {
+                            onOpenChat!(contact.pin);
+                          } else {
+                            Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(state: state, pin: contact.pin)));
+                          }
+                        },
+                        child: Text(l10n.t('acceptContact')),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }
@@ -1032,6 +1119,7 @@ class _MyCodePaneState extends State<_MyCodePane> {
     final remainingMs = widget.state.rotatingPinExpiresAt - DateTime.now().millisecondsSinceEpoch;
     final remaining = remainingMs <= 0 ? 0 : ((remainingMs + 999) ~/ 1000).clamp(0, 60);
     final progress = remaining / 60;
+    final countdownLabel = '${remaining}s';
     final qrData = encodeQrPayload(
       sharePin,
       bytesToB64(id.sign.publicKey),
@@ -1083,6 +1171,12 @@ class _MyCodePaneState extends State<_MyCodePane> {
         ),
         const SizedBox(height: 16),
         Text(
+          countdownLabel,
+          textAlign: TextAlign.center,
+          style: Ark8Theme.mono.copyWith(color: Ark8Theme.amber, fontSize: 22, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 4),
+        Text(
           l10n.fill('pinRotatesIn', {'seconds': '$remaining'}),
           textAlign: TextAlign.center,
           style: const TextStyle(color: Ark8Theme.muted, fontSize: 12),
@@ -1119,8 +1213,10 @@ class AddContactScreen extends StatefulWidget {
 
 class _AddContactScreenState extends State<AddContactScreen> {
   final pin = TextEditingController();
+  final _scanner = MobileScannerController();
   bool _scanning = false;
   bool _busy = false;
+  bool _closed = false;
   String? error;
   String? success;
 
@@ -1132,29 +1228,33 @@ class _AddContactScreenState extends State<AddContactScreen> {
 
   @override
   void dispose() {
+    _closed = true;
     pin.dispose();
+    unawaited(_scanner.dispose());
     super.dispose();
   }
 
-  Future<void> _finishSuccess() async {
-    if (!mounted) return;
-    setState(() {
-      success = Ark8L10n.of(context).t('contactAdded');
-      error = null;
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(Ark8L10n.of(context).t('contactAdded'))),
-    );
-    await Future<void>.delayed(const Duration(milliseconds: 350));
-    if (mounted) Navigator.pop(context);
+  Future<void> _pauseScanner() async {
+    try {
+      await _scanner.stop();
+    } catch (_) {}
+  }
+
+  Future<void> _resumeScanner() async {
+    if (_closed || _desktopPairing) return;
+    try {
+      await _scanner.start();
+    } catch (_) {}
   }
 
   void _showError(Object e) {
-    if (!mounted) return;
+    if (!mounted || _closed) return;
     final message = widget.state.friendlyRelayMessage(e);
     setState(() {
       error = message;
       success = null;
+      _scanning = false;
+      _busy = false;
     });
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message), backgroundColor: Ark8Theme.danger),
@@ -1162,6 +1262,35 @@ class _AddContactScreenState extends State<AddContactScreen> {
   }
 
   bool get _desktopPairing => !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
+
+  Future<void> _confirmAndOpen(PendingContact pending) async {
+    if (!mounted || _closed) return;
+    setState(() {
+      _scanning = false;
+      _busy = false;
+    });
+    final name = await showSaveContactSheet(context, pending);
+    if (name == null) {
+      await _resumeScanner();
+      return;
+    }
+    if (!mounted || _closed) return;
+    setState(() => _busy = true);
+    try {
+      await widget.state.sendContactRequest(pending, name);
+      if (!mounted || _closed) return;
+      final nav = Navigator.of(context);
+      final state = widget.state;
+      final pin = pending.pin;
+      if (nav.canPop()) nav.pop();
+      await nav.push(MaterialPageRoute(builder: (_) => ChatScreen(state: state, pin: pin)));
+    } catch (e) {
+      _showError(e);
+      await _resumeScanner();
+    } finally {
+      if (mounted && !_closed) setState(() => _busy = false);
+    }
+  }
 
   Future<void> _addByPin() async {
     if (_busy) return;
@@ -1171,17 +1300,17 @@ class _AddContactScreenState extends State<AddContactScreen> {
       success = null;
     });
     try {
-      await widget.state.addContactFromPin(pin.text);
-      await _finishSuccess();
+      final pending = await widget.state.lookupContact(pin.text);
+      await _confirmAndOpen(pending);
     } catch (e) {
       _showError(e);
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && !_closed) setState(() => _busy = false);
     }
   }
 
   Future<void> _onDetect(BarcodeCapture capture) async {
-    if (_scanning || _busy) return;
+    if (_scanning || _busy || _closed) return;
     final raw = capture.barcodes.isEmpty ? null : capture.barcodes.first.rawValue;
     if (raw == null || raw.isEmpty) return;
     setState(() {
@@ -1190,18 +1319,18 @@ class _AddContactScreenState extends State<AddContactScreen> {
       error = null;
       success = null;
     });
+    await _pauseScanner();
     try {
-      await widget.state.addContactFromQr(raw);
-      await _finishSuccess();
+      final pending = await widget.state.lookupContact(raw);
+      if (!mounted || _closed) return;
+      setState(() {
+        _scanning = false;
+        _busy = false;
+      });
+      await _confirmAndOpen(pending);
     } catch (e) {
       _showError(e);
-    } finally {
-      if (mounted) {
-        setState(() {
-          _scanning = false;
-          _busy = false;
-        });
-      }
+      await _resumeScanner();
     }
   }
 
@@ -1273,7 +1402,7 @@ class _AddContactScreenState extends State<AddContactScreen> {
                       child: Stack(
                         fit: StackFit.expand,
                         children: [
-                          MobileScanner(onDetect: _onDetect),
+                          MobileScanner(controller: _scanner, onDetect: _onDetect),
                           const IgnorePointer(child: _AmberViewfinder()),
                           if (_scanning)
                             const ColoredBox(
@@ -1464,6 +1593,155 @@ class ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
   }
 }
 
+Future<String?> showSaveContactSheet(BuildContext context, PendingContact pending) {
+  final l10n = Ark8L10n.of(context);
+  final name = TextEditingController(text: pending.suggestedName ?? '');
+  return showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Ark8Theme.surface,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (ctx) {
+      return Padding(
+        padding: EdgeInsets.fromLTRB(24, 20, 24, 20 + MediaQuery.of(ctx).viewInsets.bottom),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Ark8ProfileAvatar(
+              characterId: pending.characterId ?? 'ark8_char_1',
+              photoB64: pending.photoB64,
+              size: 72,
+              glow: true,
+            ),
+            const SizedBox(height: 12),
+            Text(l10n.t('sendRequestTitle'), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 6),
+            Text(pending.pin, style: Ark8Theme.mono.copyWith(color: Ark8Theme.muted)),
+            const SizedBox(height: 16),
+            TextField(
+              controller: name,
+              autofocus: true,
+              textInputAction: TextInputAction.done,
+              decoration: InputDecoration(
+                labelText: l10n.t('nickname'),
+                hintText: l10n.t('contactNameHint'),
+              ),
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () => Navigator.pop(ctx, name.text.trim()),
+                child: Text(l10n.t('sendRequest')),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      );
+    },
+  ).whenComplete(name.dispose);
+}
+
+Future<String?> showAcceptContactSheet(BuildContext context, Contact contact) {
+  final l10n = Ark8L10n.of(context);
+  final name = TextEditingController(text: contact.displayName ?? '');
+  return showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Ark8Theme.surface,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (ctx) {
+      return Padding(
+        padding: EdgeInsets.fromLTRB(24, 20, 24, 20 + MediaQuery.of(ctx).viewInsets.bottom),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(l10n.t('acceptContact'), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 6),
+            Text(contact.label, style: const TextStyle(color: Ark8Theme.muted)),
+            const SizedBox(height: 16),
+            TextField(
+              controller: name,
+              autofocus: true,
+              decoration: InputDecoration(
+                labelText: l10n.t('nickname'),
+                hintText: l10n.t('contactNameHint'),
+              ),
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () => Navigator.pop(ctx, name.text.trim()),
+                child: Text(l10n.t('acceptContact')),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      );
+    },
+  ).whenComplete(name.dispose);
+}
+
+class _PendingLinkBanner extends StatelessWidget {
+  const _PendingLinkBanner({required this.state, required this.pin});
+  final AppState state;
+  final String pin;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = Ark8L10n.of(context);
+    final contact = state.vault.contacts[pin];
+    if (contact?.pendingIncoming == true) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(l10n.t('contactRequest'), style: const TextStyle(color: Ark8Theme.amber, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => state.declineContact(pin),
+                    child: Text(l10n.t('declineContact')),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FilledButton(
+                    onPressed: () async {
+                      final name = await showAcceptContactSheet(context, contact!);
+                      if (name == null) return;
+                      await state.acceptContact(pin, name);
+                    },
+                    child: Text(l10n.t('acceptContact')),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 18),
+      child: Text(
+        l10n.t('waitingApproval'),
+        textAlign: TextAlign.center,
+        style: const TextStyle(color: Ark8Theme.muted, height: 1.4),
+      ),
+    );
+  }
+}
+
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key, required this.state, required this.pin, this.embedded = false});
   final AppState state;
@@ -1485,6 +1763,8 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   int _seenWink = 0;
   String? _overlayWink;
   String? _overlayCharacter;
+  bool _closed = false;
+  late final VoidCallback _inputListener;
 
   @override
   void initState() {
@@ -1492,15 +1772,17 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     if (widget.state.chatScreenshotProtection) {
       unawaited(widget.state.privacy.enableSecureFlag());
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(widget.state.privacy.enableSecureFlag());
+        if (!_closed && mounted) unawaited(widget.state.privacy.enableSecureFlag());
       });
     } else {
       unawaited(widget.state.privacy.disableSecureFlag());
     }
-    input.addListener(() {
-      if (mounted) setState(() {});
+    _inputListener = () {
+      if (_closed || !mounted) return;
+      setState(() {});
       unawaited(widget.state.sendTyping(widget.pin, typing: input.text.trim().isNotEmpty));
-    });
+    };
+    input.addListener(_inputListener);
     _shake = AnimationController(vsync: this, duration: const Duration(milliseconds: 2000));
     widget.state.addListener(_onState);
     widget.state.activeChatPin = widget.pin;
@@ -1508,7 +1790,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     _seenNudge = widget.state.nudgeNonce;
     _seenWink = widget.state.winkNonce;
     _countdown = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted) return;
+      if (_closed || !mounted) return;
       final chat = widget.state.vault.chats[widget.pin];
       final mediaTick = chat?.messages.any((m) => m.consumedAt != null) ?? false;
       if (chat?.lateOpenWipeAt != null || mediaTick) {
@@ -1520,17 +1802,20 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
 
   @override
   void dispose() {
+    _closed = true;
     unawaited(widget.state.privacy.disableSecureFlag());
     widget.state.removeListener(_onState);
+    input.removeListener(_inputListener);
     if (widget.state.activeChatPin == widget.pin) widget.state.activeChatPin = null;
     _countdown?.cancel();
+    _countdown = null;
     _shake.dispose();
     input.dispose();
     super.dispose();
   }
 
   void _onState() {
-    if (!mounted) return;
+    if (_closed || !mounted) return;
     if (widget.state.lastNudgePin == widget.pin && widget.state.nudgeNonce != _seenNudge) {
       _seenNudge = widget.state.nudgeNonce;
       _shake.forward(from: 0);
@@ -1551,6 +1836,8 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   Widget build(BuildContext context) {
     final l10n = Ark8L10n.of(context);
     final chat = widget.state.vault.chats[widget.pin];
+    final contact = widget.state.vault.contacts[widget.pin];
+    final accepted = contact?.accepted ?? false;
     final messages = widget.state.vault.readMessages(widget.pin);
     final remaining = widget.state.vault.nudges.label(widget.pin);
     return AnimatedBuilder(
@@ -1726,7 +2013,9 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
               ),
             ),
             SafeArea(
-              child: Column(
+              child: !accepted
+                  ? _PendingLinkBanner(state: widget.state, pin: widget.pin)
+                  : Column(
                 children: [
                   Padding(
                     padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),

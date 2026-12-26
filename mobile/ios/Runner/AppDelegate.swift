@@ -68,6 +68,7 @@ final class PrivacyShield {
   private var sink: FlutterEventSink?
   private var blur: UIVisualEffectView?
   private var secureField: UITextField?
+  private var originalSuperlayer: CALayer?
   private var secureEnabled = false
   var isSecureEnabled: Bool { secureEnabled }
 
@@ -129,7 +130,8 @@ final class PrivacyShield {
     field.isSecureTextEntry = true
     field.isUserInteractionEnabled = false
     window.addSubview(field)
-    window.layer.superlayer?.addSublayer(field.layer)
+    originalSuperlayer = window.layer.superlayer
+    originalSuperlayer?.addSublayer(field.layer)
     field.layer.sublayers?.first?.addSublayer(window.layer)
     secureField = field
   }
@@ -137,14 +139,16 @@ final class PrivacyShield {
   func disableSecureField() {
     secureEnabled = false
     hideBlur()
+    if let window = keyWindow() {
+      originalSuperlayer?.addSublayer(window.layer)
+    }
     if let field = secureField {
-      if let window = keyWindow() {
-        window.layer.superlayer?.addSublayer(window.layer)
-      }
+      field.isSecureTextEntry = false
       field.layer.removeFromSuperlayer()
       field.removeFromSuperview()
     }
     secureField = nil
+    originalSuperlayer = nil
   }
 
   private func keyWindow() -> UIWindow? {

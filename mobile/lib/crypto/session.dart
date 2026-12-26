@@ -23,6 +23,9 @@ class InnerPayload {
     this.viewOnce,
     this.status,
     this.statusText,
+    this.pin,
+    this.identitySignPub,
+    this.identityDhPub,
   });
 
   final String type;
@@ -39,6 +42,9 @@ class InnerPayload {
   final bool? viewOnce;
   final String? status;
   final String? statusText;
+  final String? pin;
+  final String? identitySignPub;
+  final String? identityDhPub;
 
   Map<String, dynamic> toJson() => {
         'type': type,
@@ -55,6 +61,9 @@ class InnerPayload {
         if (viewOnce != null) 'viewOnce': viewOnce,
         if (status != null) 'status': status,
         if (statusText != null) 'statusText': statusText,
+        if (pin != null) 'pin': pin,
+        if (identitySignPub != null) 'identitySignPub': identitySignPub,
+        if (identityDhPub != null) 'identityDhPub': identityDhPub,
       };
 
   factory InnerPayload.fromJson(Map<String, dynamic> j) => InnerPayload(
@@ -72,6 +81,9 @@ class InnerPayload {
         viewOnce: j['viewOnce'] as bool?,
         status: j['status'] as String?,
         statusText: j['statusText'] as String?,
+        pin: j['pin'] as String?,
+        identitySignPub: j['identitySignPub'] as String?,
+        identityDhPub: j['identityDhPub'] as String?,
       );
 }
 

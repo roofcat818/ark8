@@ -39,7 +39,10 @@ export type PayloadType =
   | 'photo'
   | 'video'
   | 'profile'
-  | 'typing';
+  | 'typing'
+  | 'contact_request'
+  | 'contact_accept'
+  | 'contact_decline';
 
 export interface InnerPayload {
   type: PayloadType;
@@ -55,6 +58,9 @@ export interface InnerPayload {
   characterId?: string;
   status?: string;
   statusText?: string;
+  pin?: string;
+  identitySignPub?: string;
+  identityDhPub?: string;
 }
 
 export interface SessionEnvelope {
