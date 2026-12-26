@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import PhotosUI
+import KODECore
 
 struct SettingsRootView: View {
     @EnvironmentObject var model: AppModel
