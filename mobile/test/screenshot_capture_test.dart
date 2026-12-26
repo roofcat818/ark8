@@ -361,12 +361,13 @@ void main() {
     state.winkNonce++;
     state.notifyListeners();
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 1320));
+    await tester.pump(const Duration(milliseconds: 1080));
     expect(find.byKey(const ValueKey('knock-fracture')), findsOneWidget);
     expect(find.byType(Ark8Avatar), findsWidgets);
     expect(find.text('NOVA'), findsOneWidget);
-    await _writeShot(tester, 'ark8-knock-crack.png');
     await _writeShot(tester, 'ark8-knock-peak.png');
+    await tester.pump(const Duration(milliseconds: 240));
+    await _writeShot(tester, 'ark8-knock-crack.png');
   });
 
   testWidgets('capture Kiss POV overlay with robotic-human character', (tester) async {
@@ -398,7 +399,7 @@ void main() {
     state.winkNonce++;
     state.notifyListeners();
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 1860));
+    await tester.pump(const Duration(milliseconds: 1340));
     expect(find.byType(Ark8Avatar), findsWidgets);
     expect(find.text('NOVA'), findsOneWidget);
     await _writeShot(tester, 'ark8-balloon-peak.png');

@@ -103,10 +103,14 @@ class _WinkOverlayState extends State<WinkOverlay> with SingleTickerProviderStat
                   fit: StackFit.expand,
                   children: [
                     CustomPaint(
-                      painter: _FullScreenWinkPainter(winkId: widget.winkId, t: t),
+                      painter: _FullScreenWinkPainter(winkId: widget.winkId, t: t, foreground: false),
                       child: const SizedBox.expand(),
                     ),
                     _avatarLayer(size, t),
+                    CustomPaint(
+                      painter: _FullScreenWinkPainter(winkId: widget.winkId, t: t, foreground: true),
+                      child: const SizedBox.expand(),
+                    ),
                     if (widget.winkId == 'nudge')
                       CustomPaint(
                         key: const ValueKey('nudge-grip'),
@@ -170,7 +174,7 @@ class _AvatarPose {
 
 double _motionFor(String winkId, double t) {
   if (winkId == 'nudge') return nudgeReach(t);
-  if (winkId == 'kiss') return Curves.easeOutCubic.transform((t / 0.38).clamp(0.0, 1.0));
+  if (winkId == 'kiss') return t;
   if (winkId == 'hug' || winkId == 'high_five' || winkId == 'shhh' || winkId == 'wink') {
     return Curves.easeOutBack.transform((t / 0.42).clamp(0.0, 1.0)).clamp(0.0, 1.0);
   }
@@ -266,14 +270,19 @@ _AvatarPose _avatarPose(String winkId, Size size, double t) {
 }
 
 class _FullScreenWinkPainter extends CustomPainter {
-  _FullScreenWinkPainter({required this.winkId, required this.t});
+  _FullScreenWinkPainter({required this.winkId, required this.t, required this.foreground});
   final String winkId;
   final double t;
+  final bool foreground;
 
   @override
   void paint(Canvas canvas, Size size) {
     final fade = t < 0.10 ? t / 0.10 : (t > 0.86 ? (1 - t) / 0.14 : 1.0);
-    _paintGlassVignette(canvas, size, fade);
+    if (!foreground) {
+      _paintGlassVignette(canvas, size, fade);
+      if (winkId == 'shhh') _paintShhh(canvas, size, fade);
+      return;
+    }
 
     if (winkId == 'kiss') {
       _paintKiss(canvas, size, fade);
@@ -285,8 +294,6 @@ class _FullScreenWinkPainter extends CustomPainter {
       _paintKnockGlass(canvas, size, fade);
     } else if (winkId == 'high_five') {
       _paintHighFive(canvas, size, fade);
-    } else if (winkId == 'shhh') {
-      _paintShhh(canvas, size, fade);
     } else if (winkId == 'wink') {
       _paintWink(canvas, size, fade);
     } else if (winkId == 'nudge') {
@@ -327,42 +334,46 @@ class _FullScreenWinkPainter extends CustomPainter {
 
   void _paintKiss(Canvas canvas, Size size, double fade) {
     final pose = _avatarPose('kiss', size, t);
-    final mouth = Offset(pose.center.dx + pose.size * 0.08, pose.center.dy - pose.size * 0.08);
-    const rose = Color(0xFFE8B4A0);
-    const amber = Color(0xFFE2A23B);
+    final hand = Offset(pose.center.dx + pose.size * 0.16, pose.center.dy - pose.size * 0.22);
+    const crimson = Color(0xFFE11D48);
+    const pink = Color(0xFFFF2E55);
 
-    if (t > 0.40 && t < 0.74) {
-      final fly = Curves.easeOutCubic.transform(((t - 0.40) / 0.28).clamp(0.0, 1.0));
+    if (t > 0.50 && t < 0.76) {
+      final fly = Curves.easeOutCubic.transform(((t - 0.50) / 0.22).clamp(0.0, 1.0));
       final end = Offset(size.width / 2, size.height * 0.30);
-      final pos = Offset.lerp(mouth, end, fly)!;
-      final scale = 0.42 + 1.35 * fly;
-      _paintKissMark(canvas, pos, 16 * scale, fade * (0.55 + 0.45 * fly), glow: fly > 0.7);
-      for (var i = 0; i < 7; i++) {
+      final pos = Offset.lerp(hand, end, fly)!;
+      final scale = 0.38 + 1.45 * fly;
+      _paintKissMark(canvas, pos, 18 * scale, fade * (0.55 + 0.45 * fly), glow: fly > 0.65);
+      for (var i = 0; i < 8; i++) {
         final spark = Offset(
           pos.dx + math.sin(t * 18 + i) * (10 + i * 3),
           pos.dy + math.cos(t * 14 + i * 1.3) * (8 + i * 2) - fly * 12,
         );
-        canvas.drawCircle(spark, 1.3 + (i % 3) * 0.4, Paint()..color = amber.withValues(alpha: 0.55 * fade * fly));
+        canvas.drawCircle(
+          spark,
+          1.3 + (i % 3) * 0.4,
+          Paint()..color = (i.isEven ? crimson : pink).withValues(alpha: 0.62 * fade * fly),
+        );
       }
     }
 
-    if (t >= 0.66) {
-      final land = Curves.easeOutBack.transform(((t - 0.66) / 0.16).clamp(0.0, 1.0)).clamp(0.0, 1.15);
-      final hold = t > 0.86 ? (1 - ((t - 0.86) / 0.14).clamp(0.0, 1.0)) : 1.0;
+    if (t >= 0.70) {
+      final land = Curves.easeOutBack.transform(((t - 0.70) / 0.14).clamp(0.0, 1.0)).clamp(0.0, 1.15);
+      final hold = t > 0.88 ? (1 - ((t - 0.88) / 0.12).clamp(0.0, 1.0)) : 1.0;
       final glass = Offset(size.width / 2, size.height * 0.30);
       final squash = 1.0 + 0.16 * math.sin(land.clamp(0.0, 1.0) * math.pi);
       canvas.drawCircle(
         glass,
-        62 * squash,
+        64 * squash,
         Paint()
-          ..color = rose.withValues(alpha: 0.16 * fade * hold)
+          ..color = crimson.withValues(alpha: 0.18 * fade * hold)
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 18),
       );
-      _paintKissMark(canvas, glass, 58 * squash, fade * hold, glow: true);
+      _paintKissMark(canvas, glass, 60 * squash, fade * hold, glow: true);
       canvas.drawOval(
-        Rect.fromCenter(center: glass, width: 150, height: 92),
+        Rect.fromCenter(center: glass, width: 156, height: 96),
         Paint()
-          ..color = const Color(0xFFF3F5F8).withValues(alpha: 0.10 * fade * hold)
+          ..color = const Color(0xFFFFD6DE).withValues(alpha: 0.12 * fade * hold)
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 16),
       );
       for (var i = 0; i < 14; i++) {
@@ -372,62 +383,89 @@ class _FullScreenWinkPainter extends CustomPainter {
           mist,
           8 + (i % 3) * 2.4,
           Paint()
-            ..color = const Color(0xFFF3F5F8).withValues(alpha: 0.14 * fade * hold)
+            ..color = const Color(0xFFFFC1CC).withValues(alpha: 0.16 * fade * hold)
             ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
         );
       }
       for (var i = 0; i < 12; i++) {
-        final drift = ((t - 0.66) * 40 + i * 7) % 36;
+        final drift = ((t - 0.70) * 40 + i * 7) % 36;
         final spark = Offset(
           glass.dx + math.sin(i * 1.7) * (22 + i * 2.4),
           glass.dy - 8 - drift + math.cos(i) * 6,
         );
-        canvas.drawCircle(spark, 1.2 + (i % 2) * 0.5, Paint()..color = amber.withValues(alpha: 0.62 * fade * hold));
+        canvas.drawCircle(
+          spark,
+          1.2 + (i % 2) * 0.5,
+          Paint()..color = (i.isEven ? crimson : pink).withValues(alpha: 0.70 * fade * hold),
+        );
       }
     }
   }
 
   void _paintKissMark(Canvas canvas, Offset c, double r, double fade, {required bool glow}) {
-    const rose = Color(0xFFE8B4A0);
-    const amber = Color(0xFFE2A23B);
+    const crimson = Color(0xFFE11D48);
+    const pink = Color(0xFFFF2E55);
     if (glow) {
-      canvas.drawCircle(
-        c,
-        r * 1.2,
+      canvas.drawOval(
+        Rect.fromCenter(center: c, width: r * 2.5, height: r * 1.7),
         Paint()
-          ..color = amber.withValues(alpha: 0.18 * fade)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10),
+          ..color = crimson.withValues(alpha: 0.24 * fade)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12),
       );
     }
-    final fill = Paint()..color = rose.withValues(alpha: 0.28 * fade);
-    final paint = Paint()
+    final fill = Paint()
       ..shader = LinearGradient(
-        colors: [amber.withValues(alpha: 0.96 * fade), rose.withValues(alpha: 0.96 * fade)],
-      ).createShader(Rect.fromCircle(center: c, radius: r))
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = glow ? 2.6 : 1.9
-      ..strokeCap = StrokeCap.round;
-    final left = Path()
-      ..moveTo(c.dx - r * 0.92, c.dy)
-      ..quadraticBezierTo(c.dx - r * 0.42, c.dy - r * 0.72, c.dx, c.dy - r * 0.08)
-      ..quadraticBezierTo(c.dx - r * 0.38, c.dy + r * 0.55, c.dx - r * 0.92, c.dy);
-    final right = Path()
-      ..moveTo(c.dx + r * 0.92, c.dy)
-      ..quadraticBezierTo(c.dx + r * 0.42, c.dy - r * 0.72, c.dx, c.dy - r * 0.08)
-      ..quadraticBezierTo(c.dx + r * 0.38, c.dy + r * 0.55, c.dx + r * 0.92, c.dy);
-    canvas.drawPath(left, fill);
-    canvas.drawPath(right, fill);
-    canvas.drawPath(left, paint);
-    canvas.drawPath(right, paint);
-    canvas.drawLine(Offset(c.dx - r * 0.18, c.dy + r * 0.08), Offset(c.dx + r * 0.18, c.dy + r * 0.08), paint);
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [pink.withValues(alpha: 0.98 * fade), crimson.withValues(alpha: 0.98 * fade)],
+      ).createShader(Rect.fromCenter(center: c, width: r * 2.2, height: r * 1.5));
+    final upper = Path()
+      ..moveTo(c.dx - r * 1.08, c.dy + r * 0.02)
+      ..cubicTo(c.dx - r * 0.92, c.dy - r * 0.28, c.dx - r * 0.62, c.dy - r * 0.58, c.dx - r * 0.28, c.dy - r * 0.46)
+      ..quadraticBezierTo(c.dx - r * 0.10, c.dy - r * 0.22, c.dx, c.dy - r * 0.16)
+      ..quadraticBezierTo(c.dx + r * 0.10, c.dy - r * 0.22, c.dx + r * 0.28, c.dy - r * 0.46)
+      ..cubicTo(c.dx + r * 0.62, c.dy - r * 0.58, c.dx + r * 0.92, c.dy - r * 0.28, c.dx + r * 1.08, c.dy + r * 0.02)
+      ..quadraticBezierTo(c.dx + r * 0.46, c.dy + r * 0.08, c.dx, c.dy + r * 0.04)
+      ..quadraticBezierTo(c.dx - r * 0.46, c.dy + r * 0.08, c.dx - r * 1.08, c.dy + r * 0.02)
+      ..close();
+    final lower = Path()
+      ..moveTo(c.dx - r * 1.02, c.dy + r * 0.10)
+      ..quadraticBezierTo(c.dx - r * 0.50, c.dy + r * 0.16, c.dx, c.dy + r * 0.14)
+      ..quadraticBezierTo(c.dx + r * 0.50, c.dy + r * 0.16, c.dx + r * 1.02, c.dy + r * 0.10)
+      ..cubicTo(c.dx + r * 0.78, c.dy + r * 0.58, c.dx + r * 0.34, c.dy + r * 0.70, c.dx, c.dy + r * 0.66)
+      ..cubicTo(c.dx - r * 0.34, c.dy + r * 0.70, c.dx - r * 0.78, c.dy + r * 0.58, c.dx - r * 1.02, c.dy + r * 0.10)
+      ..close();
+    canvas.drawPath(upper, fill);
+    canvas.drawPath(lower, fill);
+    canvas.drawPath(
+      upper,
+      Paint()
+        ..color = const Color(0xFFFF8AA0).withValues(alpha: 0.50 * fade)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.15,
+    );
+    canvas.drawPath(
+      lower,
+      Paint()
+        ..color = const Color(0xFF9F1239).withValues(alpha: 0.38 * fade)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.05,
+    );
+    canvas.drawOval(
+      Rect.fromCenter(center: Offset(c.dx - r * 0.34, c.dy - r * 0.30), width: r * 0.42, height: r * 0.12),
+      Paint()..color = const Color(0xFFFFFFFF).withValues(alpha: 0.42 * fade),
+    );
+    canvas.drawOval(
+      Rect.fromCenter(center: Offset(c.dx + r * 0.08, c.dy + r * 0.40), width: r * 0.52, height: r * 0.12),
+      Paint()..color = const Color(0xFFFFB3C1).withValues(alpha: 0.28 * fade),
+    );
   }
 
   void _paintWater(Canvas canvas, Size size, double fade) {
     final pose = _avatarPose('water_balloon', size, t);
     final hand = Offset(pose.center.dx + pose.size * 0.22, pose.center.dy - pose.size * 0.42);
     final impact = Offset(size.width / 2, size.height * 0.38);
-    const water = Color(0xFF67D4F0);
-    const deep = Color(0xFF2A9FBF);
+    const water = Color(0xFF7DD3FC);
 
     if (t < 0.50) {
       final hold = t < 0.28;
@@ -435,9 +473,9 @@ class _FullScreenWinkPainter extends CustomPainter {
       final start = hold ? hand : Offset(pose.center.dx + 18, pose.center.dy - pose.size * 0.55);
       final control = Offset(size.width * 0.58, size.height * 0.16);
       final pos = hold ? hand : _quad(start, control, impact, u);
-      final scale = hold ? 0.72 : 0.72 + 1.55 * u;
+      final scale = hold ? 0.78 : 0.78 + 1.62 * u;
       final squash = t > 0.46 ? 1.0 + 0.28 * ((t - 0.46) / 0.04).clamp(0.0, 1.0) : 1.0;
-      _paintBalloon(canvas, pos, scale, fade, squash: squash);
+      _paintBalloon(canvas, pos, scale, fade, squash: squash, slosh: t);
     }
 
     if (t >= 0.48) {
@@ -447,20 +485,23 @@ class _FullScreenWinkPainter extends CustomPainter {
         impact,
         12 + splash * size.shortestSide * 0.42,
         Paint()
-          ..color = water.withValues(alpha: (1 - splash) * 0.55 * fade)
+          ..color = water.withValues(alpha: (1 - splash) * 0.62 * fade)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.2,
+          ..strokeWidth = 2.4,
       );
       canvas.drawCircle(
         impact,
         8 + splash * 28,
-        Paint()..color = water.withValues(alpha: (1 - splash) * 0.18 * fade),
+        Paint()..color = water.withValues(alpha: (1 - splash) * 0.20 * fade),
       );
       for (var i = 0; i < 16; i++) {
         final a = i * math.pi / 8;
         final dist = 10 + splash * (36 + (i % 4) * 10);
         final p = Offset(impact.dx + math.cos(a) * dist, impact.dy + math.sin(a) * dist * 0.72);
-        canvas.drawCircle(p, 1.6 + (i % 3) * 0.5, Paint()..color = water.withValues(alpha: (1 - splash) * 0.8 * fade));
+        canvas.drawCircle(p, 1.6 + (i % 3) * 0.5, Paint()..color = water.withValues(alpha: (1 - splash) * 0.85 * fade));
+      }
+      if (splash < 0.92) {
+        _paintLatexScraps(canvas, impact, splash, fade);
       }
 
       for (var i = 0; i < 16; i++) {
@@ -485,9 +526,9 @@ class _FullScreenWinkPainter extends CustomPainter {
             ..shader = RadialGradient(
               center: const Alignment(-0.35, -0.45),
               colors: [
-                const Color(0xF2F4FCFF).withValues(alpha: 0.92 * fade * settle),
-                water.withValues(alpha: 0.62 * fade * settle),
-                deep.withValues(alpha: 0.34 * fade * settle),
+                const Color(0xFFFFFFFF).withValues(alpha: 0.94 * fade * settle),
+                water.withValues(alpha: 0.38 * fade * settle),
+                const Color(0xFFBAE6FD).withValues(alpha: 0.16 * fade * settle),
               ],
             ).createShader(dropRect),
         );
@@ -515,41 +556,116 @@ class _FullScreenWinkPainter extends CustomPainter {
     }
   }
 
-  void _paintBalloon(Canvas canvas, Offset c, double scale, double fade, {double squash = 1}) {
-    const water = Color(0xFF67D4F0);
-    const deep = Color(0xFF1E7F9A);
-    final rect = Rect.fromCenter(center: c, width: 46 * scale * squash, height: 58 * scale / squash);
+  void _paintBalloon(Canvas canvas, Offset c, double scale, double fade, {double squash = 1, double slosh = 0}) {
+    const latex = Color(0xFFFF4D6D);
+    const latexDeep = Color(0xFFC9184A);
+    const water = Color(0xFF7DD3FC);
+    final rect = Rect.fromCenter(center: c, width: 52 * scale * squash, height: 58 * scale / squash);
     canvas.drawOval(
       rect,
       Paint()
         ..shader = RadialGradient(
-          center: const Alignment(-0.32, -0.38),
+          center: const Alignment(-0.28, -0.36),
           colors: [
-            const Color(0xDDF4FCFF).withValues(alpha: 0.72 * fade),
-            water.withValues(alpha: 0.42 * fade),
-            deep.withValues(alpha: 0.28 * fade),
+            const Color(0xFFFF8FA3).withValues(alpha: 0.88 * fade),
+            latex.withValues(alpha: 0.82 * fade),
+            latexDeep.withValues(alpha: 0.78 * fade),
           ],
         ).createShader(rect),
     );
+    canvas.save();
+    canvas.clipPath(Path()..addOval(rect.deflate(2.4 * scale)));
+    final level = rect.top + rect.height * (0.40 + 0.05 * math.sin(slosh * math.pi * 6));
+    final waterPath = Path()
+      ..moveTo(rect.left, level)
+      ..quadraticBezierTo(rect.center.dx, level + 6 * scale * math.sin(slosh * 14), rect.right, level)
+      ..lineTo(rect.right, rect.bottom)
+      ..lineTo(rect.left, rect.bottom)
+      ..close();
+    canvas.drawPath(
+      waterPath,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            water.withValues(alpha: 0.72 * fade),
+            const Color(0xFF38BDF8).withValues(alpha: 0.58 * fade),
+          ],
+        ).createShader(rect),
+    );
+    canvas.drawLine(
+      Offset(rect.left + 4 * scale, level),
+      Offset(rect.right - 4 * scale, level + 1.2 * scale * math.sin(slosh * 14)),
+      Paint()
+        ..color = const Color(0xFFE0F2FE).withValues(alpha: 0.70 * fade)
+        ..strokeWidth = 1.3
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.restore();
     canvas.drawOval(
       rect,
       Paint()
-        ..color = const Color(0xFFB8F0FF).withValues(alpha: 0.88 * fade)
+        ..color = const Color(0xFFFFD0D8).withValues(alpha: 0.70 * fade)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.7,
+        ..strokeWidth = 1.6,
     );
-    canvas.drawCircle(
-      Offset(c.dx - 8 * scale, c.dy - 12 * scale),
-      4.2 * scale,
+    canvas.drawOval(
+      Rect.fromCenter(center: Offset(c.dx - 9 * scale, c.dy - 13 * scale), width: 12 * scale, height: 7 * scale),
       Paint()..color = const Color(0xFFFFFFFF).withValues(alpha: 0.55 * fade),
     );
+    final knotY = c.dy + 29 * scale / squash;
+    final knot = Path()
+      ..moveTo(c.dx - 4.2 * scale, knotY)
+      ..lineTo(c.dx + 4.2 * scale, knotY)
+      ..lineTo(c.dx + 2.2 * scale, knotY + 6.5 * scale)
+      ..lineTo(c.dx - 2.2 * scale, knotY + 6.5 * scale)
+      ..close();
+    canvas.drawPath(knot, Paint()..color = latexDeep.withValues(alpha: 0.95 * fade));
     canvas.drawLine(
-      Offset(c.dx, c.dy + 29 * scale / squash),
-      Offset(c.dx, c.dy + 46 * scale / squash),
+      Offset(c.dx, knotY + 6.5 * scale),
+      Offset(c.dx, knotY + 16 * scale),
       Paint()
-        ..color = water.withValues(alpha: 0.8 * fade)
+        ..color = latex.withValues(alpha: 0.85 * fade)
         ..strokeWidth = 1.5,
     );
+  }
+
+  void _paintLatexScraps(Canvas canvas, Offset impact, double splash, double fade) {
+    const scraps = [
+      Color(0xFFFF4D6D),
+      Color(0xFFFF7A59),
+      Color(0xFFE11D48),
+      Color(0xFFFF4D6D),
+      Color(0xFFFB7185),
+      Color(0xFFFF6B81),
+      Color(0xFFC9184A),
+    ];
+    for (var i = 0; i < scraps.length; i++) {
+      final a = -1.15 + i * 0.88;
+      final dist = 22 + splash * (52 + i * 11);
+      final p = Offset(
+        impact.dx + math.cos(a) * dist,
+        impact.dy + math.sin(a) * dist * 0.78 + splash * splash * 28,
+      );
+      canvas.save();
+      canvas.translate(p.dx, p.dy);
+      canvas.rotate(a + splash * 3.4 + i * 0.35);
+      final scrap = Path()
+        ..moveTo(-9.0, -1.6)
+        ..quadraticBezierTo(-2.2, -9.4, 10.4, -2.0)
+        ..quadraticBezierTo(4.8, 8.6, -7.2, 5.2)
+        ..close();
+      canvas.drawPath(scrap, Paint()..color = scraps[i].withValues(alpha: (1 - splash * 0.55) * 0.96 * fade));
+      canvas.drawPath(
+        scrap,
+        Paint()
+          ..color = const Color(0xFFFFD0D8).withValues(alpha: (1 - splash * 0.55) * 0.50 * fade)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.0,
+      );
+      canvas.restore();
+    }
   }
 
   Offset _quad(Offset a, Offset b, Offset c, double t) {
@@ -713,7 +829,7 @@ class _FullScreenWinkPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _FullScreenWinkPainter oldDelegate) =>
-      oldDelegate.t != t || oldDelegate.winkId != winkId;
+      oldDelegate.t != t || oldDelegate.winkId != winkId || oldDelegate.foreground != foreground;
 }
 
 /// Procedural cracked-glass overlay. Two knocks from behind the screen, then a clean heal.

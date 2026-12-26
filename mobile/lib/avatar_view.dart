@@ -114,8 +114,14 @@ class Ark8CharacterPainter extends CustomPainter {
     _drawLeg(canvas, spec, rig.rHip, rig.rKnee, rig.rAnkle, rig.rFoot, left: false);
     _drawHips(canvas, spec, rig);
     _drawTorso(canvas, spec, rig);
-    _drawArm(canvas, spec, rig.lShoulder, rig.lElbow, rig.lWrist, rig.lHand, left: true);
-    _drawArm(canvas, spec, rig.rShoulder, rig.rElbow, rig.rWrist, rig.rHand, left: false);
+    final leftFront = _armInFront(pose, rig.lShoulder, rig.lWrist);
+    final rightFront = _armInFront(pose, rig.rShoulder, rig.rWrist);
+    if (!leftFront) {
+      _drawArm(canvas, spec, rig.lShoulder, rig.lElbow, rig.lWrist, rig.lHand, left: true);
+    }
+    if (!rightFront) {
+      _drawArm(canvas, spec, rig.rShoulder, rig.rElbow, rig.rWrist, rig.rHand, left: false);
+    }
     _drawNeck(canvas, spec, rig);
     canvas.save();
     canvas.translate(rig.head.dx, rig.head.dy);
@@ -123,7 +129,18 @@ class Ark8CharacterPainter extends CustomPainter {
     canvas.translate(-rig.head.dx, -rig.head.dy);
     _drawHead(canvas, spec, rig);
     canvas.restore();
+    if (leftFront) {
+      _drawArm(canvas, spec, rig.lShoulder, rig.lElbow, rig.lWrist, rig.lHand, left: true, front: true);
+    }
+    if (rightFront) {
+      _drawArm(canvas, spec, rig.rShoulder, rig.rElbow, rig.rWrist, rig.rHand, left: false, front: true);
+    }
     canvas.restore();
+  }
+
+  bool _armInFront(CharacterPose pose, Offset shoulder, Offset wrist) {
+    if (pose != CharacterPose.idle) return true;
+    return wrist.dy < shoulder.dy + 6;
   }
 
   void _drawLeg(
@@ -209,7 +226,18 @@ class Ark8CharacterPainter extends CustomPainter {
     Offset wrist,
     _Hand hand, {
     required bool left,
+    bool front = false,
   }) {
+    if (front) {
+      final shadow = Paint()
+        ..color = const Color(0x66070A10)
+        ..strokeWidth = (spec.feminine ? 7.4 : 8.2)
+        ..strokeCap = StrokeCap.round
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.4);
+      canvas.drawLine(shoulder + const Offset(1.4, 1.8), elbow + const Offset(1.4, 1.8), shadow);
+      canvas.drawLine(elbow + const Offset(1.4, 1.8), wrist + const Offset(1.4, 1.8), shadow);
+      canvas.drawCircle(wrist + const Offset(1.2, 1.6), 5.2, shadow);
+    }
     _capsule(canvas, shoulder, elbow, spec.feminine ? 6.0 : 6.8, spec, shade: 0.04);
     _joint(canvas, elbow, 2.8, spec);
     _capsule(canvas, elbow, wrist, spec.feminine ? 5.2 : 5.8, spec, shade: 0.1);
@@ -600,15 +628,26 @@ class _Rig {
       case CharacterPose.idle:
         break;
       case CharacterPose.kiss:
-        final leanIn = Curves.easeOutCubic.transform(motion.clamp(0.0, 1.0));
-        rElbow = Offset.lerp(const Offset(70, 78), const Offset(62, 48), leanIn)!;
-        rWrist = Offset.lerp(const Offset(72, 96), const Offset(54, 34), leanIn)!;
-        rHand = const _Hand(open: true, angle: -0.55);
-        headTilt = -0.08 * leanIn;
-        eyeMood = leanIn > 0.28 ? _EyeMood.happy : _EyeMood.idle;
-        step = 5 * leanIn;
-        scale = 1 + 0.08 * leanIn;
-        lean = -0.06 * leanIn;
+        final toMouth = Curves.easeOutCubic.transform((motion / 0.34).clamp(0.0, 1.0));
+        final flourish = motion < 0.38
+            ? 0.0
+            : Curves.easeOutCubic.transform(((motion - 0.38) / 0.18).clamp(0.0, 1.0));
+        rElbow = Offset.lerp(
+          Offset.lerp(const Offset(70, 78), const Offset(58, 52), toMouth)!,
+          const Offset(76, 40),
+          flourish,
+        )!;
+        rWrist = Offset.lerp(
+          Offset.lerp(const Offset(72, 96), const Offset(51, 37), toMouth)!,
+          const Offset(80, 16),
+          flourish,
+        )!;
+        rHand = _Hand(open: true, angle: 0.08 - 0.22 * toMouth + 1.05 * flourish);
+        headTilt = -0.10 * toMouth + 0.06 * flourish;
+        eyeMood = toMouth > 0.28 ? _EyeMood.happy : _EyeMood.idle;
+        step = 5 * toMouth + 3 * flourish;
+        scale = 1 + 0.08 * toMouth + 0.05 * flourish;
+        lean = -0.05 * toMouth - 0.06 * flourish;
       case CharacterPose.toss:
         final wind = motion < 0.34
             ? Curves.easeInOut.transform((motion / 0.34).clamp(0.0, 1.0))
