@@ -20,6 +20,11 @@ final class KODEAppTests: XCTestCase {
         XCTAssertEqual(contact.shownName, "KODE-AAAA-BBBB")
         contact.localNickname = "Ayşe"
         XCTAssertEqual(contact.shownName, "Ayşe")
+        XCTAssertTrue(contact.isInitiator)
+        contact.isInitiator = false
+        XCTAssertEqual(BlindMailbox.directions(isInitiator: contact.isInitiator).send, .responderToInitiator)
+        XCTAssertEqual(PresenceStatus.available.pillLabel, "Çevrimiçi")
+        XCTAssertEqual(PresenceStatus.offline.pillLabel, "Çevrimdışı")
     }
 
     func testAirPodsSessionAllowsHFPAndKeepsSpeakerOffExternalRoutes() {

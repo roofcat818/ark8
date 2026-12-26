@@ -14,7 +14,8 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
     private var httpBase: URL?
     private var useHTTPS = false
     private var mailboxes: Set<String> = []
-    private var pollTask: Task<Void, Never>?
+    private var pollTasks: [String: Task<Void, Never>] = [:]
+    private var processedIDs: [String] = []
     private var reconnectWork: DispatchWorkItem?
     private var lastURL = ""
 
@@ -48,8 +49,7 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
     func disconnect() {
         reconnectWork?.cancel()
         reconnectWork = nil
-        pollTask?.cancel()
-        pollTask = nil
+        cancelPollTasks()
         task?.cancel(with: .goingAway, reason: nil)
         task = nil
         session?.invalidateAndCancel()
@@ -60,8 +60,20 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
     }
 
     func subscribe(_ boxes: [String]) {
-        for box in boxes { mailboxes.insert(box.lowercased()) }
-        if !useHTTPS {
+        replaceSubscriptions(Array(mailboxes) + boxes)
+    }
+
+    func replaceSubscriptions(_ boxes: [String]) {
+        let next = Set(boxes.map { $0.lowercased() }.filter { !$0.isEmpty })
+        let removed = mailboxes.subtracting(next)
+        mailboxes = next
+        for box in removed {
+            pollTasks[box]?.cancel()
+            pollTasks.removeValue(forKey: box)
+        }
+        if useHTTPS {
+            startMailboxPolls()
+        } else {
             send(["t": "sub", "m": Array(mailboxes)])
         }
     }
@@ -82,7 +94,10 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
     }
 
     func ack(mailbox: String, id: String) {
-        if useHTTPS { return }
+        if useHTTPS {
+            postJSON(path: "/v1/ack", body: ["mailbox": mailbox, "id": id]) { _, _ in }
+            return
+        }
         send(["t": "ack", "m": mailbox, "id": id])
     }
 
@@ -118,7 +133,7 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
                 self.connected = ok
                 self.delegate?.relayDidChange(connected: ok)
                 if ok {
-                    self.startPollLoop()
+                    self.startMailboxPolls()
                 } else {
                     self.scheduleReconnect()
                 }
@@ -126,26 +141,27 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         }.resume()
     }
 
-    private func startPollLoop() {
-        pollTask?.cancel()
-        pollTask = Task { [weak self] in
-            while let self, !Task.isCancelled, self.useHTTPS {
-                let boxes = Array(self.mailboxes)
-                if boxes.isEmpty {
-                    try? await Task.sleep(nanoseconds: 800_000_000)
-                    continue
-                }
-                await withTaskGroup(of: Void.self) { group in
-                    for box in boxes {
-                        group.addTask { await self.pollOnce(mailbox: box) }
+    private func startMailboxPolls() {
+        guard useHTTPS, connected else { return }
+        for box in mailboxes where pollTasks[box] == nil {
+            pollTasks[box] = Task { [weak self] in
+                while let self, !Task.isCancelled, self.useHTTPS, self.mailboxes.contains(box) {
+                    let sawFresh = await self.pollOnce(mailbox: box)
+                    if !sawFresh {
+                        try? await Task.sleep(nanoseconds: 250_000_000)
                     }
                 }
             }
         }
     }
 
-    private func pollOnce(mailbox: String) async {
-        guard let base = httpBase else { return }
+    private func cancelPollTasks() {
+        for task in pollTasks.values { task.cancel() }
+        pollTasks.removeAll()
+    }
+
+    private func pollOnce(mailbox: String) async -> Bool {
+        guard let base = httpBase else { return false }
         var request = URLRequest(url: base.appendingPathComponent("v1/poll"))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -154,7 +170,8 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
             "waitMs": 12_000,
         ])
         do {
-            let (data, response) = try await URLSession.shared.data(for: request)
+            let client = session ?? URLSession.shared
+            let (data, response) = try await client.data(for: request)
             let code = (response as? HTTPURLResponse)?.statusCode ?? 0
             guard code == 200,
                   let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -164,25 +181,43 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
                     self.delegate?.relayDidChange(connected: false)
                     self.scheduleReconnect()
                 }
-                return
+                return false
             }
-            await MainActor.run {
+            return await MainActor.run {
                 self.connected = true
                 self.delegate?.relayDidChange(connected: true)
+                var delivered = false
                 for env in envelopes {
                     guard let id = env["id"] as? String,
                           let b64 = env["b"] as? String,
                           let blob = Data(base64Encoded: b64) else { continue }
-                    self.delegate?.relayDidReceive(mailbox: mailbox, id: id, blob: blob)
+                    if self.rememberProcessed(id) {
+                        self.delegate?.relayDidReceive(mailbox: mailbox, id: id, blob: blob)
+                        delivered = true
+                    }
+                    self.ack(mailbox: mailbox, id: id)
                 }
+                return delivered || envelopes.isEmpty
             }
         } catch {
+            if Task.isCancelled { return false }
             await MainActor.run {
                 self.connected = false
                 self.delegate?.relayDidChange(connected: false)
                 self.scheduleReconnect()
             }
+            return false
         }
+    }
+
+    private func rememberProcessed(_ id: String) -> Bool {
+        let key = id.lowercased()
+        if processedIDs.contains(key) { return false }
+        processedIDs.append(key)
+        if processedIDs.count > 512 {
+            processedIDs.removeFirst(processedIDs.count - 512)
+        }
+        return true
     }
 
     private func postJSON(path: String, body: [String: Any], completion: @escaping (Bool, [String: Any]?) -> Void) {
@@ -207,9 +242,10 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         reconnectWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
             guard let self, !self.lastURL.isEmpty else { return }
+            let boxes = Array(self.mailboxes)
             self.connect(urlString: self.lastURL)
-            if !self.mailboxes.isEmpty {
-                self.subscribe(Array(self.mailboxes))
+            if !boxes.isEmpty {
+                self.replaceSubscriptions(boxes)
             }
         }
         reconnectWork = work
@@ -247,7 +283,9 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
                    let id = json["id"] as? String,
                    let b64 = json["b"] as? String,
                    let blob = Data(base64Encoded: b64) {
-                    self.delegate?.relayDidReceive(mailbox: mailbox, id: id, blob: blob)
+                    if self.rememberProcessed(id) {
+                        self.delegate?.relayDidReceive(mailbox: mailbox, id: id, blob: blob)
+                    }
                     self.ack(mailbox: mailbox, id: id)
                 }
                 self.listen()

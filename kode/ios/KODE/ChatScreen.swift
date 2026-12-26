@@ -19,6 +19,8 @@ struct ChatScreen: View {
     @State private var confirmDelete = false
     @State private var editingNickname = false
     @State private var nicknameDraft = ""
+    @State private var showContactDetail = false
+    @State private var showSafety = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -77,6 +79,15 @@ struct ChatScreen: View {
             Button("Kaydet") { model.setNickname(contact, nicknameDraft) }
             Button("Vazgeç", role: .cancel) {}
         }
+        .sheet(isPresented: $showContactDetail) {
+            ContactDetailSheet(contact: liveContact, showSafety: $showSafety) {
+                nicknameDraft = liveContact.localNickname
+                editingNickname = true
+            }
+        }
+        .sheet(isPresented: $showSafety) {
+            SafetyView(contact: liveContact)
+        }
         .onChange(of: pickerItem) { _, item in
             Task {
                 if let data = try? await item?.loadTransferable(type: Data.self) {
@@ -89,19 +100,34 @@ struct ChatScreen: View {
         }
     }
 
+    private var liveContact: Contact {
+        model.contacts.first(where: { $0.id == contact.id }) ?? contact
+    }
+
     private var header: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(model.displayName(for: contact)).font(.headline).foregroundStyle(model.palette.text)
-                Text(contact.verified ? "Parmak izi doğrulandı" : "Doğrulanmadı")
-                    .font(.caption2)
-                    .foregroundStyle(model.palette.secondary)
+        HStack(spacing: 10) {
+            Button {
+                showContactDetail = true
+            } label: {
+                HStack(spacing: 10) {
+                    Circle()
+                        .fill(model.palette.elevated)
+                        .frame(width: 36, height: 36)
+                        .overlay(
+                            Text(String(model.displayName(for: contact).prefix(1)))
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(model.palette.accent)
+                        )
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(model.displayName(for: contact)).font(.headline).foregroundStyle(model.palette.text)
+                        Text(liveContact.statusText.isEmpty ? (liveContact.verified ? "Parmak izi doğrulandı" : "Doğrulanmadı") : liveContact.statusText)
+                            .font(.caption2)
+                            .foregroundStyle(model.palette.secondary)
+                    }
+                }
             }
+            .buttonStyle(.plain)
             Spacer()
-            NavigationLink(model.t("chat.security")) {
-                SafetyView(contact: contact)
-            }
-            .font(.caption)
             Button {
                 model.sendNudge(to: contact)
             } label: {
@@ -120,16 +146,6 @@ struct ChatScreen: View {
                     .padding(8)
                     .background(model.palette.elevated)
                     .clipShape(Circle())
-            }
-            Menu {
-                Button("Sohbeti temizle") { confirmClear = true }
-                Button("Sohbeti sil", role: .destructive) { confirmDelete = true }
-                Button(contact.archived ? "Arşivden çıkar" : "Arşivle") { model.setArchived(contact, !contact.archived) }
-                Button("Takma ad ver") { editingNickname = true }
-                Button(contact.blocked ? "Engeli kaldır" : "Engelle") { model.setBlocked(contact, !contact.blocked) }
-            } label: {
-                Image(systemName: "ellipsis.circle")
-                    .padding(8)
             }
         }
         .padding(.horizontal, 16)
@@ -435,6 +451,71 @@ struct EmojiStickerDrawer: View {
         recents.insert(emoji, at: 0)
         recents = Array(recents.prefix(24))
         UserDefaults.standard.set(recents, forKey: "kode.emoji.recents")
+    }
+}
+
+struct ContactDetailSheet: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    let contact: Contact
+    @Binding var showSafety: Bool
+    var editNickname: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    HStack(spacing: 12) {
+                        Circle()
+                            .fill(model.palette.elevated)
+                            .frame(width: 52, height: 52)
+                            .overlay(Text(String(contact.shownName.prefix(1))).foregroundStyle(model.palette.accent))
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(contact.shownName).font(.headline)
+                            Text(contact.statusText.isEmpty ? contact.id : contact.statusText)
+                                .font(.caption)
+                                .foregroundStyle(model.palette.secondary)
+                        }
+                    }
+                }
+                Section {
+                    Button(contact.localNickname.isEmpty ? "Kişilere ekle / Takma ad düzenle" : "Takma ad düzenle") {
+                        dismiss()
+                        editNickname()
+                    }
+                    Button("Sohbeti temizle") {
+                        model.clearChat(contact)
+                        dismiss()
+                    }
+                    Button("Sohbeti sil", role: .destructive) {
+                        model.deleteChat(contact)
+                        dismiss()
+                    }
+                    Button(contact.archived ? "Arşivden çıkar" : "Arşivle") {
+                        model.setArchived(contact, !contact.archived)
+                        dismiss()
+                    }
+                    Button(contact.blocked ? "Engeli kaldır" : "Engelle", role: contact.blocked ? nil : .destructive) {
+                        model.setBlocked(contact, !contact.blocked)
+                        dismiss()
+                    }
+                    Button("Güvenlik numarası doğrulama") {
+                        dismiss()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                            showSafety = true
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Kişi Detayı")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Kapat") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
     }
 }
 

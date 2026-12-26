@@ -29,9 +29,25 @@ struct ChatsListView: View {
             .navigationTitle(model.t("tab.chats"))
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Text(model.relayConnected ? model.t("status.online") : model.t("status.offline"))
-                        .font(.caption)
-                        .foregroundStyle(model.palette.secondary)
+                    Menu {
+                        presenceButton(.available)
+                        presenceButton(.busy)
+                        presenceButton(.invisible)
+                        presenceButton(.offline)
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: pillPresence.pillSymbol)
+                                .font(.system(size: 8))
+                            Text(pillPresence.pillLabel)
+                                .font(.caption.weight(.semibold))
+                        }
+                        .foregroundStyle(pillColor)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(pillColor.opacity(0.16))
+                        .clipShape(Capsule())
+                    }
+                    .accessibilityLabel(pillPresence.pillLabel)
                 }
             }
             .confirmationDialog("Sohbeti temizle", isPresented: $confirmClear, titleVisibility: .visible) {
@@ -102,6 +118,28 @@ struct ChatsListView: View {
 
     private func preview(for contact: Contact) -> String {
         model.messages(for: contact.id).last?.text ?? contact.statusText
+    }
+
+    private var pillPresence: PresenceStatus {
+        if !model.relayConnected { return .offline }
+        return model.profile.presence
+    }
+
+    private var pillColor: Color {
+        switch pillPresence {
+        case .available: return model.palette.accent
+        case .busy: return Color(hex: "E5A03B")
+        case .invisible: return model.palette.secondary
+        case .offline: return model.palette.secondary
+        }
+    }
+
+    private func presenceButton(_ presence: PresenceStatus) -> some View {
+        Button {
+            model.setPresence(presence)
+        } label: {
+            Label(presence.pillLabel, systemImage: presence.pillSymbol)
+        }
     }
 }
 

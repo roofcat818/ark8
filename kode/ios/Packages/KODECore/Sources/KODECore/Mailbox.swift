@@ -45,6 +45,13 @@ public enum BlindMailbox {
         Hex.encode(introToken(agreementPublic: agreementPublic))
     }
 
+    public static func directions(isInitiator: Bool) -> (send: MailboxDirection, receive: MailboxDirection) {
+        if isInitiator {
+            return (.initiatorToResponder, .responderToInitiator)
+        }
+        return (.responderToInitiator, .initiatorToResponder)
+    }
+
     public static func subscriptionTokens(
         sharedSecret: Data,
         sendDirection: MailboxDirection,

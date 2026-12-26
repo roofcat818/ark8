@@ -176,6 +176,19 @@ export class RelayServer {
       json(res, 200, { ok: true, envelopes });
       return;
     }
+    if (req.method === "POST" && path === "/v1/ack") {
+      const body = await readJson(req);
+      const mailbox =
+        typeof body?.mailbox === "string" ? body.mailbox.toLowerCase() : "";
+      const ids = normalizeAckIDs(body);
+      if (!isHex(mailbox, MAILBOX_HEX_LEN) || !ids) {
+        json(res, 400, { ok: false, c: "bad_ack" });
+        return;
+      }
+      for (const id of ids) this.store.ack(mailbox, id);
+      json(res, 200, { ok: true });
+      return;
+    }
     if (req.method === "POST" && path === "/invite/take") {
       const body = await readJson(req);
       const slot = typeof body?.s === "string" ? body.s.toLowerCase() : "";
@@ -332,9 +345,7 @@ export class RelayServer {
     waitMs: number,
   ): Promise<Array<{ m: string; id: string; b: string }>> {
     const drain = () => {
-      const queued = this.store.list(mailbox);
-      for (const env of queued) this.store.ack(mailbox, env.id);
-      return queued.map((env) => ({
+      return this.store.list(mailbox).map((env) => ({
         m: env.mailbox,
         id: env.id,
         b: encodeBlob(env.blob),
@@ -414,6 +425,19 @@ function clampWait(value: unknown): number {
   const n = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(n) || n < 0) return 0;
   return Math.min(15_000, Math.floor(n));
+}
+
+function normalizeAckIDs(body: Record<string, unknown> | null): string[] | null {
+  if (!body) return null;
+  const raw = Array.isArray(body.ids) ? body.ids : body.id != null ? [body.id] : [];
+  const ids: string[] = [];
+  for (const value of raw) {
+    if (typeof value !== "string") return null;
+    const id = value.toLowerCase();
+    if (!isHex(id, 32)) return null;
+    ids.push(id);
+  }
+  return ids.length > 0 ? ids : null;
 }
 
 function normalizeSend(

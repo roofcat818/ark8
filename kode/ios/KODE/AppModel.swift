@@ -83,6 +83,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         Hardening.applyProcessWide()
         relay.delegate = self
         restore()
+        inferMissingInitiatorRoles()
         composerMode = settings.defaultComposer
         if settings.pinLock || settings.biometricLock { locked = true }
         startPurgeLoop()
@@ -91,7 +92,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         settings.demoMode = false
         rotateSessionInvite()
         relay.connect(urlString: Self.liveRelayURL)
-        relay.subscribe([BlindMailbox.introTokenHex(agreementPublic: identity.publicIdentity.agreement)])
+        subscribeAllReceiveMailboxes()
         refreshCoverTraffic()
         applyIcon()
         applyInterfaceStyle()
@@ -128,6 +129,49 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         if onboarded && !profile.setupComplete && profile.displayName.isEmpty == false {
             profile.setupComplete = true
         }
+    }
+
+    private func inferMissingInitiatorRoles() {
+        for idx in contacts.indices {
+            guard let state = sessions[contacts[idx].id] else { continue }
+            let secret = (try? PairwiseSession.sharedSecret(
+                myAgreementPrivate: identity.identity.agreementPrivate,
+                theirAgreementPublic: contacts[idx].agreementPub
+            )) ?? Data()
+            let initiatorRoot = PairwiseSession.rootKey(
+                sharedSecret: secret,
+                initiatorID: kodeID,
+                responderID: contacts[idx].id
+            ).withUnsafeBytes { Data($0) }
+            let responderRoot = PairwiseSession.rootKey(
+                sharedSecret: secret,
+                initiatorID: contacts[idx].id,
+                responderID: kodeID
+            ).withUnsafeBytes { Data($0) }
+            if state.rootKey == responderRoot {
+                contacts[idx].isInitiator = false
+            } else if state.rootKey == initiatorRoot {
+                contacts[idx].isInitiator = true
+            }
+        }
+    }
+
+    func subscribeAllReceiveMailboxes() {
+        var boxes = [BlindMailbox.introTokenHex(agreementPublic: identity.publicIdentity.agreement)]
+        for contact in contacts where !contact.blocked && !contact.agreementPub.isEmpty {
+            let secret = (try? PairwiseSession.sharedSecret(
+                myAgreementPrivate: identity.identity.agreementPrivate,
+                theirAgreementPublic: contact.agreementPub
+            )) ?? Data()
+            let dirs = BlindMailbox.directions(isInitiator: contact.isInitiator)
+            let tokens = BlindMailbox.subscriptionTokens(
+                sharedSecret: secret,
+                sendDirection: dirs.send,
+                receiveDirection: dirs.receive
+            )
+            boxes.append(contentsOf: tokens.receive)
+        }
+        relay.replaceSubscriptions(boxes)
     }
 
     func persist() {
@@ -224,6 +268,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         guard let idx = contacts.firstIndex(where: { $0.id == contact.id }) else { return }
         contacts[idx].blocked = blocked
         persist()
+        subscribeAllReceiveMailboxes()
+    }
+
+    func setPresence(_ presence: PresenceStatus) {
+        updateProfile { $0.presence = presence }
     }
 
     var activeContacts: [Contact] { contacts.filter { !$0.archived } }
@@ -534,14 +583,18 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             signingPub: signing,
             verified: false,
             blockedUnknown: false,
-            isDemo: false
+            isDemo: false,
+            isInitiator: true
         )
         if !contacts.contains(where: { $0.id == contact.id }) {
             contacts.append(contact)
             _ = session(for: contact, initiator: true)
             persist()
+            subscribeAllReceiveMailboxes()
             sendIntro(to: contact)
             broadcastProfile()
+        } else {
+            subscribeAllReceiveMailboxes()
         }
     }
 
@@ -556,10 +609,6 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         guard let blob = try? IntroSeal.seal(payload: payload, recipientAgreementPub: contact.agreementPub) else { return }
         let mailbox = BlindMailbox.introTokenHex(agreementPublic: contact.agreementPub)
         let id = Hex.encode(Data((0..<16).map { _ in UInt8.random(in: 0...255) }))
-        relay.subscribe([
-            mailbox,
-            BlindMailbox.introTokenHex(agreementPublic: identity.publicIdentity.agreement),
-        ])
         relay.put(mailbox: mailbox, id: id, blob: blob)
     }
 
@@ -840,15 +889,20 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             signingPub: payload.senderSigningPub,
             verified: false,
             blockedUnknown: false,
-            isDemo: false
+            isDemo: false,
+            isInitiator: false
         )
         contacts.append(contact)
         _ = session(for: contact, initiator: false)
+        subscribeAllReceiveMailboxes()
         return contact
     }
 
     func relayDidChange(connected: Bool) {
         relayConnected = connected
+        if connected {
+            subscribeAllReceiveMailboxes()
+        }
     }
 
     private func transmit(
@@ -859,7 +913,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         messageID: String?,
         mailboxOverride: String? = nil
     ) {
-        guard var state = sessions[contact.id] ?? Optional(session(for: contact, initiator: true)) else { return }
+        guard var state = sessions[contact.id] ?? Optional(session(for: contact, initiator: contact.isInitiator)) else { return }
         let payload = InnerPayload(
             kind: kind,
             senderKodeID: kodeID,
@@ -872,10 +926,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             myAgreementPrivate: identity.identity.agreementPrivate,
             theirAgreementPublic: contact.agreementPub
         )) ?? Data()
+        let dirs = BlindMailbox.directions(isInitiator: contact.isInitiator)
         let tokens = BlindMailbox.subscriptionTokens(
             sharedSecret: secret,
-            sendDirection: .initiatorToResponder,
-            receiveDirection: .responderToInitiator
+            sendDirection: dirs.send,
+            receiveDirection: dirs.receive
         )
         let mailbox = mailboxOverride ?? tokens.send
         if let packet = try? SealedSender.seal(payload: payload, state: &state, mailboxHex: mailbox) {
@@ -885,10 +940,6 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             } else if !relayConnected {
                 markStatus(messageID, .failed)
             } else {
-                relay.subscribe(
-                    [tokens.send, BlindMailbox.introTokenHex(agreementPublic: identity.publicIdentity.agreement)]
-                    + tokens.receive
-                )
                 relay.put(mailbox: packet.mailboxHex, id: packet.envelopeID, blob: packet.blob) { [weak self] ok in
                     self?.markStatus(messageID, ok ? .sent : .failed)
                 }
@@ -1093,7 +1144,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         let mailbox = BlindMailbox.tokenHex(
             sharedSecret: secret,
             epoch: BlindMailbox.epoch(),
-            direction: .initiatorToResponder
+            direction: BlindMailbox.directions(isInitiator: contact.isInitiator).send
         )
         let id = Hex.encode(Data((0..<16).map { _ in UInt8.random(in: 0...255) }))
         relay.put(mailbox: mailbox, id: id, blob: blob)

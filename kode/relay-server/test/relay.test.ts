@@ -350,7 +350,62 @@ describe("KODE relay", () => {
     assert.equal(body.envelopes[0]?.id, id);
     assert.deepEqual(Buffer.from(body.envelopes[0]!.b, "base64"), blob);
     assert.ok(elapsed < 1500, `poll woke too slowly: ${elapsed}ms`);
+    assert.equal(relay.store.stats().envelopes, 1);
+    const ack = await fetch(`http://127.0.0.1:${port}/v1/ack`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ mailbox: box, id }),
+    });
+    assert.equal(ack.status, 200);
     assert.equal(relay.store.stats().envelopes, 0);
+    await closeAll(relay, []);
+  });
+
+  it("keeps unacked HTTPS envelopes after poll and removes them on ack", async () => {
+    const { relay, port } = await startRelay();
+    const box = mailbox();
+    const id = envelopeId();
+    const blob = paddedBlob(4096);
+    const send = await fetch(`http://127.0.0.1:${port}/v1/send`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ mailbox: box, id, b: b64(blob) }),
+    });
+    assert.equal(send.status, 200);
+
+    const first = await fetch(`http://127.0.0.1:${port}/v1/poll`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ mailbox: box, waitMs: 0 }),
+    });
+    const firstBody = (await first.json()) as { envelopes: Array<{ id: string }> };
+    assert.equal(firstBody.envelopes.length, 1);
+    assert.equal(relay.store.stats().envelopes, 1);
+
+    // Simulate a dropped poll response: the envelope must still be queued.
+    const second = await fetch(`http://127.0.0.1:${port}/v1/poll`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ mailbox: box, waitMs: 0 }),
+    });
+    const secondBody = (await second.json()) as { envelopes: Array<{ id: string }> };
+    assert.equal(secondBody.envelopes[0]?.id, id);
+    assert.equal(relay.store.list(box).length, 1);
+
+    const ack = await fetch(`http://127.0.0.1:${port}/v1/ack`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ mailbox: box, ids: [id] }),
+    });
+    assert.equal(ack.status, 200);
+    assert.equal(relay.store.stats().envelopes, 0);
+    const third = await fetch(`http://127.0.0.1:${port}/v1/poll`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ mailbox: box, waitMs: 0 }),
+    });
+    const thirdBody = (await third.json()) as { envelopes: unknown[] };
+    assert.equal(thirdBody.envelopes.length, 0);
     await closeAll(relay, []);
   });
 

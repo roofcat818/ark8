@@ -22,6 +22,7 @@ struct Contact: Identifiable, Codable, Equatable {
     var archived: Bool = false
     var blocked: Bool = false
     var avatarPreset: String = "anonim"
+    var isInitiator: Bool = true
 
     var publicIdentity: IdentityPublic {
         IdentityPublic(agreement: agreementPub, signing: signingPub)
@@ -37,7 +38,7 @@ struct Contact: Identifiable, Codable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case id, displayName, statusText, agreementPub, signingPub, verified, blockedUnknown, isDemo
-        case localNickname, archived, blocked, avatarPreset
+        case localNickname, archived, blocked, avatarPreset, isInitiator
     }
 
     init(
@@ -52,7 +53,8 @@ struct Contact: Identifiable, Codable, Equatable {
         localNickname: String = "",
         archived: Bool = false,
         blocked: Bool = false,
-        avatarPreset: String = "anonim"
+        avatarPreset: String = "anonim",
+        isInitiator: Bool = true
     ) {
         self.id = id
         self.displayName = displayName
@@ -66,6 +68,7 @@ struct Contact: Identifiable, Codable, Equatable {
         self.archived = archived
         self.blocked = blocked
         self.avatarPreset = avatarPreset
+        self.isInitiator = isInitiator
     }
 
     init(from decoder: Decoder) throws {
@@ -82,6 +85,7 @@ struct Contact: Identifiable, Codable, Equatable {
         archived = try c.decodeIfPresent(Bool.self, forKey: .archived) ?? false
         blocked = try c.decodeIfPresent(Bool.self, forKey: .blocked) ?? false
         avatarPreset = try c.decodeIfPresent(String.self, forKey: .avatarPreset) ?? "anonim"
+        isInitiator = try c.decodeIfPresent(Bool.self, forKey: .isInitiator) ?? true
     }
 }
 
@@ -174,12 +178,32 @@ enum PresenceStatus: String, Codable, CaseIterable {
     case available
     case busy
     case invisible
+    case offline
 
     var turkishLabel: String {
         switch self {
         case .available: return "Müsait"
         case .busy: return "Meşgul"
         case .invisible: return "Görünmez"
+        case .offline: return "Çevrimdışı"
+        }
+    }
+
+    var pillLabel: String {
+        switch self {
+        case .available: return "Çevrimiçi"
+        case .busy: return "Meşgul"
+        case .invisible: return "Görünmez"
+        case .offline: return "Çevrimdışı"
+        }
+    }
+
+    var pillSymbol: String {
+        switch self {
+        case .available: return "circle.fill"
+        case .busy: return "minus.circle.fill"
+        case .invisible: return "eye.slash.fill"
+        case .offline: return "circle"
         }
     }
 }
