@@ -109,7 +109,7 @@ final class VideoNoteRecorder: NSObject, ObservableObject, AVCaptureFileOutputRe
     }
 }
 
-struct CameraPreview: UIViewRepresentable {
+struct VideoNoteCameraPreview: UIViewRepresentable {
     let session: AVCaptureSession
 
     func makeUIView(context: Context) -> PreviewView {
@@ -144,7 +144,7 @@ struct VideoNoteRecorderSheet: View {
             Text("Video not")
                 .font(.headline)
             ZStack {
-                CameraPreview(session: recorder.session)
+                VideoNoteCameraPreview(session: recorder.session)
                     .frame(width: 220, height: 220)
                     .clipShape(Circle())
                 Circle()
