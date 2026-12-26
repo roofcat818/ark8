@@ -10,7 +10,6 @@ import 'package:ark8/models.dart';
 import 'package:ark8/screens.dart';
 import 'package:ark8/services/secure_store.dart';
 import 'package:ark8/theme.dart';
-import 'package:ark8/wink_view.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -352,38 +351,57 @@ void main() {
   });
 
   testWidgets('capture Knock cracked-glass overlay', (tester) async {
-    await _pumpPhone(
-      tester,
-      Scaffold(
-        backgroundColor: Ark8Theme.obsidian,
-        body: WinkOverlay(
-          winkId: 'knock',
-          characterId: 'ark8_char_2',
-          onDone: () {},
-        ),
-      ),
-    );
-    await tester.pump(const Duration(milliseconds: 900));
+    final state = await _seededState(language: 'tr');
+    final pin = state.vault.contacts.keys.single;
+    await _pumpPhone(tester, ChatScreen(state: state, pin: pin), language: 'tr');
+    await tester.pump();
+    state.lastWinkChat = pin;
+    state.lastWinkId = 'knock';
+    state.lastWinkCharacter = 'ark8_char_2';
+    state.winkNonce++;
+    state.notifyListeners();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1320));
     expect(find.byKey(const ValueKey('knock-fracture')), findsOneWidget);
-    expect(find.byType(Ark8Avatar), findsOneWidget);
+    expect(find.byType(Ark8Avatar), findsWidgets);
+    expect(find.text('NOVA'), findsOneWidget);
     await _writeShot(tester, 'ark8-knock-crack.png');
+    await _writeShot(tester, 'ark8-knock-peak.png');
   });
 
   testWidgets('capture Kiss POV overlay with robotic-human character', (tester) async {
-    await _pumpPhone(
-      tester,
-      Scaffold(
-        backgroundColor: Ark8Theme.obsidian,
-        body: WinkOverlay(
-          winkId: 'kiss',
-          characterId: 'ark8_char_6',
-          onDone: () {},
-        ),
-      ),
-    );
-    await tester.pump(const Duration(milliseconds: 2100));
-    expect(find.byType(Ark8Avatar), findsOneWidget);
+    final state = await _seededState(language: 'tr');
+    final pin = state.vault.contacts.keys.single;
+    await _pumpPhone(tester, ChatScreen(state: state, pin: pin), language: 'tr');
+    await tester.pump();
+    state.lastWinkChat = pin;
+    state.lastWinkId = 'kiss';
+    state.lastWinkCharacter = 'ark8_char_6';
+    state.winkNonce++;
+    state.notifyListeners();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1920));
+    expect(find.byType(Ark8Avatar), findsWidgets);
+    expect(find.text('NOVA'), findsOneWidget);
     await _writeShot(tester, 'ark8-pov-kiss.png');
+    await _writeShot(tester, 'ark8-kiss-peak.png');
+  });
+
+  testWidgets('capture Water Balloon peak over live chat', (tester) async {
+    final state = await _seededState(language: 'tr');
+    final pin = state.vault.contacts.keys.single;
+    await _pumpPhone(tester, ChatScreen(state: state, pin: pin), language: 'tr');
+    await tester.pump();
+    state.lastWinkChat = pin;
+    state.lastWinkId = 'water_balloon';
+    state.lastWinkCharacter = 'ark8_char_3';
+    state.winkNonce++;
+    state.notifyListeners();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1860));
+    expect(find.byType(Ark8Avatar), findsWidgets);
+    expect(find.text('NOVA'), findsOneWidget);
+    await _writeShot(tester, 'ark8-balloon-peak.png');
   });
 
   testWidgets('capture Nudge grab-and-shake overlay', (tester) async {

@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
@@ -361,20 +362,35 @@ class Ark8CharacterPainter extends CustomPainter {
     }
 
     final eyeY = visorRect.center.dy;
-    _eye(canvas, Offset(rig.head.dx - 6.2, eyeY), spec, closed: false);
-    _eye(canvas, Offset(rig.head.dx + 6.2, eyeY), spec, closed: rig.wink);
-    canvas.drawLine(
-      Offset(rig.head.dx - 5, rig.head.dy + spec.faceH / 2 - 8),
-      Offset(rig.head.dx + 5, rig.head.dy + spec.faceH / 2 - 8),
-      Paint()
-        ..color = spec.accent.withValues(alpha: 0.45)
-        ..strokeWidth = 1.1
-        ..strokeCap = StrokeCap.round,
-    );
+    _eye(canvas, Offset(rig.head.dx - 6.2, eyeY), spec, mood: rig.eyeMood, closed: false);
+    _eye(canvas, Offset(rig.head.dx + 6.2, eyeY), spec, mood: rig.eyeMood, closed: rig.wink);
+    final mouthY = rig.head.dy + spec.faceH / 2 - 8;
+    if (rig.eyeMood == _EyeMood.happy) {
+      final smile = Path()
+        ..moveTo(rig.head.dx - 5.4, mouthY - 0.4)
+        ..quadraticBezierTo(rig.head.dx, mouthY + 2.6, rig.head.dx + 5.4, mouthY - 0.4);
+      canvas.drawPath(
+        smile,
+        Paint()
+          ..color = spec.accent.withValues(alpha: 0.82)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.3
+          ..strokeCap = StrokeCap.round,
+      );
+    } else {
+      canvas.drawLine(
+        Offset(rig.head.dx - 5, mouthY),
+        Offset(rig.head.dx + 5, mouthY),
+        Paint()
+          ..color = spec.accent.withValues(alpha: 0.45)
+          ..strokeWidth = 1.1
+          ..strokeCap = StrokeCap.round,
+      );
+    }
   }
 
-  void _eye(Canvas canvas, Offset c, _CharSpec spec, {required bool closed}) {
-    if (closed) {
+  void _eye(Canvas canvas, Offset c, _CharSpec spec, {required _EyeMood mood, required bool closed}) {
+    if (closed || mood == _EyeMood.wink && closed) {
       canvas.drawLine(
         Offset(c.dx - 3.2, c.dy),
         Offset(c.dx + 3.2, c.dy),
@@ -385,8 +401,31 @@ class Ark8CharacterPainter extends CustomPainter {
       );
       return;
     }
+    if (mood == _EyeMood.happy) {
+      final glow = Paint()
+        ..color = spec.accent.withValues(alpha: 0.28)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3.2
+        ..strokeCap = StrokeCap.round
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.6);
+      final arc = Path()
+        ..moveTo(c.dx - 3.5, c.dy + 0.8)
+        ..quadraticBezierTo(c.dx, c.dy - 2.8, c.dx + 3.5, c.dy + 0.8);
+      canvas.drawPath(arc, glow);
+      canvas.drawPath(
+        arc,
+        Paint()
+          ..color = spec.accent
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6
+          ..strokeCap = StrokeCap.round,
+      );
+      return;
+    }
+    final width = mood == _EyeMood.focus ? 5.2 : 6.4;
+    final height = mood == _EyeMood.focus ? 2.6 : (mood == _EyeMood.shy ? 2.4 : 3.6);
     canvas.drawOval(
-      Rect.fromCenter(center: c, width: 6.4, height: 3.6),
+      Rect.fromCenter(center: c, width: width, height: height),
       Paint()
         ..shader = ui.Gradient.radial(
           c,
@@ -497,6 +536,7 @@ class _Rig {
     required this.lFoot,
     required this.rFoot,
     required this.wink,
+    required this.eyeMood,
     required this.step,
     required this.bodyScale,
     required this.lean,
@@ -523,6 +563,7 @@ class _Rig {
   final Offset lFoot;
   final Offset rFoot;
   final bool wink;
+  final _EyeMood eyeMood;
   final double step;
   final double bodyScale;
   final double lean;
@@ -546,6 +587,7 @@ class _Rig {
     var rHand = const _Hand();
     var headTilt = 0.0;
     var wink = false;
+    var eyeMood = _EyeMood.idle;
     var step = 0.0;
     var scale = 1.0;
     var lean = 0.0;
@@ -558,17 +600,37 @@ class _Rig {
       case CharacterPose.idle:
         break;
       case CharacterPose.kiss:
-        rElbow = Offset.lerp(const Offset(70, 78), const Offset(64, 52), motion)!;
-        rWrist = Offset.lerp(const Offset(72, 96), const Offset(56, 36), motion)!;
-        rHand = const _Hand(open: true, angle: -0.4);
-        step = 4 * motion;
-        scale = 1 + 0.04 * motion;
+        final leanIn = Curves.easeOutCubic.transform(motion.clamp(0.0, 1.0));
+        rElbow = Offset.lerp(const Offset(70, 78), const Offset(62, 48), leanIn)!;
+        rWrist = Offset.lerp(const Offset(72, 96), const Offset(54, 34), leanIn)!;
+        rHand = const _Hand(open: true, angle: -0.55);
+        headTilt = -0.08 * leanIn;
+        eyeMood = leanIn > 0.28 ? _EyeMood.happy : _EyeMood.idle;
+        step = 5 * leanIn;
+        scale = 1 + 0.08 * leanIn;
+        lean = -0.06 * leanIn;
       case CharacterPose.toss:
-        rElbow = Offset.lerp(const Offset(70, 78), const Offset(78, 48), motion)!;
-        rWrist = Offset.lerp(const Offset(72, 96), const Offset(84, 28), motion)!;
-        rHand = const _Hand(open: true, angle: -0.8);
-        lean = -0.08 * motion;
-        step = -2 * motion;
+        final wind = motion < 0.34
+            ? Curves.easeInOut.transform((motion / 0.34).clamp(0.0, 1.0))
+            : 1.0;
+        final release = motion < 0.34
+            ? 0.0
+            : Curves.easeOutBack.transform(((motion - 0.34) / 0.22).clamp(0.0, 1.0));
+        rElbow = Offset.lerp(
+          Offset.lerp(const Offset(70, 78), const Offset(82, 70), wind)!,
+          const Offset(74, 40),
+          release,
+        )!;
+        rWrist = Offset.lerp(
+          Offset.lerp(const Offset(72, 96), const Offset(88, 78), wind)!,
+          const Offset(70, 18),
+          release,
+        )!;
+        rHand = _Hand(open: release < 0.72, fist: release >= 0.72, angle: -0.9 + 0.7 * release);
+        lean = -0.16 * wind + 0.22 * release;
+        eyeMood = release > 0.2 ? _EyeMood.focus : _EyeMood.idle;
+        step = -4 * wind + 8 * release;
+        scale = 1 + 0.05 * release;
       case CharacterPose.hug:
         lElbow = Offset.lerp(const Offset(30, 78), const Offset(18, 58), motion)!;
         rElbow = Offset.lerp(const Offset(70, 78), const Offset(82, 58), motion)!;
@@ -576,28 +638,38 @@ class _Rig {
         rWrist = Offset.lerp(const Offset(72, 96), const Offset(92, 50), motion)!;
         lHand = const _Hand(open: true, angle: 0.9);
         rHand = const _Hand(open: true, angle: -0.9);
+        eyeMood = _EyeMood.happy;
         step = 6 * motion;
         scale = 1 + 0.08 * motion;
       case CharacterPose.knock:
-        lElbow = Offset.lerp(const Offset(30, 78), const Offset(36, 52), motion)!;
-        rElbow = Offset.lerp(const Offset(70, 78), const Offset(64, 50), motion)!;
-        lWrist = Offset.lerp(const Offset(28, 96), const Offset(40, 34), motion)!;
-        rWrist = Offset.lerp(const Offset(72, 96), const Offset(60, 32), motion)!;
-        lHand = const _Hand(fist: true, angle: 0.2);
-        rHand = const _Hand(fist: true, angle: -0.2);
-        step = 3 * motion;
+        final raise = Curves.easeOutCubic.transform((motion / 0.18).clamp(0.0, 1.0));
+        final punch = _knockPunch(motion);
+        lElbow = Offset.lerp(const Offset(30, 78), const Offset(34, 58), raise)!;
+        rElbow = Offset.lerp(const Offset(70, 78), Offset.lerp(const Offset(68, 42), const Offset(60, 22), punch)!, raise)!;
+        lWrist = Offset.lerp(const Offset(28, 96), const Offset(38, 46), raise)!;
+        rWrist = Offset.lerp(const Offset(72, 96), Offset.lerp(const Offset(64, 24), const Offset(56, 8), punch)!, raise)!;
+        lHand = const _Hand(fist: true, angle: 0.15);
+        rHand = const _Hand(fist: true, angle: -0.35);
+        eyeMood = _EyeMood.focus;
+        lean = -0.10 * raise + 0.08 * punch;
+        step = 4 * raise + 3 * punch;
+        scale = 1 + 0.06 * raise;
+        headTilt = -0.06 * raise;
       case CharacterPose.highFive:
         rElbow = Offset.lerp(const Offset(70, 78), const Offset(74, 42), motion)!;
         rWrist = Offset.lerp(const Offset(72, 96), const Offset(78, 16), motion)!;
         rHand = const _Hand(open: true, angle: -0.15);
+        eyeMood = _EyeMood.happy;
         step = 5 * motion;
       case CharacterPose.shhh:
         rElbow = Offset.lerp(const Offset(70, 78), const Offset(62, 50), motion)!;
         rWrist = Offset.lerp(const Offset(72, 96), const Offset(54, 34), motion)!;
         rHand = const _Hand(point: true, angle: -0.2);
+        eyeMood = _EyeMood.shy;
       case CharacterPose.wink:
         headTilt = 0.18 * motion;
         wink = motion > 0.35;
+        eyeMood = _EyeMood.happy;
       case CharacterPose.nudge:
         final reach = Curves.easeOutCubic.transform(motion.clamp(0.0, 1.0));
         lElbow = Offset.lerp(const Offset(30, 78), const Offset(12, 58), reach)!;
@@ -606,6 +678,7 @@ class _Rig {
         rWrist = Offset.lerp(const Offset(72, 96), const Offset(98.5, 56), reach)!;
         lHand = _Hand(grip: reach > 0.55, open: reach <= 0.55, angle: 0.08);
         rHand = _Hand(grip: reach > 0.55, open: reach <= 0.55, angle: -0.08);
+        eyeMood = _EyeMood.focus;
         step = 0;
         scale = 1 + 0.10 * reach;
         lean = 0.04 * reach;
@@ -635,12 +708,25 @@ class _Rig {
       lFoot: Offset(lAnkle.dx - 1, 152),
       rFoot: Offset(rAnkle.dx + 1, 152),
       wink: wink,
+      eyeMood: eyeMood,
       step: step,
       bodyScale: scale,
       lean: lean,
     );
   }
 }
+
+double _knockPunch(double t) {
+  double hit(double center, double width) {
+    final d = (t - center).abs();
+    if (d >= width) return 0;
+    return math.sin((1 - d / width) * math.pi / 2);
+  }
+
+  return math.max(hit(0.24, 0.055), hit(0.44, 0.06));
+}
+
+enum _EyeMood { idle, happy, wink, focus, shy }
 
 enum _Crest { none, fin, ridge, twin, antenna }
 
