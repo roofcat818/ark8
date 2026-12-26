@@ -20,9 +20,9 @@ final class KODEAppTests: XCTestCase {
         XCTAssertEqual(contact.shownName, "KODE-AAAA-BBBB")
         contact.localNickname = "Ayşe"
         XCTAssertEqual(contact.shownName, "Ayşe")
-        XCTAssertTrue(contact.isInitiator)
-        contact.isInitiator = false
-        XCTAssertEqual(BlindMailbox.directions(isInitiator: contact.isInitiator).send, .responderToInitiator)
+        XCTAssertEqual(contact.resolvedInbox.count, 64)
+        XCTAssertTrue(MeetCode.isWellFormed("kizil-482-kurt"))
+        XCTAssertEqual(MeetCode.normalize("kode://meet/KIZIL-482-KURT"), "KIZIL-482-KURT")
         XCTAssertEqual(PresenceStatus.online.pillLabel, "Çevrimiçi")
         XCTAssertEqual(PresenceStatus.available.pillLabel, "Müsait")
         XCTAssertEqual(PresenceStatus.switcherCases.map(\.pillLabel), ["Çevrimiçi", "Müsait", "Meşgul", "Görünmez"])

@@ -43,6 +43,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var incomingCall: CallRecord?
     @Published var callPhase: String = ""
     @Published var sessionInviteCode: String = ""
+    @Published var meetExpiresAt: Date?
+    private var outbox: [OutboxItem] = []
     @Published var identityRevealed = false
     var isAuthenticating = false
     var recentlyUnlockedUntil = Date.distantPast
@@ -101,16 +103,18 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             }
         }
         restore()
-        inferMissingInitiatorRoles()
         composerMode = settings.defaultComposer
         if settings.pinLock || settings.biometricLock { locked = true }
         startPurgeLoop()
         observeLifecycle()
         settings.relayURL = Self.liveRelayURL
         settings.demoMode = false
-        rotateSessionInvite()
+        relay.onPollCycle = { [weak self] in
+            Task { @MainActor in self?.flushOutbox() }
+        }
         relay.connect(urlString: Self.liveRelayURL)
-        subscribeAllReceiveMailboxes()
+        watchOwnInbox()
+        if onboarded { startMeetCode() }
         refreshCoverTraffic()
         applyIcon()
         applyInterfaceStyle()
@@ -121,12 +125,53 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     static let liveRelayURL = "https://kode-relay.apps.grok.bot"
 
-    func rotateSessionInvite() {
-        sessionInviteCode = InviteCode.generate()
+    var ownInbox: String {
+        BlindMailbox.inboxTokenHex(agreementPublic: identity.publicIdentity.agreement)
     }
 
     var sessionInvitePayload: String {
-        "KODEI|\(sessionInviteCode)|\(kodeID)|\(Hex.encode(identity.publicIdentity.agreement))|\(Hex.encode(identity.publicIdentity.signing))"
+        MeetCode.qrPayload(for: sessionInviteCode)
+    }
+
+    func watchOwnInbox() {
+        relay.watchInbox(ownInbox)
+    }
+
+    func handshakeCard() -> HandshakeCard {
+        HandshakeCard(
+            kodeID: kodeID,
+            displayName: profile.displayName.isEmpty ? kodeID : profile.displayName,
+            avatarStyle: profile.avatarPreset.rawValue,
+            agreementPub: identity.publicIdentity.agreement,
+            signingPub: identity.publicIdentity.signing,
+            inboxToken: ownInbox
+        )
+    }
+
+    func startMeetCode() {
+        sessionInviteCode = MeetCode.generate()
+        meetExpiresAt = Date().addingTimeInterval(MeetCode.ttl)
+        guard let blob = try? handshakeCard().sealedBlob() else { return }
+        relay.createHandshake(slot: MeetCode.slotToken(for: sessionInviteCode), card: blob) { [weak self] ok in
+            if ok { self?.pollMeetClaim() }
+        }
+    }
+
+    private func pollMeetClaim() {
+        guard Date() < (meetExpiresAt ?? .distantPast), !sessionInviteCode.isEmpty else { return }
+        let slot = MeetCode.slotToken(for: sessionInviteCode)
+        relay.pollHandshake(slot: slot) { [weak self] blob in
+            guard let self else { return }
+            if let blob, let card = try? HandshakeCard.open(blob: blob) {
+                self.saveHandshakeContact(card)
+                self.sessionInviteCode = ""
+                self.toast = "Kişi eklendi"
+                return
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                self.pollMeetClaim()
+            }
+        }
     }
 
     var maskedKodeID: String {
@@ -149,47 +194,33 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
     }
 
-    private func inferMissingInitiatorRoles() {
-        for idx in contacts.indices {
-            guard let state = sessions[contacts[idx].id] else { continue }
-            let secret = (try? PairwiseSession.sharedSecret(
-                myAgreementPrivate: identity.identity.agreementPrivate,
-                theirAgreementPublic: contacts[idx].agreementPub
-            )) ?? Data()
-            let initiatorRoot = PairwiseSession.rootKey(
-                sharedSecret: secret,
-                initiatorID: kodeID,
-                responderID: contacts[idx].id
-            ).withUnsafeBytes { Data($0) }
-            let responderRoot = PairwiseSession.rootKey(
-                sharedSecret: secret,
-                initiatorID: contacts[idx].id,
-                responderID: kodeID
-            ).withUnsafeBytes { Data($0) }
-            if state.rootKey == responderRoot {
-                contacts[idx].isInitiator = false
-            } else if state.rootKey == initiatorRoot {
-                contacts[idx].isInitiator = true
-            }
-        }
-    }
-
-    func subscribeAllReceiveMailboxes() {
-        var boxes = [BlindMailbox.introTokenHex(agreementPublic: identity.publicIdentity.agreement)]
-        for contact in contacts where !contact.blocked && !contact.agreementPub.isEmpty {
-            let secret = (try? PairwiseSession.sharedSecret(
-                myAgreementPrivate: identity.identity.agreementPrivate,
-                theirAgreementPublic: contact.agreementPub
-            )) ?? Data()
-            let dirs = BlindMailbox.directions(isInitiator: contact.isInitiator)
-            let tokens = BlindMailbox.subscriptionTokens(
-                sharedSecret: secret,
-                sendDirection: dirs.send,
-                receiveDirection: dirs.receive
+    func saveHandshakeContact(_ card: HandshakeCard) {
+        let initiator = PairwiseRole.isInitiator(localID: kodeID, remoteID: card.kodeID)
+        if let idx = contacts.firstIndex(where: { $0.id == card.kodeID }) {
+            contacts[idx].displayName = card.displayName
+            contacts[idx].agreementPub = card.agreementPub
+            contacts[idx].signingPub = card.signingPub
+            contacts[idx].avatarPreset = card.avatarStyle
+            contacts[idx].inboxToken = card.inboxToken
+            contacts[idx].isInitiator = initiator
+        } else {
+            let contact = Contact(
+                id: card.kodeID,
+                displayName: card.displayName,
+                statusText: "",
+                agreementPub: card.agreementPub,
+                signingPub: card.signingPub,
+                verified: false,
+                blockedUnknown: false,
+                isDemo: false,
+                avatarPreset: card.avatarStyle,
+                isInitiator: initiator,
+                inboxToken: card.inboxToken
             )
-            boxes.append(contentsOf: tokens.receive)
+            contacts.append(contact)
+            _ = session(for: contact, initiator: initiator)
         }
-        relay.replaceSubscriptions(boxes)
+        persist()
     }
 
     func persist() {
@@ -217,6 +248,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         profile.avatarSymbol = profile.avatarPreset.symbol
         profile.setupComplete = true
         onboarded = true
+        startMeetCode()
         persist()
         broadcastProfile()
     }
@@ -286,7 +318,6 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         guard let idx = contacts.firstIndex(where: { $0.id == contact.id }) else { return }
         contacts[idx].blocked = blocked
         persist()
-        subscribeAllReceiveMailboxes()
     }
 
     func setPresence(_ presence: PresenceStatus) {
@@ -453,7 +484,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 collapsed: false
             )
         )
-        transmit(kind: .nudge, body: Data("nudge".utf8), to: contact, replyTo: nil, messageID: nil)
+        if let id = messages.last?.id {
+            messages[messages.count - 1].status = .sending
+            transmit(kind: .nudge, body: Data("nudge".utf8), to: contact, replyTo: nil, messageID: id)
+        }
         persist()
         if contact.isDemo {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
@@ -621,70 +655,29 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func addContactFromInvite(_ raw: String) {
-        if settings.demoMode {
-            ensureDemoPeer()
-            toast = "Demo kişisi hazır"
-            return
-        }
-        let normalized = InviteCode.normalize(raw)
-        guard normalized.count >= 8 else {
-            toast = "Davet kodu geçersiz"
-            return
-        }
-        toast = "Davet alındı. Karşı tarafın anahtarı çözülünce kişi eklenir."
+        claimMeetCode(raw)
     }
 
     func addContactFromQR(_ payload: String) {
-        // QR: KODE1|id|keys  or rotating KODEI|invite|id|keys
-        let parts = payload.split(separator: "|").map(String.init)
-        let legacy = parts.count == 4 && parts[0] == "KODE1"
-        let rotating = parts.count == 5 && parts[0] == "KODEI"
-        guard legacy || rotating,
-              let agreement = Hex.decode(parts[legacy ? 2 : 3]),
-              let signing = Hex.decode(parts[legacy ? 3 : 4]) else {
-            toast = "QR okunamadı"
-            return
-        }
-        let peerID = legacy ? parts[1] : parts[2]
-        if settings.blockUnknownInvites {
-            toast = "Bilinmeyen davetler engelli"
-            return
-        }
-        let contact = Contact(
-            id: peerID,
-            displayName: peerID,
-            statusText: "",
-            agreementPub: agreement,
-            signingPub: signing,
-            verified: false,
-            blockedUnknown: false,
-            isDemo: false,
-            isInitiator: true
-        )
-        if !contacts.contains(where: { $0.id == contact.id }) {
-            contacts.append(contact)
-            _ = session(for: contact, initiator: true)
-            persist()
-            subscribeAllReceiveMailboxes()
-            sendIntro(to: contact)
-            broadcastProfile()
-        } else {
-            subscribeAllReceiveMailboxes()
-        }
+        claimMeetCode(payload)
     }
 
-    private func sendIntro(to contact: Contact) {
-        let payload = InnerPayload(
-            kind: .intro,
-            senderKodeID: kodeID,
-            senderAgreementPub: identity.publicIdentity.agreement,
-            senderSigningPub: identity.publicIdentity.signing,
-            body: Data(kodeID.utf8)
-        )
-        guard let blob = try? IntroSeal.seal(payload: payload, recipientAgreementPub: contact.agreementPub) else { return }
-        let mailbox = BlindMailbox.introTokenHex(agreementPublic: contact.agreementPub)
-        let id = Hex.encode(Data((0..<16).map { _ in UInt8.random(in: 0...255) }))
-        relay.put(mailbox: mailbox, id: id, blob: blob)
+    func claimMeetCode(_ raw: String) {
+        let code = MeetCode.normalize(raw)
+        guard MeetCode.isWellFormed(code) else {
+            toast = "Buluşma parolası geçersiz"
+            return
+        }
+        guard let blob = try? handshakeCard().sealedBlob() else { return }
+        relay.claimHandshake(slot: MeetCode.slotToken(for: code), card: blob) { [weak self] hostBlob in
+            guard let self else { return }
+            guard let hostBlob, let card = try? HandshakeCard.open(blob: hostBlob) else {
+                self.toast = "Buluşma kodu bulunamadı veya süresi doldu"
+                return
+            }
+            self.saveHandshakeContact(card)
+            self.toast = "Kişi eklendi"
+        }
     }
 
     var qrPayload: String {
@@ -787,10 +780,17 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     func destroyAccount() {
         haptics.softTick()
         withAnimation(KODEMotion.dissolve) { dissolving = true }
-        relay.disconnect()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
-            self.silentWipe(reinitialize: true)
-            withAnimation(KODEMotion.snap) { self.dissolving = false }
+        let peers = contacts
+        for contact in peers where !contact.blocked {
+            transmit(kind: .accountDestroyed, body: Data("destroyed".utf8), to: contact, replyTo: nil, messageID: nil)
+        }
+        let inbox = ownInbox
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            self.relay.purgeInbox(inbox) {
+                self.relay.disconnect()
+                self.silentWipe(reinitialize: true)
+                withAnimation(KODEMotion.snap) { self.dissolving = false }
+            }
         }
     }
 
@@ -812,6 +812,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         vault.rotateKeyAfterWipe()
         persist()
         locked = false
+        watchOwnInbox()
     }
 
     func setPIN(_ pin: String, duress: Bool) {
@@ -940,15 +941,17 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 return
             }
         }
-        if let payload = try? openIntro(blob: blob) {
-            let contact = upsertContact(from: payload)
-            ingest(payload, from: contact)
-            persist()
-        }
     }
 
-    private func openIntro(blob: Data) throws -> InnerPayload? {
-        try IntroSeal.open(blob: blob, recipientPrivate: identity.identity.agreementPrivate)
+    private func removeDestroyedContact(_ contact: Contact) {
+        messages.removeAll { $0.contactID == contact.id }
+        contacts.removeAll { $0.id == contact.id }
+        sessions[contact.id] = nil
+        if activeChatID == contact.id {
+            activeChatID = nil
+            toast = "Karşı taraf hesabını imha etti"
+        }
+        persist()
     }
 
     @discardableResult
@@ -969,14 +972,14 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         )
         contacts.append(contact)
         _ = session(for: contact, initiator: false)
-        subscribeAllReceiveMailboxes()
         return contact
     }
 
     func relayDidChange(connected: Bool) {
         relayConnected = connected
         if connected {
-            subscribeAllReceiveMailboxes()
+            watchOwnInbox()
+            flushOutbox()
         }
     }
 
@@ -988,7 +991,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         messageID: String?,
         mailboxOverride: String? = nil
     ) {
-        guard var state = sessions[contact.id] ?? Optional(session(for: contact, initiator: contact.isInitiator)) else { return }
+        let initiator = PairwiseRole.isInitiator(localID: kodeID, remoteID: contact.id)
+        guard var state = sessions[contact.id] ?? Optional(session(for: contact, initiator: initiator)) else { return }
         let payload = InnerPayload(
             kind: kind,
             senderKodeID: kodeID,
@@ -997,31 +1001,69 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             body: body,
             replyTo: replyTo
         )
-        let secret = (try? PairwiseSession.sharedSecret(
-            myAgreementPrivate: identity.identity.agreementPrivate,
-            theirAgreementPublic: contact.agreementPub
-        )) ?? Data()
-        let dirs = BlindMailbox.directions(isInitiator: contact.isInitiator)
-        let tokens = BlindMailbox.subscriptionTokens(
-            sharedSecret: secret,
-            sendDirection: dirs.send,
-            receiveDirection: dirs.receive
-        )
-        let mailbox = mailboxOverride ?? tokens.send
+        let mailbox = mailboxOverride ?? contact.resolvedInbox
         if let packet = try? SealedSender.seal(payload: payload, state: &state, mailboxHex: mailbox) {
             sessions[contact.id] = state
             if settings.demoMode {
                 markStatus(messageID, .sent)
-            } else if !relayConnected {
-                markStatus(messageID, .failed)
             } else {
-                relay.put(mailbox: packet.mailboxHex, id: packet.envelopeID, blob: packet.blob) { [weak self] ok in
-                    self?.markStatus(messageID, ok ? .sent : .failed)
-                }
+                enqueueOutbox(messageID: messageID, mailbox: packet.mailboxHex, envelopeID: packet.envelopeID, blob: packet.blob)
             }
         } else {
             markStatus(messageID, .failed)
         }
+    }
+
+    private func enqueueOutbox(messageID: String?, mailbox: String, envelopeID: String, blob: Data) {
+        outbox.append(OutboxItem(messageID: messageID, mailbox: mailbox, envelopeID: envelopeID, blob: blob, attempts: 0))
+        markStatus(messageID, .sending)
+        flushOutbox()
+    }
+
+    func flushOutbox() {
+        guard !outbox.isEmpty else { return }
+        let pending = outbox
+        outbox.removeAll()
+        for var item in pending {
+            item.attempts += 1
+            let attempt = item.attempts
+            relay.put(mailbox: item.mailbox, id: item.envelopeID, blob: item.blob) { [weak self] ok in
+                guard let self else { return }
+                if ok {
+                    self.markStatus(item.messageID, .sent)
+                } else if OutboxRetry.shouldRetry(attempt: attempt) {
+                    self.outbox.append(item)
+                    let delay = OutboxRetry.delaySeconds(afterAttempt: attempt)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                        self.flushOutbox()
+                    }
+                } else {
+                    self.markStatus(item.messageID, .failed)
+                }
+            }
+        }
+    }
+
+    func retryFailed(_ message: ChatMessage) {
+        guard message.status == .failed, let contact = contacts.first(where: { $0.id == message.contactID }) else { return }
+        markStatus(message.id, .sending)
+        let kind: PayloadKind
+        let body: Data
+        switch message.kind {
+        case .voice:
+            kind = .voice
+            body = message.audioFile.flatMap { vault.readBlob($0) } ?? Data()
+        case .nudge:
+            kind = .nudge
+            body = Data("nudge".utf8)
+        case .viewOncePhoto, .viewOnceVideo:
+            kind = .viewOnce
+            body = message.mediaFile.flatMap { vault.readBlob($0) } ?? Data()
+        default:
+            kind = .text
+            body = Data(message.text.utf8)
+        }
+        transmit(kind: kind, body: body, to: contact, replyTo: message.replyTo, messageID: message.id)
     }
 
     private func markStatus(_ messageID: String?, _ status: DeliveryStatus) {
@@ -1091,6 +1133,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             if let card = try? JSONDecoder().decode(ProfileCard.self, from: payload.body) {
                 applyProfileCard(card, from: contact)
             }
+            return
+        case .accountDestroyed:
+            removeDestroyedContact(contact)
             return
         default:
             break
@@ -1218,15 +1263,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     private func emitCover() {
         guard settings.coverTraffic, !settings.demoMode, let contact = contacts.first else { return }
         guard let blob = try? SealedSender.dummyBlob() else { return }
-        let secret = (try? PairwiseSession.sharedSecret(
-            myAgreementPrivate: identity.identity.agreementPrivate,
-            theirAgreementPublic: contact.agreementPub
-        )) ?? Data()
-        let mailbox = BlindMailbox.tokenHex(
-            sharedSecret: secret,
-            epoch: BlindMailbox.epoch(),
-            direction: BlindMailbox.directions(isInitiator: contact.isInitiator).send
-        )
+        let mailbox = contact.resolvedInbox
         let id = Hex.encode(Data((0..<16).map { _ in UInt8.random(in: 0...255) }))
         relay.put(mailbox: mailbox, id: id, blob: blob)
     }

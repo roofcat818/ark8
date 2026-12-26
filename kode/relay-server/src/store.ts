@@ -21,6 +21,14 @@ export interface InviteRecord {
   expiresAt: number;
 }
 
+export interface HandshakeRecord {
+  slot: string;
+  hostCard: Buffer;
+  guestCard: Buffer | null;
+  storedAt: number;
+  expiresAt: number;
+}
+
 /**
  * Strictly RAM-only store. No filesystem, no database, no serialization to disk.
  * Keys are opaque mailbox / invite-slot tokens — never user identities.
@@ -28,6 +36,7 @@ export interface InviteRecord {
 export class RamStore {
   private readonly queues = new Map<string, StoredEnvelope[]>();
   private readonly invites = new Map<string, InviteRecord>();
+  private readonly handshakes = new Map<string, HandshakeRecord>();
   diskWrites = 0;
 
   constructor(private readonly clock: Clock) {}
@@ -91,6 +100,48 @@ export class RamStore {
     return Buffer.from(rec.blob);
   }
 
+  createHandshake(slot: string, hostCard: Buffer): boolean {
+    this.sweep();
+    if (this.handshakes.has(slot)) return false;
+    const now = this.clock.now();
+    this.handshakes.set(slot, {
+      slot,
+      hostCard: Buffer.from(hostCard),
+      guestCard: null,
+      storedAt: now,
+      expiresAt: now + 10 * 60 * 1000,
+    });
+    return true;
+  }
+
+  claimHandshake(slot: string, guestCard: Buffer): Buffer | null {
+    this.sweep();
+    const rec = this.handshakes.get(slot);
+    if (!rec || rec.guestCard) return null;
+    rec.guestCard = Buffer.from(guestCard);
+    return Buffer.from(rec.hostCard);
+  }
+
+  pollHandshake(slot: string): Buffer | null {
+    this.sweep();
+    const rec = this.handshakes.get(slot);
+    if (!rec?.guestCard) return null;
+    const guest = Buffer.from(rec.guestCard);
+    this.handshakes.delete(slot);
+    return guest;
+  }
+
+  purgeInbox(mailbox: string): number {
+    const queue = this.queues.get(mailbox) ?? [];
+    this.queues.delete(mailbox);
+    return queue.length;
+  }
+
+  handshakeCount(): number {
+    this.sweep();
+    return this.handshakes.size;
+  }
+
   sweep(): { envelopes: number; invites: number } {
     const now = this.clock.now();
     let envelopes = 0;
@@ -106,6 +157,9 @@ export class RamStore {
         this.invites.delete(slot);
         invites += 1;
       }
+    }
+    for (const [slot, rec] of this.handshakes) {
+      if (rec.expiresAt <= now) this.handshakes.delete(slot);
     }
     return { envelopes, invites };
   }

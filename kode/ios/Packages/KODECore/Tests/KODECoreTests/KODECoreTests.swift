@@ -30,14 +30,22 @@ final class KODECoreTests: XCTestCase {
         XCTAssertEqual(try PacketPadding.unpad(paddedBig), big)
     }
 
-    func testMailboxTokensRotateAndIsolateDirections() {
-        let secret = Data(repeating: 9, count: 32)
-        let a = BlindMailbox.token(sharedSecret: secret, epoch: 10, direction: .initiatorToResponder)
-        let b = BlindMailbox.token(sharedSecret: secret, epoch: 10, direction: .responderToInitiator)
-        let c = BlindMailbox.token(sharedSecret: secret, epoch: 11, direction: .initiatorToResponder)
+    func testInboxTokenIsStableAndOpaque() {
+        let id = LocalIdentity.generate()
+        let a = BlindMailbox.inboxToken(agreementPublic: id.publicIdentity.agreement)
+        let b = BlindMailbox.inboxToken(agreementPublic: id.publicIdentity.agreement)
+        XCTAssertEqual(a, b)
         XCTAssertEqual(a.count, 32)
-        XCTAssertNotEqual(a, b)
-        XCTAssertNotEqual(a, c)
+        XCTAssertNotEqual(a, BlindMailbox.inboxToken(agreementPublic: LocalIdentity.generate().publicIdentity.agreement))
+    }
+
+    func testMeetCodeNormalizationAndOutboxRetryBudget() {
+        XCTAssertEqual(MeetCode.normalize("kode://meet/kizil-482-kurt"), "KIZIL-482-KURT")
+        XCTAssertTrue(MeetCode.isWellFormed("KIZIL-482-KURT"))
+        XCTAssertEqual(MeetCode.slotToken(for: "kizil-482-kurt"), MeetCode.slotToken(for: "KIZIL-482-KURT"))
+        XCTAssertTrue(OutboxRetry.shouldRetry(attempt: 4))
+        XCTAssertFalse(OutboxRetry.shouldRetry(attempt: 5))
+        XCTAssertEqual(OutboxRetry.delaySeconds(afterAttempt: 1), 1)
     }
 
     func testPairwiseRatchetSealedSenderRoundTrip() throws {
@@ -76,11 +84,7 @@ final class KODECoreTests: XCTestCase {
         let packet = try SealedSender.seal(
             payload: payload,
             state: &aliceState,
-            mailboxHex: BlindMailbox.tokenHex(
-                sharedSecret: aliceSecret,
-                epoch: 1,
-                direction: .initiatorToResponder
-            )
+            mailboxHex: BlindMailbox.inboxTokenHex(agreementPublic: bob.publicIdentity.agreement)
         )
         XCTAssertTrue([4096, 16384, 65536].contains(packet.blob.count))
         XCTAssertFalse(String(data: packet.blob, encoding: .utf8)?.contains(alice.kodeID) ?? false)
@@ -281,32 +285,32 @@ final class KODECoreTests: XCTestCase {
         )
         XCTAssertEqual(secretA, secretB)
 
-        let aIsInitiator = true
-        let bIsInitiator = false
-        let aDirs = BlindMailbox.directions(isInitiator: aIsInitiator)
-        let bDirs = BlindMailbox.directions(isInitiator: bIsInitiator)
-        let aTokens = BlindMailbox.subscriptionTokens(
-            sharedSecret: secretA,
-            sendDirection: aDirs.send,
-            receiveDirection: aDirs.receive
+        let aInbox = BlindMailbox.inboxTokenHex(agreementPublic: deviceA.publicIdentity.agreement)
+        let bInbox = BlindMailbox.inboxTokenHex(agreementPublic: deviceB.publicIdentity.agreement)
+        XCTAssertNotEqual(aInbox, bInbox)
+        let code = "KIZIL-482-KURT"
+        let cardA = HandshakeCard(
+            kodeID: deviceA.kodeID,
+            displayName: "A",
+            avatarStyle: "man",
+            agreementPub: deviceA.publicIdentity.agreement,
+            signingPub: deviceA.publicIdentity.signing,
+            inboxToken: aInbox
         )
-        let bTokens = BlindMailbox.subscriptionTokens(
-            sharedSecret: secretB,
-            sendDirection: bDirs.send,
-            receiveDirection: bDirs.receive
+        let cardB = HandshakeCard(
+            kodeID: deviceB.kodeID,
+            displayName: "B",
+            avatarStyle: "woman",
+            agreementPub: deviceB.publicIdentity.agreement,
+            signingPub: deviceB.publicIdentity.signing,
+            inboxToken: bInbox
         )
-        let aIntro = BlindMailbox.introTokenHex(agreementPublic: deviceA.publicIdentity.agreement)
-        let bIntro = BlindMailbox.introTokenHex(agreementPublic: deviceB.publicIdentity.agreement)
-        let aReceive = Set([aIntro] + aTokens.receive)
-        let bReceive = Set([bIntro] + bTokens.receive)
-
-        XCTAssertFalse(aReceive.contains(aTokens.send), "Device A must never subscribe to its outgoing mailbox")
-        XCTAssertFalse(bReceive.contains(bTokens.send), "Device B must never subscribe to its outgoing mailbox")
-        XCTAssertFalse(aReceive.contains(bIntro), "QR scanner must never subscribe to the peer intro mailbox")
-        XCTAssertTrue(bReceive.contains(bIntro))
-        XCTAssertTrue(bReceive.contains(aTokens.send))
-        XCTAssertTrue(aReceive.contains(bTokens.send))
-        XCTAssertTrue(aReceive.isDisjoint(with: bReceive))
+        XCTAssertEqual(try HandshakeCard.open(blob: try cardA.sealedBlob()).inboxToken, aInbox)
+        XCTAssertEqual(try HandshakeCard.open(blob: try cardB.sealedBlob()).displayName, "B")
+        XCTAssertEqual(MeetCode.slotToken(for: code).count, 64)
+        let aIsInitiator = PairwiseRole.isInitiator(localID: deviceA.kodeID, remoteID: deviceB.kodeID)
+        let aReceive = Set([aInbox])
+        let bReceive = Set([bInbox])
 
         var relay: [String: [(id: String, blob: Data)]] = [:]
         func put(_ mailbox: String, _ id: String, _ blob: Data) {
@@ -325,21 +329,15 @@ final class KODECoreTests: XCTestCase {
             relay[mailbox]?.removeAll { $0.id == id }
         }
 
-        // Intro: A writes B's intro mailbox. Only B is subscribed there.
-        let introID = "intro-1"
-        put(bIntro, introID, Data("intro".utf8))
-        XCTAssertTrue(poll(aReceive).isEmpty)
-        let introForB = poll(bReceive)
-        XCTAssertEqual(introForB.map(\.id), [introID])
-        ack(bIntro, introID)
-
+        let initiatorID = aIsInitiator ? deviceA.kodeID : deviceB.kodeID
+        let responderID = aIsInitiator ? deviceB.kodeID : deviceA.kodeID
         let root = PairwiseSession.rootKey(
             sharedSecret: secretA,
-            initiatorID: deviceA.kodeID,
-            responderID: deviceB.kodeID
+            initiatorID: initiatorID,
+            responderID: responderID
         )
-        var stateA = SymmetricRatchet.initialize(root: root, initiator: true)
-        var stateB = SymmetricRatchet.initialize(root: root, initiator: false)
+        var stateA = SymmetricRatchet.initialize(root: root, initiator: aIsInitiator)
+        var stateB = SymmetricRatchet.initialize(root: root, initiator: !aIsInitiator)
 
         func send(
             kind: PayloadKind,
@@ -374,39 +372,42 @@ final class KODECoreTests: XCTestCase {
             return opened
         }
 
-        let text = try send(kind: .text, body: Data("selam".utf8), from: deviceA, sendMailbox: aTokens.send, state: &stateA)
+        let text = try send(kind: .text, body: Data("selam".utf8), from: deviceA, sendMailbox: bInbox, state: &stateA)
         XCTAssertTrue(poll(aReceive).isEmpty, "A must not steal its own outbound text")
         XCTAssertEqual(try receive(packet: text, subscriptions: bReceive, state: &stateB).body, Data("selam".utf8))
 
-        let reply = try send(kind: .text, body: Data("aleykum".utf8), from: deviceB, sendMailbox: bTokens.send, state: &stateB)
+        let reply = try send(kind: .text, body: Data("aleykum".utf8), from: deviceB, sendMailbox: aInbox, state: &stateB)
         XCTAssertTrue(poll(bReceive).isEmpty, "B must not steal its own outbound reply")
         XCTAssertEqual(try receive(packet: reply, subscriptions: aReceive, state: &stateA).kind, .text)
 
-        let nudge = try send(kind: .nudge, body: Data("nudge".utf8), from: deviceA, sendMailbox: aTokens.send, state: &stateA)
+        let nudge = try send(kind: .nudge, body: Data("nudge".utf8), from: deviceA, sendMailbox: bInbox, state: &stateA)
         XCTAssertTrue(poll(aReceive).isEmpty)
         XCTAssertEqual(try receive(packet: nudge, subscriptions: bReceive, state: &stateB).kind, .nudge)
 
-        let voice = try send(kind: .voice, body: Data(repeating: 7, count: 64), from: deviceB, sendMailbox: bTokens.send, state: &stateB)
+        let voice = try send(kind: .voice, body: Data(repeating: 7, count: 64), from: deviceB, sendMailbox: aInbox, state: &stateB)
         XCTAssertTrue(poll(bReceive).isEmpty)
         XCTAssertEqual(try receive(packet: voice, subscriptions: aReceive, state: &stateA).kind, .voice)
 
-        let call = try send(kind: .callSignal, body: Data(#"{"type":"ring"}"#.utf8), from: deviceA, sendMailbox: aTokens.send, state: &stateA)
+        let call = try send(kind: .callSignal, body: Data(#"{"type":"ring"}"#.utf8), from: deviceA, sendMailbox: bInbox, state: &stateA)
         XCTAssertTrue(poll(aReceive).isEmpty)
         XCTAssertEqual(try receive(packet: call, subscriptions: bReceive, state: &stateB).kind, .callSignal)
 
-        let answer = try send(kind: .callSignal, body: Data(#"{"type":"answer"}"#.utf8), from: deviceB, sendMailbox: bTokens.send, state: &stateB)
+        let answer = try send(kind: .callSignal, body: Data(#"{"type":"answer"}"#.utf8), from: deviceB, sendMailbox: aInbox, state: &stateB)
         XCTAssertTrue(poll(bReceive).isEmpty)
         XCTAssertEqual(try receive(packet: answer, subscriptions: aReceive, state: &stateA).kind, .callSignal)
-        XCTAssertTrue(relay.values.allSatisfy(\.isEmpty))
-    }
 
-    func testIntroMailboxIsStableAndOpaque() {
-        let id = LocalIdentity.generate()
-        let a = BlindMailbox.introToken(agreementPublic: id.publicIdentity.agreement)
-        let b = BlindMailbox.introToken(agreementPublic: id.publicIdentity.agreement)
-        XCTAssertEqual(a, b)
-        XCTAssertEqual(a.count, 32)
-        XCTAssertNotEqual(a, BlindMailbox.introToken(agreementPublic: LocalIdentity.generate().publicIdentity.agreement))
+        var attempts = 0
+        var delivered = false
+        while OutboxRetry.shouldRetry(attempt: attempts) {
+            attempts += 1
+            if attempts == 3 { delivered = true; break }
+        }
+        XCTAssertTrue(delivered)
+        XCTAssertEqual(attempts, 3)
+
+        let destroyed = try send(kind: .accountDestroyed, body: Data("destroyed".utf8), from: deviceA, sendMailbox: bInbox, state: &stateA)
+        XCTAssertEqual(try receive(packet: destroyed, subscriptions: bReceive, state: &stateB).kind, .accountDestroyed)
+        XCTAssertTrue(relay.values.allSatisfy(\.isEmpty))
     }
 
     func testFixedBucketsAreExactly4_16_64KB() {

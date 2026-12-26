@@ -189,6 +189,61 @@ export class RelayServer {
       json(res, 200, { ok: true });
       return;
     }
+    if (req.method === "POST" && path === "/v1/handshake/create") {
+      const body = await readJson(req);
+      const slot = typeof body?.slot === "string" ? body.slot.toLowerCase() : "";
+      const card = typeof body?.b === "string" ? decodeBlob(body.b) : null;
+      if (!isHex(slot, MAILBOX_HEX_LEN) || !card) {
+        json(res, 400, { ok: false, c: "bad_handshake" });
+        return;
+      }
+      const stored = this.store.createHandshake(slot, card);
+      json(res, stored ? 200 : 409, stored ? { ok: true } : { ok: false, c: "handshake_rejected" });
+      return;
+    }
+    if (req.method === "POST" && path === "/v1/handshake/claim") {
+      const body = await readJson(req);
+      const slot = typeof body?.slot === "string" ? body.slot.toLowerCase() : "";
+      const card = typeof body?.b === "string" ? decodeBlob(body.b) : null;
+      if (!isHex(slot, MAILBOX_HEX_LEN) || !card) {
+        json(res, 400, { ok: false, c: "bad_handshake" });
+        return;
+      }
+      const host = this.store.claimHandshake(slot, card);
+      if (!host) {
+        json(res, 404, { ok: false, c: "handshake_missing" });
+        return;
+      }
+      json(res, 200, { ok: true, b: encodeBlob(host) });
+      return;
+    }
+    if (req.method === "POST" && path === "/v1/handshake/poll") {
+      const body = await readJson(req);
+      const slot = typeof body?.slot === "string" ? body.slot.toLowerCase() : "";
+      if (!isHex(slot, MAILBOX_HEX_LEN)) {
+        json(res, 400, { ok: false, c: "bad_handshake" });
+        return;
+      }
+      const guest = this.store.pollHandshake(slot);
+      if (!guest) {
+        json(res, 200, { ok: true, pending: true });
+        return;
+      }
+      json(res, 200, { ok: true, b: encodeBlob(guest) });
+      return;
+    }
+    if (req.method === "POST" && path === "/v1/inbox/purge") {
+      const body = await readJson(req);
+      const mailbox =
+        typeof body?.mailbox === "string" ? body.mailbox.toLowerCase() : "";
+      if (!isHex(mailbox, MAILBOX_HEX_LEN)) {
+        json(res, 400, { ok: false, c: "bad_mailbox" });
+        return;
+      }
+      this.store.purgeInbox(mailbox);
+      json(res, 200, { ok: true });
+      return;
+    }
     if (req.method === "POST" && path === "/invite/take") {
       const body = await readJson(req);
       const slot = typeof body?.s === "string" ? body.s.toLowerCase() : "";

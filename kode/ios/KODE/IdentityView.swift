@@ -22,35 +22,26 @@ struct IdentityView: View {
                     Text(model.maskedKodeID)
                         .font(.system(.title2, design: .monospaced).weight(.semibold))
                         .onTapGesture { model.identityRevealed.toggle() }
-                    Text(model.sessionInviteCode)
-                        .font(.system(.footnote, design: .monospaced))
-                        .foregroundStyle(model.palette.secondary)
-                    Button("Davet kodunu yenile") { model.rotateSessionInvite() }
+                    Text("Buluşma Parolası")
                         .font(.caption)
+                        .foregroundStyle(model.palette.secondary)
+                    Text(model.sessionInviteCode.isEmpty ? "—" : model.sessionInviteCode)
+                        .font(.system(.title3, design: .monospaced).weight(.semibold))
+                    Button("Yeni buluşma parolası") { model.startMeetCode() }
+                        .font(.caption)
+                        .onAppear {
+                            if model.sessionInviteCode.isEmpty { model.startMeetCode() }
+                        }
                     Text(model.profile.displayName)
                         .foregroundStyle(model.palette.secondary)
                     Text(model.profile.presence.turkishLabel)
                         .font(.footnote)
                         .foregroundStyle(model.palette.secondary)
 
-                    Button(model.t("identity.invite")) {
-                        model.createInvite()
-                    }
-                    .buttonStyle(KODEPrimaryButton())
-
-                    if let invite = model.invite {
-                        VStack(spacing: 6) {
-                            Text(invite.code)
-                                .font(.system(.title3, design: .monospaced))
-                            Text(model.t("identity.once"))
-                                .font(.caption)
-                                .foregroundStyle(model.palette.secondary)
-                        }
-                        .padding()
-                        .frame(maxWidth: .infinity)
-                        .background(model.palette.surface)
-                        .clipShape(RoundedRectangle(cornerRadius: 16))
-                    }
+                    Text("Kod 10 dakika geçerlidir. Karşı taraf kodu girince veya QR’ı tarayınca kişi eklenir.")
+                        .font(.caption)
+                        .foregroundStyle(model.palette.secondary)
+                        .multilineTextAlignment(.center)
                 }
                 .padding(24)
             }

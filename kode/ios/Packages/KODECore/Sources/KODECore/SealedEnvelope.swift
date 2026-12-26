@@ -15,6 +15,7 @@ public enum PayloadKind: String, Codable, Sendable {
     case voiceListened
     case dummy
     case destructNotice
+    case accountDestroyed
 }
 
 public struct InnerPayload: Codable, Equatable, Sendable {

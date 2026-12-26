@@ -186,6 +186,9 @@ struct ChatScreen: View {
                     Text(AutoDestructEngineLabel.short(message.expiresAt))
                     if message.outgoing {
                         Text(statusTicks(message.status))
+                            .onTapGesture {
+                                if message.status == .failed { model.retryFailed(message) }
+                            }
                     }
                     if let reaction = message.reaction { Text(reaction) }
                 }

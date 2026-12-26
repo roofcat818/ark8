@@ -23,6 +23,7 @@ struct Contact: Identifiable, Codable, Equatable {
     var blocked: Bool = false
     var avatarPreset: String = "anonim"
     var isInitiator: Bool = true
+    var inboxToken: String = ""
 
     var publicIdentity: IdentityPublic {
         IdentityPublic(agreement: agreementPub, signing: signingPub)
@@ -38,7 +39,7 @@ struct Contact: Identifiable, Codable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case id, displayName, statusText, agreementPub, signingPub, verified, blockedUnknown, isDemo
-        case localNickname, archived, blocked, avatarPreset, isInitiator
+        case localNickname, archived, blocked, avatarPreset, isInitiator, inboxToken
     }
 
     init(
@@ -54,7 +55,8 @@ struct Contact: Identifiable, Codable, Equatable {
         archived: Bool = false,
         blocked: Bool = false,
         avatarPreset: String = "anonim",
-        isInitiator: Bool = true
+        isInitiator: Bool = true,
+        inboxToken: String = ""
     ) {
         self.id = id
         self.displayName = displayName
@@ -69,6 +71,7 @@ struct Contact: Identifiable, Codable, Equatable {
         self.blocked = blocked
         self.avatarPreset = avatarPreset
         self.isInitiator = isInitiator
+        self.inboxToken = inboxToken.isEmpty ? BlindMailbox.inboxTokenHex(agreementPublic: agreementPub) : inboxToken
     }
 
     init(from decoder: Decoder) throws {
@@ -86,6 +89,12 @@ struct Contact: Identifiable, Codable, Equatable {
         blocked = try c.decodeIfPresent(Bool.self, forKey: .blocked) ?? false
         avatarPreset = try c.decodeIfPresent(String.self, forKey: .avatarPreset) ?? "anonim"
         isInitiator = try c.decodeIfPresent(Bool.self, forKey: .isInitiator) ?? true
+        let storedInbox = try c.decodeIfPresent(String.self, forKey: .inboxToken) ?? ""
+        inboxToken = storedInbox.isEmpty ? BlindMailbox.inboxTokenHex(agreementPublic: agreementPub) : storedInbox
+    }
+
+    var resolvedInbox: String {
+        inboxToken.isEmpty ? BlindMailbox.inboxTokenHex(agreementPublic: agreementPub) : inboxToken
     }
 }
 

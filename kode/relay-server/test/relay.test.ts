@@ -432,6 +432,75 @@ describe("KODE relay", () => {
     await closeAll(relay, []);
   });
 
+  it("completes a 10-minute dead-drop handshake and deletes the slot after poll", async () => {
+    const { relay, port, clock } = await startRelay();
+    const slot = mailbox();
+    const host = paddedBlob(4096);
+    const guest = paddedBlob(4096);
+    const created = await fetch(`http://127.0.0.1:${port}/v1/handshake/create`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ slot, b: b64(host) }),
+    });
+    assert.equal(created.status, 200);
+    const pending = await fetch(`http://127.0.0.1:${port}/v1/handshake/poll`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ slot }),
+    });
+    assert.equal(((await pending.json()) as { pending?: boolean }).pending, true);
+    const claimed = await fetch(`http://127.0.0.1:${port}/v1/handshake/claim`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ slot, b: b64(guest) }),
+    });
+    assert.equal(claimed.status, 200);
+    const claimedBody = (await claimed.json()) as { b: string };
+    assert.deepEqual(Buffer.from(claimedBody.b, "base64"), host);
+    const polled = await fetch(`http://127.0.0.1:${port}/v1/handshake/poll`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ slot }),
+    });
+    const polledBody = (await polled.json()) as { b: string };
+    assert.deepEqual(Buffer.from(polledBody.b, "base64"), guest);
+    assert.equal(relay.store.handshakeCount(), 0);
+
+    const slot2 = mailbox();
+    await fetch(`http://127.0.0.1:${port}/v1/handshake/create`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ slot: slot2, b: b64(host) }),
+    });
+    clock.advance(10 * 60 * 1000 + 1);
+    const expired = await fetch(`http://127.0.0.1:${port}/v1/handshake/claim`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ slot: slot2, b: b64(guest) }),
+    });
+    assert.equal(expired.status, 404);
+    await closeAll(relay, []);
+  });
+
+  it("purges a device inbox immediately", async () => {
+    const { relay, port } = await startRelay();
+    const box = mailbox();
+    await fetch(`http://127.0.0.1:${port}/v1/send`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ mailbox: box, id: envelopeId(), b: b64(paddedBlob(4096)) }),
+    });
+    assert.equal(relay.store.stats().envelopes, 1);
+    const purged = await fetch(`http://127.0.0.1:${port}/v1/inbox/purge`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ mailbox: box }),
+    });
+    assert.equal(purged.status, 200);
+    assert.equal(relay.store.stats().envelopes, 0);
+    await closeAll(relay, []);
+  });
+
   it("rejects identity-bearing protocol fields", () => {
     assert.equal(
       parseClientMessage(
