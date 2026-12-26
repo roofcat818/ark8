@@ -86,11 +86,4 @@ void main() {
     expect(locked.show, true);
     expect(locked.body, 'New encrypted message');
   });
-
-  test('reconnect backoff grows and caps for background sync', () {
-    expect(reconnectDelaySeconds(0), 2);
-    expect(reconnectDelaySeconds(1), 4);
-    expect(reconnectDelaySeconds(2), 8);
-    expect(reconnectDelaySeconds(9), 32);
-  });
 }

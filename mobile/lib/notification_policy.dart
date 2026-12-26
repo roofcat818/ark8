@@ -66,7 +66,3 @@ NotifyDecision decideIncomingNotification({
   return NotifyDecision(show: show, title: title, body: body, channel: channel);
 }
 
-int reconnectDelaySeconds(int attempt) {
-  final capped = attempt < 0 ? 0 : (attempt > 4 ? 4 : attempt);
-  return 2 * (1 << capped);
-}

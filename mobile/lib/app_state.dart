@@ -13,7 +13,8 @@ import 'l10n/ark8_l10n.dart';
 import 'l10n/locale_resolve.dart';
 import 'message_status.dart';
 import 'models.dart';
-import 'notification_policy.dart';
+import 'contact_sync.dart';
+import 'relay_recovery.dart';
 import 'services/background_sync.dart';
 import 'services/call_service.dart';
 import 'services/haptics.dart';
@@ -150,6 +151,8 @@ class AppState extends ChangeNotifier {
   NativeNearbyTransport? nearby;
   bool _aliasRotating = false;
   bool _relayClosing = false;
+  Future<void>? _connectInFlight;
+  final pendingPlainSends = <Map<String, dynamic>>[];
   static const aliasTtlMs = 60_000;
 
   List<ChatThread> get threads {
@@ -264,6 +267,9 @@ class AppState extends ChangeNotifier {
     for (final item in pending) {
       outbox.enqueue(OutboxItem.fromJson(item as Map<String, dynamic>));
     }
+    pendingPlainSends
+      ..clear()
+      ..addAll(((raw['pendingPlainSends'] as List?) ?? []).map((e) => Map<String, dynamic>.from(e as Map)));
   }
 
   Future<void> _persist() async {
@@ -276,6 +282,7 @@ class AppState extends ChangeNotifier {
       'sessionCreatedAt': vault.sessionCreatedAt,
       'nudges': vault.nudges.toJson(),
       'outbox': outbox.toJson(),
+      'pendingPlainSends': pendingPlainSends,
     });
   }
 
@@ -444,6 +451,12 @@ class AppState extends ChangeNotifier {
         return;
       } catch (e) {
         lastError = e;
+        if (needsRelayReregister(e)) {
+          try {
+            await _reregisterRelay();
+            await connectRelay();
+          } catch (_) {}
+        }
       }
     }
     throw lastError ?? StateError('alias_failed');
@@ -515,7 +528,31 @@ class AppState extends ChangeNotifier {
     return text;
   }
 
-  Future<void> connectRelay() async {
+  Future<LocalPreKeys> _ensurePreKeys() async {
+    if (preKeys != null) return preKeys!;
+    if (identity == null) throw StateError('identity_missing');
+    preKeys = await generateLocalPreKeys(identity!);
+    await store.writePreKeys(preKeys!);
+    return preKeys!;
+  }
+
+  Future<void> _reregisterRelay() async {
+    final keys = await _ensurePreKeys();
+    relay ??= RelayClient(baseUrl: relayUrl);
+    await relay!.register(
+      identity: identity!,
+      preKeys: keys,
+      inviteCode: inviteCode,
+    );
+  }
+
+  Future<void> connectRelay() {
+    return _connectInFlight ??= _connectRelayBody().whenComplete(() {
+      _connectInFlight = null;
+    });
+  }
+
+  Future<void> _connectRelayBody() async {
     if (identity == null) return;
     _relayClosing = false;
     _reconnectTimer?.cancel();
@@ -525,32 +562,28 @@ class AppState extends ChangeNotifier {
     Object? lastError;
     for (var attempt = 0; attempt < 3; attempt++) {
       try {
-        relay ??= RelayClient(baseUrl: relayUrl);
+        _relayClosing = true;
+        await relay?.disconnect();
+        relay = RelayClient(baseUrl: relayUrl);
+        _relayClosing = false;
         await _relaySub?.cancel();
         _relaySub = relay!.messages.listen(_onRelay);
         try {
-          await relay!.connect(identity!);
+          await relay!.connect(identity!).timeout(relayAuthTimeout);
         } catch (e) {
-          final text = e.toString();
-          if (preKeys == null || (!text.contains('auth_failed') && !text.contains('unknown'))) {
-            rethrow;
-          }
-          await relay!.register(
-            identity: identity!,
-            preKeys: preKeys!,
-            inviteCode: inviteCode,
-          );
-          await relay!.connect(identity!);
+          if (!needsRelayReregister(e)) rethrow;
+          await _reregisterRelay();
+          await relay!.connect(identity!).timeout(relayAuthTimeout);
         }
         relay!.onDisconnect = _onRelayDisconnect;
         error = null;
+        relayConnecting = false;
+        _reconnectAttempt = 0;
+        notifyListeners();
         await _relaySub?.cancel();
         _relaySub = relay!.messages.listen(_onRelay);
         await relay!.drainInbox(_onRelay);
         await flushOutbox();
-        relayConnecting = false;
-        _reconnectAttempt = 0;
-        notifyListeners();
         unawaited(_tickAlias());
         return;
       } catch (e) {
@@ -560,7 +593,7 @@ class AppState extends ChangeNotifier {
         relay = RelayClient(baseUrl: relayUrl);
         _relayClosing = false;
         if (attempt < 2) {
-          await Future<void>.delayed(Duration(seconds: 2 * (attempt + 1)));
+          await Future<void>.delayed(Duration(seconds: reconnectDelaySeconds(attempt)));
         }
       }
     }
@@ -594,6 +627,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> flushOutbox() async {
     if (relay?.connected != true) return;
+    await _flushPendingPlainSends();
     await outbox.flush((item) async {
       relay!.sendEnvelope(id: item.id, to: item.toPin, blob: item.blob);
       _markStatus(item.id, 'sent');
@@ -820,21 +854,74 @@ class AppState extends ChangeNotifier {
       contact.photoB64 = (payload.mediaB64 != null && payload.mediaB64!.isNotEmpty) ? payload.mediaB64 : null;
     }
     if (payload.identitySignPub != null && payload.identitySignPub!.isNotEmpty) {
-      // Keep the verified bundle keys already stored from lookup / X3DH.
+      final changed = contactKeysChanged(
+        contact,
+        signPub: payload.identitySignPub,
+        dhPub: payload.identityDhPub,
+      );
+      if (changed || contact.signPub.isEmpty || contact.dhPub.isEmpty) {
+        vault.contacts[contact.pin] = mergeContact(
+          existing: contact,
+          pin: contact.pin,
+          signPub: payload.identitySignPub,
+          dhPub: payload.identityDhPub,
+        );
+        if (changed) {
+          vault.sessions.remove(contact.pin);
+          vault.sessionCreatedAt.remove(contact.pin);
+        }
+      }
     }
   }
 
   Future<SessionState> _ensureSession(String peerPin) async {
     final existing = vault.sessions[peerPin];
     if (existing != null) return existing;
-    final bundle = await relay!.fetchBundle(peerPin);
-    final started = await startSessionAlice(identity!, bundle);
-    vault.sessions[peerPin] = started.session;
-    vault.sessionCreatedAt[peerPin] = DateTime.now().millisecondsSinceEpoch;
-    vault.sessions[peerPin]!.established = true;
-    // stash x3dh header on first send via a side map
-    _pendingX3dh[peerPin] = started.x3dh;
-    return started.session;
+    try {
+      final bundle = await relay!.fetchBundle(peerPin);
+      final contact = vault.contacts[peerPin];
+      if (contact != null && contactKeysChanged(contact, signPub: bundle.identitySignPub, dhPub: bundle.identityDhPub)) {
+        vault.contacts[peerPin] = mergeContact(
+          existing: contact,
+          pin: peerPin,
+          signPub: bundle.identitySignPub,
+          dhPub: bundle.identityDhPub,
+        );
+      }
+      final started = await startSessionAlice(identity!, bundle);
+      vault.sessions[peerPin] = started.session;
+      vault.sessionCreatedAt[peerPin] = DateTime.now().millisecondsSinceEpoch;
+      vault.sessions[peerPin]!.established = true;
+      _pendingX3dh[peerPin] = started.x3dh;
+      return started.session;
+    } catch (e) {
+      vault.sessions.remove(peerPin);
+      rethrow;
+    }
+  }
+
+  Future<void> _flushPendingPlainSends() async {
+    if (pendingPlainSends.isEmpty) return;
+    final queued = List<Map<String, dynamic>>.from(pendingPlainSends);
+    pendingPlainSends.clear();
+    for (final item in queued) {
+      final payload = InnerPayload.fromJson(Map<String, dynamic>.from(item['payload'] as Map));
+      final ok = await _sendPayload(
+        item['toPin'] as String,
+        payload,
+        preview: item['preview'] as String? ?? '',
+        kind: item['kind'] as String? ?? 'text',
+        messageBody: item['messageBody'] as String?,
+        mediaB64: item['mediaB64'] as String?,
+        mediaMime: item['mediaMime'] as String?,
+        characterId: item['characterId'] as String?,
+        durationMs: item['durationMs'] as int?,
+        fromQueue: true,
+      );
+      if (!ok) {
+        pendingPlainSends.add(item);
+      }
+    }
   }
 
   final Map<String, X3dhHeader> _pendingX3dh = {};
@@ -1065,6 +1152,7 @@ class AppState extends ChangeNotifier {
     String? mediaMime,
     String? characterId,
     int? durationMs,
+    bool fromQueue = false,
   }) async {
     vault.purge();
     outbox.purgeExpired();
@@ -1095,7 +1183,7 @@ class AppState extends ChangeNotifier {
       durationMs: durationMs,
       expiresAt: expiresAtMs(payload.sentAt, chat.disappearSeconds),
     );
-    if (!silent && preview.isNotEmpty) {
+    if (!fromQueue && !silent && preview.isNotEmpty) {
       chat.messages.add(msg);
       notifyListeners();
     }
@@ -1109,7 +1197,13 @@ class AppState extends ChangeNotifier {
       });
       final envId = payload.id;
       if (relay?.connected == true) {
-        if (!silent) _advanceOutgoing(msg, 'sent');
+        if (!silent) {
+          if (fromQueue) {
+            _markStatus(payload.id, 'sent');
+          } else {
+            _advanceOutgoing(msg, 'sent');
+          }
+        }
         relay!.sendEnvelope(id: envId, to: peerPin, blob: blob);
       } else {
         outbox.enqueue(OutboxItem(id: envId, toPin: peerPin, blob: blob, createdAt: payload.sentAt));
@@ -1120,9 +1214,29 @@ class AppState extends ChangeNotifier {
       return true;
     } catch (e) {
       if (!silent && preview.isNotEmpty) {
-        _advanceOutgoing(msg, 'failed');
+        if (fromQueue) {
+          _markStatus(payload.id, 'failed');
+        } else {
+          _advanceOutgoing(msg, 'failed');
+        }
       }
-      error = e.toString();
+      if (shouldQueueUntilPeerReturns(e)) {
+        pendingPlainSends.removeWhere((item) => item['id'] == payload.id);
+        pendingPlainSends.add({
+          'id': payload.id,
+          'toPin': peerPin,
+          'payload': payload.toJson(),
+          'preview': preview,
+          'kind': kind,
+          'messageBody': messageBody,
+          'mediaB64': mediaB64,
+          'mediaMime': mediaMime,
+          'characterId': characterId,
+          'durationMs': durationMs,
+        });
+      } else {
+        error = e.toString();
+      }
       await _persist();
       notifyListeners();
       return false;
@@ -1193,21 +1307,35 @@ class AppState extends ChangeNotifier {
   Future<void> _onEnvelope(String id, String from, String blob) async {
     vault.purge();
     final envelope = SessionEnvelope.decodeBlob(blob);
-    final payload = await _serializeCrypto(() async {
-      SessionState session;
-      if (envelope.kind == 'prekey' || vault.sessions[from] == null) {
-        session = await startSessionBob(identity!, preKeys!, envelope);
+    await _ensurePreKeys();
+    InnerPayload payload;
+    try {
+      payload = await _serializeCrypto(() async {
+        SessionState session;
+        if (envelope.kind == 'prekey' || vault.sessions[from] == null) {
+          session = await startSessionBob(identity!, preKeys!, envelope);
+          vault.sessions[from] = session;
+          vault.sessionCreatedAt[from] = DateTime.now().millisecondsSinceEpoch;
+        } else {
+          session = vault.sessions[from]!;
+        }
+        return decryptPayload(session, envelope);
+      });
+    } catch (_) {
+      vault.sessions.remove(from);
+      vault.sessionCreatedAt.remove(from);
+      payload = await _serializeCrypto(() async {
+        final session = await startSessionBob(identity!, preKeys!, envelope);
         vault.sessions[from] = session;
         vault.sessionCreatedAt[from] = DateTime.now().millisecondsSinceEpoch;
-      } else {
-        session = vault.sessions[from]!;
-      }
-      return decryptPayload(session, envelope);
-    });
+        return decryptPayload(session, envelope);
+      });
+    }
     relay?.ack(id);
     await _ensureIncomingContact(from, envelope);
     await _applyPayload(from, payload);
     await _persist();
+    unawaited(flushOutbox());
   }
 
   Future<void> _ensureIncomingContact(String from, SessionEnvelope envelope) async {
@@ -1225,18 +1353,14 @@ class AppState extends ChangeNotifier {
         dhPub = bundle.identityDhPub;
       } catch (_) {}
     }
-    vault.contacts[from] = Contact(
+    vault.contacts[from] = mergeContact(
+      existing: existing,
       pin: from,
-      signPub: signPub ?? existing?.signPub ?? '',
-      dhPub: dhPub ?? existing?.dhPub ?? '',
-      displayName: existing?.displayName,
-      verified: existing?.verified ?? false,
+      signPub: signPub ?? existing?.signPub,
+      dhPub: dhPub ?? existing?.dhPub,
       characterId: pendingCharacters.remove(from) ?? existing?.characterId,
       photoB64: pendingPhotos.remove(from) ?? existing?.photoB64,
-      status: existing?.status,
-      statusText: existing?.statusText,
       linkStatus: existing?.linkStatus ?? 'pending_incoming',
-      nameCustomized: existing?.nameCustomized ?? false,
     );
     vault.chats.putIfAbsent(from, () => ChatThread(pin: from));
   }
@@ -1247,8 +1371,15 @@ class AppState extends ChangeNotifier {
       () => Contact(pin: from, signPub: '', dhPub: '', linkStatus: 'pending_incoming'),
     );
     if (payload.type == 'contact_request') {
+      vault.contacts[from] = mergeContact(
+        existing: vault.contacts[from],
+        pin: from,
+        displayName: payload.body,
+        characterId: payload.characterId,
+        photoB64: payload.mediaB64,
+        linkStatus: vault.contacts[from]?.accepted == true ? 'accepted' : 'pending_incoming',
+      );
       final contact = vault.contacts[from]!;
-      if (!contact.accepted) contact.linkStatus = 'pending_incoming';
       _applyPeerProfile(contact, payload, allowRename: true);
       vault.chats.putIfAbsent(from, () => ChatThread(pin: from));
       await _persist();
@@ -1257,8 +1388,15 @@ class AppState extends ChangeNotifier {
       return;
     }
     if (payload.type == 'contact_accept') {
+      vault.contacts[from] = mergeContact(
+        existing: vault.contacts[from],
+        pin: from,
+        displayName: payload.body,
+        characterId: payload.characterId,
+        photoB64: payload.mediaB64,
+        linkStatus: 'accepted',
+      );
       final contact = vault.contacts[from]!;
-      contact.linkStatus = 'accepted';
       _applyPeerProfile(contact, payload, allowRename: true);
       vault.chats.putIfAbsent(from, () => ChatThread(pin: from));
       await _persist();

@@ -295,7 +295,7 @@ describe('two-client pairing and bidirectional E2EE delivery', () => {
       identityDhPub: bytesToB64(aliceReg.identity.dh.publicKey),
     };
     await sendPayload(alice.ws, alice.inbox, aliceReg.identity, aliasPin, session.session, request, session.x3dh);
-    assert.equal(relay.store.getEnvelope('offline-req')?.to, bobReg.identity.pin);
+    assert.equal((await relay.store.getEnvelope('offline-req'))?.to, bobReg.identity.pin);
 
     const bob = await connectAuthed(relay.port, bobReg.identity);
     const incoming = await bob.inbox.expect('envelope');

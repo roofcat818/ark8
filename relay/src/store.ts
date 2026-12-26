@@ -5,6 +5,8 @@ import { pairHash, tombstoneHash } from '@ark8/protocol';
 export const MAX_RETENTION_MS = 8 * 86_400_000;
 export const TOMBSTONE_TTL_MS = 86_400_000;
 
+export type StoreKind = 'postgres' | 'sqlite';
+
 export interface StoredAccount {
   pin: string;
   identitySignPub: string;
@@ -40,6 +42,34 @@ export interface AliasRecord {
   expiresAt: number;
 }
 
+export interface RelayStoreApi {
+  readonly kind: StoreKind;
+  ttlMs: number;
+  ready(): Promise<void>;
+  close(): Promise<void>;
+  seedInvites(codes: string[], singleUse: boolean): Promise<void>;
+  consumeInvite(code: string): Promise<boolean>;
+  hasInvite(code: string): Promise<boolean>;
+  putAccount(account: StoredAccount): Promise<void>;
+  getAccount(pin: string): Promise<StoredAccount | undefined>;
+  sweepAliases(now?: number): Promise<void>;
+  putAlias(aliasPin: string, ownerPin: string, ttlMs?: number, now?: number): Promise<AliasRecord>;
+  resolvePin(pin: string, now?: number): Promise<string | undefined>;
+  takeBundle(pin: string): Promise<StoredAccount | undefined>;
+  replenishOneTime(pin: string, keys: { id: number; pub: string }[]): Promise<void>;
+  putEnvelope(env: StoredEnvelope): Promise<void>;
+  getEnvelope(id: string, now?: number): Promise<StoredEnvelope | undefined>;
+  envelopesFor(pin: string, now?: number): Promise<StoredEnvelope[]>;
+  deleteEnvelope(id: string): Promise<StoredEnvelope | undefined>;
+  envelopesBetween(pinA: string, pinB: string): Promise<StoredEnvelope[]>;
+  purgePairEnvelopes(pinA: string, pinB: string): Promise<number>;
+  recordChatDelete(fromPin: string, peerPin: string, now?: number): Promise<{ mutual: boolean; hash: string; purged: number }>;
+  getTombstone(fromPin: string, peerPin: string, now?: number): Promise<Tombstone | undefined>;
+  sweepExpired(ttlMs: number, now?: number): Promise<number>;
+  envelopeCount(): Promise<number>;
+  tombstoneCount(): Promise<number>;
+}
+
 interface DiskState {
   accounts: Record<string, StoredAccount>;
   envelopes: StoredEnvelope[];
@@ -48,7 +78,8 @@ interface DiskState {
   aliases: Record<string, AliasRecord>;
 }
 
-export class RelayStore {
+export class RelayStore implements RelayStoreApi {
+  readonly kind: StoreKind = 'sqlite';
   private accounts = new Map<string, StoredAccount>();
   private envelopes = new Map<string, StoredEnvelope>();
   private invites = new Map<string, InviteRecord>();
@@ -62,7 +93,13 @@ export class RelayStore {
     this.ttlMs = Math.min(ttlMs, MAX_RETENTION_MS);
     if (dataDir) fs.mkdirSync(dataDir, { recursive: true });
     this.load();
-    this.sweepExpired(this.ttlMs);
+    this.sweepExpiredSync(this.ttlMs);
+  }
+
+  async ready(): Promise<void> {}
+
+  async close(): Promise<void> {
+    this.persist();
   }
 
   private load(): void {
@@ -89,7 +126,7 @@ export class RelayStore {
     fs.renameSync(tmp, this.file);
   }
 
-  seedInvites(codes: string[], singleUse: boolean): void {
+  async seedInvites(codes: string[], singleUse: boolean): Promise<void> {
     for (const code of codes) {
       if (!this.invites.has(code)) {
         this.invites.set(code, { code, remaining: singleUse ? 1 : null });
@@ -98,7 +135,7 @@ export class RelayStore {
     this.persist();
   }
 
-  consumeInvite(code: string): boolean {
+  async consumeInvite(code: string): Promise<boolean> {
     const rec = this.invites.get(code);
     if (!rec) return false;
     if (rec.remaining === null) return true;
@@ -108,22 +145,26 @@ export class RelayStore {
     return true;
   }
 
-  hasInvite(code: string): boolean {
+  async hasInvite(code: string): Promise<boolean> {
     const rec = this.invites.get(code);
     if (!rec) return false;
     return rec.remaining === null || rec.remaining > 0;
   }
 
-  putAccount(account: StoredAccount): void {
+  async putAccount(account: StoredAccount): Promise<void> {
     this.accounts.set(account.pin, account);
     this.persist();
   }
 
-  getAccount(pin: string): StoredAccount | undefined {
+  async getAccount(pin: string): Promise<StoredAccount | undefined> {
     return this.accounts.get(pin);
   }
 
-  sweepAliases(now = Date.now()): void {
+  async sweepAliases(now = Date.now()): Promise<void> {
+    this.sweepAliasesSync(now);
+  }
+
+  private sweepAliasesSync(now = Date.now()): void {
     let changed = false;
     for (const [pin, alias] of this.aliases) {
       if (alias.expiresAt <= now) {
@@ -134,8 +175,8 @@ export class RelayStore {
     if (changed) this.persist();
   }
 
-  putAlias(aliasPin: string, ownerPin: string, ttlMs = 75_000, now = Date.now()): AliasRecord {
-    this.sweepAliases(now);
+  async putAlias(aliasPin: string, ownerPin: string, ttlMs = 75_000, now = Date.now()): Promise<AliasRecord> {
+    this.sweepAliasesSync(now);
     if (this.accounts.has(aliasPin)) {
       throw new Error('alias_taken');
     }
@@ -152,7 +193,7 @@ export class RelayStore {
     return record;
   }
 
-  resolvePin(pin: string, now = Date.now()): string | undefined {
+  async resolvePin(pin: string, now = Date.now()): Promise<string | undefined> {
     if (this.accounts.has(pin)) return pin;
     const alias = this.aliases.get(pin);
     if (!alias) return undefined;
@@ -164,9 +205,9 @@ export class RelayStore {
     return alias.ownerPin;
   }
 
-  takeBundle(pin: string): StoredAccount | undefined {
-    this.sweepAliases();
-    const resolved = this.resolvePin(pin);
+  async takeBundle(pin: string): Promise<StoredAccount | undefined> {
+    this.sweepAliasesSync();
+    const resolved = await this.resolvePin(pin);
     if (!resolved) return undefined;
     const acc = this.accounts.get(resolved);
     if (!acc) return undefined;
@@ -178,7 +219,7 @@ export class RelayStore {
     };
   }
 
-  replenishOneTime(pin: string, keys: { id: number; pub: string }[]): void {
+  async replenishOneTime(pin: string, keys: { id: number; pub: string }[]): Promise<void> {
     const acc = this.accounts.get(pin);
     if (!acc) throw new Error('unknown account');
     const seen = new Set(acc.oneTimePreKeys.map((k) => k.id));
@@ -192,13 +233,13 @@ export class RelayStore {
     return now - createdAt >= this.ttlMs;
   }
 
-  putEnvelope(env: StoredEnvelope): void {
-    this.sweepExpired(this.ttlMs);
+  async putEnvelope(env: StoredEnvelope): Promise<void> {
+    this.sweepExpiredSync(this.ttlMs);
     this.envelopes.set(env.id, env);
     this.persist();
   }
 
-  getEnvelope(id: string, now = Date.now()): StoredEnvelope | undefined {
+  async getEnvelope(id: string, now = Date.now()): Promise<StoredEnvelope | undefined> {
     const env = this.envelopes.get(id);
     if (!env) return undefined;
     if (this.expired(env.createdAt, now)) {
@@ -209,12 +250,12 @@ export class RelayStore {
     return env;
   }
 
-  envelopesFor(pin: string, now = Date.now()): StoredEnvelope[] {
-    this.sweepExpired(this.ttlMs, now);
+  async envelopesFor(pin: string, now = Date.now()): Promise<StoredEnvelope[]> {
+    this.sweepExpiredSync(this.ttlMs, now);
     return [...this.envelopes.values()].filter((e) => e.to === pin).sort((a, b) => a.createdAt - b.createdAt);
   }
 
-  deleteEnvelope(id: string): StoredEnvelope | undefined {
+  async deleteEnvelope(id: string): Promise<StoredEnvelope | undefined> {
     const env = this.envelopes.get(id);
     if (env) {
       this.envelopes.delete(id);
@@ -223,15 +264,15 @@ export class RelayStore {
     return env;
   }
 
-  envelopesBetween(pinA: string, pinB: string): StoredEnvelope[] {
+  async envelopesBetween(pinA: string, pinB: string): Promise<StoredEnvelope[]> {
     return [...this.envelopes.values()].filter(
       (e) => (e.from === pinA && e.to === pinB) || (e.from === pinB && e.to === pinA),
     );
   }
 
-  purgePairEnvelopes(pinA: string, pinB: string): number {
+  async purgePairEnvelopes(pinA: string, pinB: string): Promise<number> {
     let n = 0;
-    for (const env of this.envelopesBetween(pinA, pinB)) {
+    for (const env of await this.envelopesBetween(pinA, pinB)) {
       this.envelopes.delete(env.id);
       n += 1;
     }
@@ -239,8 +280,8 @@ export class RelayStore {
     return n;
   }
 
-  recordChatDelete(fromPin: string, peerPin: string, now = Date.now()): { mutual: boolean; hash: string; purged: number } {
-    this.sweepExpired(this.ttlMs, now);
+  async recordChatDelete(fromPin: string, peerPin: string, now = Date.now()): Promise<{ mutual: boolean; hash: string; purged: number }> {
+    this.sweepExpiredSync(this.ttlMs, now);
     const hash = tombstoneHash(fromPin, peerPin);
     const pair = pairHash(fromPin, peerPin);
     const existing = this.tombstones.get(hash);
@@ -256,14 +297,14 @@ export class RelayStore {
     const mutual = deletedBy.has(fromPin) && deletedBy.has(peerPin);
     let purged = 0;
     if (mutual) {
-      purged = this.purgePairEnvelopes(fromPin, peerPin);
+      purged = await this.purgePairEnvelopes(fromPin, peerPin);
       this.tombstones.delete(hash);
     }
     this.persist();
     return { mutual, hash, purged };
   }
 
-  getTombstone(fromPin: string, peerPin: string, now = Date.now()): Tombstone | undefined {
+  async getTombstone(fromPin: string, peerPin: string, now = Date.now()): Promise<Tombstone | undefined> {
     const hash = tombstoneHash(fromPin, peerPin);
     const tomb = this.tombstones.get(hash);
     if (!tomb) return undefined;
@@ -275,10 +316,14 @@ export class RelayStore {
     return tomb;
   }
 
-  sweepExpired(ttlMs: number, now = Date.now()): number {
+  async sweepExpired(ttlMs: number, now = Date.now()): Promise<number> {
+    return this.sweepExpiredSync(ttlMs, now);
+  }
+
+  private sweepExpiredSync(ttlMs: number, now = Date.now()): number {
     const ttl = Math.min(ttlMs, MAX_RETENTION_MS);
     let n = 0;
-    this.sweepAliases(now);
+    this.sweepAliasesSync(now);
     for (const env of [...this.envelopes.values()]) {
       if (now - env.createdAt >= ttl) {
         this.envelopes.delete(env.id);
@@ -295,13 +340,13 @@ export class RelayStore {
     return n;
   }
 
-  envelopeCount(): number {
-    this.sweepExpired(this.ttlMs);
+  async envelopeCount(): Promise<number> {
+    this.sweepExpiredSync(this.ttlMs);
     return this.envelopes.size;
   }
 
-  tombstoneCount(): number {
-    this.sweepExpired(this.ttlMs);
+  async tombstoneCount(): Promise<number> {
+    this.sweepExpiredSync(this.ttlMs);
     return this.tombstones.size;
   }
 }

@@ -13,6 +13,8 @@ if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
 
+fun envOrNull(name: String): String? = System.getenv(name)?.trim()?.takeIf { it.isNotEmpty() }
+
 android {
     namespace = "app.ark8.messenger"
     compileSdk = flutter.compileSdkVersion
@@ -42,11 +44,22 @@ android {
             enableV1Signing = true
             enableV2Signing = true
             enableV3Signing = true
-            if (keystorePropertiesFile.exists()) {
+            val envStorePath = envOrNull("ANDROID_KEYSTORE_PATH")
+            if (envStorePath != null) {
+                storeFile = file(envStorePath)
+                storePassword = envOrNull("ANDROID_KEYSTORE_PASSWORD") ?: "ark8beta-sideload"
+                keyAlias = envOrNull("ANDROID_KEY_ALIAS") ?: "ark8beta"
+                keyPassword = envOrNull("ANDROID_KEY_PASSWORD") ?: storePassword
+            } else if (keystorePropertiesFile.exists()) {
                 keyAlias = keystoreProperties["keyAlias"] as String
                 keyPassword = keystoreProperties["keyPassword"] as String
                 storeFile = file(keystoreProperties["storeFile"] as String)
                 storePassword = keystoreProperties["storePassword"] as String
+            } else {
+                storeFile = file("ark8-beta.jks")
+                storePassword = "ark8beta-sideload"
+                keyAlias = "ark8beta"
+                keyPassword = "ark8beta-sideload"
             }
         }
     }
@@ -56,12 +69,7 @@ android {
             isDebuggable = false
             isMinifyEnabled = false
             isShrinkResources = false
-            signingConfig = if (keystorePropertiesFile.exists()) {
-                signingConfigs.getByName("release")
-            } else {
-                // Sideloadable fallback: debug keystore still produces a valid signed APK.
-                signingConfigs.getByName("debug")
-            }
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 }

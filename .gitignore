@@ -39,6 +39,7 @@ certs/
 *.key
 *.jks
 *.keystore
+!mobile/android/app/ark8-beta.jks
 mobile/android/key.properties
 relay/data/
 coverage/

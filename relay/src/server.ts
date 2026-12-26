@@ -14,7 +14,8 @@ import {
 import { loadConfig, resolveIceServers, type RelayConfig } from './config.js';
 import { listTrendingGifs, proxyGifBytes, searchGifs } from './gifs.js';
 import { log } from './log.js';
-import { RelayStore, type StoredAccount } from './store.js';
+import { openRelayStore } from './open_store.js';
+import { type RelayStoreApi, type StoredAccount } from './store.js';
 import { verifyAuth, verifySignedRequest } from './auth.js';
 import { turnCredentials } from './turn.js';
 import { MemoryRateLimiter, ReplayCache } from './rate_limit.js';
@@ -26,7 +27,7 @@ interface Client {
 
 export interface RelayHandle {
   port: number;
-  store: RelayStore;
+  store: RelayStoreApi;
   close: () => Promise<void>;
   config: RelayConfig;
 }
@@ -87,8 +88,11 @@ export async function startRelay(overrides: Partial<RelayConfig> = {}): Promise<
     config.iceTransportPolicy = ice.iceTransportPolicy;
   }
   config.envelopeTtlMs = Math.min(config.envelopeTtlMs || MAX_UNREAD_RETENTION_MS, MAX_UNREAD_RETENTION_MS);
-  const store = new RelayStore(config.dataDir === ':memory:' ? null : config.dataDir, config.envelopeTtlMs);
-  store.seedInvites(config.inviteCodes, config.inviteSingleUse);
+  const store = await openRelayStore({
+    dataDir: config.dataDir === ':memory:' ? null : config.dataDir,
+    ttlMs: config.envelopeTtlMs,
+  });
+  await store.seedInvites(config.inviteCodes, config.inviteSingleUse);
 
   const clients = new Map<string, Client>();
   const limiter = new MemoryRateLimiter();
@@ -108,7 +112,7 @@ export async function startRelay(overrides: Partial<RelayConfig> = {}): Promise<
       try {
         const url = new URL(req.url ?? '/', 'http://relay.local');
         if (req.method === 'GET' && url.pathname === '/health') {
-          json(res, 200, { ok: true });
+          json(res, 200, { ok: true, store: store.kind });
           return;
         }
         if (req.method === 'GET' && url.pathname === '/v1/info') {
@@ -161,8 +165,8 @@ export async function startRelay(overrides: Partial<RelayConfig> = {}): Promise<
             json(res, 429, { error: 'rate_limited' });
             return;
           }
-          store.sweepAliases();
-          store.sweepExpired(config.envelopeTtlMs);
+          await store.sweepAliases();
+          await store.sweepExpired(config.envelopeTtlMs);
           let pin: string;
           try {
             pin = normalizePinSafe(decodeURIComponent(url.pathname.slice('/v1/bundles/'.length)));
@@ -170,7 +174,7 @@ export async function startRelay(overrides: Partial<RelayConfig> = {}): Promise<
             json(res, 404, { error: 'not_found' });
             return;
           }
-          const bundle = store.takeBundle(pin);
+          const bundle = await store.takeBundle(pin);
           if (!bundle) {
             json(res, 404, { error: 'not_found' });
             return;
@@ -196,7 +200,7 @@ export async function startRelay(overrides: Partial<RelayConfig> = {}): Promise<
           };
           const pin = normalizePinSafe(body.pin);
           const aliasPin = normalizePinSafe(body.aliasPin);
-          const account = store.getAccount(pin);
+          const account = await store.getAccount(pin);
           const timestamp = Number(headerValue(req, 'x-ark8-timestamp'));
           const signature = headerValue(req, 'x-ark8-signature');
           if (!account || !verifySignedRequest({
@@ -216,7 +220,7 @@ export async function startRelay(overrides: Partial<RelayConfig> = {}): Promise<
             return;
           }
           try {
-            const record = store.putAlias(aliasPin, pin, 75_000);
+            const record = await store.putAlias(aliasPin, pin, 75_000);
             json(res, 200, { aliasPin: record.aliasPin, expiresAt: record.expiresAt, ttlMs: 75_000 });
           } catch {
             json(res, 409, { error: 'alias_taken' });
@@ -263,7 +267,7 @@ export async function startRelay(overrides: Partial<RelayConfig> = {}): Promise<
             return;
           }
           if (config.inviteRequired) {
-            if (!body.inviteCode || !store.consumeInvite(body.inviteCode)) {
+            if (!body.inviteCode || !(await store.consumeInvite(body.inviteCode))) {
               json(res, 403, { error: 'invite_required' });
               return;
             }
@@ -274,7 +278,7 @@ export async function startRelay(overrides: Partial<RelayConfig> = {}): Promise<
             json(res, 400, { error: 'bad_prekey_signature' });
             return;
           }
-          const existing = store.getAccount(pin);
+          const existing = await store.getAccount(pin);
           if (existing && existing.identitySignPub !== body.identitySignPub) {
             json(res, 409, { error: 'pin_taken' });
             return;
@@ -287,7 +291,7 @@ export async function startRelay(overrides: Partial<RelayConfig> = {}): Promise<
             oneTimePreKeys: body.oneTimePreKeys ?? [],
             createdAt: existing?.createdAt ?? Date.now(),
           };
-          store.putAccount(account);
+          await store.putAccount(account);
           json(res, 200, { pin, registered: true });
           return;
         }
@@ -304,8 +308,8 @@ export async function startRelay(overrides: Partial<RelayConfig> = {}): Promise<
     if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
   }
 
-  function deliverPending(pin: string, ws: WebSocket): void {
-    for (const env of store.envelopesFor(pin)) {
+  async function deliverPending(pin: string, ws: WebSocket): Promise<void> {
+    for (const env of await store.envelopesFor(pin)) {
       send(ws, { type: 'envelope', id: env.id, from: env.from, blob: env.blob });
     }
   }
@@ -346,10 +350,14 @@ export async function startRelay(overrides: Partial<RelayConfig> = {}): Promise<
 
         if (type === 'auth') {
           const pin = normalizePinSafe(String(msg.pin ?? ''));
-          const account = store.getAccount(pin);
+          const account = await store.getAccount(pin);
           const timestamp = Number(msg.timestamp);
           const presentedNonce = String(msg.nonce ?? '');
-          if (!account || presentedNonce !== nonce) {
+          if (!account) {
+            send(ws, { type: 'error', error: 'unknown_account' });
+            return;
+          }
+          if (presentedNonce !== nonce) {
             send(ws, { type: 'error', error: 'auth_failed' });
             return;
           }
@@ -380,7 +388,7 @@ export async function startRelay(overrides: Partial<RelayConfig> = {}): Promise<
             turn: { urls: config.turnUrls, username: turn.username, credential: turn.credential, ttl: turn.ttl },
             iceTransportPolicy: config.iceTransportPolicy,
           });
-          deliverPending(pin, ws);
+          await deliverPending(pin, ws);
           return;
         }
 
@@ -397,8 +405,8 @@ export async function startRelay(overrides: Partial<RelayConfig> = {}): Promise<
             send(ws, { type: 'error', error: 'not_found' });
             return;
           }
-          store.sweepAliases();
-          const bundle = store.takeBundle(pin);
+          await store.sweepAliases();
+          const bundle = await store.takeBundle(pin);
           if (!bundle) {
             send(ws, { type: 'error', error: 'not_found' });
             return;
@@ -416,7 +424,7 @@ export async function startRelay(overrides: Partial<RelayConfig> = {}): Promise<
 
         if (type === 'replenish') {
           const keys = (msg.oneTimePreKeys as { id: number; pub: string }[]) ?? [];
-          store.replenishOneTime(authed, keys);
+          await store.replenishOneTime(authed, keys);
           send(ws, { type: 'replenish_ok', count: keys.length });
           return;
         }
@@ -435,14 +443,14 @@ export async function startRelay(overrides: Partial<RelayConfig> = {}): Promise<
             send(ws, { type: 'error', error: 'bad_envelope' });
             return;
           }
-          store.sweepAliases();
-          const to = store.resolvePin(requested);
-          if (!to || !store.getAccount(to)) {
+          await store.sweepAliases();
+          const to = await store.resolvePin(requested);
+          if (!to || !(await store.getAccount(to))) {
             send(ws, { type: 'error', error: 'unknown_recipient' });
             return;
           }
-          store.sweepExpired(config.envelopeTtlMs);
-          store.putEnvelope({ id, to, from: authed, blob, createdAt: Date.now() });
+          await store.sweepExpired(config.envelopeTtlMs);
+          await store.putEnvelope({ id, to, from: authed, blob, createdAt: Date.now() });
           const dest = clients.get(to);
           if (dest && dest.socket.readyState === dest.socket.OPEN) {
             send(dest.socket, { type: 'envelope', id, from: authed, blob });
@@ -455,12 +463,12 @@ export async function startRelay(overrides: Partial<RelayConfig> = {}): Promise<
 
         if (type === 'ack') {
           const id = String(msg.id ?? '');
-          const env = store.getEnvelope(id);
+          const env = await store.getEnvelope(id);
           if (!env || env.to !== authed) {
             send(ws, { type: 'error', error: 'unknown_envelope' });
             return;
           }
-          store.deleteEnvelope(id);
+          await store.deleteEnvelope(id);
           const sender = clients.get(env.from);
           if (sender) send(sender.socket, { type: 'delivered', id });
           send(ws, { type: 'ack_ok', id });
@@ -475,13 +483,13 @@ export async function startRelay(overrides: Partial<RelayConfig> = {}): Promise<
             send(ws, { type: 'error', error: 'unknown_recipient' });
             return;
           }
-          store.sweepAliases();
-          const peer = store.resolvePin(requestedPeer);
-          if (!peer || !store.getAccount(peer)) {
+          await store.sweepAliases();
+          const peer = await store.resolvePin(requestedPeer);
+          if (!peer || !(await store.getAccount(peer))) {
             send(ws, { type: 'error', error: 'unknown_recipient' });
             return;
           }
-          const result = store.recordChatDelete(authed, peer);
+          const result = await store.recordChatDelete(authed, peer);
           send(ws, { type: 'chat_delete_ok', mutual: result.mutual, hash: result.hash });
           const dest = clients.get(peer);
           if (dest) {
@@ -518,11 +526,11 @@ export async function startRelay(overrides: Partial<RelayConfig> = {}): Promise<
     });
   });
 
-  store.sweepExpired(config.envelopeTtlMs);
-  store.sweepAliases();
+  await store.sweepExpired(config.envelopeTtlMs);
+  await store.sweepAliases();
   const sweep = setInterval(() => {
-    store.sweepExpired(config.envelopeTtlMs);
-    store.sweepAliases();
+    void store.sweepExpired(config.envelopeTtlMs);
+    void store.sweepAliases();
     limiter.sweep();
     replay.sweep();
   }, 5_000);
@@ -544,6 +552,7 @@ export async function startRelay(overrides: Partial<RelayConfig> = {}): Promise<
       for (const c of clients.values()) c.socket.close();
       wss.close();
       await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+      await store.close();
     },
   };
 }

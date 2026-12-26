@@ -28,6 +28,9 @@ jobs:
           distribution: temurin
           java-version: "21"
 
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -38,7 +41,19 @@ jobs:
         run: flutter pub get
 
       - name: Build release APK
-        run: flutter build apk --release --dart-define=ARK8_RELAY_URL=${{ inputs.relay_url || 'https://ark8-relay.onrender.com' }}
+        run: |
+          set -euo pipefail
+          RELAY="${{ inputs.relay_url || 'https://ark8-relay.onrender.com' }}"
+          for attempt in 1 2 3; do
+            if flutter build apk --release --build-number=${{ github.run_number }} --dart-define=ARK8_RELAY_URL="$RELAY"; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "APK build failed on attempt ${attempt}; retrying in 15s"
+              sleep 15
+            fi
+          done
+          exit 1
 
       - name: Package ARK8-release.apk
         run: |

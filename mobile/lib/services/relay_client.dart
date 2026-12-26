@@ -6,6 +6,7 @@ import '../crypto/crypto.dart';
 
 const Duration kRelayTimeout = Duration(seconds: 45);
 const Duration kLookupTimeout = Duration(seconds: 20);
+const Duration kRelayAuthTimeout = Duration(seconds: 12);
 
 class RelayClient {
   RelayClient({required this.baseUrl});
@@ -116,7 +117,7 @@ class RelayClient {
         final text = await res.transform(utf8.decoder).join().timeout(kRelayTimeout);
         final decoded = jsonDecode(text) as Map<String, dynamic>;
         if (res.statusCode >= 400 || decoded['registered'] != true) {
-          throw StateError(decoded['error']?.toString() ?? 'register_failed');
+          throw StateError('${res.statusCode}:${decoded['error'] ?? 'register_failed'}');
         }
         return;
       } catch (e) {
@@ -153,7 +154,7 @@ class RelayClient {
       connected = false;
       if (!_closing && wasConnected) onDisconnect?.call();
     });
-    final ch = await _waitFor((m) => m['type'] == 'challenge');
+    final ch = await _waitFor((m) => m['type'] == 'challenge', timeout: kRelayAuthTimeout);
     final timestamp = DateTime.now().millisecondsSinceEpoch;
     final nonce = ch['nonce'] as String;
     final signature = bytesToB64(
@@ -166,7 +167,10 @@ class RelayClient {
       'nonce': nonce,
       'signature': signature,
     }));
-    final result = await _waitFor((m) => m['type'] == 'auth_ok' || m['type'] == 'error');
+    final result = await _waitFor(
+      (m) => m['type'] == 'auth_ok' || m['type'] == 'error',
+      timeout: kRelayAuthTimeout,
+    );
     if (result['type'] != 'auth_ok') {
       throw StateError(result['error']?.toString() ?? 'auth_failed');
     }
@@ -191,7 +195,7 @@ class RelayClient {
       final text = await res.transform(utf8.decoder).join().timeout(kRelayTimeout);
       final decoded = jsonDecode(text) as Map<String, dynamic>;
       if (res.statusCode >= 400) {
-        throw StateError(decoded['error']?.toString() ?? 'alias_failed');
+        throw StateError('${res.statusCode}:${decoded['error'] ?? 'alias_failed'}');
       }
       return decoded;
     } finally {
