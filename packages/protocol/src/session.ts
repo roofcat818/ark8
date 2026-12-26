@@ -34,6 +34,9 @@ export type PayloadType =
   | 'wink'
   | 'sticker'
   | 'gif'
+  | 'voice_note'
+  | 'photo'
+  | 'video'
   | 'profile';
 
 export interface InnerPayload {

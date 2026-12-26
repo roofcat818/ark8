@@ -1,5 +1,6 @@
 import '../models.dart';
 import 'chat_delete.dart';
+import 'media.dart';
 import 'nudge.dart';
 import 'retention.dart';
 import 'session.dart';
@@ -20,6 +21,11 @@ class ClientVault {
       if (chat.lateOpenWipeAt != null && now >= chat.lateOpenWipeAt!) {
         chat.messages.clear();
         chat.lateOpenWipeAt = null;
+      }
+      for (final m in chat.messages) {
+        if (isExpired(m.expiresAt, now) && isEphemeralMediaKind(m.kind)) {
+          m.mediaB64 = null;
+        }
       }
       chat.messages.removeWhere((m) => isExpired(m.expiresAt, now));
     }
@@ -68,6 +74,42 @@ class ClientVault {
     }
     purge(now);
     return lateOpen;
+  }
+
+  ChatMessage? markVoiceListened(String pin, String id, [int? nowMs]) {
+    final now = nowMs ?? DateTime.now().millisecondsSinceEpoch;
+    purge(now);
+    final chat = chats[pin];
+    if (chat == null) return null;
+    for (final m in chat.messages) {
+      if (m.id != id || !isVoiceNoteKind(m.kind)) continue;
+      if (m.consumedAt == null) {
+        m.consumedAt = now;
+        final wipeAt = now + lateOpenTtlMs;
+        if (m.expiresAt > wipeAt) m.expiresAt = wipeAt;
+      }
+      return m;
+    }
+    return null;
+  }
+
+  /// Opens a view-once photo/video once. Media bytes are dropped immediately.
+  ChatMessage? openViewOnce(String pin, String id, [int? nowMs]) {
+    final now = nowMs ?? DateTime.now().millisecondsSinceEpoch;
+    purge(now);
+    final chat = chats[pin];
+    if (chat == null) return null;
+    for (final m in chat.messages) {
+      if (m.id != id || !isViewOnceKind(m.kind)) continue;
+      if (m.consumedAt != null || m.mediaB64 == null) return null;
+      m.consumedAt = now;
+      m.mediaB64 = null;
+      m.viewOnce = true;
+      final wipeAt = now + lateOpenTtlMs;
+      if (m.expiresAt > wipeAt) m.expiresAt = wipeAt;
+      return m;
+    }
+    return null;
   }
 
   ChatDeleteOutcome localDelete(String pin) {

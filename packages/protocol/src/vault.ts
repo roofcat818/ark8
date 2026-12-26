@@ -20,6 +20,8 @@ import {
 import { NudgeLedger } from './nudge.js';
 import { isWinkId, winkLabel } from './wink.js';
 import { isStickerId, stickerLabel } from './sticker.js';
+import { isEphemeralMediaKind, isViewOnceKind, isVoiceNoteKind } from './media.js';
+import { LATE_OPEN_TTL_MS } from './retention.js';
 
 export interface VaultMessage {
   id: string;
@@ -29,6 +31,10 @@ export interface VaultMessage {
   expiresAt: number;
   unread: boolean;
   readAt?: number;
+  kind?: string;
+  mediaB64?: string;
+  viewOnce?: boolean;
+  consumedAt?: number;
 }
 
 export interface VaultCallLog {
@@ -143,6 +149,49 @@ export class ClientVault {
     return this.addMessage(chatPin, id, 'GIF', now);
   }
 
+  addMedia(
+    chatPin: string,
+    id: string,
+    kind: 'voice_note' | 'photo' | 'video',
+    mediaB64: string,
+    now = Date.now(),
+    unread = false,
+  ): VaultMessage {
+    const body = kind === 'voice_note' ? 'VOICE' : kind === 'photo' ? 'PHOTO' : 'VIDEO';
+    const msg = this.addMessage(chatPin, id, body, now, unread);
+    msg.kind = kind;
+    msg.mediaB64 = mediaB64;
+    msg.viewOnce = isViewOnceKind(kind);
+    return msg;
+  }
+
+  /** Recipient listened to a voice note: keep the buffer, start the 8-minute wipe. */
+  markVoiceListened(id: string, now = Date.now()): VaultMessage | undefined {
+    this.purge(now);
+    const msg = this.messages.find((m) => m.id === id);
+    if (!msg || !isVoiceNoteKind(msg.kind)) return undefined;
+    if (msg.consumedAt === undefined) {
+      msg.consumedAt = now;
+      msg.expiresAt = Math.min(msg.expiresAt, now + LATE_OPEN_TTL_MS);
+    }
+    return msg;
+  }
+
+  /**
+   * Recipient opened a view-once photo/video. Bytes are erased immediately,
+   * the bubble cannot be reopened, and the remnant expires after 8 minutes.
+   */
+  openViewOnce(id: string, now = Date.now()): { opened: boolean; message?: VaultMessage } {
+    this.purge(now);
+    const msg = this.messages.find((m) => m.id === id);
+    if (!msg || !isViewOnceKind(msg.kind)) return { opened: false };
+    if (msg.consumedAt !== undefined || !msg.mediaB64) return { opened: false, message: msg };
+    msg.consumedAt = now;
+    msg.mediaB64 = undefined;
+    msg.expiresAt = Math.min(msg.expiresAt, now + LATE_OPEN_TTL_MS);
+    return { opened: true, message: msg };
+  }
+
   addCallLog(chatPin: string, id: string, now = Date.now()): VaultCallLog {
     this.purge(now);
     const log: VaultCallLog = {
@@ -161,6 +210,11 @@ export class ClientVault {
       if (chat.lateOpenWipeAt !== undefined && now >= chat.lateOpenWipeAt) {
         this.messages = this.messages.filter((m) => m.chatPin !== chat.pin);
         chat.lateOpenWipeAt = undefined;
+      }
+    }
+    for (const msg of this.messages) {
+      if (isExpired(msg.expiresAt, now) && isEphemeralMediaKind(msg.kind)) {
+        msg.mediaB64 = undefined;
       }
     }
     this.messages = this.messages.filter((m) => !isExpired(m.expiresAt, now));

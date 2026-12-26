@@ -48,6 +48,7 @@ class Ark8Theme {
         systemOverlayStyle: SystemUiOverlayStyle.light,
         shape: Border(bottom: BorderSide(color: line, width: 1)),
         titleTextStyle: TextStyle(
+          fontFamily: 'Roboto',
           fontSize: 20,
           fontWeight: FontWeight.w800,
           letterSpacing: 3.0,
@@ -101,6 +102,7 @@ class Ark8Wordmark extends StatelessWidget {
     return Text(
       'ARK8',
       style: TextStyle(
+        fontFamily: 'Roboto',
         fontSize: size,
         fontWeight: FontWeight.w800,
         letterSpacing: 3.6,

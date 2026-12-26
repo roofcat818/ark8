@@ -366,6 +366,65 @@ class AppState extends ChangeNotifier {
     );
   }
 
+  Future<void> sendVoiceNote(String peerPin, Uint8List bytes) async {
+    assertVoicePayload(bytes);
+    await _sendMedia(peerPin, 'voice_note', voiceMime, bytes, 'VOICE');
+  }
+
+  Future<void> sendPhoto(String peerPin, Uint8List bytes) async {
+    assertPhotoPayload(bytes);
+    await _sendMedia(peerPin, 'photo', photoMime, bytes, 'PHOTO');
+  }
+
+  Future<void> sendVideo(String peerPin, Uint8List bytes) async {
+    assertVideoPayload(bytes);
+    await _sendMedia(peerPin, 'video', videoMime, bytes, 'VIDEO');
+  }
+
+  Future<void> _sendMedia(String peerPin, String kind, String mime, Uint8List bytes, String preview) async {
+    final b64 = bytesToB64(bytes);
+    await _sendPayload(
+      peerPin,
+      InnerPayload(
+        type: kind,
+        id: _uuid.v4(),
+        sentAt: DateTime.now().millisecondsSinceEpoch,
+        body: preview,
+        mediaMime: mime,
+        mediaB64: b64,
+        viewOnce: kind == 'photo' || kind == 'video',
+      ),
+      preview: preview,
+      kind: kind,
+      mediaB64: b64,
+      mediaMime: mime,
+    );
+  }
+
+  Future<void> listenVoiceNote(String pin, String id) async {
+    vault.markVoiceListened(pin, id);
+    await _persist();
+    notifyListeners();
+  }
+
+  /// Copies view-once bytes for the protected viewer, then zeros the vault buffer.
+  Uint8List? consumeViewOnce(String pin, String id) {
+    ChatMessage? match;
+    for (final m in vault.chats[pin]?.messages ?? const <ChatMessage>[]) {
+      if (m.id == id) match = m;
+    }
+    if (match == null || match.mediaB64 == null || match.viewOnceSpent) return null;
+    final bytes = b64ToBytes(match.mediaB64!);
+    final opened = vault.openViewOnce(pin, id);
+    if (opened == null) {
+      zeroBytes(bytes);
+      return null;
+    }
+    _persist();
+    notifyListeners();
+    return bytes;
+  }
+
   Future<void> setDisappear(String peerPin, int seconds) async {
     final chat = vault.chats.putIfAbsent(peerPin, () => ChatThread(pin: peerPin));
     chat.disappearSeconds = clampDisappearSeconds(seconds);
@@ -415,6 +474,7 @@ class AppState extends ChangeNotifier {
       mediaB64: mediaB64,
       mediaMime: mediaMime,
       characterId: characterId,
+      viewOnce: kind == 'photo' || kind == 'video',
       expiresAt: expiresAtMs(payload.sentAt, chat.disappearSeconds),
     );
     if (!silent && preview.isNotEmpty) {
@@ -647,32 +707,25 @@ class AppState extends ChangeNotifier {
       } catch (_) {
         return;
       }
-      final chat = vault.chats.putIfAbsent(from, () => ChatThread(pin: from));
-      chat.messages.add(ChatMessage(
-        id: payload.id,
-        chatPin: from,
-        outgoing: false,
-        body: 'GIF',
-        sentAt: payload.sentAt,
-        kind: 'gif',
-        mediaB64: payload.mediaB64,
-        mediaMime: payload.mediaMime,
-        status: 'delivered',
-        expiresAt: unreadExpiresAtMs(payload.sentAt),
-      ));
-      await _sendPayload(
-        from,
-        InnerPayload(
-          type: 'receipt',
-          id: _uuid.v4(),
-          sentAt: DateTime.now().millisecondsSinceEpoch,
-          receipt: 'delivered',
-          targetId: payload.id,
-        ),
-        preview: '',
-        kind: 'system',
-      );
-      if (activeChatPin == from) await markChatRead(from);
+      await _storeIncomingMedia(from, payload, 'gif', 'GIF');
+      return;
+    }
+    if (payload.type == 'voice_note' || payload.type == 'photo' || payload.type == 'video') {
+      if (payload.mediaB64 == null) return;
+      try {
+        final bytes = b64ToBytes(payload.mediaB64!);
+        if (payload.type == 'voice_note') {
+          assertVoicePayload(bytes);
+        } else if (payload.type == 'photo') {
+          assertPhotoPayload(bytes);
+        } else {
+          assertVideoPayload(bytes);
+        }
+      } catch (_) {
+        return;
+      }
+      final preview = payload.type == 'voice_note' ? 'VOICE' : payload.type == 'photo' ? 'PHOTO' : 'VIDEO';
+      await _storeIncomingMedia(from, payload, payload.type, preview);
       return;
     }
     final chat = vault.chats.putIfAbsent(from, () => ChatThread(pin: from));
@@ -707,6 +760,38 @@ class AppState extends ChangeNotifier {
     if (payload.type == 'ping' && await Vibration.hasVibrator()) {
       Vibration.vibrate(duration: 120);
     }
+  }
+
+  Future<void> _storeIncomingMedia(String from, InnerPayload payload, String kind, String preview) async {
+    final chat = vault.chats.putIfAbsent(from, () => ChatThread(pin: from));
+    chat.messages.add(ChatMessage(
+      id: payload.id,
+      chatPin: from,
+      outgoing: false,
+      body: preview,
+      sentAt: payload.sentAt,
+      kind: kind,
+      mediaB64: payload.mediaB64,
+      mediaMime: payload.mediaMime,
+      viewOnce: kind == 'photo' || kind == 'video',
+      status: 'delivered',
+      expiresAt: unreadExpiresAtMs(payload.sentAt),
+    ));
+    await _sendPayload(
+      from,
+      InnerPayload(
+        type: 'receipt',
+        id: _uuid.v4(),
+        sentAt: DateTime.now().millisecondsSinceEpoch,
+        receipt: 'delivered',
+        targetId: payload.id,
+      ),
+      preview: '',
+      kind: 'system',
+    );
+    if (activeChatPin == from) await markChatRead(from);
+    await _persist();
+    notifyListeners();
   }
 
   void _markStatus(String id, String status) {

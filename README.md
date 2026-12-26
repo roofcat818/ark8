@@ -21,7 +21,7 @@ On first launch the app generates Ed25519 + X25519 keys, derives an 8-character 
 - Unread inbound messages stay readable for up to 8 days. After they are opened within 24 hours of sending, they follow the 24-hour ceiling or the shorter per-chat timer.
 - Opening a message older than 24 hours starts an 8-minute wipe of that chat’s local history and shows the `08:00` countdown in the chat UI.
 - Relay: undelivered envelope TTL is clamped to 8 days even if `ENVELOPE_TTL_MS` is set higher. Envelopes are still deleted immediately on delivery ACK. Sweeps run on an interval and on read.
-- The chat header shows only the contact’s ARK8 character and saved name. There is no last-seen or online timestamp.
+- The chat header keeps the contact’s ARK8 character and saved name centered. Encrypted voice and video call buttons sit on the top-right. There is no last-seen or online timestamp.
 
 ### Chat deletion
 - One-sided wipe: local messages and the chat record disappear immediately; a `chat_delete_request` is sent to the peer; the relay stores a 24h tombstone hash.
@@ -33,9 +33,11 @@ WebRTC signaling travels inside the Double Ratchet channel. Nearby BLE / Wi-Fi D
 ### Nudge and winks
 - **Nudge / Titreşim** is an E2EE control message that plays a full-screen intense shake with the sender’s ARK8 character and a strong native vibration, including when the phone is in silent/vibrate mode while the app is open. Each chat may send **2 nudges per rolling 24 hours**. The composer shows the remaining quota (`2/2`). Extra inbound nudges from a modified client are dropped. Android uses `Vibrator` / `VibratorManager` with `VibrationEffect.createWaveform`; iOS uses `kSystemSoundID_Vibrate` plus a Core Haptics multi-pulse pattern.
 - The eight original full-screen POV effects are **Nudge**, **Kiss**, **Water Balloon**, **Hug**, **Knock**, **High Five**, **Shhh**, and **Wink**. Each overlay renders the sender’s chosen ARK8 character with procedural dark arcade-noir canvas art. Knock taps twice from behind the glass and fractures the screen with a cracked-glass animation that holds, then heals; Knock does not vibrate. The other winks travel inside Double Ratchet and expire with the same 24-hour hard TTL as every other message.
-- Each anonymous profile picks one of **eight original ARK8 characters** (KITE, ROOK, VANE, HEX, LUMEN, NYX, SOL, WISP). Only the compact id (`ark8_char_1` … `ark8_char_8`) is sent in encrypted profile, wink, and nudge payloads. There is no photo upload.
+- Each anonymous profile picks one of **eight original ARK8 cyber-humanoid characters** (KITE, ROOK, VANE, HEX male; LUMEN, NYX, SOL, WISP female). They are procedural robotic humans with geometric proportions, articulated limbs, matte obsidian plates, and phosphor visors so the eight POV overlays stay crisp. Only the compact id (`ark8_char_1` … `ark8_char_8`) is sent in encrypted profile, wink, and nudge payloads. Profile photos are never uploaded; chat photos are view-once only.
 - The UI follows the phone OS language on launch, with a Settings selector that defaults to System/Auto. Complete localizations ship for Turkish, English, Spanish, German, French, Arabic (RTL), Russian, Portuguese, Japanese, and Chinese, falling back to English.
 - The composer includes a standard emoji grid, an original ARK8 sticker pack drawn in-app, and GIF attachments. Stickers and GIFs are end-to-end encrypted, stored only in the local vault, purged after 24 hours, and destroyed by mutual chat wipe.
+- Encrypted **voice notes** stay in the vault until the recipient listens. The first listen starts a live **08:00** countdown; when it expires, or on mutual wipe, the audio buffer is erased and the bubble is removed. Voice notes are never written to Music, Files, or other device storage.
+- Chat **photos and videos are view-once**. The timeline shows only a compact pill (`1` + localized Photo/Video). Tapping opens a screenshot-protected full-screen viewer a single time. After close, the pill switches to **Opened / Açıldı** with the live **08:00** countdown, vault bytes are zeroed immediately, reopen is refused, and nothing is saved to the camera roll, gallery, or Photos.
 
 ### Device privacy
 - Android: `FLAG_SECURE` blocks screenshots, recordings, and recents thumbnails.
@@ -81,20 +83,74 @@ flutter build apk --release
 
 The signed APK is `mobile/build/app/outputs/flutter-apk/app-release.apk`. Host that file on a private URL and share it only with your circle. Package id: `app.ark8.messenger`.
 
-## iOS TestFlight / Ad Hoc
+## iOS TestFlight (iPhone)
 
-On a Mac with Xcode:
+The iOS project is ready for TestFlight:
+
+- Bundle ID: `app.ark8.messenger`
+- Display name: `ARK8`
+- Deployment target: iOS 15.0
+- Export compliance: `ITSAppUsesNonExemptEncryption` is `false` because ARK8 uses standard published algorithms (X25519, Ed25519, HKDF-SHA256, HMAC-SHA256, XChaCha20-Poly1305) and does not implement proprietary non-exempt cryptography.
+- Usage strings are present for Camera, Microphone, Face ID, Bluetooth, Photos, and Local Network.
+- `ios/ExportOptions.plist` exports an App Store / TestFlight IPA.
+- This Flutter project uses Swift Package Manager. Run `pod install` only if a `Podfile` appears after `flutter pub get`.
+
+### One-time Apple setup
+
+1. Join the Apple Developer Program.
+2. In Certificates, Identifiers & Profiles, create an App ID for `app.ark8.messenger` with Push Notifications left off unless you add them later. Enable any capabilities the profile needs for Camera, Microphone, and Face ID (those are usage descriptions, not extra entitlements).
+3. In App Store Connect, create an iOS app named **ARK8** with bundle ID `app.ark8.messenger`.
+4. Create an App Store distribution certificate and an App Store provisioning profile for `app.ark8.messenger`.
+5. Create an App Store Connect API key with App Manager access. Download the `.p8` once.
+
+### Fastest path on a Mac
 
 ```bash
 cd mobile
 flutter pub get
-cd ios && pod install && cd ..
-open ios/Runner.xcworkspace
+flutter build ipa --release --export-options-plist=ios/ExportOptions.plist
 ```
 
-1. Set the team and confirm bundle id `app.ark8.messenger`.
-2. Product → Archive.
-3. Distribute to TestFlight, or export an Ad Hoc IPA for registered devices.
+1. Open `ios/Runner.xcworkspace` in Xcode if signing needs a team: set your Team, keep bundle id `app.ark8.messenger`, and leave signing Automatic.
+2. Upload `mobile/build/ios/ipa/*.ipa` with the Transporter app, or:
+   ```bash
+   xcrun altool --upload-app --type ios --file build/ios/ipa/*.ipa \
+     --apiKey YOUR_KEY_ID --apiIssuer YOUR_ISSUER_ID
+   ```
+   Put `AuthKey_YOUR_KEY_ID.p8` in `~/.appstoreconnect/private_keys/` first.
+3. Wait for the App Store Connect processing email.
+4. In App Store Connect → ARK8 → TestFlight, add yourself as an internal tester.
+5. On the iPhone, install **TestFlight**, open the invite, and install ARK8.
+
+If Xcode asks about export compliance, the Info.plist key already answers it. If Apple still prompts, choose that the app uses standard encryption for private messaging.
+
+### GitHub Actions upload
+
+The workflow `.github/workflows/ios-testflight.yml` builds on `macos-latest` and uploads to TestFlight. Run it from **Actions → iOS TestFlight → Run workflow**, or push a tag `ios-*`.
+
+Add these repository secrets:
+
+| Secret | Value |
+| --- | --- |
+| `BUILD_CERTIFICATE_BASE64` | Base64 of the Apple Distribution `.p12` |
+| `P12_PASSWORD` | Password for that `.p12` |
+| `BUILD_PROVISION_PROFILE_BASE64` | Base64 of the App Store `.mobileprovision` |
+| `KEYCHAIN_PASSWORD` | Any random password used only on the runner |
+| `APP_STORE_CONNECT_API_KEY_ID` | Key ID from App Store Connect |
+| `APP_STORE_CONNECT_ISSUER_ID` | Issuer ID from App Store Connect |
+| `APP_STORE_CONNECT_API_KEY_BASE64` | Base64 of the `.p8` API key |
+
+Encode files on a Mac:
+
+```bash
+base64 -i Certificates.p12 | pbcopy          # BUILD_CERTIFICATE_BASE64
+base64 -i ARK8_AppStore.mobileprovision | pbcopy
+base64 -i AuthKey_XXXXXXXXXX.p8 | pbcopy
+```
+
+After the workflow succeeds, install the build from TestFlight on the iPhone. Incrementing is automatic: the workflow sets the iOS build number to the GitHub run number.
+
+Ad Hoc remains available from Xcode Organizer if you prefer a registered-device IPA instead of TestFlight.
 
 No web build is produced or supported.
 

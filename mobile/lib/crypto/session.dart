@@ -19,6 +19,7 @@ class InnerPayload {
     this.mediaMime,
     this.mediaB64,
     this.characterId,
+    this.viewOnce,
   });
 
   final String type;
@@ -32,6 +33,7 @@ class InnerPayload {
   final String? mediaMime;
   final String? mediaB64;
   final String? characterId;
+  final bool? viewOnce;
 
   Map<String, dynamic> toJson() => {
         'type': type,
@@ -45,6 +47,7 @@ class InnerPayload {
         if (mediaMime != null) 'mediaMime': mediaMime,
         if (mediaB64 != null) 'mediaB64': mediaB64,
         if (characterId != null) 'characterId': characterId,
+        if (viewOnce != null) 'viewOnce': viewOnce,
       };
 
   factory InnerPayload.fromJson(Map<String, dynamic> j) => InnerPayload(
@@ -59,6 +62,7 @@ class InnerPayload {
         mediaMime: j['mediaMime'] as String?,
         mediaB64: j['mediaB64'] as String?,
         characterId: j['characterId'] as String?,
+        viewOnce: j['viewOnce'] as bool?,
       );
 }
 

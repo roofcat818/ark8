@@ -49,6 +49,8 @@ class ChatMessage {
     this.mediaMime,
     this.characterId,
     this.readAt,
+    this.consumedAt,
+    this.viewOnce = false,
     int? expiresAt,
   }) : expiresAt = expiresAt ?? (sentAt + 86400000);
 
@@ -58,14 +60,18 @@ class ChatMessage {
   final String body;
   final int sentAt;
   String status; // sending | sent | delivered | read
-  final String kind; // text | ping | system | screenshot | nudge | wink | sticker | gif
-  final String? mediaB64;
+  final String kind; // text | ping | system | screenshot | nudge | wink | sticker | gif | voice_note | photo | video
+  String? mediaB64;
   final String? mediaMime;
   final String? characterId;
   int? readAt;
+  int? consumedAt;
+  bool viewOnce;
   int expiresAt;
 
   bool get unread => !outgoing && status != 'read';
+  bool get viewOnceSpent => viewOnce && consumedAt != null;
+  bool get mediaCountingDown => consumedAt != null;
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -80,6 +86,8 @@ class ChatMessage {
         if (mediaMime != null) 'mediaMime': mediaMime,
         if (characterId != null) 'characterId': characterId,
         if (readAt != null) 'readAt': readAt,
+        if (consumedAt != null) 'consumedAt': consumedAt,
+        if (viewOnce) 'viewOnce': true,
       };
 
   factory ChatMessage.fromJson(Map<String, dynamic> j) => ChatMessage(
@@ -95,6 +103,8 @@ class ChatMessage {
         mediaMime: j['mediaMime'] as String?,
         characterId: j['characterId'] as String?,
         readAt: j['readAt'] as int?,
+        consumedAt: j['consumedAt'] as int?,
+        viewOnce: j['viewOnce'] as bool? ?? (j['kind'] == 'photo' || j['kind'] == 'video'),
       );
 }
 

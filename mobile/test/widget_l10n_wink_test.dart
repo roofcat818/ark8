@@ -4,6 +4,9 @@ import 'package:ark8/avatar_view.dart';
 import 'package:ark8/crypto/character.dart';
 import 'package:ark8/crypto/wink.dart';
 import 'package:ark8/l10n/ark8_l10n.dart';
+import 'package:ark8/media_view.dart';
+import 'package:ark8/models.dart';
+import 'package:ark8/screens.dart';
 import 'package:ark8/theme.dart';
 import 'package:ark8/wink_view.dart';
 
@@ -94,5 +97,117 @@ void main() {
       await tester.pump(const Duration(milliseconds: 2800));
       expect(done, true);
     }
+  });
+
+  testWidgets('all eight cyber-humanoid poses paint for every character', (tester) async {
+    const poses = CharacterPose.values;
+    for (final id in characterIds) {
+      await tester.pumpWidget(
+        _wrap(
+          const Ark8L10n('en'),
+          Wrap(
+            children: [
+              for (final pose in poses) Ark8Avatar(characterId: id, size: 56, pose: pose, circular: false),
+            ],
+          ),
+        ),
+      );
+      expect(find.byType(Ark8Avatar), findsNWidgets(poses.length));
+    }
+  });
+
+  testWidgets('chat header centers identity and keeps call buttons on the trailing edge', (tester) async {
+    await tester.pumpWidget(
+      _wrap(
+        const Ark8L10n('en'),
+        Scaffold(
+          appBar: ChatAppBar(
+            characterId: 'ark8_char_5',
+            label: 'NOVA',
+            onVoice: () {},
+            onVideo: () {},
+            onMenu: (_) {},
+            menuItems: const [PopupMenuItem(value: 'safety', child: Text('Safety'))],
+          ),
+        ),
+      ),
+    );
+    expect(find.byKey(const ValueKey('chat-header-identity')), findsOneWidget);
+    expect(find.text('NOVA'), findsOneWidget);
+    expect(find.byType(Ark8Avatar), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-header-voice')), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-header-video')), findsOneWidget);
+    expect(find.textContaining('last seen'), findsNothing);
+    expect(find.textContaining('Last seen'), findsNothing);
+
+    final identity = tester.getCenter(find.byKey(const ValueKey('chat-header-identity')));
+    final voice = tester.getCenter(find.byKey(const ValueKey('chat-header-voice')));
+    final video = tester.getCenter(find.byKey(const ValueKey('chat-header-video')));
+    final screen = tester.getSize(find.byType(Scaffold));
+    expect(identity.dx, closeTo(screen.width / 2, 8));
+    expect(voice.dx, greaterThan(screen.width * 0.7));
+    expect(video.dx, greaterThan(voice.dx));
+  });
+
+  testWidgets('view-once media stays a compact pill with no timeline thumbnail', (tester) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await tester.pumpWidget(
+      _wrap(
+        const Ark8L10n('tr'),
+        Scaffold(
+          body: Column(
+          children: [
+            ViewOncePill(
+              message: ChatMessage(
+                id: 'ph',
+                chatPin: 'PEER',
+                outgoing: false,
+                body: 'PHOTO',
+                sentAt: now,
+                kind: 'photo',
+                mediaB64: 'xx',
+                viewOnce: true,
+              ),
+              onOpen: () {},
+            ),
+            ViewOncePill(
+              message: ChatMessage(
+                id: 'opened',
+                chatPin: 'PEER',
+                outgoing: false,
+                body: 'PHOTO',
+                sentAt: now,
+                kind: 'photo',
+                viewOnce: true,
+                consumedAt: now,
+                expiresAt: now + 8 * 60 * 1000,
+              ),
+              onOpen: null,
+            ),
+            VoiceNoteBubble(
+              message: ChatMessage(
+                id: 'vn',
+                chatPin: 'PEER',
+                outgoing: false,
+                body: 'VOICE',
+                sentAt: now,
+                kind: 'voice_note',
+                mediaB64: 'yy',
+                consumedAt: now,
+                expiresAt: now + 8 * 60 * 1000,
+              ),
+              onListen: () {},
+            ),
+          ],
+        ),
+        ),
+      ),
+    );
+    expect(find.text('Fotoğraf'), findsOneWidget);
+    expect(find.text('Açıldı'), findsOneWidget);
+    expect(find.text('Ses kaydı'), findsOneWidget);
+    expect(find.text('1'), findsOneWidget);
+    expect(find.byType(Image), findsNothing);
+    expect(find.textContaining(RegExp(r'0[0-8]:[0-5][0-9]')), findsWidgets);
   });
 }

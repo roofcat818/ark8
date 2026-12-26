@@ -481,6 +481,41 @@ describe('chat deletion', () => {
     assert.equal(vault.sessions.has('PEER-PIN1'), true);
   });
 
+  it('expires a voice note 8 minutes after the recipient listens and wipes the audio buffer', () => {
+    const vault = new ClientVault();
+    const t0 = 1_700_000_000_000;
+    vault.addMedia('PEER-PIN1', 'vn1', 'voice_note', 'AAAA', t0, true);
+    vault.markChatRead('PEER-PIN1', t0 + 1000);
+    const listened = vault.markVoiceListened('vn1', t0 + 2000);
+    assert.equal(listened?.consumedAt, t0 + 2000);
+    assert.equal(listened?.mediaB64, 'AAAA');
+    assert.equal(vault.readMessage('vn1', t0 + 2000 + 8 * 60 * 1000 - 1)?.mediaB64, 'AAAA');
+    assert.equal(vault.readMessage('vn1', t0 + 2000 + 8 * 60 * 1000), undefined);
+  });
+
+  it('opens view-once photo and video once, zeros bytes immediately, then expires after 8 minutes', () => {
+    const vault = new ClientVault();
+    const t0 = 1_700_000_000_000;
+    vault.addMedia('PEER-PIN1', 'ph1', 'photo', 'PHOTOBUF', t0, true);
+    vault.addMedia('PEER-PIN1', 'vd1', 'video', 'VIDEOBUF', t0, true);
+    vault.markChatRead('PEER-PIN1', t0 + 500);
+    const photo = vault.openViewOnce('ph1', t0 + 1000);
+    assert.equal(photo.opened, true);
+    assert.equal(photo.message?.mediaB64, undefined);
+    assert.equal(vault.openViewOnce('ph1', t0 + 1500).opened, false);
+    const video = vault.openViewOnce('vd1', t0 + 1200);
+    assert.equal(video.opened, true);
+    assert.equal(video.message?.mediaB64, undefined);
+    assert.equal(vault.readMessage('ph1', t0 + 1000 + 8 * 60 * 1000 - 1)?.id, 'ph1');
+    assert.equal(vault.readMessage('ph1', t0 + 1000 + 8 * 60 * 1000), undefined);
+    assert.equal(vault.readMessage('vd1', t0 + 1200 + 8 * 60 * 1000), undefined);
+    vault.addMedia('PEER-PIN1', 'ph2', 'photo', 'KEEP', t0 + 2000, true);
+    vault.putSession('PEER-PIN1', { rk: 'wipe-once' }, t0 + 2000);
+    vault.localDelete('PEER-PIN1');
+    vault.remoteDelete('PEER-PIN1');
+    assert.equal(vault.readMessages('PEER-PIN1', t0 + 2000).length, 0);
+  });
+
   it('mutual delete permanently wipes messages, metadata, and session keys', () => {
     const vault = new ClientVault();
     vault.addMessage('PEER-PIN1', 'm1', 'hello');

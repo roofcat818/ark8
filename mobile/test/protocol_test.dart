@@ -296,4 +296,66 @@ void main() {
       ));
     expect(vault.readMessages('PEER-0001'), isEmpty);
   });
+
+  test('voice note expires 8 minutes after listen and drops the audio buffer', () {
+    final vault = ClientVault();
+    final t0 = DateTime.now().millisecondsSinceEpoch;
+    vault.chats['PEER-0001'] = ChatThread(pin: 'PEER-0001', createdAt: t0)
+      ..messages.add(ChatMessage(
+        id: 'vn1',
+        chatPin: 'PEER-0001',
+        outgoing: false,
+        body: 'VOICE',
+        sentAt: t0,
+        kind: 'voice_note',
+        mediaB64: 'AAAA',
+        mediaMime: voiceMime,
+        status: 'delivered',
+        expiresAt: unreadExpiresAtMs(t0),
+      ));
+    vault.markChatRead('PEER-0001', t0 + 10);
+    final listened = vault.markVoiceListened('PEER-0001', 'vn1', t0 + 20);
+    expect(listened?.consumedAt, t0 + 20);
+    expect(listened?.mediaB64, 'AAAA');
+    expect(vault.readMessages('PEER-0001', t0 + 20 + lateOpenTtlMs - 1).single.mediaB64, 'AAAA');
+    expect(vault.readMessages('PEER-0001', t0 + 20 + lateOpenTtlMs), isEmpty);
+  });
+
+  test('view-once photo and video open once, zero bytes, then expire after 8 minutes', () {
+    final vault = ClientVault();
+    final t0 = DateTime.now().millisecondsSinceEpoch;
+    vault.chats['PEER-0001'] = ChatThread(pin: 'PEER-0001', createdAt: t0)
+      ..messages.addAll([
+        ChatMessage(
+          id: 'ph1',
+          chatPin: 'PEER-0001',
+          outgoing: false,
+          body: 'PHOTO',
+          sentAt: t0,
+          kind: 'photo',
+          mediaB64: 'PHOTOBUF',
+          viewOnce: true,
+          status: 'delivered',
+          expiresAt: unreadExpiresAtMs(t0),
+        ),
+        ChatMessage(
+          id: 'vd1',
+          chatPin: 'PEER-0001',
+          outgoing: false,
+          body: 'VIDEO',
+          sentAt: t0,
+          kind: 'video',
+          mediaB64: 'VIDEOBUF',
+          viewOnce: true,
+          status: 'delivered',
+          expiresAt: unreadExpiresAtMs(t0),
+        ),
+      ]);
+    vault.markChatRead('PEER-0001', t0 + 5);
+    expect(vault.openViewOnce('PEER-0001', 'ph1', t0 + 10)?.mediaB64, isNull);
+    expect(vault.openViewOnce('PEER-0001', 'ph1', t0 + 11), isNull);
+    expect(vault.openViewOnce('PEER-0001', 'vd1', t0 + 12)?.mediaB64, isNull);
+    expect(vault.readMessages('PEER-0001', t0 + 10 + lateOpenTtlMs - 1).length, 2);
+    expect(vault.readMessages('PEER-0001', t0 + 12 + lateOpenTtlMs), isEmpty);
+  });
 }

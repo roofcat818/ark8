@@ -11,7 +11,9 @@ import 'composer_sheets.dart';
 import 'crypto/crypto.dart';
 import 'l10n/ark8_l10n.dart';
 import 'l10n/locale_resolve.dart';
+import 'media_view.dart';
 import 'models.dart';
+import 'services/media_io.dart';
 import 'services/nearby_native.dart';
 import 'sticker_view.dart';
 import 'theme.dart';
@@ -285,6 +287,9 @@ class HomeScreen extends StatelessWidget {
     if (last == null) return l10n.t('encryptedChat');
     if (last.kind == 'sticker') return stickerLabel(last.body);
     if (last.kind == 'gif') return l10n.t('gif');
+    if (last.kind == 'voice_note') return l10n.t('voiceNote');
+    if (last.kind == 'photo') return last.viewOnceSpent ? l10n.t('viewOnceOpened') : l10n.t('photo');
+    if (last.kind == 'video') return last.viewOnceSpent ? l10n.t('viewOnceOpened') : l10n.t('video');
     if (last.kind == 'wink') return l10n.winkName(last.body);
     return last.body;
   }
@@ -415,6 +420,85 @@ class _AddContactScreenState extends State<AddContactScreen> {
   }
 }
 
+/// Chat header: contact character + saved name stay screen-centered.
+/// Encrypted voice/video call actions sit on the trailing edge. No last-seen.
+class ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
+  const ChatAppBar({
+    super.key,
+    required this.characterId,
+    required this.label,
+    required this.onVoice,
+    required this.onVideo,
+    required this.onMenu,
+    required this.menuItems,
+  });
+
+  final String characterId;
+  final String label;
+  final VoidCallback onVoice;
+  final VoidCallback onVideo;
+  final ValueChanged<String> onMenu;
+  final List<PopupMenuEntry<String>> menuItems;
+
+  @override
+  Size get preferredSize => const Size.fromHeight(78);
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = Ark8L10n.of(context);
+    return AppBar(
+      centerTitle: true,
+      toolbarHeight: 78,
+      titleSpacing: 0,
+      leading: IconButton(
+        tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+        onPressed: () => Navigator.maybePop(context),
+        icon: const Icon(Icons.arrow_back),
+      ),
+      title: const SizedBox.shrink(),
+      flexibleSpace: SafeArea(
+        child: Center(
+          child: Column(
+            key: const ValueKey('chat-header-identity'),
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Ark8Avatar(characterId: characterId, size: 32),
+              const SizedBox(height: 4),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 160),
+                child: Text(
+                  label,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: Ark8Theme.mono.copyWith(fontSize: 13, letterSpacing: 1.1),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        PopupMenuButton<String>(
+          onSelected: onMenu,
+          itemBuilder: (_) => menuItems,
+        ),
+        IconButton(
+          key: const ValueKey('chat-header-voice'),
+          tooltip: l10n.t('voiceCall'),
+          onPressed: onVoice,
+          icon: const Icon(Icons.call, color: Ark8Theme.phosphor),
+        ),
+        IconButton(
+          key: const ValueKey('chat-header-video'),
+          tooltip: l10n.t('videoCall'),
+          onPressed: onVideo,
+          icon: const Icon(Icons.videocam, color: Ark8Theme.phosphor),
+        ),
+      ],
+    );
+  }
+}
+
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key, required this.state, required this.pin});
   final AppState state;
@@ -425,12 +509,20 @@ class ChatScreen extends StatefulWidget {
 
 class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateMixin {
   final input = TextEditingController();
+  final mediaIo = MediaIo();
+  bool _recordingVoice = false;
   late final AnimationController _shake;
   Timer? _countdown;
   int _seenNudge = 0;
   int _seenWink = 0;
   String? _overlayWink;
   String? _overlayCharacter;
+
+  static final _composerActionStyle = TextButton.styleFrom(
+    padding: const EdgeInsets.symmetric(horizontal: 8),
+    minimumSize: Size.zero,
+    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+  );
 
   @override
   void initState() {
@@ -443,7 +535,9 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     _seenWink = widget.state.winkNonce;
     _countdown = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
-      if (widget.state.vault.chats[widget.pin]?.lateOpenWipeAt != null) {
+      final chat = widget.state.vault.chats[widget.pin];
+      final mediaTick = chat?.messages.any((m) => m.consumedAt != null) ?? false;
+      if (chat?.lateOpenWipeAt != null || mediaTick) {
         widget.state.vault.purge();
         setState(() {});
       }
@@ -498,76 +592,52 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
       child: Stack(
         children: [
           Scaffold(
-        appBar: AppBar(
-          centerTitle: true,
-          toolbarHeight: 78,
-          title: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Ark8Avatar(characterId: widget.state.characterFor(widget.pin), size: 32),
-              const SizedBox(height: 4),
-              Text(
-                widget.state.vault.contacts[widget.pin]?.label ?? widget.pin,
-                overflow: TextOverflow.ellipsis,
-                style: Ark8Theme.mono.copyWith(fontSize: 13, letterSpacing: 1.1),
-              ),
-            ],
-          ),
-          actions: [
-            IconButton(
-              tooltip: l10n.t('voiceCall'),
-              onPressed: () async {
-                await widget.state.startCall(widget.pin, video: false);
-                if (context.mounted) {
-                  Navigator.push(context, MaterialPageRoute(builder: (_) => CallScreen(state: widget.state, pin: widget.pin, video: false)));
-                }
-              },
-              icon: const Icon(Icons.call),
-            ),
-            IconButton(
-              tooltip: l10n.t('videoCall'),
-              onPressed: () async {
-                await widget.state.startCall(widget.pin, video: true);
-                if (context.mounted) {
-                  Navigator.push(context, MaterialPageRoute(builder: (_) => CallScreen(state: widget.state, pin: widget.pin, video: true)));
-                }
-              },
-              icon: const Icon(Icons.videocam),
-            ),
-            PopupMenuButton<String>(
-              onSelected: (v) async {
-                if (v == 'safety') {
-                  Navigator.push(context, MaterialPageRoute(builder: (_) => SafetyScreen(state: widget.state, pin: widget.pin)));
-                } else if (v == 'delete') {
-                  final ok = await showDialog<bool>(
-                    context: context,
-                    builder: (_) => AlertDialog(
-                      title: Text(l10n.t('wipeChatTitle')),
-                      content: Text(l10n.t('wipeChatBody')),
-                      actions: [
-                        TextButton(onPressed: () => Navigator.pop(context, false), child: Text(l10n.t('cancel'))),
-                        TextButton(onPressed: () => Navigator.pop(context, true), child: Text(l10n.t('confirmWipe'))),
-                      ],
-                    ),
-                  );
-                  if (ok == true) {
-                    await widget.state.deleteChat(widget.pin);
-                    if (context.mounted) Navigator.pop(context);
-                  }
-                } else {
-                  await widget.state.setDisappear(widget.pin, int.parse(v));
-                }
-              },
-              itemBuilder: (_) => [
-                PopupMenuItem(value: '30', child: Text(l10n.t('disappear30s'))),
-                PopupMenuItem(value: '300', child: Text(l10n.t('disappear5m'))),
-                PopupMenuItem(value: '3600', child: Text(l10n.t('disappear1h'))),
-                PopupMenuItem(value: '21600', child: Text(l10n.t('disappear6h'))),
-                PopupMenuItem(value: '86400', child: Text(l10n.t('disappear24h'))),
-                PopupMenuItem(value: 'safety', child: Text(l10n.t('safetyNumber'))),
-                PopupMenuItem(value: 'delete', child: Text(l10n.t('wipeChat'))),
-              ],
-            ),
+        appBar: ChatAppBar(
+          characterId: widget.state.characterFor(widget.pin),
+          label: widget.state.vault.contacts[widget.pin]?.label ?? widget.pin,
+          onVoice: () async {
+            await widget.state.startCall(widget.pin, video: false);
+            if (context.mounted) {
+              Navigator.push(context, MaterialPageRoute(builder: (_) => CallScreen(state: widget.state, pin: widget.pin, video: false)));
+            }
+          },
+          onVideo: () async {
+            await widget.state.startCall(widget.pin, video: true);
+            if (context.mounted) {
+              Navigator.push(context, MaterialPageRoute(builder: (_) => CallScreen(state: widget.state, pin: widget.pin, video: true)));
+            }
+          },
+          onMenu: (v) async {
+            if (v == 'safety') {
+              Navigator.push(context, MaterialPageRoute(builder: (_) => SafetyScreen(state: widget.state, pin: widget.pin)));
+            } else if (v == 'delete') {
+              final ok = await showDialog<bool>(
+                context: context,
+                builder: (_) => AlertDialog(
+                  title: Text(l10n.t('wipeChatTitle')),
+                  content: Text(l10n.t('wipeChatBody')),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(context, false), child: Text(l10n.t('cancel'))),
+                    TextButton(onPressed: () => Navigator.pop(context, true), child: Text(l10n.t('confirmWipe'))),
+                  ],
+                ),
+              );
+              if (ok == true) {
+                await widget.state.deleteChat(widget.pin);
+                if (context.mounted) Navigator.pop(context);
+              }
+            } else {
+              await widget.state.setDisappear(widget.pin, int.parse(v));
+            }
+          },
+          menuItems: [
+            PopupMenuItem(value: '30', child: Text(l10n.t('disappear30s'))),
+            PopupMenuItem(value: '300', child: Text(l10n.t('disappear5m'))),
+            PopupMenuItem(value: '3600', child: Text(l10n.t('disappear1h'))),
+            PopupMenuItem(value: '21600', child: Text(l10n.t('disappear6h'))),
+            PopupMenuItem(value: '86400', child: Text(l10n.t('disappear24h'))),
+            PopupMenuItem(value: 'safety', child: Text(l10n.t('safetyNumber'))),
+            PopupMenuItem(value: 'delete', child: Text(l10n.t('wipeChat'))),
           ],
         ),
         body: Column(
@@ -604,6 +674,37 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
                   final m = messages[i];
                   final mine = m.outgoing;
                   final accent = m.kind == 'ping' || m.kind == 'nudge' || m.kind == 'wink';
+                  final compact = m.kind == 'photo' || m.kind == 'video' || m.kind == 'voice_note';
+                  final receipt = mine
+                      ? Text(
+                          m.status == 'read' ? 'R' : m.status == 'delivered' ? 'D' : '',
+                          style: Ark8Theme.mono.copyWith(color: Ark8Theme.phosphor, fontWeight: FontWeight.bold, fontSize: 11),
+                        )
+                      : null;
+                  if (compact) {
+                    return Align(
+                      alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Column(
+                          crossAxisAlignment: mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+                          children: [
+                            if (m.kind == 'voice_note')
+                              VoiceNoteBubble(
+                                message: m,
+                                onListen: () => _listenVoice(m),
+                              )
+                            else
+                              ViewOncePill(
+                                message: m,
+                                onOpen: m.viewOnceSpent ? null : () => _openViewOnce(m),
+                              ),
+                            ?receipt,
+                          ],
+                        ),
+                      ),
+                    );
+                  }
                   return Align(
                     alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
                     child: Container(
@@ -642,11 +743,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
                                 fontWeight: accent ? FontWeight.w700 : FontWeight.w400,
                               ),
                             ),
-                          if (mine)
-                            Text(
-                              m.status == 'read' ? 'R' : m.status == 'delivered' ? 'D' : '',
-                              style: Ark8Theme.mono.copyWith(color: Ark8Theme.phosphor, fontWeight: FontWeight.bold, fontSize: 11),
-                            ),
+                          ?receipt,
                         ],
                       ),
                     ),
@@ -659,11 +756,12 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
                 padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
                 child: Column(
                   children: [
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
+                    Wrap(
+                      spacing: 2,
+                      runSpacing: 0,
+                      children: [
                           TextButton(
+                            style: _composerActionStyle,
                             onPressed: () async {
                               final emoji = await showEmojiPicker(context);
                               if (emoji == null) return;
@@ -673,6 +771,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
                             child: Text(l10n.t('emoji'), style: Ark8Theme.mono.copyWith(color: Ark8Theme.phosphor, fontWeight: FontWeight.w800, fontSize: 12)),
                           ),
                           TextButton(
+                            style: _composerActionStyle,
                             onPressed: () async {
                               final id = await showStickerPicker(context);
                               if (id != null) await widget.state.sendSticker(widget.pin, id);
@@ -680,6 +779,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
                             child: Text(l10n.t('sticker'), style: Ark8Theme.mono.copyWith(color: Ark8Theme.phosphor, fontWeight: FontWeight.w800, fontSize: 12)),
                           ),
                           TextButton(
+                            style: _composerActionStyle,
                             onPressed: () async {
                               try {
                                 final bytes = await pickGifBytes();
@@ -691,10 +791,63 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
                             child: Text(l10n.t('gif'), style: Ark8Theme.mono.copyWith(color: Ark8Theme.phosphor, fontWeight: FontWeight.w800, fontSize: 12)),
                           ),
                           TextButton(
+                            style: _composerActionStyle,
+                            onPressed: () async {
+                              try {
+                                if (_recordingVoice) {
+                                  final bytes = await mediaIo.stopVoiceRecord();
+                                  setState(() => _recordingVoice = false);
+                                  if (bytes != null) await widget.state.sendVoiceNote(widget.pin, bytes);
+                                } else {
+                                  final started = await mediaIo.startVoiceRecord();
+                                  if (started) {
+                                    setState(() => _recordingVoice = true);
+                                  } else {
+                                    final bytes = await mediaIo.pickVoiceBytes();
+                                    if (bytes != null) await widget.state.sendVoiceNote(widget.pin, bytes);
+                                  }
+                                }
+                              } catch (e) {
+                                setState(() => _recordingVoice = false);
+                                widget.state.reportError(e.toString());
+                              }
+                            },
+                            child: Text(
+                              _recordingVoice ? l10n.t('stopSend') : l10n.t('voiceNote'),
+                              style: Ark8Theme.mono.copyWith(color: Ark8Theme.phosphor, fontWeight: FontWeight.w800, fontSize: 12),
+                            ),
+                          ),
+                          TextButton(
+                            style: _composerActionStyle,
+                            onPressed: () async {
+                              try {
+                                final bytes = await mediaIo.pickPhotoBytes();
+                                if (bytes != null) await widget.state.sendPhoto(widget.pin, bytes);
+                              } catch (e) {
+                                widget.state.reportError(e.toString());
+                              }
+                            },
+                            child: Text(l10n.t('photo'), style: Ark8Theme.mono.copyWith(color: Ark8Theme.phosphor, fontWeight: FontWeight.w800, fontSize: 12)),
+                          ),
+                          TextButton(
+                            style: _composerActionStyle,
+                            onPressed: () async {
+                              try {
+                                final bytes = await mediaIo.pickVideoBytes();
+                                if (bytes != null) await widget.state.sendVideo(widget.pin, bytes);
+                              } catch (e) {
+                                widget.state.reportError(e.toString());
+                              }
+                            },
+                            child: Text(l10n.t('video'), style: Ark8Theme.mono.copyWith(color: Ark8Theme.phosphor, fontWeight: FontWeight.w800, fontSize: 12)),
+                          ),
+                          TextButton(
+                            style: _composerActionStyle,
                             onPressed: () => widget.state.sendPing(widget.pin),
                             child: Text(l10n.t('ping'), style: Ark8Theme.mono.copyWith(color: Ark8Theme.phosphor, fontWeight: FontWeight.w800)),
                           ),
                           TextButton(
+                            style: _composerActionStyle,
                             onPressed: remaining.startsWith('0/') ? null : () => widget.state.sendNudge(widget.pin),
                             child: Text(l10n.fill('nudge', {'quota': remaining}), style: Ark8Theme.mono.copyWith(color: Ark8Theme.phosphor, fontWeight: FontWeight.w800, fontSize: 12)),
                           ),
@@ -715,8 +868,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
                               child: Text(l10n.t('wink'), style: Ark8Theme.mono.copyWith(color: Ark8Theme.phosphor, fontWeight: FontWeight.w800, fontSize: 12)),
                             ),
                           ),
-                        ],
-                      ),
+                      ],
                     ),
                     Row(
                       children: [
@@ -763,6 +915,29 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
         ],
       ),
     );
+  }
+
+  Future<void> _listenVoice(ChatMessage message) async {
+    if (message.mediaB64 == null) return;
+    final bytes = b64ToBytes(message.mediaB64!);
+    await mediaIo.playVoiceBytes(bytes);
+    if (!message.outgoing) {
+      await widget.state.listenVoiceNote(widget.pin, message.id);
+    }
+    zeroBytes(bytes);
+  }
+
+  Future<void> _openViewOnce(ChatMessage message) async {
+    if (message.viewOnceSpent) return;
+    final bytes = widget.state.consumeViewOnce(widget.pin, message.id);
+    if (bytes == null || !mounted) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ViewOnceViewer(kind: message.kind, bytes: bytes),
+      ),
+    );
+    zeroBytes(bytes);
   }
 
   String _fmt(int seconds) {

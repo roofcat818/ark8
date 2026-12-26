@@ -37,7 +37,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): RelayConfig {
     inviteCodes: splitList(env.INVITE_CODES),
     inviteSingleUse: (env.INVITE_SINGLE_USE ?? 'false').toLowerCase() === 'true',
     envelopeTtlMs: clampTtl(env.ENVELOPE_TTL_MS),
-    maxEnvelopeBytes: Number(env.MAX_ENVELOPE_BYTES ?? 1024 * 1024),
+    maxEnvelopeBytes: Number(env.MAX_ENVELOPE_BYTES ?? 2 * 1024 * 1024),
     tlsCert: env.TLS_CERT,
     tlsKey: env.TLS_KEY,
     turnSecret: env.TURN_SECRET ?? 'change-me-turn-secret',
