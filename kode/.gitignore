@@ -5,6 +5,11 @@ relay-server/coverage/
 ios/.build/
 ios/Packages/KODECore/.build/
 ios/DerivedData/
+desktop/node_modules/
+desktop/dist/
+desktop/dist-electron/
+desktop/release/
+desktop/swift-interop/.build/
 **/.DS_Store
 *.xcuserstate
 xcuserdata/
