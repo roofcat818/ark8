@@ -25,7 +25,9 @@ void main() {
 
   test('chat looks stay matte and distinct', () {
     expect(chatLooks.keys, containsAll(['amber', 'sapphire', 'emerald', 'burgundy', 'oled']));
-    expect(resolveChatLook('sapphire').canvas.toARGB32(), 0xFF070B14);
+    expect(resolveChatLook('sapphire').canvas.toARGB32(), 0xFF06101F);
+    expect(resolveChatLook('emerald').canvas.toARGB32(), isNot(resolveChatLook('amber').canvas.toARGB32()));
+    expect(resolveChatLook('burgundy').bubbleOut.toARGB32(), isNot(resolveChatLook('oled').bubbleOut.toARGB32()));
     expect(resolveChatLook(null).id, 'amber');
   });
 }

@@ -50,6 +50,20 @@ bool contactKeysChanged(Contact contact, {String? signPub, String? dhPub}) {
   return false;
 }
 
+enum ContactHandshake { keep, pendingIncoming, pendingOutgoing, accept }
+
+ContactHandshake onOutgoingContactRequest(String? current) {
+  if (current == 'accepted') return ContactHandshake.keep;
+  if (current == 'pending_incoming') return ContactHandshake.accept;
+  return ContactHandshake.pendingOutgoing;
+}
+
+ContactHandshake onIncomingContactRequest(String? current) {
+  if (current == 'accepted') return ContactHandshake.keep;
+  if (current == 'pending_outgoing') return ContactHandshake.accept;
+  return ContactHandshake.pendingIncoming;
+}
+
 bool shouldQueueUntilPeerReturns(Object error) {
   final text = error.toString().toLowerCase();
   return text.contains('contact_not_found') ||

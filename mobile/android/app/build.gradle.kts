@@ -15,9 +15,16 @@ if (keystorePropertiesFile.exists()) {
 
 fun envOrNull(name: String): String? = System.getenv(name)?.trim()?.takeIf { it.isNotEmpty() }
 
+configurations.configureEach {
+    resolutionStrategy {
+        force("androidx.core:core:1.16.0")
+        force("androidx.core:core-ktx:1.16.0")
+    }
+}
+
 android {
     namespace = "app.ark8.messenger"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 36
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

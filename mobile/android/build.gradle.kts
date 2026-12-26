@@ -19,6 +19,12 @@ subprojects {
 // Flutter plugins such as vibration/file_picker still declare compileSdk 33/34.
 // Force 36 after each plugin evaluates so AAR metadata checks succeed.
 subprojects {
+    configurations.configureEach {
+        resolutionStrategy {
+            force("androidx.core:core:1.16.0")
+            force("androidx.core:core-ktx:1.16.0")
+        }
+    }
     afterEvaluate {
         val androidExt = extensions.findByName("android") ?: return@afterEvaluate
         val setCompileSdk = androidExt.javaClass.methods.firstOrNull {

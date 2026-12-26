@@ -18,7 +18,10 @@ String formatPin(String raw) {
 }
 
 String normalizePin(String pin) {
-  final cleaned = pin.toUpperCase().replaceAll(RegExp(r'[^0-9A-Z]'), '');
+  final cleaned = pin
+      .toUpperCase()
+      .replaceAll(RegExp(r'[\u200B-\u200D\uFEFF]'), '')
+      .replaceAll(RegExp(r'[^0-9A-Z]'), '');
   if (cleaned.length != 8) {
     throw FormatException('PIN must be 8 characters');
   }

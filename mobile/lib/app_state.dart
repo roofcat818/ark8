@@ -652,10 +652,24 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  Future<void> _ensureLookupReady() async {
+    try {
+      await _ensureRelayReady();
+    } catch (_) {
+      await _reregisterRelay();
+      await connectRelay();
+      await _ensureRelayReady();
+    }
+  }
+
   Future<PendingContact> lookupContact(String raw) async {
     final trimmed = raw.trim();
     if (trimmed.isEmpty) throw const FormatException('PIN must be 8 characters');
+    await _ensureLookupReady();
     relay ??= RelayClient(baseUrl: relayUrl);
+    if (trimmed.contains('ark8:v1:') && !trimmed.startsWith('ark8:v1:')) {
+      return lookupContact(trimmed.substring(trimmed.indexOf('ark8:v1:')));
+    }
     if (trimmed.startsWith('ark8:v1:')) {
       final qr = decodeQrPayload(trimmed);
       final permanentPin = await derivePin(b64ToBytes(qr.signPub), b64ToBytes(qr.dhPub));
@@ -675,7 +689,15 @@ class AppState extends ChangeNotifier {
         photoB64: pendingPhotos[bundle.pin] ?? vault.contacts[bundle.pin]?.photoB64,
       );
     }
-    final bundle = await relay!.fetchBundle(formatPin(trimmed));
+    PreKeyBundlePublic bundle;
+    try {
+      bundle = await relay!.fetchBundle(formatPin(trimmed));
+    } catch (e) {
+      if (!needsRelayReregister(e) && !e.toString().contains('contact_not_found')) rethrow;
+      await _reregisterRelay();
+      await connectRelay();
+      bundle = await relay!.fetchBundle(formatPin(trimmed));
+    }
     return PendingContact.fromBundle(
       bundle,
       suggestedName: vault.contacts[bundle.pin]?.displayName,
@@ -699,7 +721,8 @@ class AppState extends ChangeNotifier {
       throw StateError('contact_not_found');
     }
     final existing = vault.contacts[pending.pin];
-    if (existing?.accepted == true) {
+    final handshake = onOutgoingContactRequest(existing?.linkStatus);
+    if (handshake == ContactHandshake.keep) {
       vault.chats.putIfAbsent(pending.pin, () => ChatThread(pin: pending.pin));
       await _persist();
       notifyListeners();
@@ -716,14 +739,20 @@ class AppState extends ChangeNotifier {
       photoB64: pending.photoB64 ?? pendingPhotos.remove(pending.pin) ?? existing?.photoB64,
       status: existing?.status,
       statusText: existing?.statusText,
-      linkStatus: 'pending_outgoing',
-      nameCustomized: name.isNotEmpty,
+      linkStatus: handshake == ContactHandshake.accept ? 'accepted' : 'pending_outgoing',
+      nameCustomized: name.isNotEmpty || (existing?.nameCustomized ?? false),
     );
     vault.chats.putIfAbsent(pending.pin, () => ChatThread(pin: pending.pin));
     await _persist();
     notifyListeners();
-    await _ensureRelayReady();
-    final sent = await _sendContactSignal(pending.pin, 'contact_request');
+    await _ensureLookupReady();
+    final signal = handshake == ContactHandshake.accept ? 'contact_accept' : 'contact_request';
+    var sent = await _sendContactSignal(pending.pin, signal);
+    if (!sent) {
+      await _reregisterRelay();
+      await connectRelay();
+      sent = await _sendContactSignal(pending.pin, signal);
+    }
     if (!sent) throw StateError(error ?? 'send_failed');
   }
 
@@ -1371,20 +1400,29 @@ class AppState extends ChangeNotifier {
       () => Contact(pin: from, signPub: '', dhPub: '', linkStatus: 'pending_incoming'),
     );
     if (payload.type == 'contact_request') {
+      final handshake = onIncomingContactRequest(vault.contacts[from]?.linkStatus);
       vault.contacts[from] = mergeContact(
         existing: vault.contacts[from],
         pin: from,
         displayName: payload.body,
         characterId: payload.characterId,
         photoB64: payload.mediaB64,
-        linkStatus: vault.contacts[from]?.accepted == true ? 'accepted' : 'pending_incoming',
+        signPub: payload.identitySignPub,
+        dhPub: payload.identityDhPub,
+        linkStatus: handshake == ContactHandshake.accept || handshake == ContactHandshake.keep
+            ? 'accepted'
+            : 'pending_incoming',
       );
       final contact = vault.contacts[from]!;
       _applyPeerProfile(contact, payload, allowRename: true);
       vault.chats.putIfAbsent(from, () => ChatThread(pin: from));
       await _persist();
       notifyListeners();
-      await _notifyIncoming(from, 'contact_request', payload.body ?? '');
+      if (handshake == ContactHandshake.accept) {
+        unawaited(_sendContactSignal(from, 'contact_accept'));
+      } else if (handshake != ContactHandshake.keep) {
+        await _notifyIncoming(from, 'contact_request', payload.body ?? '');
+      }
       return;
     }
     if (payload.type == 'contact_accept') {

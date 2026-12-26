@@ -1,4 +1,5 @@
 import 'package:ark8/contact_sync.dart';
+import 'package:ark8/crypto/pin.dart';
 import 'package:ark8/models.dart';
 import 'package:ark8/relay_recovery.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -76,5 +77,21 @@ void main() {
     expect(refreshed.linkStatus, 'accepted');
     expect(refreshed.signPub, 'new-sign');
     expect(shouldQueueUntilPeerReturns(StateError('contact_not_found')), true);
+  });
+
+  test('PIN input accepts compact, dashed, lowercase, and spaced forms', () {
+    expect(formatPin('abcd1234'), 'ABCD-1234');
+    expect(formatPin('abcd-1234'), 'ABCD-1234');
+    expect(formatPin(' abcd 1234 '), 'ABCD-1234');
+    expect(normalizePin('ABCD1234'), 'ABCD1234');
+  });
+
+  test('mutual friend requests auto-accept on both sides', () {
+    expect(onOutgoingContactRequest(null), ContactHandshake.pendingOutgoing);
+    expect(onIncomingContactRequest(null), ContactHandshake.pendingIncoming);
+    expect(onOutgoingContactRequest('pending_incoming'), ContactHandshake.accept);
+    expect(onIncomingContactRequest('pending_outgoing'), ContactHandshake.accept);
+    expect(onIncomingContactRequest('accepted'), ContactHandshake.keep);
+    expect(onOutgoingContactRequest('accepted'), ContactHandshake.keep);
   });
 }

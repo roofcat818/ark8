@@ -81,6 +81,7 @@ class _Ark8AppState extends State<Ark8App> with WidgetsBindingObserver {
           );
         }
         return MaterialApp(
+          key: ValueKey('ark8-theme-${state.appThemeId}'),
           title: 'ARK8',
           debugShowCheckedModeBanner: false,
           theme: Ark8Theme.dark(),

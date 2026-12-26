@@ -488,7 +488,18 @@ class _MainShellState extends State<MainShell> {
   @override
   void initState() {
     super.initState();
+    state.addListener(_onState);
     unawaited(state.privacy.disableSecureFlag());
+  }
+
+  void _onState() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    state.removeListener(_onState);
+    super.dispose();
   }
 
   String? _selectedPin;
@@ -588,13 +599,29 @@ class _MainShellState extends State<MainShell> {
         onDestinationSelected: (i) => setState(() => _tab = i),
         destinations: [
           NavigationDestination(
-            icon: const Icon(Icons.chat_bubble_outline),
-            selectedIcon: Icon(Icons.chat_bubble, color: Ark8Theme.amber),
+            icon: Badge(
+              isLabelVisible: state.incomingRequests.isNotEmpty,
+              label: Text('${state.incomingRequests.length}'),
+              child: const Icon(Icons.chat_bubble_outline),
+            ),
+            selectedIcon: Badge(
+              isLabelVisible: state.incomingRequests.isNotEmpty,
+              label: Text('${state.incomingRequests.length}'),
+              child: Icon(Icons.chat_bubble, color: Ark8Theme.amber),
+            ),
             label: l10n.t('tabChats'),
           ),
           NavigationDestination(
-            icon: const Icon(Icons.people_outline),
-            selectedIcon: Icon(Icons.people, color: Ark8Theme.amber),
+            icon: Badge(
+              isLabelVisible: state.incomingRequests.isNotEmpty,
+              label: Text('${state.incomingRequests.length}'),
+              child: const Icon(Icons.people_outline),
+            ),
+            selectedIcon: Badge(
+              isLabelVisible: state.incomingRequests.isNotEmpty,
+              label: Text('${state.incomingRequests.length}'),
+              child: Icon(Icons.people, color: Ark8Theme.amber),
+            ),
             label: l10n.t('tabContacts'),
           ),
           NavigationDestination(
@@ -653,7 +680,18 @@ class _ChatsTabState extends State<ChatsTab> {
   final _search = TextEditingController();
 
   @override
+  void initState() {
+    super.initState();
+    widget.state.addListener(_onState);
+  }
+
+  void _onState() {
+    if (mounted) setState(() {});
+  }
+
+  @override
   void dispose() {
+    widget.state.removeListener(_onState);
     _search.dispose();
     super.dispose();
   }
@@ -1965,7 +2003,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
         child: Stack(
         children: [
           Scaffold(
-        backgroundColor: widget.state.chatLookFor(widget.pin).canvas,
+        backgroundColor: look.canvas,
         appBar: ChatAppBar(
           showBack: !widget.embedded,
           characterId: widget.state.characterFor(widget.pin),
@@ -2182,9 +2220,9 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
                           child: Container(
                             padding: const EdgeInsets.only(left: 14, right: 4),
                             decoration: BoxDecoration(
-                              color: Ark8Theme.surfaceAlt,
+                              color: look.bubbleIn,
                               borderRadius: BorderRadius.circular(24),
-                              border: Border.all(color: Ark8Theme.line),
+                              border: Border.all(color: look.accent.withValues(alpha: 0.35)),
                             ),
                             child: Row(
                               children: [
@@ -2839,7 +2877,9 @@ Future<String?> showAppThemeSheet(BuildContext context, String current) {
       children: [
         for (final id in ids)
           ListTile(
+            leading: CircleAvatar(backgroundColor: ark8Palettes[id]!.accent, radius: 12),
             title: Text(l10n.t('theme_$id')),
+            subtitle: Text(id, style: TextStyle(color: ark8Palettes[id]!.accent, fontSize: 11)),
             trailing: current == id ? Icon(Icons.check, color: Ark8Theme.amber) : null,
             onTap: () => Navigator.pop(context, id),
           ),
