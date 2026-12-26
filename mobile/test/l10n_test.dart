@@ -58,13 +58,18 @@ void main() {
       expect(l10n.t('status_available'), isNotEmpty);
       expect(l10n.t('privacy'), isNotEmpty);
       expect(l10n.t('pinRotatesIn'), contains('{seconds}'));
+      expect(l10n.t('tabChats'), isNotEmpty);
+      expect(l10n.t('addByQrPin'), isNotEmpty);
+      expect(l10n.t('e2eeVerified'), isNotEmpty);
       expect(l10n.fill('nudge', {'quota': '2/2'}), contains('2/2'));
     }
     expect(const Ark8L10n('tr').t('nickname'), 'Takma isim');
     expect(const Ark8L10n('tr').t('myCode'), 'Benim Kodum');
     expect(const Ark8L10n('tr').t('connectingRelay'), 'Sunucuya bağlanılıyor...');
     expect(const Ark8L10n('tr').t('panicWipe'), 'İmha');
-    expect(const Ark8L10n('en').t('start'), 'Start');
+    expect(const Ark8L10n('en').t('continue'), 'Continue');
+    expect(const Ark8L10n('tr').t('tabChats'), 'Sohbetler');
+    expect(const Ark8L10n('tr').t('e2eeVerified'), 'Uçtan uca şifreli');
     expect(const Ark8L10n('tr').t('status'), 'Durum');
     expect(const Ark8L10n('tr').t('privacy'), 'Gizlilik');
     expect(const Ark8L10n('tr').t('readReceipts'), 'Okundu bilgisi');

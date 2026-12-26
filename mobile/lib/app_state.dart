@@ -201,8 +201,16 @@ class AppState extends ChangeNotifier {
     this.inviteCode = inviteCode?.trim().isEmpty == true ? null : inviteCode?.trim();
     this.nickname = (nickname ?? this.nickname).trim();
     await refreshCosmeticHandle();
-    identity = await generateIdentity();
-    preKeys = await generateLocalPreKeys(identity!);
+    final nextIdentity = await generateIdentity();
+    final nextPreKeys = await generateLocalPreKeys(nextIdentity);
+    final nextRelay = RelayClient(baseUrl: this.relayUrl);
+    await nextRelay.register(
+      identity: nextIdentity,
+      preKeys: nextPreKeys,
+      inviteCode: this.inviteCode,
+    );
+    identity = nextIdentity;
+    preKeys = nextPreKeys;
     await store.writeIdentity(identity!);
     await store.writePreKeys(preKeys!);
     this.characterId = resolveCharacterId(characterId ?? pendingCharacterId, identity!.pin);
@@ -216,14 +224,15 @@ class AppState extends ChangeNotifier {
       'language': languageOverride,
       'characterId': this.characterId,
     });
-    relay = RelayClient(baseUrl: this.relayUrl);
-    await relay!.register(
-      identity: identity!,
-      preKeys: preKeys!,
-      inviteCode: this.inviteCode,
-    );
+    relay = nextRelay;
     await connectRelay();
     notifyListeners();
+  }
+
+  Future<List<String>> emojiSasFor(String pin) async {
+    final contact = vault.contacts[pin];
+    if (identity == null || contact == null || contact.signPub.isEmpty) return const [];
+    return emojiSas(identity!.sign.publicKey, b64ToBytes(contact.signPub));
   }
 
   Future<void> setRelayUrl(String url) async {

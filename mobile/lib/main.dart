@@ -56,7 +56,7 @@ class _Ark8AppState extends State<Ark8App> with WidgetsBindingObserver {
           home = Column(
             children: [
               IncomingCallBanner(state: state),
-              Expanded(child: HomeScreen(state: state)),
+              Expanded(child: MainShell(state: state)),
             ],
           );
         }

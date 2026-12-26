@@ -12,6 +12,15 @@ InnerPayload payload(String id, String body) => InnerPayload(
     );
 
 void main() {
+  test('4-emoji SAS is identical for both peers', () async {
+    final alice = await generateIdentity();
+    final bob = await generateIdentity();
+    final left = await emojiSas(alice.sign.publicKey, bob.sign.publicKey);
+    final right = await emojiSas(bob.sign.publicKey, alice.sign.publicKey);
+    expect(left, right);
+    expect(left.length, 4);
+  });
+
   test('PIN and QR identity round-trip', () async {
     final id = await generateIdentity();
     expect(RegExp(r'^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$').hasMatch(id.pin), true);

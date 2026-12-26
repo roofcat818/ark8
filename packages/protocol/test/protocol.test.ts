@@ -13,6 +13,7 @@ import {
   encodeQrPayload,
   decodeQrPayload,
   safetyNumber,
+  emojiSas,
   bytesToB64,
   deserializeIdentity,
   serializeIdentity,
@@ -196,6 +197,15 @@ describe('safety numbers', () => {
     const c = generateIdentity();
     const n3 = safetyNumber(a.sign.publicKey, a.pin, c.sign.publicKey, c.pin);
     assert.notEqual(n1, n3);
+  });
+
+  it('derives the same 4-emoji SAS on both sides', () => {
+    const a = generateIdentity();
+    const b = generateIdentity();
+    const left = emojiSas(a.sign.publicKey, b.sign.publicKey);
+    const right = emojiSas(b.sign.publicKey, a.sign.publicKey);
+    assert.deepEqual(left, right);
+    assert.equal(left.length, 4);
   });
 });
 

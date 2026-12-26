@@ -76,18 +76,22 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   bool busy = false;
   String? error;
   late String selectedCharacter;
+  late final PageController _carousel;
 
   @override
   void initState() {
     super.initState();
     selectedCharacter = widget.state.pendingCharacterId;
     nickname.text = widget.state.nickname;
+    final initial = ark8Characters.indexWhere((c) => c.id == selectedCharacter);
+    _carousel = PageController(viewportFraction: 0.42, initialPage: initial < 0 ? 0 : initial);
     unawaited(widget.state.privacy.disableSecureFlag());
   }
 
   @override
   void dispose() {
     nickname.dispose();
+    _carousel.dispose();
     super.dispose();
   }
 
@@ -97,31 +101,63 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     return Scaffold(
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: ListView(
+          padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
+          child: Column(
             children: [
-              const Ark8Wordmark(size: 40),
-              const SizedBox(height: 8),
+              const Spacer(),
+              const Center(child: Ark8Wordmark(size: 42)),
+              const SizedBox(height: 10),
               Text(
                 l10n.t('onboardingBlurb'),
+                textAlign: TextAlign.center,
                 style: const TextStyle(color: Ark8Theme.muted, height: 1.4),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 28),
               Text(l10n.t('chooseCharacter'), style: const TextStyle(fontWeight: FontWeight.w700)),
-              const SizedBox(height: 4),
-              Text(l10n.t('characterHint'), style: const TextStyle(color: Ark8Theme.muted, fontSize: 12)),
               const SizedBox(height: 12),
-              CharacterPickerGrid(
-                selectedId: selectedCharacter,
-                onSelected: (id) {
-                  setState(() => selectedCharacter = id);
-                  widget.state.pendingCharacterId = id;
-                },
+              SizedBox(
+                height: 168,
+                child: PageView.builder(
+                  controller: _carousel,
+                  onPageChanged: (i) {
+                    setState(() => selectedCharacter = ark8Characters[i].id);
+                    widget.state.pendingCharacterId = ark8Characters[i].id;
+                  },
+                  itemCount: ark8Characters.length,
+                  itemBuilder: (context, i) {
+                    final character = ark8Characters[i];
+                    final selected = character.id == selectedCharacter;
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: Column(
+                        children: [
+                          Ark8Avatar(
+                            characterId: character.id,
+                            size: selected ? 108 : 88,
+                            glow: selected,
+                            circular: false,
+                            fullBody: true,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            character.codename,
+                            style: TextStyle(
+                              color: selected ? Ark8Theme.amber : Ark8Theme.muted,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.2,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
               ),
               const SizedBox(height: 16),
               TextField(
                 controller: nickname,
                 textCapitalization: TextCapitalization.words,
+                textAlign: TextAlign.center,
                 decoration: InputDecoration(
                   labelText: l10n.t('nickname'),
                   hintText: l10n.t('nicknameHint'),
@@ -129,9 +165,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               ),
               if (error != null) ...[
                 const SizedBox(height: 12),
-                Text(error!, style: const TextStyle(color: Ark8Theme.danger)),
+                Text(error!, textAlign: TextAlign.center, style: const TextStyle(color: Ark8Theme.danger)),
               ],
-              const SizedBox(height: 24),
+              const Spacer(),
               SizedBox(
                 width: double.infinity,
                 child: FilledButton(
@@ -155,12 +191,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                               nickname: chosen,
                             );
                           } catch (e) {
-                            setState(() => error = widget.state.friendlyRelayMessage(e));
+                            if (mounted) setState(() => error = widget.state.friendlyRelayMessage(e));
                           } finally {
                             if (mounted) setState(() => busy = false);
                           }
                         },
-                  child: Text(busy ? l10n.t('forgingIdentity') : l10n.t('start')),
+                  child: busy
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black),
+                        )
+                      : Text(l10n.t('continue')),
                 ),
               ),
             ],
@@ -224,15 +266,22 @@ class CharacterPickerGrid extends StatelessWidget {
   }
 }
 
-class HomeScreen extends StatefulWidget {
+class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key, required this.state});
   final AppState state;
-
   @override
-  State<HomeScreen> createState() => _HomeScreenState();
+  Widget build(BuildContext context) => MainShell(state: state);
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class MainShell extends StatefulWidget {
+  const MainShell({super.key, required this.state});
+  final AppState state;
+  @override
+  State<MainShell> createState() => _MainShellState();
+}
+
+class _MainShellState extends State<MainShell> {
+  int _tab = 0;
   AppState get state => widget.state;
 
   @override
@@ -244,8 +293,52 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = Ark8L10n.of(context);
+    return Scaffold(
+      body: IndexedStack(
+        index: _tab,
+        children: [
+          ChatsTab(state: state),
+          ContactsTab(state: state),
+          SettingsScreen(state: state, embedded: true),
+        ],
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tab,
+        backgroundColor: Ark8Theme.surface,
+        indicatorColor: Ark8Theme.amber.withValues(alpha: 0.18),
+        onDestinationSelected: (i) => setState(() => _tab = i),
+        destinations: [
+          NavigationDestination(
+            icon: const Icon(Icons.chat_bubble_outline),
+            selectedIcon: const Icon(Icons.chat_bubble, color: Ark8Theme.amber),
+            label: l10n.t('tabChats'),
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.people_outline),
+            selectedIcon: const Icon(Icons.people, color: Ark8Theme.amber),
+            label: l10n.t('tabContacts'),
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.settings_outlined),
+            selectedIcon: const Icon(Icons.settings, color: Ark8Theme.amber),
+            label: l10n.t('tabSettings'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class ChatsTab extends StatelessWidget {
+  const ChatsTab({super.key, required this.state});
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = Ark8L10n.of(context);
     final threads = state.threads;
     return Scaffold(
+      backgroundColor: Ark8Theme.canvas,
       appBar: AppBar(
         title: const Ark8Wordmark(),
         actions: [
@@ -253,19 +346,7 @@ class _HomeScreenState extends State<HomeScreen> {
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => QrHubScreen(state: state))),
             icon: const Icon(Icons.qr_code_2),
           ),
-          IconButton(
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SettingsScreen(state: state))),
-            icon: const Icon(Icons.tune),
-          ),
         ],
-      ),
-      floatingActionButton: FloatingActionButton(
-        backgroundColor: Ark8Theme.amber,
-        onPressed: () => Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => QrHubScreen(state: state, initialTab: 1)),
-        ),
-        child: const Icon(Icons.person_add_alt_1, color: Colors.black),
       ),
       body: Column(
         children: [
@@ -290,28 +371,70 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           Expanded(
             child: threads.isEmpty
-                ? Center(child: Text(l10n.t('noChats'), style: const TextStyle(color: Ark8Theme.muted)))
+                ? _EmptyState(
+                    icon: Icons.forum_outlined,
+                    text: l10n.t('noChats'),
+                    action: l10n.t('addByQrPin'),
+                    onAction: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => QrHubScreen(state: state, initialTab: 1)),
+                    ),
+                  )
                 : ListView.separated(
                     itemCount: threads.length,
                     separatorBuilder: (_, _) => const Divider(height: 1),
                     itemBuilder: (context, i) {
                       final chat = threads[i];
                       final contact = state.vault.contacts[chat.pin];
+                      final unread = chat.messages.where((m) => m.unread).length;
                       return ListTile(
-                        leading: Ark8Avatar(characterId: state.characterFor(chat.pin), size: 40),
+                        leading: Stack(
+                          children: [
+                            Ark8Avatar(characterId: state.characterFor(chat.pin), size: 44),
+                            Positioned(
+                              right: 0,
+                              bottom: 0,
+                              child: _StatusDot(status: contact?.status),
+                            ),
+                          ],
+                        ),
                         title: Text(
                           contact?.label ?? chat.pin,
                           style: contact?.displayName == null ? Ark8Theme.mono : null,
                         ),
                         subtitle: Text(
-                          _preview(l10n, chat.last),
+                          _chatPreview(l10n, chat.last),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(color: Ark8Theme.muted),
                         ),
-                        trailing: Text(
-                          chat.last?.outgoing == true ? _status(chat.last!.status) : '',
-                          style: const TextStyle(color: Ark8Theme.emerald, fontWeight: FontWeight.w700, fontSize: 12),
+                        trailing: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              _chatTime(chat.last?.sentAt),
+                              style: const TextStyle(color: Ark8Theme.timestamp, fontSize: 11),
+                            ),
+                            const SizedBox(height: 4),
+                            if (unread > 0)
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: Ark8Theme.amber,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  '$unread',
+                                  style: const TextStyle(color: Colors.black, fontSize: 11, fontWeight: FontWeight.w800),
+                                ),
+                              )
+                            else
+                              Text(
+                                chat.last?.outgoing == true ? _receipt(chat.last!.status) : '',
+                                style: const TextStyle(color: Ark8Theme.emerald, fontWeight: FontWeight.w700, fontSize: 12),
+                              ),
+                          ],
                         ),
                         onTap: () => Navigator.push(
                           context,
@@ -325,23 +448,165 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
+}
 
-  String _status(String status) {
-    if (status == 'read') return 'R';
-    if (status == 'delivered') return 'D';
-    return '';
-  }
+class ContactsTab extends StatelessWidget {
+  const ContactsTab({super.key, required this.state});
+  final AppState state;
 
-  String _preview(Ark8L10n l10n, ChatMessage? last) {
-    if (last == null) return l10n.t('encryptedChat');
-    if (last.kind == 'sticker') return stickerLabel(last.body);
-    if (last.kind == 'gif') return l10n.t('gif');
-    if (last.kind == 'voice_note') return l10n.t('voiceNote');
-    if (last.kind == 'photo') return last.viewOnceSpent ? l10n.t('viewOnceOpened') : l10n.t('photo');
-    if (last.kind == 'video') return last.viewOnceSpent ? l10n.t('viewOnceOpened') : l10n.t('video');
-    if (last.kind == 'wink') return l10n.winkName(last.body);
-    return last.body;
+  @override
+  Widget build(BuildContext context) {
+    final l10n = Ark8L10n.of(context);
+    final contacts = state.vault.contacts.values.toList()
+      ..sort((a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()));
+    return Scaffold(
+      backgroundColor: Ark8Theme.canvas,
+      appBar: AppBar(
+        title: Text(l10n.t('tabContacts')),
+        actions: [
+          IconButton(
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => QrHubScreen(state: state))),
+            icon: const Icon(Icons.qr_code_2),
+          ),
+        ],
+      ),
+      body: contacts.isEmpty
+          ? _EmptyState(
+              icon: Icons.person_outline,
+              text: l10n.t('noContacts'),
+              action: l10n.t('addByQrPin'),
+              onAction: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => QrHubScreen(state: state, initialTab: 1)),
+              ),
+            )
+          : ListView.separated(
+              itemCount: contacts.length,
+              separatorBuilder: (_, _) => const Divider(height: 1),
+              itemBuilder: (context, i) {
+                final contact = contacts[i];
+                return ListTile(
+                  leading: Stack(
+                    children: [
+                      Ark8Avatar(characterId: state.characterFor(contact.pin), size: 44),
+                      Positioned(right: 0, bottom: 0, child: _StatusDot(status: contact.status)),
+                    ],
+                  ),
+                  title: Text(contact.label),
+                  subtitle: Text(
+                    (contact.statusText != null && contact.statusText!.trim().isNotEmpty)
+                        ? contact.statusText!
+                        : l10n.t('status_${contact.status ?? 'available'}'),
+                    style: const TextStyle(color: Ark8Theme.muted),
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.call_outlined, color: Ark8Theme.text),
+                        onPressed: () async {
+                          await state.startCall(contact.pin, video: false);
+                          if (context.mounted) {
+                            Navigator.push(context, MaterialPageRoute(builder: (_) => CallScreen(state: state, pin: contact.pin, video: false)));
+                          }
+                        },
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.videocam_outlined, color: Ark8Theme.text),
+                        onPressed: () async {
+                          await state.startCall(contact.pin, video: true);
+                          if (context.mounted) {
+                            Navigator.push(context, MaterialPageRoute(builder: (_) => CallScreen(state: state, pin: contact.pin, video: true)));
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => ChatScreen(state: state, pin: contact.pin)),
+                  ),
+                );
+              },
+            ),
+    );
   }
+}
+
+class _EmptyState extends StatelessWidget {
+  const _EmptyState({required this.icon, required this.text, required this.action, required this.onAction});
+  final IconData icon;
+  final String text;
+  final String action;
+  final VoidCallback onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 42, color: Ark8Theme.muted),
+            const SizedBox(height: 12),
+            Text(text, textAlign: TextAlign.center, style: const TextStyle(color: Ark8Theme.muted)),
+            const SizedBox(height: 18),
+            FilledButton(onPressed: onAction, child: Text(action)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StatusDot extends StatelessWidget {
+  const _StatusDot({this.status});
+  final String? status;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = switch (status) {
+      'busy' => Ark8Theme.amber,
+      'dnd' => Ark8Theme.danger,
+      'invisible' => Ark8Theme.muted,
+      _ => Ark8Theme.emerald,
+    };
+    return Container(
+      width: 10,
+      height: 10,
+      decoration: BoxDecoration(
+        color: color,
+        shape: BoxShape.circle,
+        border: Border.all(color: Ark8Theme.canvas, width: 1.5),
+      ),
+    );
+  }
+}
+
+String _receipt(String status) {
+  if (status == 'read') return 'R';
+  if (status == 'delivered') return 'D';
+  return '';
+}
+
+String _chatPreview(Ark8L10n l10n, ChatMessage? last) {
+  if (last == null) return l10n.t('encryptedChat');
+  if (last.kind == 'sticker') return stickerLabel(last.body);
+  if (last.kind == 'gif') return l10n.t('gif');
+  if (last.kind == 'voice_note') return l10n.t('voiceNote');
+  if (last.kind == 'photo') return last.viewOnceSpent ? l10n.t('viewOnceOpened') : l10n.t('photo');
+  if (last.kind == 'video') return last.viewOnceSpent ? l10n.t('viewOnceOpened') : l10n.t('video');
+  if (last.kind == 'wink') return l10n.winkName(last.body);
+  return last.body;
+}
+
+String _chatTime(int? sentAt) {
+  if (sentAt == null) return '';
+  final dt = DateTime.fromMillisecondsSinceEpoch(sentAt);
+  final hh = dt.hour.toString().padLeft(2, '0');
+  final mm = dt.minute.toString().padLeft(2, '0');
+  return '$hh:$mm';
 }
 
 class IdentityScreen extends StatelessWidget {
@@ -774,6 +1039,7 @@ class ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
     required this.onVideo,
     required this.onMenu,
     required this.menuItems,
+    this.onIdentityTap,
   });
 
   final String characterId;
@@ -782,6 +1048,7 @@ class ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
   final VoidCallback onVideo;
   final ValueChanged<String> onMenu;
   final List<PopupMenuEntry<String>> menuItems;
+  final VoidCallback? onIdentityTap;
 
   @override
   Size get preferredSize => const Size.fromHeight(118);
@@ -801,7 +1068,9 @@ class ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
       title: const SizedBox.shrink(),
       flexibleSpace: SafeArea(
         child: Center(
-          child: Column(
+          child: GestureDetector(
+            onTap: onIdentityTap,
+            child: Column(
             key: const ValueKey('chat-header-identity'),
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -828,6 +1097,7 @@ class ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
                 ),
               ),
             ],
+          ),
           ),
         ),
       ),
@@ -972,9 +1242,13 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
               Navigator.push(context, MaterialPageRoute(builder: (_) => CallScreen(state: widget.state, pin: widget.pin, video: true)));
             }
           },
+          onIdentityTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => ChatInfoScreen(state: widget.state, pin: widget.pin)),
+          ),
           onMenu: (v) async {
             if (v == 'safety') {
-              Navigator.push(context, MaterialPageRoute(builder: (_) => SafetyScreen(state: widget.state, pin: widget.pin)));
+              Navigator.push(context, MaterialPageRoute(builder: (_) => ChatInfoScreen(state: widget.state, pin: widget.pin)));
             } else if (v == 'delete') {
               final ok = await showDialog<bool>(
                 context: context,
@@ -1339,8 +1613,9 @@ class SafetyScreen extends StatelessWidget {
 }
 
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key, required this.state});
+  const SettingsScreen({super.key, required this.state, this.embedded = false});
   final AppState state;
+  final bool embedded;
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
@@ -1382,7 +1657,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       animation: state,
       builder: (context, _) {
         return Scaffold(
-      appBar: AppBar(title: Text(l10n.t('settingsTitle'))),
+      appBar: AppBar(
+        automaticallyImplyLeading: !widget.embedded,
+        title: Text(l10n.t('settingsTitle')),
+      ),
       body: ListView(
         children: [
           Padding(
@@ -1416,6 +1694,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           Text(
                             state.cosmeticHandle.isEmpty ? '@ark8' : state.cosmeticHandle,
                             style: const TextStyle(color: Ark8Theme.muted, fontSize: 13),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            state.customStatus.trim().isNotEmpty
+                                ? state.customStatus
+                                : l10n.t('status_${state.statusPreset}'),
+                            style: const TextStyle(color: Ark8Theme.amber, fontSize: 12),
                           ),
                         ],
                       ),
@@ -1521,7 +1806,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               );
               if (ok == true) {
                 await state.panicWipe();
-                if (context.mounted) Navigator.pop(context);
+                if (context.mounted && !widget.embedded) Navigator.pop(context);
               }
             },
           ),
@@ -1651,6 +1936,71 @@ class PrivacySettingsScreen extends StatelessWidget {
   }
 }
 
+class ChatInfoScreen extends StatelessWidget {
+  const ChatInfoScreen({super.key, required this.state, required this.pin});
+  final AppState state;
+  final String pin;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = Ark8L10n.of(context);
+    final contact = state.vault.contacts[pin];
+    return Scaffold(
+      appBar: AppBar(title: Text(l10n.t('chatInfo'))),
+      body: ListView(
+        padding: const EdgeInsets.all(24),
+        children: [
+          Center(child: Ark8Avatar(characterId: state.characterFor(pin), size: 84)),
+          const SizedBox(height: 12),
+          Text(contact?.label ?? pin, textAlign: TextAlign.center, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          Text(pin, textAlign: TextAlign.center, style: Ark8Theme.mono.copyWith(color: Ark8Theme.muted)),
+          const SizedBox(height: 24),
+          _EncryptionBadge(state: state, pin: pin),
+          const SizedBox(height: 24),
+          FilledButton(
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SafetyScreen(state: state, pin: pin))),
+            child: Text(l10n.t('safetyNumber')),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EncryptionBadge extends StatelessWidget {
+  const _EncryptionBadge({required this.state, required this.pin});
+  final AppState state;
+  final String pin;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = Ark8L10n.of(context);
+    return FutureBuilder<List<String>>(
+      future: state.emojiSasFor(pin),
+      builder: (context, snap) {
+        final emojis = snap.data ?? const <String>[];
+        return Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(
+            color: Ark8Theme.surface,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Ark8Theme.line),
+          ),
+          child: Column(
+            children: [
+              Text(l10n.t('e2eeVerified'), style: const TextStyle(color: Ark8Theme.muted, fontSize: 12, letterSpacing: 0.4)),
+              const SizedBox(height: 8),
+              Text(emojis.isEmpty ? '····' : emojis.join('  '), style: const TextStyle(fontSize: 28)),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
 class CallScreen extends StatelessWidget {
   const CallScreen({super.key, required this.state, required this.pin, required this.video});
   final AppState state;
@@ -1668,6 +2018,11 @@ class CallScreen extends StatelessWidget {
             Text(video ? l10n.t('videoTitle') : l10n.t('voiceTitle'), style: const TextStyle(fontSize: 24, letterSpacing: 2)),
             const SizedBox(height: 8),
             Text(l10n.t('turnRelay'), style: const TextStyle(color: Ark8Theme.muted)),
+            const SizedBox(height: 18),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 32),
+              child: _EncryptionBadge(state: state, pin: pin),
+            ),
             const SizedBox(height: 32),
             FilledButton(
               style: FilledButton.styleFrom(backgroundColor: Ark8Theme.danger),

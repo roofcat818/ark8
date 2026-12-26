@@ -1,4 +1,4 @@
-import { sha512 } from '@noble/hashes/sha2.js';
+import { sha256, sha512 } from '@noble/hashes/sha2.js';
 import { concat, u32be, utf8 } from './bytes.js';
 
 const VERSION = u32be(1);
@@ -21,6 +21,33 @@ function digitsFromHash(hash: Uint8Array): string {
     out += (n % 100000n).toString().padStart(5, '0');
   }
   return out;
+}
+
+export const SAS_EMOJI_ALPHABET = [
+  '🐶','🐱','🐭','🐹','🐰','🦊','🐻','🐼',
+  '🐨','🐯','🦁','🐮','🐷','🐸','🐵','🐔',
+  '🐧','🐦','🐤','🦆','🦅','🦉','🦇','🐺',
+  '🐗','🐴','🦄','🐝','🪲','🦋','🐌','🐞',
+  '🐜','🪰','🪱','🐢','🐍','🦎','🦖','🦕',
+  '🐙','🦑','🦐','🦞','🦀','🐡','🐠','🐟',
+  '🐬','🐳','🐋','🦈','🐊','🐅','🐆','🦓',
+  '🦍','🦧','🦣','🐘','🦛','🦏','🐪','🐫',
+] as const;
+
+function compareKeys(a: Uint8Array, b: Uint8Array): number {
+  const n = Math.min(a.length, b.length);
+  for (let i = 0; i < n; i++) {
+    if (a[i] !== b[i]) return a[i]! - b[i]!;
+  }
+  return a.length - b.length;
+}
+
+export function emojiSas(localSignPub: Uint8Array, remoteSignPub: Uint8Array): string[] {
+  const leftFirst = compareKeys(localSignPub, remoteSignPub) <= 0;
+  const first = leftFirst ? localSignPub : remoteSignPub;
+  const second = leftFirst ? remoteSignPub : localSignPub;
+  const digest = sha256(concat(utf8('ARK8-SAS-v1'), first, second));
+  return [0, 1, 2, 3].map((i) => SAS_EMOJI_ALPHABET[digest[i]! % SAS_EMOJI_ALPHABET.length]!);
 }
 
 export function safetyNumber(

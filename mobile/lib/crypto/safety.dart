@@ -23,6 +23,35 @@ String _digitsFromHash(List<int> hash) {
   return out.toString();
 }
 
+const sasEmojiAlphabet = [
+  '🐶','🐱','🐭','🐹','🐰','🦊','🐻','🐼',
+  '🐨','🐯','🦁','🐮','🐷','🐸','🐵','🐔',
+  '🐧','🐦','🐤','🦆','🦅','🦉','🦇','🐺',
+  '🐗','🐴','🦄','🐝','🪲','🦋','🐌','🐞',
+  '🐜','🪰','🪱','🐢','🐍','🦎','🦖','🦕',
+  '🐙','🦑','🦐','🦞','🦀','🐡','🐠','🐟',
+  '🐬','🐳','🐋','🦈','🐊','🐅','🐆','🦓',
+  '🦍','🦧','🦣','🐘','🦛','🦏','🐪','🐫',
+];
+
+int _compareKeys(List<int> a, List<int> b) {
+  final n = a.length < b.length ? a.length : b.length;
+  for (var i = 0; i < n; i++) {
+    if (a[i] != b[i]) return a[i] - b[i];
+  }
+  return a.length - b.length;
+}
+
+Future<List<String>> emojiSas(List<int> localSignPub, List<int> remoteSignPub) async {
+  final leftFirst = _compareKeys(localSignPub, remoteSignPub) <= 0;
+  final first = leftFirst ? localSignPub : remoteSignPub;
+  final second = leftFirst ? remoteSignPub : localSignPub;
+  final digest = await Sha256().hash(concatBytes([utf8Bytes('ARK8-SAS-v1'), first, second]));
+  return [
+    for (var i = 0; i < 4; i++) sasEmojiAlphabet[digest.bytes[i] % sasEmojiAlphabet.length],
+  ];
+}
+
 Future<String> safetyNumber(
   List<int> localSignPub,
   String localPin,
