@@ -89,6 +89,12 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
+		<string>fetch</string>
+		<string>processing</string>
+	</array>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>app.ark8.messenger.refresh</string>
 	</array>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>ARK8 uses Bluetooth for internet-free nearby messaging.</string>

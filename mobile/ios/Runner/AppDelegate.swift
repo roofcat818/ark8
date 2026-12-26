@@ -4,12 +4,14 @@ import MultipeerConnectivity
 import CoreBluetooth
 import AudioToolbox
 import CoreHaptics
+import BackgroundTasks
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private let privacy = PrivacyShield()
   private let nearby = NearbyBridge()
   private let haptics = HapticBridge()
+  private let background = BackgroundSyncBridge()
 
   override func application(
     _ application: UIApplication,
@@ -38,6 +40,7 @@ import CoreHaptics
         self?.privacy.hideCaptureCover()
       }
     }
+    background.registerTasks()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
@@ -47,11 +50,14 @@ import CoreHaptics
     privacy.attach(messenger: messenger)
     nearby.attach(messenger: messenger)
     haptics.attach(messenger: messenger)
+    background.attach(messenger: messenger)
   }
 
   override func applicationWillResignActive(_ application: UIApplication) {
     privacy.showCaptureCover()
     privacy.emit("background")
+    background.beginGracePeriod()
+    background.scheduleRefresh()
     super.applicationWillResignActive(application)
   }
 
@@ -60,7 +66,85 @@ import CoreHaptics
       privacy.hideCaptureCover()
     }
     privacy.emit("foreground")
+    background.endGracePeriod()
     super.applicationDidBecomeActive(application)
+  }
+
+  override func applicationDidEnterBackground(_ application: UIApplication) {
+    background.beginGracePeriod()
+    background.scheduleRefresh()
+    background.emit("sync")
+    super.applicationDidEnterBackground(application)
+  }
+}
+
+final class BackgroundSyncBridge {
+  static let refreshId = "app.ark8.messenger.refresh"
+  private var sink: FlutterEventSink?
+  private var taskId: UIBackgroundTaskIdentifier = .invalid
+
+  func attach(messenger: FlutterBinaryMessenger) {
+    FlutterMethodChannel(name: "app.ark8.messenger/background", binaryMessenger: messenger)
+      .setMethodCallHandler { call, result in
+        switch call.method {
+        case "startSync", "beginBackgroundTask":
+          self.beginGracePeriod()
+          self.scheduleRefresh()
+          result(true)
+        case "stopSync", "endBackgroundTask":
+          self.endGracePeriod()
+          result(true)
+        default:
+          result(FlutterMethodNotImplemented)
+        }
+      }
+    FlutterEventChannel(name: "app.ark8.messenger/background_events", binaryMessenger: messenger)
+      .setStreamHandler(EventSinkHandler { sink in self.sink = sink })
+  }
+
+  func emit(_ event: String) {
+    sink?(event)
+  }
+
+  func registerTasks() {
+    BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.refreshId, using: nil) { task in
+      self.handleRefresh(task: task as! BGAppRefreshTask)
+    }
+  }
+
+  func scheduleRefresh() {
+    let request = BGAppRefreshTaskRequest(identifier: Self.refreshId)
+    request.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60)
+    try? BGTaskScheduler.shared.submit(request)
+  }
+
+  func beginGracePeriod() {
+    if taskId != .invalid { return }
+    taskId = UIApplication.shared.beginBackgroundTask(withName: "ark8-sync") { [weak self] in
+      self?.emit("sync")
+      self?.endGracePeriod()
+    }
+    emit("sync")
+  }
+
+  func endGracePeriod() {
+    if taskId != .invalid {
+      UIApplication.shared.endBackgroundTask(taskId)
+      taskId = .invalid
+    }
+  }
+
+  private func handleRefresh(task: BGAppRefreshTask) {
+    scheduleRefresh()
+    beginGracePeriod()
+    emit("sync")
+    task.expirationHandler = { [weak self] in
+      self?.endGracePeriod()
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+      self?.endGracePeriod()
+      task.setTaskCompleted(success: true)
+    }
   }
 }
 

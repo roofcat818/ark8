@@ -1,6 +1,7 @@
 package app.ark8.messenger
 
 import android.Manifest
+import android.content.Context
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
@@ -32,6 +33,7 @@ import android.widget.ImageView
 import androidx.core.app.ActivityCompat
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.FlutterEngineCache
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import java.util.UUID
@@ -42,6 +44,8 @@ class MainActivity : FlutterFragmentActivity() {
     private val nearbyChannel = "app.ark8.messenger/nearby"
     private val nearbyEvents = "app.ark8.messenger/nearby_events"
     private val hapticsChannel = "app.ark8.messenger/haptics"
+    private val backgroundChannel = "app.ark8.messenger/background"
+    private val backgroundEvents = "app.ark8.messenger/background_events"
     private val serviceUuid: UUID = UUID.fromString("8f0e2c1a-51b8-4a11-9c8e-51b800000001")
     private val charUuid: UUID = UUID.fromString("8f0e2c1a-51b8-4a11-9c8e-51b800000002")
 
@@ -51,6 +55,12 @@ class MainActivity : FlutterFragmentActivity() {
     private val peers = mutableMapOf<String, BluetoothDevice>()
     private var advertisedPin: String = ""
     private var privacyCover: FrameLayout? = null
+
+    override fun provideFlutterEngine(context: Context): FlutterEngine? {
+        return FlutterEngineCache.getInstance().get(ENGINE_ID)
+    }
+
+    override fun shouldDestroyEngineWithHost(): Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -91,6 +101,39 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        FlutterEngineCache.getInstance().put(ENGINE_ID, flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, backgroundChannel)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "startSync" -> {
+                        getSharedPreferences(Ark8BackgroundService.PREFS, MODE_PRIVATE)
+                            .edit()
+                            .putBoolean(Ark8BackgroundService.KEY_ENABLED, true)
+                            .apply()
+                        Ark8BackgroundService.start(this)
+                        result.success(true)
+                    }
+                    "stopSync" -> {
+                        getSharedPreferences(Ark8BackgroundService.PREFS, MODE_PRIVATE)
+                            .edit()
+                            .putBoolean(Ark8BackgroundService.KEY_ENABLED, false)
+                            .apply()
+                        Ark8BackgroundService.stop(this)
+                        result.success(true)
+                    }
+                    "beginBackgroundTask", "endBackgroundTask" -> result.success(true)
+                    else -> result.notImplemented()
+                }
+            }
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, backgroundEvents)
+            .setStreamHandler(object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    Ark8BackgroundBridge.sink = events
+                }
+                override fun onCancel(arguments: Any?) {
+                    Ark8BackgroundBridge.sink = null
+                }
+            })
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, privacyChannel)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -281,6 +324,10 @@ class MainActivity : FlutterFragmentActivity() {
                 gatt.writeCharacteristic(ch)
             }
         })
+    }
+
+    companion object {
+        const val ENGINE_ID = "ark8"
     }
 
     private val advertiseCallback = object : AdvertiseCallback() {}

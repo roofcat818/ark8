@@ -46,6 +46,8 @@ class _Ark8AppState extends State<Ark8App> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       unawaited(widget.state.onAppResumed());
+    } else if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+      unawaited(widget.state.onAppPaused());
     }
   }
 

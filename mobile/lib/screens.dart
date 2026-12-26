@@ -2553,6 +2553,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
               if (chosen != null) await state.setGlobalChatTheme(chosen);
             },
           ),
+          SwitchListTile(
+            key: const ValueKey('settings-notifications'),
+            title: Text(l10n.t('notifications')),
+            subtitle: Text(l10n.t('notificationsHint')),
+            value: state.notificationsEnabled,
+            onChanged: (v) => state.setNotifications(enabled: v),
+          ),
+          SwitchListTile(
+            key: const ValueKey('settings-hide-preview'),
+            title: Text(l10n.t('hideNotificationPreview')),
+            subtitle: Text(l10n.t('hideNotificationPreviewHint')),
+            value: state.hideNotificationPreview,
+            onChanged: state.notificationsEnabled ? (v) => state.setNotifications(hidePreview: v) : null,
+          ),
           ListTile(
             title: Text(l10n.t('privacy')),
             subtitle: Text(l10n.t('privacySubtitle')),

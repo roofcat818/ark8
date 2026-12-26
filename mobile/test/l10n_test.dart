@@ -72,6 +72,9 @@ void main() {
       expect(l10n.t('inviteFriend'), isNotEmpty);
       expect(l10n.fill('inviteFriendMessage', {'pin': 'ABCD1234'}), contains('ABCD1234'));
       expect(l10n.fill('inviteFriendMessage', {'pin': 'ABCD1234'}).toLowerCase(), isNot(contains('http')));
+      expect(l10n.t('notifications'), isNotEmpty);
+      expect(l10n.t('hideNotificationPreview'), isNotEmpty);
+      expect(l10n.t('newEncryptedMessage'), isNotEmpty);
       expect(l10n.t('pinRotatesIn'), contains('{seconds}'));
       expect(l10n.t('tabChats'), isNotEmpty);
       expect(l10n.t('addByQrPin'), isNotEmpty);
@@ -103,6 +106,9 @@ void main() {
     expect(const Ark8L10n('tr').t('statusDelivered'), 'İletildi');
     expect(const Ark8L10n('tr').t('statusRead'), 'Okundu');
     expect(const Ark8L10n('tr').t('inviteFriend'), 'Arkadaşını davet et');
+    expect(const Ark8L10n('tr').t('notifications'), 'Bildirimler');
+    expect(const Ark8L10n('tr').t('hideNotificationPreview'), 'Mesaj içeriğini gizle');
+    expect(const Ark8L10n('tr').t('newEncryptedMessage'), 'Yeni şifreli mesaj');
     expect(const Ark8L10n('en').t('statusSending'), 'Sending');
     expect(const Ark8L10n('en').t('statusNotDelivered'), 'Not delivered');
     expect(const Ark8L10n('en').t('statusDelivered'), 'Delivered');

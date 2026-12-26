@@ -13,8 +13,11 @@ import 'l10n/ark8_l10n.dart';
 import 'l10n/locale_resolve.dart';
 import 'message_status.dart';
 import 'models.dart';
+import 'notification_policy.dart';
+import 'services/background_sync.dart';
 import 'services/call_service.dart';
 import 'services/haptics.dart';
+import 'services/notifications.dart';
 import 'services/nearby_native.dart';
 import 'services/permissions.dart';
 import 'services/privacy.dart';
@@ -87,6 +90,13 @@ class AppState extends ChangeNotifier {
   String globalChatThemeId = 'amber';
   bool readReceipts = true;
   bool typingIndicator = true;
+  bool notificationsEnabled = true;
+  bool hideNotificationPreview = true;
+  bool appInForeground = true;
+  final notifications = NotificationService();
+  final backgroundSync = BackgroundSyncBridge();
+  StreamSubscription<String>? _backgroundSub;
+  int _reconnectAttempt = 0;
   bool callsFromContactsOnly = false;
   bool chatScreenshotProtection = true;
   String? rotatingPin;
@@ -157,6 +167,10 @@ class AppState extends ChangeNotifier {
   Future<void> boot() async {
     await privacy.disableSecureFlag();
     _privacySub = privacy.events.listen(_onPrivacyEvent);
+    _backgroundSub = backgroundSync.events.listen((_) {
+      unawaited(syncInBackground());
+    });
+    unawaited(notifications.init());
     identity = await store.readIdentity();
     preKeys = await store.readPreKeys();
     final settings = await store.readSettings();
@@ -172,6 +186,8 @@ class AppState extends ChangeNotifier {
     Ark8Theme.applyPalette(appThemeId);
     readReceipts = settings['readReceipts'] as bool? ?? true;
     typingIndicator = settings['typingIndicator'] as bool? ?? true;
+    notificationsEnabled = settings['notificationsEnabled'] as bool? ?? true;
+    hideNotificationPreview = settings['hideNotificationPreview'] as bool? ?? true;
     callsFromContactsOnly = settings['callsFromContactsOnly'] as bool? ?? false;
     chatScreenshotProtection = settings['chatScreenshotProtection'] as bool? ?? true;
     biometricEnabled = settings['biometric'] as bool? ?? false;
@@ -206,6 +222,8 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     if (identity != null) {
       unawaited(connectRelay());
+      unawaited(backgroundSync.startSync());
+      if (notificationsEnabled) unawaited(notifications.requestPermission());
     }
   }
 
@@ -531,6 +549,7 @@ class AppState extends ChangeNotifier {
         await relay!.drainInbox(_onRelay);
         await flushOutbox();
         relayConnecting = false;
+        _reconnectAttempt = 0;
         notifyListeners();
         unawaited(_tickAlias());
         return;
@@ -565,7 +584,9 @@ class AppState extends ChangeNotifier {
   void _scheduleReconnect() {
     if (_relayClosing || identity == null) return;
     _reconnectTimer?.cancel();
-    _reconnectTimer = Timer(const Duration(seconds: 2), () {
+    final delay = reconnectDelaySeconds(_reconnectAttempt);
+    _reconnectAttempt += 1;
+    _reconnectTimer = Timer(Duration(seconds: delay), () {
       if (identity == null || relay?.connected == true) return;
       unawaited(connectRelay());
     });
@@ -727,7 +748,17 @@ class AppState extends ChangeNotifier {
     );
   }
 
+  Future<void> onAppPaused() async {
+    appInForeground = false;
+    await backgroundSync.beginBackgroundTask();
+    await backgroundSync.startSync();
+    await flushOutbox();
+    notifyListeners();
+  }
+
   Future<void> onAppResumed() async {
+    appInForeground = true;
+    await backgroundSync.endBackgroundTask();
     if (identity == null) return;
     if (relay?.connected != true) {
       await connectRelay();
@@ -736,6 +767,44 @@ class AppState extends ChangeNotifier {
       await flushOutbox();
     }
     await _tickAlias();
+  }
+
+  Future<void> syncInBackground() async {
+    if (identity == null) return;
+    if (relay?.connected != true) {
+      await connectRelay();
+    } else {
+      await relay!.drainInbox(_onRelay);
+      await flushOutbox();
+    }
+  }
+
+  Future<void> setNotifications({bool? enabled, bool? hidePreview}) async {
+    if (enabled != null) notificationsEnabled = enabled;
+    if (hidePreview != null) hideNotificationPreview = hidePreview;
+    await _writeSettings();
+    if (notificationsEnabled) {
+      await notifications.requestPermission();
+      await backgroundSync.startSync();
+    }
+    notifyListeners();
+  }
+
+  Future<void> _notifyIncoming(String from, String kind, String preview) async {
+    final contact = vault.contacts[from];
+    final decision = notificationForIncoming(
+      l10n: l10n,
+      notificationsEnabled: notificationsEnabled,
+      hidePreview: hideNotificationPreview,
+      locked: locked,
+      appInForeground: appInForeground,
+      activeChatPin: activeChatPin,
+      fromPin: from,
+      senderName: contact?.label ?? from,
+      kind: kind,
+      preview: preview,
+    );
+    await notifications.showIncoming(decision: decision, payload: from);
   }
 
   void _applyPeerProfile(Contact contact, InnerPayload payload, {required bool allowRename}) {
@@ -1184,6 +1253,7 @@ class AppState extends ChangeNotifier {
       vault.chats.putIfAbsent(from, () => ChatThread(pin: from));
       await _persist();
       notifyListeners();
+      await _notifyIncoming(from, 'contact_request', payload.body ?? '');
       return;
     }
     if (payload.type == 'contact_accept') {
@@ -1271,6 +1341,7 @@ class AppState extends ChangeNotifier {
         kind: 'system',
       );
       if (activeChatPin == from) await markChatRead(from);
+      await _notifyIncoming(from, 'nudge', l10n.t('nudgeEffect'));
       return;
     }
     if (payload.type == 'wink') {
@@ -1309,6 +1380,7 @@ class AppState extends ChangeNotifier {
         kind: 'system',
       );
       if (activeChatPin == from) await markChatRead(from);
+      await _notifyIncoming(from, 'wink', l10n.winkName(payload.body ?? 'wink'));
       return;
     }
     if (payload.type == 'sticker') {
@@ -1337,6 +1409,7 @@ class AppState extends ChangeNotifier {
         kind: 'system',
       );
       if (activeChatPin == from) await markChatRead(from);
+      await _notifyIncoming(from, 'sticker', l10n.t('sticker'));
       return;
     }
     if (payload.type == 'typing') {
@@ -1421,6 +1494,7 @@ class AppState extends ChangeNotifier {
       kind: 'system',
     );
     if (activeChatPin == from) await markChatRead(from);
+    await _notifyIncoming(from, payload.type == 'ping' ? 'message' : 'message', body);
     try {
       if (payload.type == 'ping' && await Vibration.hasVibrator()) {
         Vibration.vibrate(duration: 120);
@@ -1457,6 +1531,7 @@ class AppState extends ChangeNotifier {
       kind: 'system',
     );
     if (activeChatPin == from) await markChatRead(from);
+    await _notifyIncoming(from, kind, preview);
     await _persist();
     notifyListeners();
   }
@@ -1658,6 +1733,7 @@ class AppState extends ChangeNotifier {
       incomingCallFrom = from;
       incomingOffer = signal;
       incomingVideo = signal['video'] == true;
+      unawaited(_notifyIncoming(from, 'call', ''));
       _incomingCallTimer?.cancel();
       _incomingCallTimer = Timer(const Duration(seconds: 45), () {
         if (incomingCallFrom == from) unawaited(rejectCall());
@@ -1922,6 +1998,8 @@ class AppState extends ChangeNotifier {
     settings['globalChatThemeId'] = globalChatThemeId;
     settings['readReceipts'] = readReceipts;
     settings['typingIndicator'] = typingIndicator;
+    settings['notificationsEnabled'] = notificationsEnabled;
+    settings['hideNotificationPreview'] = hideNotificationPreview;
     settings['callsFromContactsOnly'] = callsFromContactsOnly;
     settings['chatScreenshotProtection'] = chatScreenshotProtection;
     settings['biometric'] = biometricEnabled;
@@ -2014,6 +2092,7 @@ class AppState extends ChangeNotifier {
     _reconnectTimer?.cancel();
     _relaySub?.cancel();
     _privacySub?.cancel();
+    _backgroundSub?.cancel();
     super.dispose();
   }
 }
