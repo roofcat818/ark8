@@ -8,6 +8,7 @@ public struct SharedProfile: Codable, Equatable, Sendable {
     public var photoJPEG: Data?
     public var avatarHidden: Bool
     public var aboutHidden: Bool
+    public var nowPlaying: NowPlayingTrack?
 
     public init(
         displayName: String,
@@ -16,7 +17,8 @@ public struct SharedProfile: Codable, Equatable, Sendable {
         avatarStyle: String? = nil,
         photoJPEG: Data? = nil,
         avatarHidden: Bool = false,
-        aboutHidden: Bool = false
+        aboutHidden: Bool = false,
+        nowPlaying: NowPlayingTrack? = nil
     ) {
         self.displayName = displayName
         self.bio = bio
@@ -25,6 +27,7 @@ public struct SharedProfile: Codable, Equatable, Sendable {
         self.photoJPEG = photoJPEG
         self.avatarHidden = avatarHidden
         self.aboutHidden = aboutHidden
+        self.nowPlaying = nowPlaying
     }
 }
 
@@ -36,16 +39,20 @@ public enum ProfilePrivacy {
         avatarStyle: String,
         photoJPEG: Data?,
         shareAvatar: Bool,
-        shareAbout: Bool
+        shareAbout: Bool,
+        nowPlaying: NowPlayingTrack? = nil,
+        hideNowPlaying: Bool = false
     ) -> SharedProfile {
-        SharedProfile(
+        let visible = NowPlayingPrivacy.visibleTrack(nowPlaying, presence: presence, hideNowPlaying: hideNowPlaying)
+        return SharedProfile(
             displayName: displayName,
             bio: shareAbout ? bio : nil,
             presence: shareAbout ? presence : nil,
             avatarStyle: shareAvatar ? avatarStyle : nil,
             photoJPEG: shareAvatar ? photoJPEG : nil,
             avatarHidden: !shareAvatar,
-            aboutHidden: !shareAbout
+            aboutHidden: !shareAbout,
+            nowPlaying: shareAbout ? visible : nil
         )
     }
 }

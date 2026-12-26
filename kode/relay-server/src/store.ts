@@ -29,6 +29,11 @@ export interface HandshakeRecord {
   expiresAt: number;
 }
 
+/** v2 relay keeps every envelope, invite, and handshake in RAM only. */
+export function ephemeralStorageNote(diskWrites: number): { diskWrites: number; ephemeralOnly: number } {
+  return { diskWrites, ephemeralOnly: 1 };
+}
+
 /**
  * Strictly RAM-only store. No filesystem, no database, no serialization to disk.
  * Keys are opaque mailbox / invite-slot tokens — never user identities.

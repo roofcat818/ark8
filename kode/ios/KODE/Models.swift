@@ -6,7 +6,7 @@ enum DeliveryStatus: String, Codable {
 }
 
 enum MessageKind: String, Codable {
-    case text, voice, nudge, viewOncePhoto, viewOnceVideo, videoNote, system, destructedVoice
+    case text, voice, nudge, viewOncePhoto, viewOnceVideo, videoNote, feedVideo, system, destructedVoice
 }
 
 struct Contact: Identifiable, Codable, Equatable {
@@ -29,6 +29,7 @@ struct Contact: Identifiable, Codable, Equatable {
     var photoFile: String? = nil
     var avatarHidden: Bool = false
     var aboutHidden: Bool = false
+    var nowPlaying: NowPlayingTrack? = nil
 
     var publicIdentity: IdentityPublic {
         IdentityPublic(agreement: agreementPub, signing: signingPub)
@@ -45,7 +46,7 @@ struct Contact: Identifiable, Codable, Equatable {
     enum CodingKeys: String, CodingKey {
         case id, displayName, statusText, agreementPub, signingPub, verified, blockedUnknown, isDemo
         case localNickname, archived, blocked, avatarPreset, isInitiator, inboxToken
-        case bio, presence, photoFile, avatarHidden, aboutHidden
+        case bio, presence, photoFile, avatarHidden, aboutHidden, nowPlaying
     }
 
     init(
@@ -67,7 +68,8 @@ struct Contact: Identifiable, Codable, Equatable {
         presence: PresenceStatus = .available,
         photoFile: String? = nil,
         avatarHidden: Bool = false,
-        aboutHidden: Bool = false
+        aboutHidden: Bool = false,
+        nowPlaying: NowPlayingTrack? = nil
     ) {
         self.id = id
         self.displayName = displayName
@@ -88,6 +90,7 @@ struct Contact: Identifiable, Codable, Equatable {
         self.photoFile = photoFile
         self.avatarHidden = avatarHidden
         self.aboutHidden = aboutHidden
+        self.nowPlaying = nowPlaying
     }
 
     init(from decoder: Decoder) throws {
@@ -112,6 +115,7 @@ struct Contact: Identifiable, Codable, Equatable {
         photoFile = try c.decodeIfPresent(String.self, forKey: .photoFile)
         avatarHidden = try c.decodeIfPresent(Bool.self, forKey: .avatarHidden) ?? false
         aboutHidden = try c.decodeIfPresent(Bool.self, forKey: .aboutHidden) ?? false
+        nowPlaying = try c.decodeIfPresent(NowPlayingTrack.self, forKey: .nowPlaying)
     }
 
     var presenceLine: String {
@@ -144,11 +148,12 @@ struct ChatMessage: Identifiable, Codable, Equatable {
     var duration: TimeInterval = 0
     var waveform: [Float] = []
     var viewOnceOpened: Bool = false
+    var payloadJSON: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, contactID, kind, text, audioFile, mediaFile, outgoing
         case createdAt, expiresAt, status, replyTo, reaction, listened, collapsed
-        case duration, waveform, viewOnceOpened
+        case duration, waveform, viewOnceOpened, payloadJSON
     }
 
     init(
@@ -168,7 +173,8 @@ struct ChatMessage: Identifiable, Codable, Equatable {
         collapsed: Bool,
         duration: TimeInterval = 0,
         waveform: [Float] = [],
-        viewOnceOpened: Bool = false
+        viewOnceOpened: Bool = false,
+        payloadJSON: String? = nil
     ) {
         self.id = id
         self.contactID = contactID
@@ -187,6 +193,7 @@ struct ChatMessage: Identifiable, Codable, Equatable {
         self.duration = duration
         self.waveform = waveform
         self.viewOnceOpened = viewOnceOpened
+        self.payloadJSON = payloadJSON
     }
 
     init(from decoder: Decoder) throws {
@@ -208,6 +215,7 @@ struct ChatMessage: Identifiable, Codable, Equatable {
         duration = try c.decodeIfPresent(TimeInterval.self, forKey: .duration) ?? 0
         waveform = try c.decodeIfPresent([Float].self, forKey: .waveform) ?? []
         viewOnceOpened = try c.decodeIfPresent(Bool.self, forKey: .viewOnceOpened) ?? false
+        payloadJSON = try c.decodeIfPresent(String.self, forKey: .payloadJSON)
     }
 }
 
@@ -387,9 +395,10 @@ struct ProfileState: Codable, Equatable {
     var presence: PresenceStatus = .available
     var avatarPreset: AvatarPreset = .anonim
     var setupComplete: Bool = false
+    var nowPlaying: NowPlayingTrack? = nil
 
     enum CodingKeys: String, CodingKey {
-        case displayName, statusText, bio, avatarSymbol, photoFile, presence, avatarPreset, setupComplete
+        case displayName, statusText, bio, avatarSymbol, photoFile, presence, avatarPreset, setupComplete, nowPlaying
     }
 
     init() {}
@@ -405,9 +414,10 @@ struct ProfileState: Codable, Equatable {
         presence = try c.decodeIfPresent(PresenceStatus.self, forKey: .presence) ?? .available
         avatarPreset = try c.decodeIfPresent(AvatarPreset.self, forKey: .avatarPreset) ?? .anonim
         setupComplete = try c.decodeIfPresent(Bool.self, forKey: .setupComplete) ?? false
+        nowPlaying = try c.decodeIfPresent(NowPlayingTrack.self, forKey: .nowPlaying)
     }
 
-    func sharedProfile(photoJPEG: Data?, shareAvatar: Bool, shareAbout: Bool) -> SharedProfile {
+    func sharedProfile(photoJPEG: Data?, shareAvatar: Bool, shareAbout: Bool, hideNowPlaying: Bool = false) -> SharedProfile {
         ProfilePrivacy.outgoing(
             displayName: displayName,
             bio: bio.isEmpty ? "Güvenlik için KODE" : bio,
@@ -415,7 +425,9 @@ struct ProfileState: Codable, Equatable {
             avatarStyle: avatarPreset.rawValue,
             photoJPEG: photoJPEG,
             shareAvatar: shareAvatar,
-            shareAbout: shareAbout
+            shareAbout: shareAbout,
+            nowPlaying: nowPlaying,
+            hideNowPlaying: hideNowPlaying
         )
     }
 }
@@ -433,6 +445,11 @@ struct KODESettings: Codable, Equatable {
     var typingIndicator: Bool = true
     var shareAvatar: Bool = true
     var shareAbout: Bool = true
+    var hideNowPlaying: Bool = false
+    var nowPlayingSource: String = "off"
+    var lastFmUsername: String = ""
+    var spotifyClientID: String = ""
+    var feedChannels: [String] = []
     var blockUnknownInvites: Bool = false
     var defaultDestruct: DestructInterval = .twentyFourHours
     var voiceRule: VoiceDestructRule = .afterListenThenReply
@@ -465,7 +482,8 @@ struct KODESettings: Codable, Equatable {
     enum CodingKeys: String, CodingKey {
         case theme, accentHex, language, biometricLock, pinLock, lockTimeout
         case hideAppSwitcher, screenshotAlerts, readReceipts, typingIndicator
-        case shareAvatar, shareAbout, blockUnknownInvites, defaultDestruct, voiceRule
+        case shareAvatar, shareAbout, hideNowPlaying, nowPlayingSource, lastFmUsername, spotifyClientID, feedChannels
+        case blockUnknownInvites, defaultDestruct, voiceRule
         case callLogRule, forceTURN, lowData, relayURL, demoMode, coverTraffic
         case nudgeEnabled, nudgeSpamGuard, shakeAnimation, hapticPattern
         case radioClickHaptic, radioChirp, defaultComposer, liveRadio, proximityEarpiece
@@ -490,6 +508,11 @@ struct KODESettings: Codable, Equatable {
         typingIndicator = try c.decodeIfPresent(Bool.self, forKey: .typingIndicator) ?? true
         shareAvatar = try c.decodeIfPresent(Bool.self, forKey: .shareAvatar) ?? true
         shareAbout = try c.decodeIfPresent(Bool.self, forKey: .shareAbout) ?? true
+        hideNowPlaying = try c.decodeIfPresent(Bool.self, forKey: .hideNowPlaying) ?? false
+        nowPlayingSource = try c.decodeIfPresent(String.self, forKey: .nowPlayingSource) ?? "off"
+        lastFmUsername = try c.decodeIfPresent(String.self, forKey: .lastFmUsername) ?? ""
+        spotifyClientID = try c.decodeIfPresent(String.self, forKey: .spotifyClientID) ?? ""
+        feedChannels = try c.decodeIfPresent([String].self, forKey: .feedChannels) ?? []
         blockUnknownInvites = try c.decodeIfPresent(Bool.self, forKey: .blockUnknownInvites) ?? false
         defaultDestruct = try c.decodeIfPresent(DestructInterval.self, forKey: .defaultDestruct) ?? .twentyFourHours
         voiceRule = try c.decodeIfPresent(VoiceDestructRule.self, forKey: .voiceRule) ?? .afterListenThenReply

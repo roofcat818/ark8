@@ -32,6 +32,7 @@ targets:
         GENERATE_INFOPLIST_FILE: false
         CURRENT_PROJECT_VERSION: 1
         MARKETING_VERSION: 1.0.0
+        INFOPLIST_KEY_NSAppleMusicUsageDescription: "KODE reads the current Apple Music track for Now Playing."
         TARGETED_DEVICE_FAMILY: "1"
         SDKROOT: iphoneos
         SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"

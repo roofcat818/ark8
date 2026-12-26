@@ -275,6 +275,27 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         return true
     }
 
+    func getJSON(path: String, query: [String: String] = [:]) async -> [String: Any]? {
+        let base = httpBase ?? URL(string: "https://kode-relay.apps.grok.bot")
+        guard let base else { return nil }
+        var components = URLComponents(url: URL(string: path, relativeTo: base)?.absoluteURL ?? base, resolvingAgainstBaseURL: false)
+        if !query.isEmpty {
+            components?.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) }
+        }
+        guard let url = components?.url else { return nil }
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.timeoutInterval = 20
+        let config = URLSessionConfiguration.ephemeral
+        config.httpCookieStorage = nil
+        config.urlCache = nil
+        guard let (data, response) = try? await URLSession(configuration: config).data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200
+        else { return nil }
+        return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+    }
+
     private func postJSON(path: String, body: [String: Any], completion: @escaping (Bool, [String: Any]?) -> Void) {
         guard let base = httpBase else {
             completion(false, nil)

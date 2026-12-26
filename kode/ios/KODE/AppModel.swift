@@ -37,12 +37,13 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var voicePlaybackPlaying = false
     @Published var voicePlaybackRate: Float = 1
 
-    let identity = IdentityStore()
-    let vault = SecureVault()
+    let identity: IdentityStore
+    let vault: SecureVault
     let haptics = HapticsAudio()
     let relay = RelayClient()
     let callsBridge = CallKitBridge()
     let callEngine = VoiceCallEngine()
+    let nowPlayingManager = NowPlayingManager()
     @Published var incomingCall: CallRecord?
     @Published var callPhase: String = ""
     @Published var sessionInviteCode: String = ""
@@ -109,6 +110,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     init() {
         Hardening.applyProcessWide()
+        IdentitySchemaMigration.run()
+        identity = IdentityStore()
+        vault = SecureVault()
+        nowPlayingManager.model = self
         relay.delegate = self
         haptics.onPlaybackProgress = { [weak self] current, duration, playing in
             Task { @MainActor in
@@ -125,6 +130,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             }
         }
         restore()
+        IdentitySchemaMigration.applyPreservedAppearance(to: &settings)
         composerMode = settings.defaultComposer
         if settings.pinLock || settings.biometricLock { locked = true }
         startPurgeLoop()
@@ -143,6 +149,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         if onboarded && !profile.setupComplete && !profile.displayName.isEmpty {
             profile.setupComplete = true
         }
+        persist()
+        nowPlayingManager.start()
     }
 
     static let liveRelayURL = "https://kode-relay.apps.grok.bot"
@@ -163,7 +171,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         let shared = profile.sharedProfile(
             photoJPEG: profileThumbnail(),
             shareAvatar: settings.shareAvatar,
-            shareAbout: settings.shareAbout
+            shareAbout: settings.shareAbout,
+            hideNowPlaying: settings.hideNowPlaying
         )
         return HandshakeCard(
             kodeID: kodeID,
@@ -303,7 +312,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         let shared = profile.sharedProfile(
             photoJPEG: profileThumbnail(),
             shareAvatar: settings.shareAvatar,
-            shareAbout: settings.shareAbout
+            shareAbout: settings.shareAbout,
+            hideNowPlaying: settings.hideNowPlaying
         )
         guard let data = try? JSONEncoder().encode(shared) else { return }
         for contact in contacts where !contact.blocked {
@@ -346,13 +356,91 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         if shared.aboutHidden {
             contact.bio = ""
             contact.statusText = ""
+            contact.nowPlaying = nil
         } else {
             contact.bio = shared.bio ?? contact.bio
             if let raw = shared.presence, let presence = PresenceStatus(rawValue: raw) {
                 contact.presence = presence
             }
             contact.statusText = contact.presenceLine
+            contact.nowPlaying = shared.nowPlaying
         }
+    }
+
+    func applyLocalNowPlaying(_ track: NowPlayingTrack?) {
+        let previous = profile.nowPlaying
+        profile.nowPlaying = track
+        persist()
+        if previous != track {
+            broadcastProfile()
+        }
+    }
+
+    func relayGet(path: String, query: [String: String] = [:]) async -> [String: Any]? {
+        await relay.getJSON(path: path, query: query)
+    }
+
+    func fetchFeeds(category: String) async -> [FeedItemDTO] {
+        var query = ["category": category]
+        if !settings.feedChannels.isEmpty {
+            query["channels"] = settings.feedChannels.joined(separator: ",")
+        }
+        guard
+            let json = await relayGet(path: "/v1/feeds", query: query),
+            let raw = json["items"],
+            let data = try? JSONSerialization.data(withJSONObject: raw)
+        else { return [] }
+        return (try? JSONDecoder().decode([FeedItemDTO].self, from: data)) ?? []
+    }
+
+    func addFeedSource(_ input: String) async -> Bool {
+        guard let json = await relayGet(path: "/v1/feeds/resolve", query: ["input": input]),
+              let channelId = json["channelId"] as? String
+        else {
+            toast = t("feeds.add.failed")
+            return false
+        }
+        if !settings.feedChannels.contains(channelId) {
+            updateSettings { $0.feedChannels.append(channelId) }
+        }
+        return true
+    }
+
+    func resolveSongLink(_ raw: String) async -> NowPlayingTrack? {
+        guard let json = await relayGet(path: "/v1/now-playing/oembed", query: ["url": raw]),
+              let title = json["title"] as? String, !title.isEmpty
+        else { return nil }
+        return NowPlayingTrack(
+            title: title,
+            artist: json["artist"] as? String ?? "",
+            source: json["source"] as? String ?? "link",
+            url: json["url"] as? String ?? raw
+        )
+    }
+
+    func sendFeedVideo(_ card: FeedVideoCard, to contact: Contact) {
+        guard let data = try? JSONEncoder().encode(card), let json = String(data: data, encoding: .utf8) else { return }
+        let now = Date()
+        let message = ChatMessage(
+            id: UUID().uuidString,
+            contactID: contact.id,
+            kind: .feedVideo,
+            text: card.title,
+            audioFile: nil,
+            mediaFile: nil,
+            outgoing: true,
+            createdAt: now,
+            expiresAt: AutoDestructEngine.expiry(createdAt: now, interval: settings.defaultDestruct),
+            status: .sending,
+            replyTo: nil,
+            reaction: nil,
+            listened: true,
+            collapsed: false,
+            payloadJSON: json
+        )
+        messages.append(message)
+        persist()
+        transmit(kind: .feedVideo, body: data, to: contact, replyTo: nil, messageID: message.id)
     }
 
     func displayName(for contact: Contact) -> String {
@@ -1281,6 +1369,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         case .viewOncePhoto, .viewOnceVideo:
             kind = .viewOnce
             body = message.mediaFile.flatMap { vault.readBlob($0) } ?? Data()
+        case .feedVideo:
+            kind = .feedVideo
+            body = Data((message.payloadJSON ?? "").utf8)
         default:
             kind = .text
             body = Data(message.text.utf8)
@@ -1358,6 +1449,35 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             text = wire.viewOnce ? "Tek izlenmelik video" : "Video not"
             media = vault.writeBlob(wire.mp4, name: "video-\(UUID().uuidString).mp4")
             duration = wire.duration
+        case .feedVideo:
+            guard let card = try? JSONDecoder().decode(FeedVideoCard.self, from: payload.body) else { return }
+            kind = .feedVideo
+            text = card.title
+            let incomingFeedID = payload.messageID ?? UUID().uuidString
+            transmit(kind: .receipt, body: Data(incomingFeedID.utf8), to: contact, replyTo: nil, messageID: nil)
+            messages.append(
+                ChatMessage(
+                    id: incomingFeedID,
+                    contactID: contact.id,
+                    kind: .feedVideo,
+                    text: card.title,
+                    audioFile: nil,
+                    mediaFile: nil,
+                    outgoing: false,
+                    createdAt: now,
+                    expiresAt: AutoDestructEngine.expiry(createdAt: now, interval: settings.defaultDestruct),
+                    status: .delivered,
+                    replyTo: payload.replyTo,
+                    reaction: payload.reaction,
+                    listened: true,
+                    collapsed: false,
+                    payloadJSON: String(data: payload.body, encoding: .utf8)
+                )
+            )
+            if settings.hideNotificationPreview {
+                notify(body: "Yeni şifreli mesaj")
+            }
+            return
         case .receipt:
             if let id = String(data: payload.body, encoding: .utf8),
                let idx = messages.firstIndex(where: { $0.id == id && $0.outgoing }) {

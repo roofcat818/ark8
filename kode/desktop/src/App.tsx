@@ -5,7 +5,7 @@ import { generateIdentity, identityFromPrivate, inboxTokenHex, isInitiator, shar
 import { generateMeetCode, meetSlotToken, normalizeMeetCode, openHandshake, sealHandshake, type HandshakeCard } from "./crypto/meet";
 import { initializeRatchet, rootKey, type RatchetState } from "./crypto/ratchet";
 import { openPacket, sealPayload, type InnerPayload, type PayloadKind } from "./crypto/sealed";
-import { convertMsn, decodeProfile, decodeVideoNote, encodeProfile, encodeVideoNote, maskProfile } from "./crypto/social";
+import { convertMsn, decodeFeedVideo, decodeProfile, decodeVideoNote, encodeProfile, encodeVideoNote, maskProfile } from "./crypto/social";
 import { relayPost } from "./relay";
 
 type Presence = "online" | "available" | "busy" | "invisible";
@@ -431,6 +431,10 @@ export function App() {
             text = video?.viewOnce ? "Tek izlenmelik video" : "Video not";
             viewOnce = Boolean(video?.viewOnce);
             if (video) media = `data:video/mp4;base64,${b64encode(video.mp4)}`;
+          }
+          if (opened.kind === "feedVideo") {
+            const card = decodeFeedVideo(opened.body);
+            text = card ? `🎬 ${card.title}` : "KODE video";
           }
           if (opened.kind === "screenshotAlert") text = "Ekran görüntüsü alındı";
           if (opened.kind === "nudge") text = "Titreşim";

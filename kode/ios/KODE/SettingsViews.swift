@@ -12,6 +12,7 @@ struct SettingsRootView: View {
         NavigationStack {
             List {
                 NavigationLink(model.t("settings.profile")) { IdentityProfileSettings() }
+                NavigationLink(model.t("settings.nowplaying")) { NowPlayingSettings() }
                 NavigationLink(model.t("settings.privacy")) { PrivacySettings() }
                 NavigationLink(model.t("settings.destruct")) { DestructSettings() }
                 NavigationLink(model.t("settings.network")) { NetworkSettings() }
@@ -211,6 +212,7 @@ struct PrivacySettings: View {
             Toggle("Yazıyor / Kaydediyor Göstergesi", isOn: bind(\.typingIndicator))
             Toggle("Profil Fotoğrafı / Avatarı Göster", isOn: bind(\.shareAvatar))
             Toggle("Hakkında ve Durumu Göster", isOn: bind(\.shareAbout))
+            Toggle(model.t("nowplaying.hide"), isOn: bind(\.hideNowPlaying))
             Toggle("Bilinmeyen davetleri engelle", isOn: bind(\.blockUnknownInvites))
             Button(model.t("privacy.panic"), role: .destructive) { confirmPanic = true }
         }
@@ -451,5 +453,65 @@ struct AppearanceSettings: View {
         }
         .background(model.palette.background)
         .navigationTitle(model.t("settings.appearance"))
+    }
+}
+
+struct NowPlayingSettings: View {
+    @EnvironmentObject var model: AppModel
+    @State private var title = ""
+    @State private var artist = ""
+    @State private var link = ""
+
+    var body: some View {
+        Form {
+            Toggle(model.t("nowplaying.hide"), isOn: Binding(
+                get: { model.settings.hideNowPlaying },
+                set: { value in model.updateSettings { $0.hideNowPlaying = value } }
+            ))
+            Picker(model.t("nowplaying.source"), selection: Binding(
+                get: { model.settings.nowPlayingSource },
+                set: { value in
+                    model.updateSettings { $0.nowPlayingSource = value }
+                    Task { await model.nowPlayingManager.refresh() }
+                }
+            )) {
+                Text(model.t("nowplaying.off")).tag("off")
+                Text(model.t("nowplaying.apple")).tag("appleMusic")
+                Text(model.t("nowplaying.spotify")).tag("spotify")
+                Text(model.t("nowplaying.lastfm")).tag("lastfm")
+                Text(model.t("nowplaying.manual")).tag("manual")
+            }
+            if model.settings.nowPlayingSource == "lastfm" {
+                TextField(model.t("nowplaying.lastfm.user"), text: Binding(
+                    get: { model.settings.lastFmUsername },
+                    set: { value in model.updateSettings { $0.lastFmUsername = value } }
+                ))
+            }
+            if model.settings.nowPlayingSource == "spotify" {
+                TextField(model.t("nowplaying.spotify.client"), text: Binding(
+                    get: { model.settings.spotifyClientID },
+                    set: { value in model.updateSettings { $0.spotifyClientID = value } }
+                ))
+                Button(model.t("nowplaying.spotify.connect")) {
+                    model.nowPlayingManager.connectSpotify()
+                }
+            }
+            Section(model.t("nowplaying.manual")) {
+                TextField(model.t("nowplaying.manual.title"), text: $title)
+                TextField(model.t("nowplaying.manual.artist"), text: $artist)
+                TextField(model.t("nowplaying.manual.url"), text: $link)
+                Button(model.t("nowplaying.manual.share")) {
+                    model.updateSettings { $0.nowPlayingSource = "manual" }
+                    model.nowPlayingManager.shareManual(title: title, artist: artist, url: link)
+                }
+                Button(model.t("nowplaying.link.share")) {
+                    Task { await model.nowPlayingManager.shareLink(link) }
+                }
+            }
+            if let track = model.profile.nowPlaying {
+                Text(track.line)
+            }
+        }
+        .navigationTitle(model.t("settings.nowplaying"))
     }
 }

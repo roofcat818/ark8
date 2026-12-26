@@ -87,6 +87,7 @@ struct ChatsListView: View {
                             .foregroundStyle(model.palette.secondary)
                             .lineLimit(1)
                     }
+                    NowPlayingLine(track: contact.aboutHidden ? nil : contact.nowPlaying)
                 }
                 Spacer()
                 if contact.blocked {
@@ -119,7 +120,11 @@ struct ChatsListView: View {
     }
 
     private func preview(for contact: Contact) -> String {
-        model.messages(for: contact.id).last?.text ?? contact.statusText
+        if let last = model.messages(for: contact.id).last {
+            if last.kind == .feedVideo { return last.text }
+            return last.text
+        }
+        return contact.statusText
     }
 
     private var pillPresence: PresenceStatus {

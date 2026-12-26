@@ -23,6 +23,7 @@ struct ChatScreen: View {
     @State private var showSafety = false
     @State private var showVideoNote = false
     @State private var actionMessage: ChatMessage?
+    @State private var playingFeed: FeedVideoCard?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -116,6 +117,18 @@ struct ChatScreen: View {
         .sheet(isPresented: $showVideoNote) {
             VideoNoteRecorderSheet(contact: contact, replyTo: replyTo?.id)
         }
+        .sheet(item: $playingFeed) { card in
+            NavigationStack {
+                KodeVideoPlayerView(card: card)
+                    .navigationTitle(card.title)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(model.t("common.close")) { playingFeed = nil }
+                        }
+                    }
+            }
+        }
     }
 
     private var liveContact: Contact {
@@ -142,6 +155,7 @@ struct ChatScreen: View {
                         Text(headerStatus)
                             .font(.caption2)
                             .foregroundStyle(model.palette.secondary)
+                        NowPlayingLine(track: liveContact.aboutHidden ? nil : liveContact.nowPlaying)
                     }
                 }
             }
@@ -198,6 +212,8 @@ struct ChatScreen: View {
                     VoiceNoteBubble(message: message)
                 } else if message.kind == .videoNote {
                     VideoNoteBubble(message: message)
+                } else if message.kind == .feedVideo, let card = message.feedCard {
+                    FeedVideoCardView(card: card) { playingFeed = card }
                 } else if message.kind == .viewOncePhoto || message.kind == .viewOnceVideo {
                     ViewOnceCard(message: message, revealed: revealID == message.id) {
                         revealID = message.id
@@ -792,6 +808,7 @@ struct ContactDetailSheet: View {
                                     .font(.caption2)
                                     .foregroundStyle(model.palette.secondary)
                             }
+                            NowPlayingLine(track: contact.aboutHidden ? nil : contact.nowPlaying)
                         }
                     }
                 }

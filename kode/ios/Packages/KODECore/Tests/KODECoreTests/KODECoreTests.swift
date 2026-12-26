@@ -601,4 +601,99 @@ final class KODECoreTests: XCTestCase {
         XCTAssertEqual(VideoNoteWire.decode(opened.body)?.mp4.count, 700_000)
         XCTAssertEqual(PayloadKind.viewOnceOpened.rawValue, "viewOnceOpened")
     }
+
+    func testIdentitySchemaV2ResetsLegacyDataAndKeepsFreshInstalls() {
+        XCTAssertEqual(IdentitySchema.current, 2)
+        XCTAssertEqual(IdentitySchema.versionKey, "kode_identity_schema_version")
+        XCTAssertTrue(IdentitySchema.shouldReset(storedVersion: 1, legacyDataPresent: false))
+        XCTAssertTrue(IdentitySchema.shouldReset(storedVersion: nil, legacyDataPresent: true))
+        XCTAssertFalse(IdentitySchema.shouldReset(storedVersion: nil, legacyDataPresent: false))
+        XCTAssertFalse(IdentitySchema.shouldReset(storedVersion: 2, legacyDataPresent: true))
+    }
+
+    func testNowPlayingHidesWhenInvisibleOrToggledOffAndExpires() throws {
+        let track = NowPlayingTrack(title: "Karma Police", artist: "Radiohead", source: "lastfm", url: "https://example.invalid/song")
+        XCTAssertEqual(track.line, "🎵 Radiohead – Karma Police")
+        XCTAssertNotNil(NowPlayingPrivacy.visibleTrack(track, presence: "available", hideNowPlaying: false))
+        XCTAssertNil(NowPlayingPrivacy.visibleTrack(track, presence: "invisible", hideNowPlaying: false))
+        XCTAssertNil(NowPlayingPrivacy.visibleTrack(track, presence: "available", hideNowPlaying: true))
+        let stale = NowPlayingTrack(
+            title: "Old",
+            artist: "Band",
+            source: "manual",
+            url: "",
+            updatedAt: Date().addingTimeInterval(-11 * 60)
+        )
+        XCTAssertNil(NowPlayingPrivacy.visibleTrack(stale, presence: "online", hideNowPlaying: false))
+
+        let visible = ProfilePrivacy.outgoing(
+            displayName: "Ayşe",
+            bio: "Güvenlik için KODE",
+            presence: "available",
+            avatarStyle: "woman",
+            photoJPEG: nil,
+            shareAvatar: true,
+            shareAbout: true,
+            nowPlaying: track,
+            hideNowPlaying: false
+        )
+        XCTAssertEqual(visible.nowPlaying?.title, "Karma Police")
+
+        let hidden = ProfilePrivacy.outgoing(
+            displayName: "Ayşe",
+            bio: "Güvenlik için KODE",
+            presence: "invisible",
+            avatarStyle: "woman",
+            photoJPEG: nil,
+            shareAvatar: true,
+            shareAbout: true,
+            nowPlaying: track,
+            hideNowPlaying: false
+        )
+        XCTAssertNil(hidden.nowPlaying)
+    }
+
+    func testFeedVideoCardSealsAndOpensEndToEnd() throws {
+        let alice = LocalIdentity.generate()
+        let bob = LocalIdentity.generate()
+        let secret = try PairwiseSession.sharedSecret(
+            myAgreementPrivate: alice.agreementPrivate,
+            theirAgreementPublic: bob.publicIdentity.agreement
+        )
+        let aliceInitiator = PairwiseRole.isInitiator(localID: alice.kodeID, remoteID: bob.kodeID)
+        let root = PairwiseSession.rootKey(
+            sharedSecret: secret,
+            initiatorID: aliceInitiator ? alice.kodeID : bob.kodeID,
+            responderID: aliceInitiator ? bob.kodeID : alice.kodeID
+        )
+        var aliceState = SymmetricRatchet.initialize(root: root, initiator: aliceInitiator)
+        var bobState = SymmetricRatchet.initialize(root: root, initiator: !aliceInitiator)
+        let card = FeedVideoCard(
+            videoId: "dQw4w9wgGcQ",
+            source: "youtube",
+            title: "Test Clip",
+            author: "KODE Lab",
+            embedUrl: "https://www.youtube-nocookie.com/embed/dQw4w9wgGcQ?playsinline=1&rel=0&modestbranding=1&controls=1",
+            videoUrl: "https://www.youtube.com/watch?v=dQw4w9wgGcQ",
+            thumbnailUrl: "https://i.ytimg.com/vi/dQw4w9wgGcQ/hqdefault.jpg"
+        )
+        let payload = InnerPayload(
+            kind: .feedVideo,
+            senderKodeID: alice.kodeID,
+            senderAgreementPub: alice.publicIdentity.agreement,
+            senderSigningPub: alice.publicIdentity.signing,
+            body: try JSONEncoder().encode(card),
+            messageID: "feed-1"
+        )
+        let packet = try SealedSender.seal(
+            payload: payload,
+            state: &aliceState,
+            mailboxHex: BlindMailbox.inboxTokenHex(agreementPublic: bob.publicIdentity.agreement)
+        )
+        let opened = try SealedSender.open(blob: packet.blob, state: &bobState)
+        XCTAssertEqual(opened.kind, .feedVideo)
+        XCTAssertEqual(opened.messageID, "feed-1")
+        XCTAssertEqual(try JSONDecoder().decode(FeedVideoCard.self, from: opened.body), card)
+        XCTAssertEqual(PayloadKind.feedVideo.rawValue, "feedVideo")
+    }
 }

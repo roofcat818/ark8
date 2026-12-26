@@ -8,6 +8,7 @@ export interface SharedProfile {
   photoJPEG?: Uint8Array;
   avatarHidden: boolean;
   aboutHidden: boolean;
+  nowPlaying?: { title: string; artist: string; source: string; url: string; updatedAt: number };
 }
 
 export function maskProfile(input: {
@@ -53,7 +54,35 @@ export function decodeProfile(data: Uint8Array): SharedProfile {
     photoJPEG: typeof json.photoJPEG === "string" ? b64decode(json.photoJPEG) : undefined,
     avatarHidden: Boolean(json.avatarHidden),
     aboutHidden: Boolean(json.aboutHidden),
+    nowPlaying: decodeNowPlaying(json.nowPlaying),
   };
+}
+
+function decodeNowPlaying(value: unknown): SharedProfile["nowPlaying"] {
+  if (!value || typeof value !== "object") return undefined;
+  const track = value as Record<string, unknown>;
+  if (typeof track.title !== "string" || !track.title) return undefined;
+  return {
+    title: track.title,
+    artist: typeof track.artist === "string" ? track.artist : "",
+    source: typeof track.source === "string" ? track.source : "",
+    url: typeof track.url === "string" ? track.url : "",
+    updatedAt: typeof track.updatedAt === "number" ? track.updatedAt : Date.now(),
+  };
+}
+
+export function decodeFeedVideo(data: Uint8Array): { title: string; author: string; videoUrl: string } | null {
+  try {
+    const json = JSON.parse(new TextDecoder().decode(data)) as Record<string, unknown>;
+    if (typeof json.title !== "string") return null;
+    return {
+      title: json.title,
+      author: typeof json.author === "string" ? json.author : "",
+      videoUrl: typeof json.videoUrl === "string" ? json.videoUrl : "",
+    };
+  } catch {
+    return null;
+  }
 }
 
 export function encodeVideoNote(viewOnce: boolean, duration: number, mp4: Uint8Array): Uint8Array {

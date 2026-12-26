@@ -119,4 +119,40 @@ describe("KODE desktop crypto", () => {
     assert.equal(opened.messageID, "video-700");
     assert.equal(decodeVideoNote(opened.body)?.mp4.length, 700_000);
   });
+
+  it("seals and opens a feedVideo card", () => {
+    const alice = generateIdentity();
+    const bob = generateIdentity();
+    const secret = sharedSecret(alice.agreementPrivate, bob.publicIdentity.agreement);
+    const aliceInitiator = isInitiator(alice.kodeID, bob.kodeID);
+    const root = rootKey(secret, aliceInitiator ? alice.kodeID : bob.kodeID, aliceInitiator ? bob.kodeID : alice.kodeID);
+    const aliceState = initializeRatchet(root, aliceInitiator);
+    const bobState = initializeRatchet(root, !aliceInitiator);
+    const body = new TextEncoder().encode(JSON.stringify({
+      videoId: "dQw4w9wgGcQ",
+      source: "youtube",
+      title: "Test Clip",
+      author: "KODE Lab",
+      embedUrl: "https://www.youtube-nocookie.com/embed/dQw4w9wgGcQ",
+      videoUrl: "https://www.youtube.com/watch?v=dQw4w9wgGcQ",
+      thumbnailUrl: "https://i.ytimg.com/vi/dQw4w9wgGcQ/hqdefault.jpg",
+    }));
+    const packet = sealPayload(
+      {
+        kind: "feedVideo",
+        senderKodeID: alice.kodeID,
+        senderAgreementPub: alice.publicIdentity.agreement,
+        senderSigningPub: alice.publicIdentity.signing,
+        body,
+        sentAt: Date.now(),
+        messageID: "feed-1",
+      },
+      aliceState,
+      inboxTokenHex(bob.publicIdentity.agreement),
+    );
+    const opened = openPacket(packet.blob, bobState);
+    assert.equal(opened.kind, "feedVideo");
+    assert.equal(opened.messageID, "feed-1");
+    assert.equal(JSON.parse(new TextDecoder().decode(opened.body)).title, "Test Clip");
+  });
 });

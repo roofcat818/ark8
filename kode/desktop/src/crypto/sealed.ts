@@ -20,7 +20,8 @@ export type PayloadKind =
   | "accountDestroyed"
   | "videoNote"
   | "reaction"
-  | "viewOnceOpened";
+  | "viewOnceOpened"
+  | "feedVideo";
 
 export interface InnerPayload {
   kind: PayloadKind;

@@ -9,9 +9,23 @@ import {
   parseClientMessage,
   type ServerMessage,
 } from "./protocol.js";
-import { RamStore } from "./store.js";
+import { ephemeralStorageNote, RamStore } from "./store.js";
 import { statusPage } from "./status.js";
 import { isHex, INVITE_SLOT_HEX_LEN, MAILBOX_HEX_LEN } from "./constants.js";
+import {
+  channelIdFromInput,
+  channelsFor,
+  handleFromInput,
+  MemoryCache,
+  isAllowedMusicURL,
+  oembedEndpoint,
+  parseLastFmNowPlaying,
+  parseOembed,
+  parseResolvedChannel,
+  parseYouTubeFeed,
+  type FeedItem,
+  type FetchLike,
+} from "./feeds.js";
 
 export interface RelayOptions {
   host?: string;
@@ -19,6 +33,7 @@ export interface RelayOptions {
   clock?: Clock;
   log?: ZeroLog;
   sweepIntervalMs?: number;
+  fetchImpl?: FetchLike;
 }
 
 interface SocketState {
@@ -37,6 +52,9 @@ export class RelayServer {
   private readonly host: string;
   private readonly port: number;
   private readonly sweepIntervalMs: number;
+  private readonly fetchImpl: FetchLike;
+  private readonly feedCache = new MemoryCache<FeedItem[]>();
+  private readonly resolveCache = new MemoryCache<{ channelId: string; title: string }>();
   private httpServer: http.Server | null = null;
   private wss: WebSocketServer | null = null;
   private sweepTimer: NodeJS.Timeout | null = null;
@@ -51,6 +69,12 @@ export class RelayServer {
     this.log = opts.log ?? new ZeroLog("info");
     this.store = new RamStore(this.clock);
     this.sweepIntervalMs = opts.sweepIntervalMs ?? SWEEP_INTERVAL_MS;
+    this.fetchImpl =
+      opts.fetchImpl ??
+      ((url) =>
+        fetch(url, {
+          headers: { "user-agent": "KODERelay/2.0", accept: "*/*" },
+        }));
   }
 
   async listen(): Promise<{ port: number }> {
@@ -78,6 +102,7 @@ export class RelayServer {
     const port =
       address && typeof address === "object" ? address.port : this.port;
     this.log.info("listen", { port });
+    this.log.info("ephemeral_storage", ephemeralStorageNote(this.store.diskWrites));
     return { port };
   }
 
@@ -114,13 +139,30 @@ export class RelayServer {
     res: http.ServerResponse,
   ): Promise<void> {
     // Do not read or log headers, query strings, or socket addresses.
-    const path = (req.url ?? "/").split("?")[0];
+    const requestUrl = new URL(req.url ?? "/", "http://relay.local");
+    const path = requestUrl.pathname;
     if (req.method === "GET" && (path === "/" || path === "")) {
       res.writeHead(200, {
         "content-type": "text/html; charset=utf-8",
         "cache-control": "no-store",
       });
       res.end(statusPage());
+      return;
+    }
+    if (req.method === "GET" && path === "/v1/feeds") {
+      await this.handleFeeds(requestUrl, res);
+      return;
+    }
+    if (req.method === "GET" && path === "/v1/feeds/resolve") {
+      await this.handleFeedResolve(requestUrl, res);
+      return;
+    }
+    if (req.method === "GET" && path === "/v1/now-playing/lastfm") {
+      await this.handleLastFm(requestUrl, res);
+      return;
+    }
+    if (req.method === "GET" && path === "/v1/now-playing/oembed") {
+      await this.handleOembed(requestUrl, res);
       return;
     }
     if (req.method === "GET" && path === "/health") {
@@ -429,6 +471,150 @@ export class RelayServer {
     });
   }
 
+  private async handleFeeds(url: URL, res: http.ServerResponse): Promise<void> {
+    const category = (url.searchParams.get("category") ?? "all").toLowerCase();
+    const custom = (url.searchParams.get("channels") ?? "")
+      .split(",")
+      .map((value) => value.trim())
+      .filter(Boolean);
+    const channels = channelsFor(category, custom);
+    const cacheKey = `${category}|${channels.join(",")}`;
+    const cached = this.feedCache.get(cacheKey);
+    if (cached) {
+      jsonBody(res, 200, { ok: true, items: cached });
+      return;
+    }
+    const items: FeedItem[] = [];
+    for (const channel of channels) {
+      try {
+        const upstream = await this.fetchImpl(
+          `https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(channel)}`,
+        );
+        if (!upstream.ok) continue;
+        items.push(...parseYouTubeFeed(await upstream.text(), category));
+      } catch {
+        /* skip a single upstream miss */
+      }
+    }
+    items.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+    this.feedCache.set(cacheKey, items);
+    jsonBody(res, 200, { ok: true, items });
+  }
+
+  private async handleFeedResolve(url: URL, res: http.ServerResponse): Promise<void> {
+    const input = (url.searchParams.get("input") ?? "").trim();
+    if (!input) {
+      json(res, 400, { ok: false, c: "bad_input" });
+      return;
+    }
+    const cached = this.resolveCache.get(input.toLowerCase());
+    if (cached) {
+      jsonBody(res, 200, { ok: true, ...cached });
+      return;
+    }
+    const direct = channelIdFromInput(input);
+    if (direct) {
+      const resolved = { channelId: direct, title: direct };
+      this.resolveCache.set(input.toLowerCase(), resolved);
+      jsonBody(res, 200, { ok: true, ...resolved });
+      return;
+    }
+    const handle = handleFromInput(input);
+    if (!handle) {
+      json(res, 400, { ok: false, c: "bad_input" });
+      return;
+    }
+    try {
+      const upstream = await this.fetchImpl(`https://www.youtube.com/@${encodeURIComponent(handle)}`);
+      if (!upstream.ok) {
+        json(res, 404, { ok: false, c: "channel_missing" });
+        return;
+      }
+      const resolved = parseResolvedChannel(await upstream.text());
+      if (!resolved) {
+        json(res, 404, { ok: false, c: "channel_missing" });
+        return;
+      }
+      this.resolveCache.set(input.toLowerCase(), resolved);
+      jsonBody(res, 200, { ok: true, ...resolved });
+    } catch {
+      json(res, 502, { ok: false, c: "resolve_failed" });
+    }
+  }
+
+  private async handleLastFm(url: URL, res: http.ServerResponse): Promise<void> {
+    const user = (url.searchParams.get("user") ?? "").trim();
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(user)) {
+      json(res, 400, { ok: false, c: "bad_user" });
+      return;
+    }
+    try {
+      const upstream = await this.fetchImpl(
+        `https://ws.audioscrobbler.com/1.0/user/${encodeURIComponent(user)}/recenttracks.rss`,
+      );
+      if (!upstream.ok) {
+        json(res, 404, { ok: false, c: "track_missing" });
+        return;
+      }
+      const track = parseLastFmNowPlaying(await upstream.text());
+      if (!track) {
+        json(res, 404, { ok: false, c: "track_missing" });
+        return;
+      }
+      jsonBody(res, 200, { ok: true, ...track, source: "lastfm" });
+    } catch {
+      json(res, 502, { ok: false, c: "lastfm_failed" });
+    }
+  }
+
+  private async handleOembed(url: URL, res: http.ServerResponse): Promise<void> {
+    const songUrl = (url.searchParams.get("url") ?? "").trim();
+    if (!isAllowedMusicURL(songUrl)) {
+      json(res, 400, { ok: false, c: "bad_url" });
+      return;
+    }
+    const endpoint = oembedEndpoint(songUrl);
+    try {
+      if (endpoint) {
+        const upstream = await this.fetchImpl(endpoint);
+        if (!upstream.ok) {
+          json(res, 404, { ok: false, c: "track_missing" });
+          return;
+        }
+        const track = parseOembed(await upstream.text(), songUrl);
+        if (!track) {
+          json(res, 404, { ok: false, c: "track_missing" });
+          return;
+        }
+        jsonBody(res, 200, { ok: true, ...track });
+        return;
+      }
+      const upstream = await this.fetchImpl(songUrl);
+      if (!upstream.ok) {
+        json(res, 404, { ok: false, c: "track_missing" });
+        return;
+      }
+      const html = await upstream.text();
+      const title =
+        html.match(/<meta property="og:title" content="([^"]+)"/)?.[1] ??
+        html.match(/<title>([^<]+)<\/title>/)?.[1] ??
+        "";
+      if (!title) {
+        json(res, 404, { ok: false, c: "track_missing" });
+        return;
+      }
+      jsonBody(res, 200, {
+        ok: true,
+        title,
+        artist: html.match(/<meta property="og:description" content="([^"]+)"/)?.[1] ?? "",
+        url: songUrl,
+        source: "link",
+      });
+    } catch {
+      json(res, 502, { ok: false, c: "oembed_failed" });
+    }
+  }
+
   private handleAck(socket: WebSocket, mailbox: string, id: string): void {
     this.store.ack(mailbox, id);
     this.send(socket, { t: "ok" });
@@ -469,6 +655,10 @@ function json(
   status: number,
   body: Record<string, unknown>,
 ): void {
+  jsonBody(res, status, body);
+}
+
+function jsonBody(res: http.ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, {
     "content-type": "application/json",
     "cache-control": "no-store",
