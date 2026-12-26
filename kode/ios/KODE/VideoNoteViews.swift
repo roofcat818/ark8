@@ -1,6 +1,7 @@
 import SwiftUI
 import AVFoundation
 import UIKit
+import CoreImage
 import KODECore
 
 enum VideoNoteCapture {
@@ -8,8 +9,9 @@ enum VideoNoteCapture {
     static let side: CGFloat = 360
 
     static func compress(_ url: URL) async -> Data? {
+        if let compact = await exportSquare(url) { return compact }
         let asset = AVURLAsset(url: url)
-        guard let export = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetLowQuality) else {
+        guard let export = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetMediumQuality) else {
             return try? Data(contentsOf: url)
         }
         let out = FileManager.default.temporaryDirectory.appendingPathComponent("kode-video-\(UUID().uuidString).mp4")
@@ -20,6 +22,148 @@ enum VideoNoteCapture {
         let data = try? Data(contentsOf: out)
         try? FileManager.default.removeItem(at: out)
         return data
+    }
+
+    private static func exportSquare(_ url: URL) async -> Data? {
+        let asset = AVURLAsset(url: url)
+        guard let videoTrack = try? await asset.loadTracks(withMediaType: .video).first else { return nil }
+        let reader: AVAssetReader
+        do { reader = try AVAssetReader(asset: asset) } catch { return nil }
+        let outputURL = FileManager.default.temporaryDirectory.appendingPathComponent("kode-video-\(UUID().uuidString).mp4")
+        guard let writer = try? AVAssetWriter(outputURL: outputURL, fileType: .mp4) else { return nil }
+
+        let videoOutput = AVAssetReaderTrackOutput(track: videoTrack, outputSettings: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+        ])
+        videoOutput.alwaysCopiesSampleData = false
+        guard reader.canAdd(videoOutput) else { return nil }
+        reader.add(videoOutput)
+
+        let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264,
+            AVVideoWidthKey: Int(side),
+            AVVideoHeightKey: Int(side),
+            AVVideoCompressionPropertiesKey: [
+                AVVideoAverageBitRateKey: 420_000,
+                AVVideoProfileLevelKey: AVVideoProfileLevelH264BaselineAutoLevel,
+                AVVideoMaxKeyFrameIntervalKey: 30,
+            ],
+        ])
+        videoInput.expectsMediaDataInRealTime = false
+        let transform = (try? await videoTrack.load(.preferredTransform)) ?? .identity
+        videoInput.transform = transform
+        guard writer.canAdd(videoInput) else { return nil }
+        writer.add(videoInput)
+
+        var audioInput: AVAssetWriterInput?
+        var audioOutput: AVAssetReaderTrackOutput?
+        if let audioTrack = try? await asset.loadTracks(withMediaType: .audio).first {
+            let output = AVAssetReaderTrackOutput(track: audioTrack, outputSettings: [
+                AVFormatIDKey: kAudioFormatLinearPCM,
+                AVLinearPCMBitDepthKey: 16,
+                AVLinearPCMIsFloatKey: false,
+                AVLinearPCMIsBigEndianKey: false,
+                AVLinearPCMIsNonInterleaved: false,
+            ])
+            if reader.canAdd(output) {
+                reader.add(output)
+                audioOutput = output
+                let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+                    AVFormatIDKey: kAudioFormatMPEG4AAC,
+                    AVSampleRateKey: 48_000,
+                    AVNumberOfChannelsKey: 1,
+                    AVEncoderBitRateKey: 48_000,
+                ])
+                input.expectsMediaDataInRealTime = false
+                if writer.canAdd(input) {
+                    writer.add(input)
+                    audioInput = input
+                }
+            }
+        }
+
+        guard reader.startReading(), writer.startWriting() else { return nil }
+        writer.startSession(atSourceTime: .zero)
+
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let group = DispatchGroup()
+            group.enter()
+            videoInput.requestMediaDataWhenReady(on: DispatchQueue(label: "kode.video.writer")) {
+                while videoInput.isReadyForMoreMediaData {
+                    guard let sample = videoOutput.copyNextSampleBuffer() else {
+                        videoInput.markAsFinished()
+                        group.leave()
+                        return
+                    }
+                    if let cropped = squareSample(sample) {
+                        videoInput.append(cropped)
+                    }
+                }
+            }
+            if let audioInput, let audioOutput {
+                group.enter()
+                audioInput.requestMediaDataWhenReady(on: DispatchQueue(label: "kode.audio.writer")) {
+                    while audioInput.isReadyForMoreMediaData {
+                        guard let sample = audioOutput.copyNextSampleBuffer() else {
+                            audioInput.markAsFinished()
+                            group.leave()
+                            return
+                        }
+                        audioInput.append(sample)
+                    }
+                }
+            }
+            group.notify(queue: .global()) {
+                writer.finishWriting {
+                    continuation.resume()
+                }
+            }
+        }
+
+        let data = writer.status == .completed ? try? Data(contentsOf: outputURL) : nil
+        try? FileManager.default.removeItem(at: outputURL)
+        return data
+    }
+
+    private static func squareSample(_ sample: CMSampleBuffer) -> CMSampleBuffer? {
+        guard let source = CMSampleBufferGetImageBuffer(sample) else { return sample }
+        let width = CVPixelBufferGetWidth(source)
+        let height = CVPixelBufferGetHeight(source)
+        let sidePx = min(width, height)
+        let originX = (width - sidePx) / 2
+        let originY = (height - sidePx) / 2
+        var target: CVPixelBuffer?
+        let attrs: [String: Any] = [
+            kCVPixelBufferCGImageCompatibilityKey as String: true,
+            kCVPixelBufferCGBitmapContextCompatibilityKey as String: true,
+        ]
+        CVPixelBufferCreate(kCFAllocatorDefault, Int(side), Int(side), kCVPixelFormatType_32BGRA, attrs as CFDictionary, &target)
+        guard let target else { return nil }
+        let image = CIImage(cvPixelBuffer: source)
+            .cropped(to: CGRect(x: originX, y: originY, width: sidePx, height: sidePx))
+            .transformed(by: CGAffineTransform(scaleX: side / CGFloat(sidePx), y: side / CGFloat(sidePx)))
+            .transformed(by: CGAffineTransform(translationX: -CGFloat(originX) * side / CGFloat(sidePx), y: -CGFloat(originY) * side / CGFloat(sidePx)))
+        CIContext().render(image, to: target)
+        var format: CMFormatDescription?
+        CMVideoFormatDescriptionCreateForImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: target, formatDescriptionOut: &format)
+        guard let format else { return nil }
+        var timing = CMSampleTimingInfo(
+            duration: CMSampleBufferGetDuration(sample),
+            presentationTimeStamp: CMSampleBufferGetPresentationTimeStamp(sample),
+            decodeTimeStamp: CMSampleBufferGetDecodeTimeStamp(sample)
+        )
+        var out: CMSampleBuffer?
+        CMSampleBufferCreateForImageBuffer(
+            allocator: kCFAllocatorDefault,
+            imageBuffer: target,
+            dataReady: true,
+            makeDataReadyCallback: nil,
+            refcon: nil,
+            formatDescription: format,
+            sampleTiming: &timing,
+            sampleBufferOut: &out
+        )
+        return out
     }
 }
 

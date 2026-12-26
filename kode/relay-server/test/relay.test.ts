@@ -501,6 +501,32 @@ describe("KODE relay", () => {
     await closeAll(relay, []);
   });
 
+  it("carries a 2 MB video-note bucket through HTTPS send and poll", async () => {
+    const { relay, port } = await startRelay();
+    const box = mailbox();
+    const id = envelopeId();
+    const blob = paddedBlob(2097152);
+    const send = await fetch(`http://127.0.0.1:${port}/v1/send`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ mailbox: box, id, b: b64(blob) }),
+    });
+    assert.equal(send.status, 200);
+    const poll = await fetch(`http://127.0.0.1:${port}/v1/poll`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ mailbox: box, waitMs: 0 }),
+    });
+    assert.equal(poll.status, 200);
+    const body = (await poll.json()) as {
+      envelopes: Array<{ id: string; b: string }>;
+    };
+    assert.equal(body.envelopes.length, 1);
+    assert.equal(body.envelopes[0]?.id, id);
+    assert.equal(Buffer.from(String(body.envelopes[0]?.b), "base64").length, 2097152);
+    await closeAll(relay, []);
+  });
+
   it("rejects identity-bearing protocol fields", () => {
     assert.equal(
       parseClientMessage(

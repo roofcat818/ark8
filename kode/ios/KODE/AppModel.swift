@@ -62,6 +62,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     private var backgroundedAt: Date?
     private var lastActivitySent: [String: Date] = [:]
     private var typingExpiry: [String: Date] = [:]
+    private var callPCM = Data()
+    private var callFlushTask: Task<Void, Never>?
+    private var callContactID: String?
+    private var callKey: SymmetricKey?
 
     var palette: KODEPalette { KODEPalette.make(theme: settings.theme, accentHex: settings.accentHex) }
     var kodeID: String { identity.kodeID }
@@ -379,9 +383,14 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     func deleteChat(_ contact: Contact) {
         clearChat(contact)
+        calls.removeAll { $0.contactID == contact.id }
         contacts.removeAll { $0.id == contact.id }
         sessions[contact.id] = nil
         persist()
+    }
+
+    func removeContact(_ contact: Contact) {
+        deleteChat(contact)
     }
 
     func setArchived(_ contact: Contact, _ archived: Bool) {
@@ -581,7 +590,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func sendVideoNote(_ mp4: Data, duration: TimeInterval, viewOnce: Bool, to contact: Contact, replyTo: String? = nil) {
-        guard mp4.count <= 1_400_000 else {
+        guard mp4.count <= 900_000 else {
             toast = "Video not çok büyük"
             return
         }
@@ -646,7 +655,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 collapsed: false
             )
         )
-        transmit(kind: .viewOnce, body: payload, to: contact, replyTo: nil, messageID: nil)
+        transmit(kind: .viewOnce, body: payload, to: contact, replyTo: nil, messageID: messages.last?.id)
         MemoryZeroize.wipe(&payload)
         persist()
         if contact.isDemo {
@@ -765,14 +774,23 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func openViewOnce(_ message: ChatMessage) {
+        guard !message.outgoing else { return }
         guard let idx = messages.firstIndex(where: { $0.id == message.id }) else { return }
         messages[idx].listened = true
         viewingViewOnceID = message.id
         persist()
+        if let contact = contacts.first(where: { $0.id == message.contactID }) {
+            transmit(kind: .viewOnceOpened, body: Data(message.id.utf8), to: contact, replyTo: nil, messageID: message.id)
+        }
     }
 
     func consumeViewOnce(_ message: ChatMessage) {
         guard let idx = messages.firstIndex(where: { $0.id == message.id }) else { return }
+        markViewOnceDestroyed(at: idx)
+        if viewingViewOnceID == message.id { viewingViewOnceID = nil }
+    }
+
+    private func markViewOnceDestroyed(at idx: Int) {
         if let file = messages[idx].mediaFile {
             vault.deleteBlob(file)
         }
@@ -780,7 +798,6 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         messages[idx].viewOnceOpened = true
         messages[idx].listened = true
         messages[idx].text = "İzlendi · İmha edildi"
-        if viewingViewOnceID == message.id { viewingViewOnceID = nil }
         persist()
     }
 
@@ -845,6 +862,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         )
         activeCall = record
         callPhase = "ringing"
+        relay.setPollWait(200)
         sendCallSignal(type: "ring", callID: record.id, to: contact)
     }
 
@@ -855,6 +873,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         activeCall = call
         callPhase = "active"
         sendCallSignal(type: "answer", callID: call.id, to: contact)
+        relay.setPollWait(200)
         startCallAudio(with: contact)
     }
 
@@ -873,7 +892,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         if let contact = contacts.first(where: { $0.id == record.contactID }) {
             sendCallSignal(type: "hangup", callID: record.id, to: contact)
         }
-        callEngine.stop()
+        stopCallAudio()
         record.duration = Date().timeIntervalSince(record.startedAt)
         if settings.callLogRule == .twentyFourHours {
             calls.insert(record, at: 0)
@@ -896,13 +915,55 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             theirAgreementPublic: contact.agreementPub
         )) ?? Data()
         let key = SymmetricKey(data: SHA256.hash(data: secret + Data("kode-call-audio".utf8)))
+        callKey = key
+        callContactID = contact.id
+        callPCM.removeAll(keepingCapacity: true)
+        relay.setPollWait(200)
         callEngine.onCaptured = { [weak self] pcm in
-            guard let self, let sealed = VoiceCallEngine.seal(pcm, key: key) else { return }
             Task { @MainActor in
-                self.sendCallSignal(type: "audio", callID: self.activeCall?.id ?? "", to: contact, audio: sealed)
+                self?.appendCallPCM(pcm)
             }
         }
-        try? callEngine.start()
+        do {
+            try callEngine.start()
+        } catch {
+            toast = "Arama sesi başlatılamadı"
+        }
+        callFlushTask?.cancel()
+        callFlushTask = Task { @MainActor [weak self] in
+            while let self, !Task.isCancelled, self.activeCall != nil {
+                try? await Task.sleep(nanoseconds: 200_000_000)
+                self.flushCallPCM()
+            }
+        }
+    }
+
+    private func appendCallPCM(_ pcm: Data) {
+        callPCM.append(pcm)
+        if callPCM.count >= 12_000 {
+            flushCallPCM()
+        }
+    }
+
+    private func flushCallPCM() {
+        guard !callPCM.isEmpty,
+              let key = callKey,
+              let contactID = callContactID,
+              let contact = contacts.first(where: { $0.id == contactID }),
+              let sealed = VoiceCallEngine.seal(callPCM, key: key) else { return }
+        callPCM.removeAll(keepingCapacity: true)
+        sendCallSignal(type: "audio", callID: activeCall?.id ?? "", to: contact, audio: sealed)
+    }
+
+    private func stopCallAudio() {
+        flushCallPCM()
+        callFlushTask?.cancel()
+        callFlushTask = nil
+        callEngine.stop()
+        callPCM.removeAll()
+        callKey = nil
+        callContactID = nil
+        relay.setPollWait(5_000)
     }
 
     func deleteCall(_ record: CallRecord) {
@@ -922,18 +983,32 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     func destroyAccount() {
         haptics.softTick()
         withAnimation(KODEMotion.dissolve) { dissolving = true }
-        let peers = contacts
-        for contact in peers where !contact.blocked {
-            transmit(kind: .accountDestroyed, body: Data("destroyed".utf8), to: contact, replyTo: nil, messageID: nil)
-        }
+        let peers = contacts.filter { !$0.blocked }
         let inbox = ownInbox
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-            self.relay.purgeInbox(inbox) {
-                self.relay.disconnect()
-                self.silentWipe(reinitialize: true)
-                withAnimation(KODEMotion.snap) { self.dissolving = false }
+        Task { @MainActor in
+            for contact in peers {
+                await self.transmitAndWait(kind: .accountDestroyed, body: Data("destroyed".utf8), to: contact)
             }
+            await self.relay.purgeAndWait(inbox)
+            self.relay.disconnect()
+            self.silentWipe(reinitialize: true)
+            withAnimation(KODEMotion.snap) { self.dissolving = false }
         }
+    }
+
+    private func transmitAndWait(kind: PayloadKind, body: Data, to contact: Contact) async {
+        let initiator = PairwiseRole.isInitiator(localID: kodeID, remoteID: contact.id)
+        guard var state = sessions[contact.id] ?? Optional(session(for: contact, initiator: initiator)) else { return }
+        let payload = InnerPayload(
+            kind: kind,
+            senderKodeID: kodeID,
+            senderAgreementPub: identity.publicIdentity.agreement,
+            senderSigningPub: identity.publicIdentity.signing,
+            body: body
+        )
+        guard let packet = try? SealedSender.seal(payload: payload, state: &state, mailboxHex: contact.resolvedInbox) else { return }
+        sessions[contact.id] = state
+        _ = await relay.putAndWait(mailbox: packet.mailboxHex, id: packet.envelopeID, blob: packet.blob)
     }
 
     func silentWipe(reinitialize: Bool) {
@@ -1074,20 +1149,23 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
     }
 
-    func relayDidReceive(mailbox: String, id: String, blob: Data) {
+    @discardableResult
+    func relayDidReceive(mailbox: String, id: String, blob: Data) -> Bool {
         for contact in contacts where !contact.blocked {
             guard var state = sessions[contact.id] else { continue }
             if let payload = try? SealedSender.open(blob: blob, state: &state) {
                 sessions[contact.id] = state
                 ingest(payload, from: contact)
                 persist()
-                return
+                return true
             }
         }
+        return false
     }
 
     private func removeDestroyedContact(_ contact: Contact) {
         messages.removeAll { $0.contactID == contact.id }
+        calls.removeAll { $0.contactID == contact.id }
         contacts.removeAll { $0.id == contact.id }
         sessions[contact.id] = nil
         if activeChatID == contact.id {
@@ -1259,10 +1337,19 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             applyTyping(payload.body, from: contact)
             return
         case .reaction:
-            if let signal = try? JSONDecoder().decode(ReactionSignal.self, from: payload.body),
-               let idx = messages.firstIndex(where: { $0.id == signal.messageID && $0.contactID == contact.id }) {
-                messages[idx].reaction = signal.emoji
-                persist()
+            if let signal = try? JSONDecoder().decode(ReactionSignal.self, from: payload.body) {
+                let idx = messages.firstIndex(where: { $0.id == signal.messageID && $0.contactID == contact.id })
+                    ?? messages.firstIndex(where: { $0.id == signal.messageID })
+                if let idx {
+                    messages[idx].reaction = signal.emoji
+                    persist()
+                }
+            }
+            return
+        case .viewOnceOpened:
+            let id = String(data: payload.body, encoding: .utf8) ?? payload.messageID ?? ""
+            if let idx = messages.firstIndex(where: { $0.id == id && $0.contactID == contact.id && $0.outgoing }) {
+                markViewOnceDestroyed(at: idx)
             }
             return
         case .videoNote:
@@ -1346,11 +1433,13 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 expiresAt: AutoDestructEngine.expiry(createdAt: Date(), interval: .twentyFourHours)
             )
             callPhase = "incoming"
+            relay.setPollWait(200)
         case "answer":
             callPhase = "active"
+            relay.setPollWait(200)
             startCallAudio(with: contact)
         case "hangup":
-            callEngine.stop()
+            stopCallAudio()
             if incomingCall?.id == callID { incomingCall = nil }
             if activeCall?.id == callID { activeCall = nil }
             callPhase = ""

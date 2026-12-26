@@ -2,7 +2,8 @@ import Foundation
 import KODECore
 
 protocol RelayClientDelegate: AnyObject {
-    func relayDidReceive(mailbox: String, id: String, blob: Data)
+    @discardableResult
+    func relayDidReceive(mailbox: String, id: String, blob: Data) -> Bool
     func relayDidChange(connected: Bool)
 }
 
@@ -19,7 +20,15 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
     private var reconnectWork: DispatchWorkItem?
     private var lastURL = ""
     private var consecutiveFailures = 0
+    private var pollWaitMs = 5_000
     var onPollCycle: (() -> Void)?
+
+    func setPollWait(_ milliseconds: Int) {
+        let next = max(150, milliseconds)
+        guard pollWaitMs != next else { return }
+        pollWaitMs = next
+        if useHTTPS { startInboxPoll() }
+    }
 
     func connect(urlString: String) {
         disconnect()
@@ -29,7 +38,8 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         config.urlCache = URLCache(memoryCapacity: 0, diskCapacity: 0)
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
         config.httpCookieStorage = nil
-        config.timeoutIntervalForRequest = 20
+        config.timeoutIntervalForRequest = 60
+        config.timeoutIntervalForResource = 90
         session = URLSession(configuration: config, delegate: self, delegateQueue: .main)
 
         if endpoint.preferHTTPS {
@@ -138,6 +148,22 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         }
     }
 
+    func putAndWait(mailbox: String, id: String, blob: Data) async -> Bool {
+        await withCheckedContinuation { continuation in
+            put(mailbox: mailbox, id: id, blob: blob) { ok in
+                continuation.resume(returning: ok)
+            }
+        }
+    }
+
+    func purgeAndWait(_ mailbox: String) async {
+        await withCheckedContinuation { continuation in
+            purgeInbox(mailbox) {
+                continuation.resume()
+            }
+        }
+    }
+
     private func startHTTPS(base: URL) {
         useHTTPS = true
         httpBase = base
@@ -185,10 +211,10 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         var request = URLRequest(url: base.appendingPathComponent("v1/poll"))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.timeoutInterval = 12
+        request.timeoutInterval = 60
         request.httpBody = try? JSONSerialization.data(withJSONObject: [
             "mailbox": mailbox,
-            "waitMs": 5_000,
+            "waitMs": pollWaitMs,
         ])
         do {
             let client = session ?? URLSession.shared
@@ -206,10 +232,11 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
                     guard let id = env["id"] as? String,
                           let b64 = env["b"] as? String,
                           let blob = Data(base64Encoded: b64) else { continue }
-                    if self.rememberProcessed(id) {
-                        self.delegate?.relayDidReceive(mailbox: mailbox, id: id, blob: blob)
+                    let accepted = self.delegate?.relayDidReceive(mailbox: mailbox, id: id, blob: blob) ?? false
+                    if accepted {
+                        _ = self.rememberProcessed(id)
+                        self.ack(mailbox: mailbox, id: id)
                     }
-                    self.ack(mailbox: mailbox, id: id)
                 }
             }
             return true
@@ -258,6 +285,7 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         request.url = URL(string: path, relativeTo: base)?.absoluteURL
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.timeoutInterval = 60
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
         session?.dataTask(with: request) { data, response, _ in
             let ok = (response as? HTTPURLResponse)?.statusCode == 200
@@ -311,10 +339,11 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
                    let id = json["id"] as? String,
                    let b64 = json["b"] as? String,
                    let blob = Data(base64Encoded: b64) {
-                    if self.rememberProcessed(id) {
-                        self.delegate?.relayDidReceive(mailbox: mailbox, id: id, blob: blob)
+                    let accepted = self.delegate?.relayDidReceive(mailbox: mailbox, id: id, blob: blob) ?? false
+                    if accepted {
+                        _ = self.rememberProcessed(id)
+                        self.ack(mailbox: mailbox, id: id)
                     }
-                    self.ack(mailbox: mailbox, id: id)
                 }
                 self.listen()
             }

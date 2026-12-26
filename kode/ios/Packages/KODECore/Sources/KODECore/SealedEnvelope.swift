@@ -18,6 +18,7 @@ public enum PayloadKind: String, Codable, Sendable {
     case accountDestroyed
     case videoNote
     case reaction
+    case viewOnceOpened
 }
 
 public struct InnerPayload: Codable, Equatable, Sendable {

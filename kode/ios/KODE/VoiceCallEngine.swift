@@ -8,6 +8,7 @@ final class VoiceCallEngine {
     private let engine = AVAudioEngine()
     private var player = AVAudioPlayerNode()
     private var running = false
+    private var playbackFormat: AVAudioFormat?
     var onCaptured: ((Data) -> Void)?
     var muted = false
 
@@ -15,13 +16,29 @@ final class VoiceCallEngine {
         guard !running else { return }
         try KODEAudioSession.activate(mode: .voiceChat, preferSpeaker: true)
         let input = engine.inputNode
-        let format = input.inputFormat(forBus: 0)
-        engine.attach(player)
-        engine.connect(player, to: engine.mainMixerNode, format: format)
-        input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
+        let hardware = input.inputFormat(forBus: 0)
+        guard hardware.sampleRate > 0, hardware.channelCount > 0 else {
+            throw NSError(domain: "KODECall", code: 1, userInfo: [NSLocalizedDescriptionKey: "Mikrofon formatı hazır değil"])
+        }
+        guard let mono = AVAudioFormat(
+            commonFormat: .pcmFormatFloat32,
+            sampleRate: hardware.sampleRate,
+            channels: 1,
+            interleaved: false
+        ) else {
+            throw NSError(domain: "KODECall", code: 2, userInfo: [NSLocalizedDescriptionKey: "Ses formatı kurulamadı"])
+        }
+        playbackFormat = mono
+        if player.engine == nil {
+            engine.attach(player)
+        }
+        engine.connect(player, to: engine.mainMixerNode, format: mono)
+        input.removeTap(onBus: 0)
+        input.installTap(onBus: 0, bufferSize: 1024, format: hardware) { [weak self] buffer, _ in
             guard let self, !self.muted else { return }
             guard let channel = buffer.floatChannelData?[0] else { return }
             let count = Int(buffer.frameLength)
+            guard count > 0 else { return }
             var samples = [Int16](repeating: 0, count: count)
             for i in 0..<count {
                 let clipped = max(-1, min(1, channel[i]))
@@ -30,14 +47,14 @@ final class VoiceCallEngine {
             let data = samples.withUnsafeBufferPointer { Data(buffer: $0) }
             self.onCaptured?(data)
         }
+        engine.prepare()
         try engine.start()
         player.play()
         running = true
     }
 
     func play(_ data: Data) {
-        guard running, !data.isEmpty else { return }
-        let format = engine.inputNode.inputFormat(forBus: 0)
+        guard running, !data.isEmpty, let format = playbackFormat else { return }
         let frames = data.count / MemoryLayout<Int16>.size
         guard frames > 0,
               let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)) else { return }
@@ -49,6 +66,7 @@ final class VoiceCallEngine {
                 dst[i] = Float(src[i]) / Float(Int16.max)
             }
         }
+        if !player.isPlaying { player.play() }
         player.scheduleBuffer(buffer, completionHandler: nil)
     }
 
@@ -58,6 +76,7 @@ final class VoiceCallEngine {
         player.stop()
         engine.stop()
         running = false
+        playbackFormat = nil
         onCaptured = nil
     }
 

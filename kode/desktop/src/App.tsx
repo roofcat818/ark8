@@ -163,6 +163,8 @@ export function App() {
   const [presenceMenu, setPresenceMenu] = useState(false);
   const [meetQr, setMeetQr] = useState("");
   const [videoViewOnce, setVideoViewOnce] = useState(false);
+  const [showGuide, setShowGuide] = useState(() => localStorage.getItem("kode.desktop.guide") !== "1");
+  const [guidePage, setGuidePage] = useState(0);
   const pollRef = useRef(false);
   const identity = useMemo(() => {
     if (!vault) return null;
@@ -390,8 +392,20 @@ export function App() {
             if (target) target.reaction = signal.emoji;
             continue;
           }
+          if (opened.kind === "viewOnceOpened") {
+            const id = new TextDecoder().decode(opened.body) || opened.messageID || "";
+            const target = current.messages.find((item) => item.id === id && item.outgoing);
+            if (target) {
+              target.consumed = true;
+              target.media = undefined;
+              target.text = "İzlendi · İmha edildi";
+            }
+            continue;
+          }
           if (opened.kind === "accountDestroyed") {
             current.contacts = current.contacts.filter((item) => item.id !== from?.id);
+            current.messages = current.messages.filter((item) => item.contactID !== from?.id);
+            if (activeID === from?.id) setActiveID(null);
             continue;
           }
           if (opened.kind === "nudge") {
@@ -442,6 +456,40 @@ export function App() {
       pollRef.current = false;
     };
   }, [vault?.onboarded, identity]);
+
+  const guideEnglish = vault?.settings.language === "en";
+  const guideCards = guideEnglish
+    ? [
+        ["Zero signup, full privacy", "No phone number or email. Your keys stay only on this device. Every message expires within 24 hours and chats clear automatically — your contacts list stays intact."],
+        ["Meet password & QR", "Open a direct encrypted line with a single-use 10-minute password or QR code."],
+        ["Radio, view-once & destroy", "Push-to-talk radio, photos and videos that vanish after opening, screenshot alerts, and one-tap Destroy Account."],
+      ]
+    : [
+        ["Sıfır Kayıt, Tam Gizlilik", "Telefon numarası veya e-posta yok; anahtarların sadece cihazında durur. Her mesaj en fazla 24 saat saklanır ve sohbet otomatik temizlenir; kişi listen silinmez."],
+        ["Buluşma Parolası & QR", "Karşı tarafla 10 dakikalık tek kullanımlık parola veya QR kodla doğrudan şifreli hat kur."],
+        ["Telsiz, Tek Kullanımlık & İmha", "Bas-konuş telsiz, açılınca imha olan fotoğraf/video, ekran görüntüsü uyarısı ve tek tuşla Hesabı İmha Et."],
+      ];
+
+  if (showGuide) {
+    const last = guidePage === guideCards.length - 1;
+    return (
+      <div className="onboard">
+        <div className="card">
+          <button className="iconbtn" onClick={() => { localStorage.setItem("kode.desktop.guide", "1"); setShowGuide(false); }}>{guideEnglish ? "Skip" : "Atla"}</button>
+          <h1>{guideCards[guidePage][0]}</h1>
+          <p>{guideCards[guidePage][1]}</p>
+          <button className="meet" onClick={() => {
+            if (last) {
+              localStorage.setItem("kode.desktop.guide", "1");
+              setShowGuide(false);
+            } else {
+              setGuidePage((page) => page + 1);
+            }
+          }}>{last ? (guideEnglish ? "Get Started" : "Başla") : (guideEnglish ? "Next" : "İleri")}</button>
+        </div>
+      </div>
+    );
+  }
 
   if (!vault?.onboarded) {
     return (
@@ -567,12 +615,19 @@ export function App() {
                   {message.replyTo && <div className="quote">{vault.messages.find((item) => item.id === message.replyTo)?.text ?? "Yanıt"}</div>}
                   {message.kind === "voice" && message.media ? <VoicePlayer src={message.media} /> : null}
                   {message.kind === "videoNote" && message.media && !message.viewOnce ? <video className="video" src={message.media} controls /> : null}
-                  {(message.viewOnce || message.kind === "viewOnce") && !message.consumed ? (
+                  {message.kind === "screenshotAlert" ? (
+                    <div style={{ textAlign: "center", opacity: 0.75 }}>{message.text}</div>
+                  ) : (message.viewOnce || message.kind === "viewOnce") && !message.consumed && message.outgoing ? (
+                    <div>Gönderildi · Açılması bekleniyor</div>
+                  ) : (message.viewOnce || message.kind === "viewOnce") && !message.consumed ? (
                     <ViewOnce media={message.media} onDone={() => {
                       const next = structuredClone(vault);
                       const found = next.messages.find((item) => item.id === message.id);
                       if (found) { found.consumed = true; found.media = undefined; found.text = "İzlendi · İmha edildi"; }
                       persist(next);
+                      if (identity && active) {
+                        void transmit(next, identity, active, "viewOnceOpened", new TextEncoder().encode(message.id), { messageID: message.id });
+                      }
                     }} />
                   ) : (
                     !(message.kind === "voice" || (message.kind === "videoNote" && !message.viewOnce)) && <div>{message.text}</div>
@@ -590,6 +645,7 @@ export function App() {
                     <button className="iconbtn" onClick={() => setReplyTo(message)}>Yanıtla</button>
                   </div>
                   {message.reaction && <div>{message.reaction}</div>}
+                  <div style={{ fontSize: 11, opacity: 0.7 }}>{new Date(message.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })}</div>
                 </div>
               ))}
             </div>
@@ -764,12 +820,17 @@ export function App() {
             <button className="danger" onClick={() => {
               if (!identity) return;
               const current = structuredClone(vault);
-              void Promise.all(current.contacts.map((contact) => transmit(current, identity, contact, "accountDestroyed", new TextEncoder().encode("destroyed"))));
-              void relayPost("/v1/inbox/purge", { mailbox: inboxTokenHex(identity.publicIdentity.agreement) });
-              localStorage.removeItem("kode.desktop.vault");
-              setVault(null);
-              setShowSettings(false);
+              void (async () => {
+                for (const contact of current.contacts.filter((item) => !item.blocked)) {
+                  await transmit(current, identity, contact, "accountDestroyed", new TextEncoder().encode("destroyed"));
+                }
+                await relayPost("/v1/inbox/purge", { mailbox: inboxTokenHex(identity.publicIdentity.agreement) });
+                localStorage.removeItem("kode.desktop.vault");
+                setVault(null);
+                setShowSettings(false);
+              })();
             }}>Hesabı İmha Et</button>
+            <button className="iconbtn" onClick={() => { setGuidePage(0); setShowGuide(true); }}>{vault.settings.language === "en" ? "How KODE Works" : "KODE Nasıl Çalışır?"}</button>
             <button className="iconbtn" onClick={() => setShowSettings(false)}>Kapat</button>
           </div>
         </div>

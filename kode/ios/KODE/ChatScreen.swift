@@ -211,6 +211,15 @@ struct ChatScreen: View {
                         .padding(10)
                         .background(model.palette.accent.opacity(0.2))
                         .clipShape(Capsule())
+                } else if message.kind == .system {
+                    Text(message.text)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(model.palette.secondary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(model.palette.surface)
+                        .clipShape(Capsule())
+                        .frame(maxWidth: .infinity)
                 } else {
                     Text(message.text)
                         .font(.system(size: model.settings.fontSize))
@@ -220,7 +229,7 @@ struct ChatScreen: View {
                         .clipShape(RoundedRectangle(cornerRadius: model.settings.bubbleStyle == .rounded ? 18 : 8))
                 }
                 HStack(spacing: 6) {
-                    Text(AutoDestructEngineLabel.short(message.expiresAt))
+                    Text(Self.sentTime(message.createdAt))
                     if message.outgoing {
                         Text(statusTicks(message.status))
                             .onTapGesture {
@@ -378,6 +387,12 @@ struct ChatScreen: View {
         replyTo = nil
     }
 
+    private static func sentTime(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm"
+        return formatter.string(from: date)
+    }
+
     private func statusTicks(_ status: DeliveryStatus) -> String {
         switch status {
         case .sending: return "◷"
@@ -458,15 +473,19 @@ struct VoiceNoteBubble: View {
             }
             .buttonStyle(.plain)
             GeometryReader { geo in
-                HStack(alignment: .center, spacing: 2) {
+                let count = max(bars.count, 1)
+                let spacing: CGFloat = 1.5
+                let barWidth = max(1.5, (geo.size.width - spacing * CGFloat(count - 1)) / CGFloat(count))
+                HStack(alignment: .center, spacing: spacing) {
                     ForEach(Array(bars.enumerated()), id: \.offset) { index, value in
                         let filled = Double(index) / Double(max(bars.count - 1, 1)) <= progress
                         Capsule()
                             .fill(filled ? tint : tint.opacity(0.35))
-                            .frame(width: 3, height: 8 + CGFloat(value) * 18)
+                            .frame(width: barWidth, height: 8 + CGFloat(value) * 18)
                     }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .clipped()
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture(minimumDistance: 0)
@@ -476,11 +495,12 @@ struct VoiceNoteBubble: View {
                         }
                 )
             }
-            .frame(width: 118, height: 28)
+            .frame(minWidth: 72, maxWidth: 132, minHeight: 28, maxHeight: 28)
             VStack(alignment: .trailing, spacing: 4) {
                 Text(VoiceNoteFormat.durationLabel(message.duration))
                     .font(.caption.monospacedDigit().weight(.semibold))
                     .foregroundStyle(tint.opacity(0.9))
+                    .lineLimit(1)
                 Button {
                     model.cycleVoicePlaybackRate()
                 } label: {
@@ -493,6 +513,7 @@ struct VoiceNoteBubble: View {
                 }
                 .buttonStyle(.plain)
             }
+            .frame(width: 46, alignment: .trailing)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
@@ -520,6 +541,8 @@ struct ViewOnceCard: View {
         Group {
             if message.viewOnceOpened {
                 consumed
+            } else if message.outgoing {
+                waiting
             } else if revealed {
                 ViewOnceViewer(message: message, onFinished: onFinished)
             } else {
@@ -562,6 +585,20 @@ struct ViewOnceCard: View {
         )
         .clipShape(RoundedRectangle(cornerRadius: 18))
         .onTapGesture(perform: onOpen)
+    }
+
+    private var waiting: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "checkmark.seal")
+                .foregroundStyle(model.palette.accent)
+            Text("Gönderildi · Açılması bekleniyor")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(model.palette.secondary)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(model.palette.surface)
+        .clipShape(Capsule())
     }
 
     private var consumed: some View {

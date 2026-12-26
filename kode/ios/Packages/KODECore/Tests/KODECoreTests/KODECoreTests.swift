@@ -563,4 +563,42 @@ final class KODECoreTests: XCTestCase {
         let reaction = try seal(.reaction, reactionBody, from: deviceB, mailbox: aInbox, state: &stateB)
         XCTAssertEqual(try SealedSender.open(blob: reaction.blob, state: &stateA).kind, .reaction)
     }
+
+    func testSevenHundredKilobyteVideoNoteSealsAndOpens() throws {
+        let alice = LocalIdentity.generate()
+        let bob = LocalIdentity.generate()
+        let secret = try PairwiseSession.sharedSecret(
+            myAgreementPrivate: alice.agreementPrivate,
+            theirAgreementPublic: bob.publicIdentity.agreement
+        )
+        let aliceInitiator = PairwiseRole.isInitiator(localID: alice.kodeID, remoteID: bob.kodeID)
+        let root = PairwiseSession.rootKey(
+            sharedSecret: secret,
+            initiatorID: aliceInitiator ? alice.kodeID : bob.kodeID,
+            responderID: aliceInitiator ? bob.kodeID : alice.kodeID
+        )
+        var aliceState = SymmetricRatchet.initialize(root: root, initiator: aliceInitiator)
+        var bobState = SymmetricRatchet.initialize(root: root, initiator: !aliceInitiator)
+        let mp4 = Data(repeating: 7, count: 700_000)
+        let body = VideoNoteWire(viewOnce: true, duration: 10, mp4: mp4).encode()
+        let payload = InnerPayload(
+            kind: .videoNote,
+            senderKodeID: alice.kodeID,
+            senderAgreementPub: alice.publicIdentity.agreement,
+            senderSigningPub: alice.publicIdentity.signing,
+            body: body,
+            messageID: "video-700"
+        )
+        let packet = try SealedSender.seal(
+            payload: payload,
+            state: &aliceState,
+            mailboxHex: BlindMailbox.inboxTokenHex(agreementPublic: bob.publicIdentity.agreement)
+        )
+        XCTAssertTrue([1_048_576, 2_097_152, 4_194_304].contains(packet.blob.count))
+        let opened = try SealedSender.open(blob: packet.blob, state: &bobState)
+        XCTAssertEqual(opened.kind, .videoNote)
+        XCTAssertEqual(opened.messageID, "video-700")
+        XCTAssertEqual(VideoNoteWire.decode(opened.body)?.mp4.count, 700_000)
+        XCTAssertEqual(PayloadKind.viewOnceOpened.rawValue, "viewOnceOpened")
+    }
 }

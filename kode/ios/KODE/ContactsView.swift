@@ -20,6 +20,11 @@ struct ContactsView: View {
                         }
                     }
                     .listRowBackground(model.palette.surface)
+                    .swipeActions {
+                        Button("Sil", role: .destructive) {
+                            model.removeContact(contact)
+                        }
+                    }
                 }
             }
             .scrollContentBackground(.hidden)

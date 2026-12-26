@@ -6,6 +6,7 @@ import KODECore
 struct SettingsRootView: View {
     @EnvironmentObject var model: AppModel
     @State private var confirmDestroy = false
+    @State private var showGuide = false
 
     var body: some View {
         NavigationStack {
@@ -20,6 +21,9 @@ struct SettingsRootView: View {
                 NavigationLink(model.t("settings.notifications")) { NotificationSettings() }
                 NavigationLink(model.t("settings.appearance")) { AppearanceSettings() }
                 NavigationLink(model.t("settings.language")) { LanguageSettings() }
+                Button(model.settings.language == "en" ? "How KODE Works" : "KODE Nasıl Çalışır?") {
+                    showGuide = true
+                }
 
                 Section {
                     Button(role: .destructive) {
@@ -34,6 +38,9 @@ struct SettingsRootView: View {
             .scrollContentBackground(.hidden)
             .background(model.palette.background)
             .navigationTitle(model.t("tab.settings"))
+            .sheet(isPresented: $showGuide) {
+                HowKODEWorksView { showGuide = false }
+            }
             .alert(model.t("settings.destroy"), isPresented: $confirmDestroy) {
                 Button(model.t("settings.destroy.action"), role: .destructive) {
                     model.destroyAccount()

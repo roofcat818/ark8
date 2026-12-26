@@ -54,6 +54,8 @@ export function readU32be(data: Uint8Array, offset = 0): number {
 
 export function randomBytes(length: number): Uint8Array {
   const out = new Uint8Array(length);
-  crypto.getRandomValues(out);
+  for (let offset = 0; offset < length; offset += 65536) {
+    crypto.getRandomValues(out.subarray(offset, Math.min(length, offset + 65536)));
+  }
   return out;
 }

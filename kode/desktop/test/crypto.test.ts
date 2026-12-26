@@ -90,4 +90,33 @@ describe("KODE desktop crypto", () => {
     assert.equal(padded.length, 4096);
     assert.equal(new TextDecoder().decode(unpad(padded)), "kode");
   });
+
+  it("seals and opens a 700 KB view-once video note", () => {
+    const alice = generateIdentity();
+    const bob = generateIdentity();
+    const secret = sharedSecret(alice.agreementPrivate, bob.publicIdentity.agreement);
+    const aliceInitiator = isInitiator(alice.kodeID, bob.kodeID);
+    const root = rootKey(secret, aliceInitiator ? alice.kodeID : bob.kodeID, aliceInitiator ? bob.kodeID : alice.kodeID);
+    const aliceState = initializeRatchet(root, aliceInitiator);
+    const bobState = initializeRatchet(root, !aliceInitiator);
+    const mp4 = new Uint8Array(700_000).fill(7);
+    const packet = sealPayload(
+      {
+        kind: "videoNote",
+        senderKodeID: alice.kodeID,
+        senderAgreementPub: alice.publicIdentity.agreement,
+        senderSigningPub: alice.publicIdentity.signing,
+        body: encodeVideoNote(true, 10, mp4),
+        sentAt: Date.now(),
+        messageID: "video-700",
+      },
+      aliceState,
+      inboxTokenHex(bob.publicIdentity.agreement),
+    );
+    assert.ok([1048576, 2097152, 4194304].includes(packet.blob.length));
+    const opened = openPacket(packet.blob, bobState);
+    assert.equal(opened.kind, "videoNote");
+    assert.equal(opened.messageID, "video-700");
+    assert.equal(decodeVideoNote(opened.body)?.mp4.length, 700_000);
+  });
 });

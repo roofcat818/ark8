@@ -1,12 +1,90 @@
 import SwiftUI
 import PhotosUI
 
+struct HowKODEWorksView: View {
+    @EnvironmentObject var model: AppModel
+    var onFinished: () -> Void
+    @State private var page = 0
+
+    private var english: Bool {
+        if model.language == .en { return true }
+        if model.language == .tr { return false }
+        return Locale.current.language.languageCode?.identifier != "tr"
+    }
+
+    private var cards: [(String, String)] {
+        if english {
+            return [
+                ("Zero signup, full privacy", "No phone number or email. Your keys stay only on this device. Every message expires within 24 hours and chats clear automatically — your contacts list stays intact."),
+                ("Meet password & QR", "Open a direct encrypted line with a single-use 10-minute password or QR code."),
+                ("Radio, view-once & destroy", "Push-to-talk radio, photos and videos that vanish after opening, screenshot alerts, and one-tap Destroy Account."),
+            ]
+        }
+        return [
+            ("Sıfır Kayıt, Tam Gizlilik", "Telefon numarası veya e-posta yok; anahtarların sadece cihazında durur. Her mesaj en fazla 24 saat saklanır ve sohbet otomatik temizlenir; kişi listen silinmez."),
+            ("Buluşma Parolası & QR", "Karşı tarafla 10 dakikalık tek kullanımlık parola veya QR kodla doğrudan şifreli hat kur."),
+            ("Telsiz, Tek Kullanımlık & İmha", "Bas-konuş telsiz, açılınca imha olan fotoğraf/video, ekran görüntüsü uyarısı ve tek tuşla Hesabı İmha Et."),
+        ]
+    }
+
+    var body: some View {
+        VStack(spacing: 22) {
+            HStack {
+                Spacer()
+                Button(english ? "Skip" : "Atla", action: onFinished)
+                    .foregroundStyle(model.palette.secondary)
+            }
+            Spacer()
+            Text(cards[page].0)
+                .font(.system(size: 28, weight: .bold, design: .rounded))
+                .foregroundStyle(model.palette.accent)
+                .multilineTextAlignment(.center)
+            Text(cards[page].1)
+                .font(.body)
+                .foregroundStyle(model.palette.text)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 12)
+            HStack(spacing: 8) {
+                ForEach(0..<cards.count, id: \.self) { index in
+                    Circle()
+                        .fill(index == page ? model.palette.accent : model.palette.elevated)
+                        .frame(width: 8, height: 8)
+                }
+            }
+            Spacer()
+            Button(page == cards.count - 1 ? (english ? "Get Started" : "Başla") : (english ? "Next" : "İleri")) {
+                if page == cards.count - 1 {
+                    onFinished()
+                } else {
+                    page += 1
+                }
+            }
+            .buttonStyle(KODEPrimaryButton())
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(red: 0.024, green: 0.024, blue: 0.031))
+    }
+}
+
 struct OnboardingView: View {
     @EnvironmentObject var model: AppModel
     @State private var pickerItem: PhotosPickerItem?
     @State private var showCamera = false
+    @State private var showGuide = !UserDefaults.standard.bool(forKey: "kode.guide.seen")
 
     var body: some View {
+        if showGuide {
+            HowKODEWorksView {
+                UserDefaults.standard.set(true, forKey: "kode.guide.seen")
+                showGuide = false
+            }
+        } else {
+            profileSetup
+        }
+    }
+
+    private var profileSetup: some View {
         ScrollView {
             VStack(spacing: 18) {
                 Text("KODE")
