@@ -75,7 +75,7 @@ swift test
 
 Tek cihazda denemek için `Ayarlar → Ağ & Arama Gizliliği → Tek cihaz test / demo modu` açık kalsın. Röle olmadan sohbet, telsiz, titreşim ve imha akışları `Deneme Kişisi` üzerinden çalışır.
 
-Röleye bağlamak için demo modunu kapatın ve `wss://` adresini girin.
+Varsayılan röle adresi `wss://kode-relay.apps.grok.bot` olur ve demo modu kapalıdır. Tek cihazda denemek için demo modunu Ayarlar’dan açabilirsiniz. Adres Ayarlar’dan değiştirilebilir.
 
 ## Tema ve dil
 
@@ -87,4 +87,4 @@ GitHub’da **KODE iOS CI** çalıştıktan sonra ilgili çalışmanın **Artifa
 
 ## CI
 
-`.github/workflows/kode-ios-ci.yml` `pull_request`, `main` dalına `push` ve `workflow_dispatch` ile çalışır; aynı ref üzerindeki eski koşular iptal edilir. Röle testleri, `swift test`, `macos-15` üzerinde `xcodebuild`, iOS birim testleri ve imzasız `KODE.ipa` üretimi yapılır.
+`.github/workflows/kode-ios-ci.yml` `pull_request`, `main` dalına `push` ve `workflow_dispatch` ile çalışır; aynı ref üzerindeki eski koşular iptal edilir. Röle testleri, `swift test`, `macos-26-intel` üzerinde `xcodebuild`, iOS birim testleri ve imzasız `KODE.ipa` üretimi yapılır.

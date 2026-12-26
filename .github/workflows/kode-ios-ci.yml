@@ -43,7 +43,7 @@ jobs:
 
   ios:
     name: iOS build and unit tests
-    runs-on: macos-15
+    runs-on: macos-26-intel
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -62,13 +62,44 @@ jobs:
             python3 generate_xcodeproj.py
           fi
 
+      - name: Resolve an available iPhone simulator
+        id: sim
+        run: |
+          SIM_ID="$(python3 - <<'PY'
+          import json, subprocess
+          data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
+          iphones = []
+          others = []
+          for runtime, devices in data.get("devices", {}).items():
+              if "iOS" not in runtime:
+                  continue
+              for device in devices:
+                  if not device.get("isAvailable", True):
+                      continue
+                  name = device.get("name", "")
+                  udid = device.get("udid")
+                  if not udid:
+                      continue
+                  if "iPhone" in name:
+                      iphones.append(udid)
+                  else:
+                      others.append(udid)
+          chosen = (iphones or others)
+          if not chosen:
+              raise SystemExit("No available iOS simulator found")
+          print(chosen[0])
+          PY
+          )"
+          echo "Using simulator $SIM_ID"
+          echo "id=$SIM_ID" >> "$GITHUB_OUTPUT"
+
       - name: Build KODE for iOS Simulator
         working-directory: kode/ios
         run: |
           xcodebuild \
             -project KODE.xcodeproj \
             -scheme KODE \
-            -destination 'platform=iOS Simulator,name=iPhone 16' \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.id }}" \
             -configuration Debug \
             CODE_SIGNING_ALLOWED=NO \
             build
@@ -79,7 +110,7 @@ jobs:
           xcodebuild \
             -project KODE.xcodeproj \
             -scheme KODE \
-            -destination 'platform=iOS Simulator,name=iPhone 16' \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.id }}" \
             -configuration Debug \
             CODE_SIGNING_ALLOWED=NO \
             test

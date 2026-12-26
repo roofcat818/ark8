@@ -12,6 +12,8 @@ final class KODEAppTests: XCTestCase {
         XCTAssertEqual(AppThemeKind.allCases.count, 4)
         XCTAssertEqual(AccentChoice.allCases.count, 5)
         XCTAssertEqual(settings.language, "system")
+        XCTAssertEqual(settings.relayURL, "wss://kode-relay.apps.grok.bot")
+        XCTAssertFalse(settings.demoMode)
     }
 
     func testAccentPaletteAvoidsMessengerGreensAndBlues() {

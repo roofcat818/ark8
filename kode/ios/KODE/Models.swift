@@ -134,8 +134,8 @@ struct KODESettings: Codable, Equatable {
     var callLogRule: CallLogDestructRule = .twentyFourHours
     var forceTURN: Bool = true
     var lowData: Bool = false
-    var relayURL: String = "wss://relay.kode.local"
-    var demoMode: Bool = true
+    var relayURL: String = "wss://kode-relay.apps.grok.bot"
+    var demoMode: Bool = false
     var coverTraffic: Bool = false
     var nudgeEnabled: Bool = true
     var nudgeSpamGuard: Bool = true
