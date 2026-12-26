@@ -1,0 +1,327 @@
+import { describe, it, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { WebSocket } from 'ws';
+import {
+  generateIdentity,
+  generateLocalPreKeys,
+  bytesToB64,
+  signBytes,
+  authChallengeMessage,
+  startSessionAlice,
+  startSessionBob,
+  encryptPayload,
+  decryptPayload,
+  OfflineOutbox,
+  MemoryOutboxStore,
+  type PreKeyBundlePublic,
+  type InnerPayload,
+} from '@ark8/protocol';
+import { startRelay, type RelayHandle } from '../src/server.js';
+
+function onceMessage(ws: WebSocket): Promise<Record<string, unknown>> {
+  return new Promise((resolve, reject) => {
+    const onMsg = (data: WebSocket.RawData) => {
+      cleanup();
+      resolve(JSON.parse(String(data)) as Record<string, unknown>);
+    };
+    const onErr = (err: Error) => {
+      cleanup();
+      reject(err);
+    };
+    const cleanup = () => {
+      ws.off('message', onMsg);
+      ws.off('error', onErr);
+    };
+    ws.on('message', onMsg);
+    ws.on('error', onErr);
+  });
+}
+
+class Inbox {
+  private q: Record<string, unknown>[] = [];
+  private waiters: Array<(m: Record<string, unknown>) => void> = [];
+  constructor(ws: WebSocket) {
+    ws.on('message', (data) => {
+      const msg = JSON.parse(String(data)) as Record<string, unknown>;
+      const w = this.waiters.shift();
+      if (w) w(msg);
+      else this.q.push(msg);
+    });
+  }
+  next(): Promise<Record<string, unknown>> {
+    const existing = this.q.shift();
+    if (existing) return Promise.resolve(existing);
+    return new Promise((resolve) => this.waiters.push(resolve));
+  }
+  async expect(type: string): Promise<Record<string, unknown>> {
+    const msg = await this.next();
+    assert.equal(msg.type, type, JSON.stringify(msg));
+    return msg;
+  }
+}
+
+async function register(
+  port: number,
+  invite: string | undefined,
+  identity = generateIdentity(),
+  pre = generateLocalPreKeys(identity, 5),
+) {
+  const res = await fetch(`http://127.0.0.1:${port}/v1/register`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      inviteCode: invite,
+      pin: identity.pin,
+      identitySignPub: bytesToB64(identity.sign.publicKey),
+      identityDhPub: bytesToB64(identity.dh.publicKey),
+      signedPreKey: {
+        id: pre.signed.id,
+        pub: bytesToB64(pre.signed.publicKey),
+        sig: bytesToB64(pre.signed.signature),
+      },
+      oneTimePreKeys: pre.oneTime.map((k) => ({ id: k.id, pub: bytesToB64(k.publicKey) })),
+    }),
+  });
+  return { res, identity, pre, body: await res.json() as Record<string, unknown> };
+}
+
+async function connectAuthed(port: number, identity: ReturnType<typeof generateIdentity>) {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/v1/ws`);
+  const inbox = new Inbox(ws);
+  await new Promise<void>((resolve, reject) => {
+    ws.once('open', () => resolve());
+    ws.once('error', reject);
+  });
+  const challenge = await inbox.expect('challenge');
+  const timestamp = Date.now();
+  const nonce = String(challenge.nonce);
+  const signature = bytesToB64(signBytes(identity, authChallengeMessage(identity.pin, timestamp, nonce)));
+  ws.send(JSON.stringify({ type: 'auth', pin: identity.pin, timestamp, nonce, signature }));
+  const ok = await inbox.expect('auth_ok');
+  return { ws, inbox, ok };
+}
+
+describe('relay invite gate', () => {
+  let relay: RelayHandle;
+  before(async () => {
+    relay = await startRelay({
+      host: '127.0.0.1',
+      port: 0,
+      dataDir: ':memory:',
+      inviteRequired: true,
+      inviteCodes: ['ARK8-OK', 'ONCE-ONLY'],
+      inviteSingleUse: false,
+      turnSecret: 'test-turn',
+      turnUrls: ['turn:127.0.0.1:3478'],
+    });
+  });
+  after(async () => {
+    await relay.close();
+  });
+
+  it('rejects registration without a valid invite code', async () => {
+    const denied = await register(relay.port, undefined);
+    assert.equal(denied.res.status, 403);
+    const bad = await register(relay.port, 'NOPE');
+    assert.equal(bad.res.status, 403);
+  });
+
+  it('accepts registration with a valid invite code', async () => {
+    const ok = await register(relay.port, 'ARK8-OK');
+    assert.equal(ok.res.status, 200);
+    assert.equal(ok.body.registered, true);
+  });
+});
+
+describe('relay delivery and deletion', () => {
+  let relay: RelayHandle;
+  before(async () => {
+    relay = await startRelay({
+      host: '127.0.0.1',
+      port: 0,
+      dataDir: ':memory:',
+      inviteRequired: true,
+      inviteCodes: ['ARK8-OK'],
+      inviteSingleUse: false,
+      turnSecret: 'test-turn',
+      turnUrls: ['turn:127.0.0.1:3478'],
+    });
+  });
+  after(async () => {
+    await relay.close();
+  });
+
+  it('stores only ciphertext, delivers, and deletes on ACK', async () => {
+    const aliceReg = await register(relay.port, 'ARK8-OK');
+    const bobReg = await register(relay.port, 'ARK8-OK');
+    assert.equal(aliceReg.res.status, 200);
+    assert.equal(bobReg.res.status, 200);
+
+    const alice = await connectAuthed(relay.port, aliceReg.identity);
+    const bob = await connectAuthed(relay.port, bobReg.identity);
+    assert.equal(alice.ok.iceTransportPolicy, 'relay');
+
+    alice.ws.send(JSON.stringify({ type: 'fetch_bundle', pin: bobReg.identity.pin }));
+    const bundleMsg = await alice.inbox.expect('bundle');
+    const bundle: PreKeyBundlePublic = {
+      pin: String(bundleMsg.pin),
+      identitySignPub: String(bundleMsg.identitySignPub),
+      identityDhPub: String(bundleMsg.identityDhPub),
+      signedPreKey: bundleMsg.signedPreKey as PreKeyBundlePublic['signedPreKey'],
+      oneTimePreKey: bundleMsg.oneTimePreKey as PreKeyBundlePublic['oneTimePreKey'],
+    };
+
+    const started = startSessionAlice(aliceReg.identity, bundle);
+    const payload: InnerPayload = { type: 'text', id: 'm1', sentAt: Date.now(), body: 'secret hello' };
+    const envelope = encryptPayload(aliceReg.identity, bobReg.identity.pin, started.session, payload, started.x3dh);
+    const blob = Buffer.from(JSON.stringify(envelope), 'utf8').toString('base64url');
+    assert.equal(blob.includes('secret hello'), false);
+
+    alice.ws.send(JSON.stringify({ type: 'send', id: 'env-1', to: bobReg.identity.pin, blob }));
+    await alice.inbox.expect('sent');
+    assert.equal(relay.store.envelopeCount(), 1);
+    const stored = relay.store.getEnvelope('env-1');
+    assert.ok(stored);
+    assert.equal(stored!.blob.includes('secret hello'), false);
+
+    const incoming = await bob.inbox.expect('envelope');
+    assert.equal(incoming.id, 'env-1');
+    const decoded = JSON.parse(Buffer.from(String(incoming.blob), 'base64url').toString('utf8'));
+    const bobSession = startSessionBob(bobReg.identity, bobReg.pre, decoded);
+    const got = decryptPayload(bobSession, decoded);
+    assert.equal(got.body, 'secret hello');
+
+    bob.ws.send(JSON.stringify({ type: 'ack', id: 'env-1' }));
+    await bob.inbox.expect('ack_ok');
+    await alice.inbox.expect('delivered');
+    assert.equal(relay.store.envelopeCount(), 0);
+    assert.equal(relay.store.getEnvelope('env-1'), undefined);
+
+    alice.ws.close();
+    bob.ws.close();
+  });
+
+  it('holds envelopes for offline recipients and flushes an outbox on reconnect', async () => {
+    const aliceReg = await register(relay.port, 'ARK8-OK');
+    const bobReg = await register(relay.port, 'ARK8-OK');
+    const alice = await connectAuthed(relay.port, aliceReg.identity);
+
+    const outbox = new OfflineOutbox(new MemoryOutboxStore());
+    outbox.enqueue({
+      id: 'off-1',
+      toPin: bobReg.identity.pin,
+      blob: Buffer.from('offline-cipher').toString('base64url'),
+      createdAt: Date.now(),
+    });
+
+    await outbox.flush(async (item) => {
+      alice.ws.send(JSON.stringify({ type: 'send', id: item.id, to: item.toPin, blob: item.blob }));
+      await alice.inbox.expect('sent');
+    });
+    assert.equal(outbox.pending().length, 0);
+    assert.equal(relay.store.envelopeCount() >= 1, true);
+
+    const bob = await connectAuthed(relay.port, bobReg.identity);
+    const incoming = await bob.inbox.expect('envelope');
+    assert.equal(incoming.id, 'off-1');
+    bob.ws.send(JSON.stringify({ type: 'ack', id: 'off-1' }));
+    await bob.inbox.expect('ack_ok');
+    assert.equal(relay.store.getEnvelope('off-1'), undefined);
+
+    alice.ws.close();
+    bob.ws.close();
+  });
+});
+
+describe('relay without invite gate', () => {
+  it('allows registration when inviteRequired is false', async () => {
+    const relay = await startRelay({
+      host: '127.0.0.1',
+      port: 0,
+      dataDir: ':memory:',
+      inviteRequired: false,
+      inviteCodes: [],
+    });
+    const ok = await register(relay.port, undefined);
+    assert.equal(ok.res.status, 200);
+    await relay.close();
+  });
+});
+
+describe('relay 24h retention', () => {
+  it('clamps configured TTL to 24 hours and purges expired envelopes so they cannot be read', async () => {
+    const relay = await startRelay({
+      host: '127.0.0.1',
+      port: 0,
+      dataDir: ':memory:',
+      inviteRequired: false,
+      inviteCodes: [],
+      envelopeTtlMs: 14 * 24 * 60 * 60 * 1000,
+    });
+    assert.equal(relay.config.envelopeTtlMs, 86_400_000);
+
+    const aliceReg = await register(relay.port, undefined);
+    const bobReg = await register(relay.port, undefined);
+    const staleId = 'stale-env';
+    relay.store.putEnvelope({
+      id: staleId,
+      to: bobReg.identity.pin,
+      from: aliceReg.identity.pin,
+      blob: 'cipher',
+      createdAt: Date.now() - 86_400_000 - 5_000,
+    });
+    assert.equal(relay.store.getEnvelope(staleId), undefined);
+    assert.equal(relay.store.envelopesFor(bobReg.identity.pin).length, 0);
+    await relay.close();
+  });
+});
+
+describe('relay mutual chat deletion', () => {
+  it('records a single-side tombstone and fully purges pair envelopes on mutual delete', async () => {
+    const relay = await startRelay({
+      host: '127.0.0.1',
+      port: 0,
+      dataDir: ':memory:',
+      inviteRequired: true,
+      inviteCodes: ['ARK8-OK'],
+    });
+    const aliceReg = await register(relay.port, 'ARK8-OK');
+    const bobReg = await register(relay.port, 'ARK8-OK');
+    const alice = await connectAuthed(relay.port, aliceReg.identity);
+    const bob = await connectAuthed(relay.port, bobReg.identity);
+
+    alice.ws.send(JSON.stringify({
+      type: 'send',
+      id: 'pair-env',
+      to: bobReg.identity.pin,
+      blob: Buffer.from('cipher-pair').toString('base64url'),
+    }));
+    await alice.inbox.expect('sent');
+    await bob.inbox.expect('envelope');
+    assert.equal(relay.store.getEnvelope('pair-env')?.id, 'pair-env');
+
+    alice.ws.send(JSON.stringify({ type: 'chat_delete', peer: bobReg.identity.pin }));
+    const aliceAck = await alice.inbox.expect('chat_delete_ok');
+    assert.equal(aliceAck.mutual, false);
+    const bobNotice = await bob.inbox.expect('chat_delete');
+    assert.equal(bobNotice.mutual, false);
+    assert.ok(relay.store.getTombstone(aliceReg.identity.pin, bobReg.identity.pin));
+    assert.equal(relay.store.getEnvelope('pair-env')?.id, 'pair-env');
+
+    bob.ws.send(JSON.stringify({ type: 'chat_delete', peer: aliceReg.identity.pin }));
+    const bobAck = await bob.inbox.expect('chat_delete_ok');
+    assert.equal(bobAck.mutual, true);
+    await alice.inbox.expect('chat_delete');
+    await alice.inbox.expect('pair_wiped');
+    await bob.inbox.expect('pair_wiped');
+    assert.equal(relay.store.getEnvelope('pair-env'), undefined);
+    assert.equal(relay.store.envelopesBetween(aliceReg.identity.pin, bobReg.identity.pin).length, 0);
+    assert.equal(relay.store.getTombstone(aliceReg.identity.pin, bobReg.identity.pin), undefined);
+
+    alice.ws.close();
+    bob.ws.close();
+    await relay.close();
+  });
+});
+
+void onceMessage;
