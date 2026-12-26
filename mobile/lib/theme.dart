@@ -1,6 +1,29 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+const double kWideBreakpoint = 760;
+const double kSidebarWidth = 360;
+const double kFormMaxWidth = 500;
+const Color kSidebarDivider = Color(0xFF1C222D);
+
+bool isWideLayout(BuildContext context) => MediaQuery.sizeOf(context).width >= kWideBreakpoint;
+
+class Ark8FormFrame extends StatelessWidget {
+  const Ark8FormFrame({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!isWideLayout(context)) return child;
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: kFormMaxWidth),
+        child: child,
+      ),
+    );
+  }
+}
+
 /// Matte charcoal luxury: deep canvas, slate surfaces, warm amber accent.
 class Ark8Theme {
   static const canvas = Color(0xFF0B0D11);

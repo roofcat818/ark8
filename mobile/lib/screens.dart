@@ -109,7 +109,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Widget build(BuildContext context) {
     final l10n = Ark8L10n.of(context);
     if (!briefingDone) {
-      return _OnboardingBriefing(
+      return Ark8FormFrame(
+        child: _OnboardingBriefing(
         controller: _briefing,
         page: briefingPage,
         onPage: (i) => setState(() => briefingPage = i),
@@ -121,11 +122,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             _briefing.nextPage(duration: const Duration(milliseconds: 280), curve: Curves.easeOutCubic);
           }
         },
+        ),
       );
     }
     return Scaffold(
       body: SafeArea(
-        child: Padding(
+        child: Ark8FormFrame(
+          child: Padding(
           padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
           child: Column(
             children: [
@@ -252,6 +255,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               ),
             ],
           ),
+        ),
         ),
       ),
     );
@@ -469,15 +473,92 @@ class _MainShellState extends State<MainShell> {
     unawaited(state.privacy.disableSecureFlag());
   }
 
+  String? _selectedPin;
+
+  void _openChat(String pin) {
+    if (isWideLayout(context)) {
+      setState(() => _selectedPin = pin);
+      return;
+    }
+    Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(state: state, pin: pin)));
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = Ark8L10n.of(context);
+    final wide = isWideLayout(context);
+    if (wide) {
+      return Scaffold(
+        body: Row(
+          children: [
+            SizedBox(
+              width: kSidebarWidth,
+              child: DecoratedBox(
+                decoration: const BoxDecoration(
+                  border: Border(right: BorderSide(color: kSidebarDivider)),
+                ),
+                child: Column(
+                  children: [
+                    SafeArea(
+                      bottom: false,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 10, 8, 8),
+                        child: Row(
+                          children: [
+                            const Expanded(child: Ark8Wordmark()),
+                            IconButton(
+                              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => QrHubScreen(state: state))),
+                              icon: const Icon(Icons.qr_code_2),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                      child: SegmentedButton<int>(
+                        segments: [
+                          ButtonSegment(value: 0, label: Text(l10n.t('tabChats'))),
+                          ButtonSegment(value: 1, label: Text(l10n.t('tabContacts'))),
+                          ButtonSegment(value: 2, label: Text(l10n.t('tabSettings'))),
+                        ],
+                        selected: {_tab},
+                        onSelectionChanged: (value) => setState(() => _tab = value.first),
+                      ),
+                    ),
+                    Expanded(
+                      child: _tab == 2
+                          ? const SizedBox.shrink()
+                          : _tab == 1
+                              ? ContactsTab(state: state, compact: true, onOpenChat: _openChat)
+                              : ChatsTab(state: state, compact: true, onOpenChat: _openChat),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Expanded(
+              child: _tab == 2
+                  ? SettingsScreen(state: state, embedded: true)
+                  : _selectedPin == null
+                      ? _WideEmptyChat(state: state)
+                      : ChatScreen(
+                          key: ValueKey(_selectedPin),
+                          state: state,
+                          pin: _selectedPin!,
+                          embedded: true,
+                        ),
+            ),
+          ],
+        ),
+      );
+    }
     return Scaffold(
       body: IndexedStack(
         index: _tab,
         children: [
-          ChatsTab(state: state),
-          ContactsTab(state: state),
+          ChatsTab(state: state, onOpenChat: _openChat),
+          ContactsTab(state: state, onOpenChat: _openChat),
           SettingsScreen(state: state, embedded: true),
         ],
       ),
@@ -508,9 +589,41 @@ class _MainShellState extends State<MainShell> {
   }
 }
 
-class ChatsTab extends StatelessWidget {
-  const ChatsTab({super.key, required this.state});
+class _WideEmptyChat extends StatelessWidget {
+  const _WideEmptyChat({required this.state});
   final AppState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = Ark8L10n.of(context);
+    return ColoredBox(
+      color: Ark8Theme.canvas,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Ark8Wordmark(size: 28),
+              const SizedBox(height: 12),
+              Text(
+                l10n.t('selectChatHint'),
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Ark8Theme.muted, height: 1.4),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class ChatsTab extends StatelessWidget {
+  const ChatsTab({super.key, required this.state, this.onOpenChat, this.compact = false});
+  final AppState state;
+  final ValueChanged<String>? onOpenChat;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -518,15 +631,17 @@ class ChatsTab extends StatelessWidget {
     final threads = state.threads;
     return Scaffold(
       backgroundColor: Ark8Theme.canvas,
-      appBar: AppBar(
-        title: const Ark8Wordmark(),
-        actions: [
-          IconButton(
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => QrHubScreen(state: state))),
-            icon: const Icon(Icons.qr_code_2),
-          ),
-        ],
-      ),
+      appBar: compact
+          ? null
+          : AppBar(
+              title: const Ark8Wordmark(),
+              actions: [
+                IconButton(
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => QrHubScreen(state: state))),
+                  icon: const Icon(Icons.qr_code_2),
+                ),
+              ],
+            ),
       body: Column(
         children: [
           if (state.relayConnecting || state.error != null)
@@ -615,10 +730,13 @@ class ChatsTab extends StatelessWidget {
                               ),
                           ],
                         ),
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (_) => ChatScreen(state: state, pin: chat.pin)),
-                        ),
+                        onTap: () {
+                          if (onOpenChat != null) {
+                            onOpenChat!(chat.pin);
+                          } else {
+                            Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(state: state, pin: chat.pin)));
+                          }
+                        },
                       );
                     },
                   ),
@@ -630,8 +748,10 @@ class ChatsTab extends StatelessWidget {
 }
 
 class ContactsTab extends StatelessWidget {
-  const ContactsTab({super.key, required this.state});
+  const ContactsTab({super.key, required this.state, this.onOpenChat, this.compact = false});
   final AppState state;
+  final ValueChanged<String>? onOpenChat;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -640,15 +760,17 @@ class ContactsTab extends StatelessWidget {
       ..sort((a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()));
     return Scaffold(
       backgroundColor: Ark8Theme.canvas,
-      appBar: AppBar(
-        title: Text(l10n.t('tabContacts')),
-        actions: [
-          IconButton(
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => QrHubScreen(state: state))),
-            icon: const Icon(Icons.qr_code_2),
-          ),
-        ],
-      ),
+      appBar: compact
+          ? null
+          : AppBar(
+              title: Text(l10n.t('tabContacts')),
+              actions: [
+                IconButton(
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => QrHubScreen(state: state))),
+                  icon: const Icon(Icons.qr_code_2),
+                ),
+              ],
+            ),
       body: contacts.isEmpty
           ? _EmptyState(
               icon: Icons.person_outline,
@@ -701,10 +823,13 @@ class ContactsTab extends StatelessWidget {
                       ),
                     ],
                   ),
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => ChatScreen(state: state, pin: contact.pin)),
-                  ),
+                  onTap: () {
+                    if (onOpenChat != null) {
+                      onOpenChat!(contact.pin);
+                    } else {
+                      Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(state: state, pin: contact.pin)));
+                    }
+                  },
                 );
               },
             ),
@@ -818,7 +943,8 @@ class _QrHubScreenState extends State<QrHubScreen> {
     final l10n = Ark8L10n.of(context);
     return Scaffold(
       appBar: AppBar(title: Text(l10n.t('qrHub'))),
-      body: Column(
+      body: Ark8FormFrame(
+        child: Column(
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
@@ -837,6 +963,7 @@ class _QrHubScreenState extends State<QrHubScreen> {
                 : AddContactScreen(state: widget.state, embedded: true),
           ),
         ],
+        ),
       ),
     );
   }
@@ -1248,8 +1375,10 @@ class ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
     required this.onMenu,
     required this.menuItems,
     this.onIdentityTap,
+    this.showBack = true,
   });
 
+  final bool showBack;
   final String characterId;
   final String? photoB64;
   final String label;
@@ -1269,11 +1398,14 @@ class ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
       centerTitle: true,
       toolbarHeight: 118,
       titleSpacing: 0,
-      leading: IconButton(
-        tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-        onPressed: () => Navigator.maybePop(context),
-        icon: const Icon(Icons.arrow_back_ios_new, size: 18),
-      ),
+      leading: showBack
+          ? IconButton(
+              tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+              onPressed: () => Navigator.maybePop(context),
+              icon: const Icon(Icons.arrow_back_ios_new, size: 18),
+            )
+          : null,
+      automaticallyImplyLeading: showBack,
       title: const SizedBox.shrink(),
       flexibleSpace: SafeArea(
         child: Center(
@@ -1333,9 +1465,10 @@ class ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
 }
 
 class ChatScreen extends StatefulWidget {
-  const ChatScreen({super.key, required this.state, required this.pin});
+  const ChatScreen({super.key, required this.state, required this.pin, this.embedded = false});
   final AppState state;
   final String pin;
+  final bool embedded;
   @override
   State<ChatScreen> createState() => _ChatScreenState();
 }
@@ -1435,6 +1568,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
         children: [
           Scaffold(
         appBar: ChatAppBar(
+          showBack: !widget.embedded,
           characterId: widget.state.characterFor(widget.pin),
           photoB64: widget.state.photoFor(widget.pin),
           label: widget.state.isPeerTyping(widget.pin)
@@ -1871,7 +2005,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         automaticallyImplyLeading: !widget.embedded,
         title: Text(l10n.t('settingsTitle')),
       ),
-      body: ListView(
+      body: Ark8FormFrame(
+        child: ListView(
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
@@ -2025,6 +2160,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             },
           ),
         ],
+        ),
       ),
         );
       },
