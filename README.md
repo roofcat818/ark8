@@ -2,7 +2,7 @@
 
 **ARK8** is a private-circle messenger for Android and iOS. The name joins Noah’s Ark with the eight chosen survivors: an exclusive, zero-trace sanctuary for a closed circle. It is a modern BBM-style client: anonymous 8-character PINs, QR contact adds, `D` / `R` receipts, and `PING!`. There is **no web browser client**. Distribute the Android APK by private link and iOS builds through TestFlight or Ad Hoc.
 
-The product rule is simple: **leave no trace**. Every message, call log, undelivered envelope, and chat-delete tombstone has a hard maximum lifetime of **24 hours** (`86,400` seconds). Per-chat disappearing timers may be shorter (`30s`, `5m`, `1h`, `6h`, `24h`). There is no “forever / off” setting.
+The product rule is simple: **leave no trace**. Unread messages and undelivered relay envelopes may live up to **8 days**. Once a message is opened within 24 hours of sending, the normal **24-hour** ceiling applies (or a shorter per-chat timer: `30s`, `5m`, `1h`, `6h`, `24h`). If the recipient opens a message that is already older than 24 hours, that chat’s history starts a live **08:00** self-destruct countdown and is permanently wiped after 8 minutes. Call logs and chat-delete tombstones still expire after 24 hours. There is no “forever / off” setting.
 
 ## Architecture
 
@@ -18,8 +18,10 @@ On first launch the app generates Ed25519 + X25519 keys, derives an 8-character 
 
 ### Retention
 - Client vault: purge on launch, on every query, and every 30 seconds.
-- Relay: TTL is clamped to 24 hours even if `ENVELOPE_TTL_MS` is set higher. Sweeps run on an interval and on read.
-- Records older than 24 hours cannot be read.
+- Unread inbound messages stay readable for up to 8 days. After they are opened within 24 hours of sending, they follow the 24-hour ceiling or the shorter per-chat timer.
+- Opening a message older than 24 hours starts an 8-minute wipe of that chat’s local history and shows the `08:00` countdown in the chat UI.
+- Relay: undelivered envelope TTL is clamped to 8 days even if `ENVELOPE_TTL_MS` is set higher. Envelopes are still deleted immediately on delivery ACK. Sweeps run on an interval and on read.
+- The chat header shows only the contact’s ARK8 character and saved name. There is no last-seen or online timestamp.
 
 ### Chat deletion
 - One-sided wipe: local messages and the chat record disappear immediately; a `chat_delete_request` is sent to the peer; the relay stores a 24h tombstone hash.
@@ -29,8 +31,9 @@ On first launch the app generates Ed25519 + X25519 keys, derives an 8-character 
 WebRTC signaling travels inside the Double Ratchet channel. Nearby BLE / Wi-Fi Direct / MultipeerConnectivity transports exchange already-E2EE envelopes when the internet is unavailable. An encrypted outbox flushes when the relay reconnects.
 
 ### Nudge and winks
-- **Nudge / Titreşim** is an E2EE control message that shakes the chat and fires a haptic pulse. Each chat may send **2 nudges per rolling 24 hours**. The composer shows the remaining quota (`2/2`). Extra inbound nudges from a modified client are dropped.
-- Encrypted winks are a small curated set: **Kiss**, **Water Balloon**, **Hug**, and **Ping/Spark**. Kiss, Water Balloon, and Hug play as original full-screen POV overlays that use the sender’s avatar (canvas-drawn, no third-party art or sound). They travel inside Double Ratchet and expire with the same 24-hour hard TTL as every other message.
+- **Nudge / Titreşim** is an E2EE control message that plays a full-screen intense shake with the sender’s ARK8 character and a strong native vibration, including when the phone is in silent/vibrate mode while the app is open. Each chat may send **2 nudges per rolling 24 hours**. The composer shows the remaining quota (`2/2`). Extra inbound nudges from a modified client are dropped. Android uses `Vibrator` / `VibratorManager` with `VibrationEffect.createWaveform`; iOS uses `kSystemSoundID_Vibrate` plus a Core Haptics multi-pulse pattern.
+- The eight original full-screen POV effects are **Nudge**, **Kiss**, **Water Balloon**, **Hug**, **Knock**, **High Five**, **Shhh**, and **Wink**. Each overlay renders the sender’s chosen ARK8 character with procedural dark arcade-noir canvas art. Knock taps twice from behind the glass and fractures the screen with a cracked-glass animation that holds, then heals; Knock does not vibrate. The other winks travel inside Double Ratchet and expire with the same 24-hour hard TTL as every other message.
+- Each anonymous profile picks one of **eight original ARK8 characters** (KITE, ROOK, VANE, HEX, LUMEN, NYX, SOL, WISP). Only the compact id (`ark8_char_1` … `ark8_char_8`) is sent in encrypted profile, wink, and nudge payloads. There is no photo upload.
 - The UI follows the phone OS language on launch, with a Settings selector that defaults to System/Auto. Complete localizations ship for Turkish, English, Spanish, German, French, Arabic (RTL), Russian, Portuguese, Japanese, and Chinese, falling back to English.
 - The composer includes a standard emoji grid, an original ARK8 sticker pack drawn in-app, and GIF attachments. Stickers and GIFs are end-to-end encrypted, stored only in the local vault, purged after 24 hours, and destroyed by mutual chat wipe.
 
@@ -59,7 +62,7 @@ npm test
 cd mobile && flutter test
 ```
 
-Coverage includes X3DH, Double Ratchet forward secrecy, out-of-order decrypt, tamper rejection, invite gating, envelope delivery/deletion, offline outbox flush, 24h purge, single-side vs mutual chat wipe, the 2/24h nudge limit, wink expiry, hug/avatar wink payloads, locale resolution, and sticker/GIF retention.
+Coverage includes X3DH, Double Ratchet forward secrecy, out-of-order decrypt, tamper rejection, invite gating, envelope delivery/deletion, offline outbox flush, unread 8-day retention, 24h read purge, late-open 8-minute wipe, single-side vs mutual chat wipe, the 2/24h nudge limit, the eight POV effects, wink expiry, character-id wink payloads, locale resolution, and sticker/GIF retention.
 
 ## Android APK (private link)
 

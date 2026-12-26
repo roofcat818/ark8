@@ -1,10 +1,15 @@
 import {
   DEFAULT_DISAPPEAR_SECONDS,
   MAX_RETENTION_MS,
+  MAX_UNREAD_RETENTION_MS,
   clampDisappearSeconds,
   expiresAtMs,
   isExpired,
+  isLateOpen,
   isOlderThanMaxRetention,
+  isOlderThanUnreadRetention,
+  lateOpenWipeAtMs,
+  unreadExpiresAtMs,
 } from './retention.js';
 import {
   applyLocalDelete,
@@ -22,6 +27,8 @@ export interface VaultMessage {
   body: string;
   createdAt: number;
   expiresAt: number;
+  unread: boolean;
+  readAt?: number;
 }
 
 export interface VaultCallLog {
@@ -35,6 +42,7 @@ export interface VaultChat {
   pin: string;
   disappearSeconds: number;
   createdAt: number;
+  lateOpenWipeAt?: number;
 }
 
 export interface VaultSession {
@@ -53,7 +61,7 @@ export interface VaultSnapshot {
 
 /**
  * In-memory model of the encrypted local database.
- * Enforces the 24h ceiling, disappearing timers, and mutual chat wipe.
+ * Enforces unread 8-day retention, 24h read retention, late-open 8-minute wipe, and mutual chat wipe.
  */
 export class ClientVault {
   chats = new Map<string, VaultChat>();
@@ -82,7 +90,7 @@ export class ClientVault {
     this.sessions.set(peerPin, { peerPin, createdAt: now, state });
   }
 
-  addMessage(chatPin: string, id: string, body: string, now = Date.now()): VaultMessage {
+  addMessage(chatPin: string, id: string, body: string, now = Date.now(), unread = false): VaultMessage {
     this.purge(now);
     const chat = this.ensureChat(chatPin, now);
     const msg: VaultMessage = {
@@ -90,10 +98,35 @@ export class ClientVault {
       chatPin,
       body,
       createdAt: now,
-      expiresAt: expiresAtMs(now, chat.disappearSeconds),
+      expiresAt: unread ? unreadExpiresAtMs(now) : expiresAtMs(now, chat.disappearSeconds),
+      unread,
     };
     this.messages.push(msg);
     return msg;
+  }
+
+  markChatRead(chatPin: string, now = Date.now()): { lateOpen: boolean; wipeAt?: number } {
+    this.purge(now);
+    const chat = this.ensureChat(chatPin, now);
+    let lateOpen = false;
+    for (const msg of this.messages) {
+      if (msg.chatPin !== chatPin || !msg.unread) continue;
+      msg.unread = false;
+      msg.readAt = now;
+      if (isLateOpen(msg.createdAt, now)) {
+        lateOpen = true;
+      } else {
+        msg.expiresAt = expiresAtMs(msg.createdAt, chat.disappearSeconds);
+      }
+    }
+    if (lateOpen) {
+      chat.lateOpenWipeAt = chat.lateOpenWipeAt ?? lateOpenWipeAtMs(now);
+      for (const msg of this.messages) {
+        if (msg.chatPin === chatPin) msg.expiresAt = Math.min(msg.expiresAt, chat.lateOpenWipeAt);
+      }
+    }
+    this.purge(now);
+    return { lateOpen, wipeAt: chat.lateOpenWipeAt };
   }
 
   addWink(chatPin: string, id: string, winkId: string, now = Date.now()): VaultMessage {
@@ -124,15 +157,21 @@ export class ClientVault {
 
   /** On-query expiry filtering plus a full sweep of every retained record. */
   purge(now = Date.now()): void {
-    this.messages = this.messages.filter((m) => !isExpired(m.expiresAt, now) && !isOlderThanMaxRetention(m.createdAt, now));
+    for (const chat of this.chats.values()) {
+      if (chat.lateOpenWipeAt !== undefined && now >= chat.lateOpenWipeAt) {
+        this.messages = this.messages.filter((m) => m.chatPin !== chat.pin);
+        chat.lateOpenWipeAt = undefined;
+      }
+    }
+    this.messages = this.messages.filter((m) => !isExpired(m.expiresAt, now));
     this.callLogs = this.callLogs.filter((c) => !isExpired(c.expiresAt, now) && !isOlderThanMaxRetention(c.createdAt, now));
     this.nudges.purge(now);
     for (const [pin, session] of [...this.sessions.entries()]) {
-      if (isOlderThanMaxRetention(session.createdAt, now)) this.sessions.delete(pin);
+      if (now - session.createdAt >= MAX_UNREAD_RETENTION_MS) this.sessions.delete(pin);
     }
     for (const [pin, chat] of [...this.chats.entries()]) {
       const remaining = this.messages.some((m) => m.chatPin === pin);
-      if (!remaining && isOlderThanMaxRetention(chat.createdAt, now)) {
+      if (!remaining && isOlderThanUnreadRetention(chat.createdAt, now)) {
         this.chats.delete(pin);
       }
     }

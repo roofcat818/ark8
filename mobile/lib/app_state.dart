@@ -10,6 +10,7 @@ import 'l10n/ark8_l10n.dart';
 import 'l10n/locale_resolve.dart';
 import 'models.dart';
 import 'services/call_service.dart';
+import 'services/haptics.dart';
 import 'services/nearby_native.dart';
 import 'services/privacy.dart';
 import 'services/relay_client.dart';
@@ -42,15 +43,20 @@ class AppState extends ChangeNotifier {
   String? incomingCallFrom;
   bool incomingVideo = false;
   Map<String, dynamic>? incomingOffer;
+  String? activeChatPin;
   String? lastNudgePin;
+  String lastNudgeCharacter = 'ark8_char_1';
   int nudgeNonce = 0;
+  final haptics = HapticsBridge();
   String? lastWinkId;
   String? lastWinkChat;
   int winkNonce = 0;
-  WinkAvatar lastWinkAvatar = WinkAvatar(kind: 'monogram', glyph: 'A8');
+  String lastWinkCharacter = 'ark8_char_1';
   String languageOverride = 'system';
   String resolvedLanguage = 'en';
-  WinkAvatar avatar = WinkAvatar(kind: 'monogram', glyph: 'A8');
+  String characterId = 'ark8_char_1';
+  String pendingCharacterId = 'ark8_char_1';
+  final pendingCharacters = <String, String>{};
 
   Ark8L10n get l10n => Ark8L10n(resolvedLanguage);
   bool get isRtl => isRtlLanguage(resolvedLanguage);
@@ -81,8 +87,8 @@ class AppState extends ChangeNotifier {
     lockPin = await store.readLockPin();
     locked = lockPin != null || biometricEnabled;
     if (identity != null) {
-      if (avatar.kind == 'monogram' && (settings['avatarKind'] == null)) {
-        avatar = monogramAvatar(identity!.pin);
+      if (settings['characterId'] == null) {
+        characterId = defaultCharacterId(identity!.pin);
       }
       await _loadVault();
       vault.purge();
@@ -155,6 +161,7 @@ class AppState extends ChangeNotifier {
   Future<void> completeOnboarding({
     required String relayUrl,
     String? inviteCode,
+    String? characterId,
   }) async {
     this.relayUrl = relayUrl;
     this.inviteCode = inviteCode;
@@ -162,13 +169,13 @@ class AppState extends ChangeNotifier {
     preKeys = await generateLocalPreKeys(identity!);
     await store.writeIdentity(identity!);
     await store.writePreKeys(preKeys!);
-    avatar = monogramAvatar(identity!.pin);
+    this.characterId = resolveCharacterId(characterId ?? pendingCharacterId, identity!.pin);
     await store.writeSettings({
       'relayUrl': relayUrl,
       'inviteCode': inviteCode,
       'biometric': biometricEnabled,
       'language': languageOverride,
-      ..._avatarSettings(),
+      'characterId': this.characterId,
     });
     relay = RelayClient(baseUrl: relayUrl);
     await relay!.register(identity: identity!, preKeys: preKeys!, inviteCode: inviteCode);
@@ -206,13 +213,19 @@ class AppState extends ChangeNotifier {
 
   Future<void> addContactFromQr(String raw) async {
     final qr = decodeQrPayload(raw);
-    vault.contacts[qr.pin] = Contact(pin: qr.pin, signPub: qr.signPub, dhPub: qr.dhPub);
+    vault.contacts[qr.pin] = Contact(
+      pin: qr.pin,
+      signPub: qr.signPub,
+      dhPub: qr.dhPub,
+      characterId: pendingCharacters.remove(qr.pin),
+    );
     try {
       final bundle = await relay!.fetchBundle(qr.pin);
       await _storeContact(bundle);
     } catch (_) {
       await _persist();
       notifyListeners();
+      await _sendProfile(qr.pin);
     }
   }
 
@@ -221,10 +234,12 @@ class AppState extends ChangeNotifier {
       pin: bundle.pin,
       signPub: bundle.identitySignPub,
       dhPub: bundle.identityDhPub,
+      characterId: pendingCharacters.remove(bundle.pin) ?? vault.contacts[bundle.pin]?.characterId,
     );
     vault.chats.putIfAbsent(bundle.pin, () => ChatThread(pin: bundle.pin));
     await _persist();
     notifyListeners();
+    await _sendProfile(bundle.pin);
   }
 
   Future<SessionState> _ensureSession(String peerPin) async {
@@ -277,22 +292,28 @@ class AppState extends ChangeNotifier {
     error = null;
     await _sendPayload(
       peerPin,
-      InnerPayload(type: 'nudge', id: _uuid.v4(), sentAt: DateTime.now().millisecondsSinceEpoch, body: 'NUDGE'),
+      InnerPayload(
+        type: 'nudge',
+        id: _uuid.v4(),
+        sentAt: DateTime.now().millisecondsSinceEpoch,
+        body: 'NUDGE',
+        characterId: characterId,
+      ),
       preview: 'NUDGE',
       kind: 'nudge',
+      characterId: characterId,
     );
     lastNudgePin = peerPin;
+    lastNudgeCharacter = characterId;
     nudgeNonce++;
-    if (await Vibration.hasVibrator()) {
-      Vibration.vibrate(pattern: [0, 70, 40, 70, 40, 110]);
-    }
+    await haptics.nudge();
     notifyListeners();
     return true;
   }
 
   Future<void> sendWink(String peerPin, String winkId) async {
     if (!isWinkId(winkId)) return;
-    final snapshot = avatar;
+    final snapshot = characterId;
     await _sendPayload(
       peerPin,
       InnerPayload(
@@ -300,24 +321,17 @@ class AppState extends ChangeNotifier {
         id: _uuid.v4(),
         sentAt: DateTime.now().millisecondsSinceEpoch,
         body: winkId,
-        avatarKind: snapshot.kind,
-        avatarGlyph: snapshot.glyph,
-        mediaMime: snapshot.kind == 'image' ? snapshot.mime : null,
-        mediaB64: snapshot.kind == 'image' ? snapshot.imageB64 : null,
+        characterId: snapshot,
       ),
       preview: winkLabel(winkId),
       kind: 'wink',
       messageBody: winkId,
-      mediaB64: snapshot.kind == 'image' ? snapshot.imageB64 : null,
-      mediaMime: snapshot.kind == 'image' ? snapshot.mime : null,
-      avatarKind: snapshot.kind,
-      avatarGlyph: snapshot.glyph,
+      characterId: snapshot,
     );
     lastWinkChat = peerPin;
     lastWinkId = winkId;
-    lastWinkAvatar = snapshot;
+    lastWinkCharacter = snapshot;
     winkNonce++;
-    if (winkId == 'hug') await _warmHugHaptic();
     notifyListeners();
   }
 
@@ -382,14 +396,14 @@ class AppState extends ChangeNotifier {
     String? messageBody,
     String? mediaB64,
     String? mediaMime,
-    String? avatarKind,
-    String? avatarGlyph,
+    String? characterId,
   }) async {
     vault.purge();
     outbox.purgeExpired();
     final silent = payload.type == 'receipt' ||
         payload.type == 'call_signal' ||
-        payload.type == 'chat_delete_request';
+        payload.type == 'chat_delete_request' ||
+        payload.type == 'profile';
     final chat = vault.chats.putIfAbsent(peerPin, () => ChatThread(pin: peerPin));
     final msg = ChatMessage(
       id: payload.id,
@@ -400,8 +414,7 @@ class AppState extends ChangeNotifier {
       kind: kind,
       mediaB64: mediaB64,
       mediaMime: mediaMime,
-      avatarKind: avatarKind,
-      avatarGlyph: avatarGlyph,
+      characterId: characterId,
       expiresAt: expiresAtMs(payload.sentAt, chat.disappearSeconds),
     );
     if (!silent && preview.isNotEmpty) {
@@ -526,26 +539,27 @@ class AppState extends ChangeNotifier {
         body: 'NUDGE',
         sentAt: payload.sentAt,
         kind: 'nudge',
-        status: 'read',
-        expiresAt: expiresAtMs(payload.sentAt, chat.disappearSeconds),
+        status: 'delivered',
+        characterId: payload.characterId,
+        expiresAt: unreadExpiresAtMs(payload.sentAt),
       ));
       lastNudgePin = from;
+      lastNudgeCharacter = resolveCharacterId(payload.characterId, from);
       nudgeNonce++;
-      if (await Vibration.hasVibrator()) {
-        Vibration.vibrate(pattern: [0, 70, 40, 70, 40, 110]);
-      }
+      await haptics.nudge();
       await _sendPayload(
         from,
         InnerPayload(
           type: 'receipt',
           id: _uuid.v4(),
           sentAt: DateTime.now().millisecondsSinceEpoch,
-          receipt: 'read',
+          receipt: 'delivered',
           targetId: payload.id,
         ),
         preview: '',
         kind: 'system',
       );
+      if (activeChatPin == from) await markChatRead(from);
       return;
     }
     if (payload.type == 'wink') {
@@ -558,44 +572,32 @@ class AppState extends ChangeNotifier {
         body: payload.body!,
         sentAt: payload.sentAt,
         kind: 'wink',
-        status: 'read',
-        mediaB64: payload.mediaB64,
-        mediaMime: payload.mediaMime,
-        avatarKind: payload.avatarKind,
-        avatarGlyph: payload.avatarGlyph,
-        expiresAt: expiresAtMs(payload.sentAt, chat.disappearSeconds),
+        status: 'delivered',
+        characterId: payload.characterId,
+        expiresAt: unreadExpiresAtMs(payload.sentAt),
       ));
-      final incomingAvatar = winkAvatarFromPayload(
-        avatarKind: payload.avatarKind,
-        avatarGlyph: payload.avatarGlyph,
-        mediaMime: payload.mediaMime,
-        mediaB64: payload.mediaB64,
-        fallbackPin: from,
-      );
+      final incomingCharacter = resolveCharacterId(payload.characterId, from);
       final contact = vault.contacts[from];
       if (contact != null) {
-        contact.avatarKind = incomingAvatar.kind;
-        contact.avatarGlyph = incomingAvatar.glyph;
-        contact.avatarImageB64 = incomingAvatar.imageB64;
-        contact.avatarMime = incomingAvatar.mime;
+        contact.characterId = incomingCharacter;
       }
       lastWinkChat = from;
       lastWinkId = payload.body;
-      lastWinkAvatar = incomingAvatar;
+      lastWinkCharacter = incomingCharacter;
       winkNonce++;
-      if (payload.body == 'hug') await _warmHugHaptic();
       await _sendPayload(
         from,
         InnerPayload(
           type: 'receipt',
           id: _uuid.v4(),
           sentAt: DateTime.now().millisecondsSinceEpoch,
-          receipt: 'read',
+          receipt: 'delivered',
           targetId: payload.id,
         ),
         preview: '',
         kind: 'system',
       );
+      if (activeChatPin == from) await markChatRead(from);
       return;
     }
     if (payload.type == 'sticker') {
@@ -608,8 +610,8 @@ class AppState extends ChangeNotifier {
         body: payload.body!,
         sentAt: payload.sentAt,
         kind: 'sticker',
-        status: 'read',
-        expiresAt: expiresAtMs(payload.sentAt, chat.disappearSeconds),
+        status: 'delivered',
+        expiresAt: unreadExpiresAtMs(payload.sentAt),
       ));
       await _sendPayload(
         from,
@@ -617,12 +619,25 @@ class AppState extends ChangeNotifier {
           type: 'receipt',
           id: _uuid.v4(),
           sentAt: DateTime.now().millisecondsSinceEpoch,
-          receipt: 'read',
+          receipt: 'delivered',
           targetId: payload.id,
         ),
         preview: '',
         kind: 'system',
       );
+      if (activeChatPin == from) await markChatRead(from);
+      return;
+    }
+    if (payload.type == 'profile') {
+      final id = resolveCharacterId(payload.characterId, from);
+      final contact = vault.contacts[from];
+      if (contact != null) {
+        contact.characterId = id;
+      } else {
+        pendingCharacters[from] = id;
+      }
+      await _persist();
+      notifyListeners();
       return;
     }
     if (payload.type == 'gif') {
@@ -642,8 +657,8 @@ class AppState extends ChangeNotifier {
         kind: 'gif',
         mediaB64: payload.mediaB64,
         mediaMime: payload.mediaMime,
-        status: 'read',
-        expiresAt: expiresAtMs(payload.sentAt, chat.disappearSeconds),
+        status: 'delivered',
+        expiresAt: unreadExpiresAtMs(payload.sentAt),
       ));
       await _sendPayload(
         from,
@@ -651,12 +666,13 @@ class AppState extends ChangeNotifier {
           type: 'receipt',
           id: _uuid.v4(),
           sentAt: DateTime.now().millisecondsSinceEpoch,
-          receipt: 'read',
+          receipt: 'delivered',
           targetId: payload.id,
         ),
         preview: '',
         kind: 'system',
       );
+      if (activeChatPin == from) await markChatRead(from);
       return;
     }
     final chat = vault.chats.putIfAbsent(from, () => ChatThread(pin: from));
@@ -672,8 +688,8 @@ class AppState extends ChangeNotifier {
       body: body,
       sentAt: payload.sentAt,
       kind: payload.type == 'ping' ? 'ping' : payload.type == 'screenshot' ? 'screenshot' : 'text',
-      status: 'read',
-      expiresAt: expiresAtMs(payload.sentAt, chat.disappearSeconds),
+      status: 'delivered',
+      expiresAt: unreadExpiresAtMs(payload.sentAt),
     ));
     await _sendPayload(
       from,
@@ -681,12 +697,13 @@ class AppState extends ChangeNotifier {
         type: 'receipt',
         id: _uuid.v4(),
         sentAt: DateTime.now().millisecondsSinceEpoch,
-        receipt: 'read',
+        receipt: 'delivered',
         targetId: payload.id,
       ),
       preview: '',
       kind: 'system',
     );
+    if (activeChatPin == from) await markChatRead(from);
     if (payload.type == 'ping' && await Vibration.hasVibrator()) {
       Vibration.vibrate(duration: 120);
     }
@@ -703,8 +720,21 @@ class AppState extends ChangeNotifier {
   Future<void> markChatRead(String pin) async {
     final chat = vault.chats[pin];
     if (chat == null) return;
-    for (final m in chat.messages.where((m) => !m.outgoing && m.status != 'read')) {
-      m.status = 'read';
+    final unreadIds = chat.messages.where((m) => m.unread).map((m) => m.id).toList();
+    vault.markChatRead(pin);
+    for (final id in unreadIds) {
+      await _sendPayload(
+        pin,
+        InnerPayload(
+          type: 'receipt',
+          id: _uuid.v4(),
+          sentAt: DateTime.now().millisecondsSinceEpoch,
+          receipt: 'read',
+          targetId: id,
+        ),
+        preview: '',
+        kind: 'system',
+      );
     }
     await _persist();
     notifyListeners();
@@ -924,67 +954,43 @@ class AppState extends ChangeNotifier {
     await _writeSettings();
   }
 
-  Future<void> setAvatarMonogram() async {
-    avatar = monogramAvatar(identity?.pin ?? 'ARK8');
+  Future<void> setCharacter(String id) async {
+    if (!isCharacterId(id)) return;
+    characterId = id;
+    pendingCharacterId = id;
     await _writeSettings();
     notifyListeners();
-  }
-
-  Future<void> setAvatarIcon(String icon) async {
-    if (!isAvatarIcon(icon)) return;
-    avatar = WinkAvatar(kind: 'icon', glyph: icon);
-    await _writeSettings();
-    notifyListeners();
-  }
-
-  Future<void> setAvatarImage(Uint8List bytes) async {
-    assertAvatarImage(bytes);
-    avatar = WinkAvatar(
-      kind: 'image',
-      glyph: defaultMonogram(identity?.pin ?? 'ARK8'),
-      mime: avatarMimeForBytes(bytes),
-      imageB64: bytesToB64(bytes),
-    );
-    await _writeSettings();
-    notifyListeners();
-  }
-
-  WinkAvatar avatarFor(String pin) {
-    if (identity?.pin == pin) return avatar;
-    final contact = vault.contacts[pin];
-    if (contact?.avatarKind != null) {
-      return winkAvatarFromPayload(
-        avatarKind: contact!.avatarKind,
-        avatarGlyph: contact.avatarGlyph,
-        mediaMime: contact.avatarMime,
-        mediaB64: contact.avatarImageB64,
-        fallbackPin: pin,
-      );
+    if (identity == null) return;
+    for (final pin in vault.contacts.keys.toList()) {
+      await _sendProfile(pin);
     }
-    return monogramAvatar(pin);
+  }
+
+  String characterFor(String pin) {
+    if (identity?.pin == pin) return characterId;
+    final stored = vault.contacts[pin]?.characterId ?? pendingCharacters[pin];
+    return resolveCharacterId(stored, pin);
   }
 
   void _loadAvatar(Map<String, dynamic> settings) {
-    final kind = settings['avatarKind'] as String?;
-    if (kind == null) {
-      avatar = monogramAvatar(identity?.pin ?? 'ARK8');
-      return;
-    }
-    avatar = winkAvatarFromPayload(
-      avatarKind: kind,
-      avatarGlyph: settings['avatarGlyph'] as String?,
-      mediaMime: settings['avatarMime'] as String?,
-      mediaB64: settings['avatarImageB64'] as String?,
-      fallbackPin: identity?.pin ?? 'ARK8',
-    );
+    characterId = resolveCharacterId(settings['characterId'] as String?, identity?.pin ?? 'ARK8');
+    pendingCharacterId = characterId;
   }
 
-  Map<String, dynamic> _avatarSettings() => {
-        'avatarKind': avatar.kind,
-        'avatarGlyph': avatar.glyph,
-        if (avatar.mime != null) 'avatarMime': avatar.mime,
-        if (avatar.imageB64 != null) 'avatarImageB64': avatar.imageB64,
-      };
+  Future<void> _sendProfile(String peerPin) async {
+    if (identity == null) return;
+    await _sendPayload(
+      peerPin,
+      InnerPayload(
+        type: 'profile',
+        id: _uuid.v4(),
+        sentAt: DateTime.now().millisecondsSinceEpoch,
+        characterId: characterId,
+      ),
+      preview: '',
+      kind: 'system',
+    );
+  }
 
   Future<void> _writeSettings() async {
     final settings = await store.readSettings();
@@ -992,14 +998,8 @@ class AppState extends ChangeNotifier {
     settings['inviteCode'] = inviteCode;
     settings['biometric'] = biometricEnabled;
     settings['language'] = languageOverride;
-    settings.addAll(_avatarSettings());
+    settings['characterId'] = characterId;
     await store.writeSettings(settings);
-  }
-
-  Future<void> _warmHugHaptic() async {
-    if (await Vibration.hasVibrator()) {
-      Vibration.vibrate(pattern: [0, 36, 48, 92]);
-    }
   }
 
   Future<void> panicWipe() async {
@@ -1009,7 +1009,9 @@ class AppState extends ChangeNotifier {
     identity = null;
     preKeys = null;
     languageOverride = 'system';
-    avatar = WinkAvatar(kind: 'monogram', glyph: 'A8');
+    characterId = 'ark8_char_1';
+    pendingCharacterId = 'ark8_char_1';
+    pendingCharacters.clear();
     refreshSystemLocale();
     vault.chats.clear();
     vault.contacts.clear();

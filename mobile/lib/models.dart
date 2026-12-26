@@ -5,10 +5,7 @@ class Contact {
     required this.dhPub,
     this.displayName,
     this.verified = false,
-    this.avatarKind,
-    this.avatarGlyph,
-    this.avatarImageB64,
-    this.avatarMime,
+    this.characterId,
   });
 
   final String pin;
@@ -16,10 +13,7 @@ class Contact {
   final String dhPub;
   String? displayName;
   bool verified;
-  String? avatarKind;
-  String? avatarGlyph;
-  String? avatarImageB64;
-  String? avatarMime;
+  String? characterId;
 
   String get label => (displayName != null && displayName!.trim().isNotEmpty) ? displayName! : pin;
 
@@ -29,10 +23,7 @@ class Contact {
         'dhPub': dhPub,
         'displayName': displayName,
         'verified': verified,
-        if (avatarKind != null) 'avatarKind': avatarKind,
-        if (avatarGlyph != null) 'avatarGlyph': avatarGlyph,
-        if (avatarImageB64 != null) 'avatarImageB64': avatarImageB64,
-        if (avatarMime != null) 'avatarMime': avatarMime,
+        if (characterId != null) 'characterId': characterId,
       };
 
   factory Contact.fromJson(Map<String, dynamic> j) => Contact(
@@ -41,10 +32,7 @@ class Contact {
         dhPub: j['dhPub'] as String,
         displayName: j['displayName'] as String?,
         verified: j['verified'] as bool? ?? false,
-        avatarKind: j['avatarKind'] as String?,
-        avatarGlyph: j['avatarGlyph'] as String?,
-        avatarImageB64: j['avatarImageB64'] as String?,
-        avatarMime: j['avatarMime'] as String?,
+        characterId: j['characterId'] as String?,
       );
 }
 
@@ -59,8 +47,8 @@ class ChatMessage {
     this.kind = 'text',
     this.mediaB64,
     this.mediaMime,
-    this.avatarKind,
-    this.avatarGlyph,
+    this.characterId,
+    this.readAt,
     int? expiresAt,
   }) : expiresAt = expiresAt ?? (sentAt + 86400000);
 
@@ -73,9 +61,11 @@ class ChatMessage {
   final String kind; // text | ping | system | screenshot | nudge | wink | sticker | gif
   final String? mediaB64;
   final String? mediaMime;
-  final String? avatarKind;
-  final String? avatarGlyph;
+  final String? characterId;
+  int? readAt;
   int expiresAt;
+
+  bool get unread => !outgoing && status != 'read';
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -88,8 +78,8 @@ class ChatMessage {
         'expiresAt': expiresAt,
         if (mediaB64 != null) 'mediaB64': mediaB64,
         if (mediaMime != null) 'mediaMime': mediaMime,
-        if (avatarKind != null) 'avatarKind': avatarKind,
-        if (avatarGlyph != null) 'avatarGlyph': avatarGlyph,
+        if (characterId != null) 'characterId': characterId,
+        if (readAt != null) 'readAt': readAt,
       };
 
   factory ChatMessage.fromJson(Map<String, dynamic> j) => ChatMessage(
@@ -103,8 +93,8 @@ class ChatMessage {
         expiresAt: j['expiresAt'] as int?,
         mediaB64: j['mediaB64'] as String?,
         mediaMime: j['mediaMime'] as String?,
-        avatarKind: j['avatarKind'] as String?,
-        avatarGlyph: j['avatarGlyph'] as String?,
+        characterId: j['characterId'] as String?,
+        readAt: j['readAt'] as int?,
       );
 }
 
@@ -114,12 +104,14 @@ class ChatThread {
     this.disappearSeconds = 86400,
     List<ChatMessage>? messages,
     int? createdAt,
+    this.lateOpenWipeAt,
   })  : messages = messages ?? [],
         createdAt = createdAt ?? DateTime.now().millisecondsSinceEpoch;
 
   final String pin;
   int disappearSeconds;
   final int createdAt;
+  int? lateOpenWipeAt;
   final List<ChatMessage> messages;
 
   ChatMessage? get last => messages.isEmpty ? null : messages.last;
@@ -128,6 +120,7 @@ class ChatThread {
         'pin': pin,
         'disappearSeconds': disappearSeconds,
         'createdAt': createdAt,
+        if (lateOpenWipeAt != null) 'lateOpenWipeAt': lateOpenWipeAt,
         'messages': messages.map((m) => m.toJson()).toList(),
       };
 
@@ -135,6 +128,7 @@ class ChatThread {
         pin: j['pin'] as String,
         disappearSeconds: j['disappearSeconds'] as int? ?? 86400,
         createdAt: j['createdAt'] as int?,
+        lateOpenWipeAt: j['lateOpenWipeAt'] as int?,
         messages: (j['messages'] as List? ?? [])
             .map((e) => ChatMessage.fromJson(e as Map<String, dynamic>))
             .toList(),

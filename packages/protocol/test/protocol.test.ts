@@ -30,18 +30,27 @@ import {
   openNearby,
   clampDisappearSeconds,
   clampRetentionMs,
+  clampUnreadRetentionMs,
+  MAX_UNREAD_RETENTION_MS,
+  LATE_OPEN_TTL_MS,
+  formatCountdown,
   ClientVault,
   NudgeLedger,
   isWinkId,
   winkLabel,
+  isEffectId,
+  EFFECT_IDS,
+  WINK_IDS,
   isStickerId,
   stickerLabel,
   isGifBytes,
   assertGifPayload,
   MAX_GIF_BYTES,
-  assertWinkAvatar,
-  winkAvatarFromPayload,
-  defaultMonogram,
+  CHARACTER_IDS,
+  ARK8_CHARACTERS,
+  isCharacterId,
+  defaultCharacterId,
+  resolveCharacterId,
   type InnerPayload,
 } from '../src/index.js';
 
@@ -242,21 +251,33 @@ describe('nearby encrypted envelopes', () => {
   });
 });
 
-describe('24h retention ceiling', () => {
+describe('ARK8 retention rules', () => {
   it('clamps disappearing timers to 24h and never allows forever', () => {
     assert.equal(clampDisappearSeconds(null), 86400);
     assert.equal(clampDisappearSeconds(0), 86400);
     assert.equal(clampDisappearSeconds(30), 30);
     assert.equal(clampDisappearSeconds(999999), 86400);
     assert.equal(clampRetentionMs(14 * 24 * 60 * 60 * 1000), 86400000);
+    assert.equal(clampUnreadRetentionMs(14 * 24 * 60 * 60 * 1000), MAX_UNREAD_RETENTION_MS);
+    assert.equal(formatCountdown(LATE_OPEN_TTL_MS), '08:00');
   });
 
-  it('purges local vault records older than 24h so they cannot be read', () => {
+  it('keeps unread messages for up to 8 days and purges them after that', () => {
     const vault = new ClientVault();
     const t0 = 1_700_000_000_000;
-    vault.addMessage('AAAA-BBBB', 'm1', 'fresh', t0);
+    vault.addMessage('AAAA-BBBB', 'u1', 'unread', t0, true);
+    assert.equal(vault.readMessage('u1', t0 + 7 * 86_400_000)?.body, 'unread');
+    vault.purge(t0 + MAX_UNREAD_RETENTION_MS);
+    assert.equal(vault.readMessage('u1', t0 + MAX_UNREAD_RETENTION_MS), undefined);
+  });
+
+  it('purges messages opened within 24h after the 24h ceiling', () => {
+    const vault = new ClientVault();
+    const t0 = 1_700_000_000_000;
+    vault.addMessage('AAAA-BBBB', 'm1', 'fresh', t0, true);
     vault.addCallLog('AAAA-BBBB', 'c1', t0);
     vault.putSession('AAAA-BBBB', { rk: 'secret' }, t0);
+    vault.markChatRead('AAAA-BBBB', t0 + 60_000);
     assert.equal(vault.readMessage('m1', t0 + 1000)?.body, 'fresh');
 
     const later = t0 + 86_400_000;
@@ -264,7 +285,21 @@ describe('24h retention ceiling', () => {
     assert.equal(vault.readMessage('m1', later), undefined);
     assert.equal(vault.readMessages('AAAA-BBBB', later).length, 0);
     assert.equal(vault.readCallLogs(later).length, 0);
-    assert.equal(vault.sessions.has('AAAA-BBBB'), false);
+    assert.equal(vault.sessions.has('AAAA-BBBB'), true);
+  });
+
+  it('starts an 8-minute wipe when a message is opened after 24h', () => {
+    const vault = new ClientVault();
+    const t0 = 1_700_000_000_000;
+    vault.addMessage('AAAA-BBBB', 'late', 'old unread', t0, true);
+    vault.addMessage('AAAA-BBBB', 'newer', 'also here', t0 + 1000, true);
+    const opened = t0 + 86_400_000 + 5_000;
+    const result = vault.markChatRead('AAAA-BBBB', opened);
+    assert.equal(result.lateOpen, true);
+    assert.equal(result.wipeAt, opened + LATE_OPEN_TTL_MS);
+    assert.equal(vault.readMessages('AAAA-BBBB', opened + LATE_OPEN_TTL_MS - 1).length, 2);
+    vault.purge(opened + LATE_OPEN_TTL_MS);
+    assert.equal(vault.readMessages('AAAA-BBBB', opened + LATE_OPEN_TTL_MS).length, 0);
   });
 
   it('honors a shorter disappearing timer under the 24h ceiling', () => {
@@ -328,70 +363,108 @@ describe('nudge rate limit and encrypted winks', () => {
   });
 
   it('accepts only the curated wink catalog and expires wink records after 24h', () => {
-    assert.equal(isWinkId('kiss'), true);
-    assert.equal(isWinkId('water_balloon'), true);
-    assert.equal(isWinkId('hug'), true);
-    assert.equal(isWinkId('spark'), true);
+    assert.deepEqual([...EFFECT_IDS], ['nudge', 'kiss', 'water_balloon', 'hug', 'knock', 'high_five', 'shhh', 'wink']);
+    assert.equal(EFFECT_IDS.length, 8);
+    assert.equal(WINK_IDS.length, 7);
+    assert.equal(isEffectId('nudge'), true);
+    assert.equal(isWinkId('nudge'), false);
+    for (const id of WINK_IDS) {
+      assert.equal(isWinkId(id), true);
+      assert.equal(isEffectId(id), true);
+    }
+    assert.equal(isWinkId('spark'), false);
     assert.equal(isWinkId('rainbow'), false);
     assert.equal(winkLabel('kiss'), 'Kiss');
     assert.equal(winkLabel('hug'), 'Hug');
+    assert.equal(winkLabel('knock'), 'Knock');
     const vault = new ClientVault();
     const t0 = 1_700_000_000_000;
-    vault.addWink('PEER-PIN1', 'w1', 'spark', t0);
+    vault.addWink('PEER-PIN1', 'w1', 'knock', t0);
     vault.addWink('PEER-PIN1', 'w2', 'hug', t0);
-    assert.equal(vault.readMessage('w1', t0 + 1000)?.body, 'Ping/Spark');
+    vault.addWink('PEER-PIN1', 'w3', 'wink', t0);
+    assert.equal(vault.readMessage('w1', t0 + 1000)?.body, 'Knock');
     assert.equal(vault.readMessage('w2', t0 + 1000)?.body, 'Hug');
+    assert.equal(vault.readMessage('w3', t0 + 1000)?.body, 'Wink');
     vault.purge(t0 + 86_400_000);
     assert.equal(vault.readMessage('w1', t0 + 86_400_000), undefined);
     assert.equal(vault.readMessage('w2', t0 + 86_400_000), undefined);
+    assert.equal(vault.readMessage('w3', t0 + 86_400_000), undefined);
   });
 
-  it('carries sender avatar snapshots inside Double Ratchet hug and kiss payloads', () => {
+  it('serializes compact ARK8 character ids inside Double Ratchet wink and profile payloads', () => {
+    assert.equal(CHARACTER_IDS.length, 8);
+    assert.equal(ARK8_CHARACTERS.filter((c) => c.presentation === 'male').length, 4);
+    assert.equal(ARK8_CHARACTERS.filter((c) => c.presentation === 'female').length, 4);
+    assert.equal(isCharacterId('ark8_char_1'), true);
+    assert.equal(isCharacterId('ark8_char_8'), true);
+    assert.equal(isCharacterId('msn-heart'), false);
     const alice = generateIdentity();
     const bob = generateIdentity();
     const bobPre = generateLocalPreKeys(bob, 3);
     const bundle = publicBundle(bob, bobPre.signed, bobPre.oneTime[0]);
     const started = startSessionAlice(alice, bundle);
-    const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01]);
-    const imageAvatar = {
-      kind: 'image' as const,
-      glyph: defaultMonogram(alice.pin),
-      mime: 'image/png',
-      imageB64: bytesToB64(png),
-    };
-    assertWinkAvatar(imageAvatar);
     const hug: InnerPayload = {
       type: 'wink',
       id: 'hug-1',
       sentAt: Date.now(),
       body: 'hug',
-      avatarKind: 'icon',
-      avatarGlyph: 'ark',
+      characterId: 'ark8_char_6',
     };
     const env = encryptPayload(alice, bob.pin, started.session, hug, started.x3dh);
     const bobSession = startSessionBob(bob, bobPre, env);
     const got = decryptPayload(bobSession, env);
     assert.equal(got.body, 'hug');
-    assert.equal(got.avatarKind, 'icon');
-    assert.equal(got.avatarGlyph, 'ark');
+    assert.equal(got.characterId, 'ark8_char_6');
     const kiss: InnerPayload = {
       type: 'wink',
       id: 'kiss-1',
       sentAt: Date.now(),
       body: 'kiss',
-      avatarKind: imageAvatar.kind,
-      avatarGlyph: imageAvatar.glyph,
-      mediaMime: imageAvatar.mime,
-      mediaB64: imageAvatar.imageB64,
+      characterId: 'ark8_char_2',
     };
     const env2 = encryptPayload(alice, bob.pin, started.session, kiss);
     const got2 = decryptPayload(bobSession, env2);
     assert.equal(got2.body, 'kiss');
-    assert.equal(got2.avatarKind, 'image');
-    assert.equal(got2.mediaB64, imageAvatar.imageB64);
-    const resolved = winkAvatarFromPayload(got2, alice.pin);
-    assert.equal(resolved.kind, 'image');
-    assert.throws(() => assertWinkAvatar({ kind: 'icon', glyph: 'msn-heart' }));
+    assert.equal(got2.characterId, 'ark8_char_2');
+    const profile: InnerPayload = {
+      type: 'profile',
+      id: 'profile-1',
+      sentAt: Date.now(),
+      characterId: 'ark8_char_8',
+    };
+    const env3 = encryptPayload(alice, bob.pin, started.session, profile);
+    const got3 = decryptPayload(bobSession, env3);
+    assert.equal(got3.type, 'profile');
+    assert.equal(got3.characterId, 'ark8_char_8');
+    assert.equal(resolveCharacterId(got3.characterId, alice.pin), 'ark8_char_8');
+    assert.equal(isCharacterId(defaultCharacterId(alice.pin)), true);
+
+    const effects = ['kiss', 'water_balloon', 'hug', 'knock', 'high_five', 'shhh', 'wink'] as const;
+    for (const [index, effect] of effects.entries()) {
+      const characterId = CHARACTER_IDS[index % CHARACTER_IDS.length];
+      const payload: InnerPayload = {
+        type: 'wink',
+        id: `fx-${effect}`,
+        sentAt: Date.now(),
+        body: effect,
+        characterId,
+      };
+      const envFx = encryptPayload(alice, bob.pin, started.session, payload);
+      const gotFx = decryptPayload(bobSession, envFx);
+      assert.equal(gotFx.body, effect);
+      assert.equal(gotFx.characterId, characterId);
+    }
+    const nudge: InnerPayload = {
+      type: 'nudge',
+      id: 'nudge-1',
+      sentAt: Date.now(),
+      body: 'NUDGE',
+      characterId: 'ark8_char_4',
+    };
+    const envNudge = encryptPayload(alice, bob.pin, started.session, nudge);
+    const gotNudge = decryptPayload(bobSession, envNudge);
+    assert.equal(gotNudge.type, 'nudge');
+    assert.equal(gotNudge.characterId, 'ark8_char_4');
   });
 });
 

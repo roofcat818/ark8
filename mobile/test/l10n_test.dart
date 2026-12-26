@@ -34,11 +34,27 @@ void main() {
       expect(l10n.t('kiss'), isNotEmpty);
       expect(l10n.t('hug'), isNotEmpty);
       expect(l10n.t('waterBalloon'), isNotEmpty);
+      expect(l10n.t('knock'), isNotEmpty);
+      expect(l10n.t('highFive'), isNotEmpty);
+      expect(l10n.t('shhh'), isNotEmpty);
+      expect(l10n.t('winkEffect'), isNotEmpty);
+      expect(l10n.t('nudgeEffect'), isNotEmpty);
+      expect(l10n.winkName('knock'), l10n.t('knock'));
+      expect(l10n.winkName('high_five'), l10n.t('highFive'));
+      expect(l10n.winkName('shhh'), l10n.t('shhh'));
+      expect(l10n.winkName('wink'), l10n.t('winkEffect'));
+      expect(l10n.winkName('nudge'), l10n.t('nudgeEffect'));
       expect(l10n.t('languageSystem'), isNotEmpty);
+      expect(l10n.t('chooseCharacter'), isNotEmpty);
+      expect(l10n.t('characterHint'), isNotEmpty);
       expect(l10n.fill('nudge', {'quota': '2/2'}), contains('2/2'));
     }
     expect(const Ark8L10n('tr').t('kiss'), 'Öpücük');
     expect(const Ark8L10n('tr').t('hug'), 'Sarılma');
+    expect(const Ark8L10n('tr').t('knock'), 'Tık Tık');
+    expect(const Ark8L10n('tr').t('highFive'), 'Çak Bir Beşlik');
+    expect(const Ark8L10n('tr').t('shhh'), 'Şşş');
+    expect(const Ark8L10n('tr').t('winkEffect'), 'Göz Kırpma');
     expect(const Ark8L10n('ar').isRtl, true);
     expect(const Ark8L10n('zz').t('unlock'), 'Unlock');
   });

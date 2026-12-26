@@ -16,8 +16,12 @@ import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
 import android.content.pm.PackageManager
 import android.net.wifi.p2p.WifiP2pManager
+import android.os.Build
 import android.os.Bundle
 import android.os.ParcelUuid
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.view.WindowManager
 import androidx.core.app.ActivityCompat
 import io.flutter.embedding.android.FlutterFragmentActivity
@@ -31,6 +35,7 @@ class MainActivity : FlutterFragmentActivity() {
     private val privacyEvents = "app.ark8.messenger/privacy_events"
     private val nearbyChannel = "app.ark8.messenger/nearby"
     private val nearbyEvents = "app.ark8.messenger/nearby_events"
+    private val hapticsChannel = "app.ark8.messenger/haptics"
     private val serviceUuid: UUID = UUID.fromString("8f0e2c1a-51b8-4a11-9c8e-51b800000001")
     private val charUuid: UUID = UUID.fromString("8f0e2c1a-51b8-4a11-9c8e-51b800000002")
 
@@ -101,6 +106,20 @@ class MainActivity : FlutterFragmentActivity() {
                     else -> result.notImplemented()
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, hapticsChannel)
+            .setMethodCallHandler { call, result ->
+                if (call.method == "play") {
+                    val pattern = call.argument<String>("pattern") ?: "nudge"
+                    if (pattern == "nudge") {
+                        playNudgeHaptic()
+                        result.success(true)
+                    } else {
+                        result.success(false)
+                    }
+                } else {
+                    result.notImplemented()
+                }
+            }
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, nearbyEvents)
             .setStreamHandler(object : EventChannel.StreamHandler {
                 override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
@@ -110,6 +129,24 @@ class MainActivity : FlutterFragmentActivity() {
                     nearbySink = null
                 }
             })
+    }
+
+    private fun playNudgeHaptic() {
+        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val manager = getSystemService(VIBRATOR_MANAGER_SERVICE) as VibratorManager
+            manager.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            getSystemService(VIBRATOR_SERVICE) as Vibrator
+        }
+        val timings = longArrayOf(0, 90, 40, 130, 40, 170, 50, 230)
+        val amplitudes = intArrayOf(0, 255, 0, 255, 0, 255, 0, 255)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            vibrator.vibrate(VibrationEffect.createWaveform(timings, amplitudes, -1))
+        } else {
+            @Suppress("DEPRECATION")
+            vibrator.vibrate(timings, -1)
+        }
     }
 
     private fun startNearby(kind: String) {

@@ -1,8 +1,6 @@
-import 'retention.dart';
-
 /// Classic MSN-style nudge: at most 2 per chat in any rolling 24-hour window.
 const nudgeLimitPerWindow = 2;
-const nudgeWindowMs = maxRetentionMs;
+const nudgeWindowMs = 86400000;
 
 class NudgeLedger {
   final Map<String, List<int>> sent = {};

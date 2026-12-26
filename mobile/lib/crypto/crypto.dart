@@ -14,5 +14,6 @@ export 'x3dh.dart';
 export 'chat_delete.dart';
 export 'nudge.dart';
 export 'wink.dart';
+export 'character.dart';
 export 'sticker.dart';
 export 'media.dart';

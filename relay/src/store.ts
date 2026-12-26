@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pairHash, tombstoneHash } from '@ark8/protocol';
 
-export const MAX_RETENTION_MS = 86_400_000;
+export const MAX_RETENTION_MS = 8 * 86_400_000;
+export const TOMBSTONE_TTL_MS = 86_400_000;
 
 export interface StoredAccount {
   pin: string;
@@ -189,7 +190,7 @@ export class RelayStore {
     const hash = tombstoneHash(fromPin, peerPin);
     const pair = pairHash(fromPin, peerPin);
     const existing = this.tombstones.get(hash);
-    const deletedBy = new Set(existing && !this.expired(existing.createdAt, now) ? existing.deletedBy : []);
+    const deletedBy = new Set(existing && now - existing.createdAt < TOMBSTONE_TTL_MS ? existing.deletedBy : []);
     deletedBy.add(fromPin);
     const tomb: Tombstone = {
       hash,
@@ -212,7 +213,7 @@ export class RelayStore {
     const hash = tombstoneHash(fromPin, peerPin);
     const tomb = this.tombstones.get(hash);
     if (!tomb) return undefined;
-    if (this.expired(tomb.createdAt, now)) {
+    if (now - tomb.createdAt >= TOMBSTONE_TTL_MS) {
       this.tombstones.delete(hash);
       this.persist();
       return undefined;
@@ -230,7 +231,7 @@ export class RelayStore {
       }
     }
     for (const [hash, tomb] of [...this.tombstones.entries()]) {
-      if (now - tomb.createdAt >= ttl) {
+      if (now - tomb.createdAt >= TOMBSTONE_TTL_MS) {
         this.tombstones.delete(hash);
         n += 1;
       }

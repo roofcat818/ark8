@@ -1,8 +1,6 @@
-import { MAX_RETENTION_MS } from './retention.js';
-
 /** Classic MSN-style nudge: at most 2 per chat in any rolling 24-hour window. */
 export const NUDGE_LIMIT_PER_WINDOW = 2;
-export const NUDGE_WINDOW_MS = MAX_RETENTION_MS;
+export const NUDGE_WINDOW_MS = 86_400_000;
 
 export interface NudgeSnapshot {
   sent: Record<string, number[]>;

@@ -12,7 +12,7 @@ services:
       INVITE_REQUIRED: "true"
       INVITE_CODES: "ARK8-INVITE"
       INVITE_SINGLE_USE: "false"
-      ENVELOPE_TTL_MS: "86400000"
+      ENVELOPE_TTL_MS: "691200000"
       TURN_SECRET: "change-me-turn-secret"
       TURN_URLS: "turn:127.0.0.1:3478"
       TURN_TTL_SEC: "3600"

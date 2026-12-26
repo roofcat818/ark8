@@ -14,5 +14,6 @@ export * from './chat_delete.js';
 export * from './vault.js';
 export * from './nudge.js';
 export * from './wink.js';
+export * from './character.js';
 export * from './sticker.js';
 export * from './media.js';

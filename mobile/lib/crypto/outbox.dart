@@ -46,7 +46,7 @@ class OfflineOutbox {
 
   void enqueue(OutboxItem item) => _items.add(item);
 
-  int purgeExpired([int? nowMs, int maxAgeMs = 86400000]) {
+  int purgeExpired([int? nowMs, int maxAgeMs = 8 * 86400000]) {
     final now = nowMs ?? DateTime.now().millisecondsSinceEpoch;
     final before = _items.length;
     _items.removeWhere((i) => now - i.createdAt >= maxAgeMs);

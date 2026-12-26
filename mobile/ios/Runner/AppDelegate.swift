@@ -2,11 +2,14 @@ import Flutter
 import UIKit
 import MultipeerConnectivity
 import CoreBluetooth
+import AudioToolbox
+import CoreHaptics
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private let privacy = PrivacyShield()
   private let nearby = NearbyBridge()
+  private let haptics = HapticBridge()
 
   override func application(
     _ application: UIApplication,
@@ -39,6 +42,7 @@ import CoreBluetooth
     let messenger = engineBridge.applicationRegistrar.messenger()
     privacy.attach(messenger: messenger)
     nearby.attach(messenger: messenger)
+    haptics.attach(messenger: messenger)
   }
 
   override func applicationWillResignActive(_ application: UIApplication) {
@@ -94,6 +98,59 @@ final class PrivacyShield {
   func hideBlur() {
     blur?.removeFromSuperview()
     blur = nil
+  }
+}
+
+final class HapticBridge {
+  private var engine: CHHapticEngine?
+
+  func attach(messenger: FlutterBinaryMessenger) {
+    FlutterMethodChannel(name: "app.ark8.messenger/haptics", binaryMessenger: messenger)
+      .setMethodCallHandler { call, result in
+        if call.method == "play" {
+          let pattern = (call.arguments as? [String: Any])?["pattern"] as? String ?? "nudge"
+          if pattern == "nudge" {
+            self.playNudge()
+            result(true)
+          } else {
+            result(false)
+          }
+        } else {
+          result(FlutterMethodNotImplemented)
+        }
+      }
+  }
+
+  private func playNudge() {
+    AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
+    guard CHHapticEngine.capabilitiesForHardware().supportsHaptics else { return }
+    do {
+      if engine == nil {
+        engine = try CHHapticEngine()
+        try engine?.start()
+      }
+      func tap(_ time: TimeInterval, _ intensity: Float, _ sharpness: Float) -> CHHapticEvent {
+        CHHapticEvent(
+          eventType: .hapticTransient,
+          parameters: [
+            CHHapticEventParameter(parameterID: .hapticIntensity, value: intensity),
+            CHHapticEventParameter(parameterID: .hapticSharpness, value: sharpness),
+          ],
+          relativeTime: time
+        )
+      }
+      let events = [
+        tap(0.00, 1.0, 0.9),
+        tap(0.13, 1.0, 0.85),
+        tap(0.30, 1.0, 0.95),
+        tap(0.52, 1.0, 1.0),
+      ]
+      let hapticPattern = try CHHapticPattern(events: events, parameters: [])
+      let player = try engine?.makePlayer(with: hapticPattern)
+      try player?.start(atTime: 0)
+    } catch {
+      AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
+    }
   }
 }
 

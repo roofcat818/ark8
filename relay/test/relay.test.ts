@@ -248,8 +248,8 @@ describe('relay without invite gate', () => {
   });
 });
 
-describe('relay 24h retention', () => {
-  it('clamps configured TTL to 24 hours and purges expired envelopes so they cannot be read', async () => {
+describe('relay 8-day unread envelope retention', () => {
+  it('clamps configured TTL to 8 days and purges expired envelopes so they cannot be read', async () => {
     const relay = await startRelay({
       host: '127.0.0.1',
       port: 0,
@@ -258,20 +258,29 @@ describe('relay 24h retention', () => {
       inviteCodes: [],
       envelopeTtlMs: 14 * 24 * 60 * 60 * 1000,
     });
-    assert.equal(relay.config.envelopeTtlMs, 86_400_000);
+    assert.equal(relay.config.envelopeTtlMs, 8 * 86_400_000);
 
     const aliceReg = await register(relay.port, undefined);
     const bobReg = await register(relay.port, undefined);
+    const keptId = 'kept-env';
+    relay.store.putEnvelope({
+      id: keptId,
+      to: bobReg.identity.pin,
+      from: aliceReg.identity.pin,
+      blob: 'cipher',
+      createdAt: Date.now() - 7 * 86_400_000,
+    });
+    assert.equal(relay.store.getEnvelope(keptId)?.id, keptId);
+
     const staleId = 'stale-env';
     relay.store.putEnvelope({
       id: staleId,
       to: bobReg.identity.pin,
       from: aliceReg.identity.pin,
       blob: 'cipher',
-      createdAt: Date.now() - 86_400_000 - 5_000,
+      createdAt: Date.now() - 8 * 86_400_000 - 5_000,
     });
     assert.equal(relay.store.getEnvelope(staleId), undefined);
-    assert.equal(relay.store.envelopesFor(bobReg.identity.pin).length, 0);
     await relay.close();
   });
 });

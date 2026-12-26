@@ -33,7 +33,8 @@ export type PayloadType =
   | 'nudge'
   | 'wink'
   | 'sticker'
-  | 'gif';
+  | 'gif'
+  | 'profile';
 
 export interface InnerPayload {
   type: PayloadType;
@@ -46,8 +47,7 @@ export interface InnerPayload {
   call?: Record<string, unknown>;
   mediaMime?: string;
   mediaB64?: string;
-  avatarKind?: string;
-  avatarGlyph?: string;
+  characterId?: string;
 }
 
 export interface SessionEnvelope {

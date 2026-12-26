@@ -40,7 +40,7 @@ export class OfflineOutbox {
     return this.store.load().filter((i) => i.status === 'queued' || i.status === 'failed' || i.status === 'sending');
   }
 
-  purgeExpired(now = Date.now(), maxAgeMs = 86_400_000): number {
+  purgeExpired(now = Date.now(), maxAgeMs = 8 * 86_400_000): number {
     const items = this.store.load();
     const kept = items.filter((i) => now - i.createdAt < maxAgeMs);
     this.store.save(kept);

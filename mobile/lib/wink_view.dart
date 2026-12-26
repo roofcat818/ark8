@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import 'avatar_view.dart';
-import 'crypto/wink.dart';
 import 'l10n/ark8_l10n.dart';
 import 'theme.dart';
 
@@ -25,12 +24,12 @@ class WinkOverlay extends StatefulWidget {
   const WinkOverlay({
     super.key,
     required this.winkId,
-    required this.avatar,
+    required this.characterId,
     required this.onDone,
   });
 
   final String winkId;
-  final WinkAvatar avatar;
+  final String characterId;
   final VoidCallback onDone;
 
   @override
@@ -48,6 +47,16 @@ class _WinkOverlayState extends State<WinkOverlay> with SingleTickerProviderStat
         return const Duration(milliseconds: 2600);
       case 'hug':
         return const Duration(milliseconds: 2700);
+      case 'nudge':
+        return const Duration(milliseconds: 1800);
+      case 'knock':
+        return const Duration(milliseconds: 2800);
+      case 'high_five':
+        return const Duration(milliseconds: 2300);
+      case 'shhh':
+        return const Duration(milliseconds: 2400);
+      case 'wink':
+        return const Duration(milliseconds: 2200);
       default:
         return const Duration(milliseconds: 1600);
     }
@@ -57,6 +66,16 @@ class _WinkOverlayState extends State<WinkOverlay> with SingleTickerProviderStat
   void initState() {
     super.initState();
     _controller = AnimationController(vsync: this, duration: _duration)..forward().whenComplete(widget.onDone);
+  }
+
+  @override
+  void didUpdateWidget(covariant WinkOverlay oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.winkId != widget.winkId || oldWidget.characterId != widget.characterId) {
+      _controller
+        ..duration = _duration
+        ..forward(from: 0).whenComplete(widget.onDone);
+    }
   }
 
   @override
@@ -72,20 +91,35 @@ class _WinkOverlayState extends State<WinkOverlay> with SingleTickerProviderStat
         animation: _controller,
         builder: (context, _) {
           final t = _controller.value;
-          return LayoutBuilder(
-            builder: (context, constraints) {
-              final size = Size(constraints.maxWidth, constraints.maxHeight);
-              return Stack(
-                fit: StackFit.expand,
-                children: [
-                  CustomPaint(
-                    painter: _FullScreenWinkPainter(winkId: widget.winkId, t: t),
-                    child: const SizedBox.expand(),
-                  ),
-                  _avatarLayer(size, t),
-                ],
-              );
-            },
+          final shake = widget.winkId == 'nudge'
+              ? Offset(
+                  math.sin(t * math.pi * 18) * 22 * (1 - t),
+                  math.cos(t * math.pi * 14) * 10 * (1 - t),
+                )
+              : Offset.zero;
+          return Transform.translate(
+            offset: shake,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final size = Size(constraints.maxWidth, constraints.maxHeight);
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    CustomPaint(
+                      painter: _FullScreenWinkPainter(winkId: widget.winkId, t: t),
+                      child: const SizedBox.expand(),
+                    ),
+                    _avatarLayer(size, t),
+                    if (widget.winkId == 'knock')
+                      CustomPaint(
+                        key: const ValueKey('knock-fracture'),
+                        painter: _KnockFracturePainter(t: t),
+                        child: const SizedBox.expand(),
+                      ),
+                  ],
+                );
+              },
+            ),
           );
         },
       ),
@@ -102,7 +136,13 @@ class _WinkOverlayState extends State<WinkOverlay> with SingleTickerProviderStat
         opacity: pose.opacity,
         child: Transform.scale(
           scale: pose.scale,
-          child: Ark8Avatar(avatar: widget.avatar, size: pose.size, glow: true),
+          child: Ark8Avatar(
+            characterId: widget.characterId,
+            size: pose.size,
+            glow: true,
+            pose: _poseFor(widget.winkId, t),
+            circular: false,
+          ),
         ),
       ),
     );
@@ -122,25 +162,57 @@ class _AvatarPose {
   final double opacity;
 }
 
+CharacterPose _poseFor(String winkId, double t) {
+  if (winkId == 'kiss' && t > 0.20 && t < 0.70) return CharacterPose.kiss;
+  if (winkId == 'water_balloon' && t > 0.12 && t < 0.50) return CharacterPose.toss;
+  if (winkId == 'hug' && t > 0.18) return CharacterPose.hug;
+  if (winkId == 'knock' && t > 0.16) return CharacterPose.knock;
+  if (winkId == 'high_five' && t > 0.14) return CharacterPose.highFive;
+  if (winkId == 'shhh' && t > 0.18) return CharacterPose.shhh;
+  if (winkId == 'wink' && t > 0.28 && t < 0.78) return CharacterPose.wink;
+  if (winkId == 'nudge') return CharacterPose.nudge;
+  return CharacterPose.idle;
+}
+
 _AvatarPose _avatarPose(String winkId, Size size, double t) {
-  final fade = t < 0.10 ? t / 0.10 : (t > 0.86 ? (1 - t) / 0.14 : 1.0);
-  if (winkId == 'kiss' || winkId == 'hug') {
+  final fade = t < 0.10 ? 0.35 + 0.65 * (t / 0.10) : (t > 0.86 ? (1 - t) / 0.14 : 1.0);
+  if (winkId == 'kiss' || winkId == 'hug' || winkId == 'high_five' || winkId == 'wink') {
     final approach = Curves.easeOutCubic.transform((t / 0.38).clamp(0.0, 1.0));
     final settle = t > 0.72 ? (1 - ((t - 0.72) / 0.28).clamp(0.0, 1.0)) : 1.0;
     return _AvatarPose(
       center: Offset(size.width / 2, size.height * (0.78 - 0.22 * approach)),
-      size: 92,
+      size: 148,
       scale: 0.62 + 0.58 * approach,
       opacity: fade * settle,
     );
   }
-  if (winkId == 'water_balloon') {
+  if (winkId == 'knock') {
+    final appear = (t / 0.16).clamp(0.0, 1.0);
+    final tap = t > 0.20 && t < 0.28
+        ? 1 + 0.04 * math.sin(((t - 0.20) / 0.08) * math.pi)
+        : (t > 0.40 && t < 0.48 ? 1 + 0.05 * math.sin(((t - 0.40) / 0.08) * math.pi) : 1.0);
+    return _AvatarPose(
+      center: Offset(size.width / 2, size.height * 0.70),
+      size: 132,
+      scale: (0.88 + 0.12 * appear) * tap,
+      opacity: fade * (t < 0.82 ? 1 : (1 - ((t - 0.82) / 0.14).clamp(0.0, 1.0))),
+    );
+  }
+  if (winkId == 'water_balloon' || winkId == 'shhh') {
     final appear = (t / 0.18).clamp(0.0, 1.0);
     return _AvatarPose(
       center: Offset(size.width / 2, size.height * 0.82),
-      size: 72,
+      size: 120,
       scale: 0.85 + 0.1 * appear,
-      opacity: fade * (t < 0.48 ? 1 : (1 - ((t - 0.48) / 0.18).clamp(0.0, 1.0))),
+      opacity: fade * (t < 0.78 ? 1 : (1 - ((t - 0.78) / 0.16).clamp(0.0, 1.0))),
+    );
+  }
+  if (winkId == 'nudge') {
+    return _AvatarPose(
+      center: Offset(size.width / 2, size.height * 0.58),
+      size: 156,
+      scale: 1.0 + 0.08 * math.sin(t * math.pi * 12),
+      opacity: fade,
     );
   }
   return _AvatarPose(
@@ -170,19 +242,22 @@ class _FullScreenWinkPainter extends CustomPainter {
       _paintWater(canvas, size, fade);
     } else if (winkId == 'hug') {
       _paintHug(canvas, size, fade);
-    } else {
-      _paintSpark(canvas, size, fade);
+    } else if (winkId == 'knock') {
+      _paintKnockGlass(canvas, size, fade);
+    } else if (winkId == 'high_five') {
+      _paintHighFive(canvas, size, fade);
+    } else if (winkId == 'shhh') {
+      _paintShhh(canvas, size, fade);
+    } else if (winkId == 'wink') {
+      _paintWink(canvas, size, fade);
+    } else if (winkId == 'nudge') {
+      _paintNudge(canvas, size, fade);
     }
   }
 
   void _paintKiss(Canvas canvas, Size size, double fade) {
     final pose = _avatarPose('kiss', size, t);
-    final mouth = Offset(pose.center.dx + pose.size * 0.18, pose.center.dy + pose.size * 0.08);
-
-    if (t > 0.22 && t < 0.62) {
-      final handT = ((t - 0.22) / 0.28).clamp(0.0, 1.0);
-      _paintHand(canvas, Offset.lerp(Offset(pose.center.dx + 70, pose.center.dy + 36), mouth, Curves.easeOut.transform(handT))!, fade);
-    }
+    final mouth = Offset(pose.center.dx + pose.size * 0.10, pose.center.dy - pose.size * 0.02);
 
     if (t > 0.42 && t < 0.78) {
       final fly = Curves.easeInCubic.transform(((t - 0.42) / 0.30).clamp(0.0, 1.0));
@@ -209,24 +284,6 @@ class _FullScreenWinkPainter extends CustomPainter {
         );
       }
     }
-  }
-
-  void _paintHand(Canvas canvas, Offset c, double fade) {
-    final paint = Paint()
-      ..color = Ark8Theme.phosphor.withValues(alpha: 0.88 * fade)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.8
-      ..strokeCap = StrokeCap.round;
-    final palm = RRect.fromRectAndRadius(
-      Rect.fromCenter(center: c, width: 22, height: 16),
-      const Radius.circular(6),
-    );
-    canvas.drawRRect(palm, paint);
-    for (var i = 0; i < 4; i++) {
-      final x = c.dx - 8 + i * 5.2;
-      canvas.drawLine(Offset(x, c.dy - 7), Offset(x - 1, c.dy - 16), paint);
-    }
-    canvas.drawLine(Offset(c.dx - 12, c.dy + 2), Offset(c.dx - 20, c.dy - 4), paint);
   }
 
   void _paintKissMark(Canvas canvas, Offset c, double r, double fade, {required bool glow}) {
@@ -260,7 +317,7 @@ class _FullScreenWinkPainter extends CustomPainter {
     final impact = Offset(cx, size.height * 0.40);
     if (t < 0.48) {
       final u = Curves.easeIn.transform((t / 0.48).clamp(0.0, 1.0));
-      final start = Offset(cx, size.height * 0.78);
+      final start = Offset(cx + 28, size.height * 0.74);
       final control = Offset(cx + size.width * 0.08, size.height * 0.18);
       final pos = _quad(start, control, impact, u);
       final scale = 0.55 + 1.15 * u;
@@ -394,28 +451,90 @@ class _FullScreenWinkPainter extends CustomPainter {
     }
   }
 
-  void _paintSpark(Canvas canvas, Size size, double fade) {
-    final cx = size.width / 2;
-    final cy = size.height / 2;
-    for (var i = 0; i < 5; i++) {
+  void _paintKnockGlass(Canvas canvas, Size size, double fade) {
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()..color = const Color(0xFF0B1210).withValues(alpha: 0.18 * fade),
+    );
+  }
+
+  void _paintHighFive(Canvas canvas, Size size, double fade) {
+    if (t < 0.42) return;
+    final impact = ((t - 0.42) / 0.40).clamp(0.0, 1.0);
+    final origin = Offset(size.width / 2, size.height * 0.40);
+    canvas.drawCircle(
+      origin,
+      18 + impact * size.shortestSide * 0.55,
+      Paint()
+        ..color = Ark8Theme.phosphor.withValues(alpha: (1 - impact) * 0.62 * fade)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.2,
+    );
+    canvas.drawCircle(
+      origin,
+      8 + impact * 36,
+      Paint()..color = Ark8Theme.phosphor.withValues(alpha: (1 - impact) * 0.18 * fade),
+    );
+    final ray = Paint()
+      ..color = Ark8Theme.phosphor.withValues(alpha: (1 - impact) * 0.8 * fade)
+      ..strokeWidth = 1.3;
+    for (var i = 0; i < 10; i++) {
+      final a = i * math.pi / 5;
+      canvas.drawLine(
+        Offset(origin.dx + math.cos(a) * 22, origin.dy + math.sin(a) * 22),
+        Offset(origin.dx + math.cos(a) * (40 + 70 * impact), origin.dy + math.sin(a) * (40 + 70 * impact)),
+        ray,
+      );
+    }
+  }
+
+  void _paintShhh(Canvas canvas, Size size, double fade) {
+    final dim = Curves.easeInOut.transform(((t - 0.12) / 0.28).clamp(0.0, 1.0));
+    final release = t > 0.78 ? ((t - 0.78) / 0.22).clamp(0.0, 1.0) : 0.0;
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()..color = Ark8Theme.obsidian.withValues(alpha: 0.55 * dim * (1 - release) * fade),
+    );
+    final pulse = ((t - 0.40) / 0.30).clamp(0.0, 1.0);
+    if (pulse > 0 && pulse < 1) {
       canvas.drawCircle(
-        Offset(cx, cy),
-        20 + t * (50 + i * 36),
+        Offset(size.width / 2, size.height * 0.46),
+        16 + pulse * 70,
         Paint()
-          ..color = Ark8Theme.phosphor.withValues(alpha: (1 - t) * 0.4 * fade)
+          ..color = Ark8Theme.phosphor.withValues(alpha: (1 - pulse) * 0.28 * fade)
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.1,
       );
     }
-    final ray = Paint()
-      ..color = Ark8Theme.phosphor.withValues(alpha: 0.8 * fade)
-      ..strokeWidth = 1.2;
-    for (var i = 0; i < 8; i++) {
-      final a = i * math.pi / 4 + t * 0.8;
-      canvas.drawLine(
-        Offset(cx + math.cos(a) * 16, cy + math.sin(a) * 16),
-        Offset(cx + math.cos(a) * (40 + 80 * t), cy + math.sin(a) * (40 + 80 * t)),
-        ray,
+  }
+
+  void _paintWink(Canvas canvas, Size size, double fade) {
+    if (t < 0.34) return;
+    final sweep = ((t - 0.34) / 0.42).clamp(0.0, 1.0);
+    final x = -40 + sweep * (size.width + 80);
+    final glint = Paint()
+      ..shader = LinearGradient(
+        colors: [
+          Ark8Theme.phosphor.withValues(alpha: 0),
+          Ark8Theme.phosphor.withValues(alpha: 0.85 * fade),
+          Ark8Theme.phosphor.withValues(alpha: 0),
+        ],
+      ).createShader(Rect.fromLTWH(x - 40, 0, 80, size.height));
+    canvas.drawRect(Rect.fromLTWH(x - 40, 0, 80, size.height), glint);
+  }
+
+  void _paintNudge(Canvas canvas, Size size, double fade) {
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()..color = Ark8Theme.phosphor.withValues(alpha: 0.08 * fade * (1 - t)),
+    );
+    for (var i = 0; i < 4; i++) {
+      canvas.drawRect(
+        Rect.fromLTWH(8.0 + i * 3, 8.0 + i * 3, size.width - 16 - i * 6, size.height - 16 - i * 6),
+        Paint()
+          ..color = Ark8Theme.phosphor.withValues(alpha: 0.22 * fade * (1 - t))
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2,
       );
     }
   }
@@ -423,4 +542,174 @@ class _FullScreenWinkPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _FullScreenWinkPainter oldDelegate) =>
       oldDelegate.t != t || oldDelegate.winkId != winkId;
+}
+
+/// Procedural cracked-glass overlay. Two knocks from behind the screen, then a clean heal.
+class _KnockFracturePainter extends CustomPainter {
+  _KnockFracturePainter({required this.t});
+  final double t;
+
+  static const _cracks = <List<Offset>>[
+    [Offset(0.00, 0.00), Offset(0.08, -0.18), Offset(0.04, -0.42), Offset(-0.02, -0.78), Offset(0.06, -1.05)],
+    [Offset(0.00, 0.00), Offset(0.22, -0.10), Offset(0.48, -0.16), Offset(0.78, -0.08), Offset(1.08, -0.18)],
+    [Offset(0.00, 0.00), Offset(0.18, 0.12), Offset(0.40, 0.28), Offset(0.70, 0.36), Offset(1.02, 0.52)],
+    [Offset(0.00, 0.00), Offset(0.06, 0.22), Offset(0.02, 0.50), Offset(0.10, 0.82), Offset(0.04, 1.10)],
+    [Offset(0.00, 0.00), Offset(-0.16, 0.14), Offset(-0.38, 0.30), Offset(-0.68, 0.34), Offset(-1.00, 0.48)],
+    [Offset(0.00, 0.00), Offset(-0.24, -0.06), Offset(-0.52, -0.14), Offset(-0.82, -0.06), Offset(-1.10, -0.16)],
+    [Offset(0.00, 0.00), Offset(-0.10, -0.20), Offset(-0.06, -0.46), Offset(-0.14, -0.78), Offset(-0.08, -1.06)],
+    [Offset(0.00, 0.00), Offset(0.14, -0.22), Offset(0.28, -0.48), Offset(0.22, -0.80), Offset(0.34, -1.04)],
+    [Offset(0.00, 0.00), Offset(-0.20, -0.18), Offset(-0.36, -0.42), Offset(-0.30, -0.74), Offset(-0.42, -1.02)],
+    [Offset(0.00, 0.00), Offset(0.26, 0.08), Offset(0.54, 0.04), Offset(0.86, 0.14), Offset(1.12, 0.06)],
+    [Offset(0.00, 0.00), Offset(-0.28, 0.04), Offset(-0.56, 0.10), Offset(-0.88, 0.02), Offset(-1.14, 0.12)],
+  ];
+
+  static const _branches = <List<Offset>>[
+    [Offset(0.22, -0.10), Offset(0.30, -0.28), Offset(0.26, -0.46)],
+    [Offset(0.18, 0.12), Offset(0.34, 0.08), Offset(0.46, 0.18)],
+    [Offset(-0.16, 0.14), Offset(-0.22, 0.32), Offset(-0.14, 0.48)],
+    [Offset(-0.24, -0.06), Offset(-0.32, -0.24), Offset(-0.28, -0.42)],
+    [Offset(0.06, 0.22), Offset(0.22, 0.30), Offset(0.28, 0.46)],
+    [Offset(-0.10, -0.20), Offset(-0.26, -0.28), Offset(-0.34, -0.44)],
+  ];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final first = _ease((t - 0.22) / 0.14);
+    final second = _ease((t - 0.42) / 0.16);
+    if (first <= 0 && second <= 0) return;
+
+    final heal = t < 0.74 ? 1.0 : (1 - ((t - 0.74) / 0.24).clamp(0.0, 1.0));
+    final fade = t < 0.10 ? t / 0.10 : (t > 0.90 ? (1 - t) / 0.10 : 1.0);
+    final alpha = (0.35 + 0.65 * math.max(first, second)) * heal * fade;
+    if (alpha <= 0.01) return;
+
+    final origin = Offset(size.width / 2, size.height * 0.40);
+    final reach = size.longestSide * 0.62;
+    final grow = math.max(first * 0.42, second);
+    final length = grow * (0.28 + 0.72 * heal);
+
+    _impact(canvas, origin, first, second, alpha);
+    _web(canvas, origin, reach, length, alpha, second);
+
+    final hair = Paint()
+      ..color = const Color(0xFFE8FFF0).withValues(alpha: 0.78 * alpha)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.15
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final glow = Paint()
+      ..color = Ark8Theme.phosphor.withValues(alpha: 0.28 * alpha)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.2
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    for (final crack in _cracks) {
+      _stroke(canvas, origin, reach, crack, length, glow);
+      _stroke(canvas, origin, reach, crack, length, hair);
+    }
+    if (second > 0.15) {
+      for (final branch in _branches) {
+        _stroke(canvas, origin, reach, branch, length, glow);
+        _stroke(canvas, origin, reach, branch, length, hair);
+      }
+    }
+
+    _shards(canvas, origin, reach, length, alpha, second);
+  }
+
+  void _impact(Canvas canvas, Offset origin, double first, double second, double alpha) {
+    final pulse = math.max(first * (1 - first), second * (1 - second));
+    if (pulse <= 0) return;
+    canvas.drawCircle(
+      origin,
+      6 + 18 * pulse,
+      Paint()..color = Ark8Theme.phosphor.withValues(alpha: 0.22 * pulse * alpha),
+    );
+    canvas.drawCircle(
+      origin,
+      3.2,
+      Paint()
+        ..color = const Color(0xFFE8FFF0).withValues(alpha: 0.9 * alpha)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2,
+    );
+  }
+
+  void _web(Canvas canvas, Offset origin, double reach, double length, double alpha, double second) {
+    final rings = second > 0.2 ? 4 : 2;
+    for (var i = 1; i <= rings; i++) {
+      final radius = reach * length * (0.10 + i * 0.09);
+      final path = Path();
+      const steps = 18;
+      for (var s = 0; s <= steps; s++) {
+        final a = (s / steps) * math.pi * 2;
+        final wobble = 1 + 0.06 * math.sin(a * 5 + i);
+        final p = Offset(origin.dx + math.cos(a) * radius * wobble, origin.dy + math.sin(a) * radius * wobble);
+        if (s == 0) {
+          path.moveTo(p.dx, p.dy);
+        } else {
+          path.lineTo(p.dx, p.dy);
+        }
+      }
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = Ark8Theme.phosphor.withValues(alpha: 0.34 * alpha)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.0,
+      );
+    }
+  }
+
+  void _stroke(Canvas canvas, Offset origin, double reach, List<Offset> pts, double length, Paint paint) {
+    if (pts.length < 2 || length <= 0) return;
+    final path = Path();
+    var drawn = 0.0;
+    final maxLen = length;
+    path.moveTo(origin.dx + pts.first.dx * reach, origin.dy + pts.first.dy * reach);
+    for (var i = 1; i < pts.length; i++) {
+      final prev = pts[i - 1];
+      final next = pts[i];
+      final seg = (next - prev).distance;
+      if (drawn + seg <= maxLen) {
+        path.lineTo(origin.dx + next.dx * reach, origin.dy + next.dy * reach);
+        drawn += seg;
+      } else {
+        final remain = ((maxLen - drawn) / seg).clamp(0.0, 1.0);
+        final cut = Offset.lerp(prev, next, remain)!;
+        path.lineTo(origin.dx + cut.dx * reach, origin.dy + cut.dy * reach);
+        break;
+      }
+    }
+    canvas.drawPath(path, paint);
+  }
+
+  void _shards(Canvas canvas, Offset origin, double reach, double length, double alpha, double second) {
+    if (second <= 0.2) return;
+    final fill = Paint()..color = Ark8Theme.phosphor.withValues(alpha: 0.06 * alpha * second);
+    final edge = Paint()
+      ..color = const Color(0xFFE8FFF0).withValues(alpha: 0.35 * alpha * second)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.9;
+    final shards = <List<Offset>>[
+      [Offset(0.04, -0.06), Offset(0.16, -0.02), Offset(0.10, 0.10)],
+      [Offset(-0.05, 0.04), Offset(-0.18, 0.08), Offset(-0.08, 0.16)],
+      [Offset(0.02, 0.08), Offset(0.12, 0.18), Offset(-0.02, 0.20)],
+    ];
+    for (final shard in shards) {
+      final path = Path()
+        ..moveTo(origin.dx + shard[0].dx * reach * length, origin.dy + shard[0].dy * reach * length)
+        ..lineTo(origin.dx + shard[1].dx * reach * length, origin.dy + shard[1].dy * reach * length)
+        ..lineTo(origin.dx + shard[2].dx * reach * length, origin.dy + shard[2].dy * reach * length)
+        ..close();
+      canvas.drawPath(path, fill);
+      canvas.drawPath(path, edge);
+    }
+  }
+
+  double _ease(double v) => Curves.easeOutCubic.transform(v.clamp(0.0, 1.0));
+
+  @override
+  bool shouldRepaint(covariant _KnockFracturePainter oldDelegate) => oldDelegate.t != t;
 }

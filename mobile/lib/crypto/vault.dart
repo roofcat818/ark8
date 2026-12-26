@@ -4,7 +4,7 @@ import 'nudge.dart';
 import 'retention.dart';
 import 'session.dart';
 
-/// Encrypted-local-database semantics: 24h ceiling, disappearing timers, mutual wipe.
+/// Encrypted-local-database semantics: 8-day unread, 24h read, 8-minute late-open wipe, mutual wipe.
 class ClientVault {
   final Map<String, ChatThread> chats = {};
   final Map<String, Contact> contacts = {};
@@ -17,19 +17,21 @@ class ClientVault {
   void purge([int? nowMs]) {
     final now = nowMs ?? DateTime.now().millisecondsSinceEpoch;
     for (final chat in chats.values) {
-      chat.messages.removeWhere(
-        (m) => isExpired(m.expiresAt, now) || isOlderThanMaxRetention(m.sentAt, now),
-      );
+      if (chat.lateOpenWipeAt != null && now >= chat.lateOpenWipeAt!) {
+        chat.messages.clear();
+        chat.lateOpenWipeAt = null;
+      }
+      chat.messages.removeWhere((m) => isExpired(m.expiresAt, now));
     }
     chats.removeWhere((pin, chat) {
       final delete = deletes[pin];
       if (delete?.localDeleted == true) return chat.messages.isEmpty;
-      return chat.messages.isEmpty && isOlderThanMaxRetention(chat.createdAt, now);
+      return chat.messages.isEmpty && isOlderThanUnreadRetention(chat.createdAt, now);
     });
     callLogs.removeWhere((c) => isOlderThanMaxRetention(c.createdAt, now));
     nudges.purge(now);
     sessionCreatedAt.removeWhere((pin, created) {
-      if (isOlderThanMaxRetention(created, now)) {
+      if (now - created >= maxUnreadRetentionMs) {
         sessions.remove(pin);
         return true;
       }
@@ -40,6 +42,32 @@ class ClientVault {
   List<ChatMessage> readMessages(String pin, [int? nowMs]) {
     purge(nowMs);
     return List<ChatMessage>.from(chats[pin]?.messages ?? const []);
+  }
+
+  /// Marks unread inbound messages read and applies the 24h / late-open rules.
+  bool markChatRead(String pin, [int? nowMs]) {
+    final now = nowMs ?? DateTime.now().millisecondsSinceEpoch;
+    purge(now);
+    final chat = chats[pin];
+    if (chat == null) return false;
+    var lateOpen = false;
+    for (final m in chat.messages.where((m) => m.unread)) {
+      m.status = 'read';
+      m.readAt = now;
+      if (isLateOpen(m.sentAt, now)) {
+        lateOpen = true;
+      } else {
+        m.expiresAt = expiresAtMs(m.sentAt, chat.disappearSeconds);
+      }
+    }
+    if (lateOpen) {
+      chat.lateOpenWipeAt ??= lateOpenWipeAtMs(now);
+      for (final m in chat.messages) {
+        if (m.expiresAt > chat.lateOpenWipeAt!) m.expiresAt = chat.lateOpenWipeAt!;
+      }
+    }
+    purge(now);
+    return lateOpen;
   }
 
   ChatDeleteOutcome localDelete(String pin) {

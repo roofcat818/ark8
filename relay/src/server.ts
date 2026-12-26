@@ -9,7 +9,7 @@ import {
   formatPin,
   verifyBytes,
   signedPreKeyMessage,
-  MAX_RETENTION_MS,
+  MAX_UNREAD_RETENTION_MS,
 } from '@ark8/protocol';
 import { loadConfig, type RelayConfig } from './config.js';
 import { log } from './log.js';
@@ -63,7 +63,7 @@ function normalizePinSafe(pin: string): string {
 
 export async function startRelay(overrides: Partial<RelayConfig> = {}): Promise<RelayHandle> {
   const config = { ...loadConfig(), ...overrides };
-  config.envelopeTtlMs = Math.min(config.envelopeTtlMs || MAX_RETENTION_MS, MAX_RETENTION_MS);
+  config.envelopeTtlMs = Math.min(config.envelopeTtlMs || MAX_UNREAD_RETENTION_MS, MAX_UNREAD_RETENTION_MS);
   const store = new RelayStore(config.dataDir === ':memory:' ? null : config.dataDir, config.envelopeTtlMs);
   store.seedInvites(config.inviteCodes, config.inviteSingleUse);
 

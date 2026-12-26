@@ -20,12 +20,12 @@ function splitList(value: string | undefined): string[] {
   return value.split(',').map((s) => s.trim()).filter(Boolean);
 }
 
-const MAX_RETENTION_MS = 86_400_000;
+const MAX_ENVELOPE_TTL_MS = 8 * 86_400_000;
 
 function clampTtl(raw: string | undefined): number {
-  const n = Number(raw ?? MAX_RETENTION_MS);
-  if (!Number.isFinite(n) || n <= 0) return MAX_RETENTION_MS;
-  return Math.min(n, MAX_RETENTION_MS);
+  const n = Number(raw ?? MAX_ENVELOPE_TTL_MS);
+  if (!Number.isFinite(n) || n <= 0) return MAX_ENVELOPE_TTL_MS;
+  return Math.min(n, MAX_ENVELOPE_TTL_MS);
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): RelayConfig {

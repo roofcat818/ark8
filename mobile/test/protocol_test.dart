@@ -60,6 +60,52 @@ void main() {
       ));
     expect(vault.readMessages('AAAA-BBBB'), isEmpty);
 
+    final unreadVault = ClientVault();
+    final unreadAt = DateTime.now().millisecondsSinceEpoch - 7 * maxRetentionMs;
+    unreadVault.chats['PEER-UNRD'] = ChatThread(pin: 'PEER-UNRD', createdAt: unreadAt)
+      ..messages.add(ChatMessage(
+        id: 'unread-live',
+        chatPin: 'PEER-UNRD',
+        outgoing: false,
+        body: 'still unread',
+        sentAt: unreadAt,
+        status: 'delivered',
+        expiresAt: unreadExpiresAtMs(unreadAt),
+      ));
+    expect(unreadVault.readMessages('PEER-UNRD').single.body, 'still unread');
+
+    final expiredUnread = ClientVault();
+    final tooOld = DateTime.now().millisecondsSinceEpoch - maxUnreadRetentionMs - 5;
+    expiredUnread.chats['PEER-OLD'] = ChatThread(pin: 'PEER-OLD', createdAt: tooOld)
+      ..messages.add(ChatMessage(
+        id: 'unread-dead',
+        chatPin: 'PEER-OLD',
+        outgoing: false,
+        body: 'gone',
+        sentAt: tooOld,
+        status: 'delivered',
+        expiresAt: unreadExpiresAtMs(tooOld),
+      ));
+    expect(expiredUnread.readMessages('PEER-OLD'), isEmpty);
+
+    final late = ClientVault();
+    final sentAt = DateTime.now().millisecondsSinceEpoch - maxRetentionMs - 2000;
+    late.chats['PEER-LATE'] = ChatThread(pin: 'PEER-LATE', createdAt: sentAt)
+      ..messages.add(ChatMessage(
+        id: 'late-1',
+        chatPin: 'PEER-LATE',
+        outgoing: false,
+        body: 'late open',
+        sentAt: sentAt,
+        status: 'delivered',
+        expiresAt: unreadExpiresAtMs(sentAt),
+      ));
+    expect(late.markChatRead('PEER-LATE'), true);
+    expect(late.chats['PEER-LATE']!.lateOpenWipeAt, isNotNull);
+    expect(formatCountdown(lateOpenTtlMs), '08:00');
+    late.purge(late.chats['PEER-LATE']!.lateOpenWipeAt);
+    expect(late.readMessages('PEER-LATE'), isEmpty);
+
     vault.chats['PEER-0001'] = ChatThread(pin: 'PEER-0001');
     vault.chats['PEER-0001']!.messages.add(ChatMessage(
       id: 'live',
@@ -132,8 +178,17 @@ void main() {
   });
 
   test('winks expire with the 24h vault ceiling', () {
+    expect(effectIds, ['nudge', 'kiss', 'water_balloon', 'hug', 'knock', 'high_five', 'shhh', 'wink']);
+    expect(effectIds.length, 8);
     expect(isWinkId('kiss'), true);
     expect(isWinkId('hug'), true);
+    expect(isWinkId('knock'), true);
+    expect(isWinkId('high_five'), true);
+    expect(isWinkId('shhh'), true);
+    expect(isWinkId('wink'), true);
+    expect(isWinkId('nudge'), false);
+    expect(isEffectId('nudge'), true);
+    expect(isWinkId('spark'), false);
     expect(isWinkId('nope'), false);
     final vault = ClientVault();
     final t0 = DateTime.now().millisecondsSinceEpoch - maxRetentionMs - 5;
@@ -150,60 +205,81 @@ void main() {
     expect(vault.readMessages('PEER-0001'), isEmpty);
   });
 
-  test('hug and avatar wink payloads round-trip through Double Ratchet', () async {
+  test('eight ARK8 characters and compact ids round-trip through Double Ratchet', () async {
+    expect(characterIds.length, 8);
+    expect(ark8Characters.where((c) => c.presentation == 'male').length, 4);
+    expect(ark8Characters.where((c) => c.presentation == 'female').length, 4);
+    expect(isCharacterId('ark8_char_1'), true);
+    expect(isCharacterId('nope'), false);
+
     final alice = await generateIdentity();
     final bob = await generateIdentity();
     final bobPre = await generateLocalPreKeys(bob, oneTimeCount: 3);
     final bundle = publicBundle(bob, bobPre.signed, bobPre.oneTime.first);
     final started = await startSessionAlice(alice, bundle);
-    final png = Uint8List.fromList([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01]);
-    final avatar = WinkAvatar(
-      kind: 'image',
-      glyph: defaultMonogram(alice.pin),
-      mime: 'image/png',
-      imageB64: bytesToB64(png),
-    );
-    assertWinkAvatar(avatar);
     final hug = InnerPayload(
       type: 'wink',
       id: 'hug-1',
       sentAt: DateTime.now().millisecondsSinceEpoch,
       body: 'hug',
-      avatarKind: 'icon',
-      avatarGlyph: 'sanctuary',
+      characterId: 'ark8_char_6',
     );
     final first = await encryptPayload(alice, bob.pin, started.session, hug, x3dh: started.x3dh);
     final bobSession = await startSessionBob(bob, bobPre, first);
     final got = await decryptPayload(bobSession, first);
     expect(got.body, 'hug');
-    expect(got.avatarKind, 'icon');
-    expect(got.avatarGlyph, 'sanctuary');
+    expect(got.characterId, 'ark8_char_6');
 
     final kiss = InnerPayload(
       type: 'wink',
       id: 'kiss-1',
       sentAt: DateTime.now().millisecondsSinceEpoch,
       body: 'kiss',
-      avatarKind: avatar.kind,
-      avatarGlyph: avatar.glyph,
-      mediaMime: avatar.mime,
-      mediaB64: avatar.imageB64,
+      characterId: 'ark8_char_2',
     );
     final second = await encryptPayload(alice, bob.pin, started.session, kiss);
     final gotKiss = await decryptPayload(bobSession, second);
     expect(gotKiss.body, 'kiss');
-    expect(gotKiss.avatarKind, 'image');
-    expect(gotKiss.mediaB64, avatar.imageB64);
-    expect(
-      winkAvatarFromPayload(
-        avatarKind: gotKiss.avatarKind,
-        avatarGlyph: gotKiss.avatarGlyph,
-        mediaMime: gotKiss.mediaMime,
-        mediaB64: gotKiss.mediaB64,
-        fallbackPin: alice.pin,
-      ).kind,
-      'image',
+    expect(gotKiss.characterId, 'ark8_char_2');
+    expect(resolveCharacterId(gotKiss.characterId, alice.pin), 'ark8_char_2');
+
+    final profile = InnerPayload(
+      type: 'profile',
+      id: 'profile-1',
+      sentAt: DateTime.now().millisecondsSinceEpoch,
+      characterId: 'ark8_char_8',
     );
+    final third = await encryptPayload(alice, bob.pin, started.session, profile);
+    final gotProfile = await decryptPayload(bobSession, third);
+    expect(gotProfile.type, 'profile');
+    expect(gotProfile.characterId, 'ark8_char_8');
+
+    for (var i = 0; i < winkIds.length; i++) {
+      final effect = winkIds[i];
+      final character = characterIds[i % characterIds.length];
+      final payloadFx = InnerPayload(
+        type: 'wink',
+        id: 'fx-$effect',
+        sentAt: DateTime.now().millisecondsSinceEpoch,
+        body: effect,
+        characterId: character,
+      );
+      final envFx = await encryptPayload(alice, bob.pin, started.session, payloadFx);
+      final gotFx = await decryptPayload(bobSession, envFx);
+      expect(gotFx.body, effect);
+      expect(gotFx.characterId, character);
+    }
+    final nudge = InnerPayload(
+      type: 'nudge',
+      id: 'nudge-1',
+      sentAt: DateTime.now().millisecondsSinceEpoch,
+      body: 'NUDGE',
+      characterId: 'ark8_char_4',
+    );
+    final envNudge = await encryptPayload(alice, bob.pin, started.session, nudge);
+    final gotNudge = await decryptPayload(bobSession, envNudge);
+    expect(gotNudge.type, 'nudge');
+    expect(gotNudge.characterId, 'ark8_char_4');
 
     final vault = ClientVault();
     final t0 = DateTime.now().millisecondsSinceEpoch - maxRetentionMs - 5;
@@ -215,8 +291,7 @@ void main() {
         body: 'hug',
         sentAt: t0,
         kind: 'wink',
-        avatarKind: 'icon',
-        avatarGlyph: 'ark',
+        characterId: 'ark8_char_6',
         expiresAt: t0 + maxRetentionMs,
       ));
     expect(vault.readMessages('PEER-0001'), isEmpty);
