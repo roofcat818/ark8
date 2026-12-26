@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import QRCode from "qrcode";
 import { b64decode, b64encode, hexDecode, hexEncode } from "./crypto/bytes";
 import { generateIdentity, identityFromPrivate, inboxTokenHex, isInitiator, sharedSecret, type LocalIdentity } from "./crypto/identity";
 import { generateMeetCode, meetSlotToken, normalizeMeetCode, openHandshake, sealHandshake, type HandshakeCard } from "./crypto/meet";
@@ -160,6 +161,8 @@ export function App() {
   const [showEmoji, setShowEmoji] = useState(false);
   const [typing, setTyping] = useState("");
   const [presenceMenu, setPresenceMenu] = useState(false);
+  const [meetQr, setMeetQr] = useState("");
+  const [videoViewOnce, setVideoViewOnce] = useState(false);
   const pollRef = useRef(false);
   const identity = useMemo(() => {
     if (!vault) return null;
@@ -246,10 +249,26 @@ export function App() {
     return contact;
   }
 
+  async function broadcastProfile(current: Vault, me: LocalIdentity) {
+    const body = encodeProfile(maskProfile({
+      displayName: current.profile.displayName,
+      bio: current.profile.bio,
+      presence: current.profile.presence,
+      avatarStyle: current.profile.avatarStyle,
+      photoJPEG: current.profile.photo ? b64decode(current.profile.photo.split(",")[1] ?? "") : undefined,
+      shareAvatar: current.settings.shareAvatar,
+      shareAbout: current.settings.shareAbout,
+    }));
+    for (const contact of current.contacts.filter((item) => !item.blocked)) {
+      await transmit(current, me, contact, "profile", body);
+    }
+  }
+
   async function startMeet() {
     if (!vault || !identity) return;
     const code = generateMeetCode();
     setMeetCode(code);
+    setMeetQr(await QRCode.toDataURL(`kode://meet/${code}`, { margin: 1, width: 180, color: { dark: "#C81E32", light: "#060608" } }));
     const blob = sealHandshake(sharedCard(vault, identity));
     await relayPost("/v1/handshake/create", { slot: meetSlotToken(code), b: b64encode(blob) });
     const started = Date.now();
@@ -261,7 +280,9 @@ export function App() {
       const polled = await relayPost("/v1/handshake/poll", { slot: meetSlotToken(code) });
       if (polled.json?.b) {
         window.clearInterval(timer);
-        const next = structuredClone(vault);
+        const latest = loadVault();
+        if (!latest) return;
+        const next = structuredClone(latest);
         applyCard(next, openHandshake(b64decode(polled.json.b)));
         persist(next);
         setShowMeet(false);
@@ -467,7 +488,7 @@ export function App() {
   const thread = vault.messages.filter((item) => item.contactID === activeID);
 
   return (
-    <div className="app" onDragOver={(e) => e.preventDefault()} onDrop={(e) => {
+    <div className={`app ${vault.settings.theme}`} onDragOver={(e) => e.preventDefault()} onDrop={(e) => {
       e.preventDefault();
       const file = e.dataTransfer.files[0];
       if (!file || !active) return;
@@ -494,6 +515,7 @@ export function App() {
                     next.profile.presence = presence;
                     persist(next);
                     setPresenceMenu(false);
+                    if (identity) void broadcastProfile(next, identity);
                   }}>{PRESENCE[presence]}</button>
                 ))}
               </div>
@@ -588,7 +610,8 @@ export function App() {
                 const id = crypto.randomUUID();
                 void sendKind("voice", bytes, { id, contactID: active.id, kind: "voice", text: "Sesli not", outgoing: true, createdAt: Date.now(), media: url, replyTo: replyTo?.id });
               }} />
-              <VideoNoteButton onVideo={(bytes, url, viewOnce) => {
+              <label className="row"><input type="checkbox" checked={videoViewOnce} onChange={(e) => setVideoViewOnce(e.target.checked)} />1</label>
+              <VideoNoteButton viewOnce={videoViewOnce} onVideo={(bytes, url, viewOnce) => {
                 const id = crypto.randomUUID();
                 void sendKind("videoNote", encodeVideoNote(viewOnce, 4, bytes), { id, contactID: active.id, kind: "videoNote", text: viewOnce ? "Tek izlenmelik video" : "Video not", outgoing: true, createdAt: Date.now(), media: url, viewOnce, replyTo: replyTo?.id });
               }} />
@@ -653,6 +676,7 @@ export function App() {
           <div className="card">
             <h2>Buluşma Kodu</h2>
             <p style={{ fontSize: 28, letterSpacing: 1 }}>{meetCode}</p>
+            {meetQr && <img src={meetQr} alt="QR" width={180} height={180} />}
             <p>kode://meet/{meetCode}</p>
             <input className="search" style={{ width: "100%" }} placeholder="Karşı kod" value={joinCode} onChange={(e) => setJoinCode(e.target.value)} />
             <button className="meet" onClick={() => void claimMeet()}>Kodu kullan</button>
@@ -668,27 +692,65 @@ export function App() {
               const next = structuredClone(vault);
               next.profile.displayName = e.target.value;
               persist(next);
+              if (identity) void broadcastProfile(next, identity);
             }} /></label>
             <label className="row">Hakkında<input value={vault.profile.bio} onChange={(e) => {
               const next = structuredClone(vault);
               next.profile.bio = e.target.value;
               persist(next);
+              if (identity) void broadcastProfile(next, identity);
             }} /></label>
+            <label className="row">Profil fotoğrafı<input type="file" accept="image/*" onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (!file) return;
+              const reader = new FileReader();
+              reader.onload = () => {
+                const next = structuredClone(vault);
+                next.profile.photo = String(reader.result);
+                persist(next);
+                if (identity) void broadcastProfile(next, identity);
+              };
+              reader.readAsDataURL(file);
+            }} /></label>
+            <div className="row">
+              {(["woman", "man", "anonim"] as AvatarStyle[]).map((style) => (
+                <button key={style} className="iconbtn" onClick={() => {
+                  const next = structuredClone(vault);
+                  next.profile.avatarStyle = style;
+                  persist(next);
+                  if (identity) void broadcastProfile(next, identity);
+                }}>
+                  <Mascot style={style} size={40} />
+                </button>
+              ))}
+            </div>
             <label className="row">Profil Fotoğrafı / Avatarı Göster<input type="checkbox" checked={vault.settings.shareAvatar} onChange={(e) => {
               const next = structuredClone(vault);
               next.settings.shareAvatar = e.target.checked;
               persist(next);
+              if (identity) void broadcastProfile(next, identity);
             }} /></label>
             <label className="row">Hakkında ve Durumu Göster<input type="checkbox" checked={vault.settings.shareAbout} onChange={(e) => {
               const next = structuredClone(vault);
               next.settings.shareAbout = e.target.checked;
               persist(next);
+              if (identity) void broadcastProfile(next, identity);
             }} /></label>
             <label className="row">Yazıyor / Kaydediyor Göstergesi<input type="checkbox" checked={vault.settings.typingIndicator} onChange={(e) => {
               const next = structuredClone(vault);
               next.settings.typingIndicator = e.target.checked;
               persist(next);
             }} /></label>
+            <label className="row">Tema
+              <select value={vault.settings.theme} onChange={(e) => {
+                const next = structuredClone(vault);
+                next.settings.theme = e.target.value as "obsidian" | "graphite";
+                persist(next);
+              }}>
+                <option value="obsidian">Obsidyen</option>
+                <option value="graphite">Grafit</option>
+              </select>
+            </label>
             <label className="row">Dil
               <select value={vault.settings.language} onChange={(e) => {
                 const next = structuredClone(vault);
@@ -786,7 +848,7 @@ function HoldTalk({ onAudio }: { onAudio: (bytes: Uint8Array, url: string) => vo
   return <button className="iconbtn" onMouseDown={() => void start()} onMouseUp={() => recorder.current?.stop()} onKeyDown={(e) => { if (e.key === " ") void start(); }} onKeyUp={(e) => { if (e.key === " ") recorder.current?.stop(); }}>Telsiz</button>;
 }
 
-function VideoNoteButton({ onVideo }: { onVideo: (bytes: Uint8Array, url: string, viewOnce: boolean) => void }) {
+function VideoNoteButton({ viewOnce, onVideo }: { viewOnce: boolean; onVideo: (bytes: Uint8Array, url: string, viewOnce: boolean) => void }) {
   return <button className="iconbtn" onClick={async () => {
     const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
     const mime = MediaRecorder.isTypeSupported("video/mp4") ? "video/mp4" : "video/webm";
@@ -795,7 +857,7 @@ function VideoNoteButton({ onVideo }: { onVideo: (bytes: Uint8Array, url: string
     media.ondataavailable = (event) => chunks.push(event.data);
     media.onstop = async () => {
       const blob = new Blob(chunks, { type: mime });
-      onVideo(new Uint8Array(await blob.arrayBuffer()), URL.createObjectURL(blob), false);
+      onVideo(new Uint8Array(await blob.arrayBuffer()), URL.createObjectURL(blob), viewOnce);
       stream.getTracks().forEach((track) => track.stop());
     };
     media.start();
