@@ -1,62 +1,74 @@
 import SwiftUI
+import PhotosUI
 
 struct OnboardingView: View {
     @EnvironmentObject var model: AppModel
-    @State private var page = 0
+    @State private var pickerItem: PhotosPickerItem?
+    @State private var showCamera = false
 
     var body: some View {
-        VStack(spacing: 24) {
-            Spacer()
-            Text("KODE")
-                .font(.system(size: 42, weight: .bold, design: .rounded))
-                .foregroundStyle(model.palette.accent)
-            Text(model.t("onboard.tagline"))
-                .foregroundStyle(model.palette.secondary)
+        ScrollView {
+            VStack(spacing: 18) {
+                Text("KODE")
+                    .font(.system(size: 36, weight: .bold, design: .rounded))
+                    .foregroundStyle(model.palette.accent)
+                Text(model.t("onboard.tagline"))
+                    .foregroundStyle(model.palette.secondary)
 
-            if page == 0 {
-                VStack(alignment: .leading, spacing: 12) {
-                    bullet("Cihazında Curve25519 / Ed25519 kimlik üretilir")
-                    bullet("Özel anahtarlar yalnızca Keychain’de durur")
-                    bullet("Kimlik kodun: \(model.kodeID)")
-                }
-                .padding()
-                .background(model.palette.surface)
-                .clipShape(RoundedRectangle(cornerRadius: 18))
-            } else {
-                VStack(spacing: 12) {
-                    if let image = QRRenderer.image(from: model.qrPayload) {
-                        Image(uiImage: image)
-                            .interpolation(.none)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 180, height: 180)
-                            .padding(12)
-                            .background(Color.white)
-                            .clipShape(RoundedRectangle(cornerRadius: 16))
+                ProfileAvatarView(size: 88)
+                HStack {
+                    ForEach(AvatarPreset.allCases) { preset in
+                        Button(preset.turkishLabel) {
+                            model.profile.avatarPreset = preset
+                            model.profile.avatarSymbol = preset.symbol
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                        .background(model.profile.avatarPreset == preset ? model.palette.accent.opacity(0.25) : model.palette.elevated)
+                        .clipShape(Capsule())
                     }
-                    Text(model.kodeID)
-                        .font(.system(.title3, design: .monospaced))
-                    Text(model.t("onboard.share"))
-                        .font(.footnote)
-                        .foregroundStyle(model.palette.secondary)
+                }
+                HStack {
+                    PhotosPicker(selection: $pickerItem, matching: .images) {
+                        Text(model.t("profile.pick"))
+                    }
+                    Button(model.t("profile.camera")) { showCamera = true }
+                }
+
+                TextField("Görünen Ad", text: $model.profile.displayName)
+                    .padding(12)
+                    .background(model.palette.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+
+                Picker("Durum", selection: $model.profile.presence) {
+                    ForEach(PresenceStatus.allCases, id: \.self) { status in
+                        Text(status.turkishLabel).tag(status)
+                    }
+                }
+                .pickerStyle(.segmented)
+
+                TextField("Kısa durum notu", text: $model.profile.bio)
+                    .padding(12)
+                    .background(model.palette.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+
+                Button(model.t("onboard.enter")) {
+                    model.completeOnboarding()
+                }
+                .buttonStyle(KODEPrimaryButton())
+            }
+            .padding(24)
+        }
+        .foregroundStyle(model.palette.text)
+        .onChange(of: pickerItem) { _, item in
+            Task {
+                if let data = try? await item?.loadTransferable(type: Data.self) {
+                    model.setProfilePhoto(data)
                 }
             }
-
-            Spacer()
-            Button(page == 0 ? model.t("onboard.create") : model.t("onboard.enter")) {
-                if page == 0 { page = 1 } else { model.completeOnboarding() }
-            }
-            .buttonStyle(KODEPrimaryButton())
-            .padding(.bottom, 24)
         }
-        .padding(24)
-        .foregroundStyle(model.palette.text)
-    }
-
-    private func bullet(_ text: String) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            Circle().fill(model.palette.accent).frame(width: 6, height: 6).padding(.top, 6)
-            Text(text)
+        .sheet(isPresented: $showCamera) {
+            CameraPicker { data in model.setProfilePhoto(data) }
         }
     }
 }

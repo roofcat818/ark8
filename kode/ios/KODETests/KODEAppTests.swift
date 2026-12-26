@@ -12,8 +12,14 @@ final class KODEAppTests: XCTestCase {
         XCTAssertEqual(AppThemeKind.allCases.count, 4)
         XCTAssertEqual(AccentChoice.allCases.count, 5)
         XCTAssertEqual(settings.language, "system")
+        XCTAssertEqual(settings.alternateIcon, "AppIcon")
         XCTAssertEqual(settings.relayURL, "https://kode-relay.apps.grok.bot")
         XCTAssertFalse(settings.demoMode)
+        XCTAssertEqual(MSNShortcuts.convert(":)"), "🙂")
+        var contact = Contact(id: "KODE-AAAA-BBBB", displayName: "KODE-AAAA-BBBB", statusText: "", agreementPub: Data(), signingPub: Data(), verified: false, blockedUnknown: false, isDemo: false)
+        XCTAssertEqual(contact.shownName, "KODE-AAAA-BBBB")
+        contact.localNickname = "Ayşe"
+        XCTAssertEqual(contact.shownName, "Ayşe")
     }
 
     func testAccentPaletteAvoidsMessengerGreensAndBlues() {

@@ -14,8 +14,9 @@ struct KODEApp: App {
                 .environmentObject(model)
                 .environment(\.locale, model.language.locale)
                 .environment(\.layoutDirection, model.layoutDirection)
-                .preferredColorScheme(model.settings.theme.isLight ? .light : .dark)
-                .id(model.settings.language + model.settings.theme.rawValue + model.settings.accentHex)
+                .environment(\.colorScheme, model.settings.theme.isLight ? .light : .dark)
+                .id(model.settings.language)
+                .onAppear { model.applyInterfaceStyle() }
         }
     }
 }

@@ -75,15 +75,19 @@ struct IdentityProfileSettings: View {
             Section {
                 TextField(model.t("profile.name"), text: Binding(
                     get: { model.profile.displayName },
-                    set: { model.profile.displayName = $0; model.persist() }
+                    set: { value in model.updateProfile { $0.displayName = value } }
                 ))
-                TextField(model.t("profile.status"), text: Binding(
-                    get: { model.profile.statusText },
-                    set: { model.profile.statusText = $0; model.persist() }
-                ))
+                Picker(model.t("profile.status"), selection: Binding(
+                    get: { model.profile.presence },
+                    set: { value in model.updateProfile { $0.presence = value } }
+                )) {
+                    ForEach(PresenceStatus.allCases, id: \.self) { status in
+                        Text(status.turkishLabel).tag(status)
+                    }
+                }
                 TextField(model.t("profile.bio"), text: Binding(
                     get: { model.profile.bio },
-                    set: { model.profile.bio = $0; model.persist() }
+                    set: { value in model.updateProfile { $0.bio = value } }
                 ), axis: .vertical)
                 LabeledContent(model.t("profile.code"), value: model.kodeID)
             }
@@ -159,7 +163,10 @@ struct PrivacySettings: View {
 
     var body: some View {
         Form {
-            Toggle("Face ID / Touch ID kilidi", isOn: bind(\.biometricLock))
+            Toggle("Face ID / Touch ID kilidi", isOn: Binding(
+                get: { model.settings.biometricLock },
+                set: { model.setBiometricLock($0) }
+            ))
             Toggle("Uygulama PIN kilidi", isOn: bind(\.pinLock))
             Picker("Kilit süresi", selection: bind(\.lockTimeout)) {
                 ForEach(LockTimeout.allCases, id: \.self) { Text($0.turkishName).tag($0) }
@@ -228,10 +235,17 @@ struct NetworkSettings: View {
             Text("Açıkken uygulama, gerçek zarflarla aynı boyutta sahte şifreli paketleri rastgele aralıklarla gönderir.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-            TextField("Relay sunucu URL", text: bind(\.relayURL))
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-            Toggle("Tek cihaz test / demo modu", isOn: bind(\.demoMode))
+            if !model.blockedContacts.isEmpty {
+                Section("Engellenenler") {
+                    ForEach(model.blockedContacts) { contact in
+                        HStack {
+                            Text(contact.shownName)
+                            Spacer()
+                            Button("Engeli kaldır") { model.setBlocked(contact, false) }
+                        }
+                    }
+                }
+            }
         }
         .navigationTitle(model.t("settings.network"))
     }
@@ -398,7 +412,7 @@ struct AppearanceSettings: View {
                     get: { model.settings.alternateIcon },
                     set: { value in model.updateSettings { $0.alternateIcon = value } }
                 )) {
-                    Text("Kehribar").tag("AppIcon")
+                    Text("Gizli Mühür").tag("AppIcon")
                     Text("Grafit").tag("AppIconGraphite")
                     Text("Kağıt").tag("AppIconPaper")
                 }

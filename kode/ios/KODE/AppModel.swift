@@ -38,6 +38,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     let callEngine = VoiceCallEngine()
     @Published var incomingCall: CallRecord?
     @Published var callPhase: String = ""
+    @Published var sessionInviteCode: String = ""
+    @Published var identityRevealed = false
+    var isAuthenticating = false
+    var recentlyUnlockedUntil = Date.distantPast
+    private var enteredBackground = false
 
     private var sessions: [String: RatchetState] = [:]
     private var demoPeer: LocalIdentity?
@@ -82,13 +87,31 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         if settings.pinLock || settings.biometricLock { locked = true }
         startPurgeLoop()
         observeLifecycle()
-        if !settings.demoMode {
-            relay.connect(urlString: settings.relayURL)
-            relay.subscribe([BlindMailbox.introTokenHex(agreementPublic: identity.publicIdentity.agreement)])
-        }
-        if settings.demoMode { ensureDemoPeer() }
+        settings.relayURL = Self.liveRelayURL
+        settings.demoMode = false
+        rotateSessionInvite()
+        relay.connect(urlString: Self.liveRelayURL)
+        relay.subscribe([BlindMailbox.introTokenHex(agreementPublic: identity.publicIdentity.agreement)])
         refreshCoverTraffic()
         applyIcon()
+        applyInterfaceStyle()
+        if onboarded && !profile.setupComplete && !profile.displayName.isEmpty {
+            profile.setupComplete = true
+        }
+    }
+
+    static let liveRelayURL = "https://kode-relay.apps.grok.bot"
+
+    func rotateSessionInvite() {
+        sessionInviteCode = InviteCode.generate()
+    }
+
+    var sessionInvitePayload: String {
+        "KODEI|\(sessionInviteCode)|\(kodeID)|\(Hex.encode(identity.publicIdentity.agreement))|\(Hex.encode(identity.publicIdentity.signing))"
+    }
+
+    var maskedKodeID: String {
+        identityRevealed ? kodeID : "••••-••••"
     }
 
     func restore() {
@@ -98,8 +121,13 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         calls = snap.calls
         profile = snap.profile
         settings = snap.settings
+        settings.relayURL = Self.liveRelayURL
+        settings.demoMode = false
         sessions = snap.sessions
         onboarded = snap.onboarded
+        if onboarded && !profile.setupComplete && profile.displayName.isEmpty == false {
+            profile.setupComplete = true
+        }
     }
 
     func persist() {
@@ -117,10 +145,90 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func completeOnboarding() {
+        let name = profile.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else {
+            toast = "Görünen ad gerekli"
+            return
+        }
+        profile.displayName = name
+        profile.statusText = profile.presence.turkishLabel
+        profile.avatarSymbol = profile.avatarPreset.symbol
+        profile.setupComplete = true
         onboarded = true
-        if settings.demoMode { ensureDemoPeer() }
+        persist()
+        broadcastProfile()
+    }
+
+    func updateProfile(_ mutate: (inout ProfileState) -> Void) {
+        mutate(&profile)
+        profile.statusText = profile.presence.turkishLabel
+        profile.avatarSymbol = profile.avatarPreset.symbol
+        persist()
+        broadcastProfile()
+    }
+
+    func broadcastProfile() {
+        guard let data = try? JSONEncoder().encode(profile.card) else { return }
+        for contact in contacts where !contact.blocked {
+            transmit(kind: .profile, body: data, to: contact, replyTo: nil, messageID: nil)
+        }
+    }
+
+    func displayName(for contact: Contact) -> String {
+        contacts.first(where: { $0.id == contact.id })?.shownName ?? contact.shownName
+    }
+
+    func applyProfileCard(_ card: ProfileCard?, from contact: Contact) {
+        guard let idx = contacts.firstIndex(where: { $0.id == contact.id }) else { return }
+        if let card {
+            if contacts[idx].localNickname.isEmpty {
+                contacts[idx].displayName = card.nickname
+            } else {
+                contacts[idx].displayName = card.nickname
+            }
+            contacts[idx].statusText = card.note.isEmpty ? card.presence.turkishLabel : card.note
+            contacts[idx].avatarPreset = card.avatarPreset
+        }
         persist()
     }
+
+    func clearChat(_ contact: Contact) {
+        for msg in messages where msg.contactID == contact.id {
+            if let file = msg.audioFile { vault.deleteBlob(file) }
+            if let file = msg.mediaFile { vault.deleteBlob(file) }
+        }
+        messages.removeAll { $0.contactID == contact.id }
+        persist()
+    }
+
+    func deleteChat(_ contact: Contact) {
+        clearChat(contact)
+        contacts.removeAll { $0.id == contact.id }
+        sessions[contact.id] = nil
+        persist()
+    }
+
+    func setArchived(_ contact: Contact, _ archived: Bool) {
+        guard let idx = contacts.firstIndex(where: { $0.id == contact.id }) else { return }
+        contacts[idx].archived = archived
+        persist()
+    }
+
+    func setNickname(_ contact: Contact, _ nickname: String) {
+        guard let idx = contacts.firstIndex(where: { $0.id == contact.id }) else { return }
+        contacts[idx].localNickname = nickname.trimmingCharacters(in: .whitespacesAndNewlines)
+        persist()
+    }
+
+    func setBlocked(_ contact: Contact, _ blocked: Bool) {
+        guard let idx = contacts.firstIndex(where: { $0.id == contact.id }) else { return }
+        contacts[idx].blocked = blocked
+        persist()
+    }
+
+    var activeContacts: [Contact] { contacts.filter { !$0.archived } }
+    var archivedContacts: [Contact] { contacts.filter(\.archived) }
+    var blockedContacts: [Contact] { contacts.filter(\.blocked) }
 
     func ensureDemoPeer() {
         if contacts.contains(where: { $0.isDemo }) { return }
@@ -183,8 +291,12 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     func sendText(_ text: String, to contact: Contact, replyTo: String?) {
         destructListenedVoiceIfNeeded(contactID: contact.id, replyStarted: true)
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = MSNShortcuts.convert(text.trimmingCharacters(in: .whitespacesAndNewlines))
         guard !trimmed.isEmpty else { return }
+        if contacts.first(where: { $0.id == contact.id })?.blocked == true {
+            toast = "Bu kişi engelli"
+            return
+        }
         let now = Date()
         var message = ChatMessage(
             id: UUID().uuidString,
@@ -399,21 +511,24 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func addContactFromQR(_ payload: String) {
-        // QR: KODE1|<kodeID>|<agreementHex>|<signingHex>
+        // QR: KODE1|id|keys  or rotating KODEI|invite|id|keys
         let parts = payload.split(separator: "|").map(String.init)
-        guard parts.count == 4, parts[0] == "KODE1",
-              let agreement = Hex.decode(parts[2]),
-              let signing = Hex.decode(parts[3]) else {
+        let legacy = parts.count == 4 && parts[0] == "KODE1"
+        let rotating = parts.count == 5 && parts[0] == "KODEI"
+        guard legacy || rotating,
+              let agreement = Hex.decode(parts[legacy ? 2 : 3]),
+              let signing = Hex.decode(parts[legacy ? 3 : 4]) else {
             toast = "QR okunamadı"
             return
         }
+        let peerID = legacy ? parts[1] : parts[2]
         if settings.blockUnknownInvites {
             toast = "Bilinmeyen davetler engelli"
             return
         }
         let contact = Contact(
-            id: parts[1],
-            displayName: parts[1],
+            id: peerID,
+            displayName: peerID,
             statusText: "",
             agreementPub: agreement,
             signingPub: signing,
@@ -426,6 +541,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             _ = session(for: contact, initiator: true)
             persist()
             sendIntro(to: contact)
+            broadcastProfile()
         }
     }
 
@@ -595,6 +711,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         case .unlock:
             locked = false
             pinEntry = ""
+            recentlyUnlockedUntil = Date().addingTimeInterval(2)
         case .silentWipe:
             pinEntry = ""
             silentWipe(reinitialize: true)
@@ -605,27 +722,65 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func unlockBiometric() {
+        guard !isAuthenticating else { return }
+        if Date() < recentlyUnlockedUntil { return }
         let ctx = LAContext()
         var error: NSError?
         guard ctx.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error) else { return }
+        isAuthenticating = true
         ctx.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: "KODE kilidini aç") { ok, _ in
             Task { @MainActor in
-                if ok { self.locked = false }
+                self.isAuthenticating = false
+                if ok {
+                    self.locked = false
+                    self.recentlyUnlockedUntil = Date().addingTimeInterval(2.5)
+                }
+            }
+        }
+    }
+
+    func setBiometricLock(_ enabled: Bool) {
+        if !enabled {
+            settings.biometricLock = false
+            persist()
+            return
+        }
+        let ctx = LAContext()
+        var error: NSError?
+        guard ctx.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error) else {
+            settings.biometricLock = false
+            toast = "Face ID / Touch ID kullanılamıyor"
+            persist()
+            return
+        }
+        isAuthenticating = true
+        ctx.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: "Face ID kilidini açmak için doğrulayın") { ok, _ in
+            Task { @MainActor in
+                self.isAuthenticating = false
+                if ok {
+                    self.settings.biometricLock = true
+                    self.recentlyUnlockedUntil = Date().addingTimeInterval(2.5)
+                    self.persist()
+                } else {
+                    self.settings.biometricLock = false
+                    self.toast = "Face ID izni verilmedi"
+                    self.persist()
+                }
             }
         }
     }
 
     func updateSettings(_ mutate: (inout KODESettings) -> Void) {
         mutate(&settings)
+        settings.relayURL = Self.liveRelayURL
+        settings.demoMode = false
         composerMode = settings.defaultComposer
         persist()
         refreshCoverTraffic()
         applyIcon()
-        if settings.demoMode {
-            relay.disconnect()
-            ensureDemoPeer()
-        } else {
-            relay.connect(urlString: settings.relayURL)
+        applyInterfaceStyle()
+        if !relayConnected {
+            relay.connect(urlString: Self.liveRelayURL)
         }
     }
 
@@ -641,8 +796,18 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         UIApplication.shared.setAlternateIconName(name, completionHandler: nil)
     }
 
+    func applyInterfaceStyle() {
+        let style: UIUserInterfaceStyle = settings.theme.isLight ? .light : .dark
+        for scene in UIApplication.shared.connectedScenes {
+            guard let windowScene = scene as? UIWindowScene else { continue }
+            for window in windowScene.windows {
+                window.overrideUserInterfaceStyle = style
+            }
+        }
+    }
+
     func relayDidReceive(mailbox: String, id: String, blob: Data) {
-        for contact in contacts {
+        for contact in contacts where !contact.blocked {
             guard var state = sessions[contact.id] else { continue }
             if let payload = try? SealedSender.open(blob: blob, state: &state) {
                 sessions[contact.id] = state
@@ -789,7 +954,13 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         case .callSignal:
             handleCallSignal(payload.body, from: contact)
             return
-        case .intro, .profile:
+        case .intro:
+            applyProfileCard(nil, from: contact)
+            return
+        case .profile:
+            if let card = try? JSONDecoder().decode(ProfileCard.self, from: payload.body) {
+                applyProfileCard(card, from: contact)
+            }
             return
         default:
             break
@@ -939,6 +1110,14 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in
                 guard let self else { return }
+                // Face ID sheet makes the scene inactive. Do not lock here.
+                if self.settings.hideAppSwitcher { self.switcherShield = true }
+            }
+        }
+        NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                self.enteredBackground = true
                 self.backgroundedAt = Date()
                 if self.settings.hideAppSwitcher { self.switcherShield = true }
             }
@@ -948,6 +1127,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 guard let self else { return }
                 self.switcherShield = false
                 self.purgeExpired()
+                guard self.enteredBackground else { return }
+                self.enteredBackground = false
+                if self.isAuthenticating || Date() < self.recentlyUnlockedUntil { return }
                 if self.settings.pinLock || self.settings.biometricLock {
                     let elapsed = Date().timeIntervalSince(self.backgroundedAt ?? Date())
                     if elapsed >= self.settings.lockTimeout.seconds {

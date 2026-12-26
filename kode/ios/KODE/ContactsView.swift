@@ -15,7 +15,7 @@ struct ContactsView: View {
                         ChatScreen(contact: contact)
                     } label: {
                         VStack(alignment: .leading) {
-                            Text(contact.displayName)
+                            Text(contact.shownName)
                             Text(contact.id).font(.caption.monospaced()).foregroundStyle(model.palette.secondary)
                         }
                     }

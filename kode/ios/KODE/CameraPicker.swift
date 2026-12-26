@@ -51,8 +51,8 @@ struct ProfileAvatarView: View {
             } else {
                 ZStack {
                     Circle().fill(model.palette.elevated)
-                    Text(initials)
-                        .font(.system(size: size * 0.32, weight: .semibold, design: .rounded))
+                    Image(systemName: model.profile.avatarPreset.symbol)
+                        .font(.system(size: size * 0.38))
                         .foregroundStyle(model.palette.accent)
                 }
             }

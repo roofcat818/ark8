@@ -1,4 +1,5 @@
 import SwiftUI
+import KODECore
 
 struct IdentityView: View {
     @EnvironmentObject var model: AppModel
@@ -8,7 +9,7 @@ struct IdentityView: View {
             ScrollView {
                 VStack(spacing: 18) {
                     ProfileAvatarView(size: 96)
-                    if let image = QRRenderer.image(from: model.qrPayload) {
+                    if let image = QRRenderer.image(from: model.sessionInvitePayload) {
                         Image(uiImage: image)
                             .interpolation(.none)
                             .resizable()
@@ -18,11 +19,17 @@ struct IdentityView: View {
                             .background(Color.white)
                             .clipShape(RoundedRectangle(cornerRadius: 20))
                     }
-                    Text(model.kodeID)
+                    Text(model.maskedKodeID)
                         .font(.system(.title2, design: .monospaced).weight(.semibold))
+                        .onTapGesture { model.identityRevealed.toggle() }
+                    Text(model.sessionInviteCode)
+                        .font(.system(.footnote, design: .monospaced))
+                        .foregroundStyle(model.palette.secondary)
+                    Button("Davet kodunu yenile") { model.rotateSessionInvite() }
+                        .font(.caption)
                     Text(model.profile.displayName)
                         .foregroundStyle(model.palette.secondary)
-                    Text(model.profile.statusText)
+                    Text(model.profile.presence.turkishLabel)
                         .font(.footnote)
                         .foregroundStyle(model.palette.secondary)
 

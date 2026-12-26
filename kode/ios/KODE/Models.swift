@@ -18,9 +18,70 @@ struct Contact: Identifiable, Codable, Equatable {
     var verified: Bool
     var blockedUnknown: Bool
     var isDemo: Bool
+    var localNickname: String = ""
+    var archived: Bool = false
+    var blocked: Bool = false
+    var avatarPreset: String = "anonim"
 
     var publicIdentity: IdentityPublic {
         IdentityPublic(agreement: agreementPub, signing: signingPub)
+    }
+
+    var shownName: String {
+        let local = localNickname.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !local.isEmpty { return local }
+        let remote = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !remote.isEmpty && remote != id { return remote }
+        return id
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, displayName, statusText, agreementPub, signingPub, verified, blockedUnknown, isDemo
+        case localNickname, archived, blocked, avatarPreset
+    }
+
+    init(
+        id: String,
+        displayName: String,
+        statusText: String,
+        agreementPub: Data,
+        signingPub: Data,
+        verified: Bool,
+        blockedUnknown: Bool,
+        isDemo: Bool,
+        localNickname: String = "",
+        archived: Bool = false,
+        blocked: Bool = false,
+        avatarPreset: String = "anonim"
+    ) {
+        self.id = id
+        self.displayName = displayName
+        self.statusText = statusText
+        self.agreementPub = agreementPub
+        self.signingPub = signingPub
+        self.verified = verified
+        self.blockedUnknown = blockedUnknown
+        self.isDemo = isDemo
+        self.localNickname = localNickname
+        self.archived = archived
+        self.blocked = blocked
+        self.avatarPreset = avatarPreset
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        displayName = try c.decode(String.self, forKey: .displayName)
+        statusText = try c.decode(String.self, forKey: .statusText)
+        agreementPub = try c.decode(Data.self, forKey: .agreementPub)
+        signingPub = try c.decode(Data.self, forKey: .signingPub)
+        verified = try c.decode(Bool.self, forKey: .verified)
+        blockedUnknown = try c.decode(Bool.self, forKey: .blockedUnknown)
+        isDemo = try c.decode(Bool.self, forKey: .isDemo)
+        localNickname = try c.decodeIfPresent(String.self, forKey: .localNickname) ?? ""
+        archived = try c.decodeIfPresent(Bool.self, forKey: .archived) ?? false
+        blocked = try c.decodeIfPresent(Bool.self, forKey: .blocked) ?? false
+        avatarPreset = try c.decodeIfPresent(String.self, forKey: .avatarPreset) ?? "anonim"
     }
 }
 
@@ -109,12 +170,85 @@ enum LockTimeout: String, Codable, CaseIterable {
     }
 }
 
+enum PresenceStatus: String, Codable, CaseIterable {
+    case available
+    case busy
+    case invisible
+
+    var turkishLabel: String {
+        switch self {
+        case .available: return "Müsait"
+        case .busy: return "Meşgul"
+        case .invisible: return "Görünmez"
+        }
+    }
+}
+
+enum AvatarPreset: String, Codable, CaseIterable, Identifiable {
+    case woman
+    case man
+    case anonim
+
+    var id: String { rawValue }
+    var turkishLabel: String {
+        switch self {
+        case .woman: return "Kadın"
+        case .man: return "Erkek"
+        case .anonim: return "Anonim"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .woman: return "person.crop.circle"
+        case .man: return "person.crop.square"
+        case .anonim: return "circle.hexagongrid.fill"
+        }
+    }
+}
+
+struct ProfileCard: Codable, Equatable {
+    var nickname: String
+    var presence: PresenceStatus
+    var note: String
+    var avatarPreset: String
+}
+
 struct ProfileState: Codable, Equatable {
-    var displayName: String = "Ben"
-    var statusText: String = "İz bırakmam."
+    var displayName: String = ""
+    var statusText: String = "Müsait"
     var bio: String = ""
     var avatarSymbol: String = "circle.hexagongrid.fill"
     var photoFile: String? = nil
+    var presence: PresenceStatus = .available
+    var avatarPreset: AvatarPreset = .anonim
+    var setupComplete: Bool = false
+
+    enum CodingKeys: String, CodingKey {
+        case displayName, statusText, bio, avatarSymbol, photoFile, presence, avatarPreset, setupComplete
+    }
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        displayName = try c.decodeIfPresent(String.self, forKey: .displayName) ?? ""
+        statusText = try c.decodeIfPresent(String.self, forKey: .statusText) ?? "Müsait"
+        bio = try c.decodeIfPresent(String.self, forKey: .bio) ?? ""
+        avatarSymbol = try c.decodeIfPresent(String.self, forKey: .avatarSymbol) ?? "circle.hexagongrid.fill"
+        photoFile = try c.decodeIfPresent(String.self, forKey: .photoFile)
+        presence = try c.decodeIfPresent(PresenceStatus.self, forKey: .presence) ?? .available
+        avatarPreset = try c.decodeIfPresent(AvatarPreset.self, forKey: .avatarPreset) ?? .anonim
+        setupComplete = try c.decodeIfPresent(Bool.self, forKey: .setupComplete) ?? false
+    }
+
+    var card: ProfileCard {
+        ProfileCard(
+            nickname: displayName,
+            presence: presence,
+            note: bio.isEmpty ? statusText : bio,
+            avatarPreset: avatarPreset.rawValue
+        )
+    }
 }
 
 struct KODESettings: Codable, Equatable {

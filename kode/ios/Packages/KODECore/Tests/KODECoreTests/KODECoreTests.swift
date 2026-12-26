@@ -261,6 +261,13 @@ final class KODECoreTests: XCTestCase {
         XCTAssertLessThanOrEqual(delay, 15)
     }
 
+    func testMSNShortcutsConvertClassicEmoticons() {
+        XCTAssertEqual(MSNShortcuts.convert("selam :D"), "selam 😃")
+        XCTAssertEqual(MSNShortcuts.convert(":) :( :p ;) <3"), "🙂 🙁 😛 😉 ❤️")
+        XCTAssertEqual(MSNShortcuts.convert("(L) (K) (Y) (N) B)"), "❤️ 💋 👍 👎 😎")
+        XCTAssertEqual(MSNShortcuts.convert(":'( :O :@ O:) :/"), "😢 😮 😡 😇 😕")
+    }
+
     func testIntroMailboxIsStableAndOpaque() {
         let id = LocalIdentity.generate()
         let a = BlindMailbox.introToken(agreementPublic: id.publicIdentity.agreement)

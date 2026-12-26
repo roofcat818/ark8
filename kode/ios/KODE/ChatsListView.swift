@@ -2,35 +2,26 @@ import SwiftUI
 
 struct ChatsListView: View {
     @EnvironmentObject var model: AppModel
+    @State private var pending: Contact?
+    @State private var confirmClear = false
+    @State private var confirmDelete = false
+    @State private var nicknameDraft = ""
+    @State private var editingNickname = false
 
     var body: some View {
         NavigationStack {
             List {
-                ForEach(model.contacts) { contact in
-                    NavigationLink {
-                        ChatScreen(contact: contact)
-                    } label: {
-                        HStack(spacing: 12) {
-                            Circle()
-                                .fill(model.palette.elevated)
-                                .frame(width: 44, height: 44)
-                                .overlay(Text(String(contact.displayName.prefix(1))).foregroundStyle(model.palette.accent))
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(contact.displayName).foregroundStyle(model.palette.text)
-                                Text(preview(for: contact))
-                                    .font(.caption)
-                                    .foregroundStyle(model.palette.secondary)
-                                    .lineLimit(1)
-                            }
-                            Spacer()
-                            if let last = model.messages(for: contact.id).last {
-                                Text(AutoDestructEngineLabel.short(last.expiresAt))
-                                    .font(.caption2.monospaced())
-                                    .foregroundStyle(model.palette.accent)
-                            }
+                Section {
+                    ForEach(model.activeContacts) { contact in
+                        chatRow(contact)
+                    }
+                }
+                if !model.archivedContacts.isEmpty {
+                    Section("Arşivlenenler") {
+                        ForEach(model.archivedContacts) { contact in
+                            chatRow(contact)
                         }
                     }
-                    .listRowBackground(model.palette.surface)
                 }
             }
             .scrollContentBackground(.hidden)
@@ -38,11 +29,74 @@ struct ChatsListView: View {
             .navigationTitle(model.t("tab.chats"))
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Text(model.settings.demoMode ? model.t("common.demo") : (model.relayConnected ? model.t("status.online") : model.t("status.offline")))
+                    Text(model.relayConnected ? model.t("status.online") : model.t("status.offline"))
                         .font(.caption)
                         .foregroundStyle(model.palette.secondary)
                 }
             }
+            .confirmationDialog("Sohbeti temizle", isPresented: $confirmClear, titleVisibility: .visible) {
+                Button("Sohbeti temizle", role: .destructive) {
+                    if let pending { model.clearChat(pending) }
+                }
+            }
+            .confirmationDialog("Sohbeti sil", isPresented: $confirmDelete, titleVisibility: .visible) {
+                Button("Sohbeti sil", role: .destructive) {
+                    if let pending { model.deleteChat(pending) }
+                }
+            }
+            .alert("Takma ad ver", isPresented: $editingNickname) {
+                TextField("Takma ad", text: $nicknameDraft)
+                Button("Kaydet") {
+                    if let pending { model.setNickname(pending, nicknameDraft) }
+                }
+                Button("Vazgeç", role: .cancel) {}
+            }
+        }
+    }
+
+    private func chatRow(_ contact: Contact) -> some View {
+        NavigationLink {
+            ChatScreen(contact: contact)
+        } label: {
+            HStack(spacing: 12) {
+                Circle()
+                    .fill(model.palette.elevated)
+                    .frame(width: 44, height: 44)
+                    .overlay(Text(String(contact.shownName.prefix(1))).foregroundStyle(model.palette.accent))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(contact.shownName).foregroundStyle(model.palette.text)
+                    Text(preview(for: contact))
+                        .font(.caption)
+                        .foregroundStyle(model.palette.secondary)
+                        .lineLimit(1)
+                }
+                Spacer()
+                if contact.blocked {
+                    Text("Engelli").font(.caption2).foregroundStyle(model.palette.danger)
+                }
+            }
+        }
+        .listRowBackground(model.palette.surface)
+        .swipeActions {
+            Button("Sil", role: .destructive) {
+                pending = contact
+                confirmDelete = true
+            }
+            Button(contact.archived ? "Arşivden çıkar" : "Arşivle") {
+                model.setArchived(contact, !contact.archived)
+            }
+            .tint(model.palette.accent)
+        }
+        .contextMenu {
+            Button("Sohbeti temizle") { pending = contact; confirmClear = true }
+            Button("Sohbeti sil", role: .destructive) { pending = contact; confirmDelete = true }
+            Button(contact.archived ? "Arşivden çıkar" : "Arşivle") { model.setArchived(contact, !contact.archived) }
+            Button("Takma ad ver") {
+                pending = contact
+                nicknameDraft = contact.localNickname
+                editingNickname = true
+            }
+            Button(contact.blocked ? "Engeli kaldır" : "Engelle") { model.setBlocked(contact, !contact.blocked) }
         }
     }
 

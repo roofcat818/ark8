@@ -73,13 +73,18 @@ swift test
 8. Organizer’da **Distribute App → App Store Connect → Upload**.
 9. App Store Connect’te uygulamayı oluşturun, derlemeyi TestFlight’a alın, iç testçileri ekleyin.
 
-Tek cihazda denemek için `Ayarlar → Ağ & Arama Gizliliği → Tek cihaz test / demo modu` açık kalsın. Röle olmadan sohbet, telsiz, titreşim ve imha akışları `Deneme Kişisi` üzerinden çalışır.
-
-Varsayılan röle adresi `https://kode-relay.apps.grok.bot` olur ve demo modu kapalıdır. Grok Build kenarı WebSocket yükseltmesini iletmediği için istemci HTTPS `POST /v1/send` ve `POST /v1/poll` kullanır; kayıtlı `wss://` adresi de otomatik olarak HTTPS’e düşer. Tek cihazda denemek için demo modunu Ayarlar’dan açabilirsiniz. Adres Ayarlar’dan değiştirilebilir.
+Varsayılan röle adresi `https://kode-relay.apps.grok.bot` olarak uygulamaya gömülüdür; Ayarlar’da sunucu adresi veya demo anahtarı gösterilmez. Grok Build kenarı WebSocket yükseltmesini iletmediği için istemci HTTPS `POST /v1/send` ve `POST /v1/poll` kullanır; kayıtlı `wss://` adresi de otomatik olarak HTTPS’e düşer.
 
 ## Tema ve dil
 
 Varsayılan vurgu **KODE Kızıl `#C81E32`** (basılı `#A81628`). Yüzey temaları: Saf Siyah (OLED), Grafit Koyu (varsayılan), Gece Taşı, Kağıt Açık. Dil: Sistem, Türkçe, English, Deutsch, Español, Français, Русский, العربية (RTL), 中文, 日本語, Português.
+
+Varsayılan uygulama ikonu **Gizli Mühür**: OLED siyah zemin, kızıl sekizgen mühür ve ortadan ikiye ayrılmış iç şifre halkası. İkonu yeniden üretmek için:
+
+```bash
+cd kode/ios
+python3 generate_app_icon.py
+```
 
 ## Ücretsiz Apple ID ile yükleme (AltStore / SideStore / Sideloadly)
 

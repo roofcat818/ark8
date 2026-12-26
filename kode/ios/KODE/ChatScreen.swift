@@ -15,6 +15,10 @@ struct ChatScreen: View {
     @State private var lockedRecord = false
     @State private var wave: CGFloat = 0.2
     @State private var revealID: String?
+    @State private var confirmClear = false
+    @State private var confirmDelete = false
+    @State private var editingNickname = false
+    @State private var nicknameDraft = ""
 
     var body: some View {
         VStack(spacing: 0) {
@@ -62,6 +66,17 @@ struct ChatScreen: View {
             model.composerMode = model.settings.defaultComposer
         }
         .onDisappear { model.activeChatID = nil }
+        .confirmationDialog("Sohbeti temizle", isPresented: $confirmClear, titleVisibility: .visible) {
+            Button("Sohbeti temizle", role: .destructive) { model.clearChat(contact) }
+        }
+        .confirmationDialog("Sohbeti sil", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Sohbeti sil", role: .destructive) { model.deleteChat(contact) }
+        }
+        .alert("Takma ad ver", isPresented: $editingNickname) {
+            TextField("Takma ad", text: $nicknameDraft)
+            Button("Kaydet") { model.setNickname(contact, nicknameDraft) }
+            Button("Vazgeç", role: .cancel) {}
+        }
         .onChange(of: pickerItem) { _, item in
             Task {
                 if let data = try? await item?.loadTransferable(type: Data.self) {
@@ -77,7 +92,7 @@ struct ChatScreen: View {
     private var header: some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text(contact.displayName).font(.headline).foregroundStyle(model.palette.text)
+                Text(model.displayName(for: contact)).font(.headline).foregroundStyle(model.palette.text)
                 Text(contact.verified ? "Parmak izi doğrulandı" : "Doğrulanmadı")
                     .font(.caption2)
                     .foregroundStyle(model.palette.secondary)
@@ -105,6 +120,16 @@ struct ChatScreen: View {
                     .padding(8)
                     .background(model.palette.elevated)
                     .clipShape(Circle())
+            }
+            Menu {
+                Button("Sohbeti temizle") { confirmClear = true }
+                Button("Sohbeti sil", role: .destructive) { confirmDelete = true }
+                Button(contact.archived ? "Arşivden çıkar" : "Arşivle") { model.setArchived(contact, !contact.archived) }
+                Button("Takma ad ver") { editingNickname = true }
+                Button(contact.blocked ? "Engeli kaldır" : "Engelle") { model.setBlocked(contact, !contact.blocked) }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+                    .padding(8)
             }
         }
         .padding(.horizontal, 16)
@@ -177,21 +202,33 @@ struct ChatScreen: View {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
                 model.palette.elevated
-                Text("Basılı tut ve gör")
-                    .font(.caption)
-                    .foregroundStyle(model.palette.secondary)
+                VStack(spacing: 8) {
+                    Image(systemName: "lock.circle")
+                        .font(.title2)
+                        .foregroundStyle(model.palette.accent)
+                    Text(message.kind == .viewOnceVideo ? "Tek kullanımlık video · Açmak için dokun" : "Tek kullanımlık fotoğraf · Açmak için dokun")
+                        .font(.caption.weight(.semibold))
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(model.palette.text)
+                        .padding(.horizontal, 8)
+                }
             }
         }
         .frame(width: 180, height: 180)
         .clipped()
         .blur(radius: revealed ? 0 : 16)
         .clipShape(RoundedRectangle(cornerRadius: 16))
+        .onTapGesture {
+            revealID = message.id
+        }
         .onLongPressGesture(minimumDuration: 0.15, pressing: { pressing in
-            revealID = pressing ? message.id : nil
-            if !pressing, let file = message.mediaFile {
+            revealID = pressing ? message.id : revealID
+        }, perform: {})
+        .onChange(of: revealID) { _, value in
+            if value != message.id, revealID == nil, let file = message.mediaFile {
                 model.vault.deleteBlob(file)
             }
-        }, perform: {})
+        }
     }
 
     private var composer: some View {
@@ -327,29 +364,77 @@ struct ChatScreen: View {
 struct EmojiStickerDrawer: View {
     var onEmoji: (String) -> Void
     var sticker: (String) -> Void
-    private let emojis = ["😀", "😂", "🥲", "😍", "🤝", "🔥", "✨", "🛡️", "🛰️", "🗝️"]
-    private let stickers = ["🜁 KODE", "◆ SESSİZ", "▲ NÖBET", "● MÜHÜR"]
+    @State private var query = ""
+    @State private var category = "Yüzler"
+    @State private var recents: [String] = UserDefaults.standard.stringArray(forKey: "kode.emoji.recents") ?? []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Emoji").font(.caption)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 8)) {
-                ForEach(emojis, id: \.self) { item in
-                    Button(item) { onEmoji(item) }
+            TextField("Emoji ara", text: $query)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack {
+                    chip("Son Kullanılanlar")
+                    ForEach(EmojiCatalog.categories, id: \.0) { item in
+                        chip(item.0)
+                    }
                 }
             }
-            Text("Yerel sticker").font(.caption)
-            HStack {
-                ForEach(stickers, id: \.self) { item in
-                    Button(item) { sticker(item) }
-                        .font(.caption)
-                        .padding(8)
-                        .background(.thinMaterial)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
+            ScrollView {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 8), spacing: 8) {
+                    ForEach(visibleEmojis, id: \.self) { item in
+                        Button(item) {
+                            remember(item)
+                            onEmoji(item)
+                        }
+                        .font(.title3)
+                    }
+                }
+            }
+            .frame(maxHeight: 180)
+            Text("KODE sticker").font(.caption)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack {
+                    ForEach(KODEStickers.all, id: \.0) { item in
+                        Button {
+                            sticker("[\(item.0)]")
+                        } label: {
+                            VStack {
+                                Image(systemName: item.1)
+                                Text(item.0).font(.caption2)
+                            }
+                            .padding(8)
+                            .background(.thinMaterial)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                        }
+                    }
                 }
             }
         }
         .padding(12)
+    }
+
+    private var visibleEmojis: [String] {
+        if !query.isEmpty { return EmojiCatalog.search(query) }
+        if category == "Son Kullanılanlar" { return recents }
+        return EmojiCatalog.categories.first(where: { $0.0 == category })?.1 ?? []
+    }
+
+    private func chip(_ title: String) -> some View {
+        Button(title) { category = title }
+            .font(.caption)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(category == title ? Color.accentColor.opacity(0.25) : Color.clear)
+            .clipShape(Capsule())
+    }
+
+    private func remember(_ emoji: String) {
+        recents.removeAll { $0 == emoji }
+        recents.insert(emoji, at: 0)
+        recents = Array(recents.prefix(24))
+        UserDefaults.standard.set(recents, forKey: "kode.emoji.recents")
     }
 }
 
