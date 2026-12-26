@@ -26,11 +26,13 @@ class WinkOverlay extends StatefulWidget {
     required this.winkId,
     required this.characterId,
     required this.onDone,
+    this.shakeSelf = true,
   });
 
   final String winkId;
   final String characterId;
   final VoidCallback onDone;
+  final bool shakeSelf;
 
   @override
   State<WinkOverlay> createState() => _WinkOverlayState();
@@ -48,7 +50,7 @@ class _WinkOverlayState extends State<WinkOverlay> with SingleTickerProviderStat
       case 'hug':
         return const Duration(milliseconds: 2700);
       case 'nudge':
-        return const Duration(milliseconds: 1800);
+        return const Duration(milliseconds: 2000);
       case 'knock':
         return const Duration(milliseconds: 2800);
       case 'high_five':
@@ -91,12 +93,7 @@ class _WinkOverlayState extends State<WinkOverlay> with SingleTickerProviderStat
         animation: _controller,
         builder: (context, _) {
           final t = _controller.value;
-          final shake = widget.winkId == 'nudge'
-              ? Offset(
-                  math.sin(t * math.pi * 18) * 22 * (1 - t),
-                  math.cos(t * math.pi * 14) * 10 * (1 - t),
-                )
-              : Offset.zero;
+          final shake = widget.shakeSelf && widget.winkId == 'nudge' ? nudgeShakeOffset(t) : Offset.zero;
           return Transform.translate(
             offset: shake,
             child: LayoutBuilder(
@@ -110,6 +107,12 @@ class _WinkOverlayState extends State<WinkOverlay> with SingleTickerProviderStat
                       child: const SizedBox.expand(),
                     ),
                     _avatarLayer(size, t),
+                    if (widget.winkId == 'nudge')
+                      CustomPaint(
+                        key: const ValueKey('nudge-grip'),
+                        painter: _NudgeGripPainter(t: t),
+                        child: const SizedBox.expand(),
+                      ),
                     if (widget.winkId == 'knock')
                       CustomPaint(
                         key: const ValueKey('knock-fracture'),
@@ -129,9 +132,10 @@ class _WinkOverlayState extends State<WinkOverlay> with SingleTickerProviderStat
   Widget _avatarLayer(Size size, double t) {
     final pose = _avatarPose(widget.winkId, size, t);
     if (pose.opacity <= 0.01) return const SizedBox.shrink();
+    final height = pose.size * 1.55;
     return Positioned(
       left: pose.center.dx - pose.size / 2,
-      top: pose.center.dy - pose.size / 2,
+      top: pose.center.dy - height / 2,
       child: Opacity(
         opacity: pose.opacity,
         child: Transform.scale(
@@ -142,6 +146,8 @@ class _WinkOverlayState extends State<WinkOverlay> with SingleTickerProviderStat
             glow: true,
             pose: _poseFor(widget.winkId, t),
             circular: false,
+            fullBody: true,
+            motion: widget.winkId == 'nudge' ? nudgeReach(t) : t,
           ),
         ),
       ),
@@ -208,10 +214,19 @@ _AvatarPose _avatarPose(String winkId, Size size, double t) {
     );
   }
   if (winkId == 'nudge') {
+    final reach = nudgeReach(t);
+    final desiredW = size.width * (0.70 + 0.30 * reach);
+    final maxW = size.height / 1.55 * 0.94;
+    final avatarW = desiredW < maxW ? desiredW : maxW;
+    final avatarH = avatarW * 1.55;
+    final wristY = avatarH * (56 / 160);
+    final targetWristY = size.height * 0.50;
+    final maxTop = size.height - avatarH - 8;
+    final top = maxTop < 18 ? (size.height - avatarH) / 2 : (targetWristY - wristY).clamp(18.0, maxTop);
     return _AvatarPose(
-      center: Offset(size.width / 2, size.height * 0.58),
-      size: 156,
-      scale: 1.0 + 0.08 * math.sin(t * math.pi * 12),
+      center: Offset(size.width / 2, top + avatarH / 2),
+      size: avatarW,
+      scale: 0.96 + 0.08 * reach,
       opacity: fade,
     );
   }
@@ -233,7 +248,8 @@ class _FullScreenWinkPainter extends CustomPainter {
     final fade = t < 0.10 ? t / 0.10 : (t > 0.86 ? (1 - t) / 0.14 : 1.0);
     canvas.drawRect(
       Offset.zero & size,
-      Paint()..color = Ark8Theme.obsidian.withValues(alpha: 0.62 * fade),
+      Paint()
+        ..color = Ark8Theme.canvas.withValues(alpha: (winkId == 'nudge' ? 0.16 : 0.62) * fade),
     );
 
     if (winkId == 'kiss') {
@@ -524,19 +540,11 @@ class _FullScreenWinkPainter extends CustomPainter {
   }
 
   void _paintNudge(Canvas canvas, Size size, double fade) {
+    final pulse = nudgePulseStrength(t);
     canvas.drawRect(
       Offset.zero & size,
-      Paint()..color = Ark8Theme.phosphor.withValues(alpha: 0.08 * fade * (1 - t)),
+      Paint()..color = Ark8Theme.amber.withValues(alpha: 0.05 * fade * pulse),
     );
-    for (var i = 0; i < 4; i++) {
-      canvas.drawRect(
-        Rect.fromLTWH(8.0 + i * 3, 8.0 + i * 3, size.width - 16 - i * 6, size.height - 16 - i * 6),
-        Paint()
-          ..color = Ark8Theme.phosphor.withValues(alpha: 0.22 * fade * (1 - t))
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.2,
-      );
-    }
   }
 
   @override
@@ -598,7 +606,7 @@ class _KnockFracturePainter extends CustomPainter {
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     final glow = Paint()
-      ..color = Ark8Theme.phosphor.withValues(alpha: 0.28 * alpha)
+      ..color = const Color(0xFFE8EEF5).withValues(alpha: 0.34 * alpha)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 3.2
       ..strokeCap = StrokeCap.round
@@ -624,7 +632,7 @@ class _KnockFracturePainter extends CustomPainter {
     canvas.drawCircle(
       origin,
       6 + 18 * pulse,
-      Paint()..color = Ark8Theme.phosphor.withValues(alpha: 0.22 * pulse * alpha),
+      Paint()..color = const Color(0xFFE8EEF5).withValues(alpha: 0.28 * pulse * alpha),
     );
     canvas.drawCircle(
       origin,
@@ -655,7 +663,7 @@ class _KnockFracturePainter extends CustomPainter {
       canvas.drawPath(
         path,
         Paint()
-          ..color = Ark8Theme.phosphor.withValues(alpha: 0.34 * alpha)
+          ..color = const Color(0xFFD5DEE8).withValues(alpha: 0.42 * alpha)
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.0,
       );
@@ -687,7 +695,7 @@ class _KnockFracturePainter extends CustomPainter {
 
   void _shards(Canvas canvas, Offset origin, double reach, double length, double alpha, double second) {
     if (second <= 0.2) return;
-    final fill = Paint()..color = Ark8Theme.phosphor.withValues(alpha: 0.06 * alpha * second);
+    final fill = Paint()..color = const Color(0xFFE8EEF5).withValues(alpha: 0.08 * alpha * second);
     final edge = Paint()
       ..color = const Color(0xFFE8FFF0).withValues(alpha: 0.35 * alpha * second)
       ..style = PaintingStyle.stroke
@@ -712,4 +720,125 @@ class _KnockFracturePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _KnockFracturePainter oldDelegate) => oldDelegate.t != t;
+}
+
+/// 0 until the character starts reaching, 1 once both hands lock onto the screen edges.
+double nudgeReach(double t) {
+  if (t <= 0.06) return 0;
+  if (t >= 0.24) return t > 0.92 ? ((1 - t) / 0.08).clamp(0.0, 1.0) : 1.0;
+  return Curves.easeOutCubic.transform(((t - 0.06) / 0.18).clamp(0.0, 1.0));
+}
+
+/// Pulse windows aligned with the native nudge waveform, then a matching second burst.
+double nudgePulseStrength(double t) {
+  final ms = (t.clamp(0.0, 1.0) * 2000).round();
+  const pulses = <List<int>>[
+    [80, 170],
+    [210, 340],
+    [380, 550],
+    [600, 830],
+    [910, 1020],
+    [1060, 1210],
+    [1250, 1440],
+    [1490, 1740],
+  ];
+  for (final pulse in pulses) {
+    if (ms >= pulse[0] && ms <= pulse[1]) {
+      final u = (ms - pulse[0]) / (pulse[1] - pulse[0]);
+      return math.sin(u * math.pi);
+    }
+  }
+  return 0.08 * nudgeReach(t) * (1 - t);
+}
+
+Offset nudgeShakeOffset(double t) {
+  final pulse = nudgePulseStrength(t);
+  final grip = nudgeReach(t);
+  final amp = 28 * pulse * grip;
+  return Offset(
+    math.sin(t * math.pi * 24) * amp,
+    math.cos(t * math.pi * 18) * amp * 0.32,
+  );
+}
+
+class _NudgeGripPainter extends CustomPainter {
+  _NudgeGripPainter({required this.t});
+  final double t;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final grip = nudgeReach(t);
+    if (grip <= 0.01) return;
+    final pulse = nudgePulseStrength(t);
+    final y = size.height * 0.50;
+    _grip(canvas, Offset(8, y), 1, grip, pulse);
+    _grip(canvas, Offset(size.width - 8, y), -1, grip, pulse);
+    _motionLines(canvas, size, grip, pulse);
+  }
+
+  void _grip(Canvas canvas, Offset edge, double dir, double grip, double pulse) {
+    final glow = Paint()
+      ..color = Ark8Theme.amber.withValues(alpha: (0.22 + 0.34 * pulse) * grip)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(center: edge, width: 22, height: 108),
+        const Radius.circular(10),
+      ),
+      glow,
+    );
+    final rim = Paint()
+      ..color = const Color(0xFFF3F5F8).withValues(alpha: (0.42 + 0.28 * pulse) * grip)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.8;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(center: Offset(edge.dx + dir * 2, edge.dy), width: 12, height: 92),
+        const Radius.circular(6),
+      ),
+      rim,
+    );
+    final palm = Paint()..color = const Color(0xFF9AA6B8).withValues(alpha: 0.92 * grip);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(center: Offset(edge.dx + dir * 10, edge.dy), width: 16, height: 28),
+        const Radius.circular(5),
+      ),
+      palm,
+    );
+    final finger = Paint()
+      ..color = const Color(0xFFD5DCE6).withValues(alpha: 0.94 * grip)
+      ..strokeWidth = 3.6
+      ..strokeCap = StrokeCap.round;
+    for (var i = 0; i < 4; i++) {
+      final fy = edge.dy - 28 + i * 16;
+      canvas.drawLine(
+        Offset(edge.dx + dir * 6, fy),
+        Offset(edge.dx - dir * 10, fy + 1.5),
+        finger,
+      );
+    }
+    canvas.drawLine(
+      Offset(edge.dx + dir * 8, edge.dy + 22),
+      Offset(edge.dx + dir * 20, edge.dy + 16),
+      finger,
+    );
+  }
+
+  void _motionLines(Canvas canvas, Size size, double grip, double pulse) {
+    if (pulse < 0.12) return;
+    final paint = Paint()
+      ..color = const Color(0xFFF3F5F8).withValues(alpha: 0.34 * grip * pulse)
+      ..strokeWidth = 1.6
+      ..strokeCap = StrokeCap.round;
+    final sway = math.sin(t * math.pi * 24) * 6 * pulse;
+    for (var i = 0; i < 6; i++) {
+      final y = size.height * (0.16 + i * 0.13);
+      canvas.drawLine(Offset(16, y), Offset(48 + sway.abs(), y - 5), paint);
+      canvas.drawLine(Offset(size.width - 16, y), Offset(size.width - 48 - sway.abs(), y + 5), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _NudgeGripPainter oldDelegate) => oldDelegate.t != t;
 }

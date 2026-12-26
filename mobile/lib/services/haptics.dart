@@ -12,7 +12,7 @@ class HapticsBridge {
     } catch (_) {}
     try {
       if (await Vibration.hasVibrator()) {
-        await Vibration.vibrate(pattern: [0, 90, 40, 130, 40, 170, 50, 230]);
+        await Vibration.vibrate(pattern: [80, 90, 40, 130, 40, 170, 50, 230, 80, 110, 40, 150, 40, 190, 50, 250]);
       }
     } catch (_) {}
   }

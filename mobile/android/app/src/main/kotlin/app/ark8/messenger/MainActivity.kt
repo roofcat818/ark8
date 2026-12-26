@@ -15,10 +15,12 @@ import android.bluetooth.le.AdvertiseSettings
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
 import android.net.wifi.p2p.WifiP2pManager
 import android.os.Build
 import android.os.Bundle
 import android.os.ParcelUuid
+import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -139,10 +141,21 @@ class MainActivity : FlutterFragmentActivity() {
             @Suppress("DEPRECATION")
             getSystemService(VIBRATOR_SERVICE) as Vibrator
         }
-        val timings = longArrayOf(0, 90, 40, 130, 40, 170, 50, 230)
-        val amplitudes = intArrayOf(0, 255, 0, 255, 0, 255, 0, 255)
+        // Two max-amplitude bursts so the grab-and-shake stays locked to the native pulses.
+        val timings = longArrayOf(80, 90, 40, 130, 40, 170, 50, 230, 80, 110, 40, 150, 40, 190, 50, 250)
+        val amplitudes = intArrayOf(0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            vibrator.vibrate(VibrationEffect.createWaveform(timings, amplitudes, -1))
+            val effect = VibrationEffect.createWaveform(timings, amplitudes, -1)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                vibrator.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM))
+            } else {
+                val attrs = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+                @Suppress("DEPRECATION")
+                vibrator.vibrate(effect, attrs)
+            }
         } else {
             @Suppress("DEPRECATION")
             vibrator.vibrate(timings, -1)

@@ -94,6 +94,12 @@ void main() {
       if (effectId == 'knock') {
         expect(find.byKey(const ValueKey('knock-fracture')), findsOneWidget);
       }
+      if (effectId == 'nudge') {
+        expect(find.byKey(const ValueKey('nudge-grip')), findsOneWidget);
+        expect(nudgeReach(0.30), 1);
+        expect(nudgeShakeOffset(0).distance, 0);
+        expect(nudgeShakeOffset(0.32).distance, greaterThan(4));
+      }
       await tester.pump(const Duration(milliseconds: 2800));
       expect(done, true);
     }
@@ -205,8 +211,8 @@ void main() {
     );
     expect(find.text('Fotoğraf'), findsOneWidget);
     expect(find.text('Açıldı'), findsOneWidget);
-    expect(find.text('Ses kaydı'), findsOneWidget);
-    expect(find.text('1'), findsOneWidget);
+    expect(find.text('0:14'), findsOneWidget);
+    expect(find.text('1'), findsWidgets);
     expect(find.byType(Image), findsNothing);
     expect(find.textContaining(RegExp(r'0[0-8]:[0-5][0-9]')), findsWidgets);
   });

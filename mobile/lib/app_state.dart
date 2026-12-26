@@ -366,9 +366,9 @@ class AppState extends ChangeNotifier {
     );
   }
 
-  Future<void> sendVoiceNote(String peerPin, Uint8List bytes) async {
+  Future<void> sendVoiceNote(String peerPin, Uint8List bytes, {int? durationMs}) async {
     assertVoicePayload(bytes);
-    await _sendMedia(peerPin, 'voice_note', voiceMime, bytes, 'VOICE');
+    await _sendMedia(peerPin, 'voice_note', voiceMime, bytes, 'VOICE', durationMs: durationMs);
   }
 
   Future<void> sendPhoto(String peerPin, Uint8List bytes) async {
@@ -381,7 +381,14 @@ class AppState extends ChangeNotifier {
     await _sendMedia(peerPin, 'video', videoMime, bytes, 'VIDEO');
   }
 
-  Future<void> _sendMedia(String peerPin, String kind, String mime, Uint8List bytes, String preview) async {
+  Future<void> _sendMedia(
+    String peerPin,
+    String kind,
+    String mime,
+    Uint8List bytes,
+    String preview, {
+    int? durationMs,
+  }) async {
     final b64 = bytesToB64(bytes);
     await _sendPayload(
       peerPin,
@@ -398,6 +405,7 @@ class AppState extends ChangeNotifier {
       kind: kind,
       mediaB64: b64,
       mediaMime: mime,
+      durationMs: durationMs,
     );
   }
 
@@ -456,6 +464,7 @@ class AppState extends ChangeNotifier {
     String? mediaB64,
     String? mediaMime,
     String? characterId,
+    int? durationMs,
   }) async {
     vault.purge();
     outbox.purgeExpired();
@@ -475,6 +484,7 @@ class AppState extends ChangeNotifier {
       mediaMime: mediaMime,
       characterId: characterId,
       viewOnce: kind == 'photo' || kind == 'video',
+      durationMs: durationMs,
       expiresAt: expiresAtMs(payload.sentAt, chat.disappearSeconds),
     );
     if (!silent && preview.isNotEmpty) {
@@ -774,6 +784,7 @@ class AppState extends ChangeNotifier {
       mediaB64: payload.mediaB64,
       mediaMime: payload.mediaMime,
       viewOnce: kind == 'photo' || kind == 'video',
+      durationMs: kind == 'voice_note' ? 14000 : null,
       status: 'delivered',
       expiresAt: unreadExpiresAtMs(payload.sentAt),
     ));

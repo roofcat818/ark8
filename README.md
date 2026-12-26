@@ -8,7 +8,7 @@ The product rule is simple: **leave no trace**. Unread messages and undelivered 
 
 | Layer | What it does |
 | --- | --- |
-| Flutter app (`mobile/`) | Android & iOS only. Identity keys live in platform secure storage. UI is a minimal dark Arcade-Noir shell. |
+| Flutter app (`mobile/`) | Android & iOS only. Identity keys live in platform secure storage. UI is a matte charcoal luxury shell with warm amber accents. |
 | Protocol (`packages/protocol` + Dart port) | X3DH + Double Ratchet using X25519, Ed25519, HKDF-SHA256, HMAC-SHA256, XChaCha20-Poly1305 (`@noble/*` and `package:cryptography`). |
 | Relay (`relay/`) | Zero-knowledge WebSocket + HTTPS. Stores public pre-key bundles and opaque envelopes. Deletes envelopes on ACK. Never logs client IPs. |
 | TURN (`ark8-turn`) | coturn with REST credentials. Clients force `iceTransportPolicy: relay` so peers never see each other’s IPs. |
@@ -21,7 +21,7 @@ On first launch the app generates Ed25519 + X25519 keys, derives an 8-character 
 - Unread inbound messages stay readable for up to 8 days. After they are opened within 24 hours of sending, they follow the 24-hour ceiling or the shorter per-chat timer.
 - Opening a message older than 24 hours starts an 8-minute wipe of that chat’s local history and shows the `08:00` countdown in the chat UI.
 - Relay: undelivered envelope TTL is clamped to 8 days even if `ENVELOPE_TTL_MS` is set higher. Envelopes are still deleted immediately on delivery ACK. Sweeps run on an interval and on read.
-- The chat header keeps the contact’s ARK8 character and saved name centered. Encrypted voice and video call buttons sit on the top-right. There is no last-seen or online timestamp.
+- The chat header keeps a 64px circular portrait of the contact’s ARK8 character and saved name centered, with a subtle ARK8 label. Encrypted voice and video call buttons sit on the top-right. There is no last-seen or online timestamp.
 
 ### Chat deletion
 - One-sided wipe: local messages and the chat record disappear immediately; a `chat_delete_request` is sent to the peer; the relay stores a 24h tombstone hash.
@@ -31,13 +31,13 @@ On first launch the app generates Ed25519 + X25519 keys, derives an 8-character 
 WebRTC signaling travels inside the Double Ratchet channel. Nearby BLE / Wi-Fi Direct / MultipeerConnectivity transports exchange already-E2EE envelopes when the internet is unavailable. An encrypted outbox flushes when the relay reconnects.
 
 ### Nudge and winks
-- **Nudge / Titreşim** is an E2EE control message that plays a full-screen intense shake with the sender’s ARK8 character and a strong native vibration, including when the phone is in silent/vibrate mode while the app is open. Each chat may send **2 nudges per rolling 24 hours**. The composer shows the remaining quota (`2/2`). Extra inbound nudges from a modified client are dropped. Android uses `Vibrator` / `VibratorManager` with `VibrationEffect.createWaveform`; iOS uses `kSystemSoundID_Vibrate` plus a Core Haptics multi-pulse pattern.
-- The eight original full-screen POV effects are **Nudge**, **Kiss**, **Water Balloon**, **Hug**, **Knock**, **High Five**, **Shhh**, and **Wink**. Each overlay renders the sender’s chosen ARK8 character with procedural dark arcade-noir canvas art. Knock taps twice from behind the glass and fractures the screen with a cracked-glass animation that holds, then heals; Knock does not vibrate. The other winks travel inside Double Ratchet and expire with the same 24-hour hard TTL as every other message.
-- Each anonymous profile picks one of **eight original ARK8 cyber-humanoid characters** (KITE, ROOK, VANE, HEX male; LUMEN, NYX, SOL, WISP female). They are procedural robotic humans with geometric proportions, articulated limbs, matte obsidian plates, and phosphor visors so the eight POV overlays stay crisp. Only the compact id (`ark8_char_1` … `ark8_char_8`) is sent in encrypted profile, wink, and nudge payloads. Profile photos are never uploaded; chat photos are view-once only.
+- **Nudge / Titreşim** is an E2EE control message. The sender’s full-body ARK8 character reaches forward, grabs the left and right edges of the phone screen, and shakes the entire screen in sync with a strong native vibration, including when the phone is in silent/vibrate mode while the app is open. Each chat may send **2 nudges per rolling 24 hours**. The Efekt drawer shows the remaining quota (`2/2`). Extra inbound nudges from a modified client are dropped. Android uses `Vibrator` / `VibratorManager` with `VibrationEffect.createWaveform`; iOS uses `kSystemSoundID_Vibrate` plus a Core Haptics multi-pulse pattern.
+- The eight original full-screen POV effects are **Nudge**, **Kiss**, **Water Balloon**, **Hug**, **Knock**, **High Five**, **Shhh**, and **Wink**. Each overlay renders the sender’s chosen full-body ARK8 character with procedural shaded canvas art. Knock taps the glass and fractures the screen with translucent silver-white cracked-glass lines that hold, then heal; Knock does not vibrate. The other winks travel inside Double Ratchet and expire with the same 24-hour hard TTL as every other message.
+- Each anonymous profile picks one of **eight original ARK8 robotic-human characters** (KITE, ROOK, VANE, HEX male; LUMEN, NYX, SOL, WISP female). They are shaded metallic-graphite full-body figures with articulated limbs, luminous visors, and distinct accent trim. Circular avatars crop a head-and-shoulders portrait. Only the compact id (`ark8_char_1` … `ark8_char_8`) is sent in encrypted profile, wink, and nudge payloads. Profile photos are never uploaded; chat photos are view-once only.
 - The UI follows the phone OS language on launch, with a Settings selector that defaults to System/Auto. Complete localizations ship for Turkish, English, Spanish, German, French, Arabic (RTL), Russian, Portuguese, Japanese, and Chinese, falling back to English.
-- The composer includes a standard emoji grid, an original ARK8 sticker pack drawn in-app, and GIF attachments. Stickers and GIFs are end-to-end encrypted, stored only in the local vault, purged after 24 hours, and destroyed by mutual chat wipe.
+- The composer is a clean attach / message / emoji / mic bar. The emoji button opens a 4-tab drawer: Emoji, GIF, Sticker, and Efekt. Stickers and GIFs are end-to-end encrypted, stored only in the local vault, purged after 24 hours, and destroyed by mutual chat wipe.
 - Encrypted **voice notes** stay in the vault until the recipient listens. The first listen starts a live **08:00** countdown; when it expires, or on mutual wipe, the audio buffer is erased and the bubble is removed. Voice notes are never written to Music, Files, or other device storage.
-- Chat **photos and videos are view-once**. The timeline shows only a compact pill (`1` + localized Photo/Video). Tapping opens a screenshot-protected full-screen viewer a single time. After close, the pill switches to **Opened / Açıldı** with the live **08:00** countdown, vault bytes are zeroed immediately, reopen is refused, and nothing is saved to the camera roll, gallery, or Photos.
+- Chat **photos and videos are view-once**. The timeline shows only a compact pill (`1` + localized Photo/Video + lock + amber unopened dot). Tapping opens a screenshot-protected full-screen viewer a single time. After close, the pill switches to **1 Açıldı** with a warm amber countdown pill, vault bytes are zeroed immediately, reopen is refused, and nothing is saved to the camera roll, gallery, or Photos.
 
 ### Device privacy
 - Android: `FLAG_SECURE` blocks screenshots, recordings, and recents thumbnails.
@@ -151,6 +151,30 @@ base64 -i AuthKey_XXXXXXXXXX.p8 | pbcopy
 After the workflow succeeds, install the build from TestFlight on the iPhone. Incrementing is automatic: the workflow sets the iOS build number to the GitHub run number.
 
 Ad Hoc remains available from Xcode Organizer if you prefer a registered-device IPA instead of TestFlight.
+
+## Free unsigned IPA (Windows 10 + Sideloadly)
+
+You can install ARK8 on an iPhone without a paid Apple Developer account.
+
+1. On GitHub, open **Actions → iOS unsigned IPA → Run workflow**.
+2. When the run finishes, download the `ARK8-unsigned-ipa` artifact and unzip it to get `ARK8-unsigned.ipa`.
+3. On Windows 10, install [Sideloadly](https://sideloadly.io/) and Apple’s iTunes / iCloud drivers if Sideloadly asks for them.
+4. Connect the iPhone with a cable, trust the computer, and open Sideloadly.
+5. Drag `ARK8-unsigned.ipa` into Sideloadly, sign in with a free Apple ID, and click **Start**.
+6. On the iPhone, open **Settings → General → VPN & Device Management**, trust the developer profile, then launch ARK8.
+
+A free Apple ID sideload lasts 7 days. Re-run Sideloadly with the same IPA to refresh it. This unsigned workflow does not need App Store Connect secrets.
+
+The same IPA can be built on a Mac:
+
+```bash
+cd mobile
+flutter pub get
+flutter build ios --release --no-codesign
+mkdir -p Payload
+cp -R build/ios/iphoneos/Runner.app Payload/Runner.app
+zip -r ARK8-unsigned.ipa Payload
+```
 
 No web build is produced or supported.
 

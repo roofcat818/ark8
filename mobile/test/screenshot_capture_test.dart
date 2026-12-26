@@ -75,6 +75,8 @@ Future<void> _loadScreenshotFonts() async {
   await _loadFont('Roboto', '$material/Roboto-Regular.ttf');
   await _loadFont('Roboto', '$material/Roboto-Medium.ttf');
   await _loadFont('Roboto', '$material/Roboto-Bold.ttf');
+  await _loadFont('Noto Sans', '/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf');
+  await _loadFont('Noto Color Emoji', '/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf');
   await _loadFont('monospace', '/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf');
   await _loadFont('MaterialIcons', '$material/MaterialIcons-Regular.otf');
 }
@@ -145,7 +147,8 @@ Future<AppState> _seededState({String language = 'en'}) async {
     displayName: 'NOVA',
     characterId: 'ark8_char_5',
   );
-  final wipeAt = now + lateOpenTtlMs;
+  final photoWipeAt = now + 7 * 60 * 1000 + 52 * 1000;
+  final voiceWipeAt = now + 7 * 60 * 1000 + 38 * 1000;
   state.vault.chats[peer.pin] = ChatThread(
     pin: peer.pin,
     createdAt: now - 60 * 1000,
@@ -162,7 +165,8 @@ Future<AppState> _seededState({String language = 'en'}) async {
         status: 'read',
         readAt: now - 40 * 1000,
         consumedAt: now - 5 * 1000,
-        expiresAt: wipeAt,
+        durationMs: 14000,
+        expiresAt: voiceWipeAt,
       ),
       ChatMessage(
         id: 'photo-once',
@@ -203,7 +207,7 @@ Future<AppState> _seededState({String language = 'en'}) async {
         status: 'read',
         readAt: now - 30 * 1000,
         consumedAt: now - 4 * 1000,
-        expiresAt: wipeAt,
+        expiresAt: photoWipeAt,
       ),
       ChatMessage(
         id: 'out-d',
@@ -260,14 +264,37 @@ void main() {
     expect(find.text('Fotoğraf'), findsWidgets);
     expect(find.text('Video'), findsWidgets);
     expect(find.text('Açıldı'), findsOneWidget);
-    expect(find.text('Ses kaydı'), findsWidgets);
+    expect(find.text('0:14'), findsOneWidget);
+    expect(find.text('ARK8'), findsWidgets);
+    expect(find.byKey(const ValueKey('composer-attach')), findsOneWidget);
+    expect(find.byKey(const ValueKey('composer-emoji')), findsOneWidget);
     expect(find.byType(ViewOncePill), findsNWidgets(3));
     expect(find.byType(VoiceNoteBubble), findsOneWidget);
     expect(find.byType(Image), findsNothing);
     expect(find.textContaining('last seen'), findsNothing);
     expect(find.textContaining('Son görülme'), findsNothing);
-    expect(find.textContaining(RegExp(r'0[0-8]:[0-5][0-9]')), findsWidgets);
+    expect(find.textContaining('SİLİNME'), findsNothing);
+    expect(find.text('07:52'), findsOneWidget);
+    expect(find.text('07:38'), findsOneWidget);
     await _writeShot(tester, 'ark8-chat-screen.png');
+  });
+
+  testWidgets('capture chat screen with Efekt media drawer open', (tester) async {
+    final state = await _seededState(language: 'tr');
+    final pin = state.vault.contacts.keys.single;
+    await _pumpPhone(tester, ChatScreen(state: state, pin: pin), language: 'tr');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('composer-emoji')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('media-tab-efekt')));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('media-drawer')), findsOneWidget);
+    expect(find.text('Efekt'), findsOneWidget);
+    expect(find.text('Öpücük'), findsOneWidget);
+    expect(find.textContaining('Titreşim'), findsOneWidget);
+    expect(find.text('Şşş'), findsOneWidget);
+    expect(find.text('Göz Kırpma'), findsOneWidget);
+    await _writeShot(tester, 'ark8-efekt-drawer.png');
   });
 
   testWidgets('capture all eight robotic-human ARK8 characters', (tester) async {
@@ -285,22 +312,30 @@ void main() {
                 style: Ark8Theme.mono.copyWith(color: Ark8Theme.phosphor, fontSize: 12),
               ),
               const SizedBox(height: 16),
-              CharacterPickerGrid(selectedId: 'ark8_char_1', onSelected: (_) {}),
-              const SizedBox(height: 20),
               Wrap(
-                spacing: 10,
-                runSpacing: 10,
+                spacing: 12,
+                runSpacing: 16,
                 children: [
                   for (final character in ark8Characters)
-                    Column(
-                      children: [
-                        Ark8Avatar(characterId: character.id, size: 72, glow: true, circular: false),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${character.codename}  ${character.presentation.toUpperCase()}',
-                          style: Ark8Theme.mono.copyWith(fontSize: 10, color: Ark8Theme.muted),
-                        ),
-                      ],
+                    SizedBox(
+                      width: 80,
+                      child: Column(
+                        children: [
+                          Ark8Avatar(
+                            characterId: character.id,
+                            size: 78,
+                            glow: true,
+                            circular: false,
+                            fullBody: true,
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            '${character.codename}  ${character.presentation.toUpperCase()}',
+                            textAlign: TextAlign.center,
+                            style: Ark8Theme.mono.copyWith(fontSize: 10, color: Ark8Theme.muted),
+                          ),
+                        ],
+                      ),
                     ),
                 ],
               ),
@@ -309,9 +344,9 @@ void main() {
         ),
       ),
     );
-    expect(find.byType(Ark8Avatar), findsNWidgets(16));
+    expect(find.byType(Ark8Avatar), findsNWidgets(8));
     for (final character in ark8Characters) {
-      expect(find.text(character.codename), findsWidgets);
+      expect(find.textContaining(character.codename), findsWidgets);
     }
     await _writeShot(tester, 'ark8-characters.png');
   });
@@ -348,6 +383,23 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 2100));
     expect(find.byType(Ark8Avatar), findsOneWidget);
-    await _writeShot(tester, 'ark8-pov-effect.png');
+    await _writeShot(tester, 'ark8-pov-kiss.png');
+  });
+
+  testWidgets('capture Nudge grab-and-shake overlay', (tester) async {
+    final state = await _seededState(language: 'tr');
+    final pin = state.vault.contacts.keys.single;
+    await _pumpPhone(tester, ChatScreen(state: state, pin: pin), language: 'tr');
+    await tester.pump();
+    state.lastNudgePin = pin;
+    state.lastNudgeCharacter = 'ark8_char_5';
+    state.nudgeNonce++;
+    state.notifyListeners();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 640));
+    expect(find.byKey(const ValueKey('nudge-grip')), findsOneWidget);
+    expect(find.byType(Ark8Avatar), findsWidgets);
+    expect(find.text('NOVA'), findsOneWidget);
+    await _writeShot(tester, 'ark8-nudge-grab.png');
   });
 }

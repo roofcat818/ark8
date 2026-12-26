@@ -140,10 +140,14 @@ final class HapticBridge {
         )
       }
       let events = [
-        tap(0.00, 1.0, 0.9),
-        tap(0.13, 1.0, 0.85),
-        tap(0.30, 1.0, 0.95),
-        tap(0.52, 1.0, 1.0),
+        tap(0.08, 1.0, 0.9),
+        tap(0.21, 1.0, 0.85),
+        tap(0.38, 1.0, 0.95),
+        tap(0.60, 1.0, 1.0),
+        tap(0.91, 1.0, 0.92),
+        tap(1.06, 1.0, 0.88),
+        tap(1.25, 1.0, 0.96),
+        tap(1.49, 1.0, 1.0),
       ]
       let hapticPattern = try CHHapticPattern(events: events, parameters: [])
       let player = try engine?.makePlayer(with: hapticPattern)

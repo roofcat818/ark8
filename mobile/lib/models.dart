@@ -51,6 +51,7 @@ class ChatMessage {
     this.readAt,
     this.consumedAt,
     this.viewOnce = false,
+    this.durationMs,
     int? expiresAt,
   }) : expiresAt = expiresAt ?? (sentAt + 86400000);
 
@@ -67,6 +68,7 @@ class ChatMessage {
   int? readAt;
   int? consumedAt;
   bool viewOnce;
+  int? durationMs;
   int expiresAt;
 
   bool get unread => !outgoing && status != 'read';
@@ -88,6 +90,7 @@ class ChatMessage {
         if (readAt != null) 'readAt': readAt,
         if (consumedAt != null) 'consumedAt': consumedAt,
         if (viewOnce) 'viewOnce': true,
+        if (durationMs != null) 'durationMs': durationMs,
       };
 
   factory ChatMessage.fromJson(Map<String, dynamic> j) => ChatMessage(
@@ -105,6 +108,7 @@ class ChatMessage {
         readAt: j['readAt'] as int?,
         consumedAt: j['consumedAt'] as int?,
         viewOnce: j['viewOnce'] as bool? ?? (j['kind'] == 'photo' || j['kind'] == 'video'),
+        durationMs: j['durationMs'] as int?,
       );
 }
 

@@ -8,6 +8,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'app_state.dart';
 import 'avatar_view.dart';
 import 'composer_sheets.dart';
+import 'media_drawer.dart';
 import 'crypto/crypto.dart';
 import 'l10n/ark8_l10n.dart';
 import 'l10n/locale_resolve.dart';
@@ -165,7 +166,7 @@ class CharacterPickerGrid extends StatelessWidget {
       physics: const NeverScrollableScrollPhysics(),
       mainAxisSpacing: 8,
       crossAxisSpacing: 8,
-      childAspectRatio: 0.78,
+      childAspectRatio: 0.58,
       children: [
         for (final character in ark8Characters)
           InkWell(
@@ -174,22 +175,27 @@ class CharacterPickerGrid extends StatelessWidget {
               padding: const EdgeInsets.all(6),
               decoration: BoxDecoration(
                 color: Ark8Theme.surface,
+                borderRadius: BorderRadius.circular(16),
                 border: Border.all(
-                  color: selectedId == character.id ? Ark8Theme.phosphor : Ark8Theme.line,
+                  color: selectedId == character.id ? Ark8Theme.amber : Ark8Theme.line,
                   width: 1,
                 ),
               ),
               child: Column(
                 children: [
-                  Ark8Avatar(
-                    characterId: character.id,
-                    size: 48,
-                    glow: selectedId == character.id,
+                  Expanded(
+                    child: Ark8Avatar(
+                      characterId: character.id,
+                      size: 52,
+                      glow: selectedId == character.id,
+                      circular: false,
+                      fullBody: true,
+                    ),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     character.codename,
-                    style: Ark8Theme.mono.copyWith(fontSize: 10, color: Ark8Theme.phosphor),
+                    style: const TextStyle(fontSize: 10, color: Ark8Theme.amber, fontWeight: FontWeight.w700),
                   ),
                 ],
               ),
@@ -223,7 +229,7 @@ class HomeScreen extends StatelessWidget {
         ],
       ),
       floatingActionButton: FloatingActionButton(
-        backgroundColor: Ark8Theme.green,
+        backgroundColor: Ark8Theme.amber,
         onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => AddContactScreen(state: state))),
         child: const Icon(Icons.person_add_alt_1, color: Colors.black),
       ),
@@ -262,7 +268,7 @@ class HomeScreen extends StatelessWidget {
                         ),
                         trailing: Text(
                           chat.last?.outgoing == true ? _status(chat.last!.status) : '',
-                          style: Ark8Theme.mono.copyWith(color: Ark8Theme.phosphor, fontWeight: FontWeight.bold),
+                          style: const TextStyle(color: Ark8Theme.emerald, fontWeight: FontWeight.w700, fontSize: 12),
                         ),
                         onTap: () => Navigator.push(
                           context,
@@ -306,7 +312,7 @@ class PinCard extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Ark8Theme.surface,
-        borderRadius: BorderRadius.circular(2),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: Ark8Theme.line, width: 1),
       ),
       child: Row(
@@ -441,19 +447,19 @@ class ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
   final List<PopupMenuEntry<String>> menuItems;
 
   @override
-  Size get preferredSize => const Size.fromHeight(78);
+  Size get preferredSize => const Size.fromHeight(118);
 
   @override
   Widget build(BuildContext context) {
     final l10n = Ark8L10n.of(context);
     return AppBar(
       centerTitle: true,
-      toolbarHeight: 78,
+      toolbarHeight: 118,
       titleSpacing: 0,
       leading: IconButton(
         tooltip: MaterialLocalizations.of(context).backButtonTooltip,
         onPressed: () => Navigator.maybePop(context),
-        icon: const Icon(Icons.arrow_back),
+        icon: const Icon(Icons.arrow_back_ios_new, size: 18),
       ),
       title: const SizedBox.shrink(),
       flexibleSpace: SafeArea(
@@ -462,7 +468,18 @@ class ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
             key: const ValueKey('chat-header-identity'),
             mainAxisSize: MainAxisSize.min,
             children: [
-              Ark8Avatar(characterId: characterId, size: 32),
+              const Text(
+                'ARK8',
+                style: TextStyle(
+                  fontFamily: 'Roboto',
+                  fontSize: 11,
+                  letterSpacing: 2.2,
+                  color: Ark8Theme.muted,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Ark8Avatar(characterId: characterId, size: 64),
               const SizedBox(height: 4),
               ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 160),
@@ -470,7 +487,7 @@ class ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
                   label,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
-                  style: Ark8Theme.mono.copyWith(fontSize: 13, letterSpacing: 1.1),
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Ark8Theme.text),
                 ),
               ),
             ],
@@ -478,21 +495,21 @@ class ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
         ),
       ),
       actions: [
-        PopupMenuButton<String>(
-          onSelected: onMenu,
-          itemBuilder: (_) => menuItems,
-        ),
         IconButton(
           key: const ValueKey('chat-header-voice'),
           tooltip: l10n.t('voiceCall'),
           onPressed: onVoice,
-          icon: const Icon(Icons.call, color: Ark8Theme.phosphor),
+          icon: const Icon(Icons.call_outlined, color: Ark8Theme.text),
         ),
         IconButton(
           key: const ValueKey('chat-header-video'),
           tooltip: l10n.t('videoCall'),
           onPressed: onVideo,
-          icon: const Icon(Icons.videocam, color: Ark8Theme.phosphor),
+          icon: const Icon(Icons.videocam_outlined, color: Ark8Theme.text),
+        ),
+        PopupMenuButton<String>(
+          onSelected: onMenu,
+          itemBuilder: (_) => menuItems,
         ),
       ],
     );
@@ -511,6 +528,8 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   final input = TextEditingController();
   final mediaIo = MediaIo();
   bool _recordingVoice = false;
+  bool _drawerOpen = false;
+  int? _recordStartedAt;
   late final AnimationController _shake;
   Timer? _countdown;
   int _seenNudge = 0;
@@ -518,16 +537,13 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   String? _overlayWink;
   String? _overlayCharacter;
 
-  static final _composerActionStyle = TextButton.styleFrom(
-    padding: const EdgeInsets.symmetric(horizontal: 8),
-    minimumSize: Size.zero,
-    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-  );
-
   @override
   void initState() {
     super.initState();
-    _shake = AnimationController(vsync: this, duration: const Duration(milliseconds: 900));
+    input.addListener(() {
+      if (mounted) setState(() {});
+    });
+    _shake = AnimationController(vsync: this, duration: const Duration(milliseconds: 2000));
     widget.state.addListener(_onState);
     widget.state.activeChatPin = widget.pin;
     widget.state.markChatRead(widget.pin);
@@ -582,11 +598,11 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
       animation: _shake,
       builder: (context, child) {
         final t = _shake.value;
-        final dx = math.sin(t * math.pi * 14) * 28 * (1 - t);
-        final rot = math.sin(t * math.pi * 12) * 0.02 * (1 - t);
+        final shake = _overlayWink == 'nudge' || _shake.isAnimating ? nudgeShakeOffset(t) : Offset.zero;
+        final rot = (_overlayWink == 'nudge' || _shake.isAnimating) ? math.sin(t * math.pi * 18) * 0.022 * nudgePulseStrength(t) * nudgeReach(t) : 0.0;
         return Transform.rotate(
           angle: rot,
-          child: Transform.translate(offset: Offset(dx, 0), child: child),
+          child: Transform.translate(offset: shake, child: child),
         );
       },
       child: Stack(
@@ -642,16 +658,6 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
         ),
         body: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.all(8),
-              child: Text(
-                l10n.fill('chatMeta', {
-                  'timer': _fmt(chat?.disappearSeconds ?? 86400),
-                  'quota': remaining,
-                }),
-                style: Ark8Theme.mono.copyWith(color: Ark8Theme.muted, fontSize: 11),
-              ),
-            ),
             if (chat?.lateOpenWipeAt != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
@@ -678,7 +684,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
                   final receipt = mine
                       ? Text(
                           m.status == 'read' ? 'R' : m.status == 'delivered' ? 'D' : '',
-                          style: Ark8Theme.mono.copyWith(color: Ark8Theme.phosphor, fontWeight: FontWeight.bold, fontSize: 11),
+                          style: const TextStyle(color: Ark8Theme.emerald, fontWeight: FontWeight.w700, fontSize: 11),
                         )
                       : null;
                   if (compact) {
@@ -716,8 +722,8 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
                             : mine
                                 ? Ark8Theme.bubbleOut
                                 : Ark8Theme.bubbleIn,
-                        borderRadius: BorderRadius.circular(2),
-                        border: Border.all(color: accent ? Ark8Theme.phosphorDim : Ark8Theme.line, width: 1),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: accent ? Ark8Theme.amber.withValues(alpha: 0.35) : Ark8Theme.line, width: 1),
                       ),
                       child: Column(
                         crossAxisAlignment: mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
@@ -728,12 +734,13 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
                             Ark8Sticker(stickerId: m.body)
                           else if (m.kind == 'gif' && m.mediaB64 != null)
                             ClipRRect(
-                              borderRadius: BorderRadius.circular(2),
+                              borderRadius: BorderRadius.circular(14),
                               child: Image.memory(
                                 b64ToBytes(m.mediaB64!),
                                 width: 168,
                                 gaplessPlayback: true,
                               ),
+
                             )
                           else
                             Text(
@@ -752,145 +759,148 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
               ),
             ),
             SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
-                child: Column(
-                  children: [
-                    Wrap(
-                      spacing: 2,
-                      runSpacing: 0,
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
+                    child: Row(
                       children: [
-                          TextButton(
-                            style: _composerActionStyle,
-                            onPressed: () async {
-                              final emoji = await showEmojiPicker(context);
-                              if (emoji == null) return;
-                              input.text = '${input.text}$emoji';
-                              input.selection = TextSelection.collapsed(offset: input.text.length);
-                            },
-                            child: Text(l10n.t('emoji'), style: Ark8Theme.mono.copyWith(color: Ark8Theme.phosphor, fontWeight: FontWeight.w800, fontSize: 12)),
-                          ),
-                          TextButton(
-                            style: _composerActionStyle,
-                            onPressed: () async {
-                              final id = await showStickerPicker(context);
-                              if (id != null) await widget.state.sendSticker(widget.pin, id);
-                            },
-                            child: Text(l10n.t('sticker'), style: Ark8Theme.mono.copyWith(color: Ark8Theme.phosphor, fontWeight: FontWeight.w800, fontSize: 12)),
-                          ),
-                          TextButton(
-                            style: _composerActionStyle,
-                            onPressed: () async {
-                              try {
-                                final bytes = await pickGifBytes();
-                                if (bytes != null) await widget.state.sendGif(widget.pin, bytes);
-                              } catch (e) {
-                                widget.state.reportError(e.toString());
-                              }
-                            },
-                            child: Text(l10n.t('gif'), style: Ark8Theme.mono.copyWith(color: Ark8Theme.phosphor, fontWeight: FontWeight.w800, fontSize: 12)),
-                          ),
-                          TextButton(
-                            style: _composerActionStyle,
-                            onPressed: () async {
-                              try {
-                                if (_recordingVoice) {
-                                  final bytes = await mediaIo.stopVoiceRecord();
-                                  setState(() => _recordingVoice = false);
-                                  if (bytes != null) await widget.state.sendVoiceNote(widget.pin, bytes);
-                                } else {
-                                  final started = await mediaIo.startVoiceRecord();
-                                  if (started) {
-                                    setState(() => _recordingVoice = true);
-                                  } else {
-                                    final bytes = await mediaIo.pickVoiceBytes();
-                                    if (bytes != null) await widget.state.sendVoiceNote(widget.pin, bytes);
-                                  }
-                                }
-                              } catch (e) {
-                                setState(() => _recordingVoice = false);
-                                widget.state.reportError(e.toString());
-                              }
-                            },
-                            child: Text(
-                              _recordingVoice ? l10n.t('stopSend') : l10n.t('voiceNote'),
-                              style: Ark8Theme.mono.copyWith(color: Ark8Theme.phosphor, fontWeight: FontWeight.w800, fontSize: 12),
-                            ),
-                          ),
-                          TextButton(
-                            style: _composerActionStyle,
-                            onPressed: () async {
-                              try {
+                        IconButton(
+                          key: const ValueKey('composer-attach'),
+                          onPressed: () async {
+                            final choice = await showAttachSheet(context);
+                            if (choice == null) return;
+                            try {
+                              if (choice == 'photo') {
                                 final bytes = await mediaIo.pickPhotoBytes();
                                 if (bytes != null) await widget.state.sendPhoto(widget.pin, bytes);
-                              } catch (e) {
-                                widget.state.reportError(e.toString());
-                              }
-                            },
-                            child: Text(l10n.t('photo'), style: Ark8Theme.mono.copyWith(color: Ark8Theme.phosphor, fontWeight: FontWeight.w800, fontSize: 12)),
-                          ),
-                          TextButton(
-                            style: _composerActionStyle,
-                            onPressed: () async {
-                              try {
+                              } else if (choice == 'video') {
                                 final bytes = await mediaIo.pickVideoBytes();
                                 if (bytes != null) await widget.state.sendVideo(widget.pin, bytes);
-                              } catch (e) {
-                                widget.state.reportError(e.toString());
                               }
-                            },
-                            child: Text(l10n.t('video'), style: Ark8Theme.mono.copyWith(color: Ark8Theme.phosphor, fontWeight: FontWeight.w800, fontSize: 12)),
-                          ),
-                          TextButton(
-                            style: _composerActionStyle,
-                            onPressed: () => widget.state.sendPing(widget.pin),
-                            child: Text(l10n.t('ping'), style: Ark8Theme.mono.copyWith(color: Ark8Theme.phosphor, fontWeight: FontWeight.w800)),
-                          ),
-                          TextButton(
-                            style: _composerActionStyle,
-                            onPressed: remaining.startsWith('0/') ? null : () => widget.state.sendNudge(widget.pin),
-                            child: Text(l10n.fill('nudge', {'quota': remaining}), style: Ark8Theme.mono.copyWith(color: Ark8Theme.phosphor, fontWeight: FontWeight.w800, fontSize: 12)),
-                          ),
-                          PopupMenuButton<String>(
-                            tooltip: l10n.t('wink'),
-                            onSelected: (id) => widget.state.sendWink(widget.pin, id),
-                            itemBuilder: (_) => [
-                              PopupMenuItem(value: 'kiss', child: Text(l10n.t('kiss'))),
-                              PopupMenuItem(value: 'water_balloon', child: Text(l10n.t('waterBalloon'))),
-                              PopupMenuItem(value: 'hug', child: Text(l10n.t('hug'))),
-                              PopupMenuItem(value: 'knock', child: Text(l10n.t('knock'))),
-                              PopupMenuItem(value: 'high_five', child: Text(l10n.t('highFive'))),
-                              PopupMenuItem(value: 'shhh', child: Text(l10n.t('shhh'))),
-                              PopupMenuItem(value: 'wink', child: Text(l10n.t('winkEffect'))),
-                            ],
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 8),
-                              child: Text(l10n.t('wink'), style: Ark8Theme.mono.copyWith(color: Ark8Theme.phosphor, fontWeight: FontWeight.w800, fontSize: 12)),
+                            } catch (e) {
+                              widget.state.reportError(e.toString());
+                            }
+                          },
+                          icon: const Icon(Icons.attach_file, color: Ark8Theme.muted),
+                        ),
+                        Expanded(
+                          child: Container(
+                            padding: const EdgeInsets.only(left: 14, right: 4),
+                            decoration: BoxDecoration(
+                              color: Ark8Theme.surfaceAlt,
+                              borderRadius: BorderRadius.circular(24),
+                              border: Border.all(color: Ark8Theme.line),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: TextField(
+                                    controller: input,
+                                    decoration: InputDecoration(
+                                      hintText: l10n.t('messageHint'),
+                                      filled: false,
+                                      border: InputBorder.none,
+                                      enabledBorder: InputBorder.none,
+                                      focusedBorder: InputBorder.none,
+                                      contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                                    ),
+                                  ),
+                                ),
+                                IconButton(
+                                  key: const ValueKey('composer-emoji'),
+                                  onPressed: () => setState(() => _drawerOpen = !_drawerOpen),
+                                  icon: Icon(
+                                    _drawerOpen ? Icons.keyboard_alt_outlined : Icons.emoji_emotions_outlined,
+                                    color: Ark8Theme.muted,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                      ],
-                    ),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: input,
-                            decoration: InputDecoration(hintText: l10n.t('messageHint')),
+                        ),
+                        const SizedBox(width: 4),
+                        IconButton(
+                          key: const ValueKey('composer-send'),
+                          onPressed: () async {
+                            final text = input.text.trim();
+                            if (text.isNotEmpty) {
+                              widget.state.sendText(widget.pin, text);
+                              input.clear();
+                              return;
+                            }
+                            try {
+                              if (_recordingVoice) {
+                                final started = _recordStartedAt;
+                                final bytes = await mediaIo.stopVoiceRecord();
+                                setState(() {
+                                  _recordingVoice = false;
+                                  _recordStartedAt = null;
+                                });
+                                if (bytes != null) {
+                                  await widget.state.sendVoiceNote(
+                                    widget.pin,
+                                    bytes,
+                                    durationMs: started == null
+                                        ? 14000
+                                        : DateTime.now().millisecondsSinceEpoch - started,
+                                  );
+                                }
+                              } else {
+                                final started = await mediaIo.startVoiceRecord();
+                                if (started) {
+                                  setState(() {
+                                    _recordingVoice = true;
+                                    _recordStartedAt = DateTime.now().millisecondsSinceEpoch;
+                                  });
+                                } else {
+                                  final bytes = await mediaIo.pickVoiceBytes();
+                                  if (bytes != null) await widget.state.sendVoiceNote(widget.pin, bytes);
+                                }
+                              }
+                            } catch (e) {
+                              setState(() {
+                                _recordingVoice = false;
+                                _recordStartedAt = null;
+                              });
+                              widget.state.reportError(e.toString());
+                            }
+                          },
+                          icon: Icon(
+                            input.text.trim().isNotEmpty
+                                ? Icons.send_rounded
+                                : (_recordingVoice ? Icons.stop_circle_outlined : Icons.mic_none_rounded),
+                            color: _recordingVoice ? Ark8Theme.amber : Ark8Theme.text,
                           ),
                         ),
-                        IconButton(
-                          onPressed: () {
-                            final text = input.text.trim();
-                            if (text.isEmpty) return;
-                            widget.state.sendText(widget.pin, text);
-                            input.clear();
-                          },
-                          icon: const Icon(Icons.send, color: Ark8Theme.phosphor),
-                        ),
                       ],
                     ),
-                  ],
-                ),
+                  ),
+                  if (_drawerOpen)
+                    MediaDrawer(
+                      nudgeQuota: remaining,
+                      onEmoji: (emoji) {
+                        input.text = '${input.text}$emoji';
+                        input.selection = TextSelection.collapsed(offset: input.text.length);
+                      },
+                      onGif: (bytes) async {
+                        setState(() => _drawerOpen = false);
+                        await widget.state.sendGif(widget.pin, Uint8List.fromList(bytes));
+                      },
+                      onSticker: (id) async {
+                        setState(() => _drawerOpen = false);
+                        await widget.state.sendSticker(widget.pin, id);
+                      },
+                      onEffect: (id) async {
+                        setState(() => _drawerOpen = false);
+                        if (id == 'nudge') {
+                          await widget.state.sendNudge(widget.pin);
+                        } else {
+                          await widget.state.sendWink(widget.pin, id);
+                        }
+                      },
+                    ),
+                ],
               ),
             ),
           ],
@@ -902,6 +912,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
                 key: ValueKey('${_overlayWink!}-${widget.state.nudgeNonce}-${widget.state.winkNonce}'),
                 winkId: _overlayWink!,
                 characterId: _overlayCharacter ?? widget.state.characterFor(widget.pin),
+                shakeSelf: _overlayWink != 'nudge',
                 onDone: () {
                   if (mounted) {
                     setState(() {
@@ -938,12 +949,6 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
       ),
     );
     zeroBytes(bytes);
-  }
-
-  String _fmt(int seconds) {
-    if (seconds < 60) return '${seconds}s';
-    if (seconds < 3600) return '${seconds ~/ 60}m';
-    return '${seconds ~/ 3600}h';
   }
 }
 

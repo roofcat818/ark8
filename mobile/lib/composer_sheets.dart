@@ -2,67 +2,40 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
+
 import 'crypto/crypto.dart';
-import 'sticker_view.dart';
+import 'l10n/ark8_l10n.dart';
 import 'theme.dart';
 
-const ark8Emoji = [
-  '😀', '😁', '😂', '😊', '😍', '😘', '😎', '🤔',
-  '😴', '😢', '😡', '👍', '👎', '👏', '🙏', '🔥',
-  '✨', '💧', '🎯', '🛡️', '🛰️', '⚓', '🟢', '⬛',
-];
+export 'media_drawer.dart' show ark8Emoji;
 
-Future<String?> showEmojiPicker(BuildContext context) {
+Future<String?> showAttachSheet(BuildContext context) {
+  final l10n = Ark8L10n.of(context);
   return showModalBottomSheet<String>(
     context: context,
     backgroundColor: Ark8Theme.surface,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(2)),
-      side: BorderSide(color: Ark8Theme.line),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
     builder: (context) {
-      return Padding(
-        padding: const EdgeInsets.all(12),
-        child: GridView.count(
-          crossAxisCount: 8,
-          shrinkWrap: true,
-          children: [
-            for (final e in ark8Emoji)
-              InkWell(
-                onTap: () => Navigator.pop(context, e),
-                child: Center(child: Text(e, style: const TextStyle(fontSize: 22))),
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.photo_outlined, color: Ark8Theme.amber),
+                title: Text(l10n.t('photo')),
+                onTap: () => Navigator.pop(context, 'photo'),
               ),
-          ],
-        ),
-      );
-    },
-  );
-}
-
-Future<String?> showStickerPicker(BuildContext context) {
-  return showModalBottomSheet<String>(
-    context: context,
-    backgroundColor: Ark8Theme.surface,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(2)),
-      side: BorderSide(color: Ark8Theme.line),
-    ),
-    builder: (context) {
-      return Padding(
-        padding: const EdgeInsets.all(12),
-        child: GridView.count(
-          crossAxisCount: 4,
-          shrinkWrap: true,
-          children: [
-            for (final id in stickerIds)
-              InkWell(
-                onTap: () => Navigator.pop(context, id),
-                child: Padding(
-                  padding: const EdgeInsets.all(6),
-                  child: Ark8Sticker(stickerId: id, size: 68),
-                ),
+              ListTile(
+                leading: const Icon(Icons.videocam_outlined, color: Ark8Theme.amber),
+                title: Text(l10n.t('video')),
+                onTap: () => Navigator.pop(context, 'video'),
               ),
-          ],
+            ],
+          ),
         ),
       );
     },
