@@ -9,7 +9,7 @@ on:
 
 jobs:
   unsigned-ipa:
-    runs-on: macos-15-intel
+    runs-on: macos-26-intel
     defaults:
       run:
         working-directory: mobile
