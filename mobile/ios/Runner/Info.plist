@@ -64,7 +64,7 @@
 	<key>NSBluetoothPeripheralUsageDescription</key>
 	<string>ARK8 uses Bluetooth for internet-free nearby messaging.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>ARK8 uses the photo library so you can send encrypted GIF attachments.</string>
+	<string>ARK8 uses the photo library so you can send encrypted GIF attachments and choose an avatar image.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>ARK8 uses the local network for nearby encrypted messaging.</string>
 	<key>NSBonjourServices</key>

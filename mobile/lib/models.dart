@@ -5,6 +5,10 @@ class Contact {
     required this.dhPub,
     this.displayName,
     this.verified = false,
+    this.avatarKind,
+    this.avatarGlyph,
+    this.avatarImageB64,
+    this.avatarMime,
   });
 
   final String pin;
@@ -12,6 +16,10 @@ class Contact {
   final String dhPub;
   String? displayName;
   bool verified;
+  String? avatarKind;
+  String? avatarGlyph;
+  String? avatarImageB64;
+  String? avatarMime;
 
   String get label => (displayName != null && displayName!.trim().isNotEmpty) ? displayName! : pin;
 
@@ -21,6 +29,10 @@ class Contact {
         'dhPub': dhPub,
         'displayName': displayName,
         'verified': verified,
+        if (avatarKind != null) 'avatarKind': avatarKind,
+        if (avatarGlyph != null) 'avatarGlyph': avatarGlyph,
+        if (avatarImageB64 != null) 'avatarImageB64': avatarImageB64,
+        if (avatarMime != null) 'avatarMime': avatarMime,
       };
 
   factory Contact.fromJson(Map<String, dynamic> j) => Contact(
@@ -29,6 +41,10 @@ class Contact {
         dhPub: j['dhPub'] as String,
         displayName: j['displayName'] as String?,
         verified: j['verified'] as bool? ?? false,
+        avatarKind: j['avatarKind'] as String?,
+        avatarGlyph: j['avatarGlyph'] as String?,
+        avatarImageB64: j['avatarImageB64'] as String?,
+        avatarMime: j['avatarMime'] as String?,
       );
 }
 
@@ -43,6 +59,8 @@ class ChatMessage {
     this.kind = 'text',
     this.mediaB64,
     this.mediaMime,
+    this.avatarKind,
+    this.avatarGlyph,
     int? expiresAt,
   }) : expiresAt = expiresAt ?? (sentAt + 86400000);
 
@@ -55,6 +73,8 @@ class ChatMessage {
   final String kind; // text | ping | system | screenshot | nudge | wink | sticker | gif
   final String? mediaB64;
   final String? mediaMime;
+  final String? avatarKind;
+  final String? avatarGlyph;
   int expiresAt;
 
   Map<String, dynamic> toJson() => {
@@ -68,6 +88,8 @@ class ChatMessage {
         'expiresAt': expiresAt,
         if (mediaB64 != null) 'mediaB64': mediaB64,
         if (mediaMime != null) 'mediaMime': mediaMime,
+        if (avatarKind != null) 'avatarKind': avatarKind,
+        if (avatarGlyph != null) 'avatarGlyph': avatarGlyph,
       };
 
   factory ChatMessage.fromJson(Map<String, dynamic> j) => ChatMessage(
@@ -81,6 +103,8 @@ class ChatMessage {
         expiresAt: j['expiresAt'] as int?,
         mediaB64: j['mediaB64'] as String?,
         mediaMime: j['mediaMime'] as String?,
+        avatarKind: j['avatarKind'] as String?,
+        avatarGlyph: j['avatarGlyph'] as String?,
       );
 }
 

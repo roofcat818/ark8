@@ -133,6 +133,7 @@ void main() {
 
   test('winks expire with the 24h vault ceiling', () {
     expect(isWinkId('kiss'), true);
+    expect(isWinkId('hug'), true);
     expect(isWinkId('nope'), false);
     final vault = ClientVault();
     final t0 = DateTime.now().millisecondsSinceEpoch - maxRetentionMs - 5;
@@ -144,6 +145,78 @@ void main() {
         body: 'kiss',
         sentAt: t0,
         kind: 'wink',
+        expiresAt: t0 + maxRetentionMs,
+      ));
+    expect(vault.readMessages('PEER-0001'), isEmpty);
+  });
+
+  test('hug and avatar wink payloads round-trip through Double Ratchet', () async {
+    final alice = await generateIdentity();
+    final bob = await generateIdentity();
+    final bobPre = await generateLocalPreKeys(bob, oneTimeCount: 3);
+    final bundle = publicBundle(bob, bobPre.signed, bobPre.oneTime.first);
+    final started = await startSessionAlice(alice, bundle);
+    final png = Uint8List.fromList([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01]);
+    final avatar = WinkAvatar(
+      kind: 'image',
+      glyph: defaultMonogram(alice.pin),
+      mime: 'image/png',
+      imageB64: bytesToB64(png),
+    );
+    assertWinkAvatar(avatar);
+    final hug = InnerPayload(
+      type: 'wink',
+      id: 'hug-1',
+      sentAt: DateTime.now().millisecondsSinceEpoch,
+      body: 'hug',
+      avatarKind: 'icon',
+      avatarGlyph: 'sanctuary',
+    );
+    final first = await encryptPayload(alice, bob.pin, started.session, hug, x3dh: started.x3dh);
+    final bobSession = await startSessionBob(bob, bobPre, first);
+    final got = await decryptPayload(bobSession, first);
+    expect(got.body, 'hug');
+    expect(got.avatarKind, 'icon');
+    expect(got.avatarGlyph, 'sanctuary');
+
+    final kiss = InnerPayload(
+      type: 'wink',
+      id: 'kiss-1',
+      sentAt: DateTime.now().millisecondsSinceEpoch,
+      body: 'kiss',
+      avatarKind: avatar.kind,
+      avatarGlyph: avatar.glyph,
+      mediaMime: avatar.mime,
+      mediaB64: avatar.imageB64,
+    );
+    final second = await encryptPayload(alice, bob.pin, started.session, kiss);
+    final gotKiss = await decryptPayload(bobSession, second);
+    expect(gotKiss.body, 'kiss');
+    expect(gotKiss.avatarKind, 'image');
+    expect(gotKiss.mediaB64, avatar.imageB64);
+    expect(
+      winkAvatarFromPayload(
+        avatarKind: gotKiss.avatarKind,
+        avatarGlyph: gotKiss.avatarGlyph,
+        mediaMime: gotKiss.mediaMime,
+        mediaB64: gotKiss.mediaB64,
+        fallbackPin: alice.pin,
+      ).kind,
+      'image',
+    );
+
+    final vault = ClientVault();
+    final t0 = DateTime.now().millisecondsSinceEpoch - maxRetentionMs - 5;
+    vault.chats['PEER-0001'] = ChatThread(pin: 'PEER-0001', createdAt: t0)
+      ..messages.add(ChatMessage(
+        id: 'hug-old',
+        chatPin: 'PEER-0001',
+        outgoing: false,
+        body: 'hug',
+        sentAt: t0,
+        kind: 'wink',
+        avatarKind: 'icon',
+        avatarGlyph: 'ark',
         expiresAt: t0 + maxRetentionMs,
       ));
     expect(vault.readMessages('PEER-0001'), isEmpty);

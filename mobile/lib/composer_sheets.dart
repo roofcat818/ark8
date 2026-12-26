@@ -80,3 +80,15 @@ Future<Uint8List?> pickGifBytes() async {
   assertGifPayload(bytes);
   return bytes;
 }
+
+Future<Uint8List?> pickAvatarBytes() async {
+  final result = await FilePicker.platform.pickFiles(
+    type: FileType.custom,
+    allowedExtensions: const ['png', 'jpg', 'jpeg', 'webp'],
+    withData: true,
+  );
+  final bytes = result?.files.single.bytes;
+  if (bytes == null) return null;
+  assertAvatarImage(bytes);
+  return bytes;
+}

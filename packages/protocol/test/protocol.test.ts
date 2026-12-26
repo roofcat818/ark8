@@ -39,6 +39,9 @@ import {
   isGifBytes,
   assertGifPayload,
   MAX_GIF_BYTES,
+  assertWinkAvatar,
+  winkAvatarFromPayload,
+  defaultMonogram,
   type InnerPayload,
 } from '../src/index.js';
 
@@ -327,15 +330,68 @@ describe('nudge rate limit and encrypted winks', () => {
   it('accepts only the curated wink catalog and expires wink records after 24h', () => {
     assert.equal(isWinkId('kiss'), true);
     assert.equal(isWinkId('water_balloon'), true);
+    assert.equal(isWinkId('hug'), true);
     assert.equal(isWinkId('spark'), true);
     assert.equal(isWinkId('rainbow'), false);
     assert.equal(winkLabel('kiss'), 'Kiss');
+    assert.equal(winkLabel('hug'), 'Hug');
     const vault = new ClientVault();
     const t0 = 1_700_000_000_000;
     vault.addWink('PEER-PIN1', 'w1', 'spark', t0);
+    vault.addWink('PEER-PIN1', 'w2', 'hug', t0);
     assert.equal(vault.readMessage('w1', t0 + 1000)?.body, 'Ping/Spark');
+    assert.equal(vault.readMessage('w2', t0 + 1000)?.body, 'Hug');
     vault.purge(t0 + 86_400_000);
     assert.equal(vault.readMessage('w1', t0 + 86_400_000), undefined);
+    assert.equal(vault.readMessage('w2', t0 + 86_400_000), undefined);
+  });
+
+  it('carries sender avatar snapshots inside Double Ratchet hug and kiss payloads', () => {
+    const alice = generateIdentity();
+    const bob = generateIdentity();
+    const bobPre = generateLocalPreKeys(bob, 3);
+    const bundle = publicBundle(bob, bobPre.signed, bobPre.oneTime[0]);
+    const started = startSessionAlice(alice, bundle);
+    const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01]);
+    const imageAvatar = {
+      kind: 'image' as const,
+      glyph: defaultMonogram(alice.pin),
+      mime: 'image/png',
+      imageB64: bytesToB64(png),
+    };
+    assertWinkAvatar(imageAvatar);
+    const hug: InnerPayload = {
+      type: 'wink',
+      id: 'hug-1',
+      sentAt: Date.now(),
+      body: 'hug',
+      avatarKind: 'icon',
+      avatarGlyph: 'ark',
+    };
+    const env = encryptPayload(alice, bob.pin, started.session, hug, started.x3dh);
+    const bobSession = startSessionBob(bob, bobPre, env);
+    const got = decryptPayload(bobSession, env);
+    assert.equal(got.body, 'hug');
+    assert.equal(got.avatarKind, 'icon');
+    assert.equal(got.avatarGlyph, 'ark');
+    const kiss: InnerPayload = {
+      type: 'wink',
+      id: 'kiss-1',
+      sentAt: Date.now(),
+      body: 'kiss',
+      avatarKind: imageAvatar.kind,
+      avatarGlyph: imageAvatar.glyph,
+      mediaMime: imageAvatar.mime,
+      mediaB64: imageAvatar.imageB64,
+    };
+    const env2 = encryptPayload(alice, bob.pin, started.session, kiss);
+    const got2 = decryptPayload(bobSession, env2);
+    assert.equal(got2.body, 'kiss');
+    assert.equal(got2.avatarKind, 'image');
+    assert.equal(got2.mediaB64, imageAvatar.imageB64);
+    const resolved = winkAvatarFromPayload(got2, alice.pin);
+    assert.equal(resolved.kind, 'image');
+    assert.throws(() => assertWinkAvatar({ kind: 'icon', glyph: 'msn-heart' }));
   });
 });
 

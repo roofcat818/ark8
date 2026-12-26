@@ -46,6 +46,8 @@ export interface InnerPayload {
   call?: Record<string, unknown>;
   mediaMime?: string;
   mediaB64?: string;
+  avatarKind?: string;
+  avatarGlyph?: string;
 }
 
 export interface SessionEnvelope {

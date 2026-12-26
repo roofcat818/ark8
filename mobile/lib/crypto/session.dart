@@ -18,6 +18,8 @@ class InnerPayload {
     this.call,
     this.mediaMime,
     this.mediaB64,
+    this.avatarKind,
+    this.avatarGlyph,
   });
 
   final String type;
@@ -30,6 +32,8 @@ class InnerPayload {
   final Map<String, dynamic>? call;
   final String? mediaMime;
   final String? mediaB64;
+  final String? avatarKind;
+  final String? avatarGlyph;
 
   Map<String, dynamic> toJson() => {
         'type': type,
@@ -42,6 +46,8 @@ class InnerPayload {
         if (call != null) 'call': call,
         if (mediaMime != null) 'mediaMime': mediaMime,
         if (mediaB64 != null) 'mediaB64': mediaB64,
+        if (avatarKind != null) 'avatarKind': avatarKind,
+        if (avatarGlyph != null) 'avatarGlyph': avatarGlyph,
       };
 
   factory InnerPayload.fromJson(Map<String, dynamic> j) => InnerPayload(
@@ -55,6 +61,8 @@ class InnerPayload {
         call: j['call'] == null ? null : Map<String, dynamic>.from(j['call'] as Map),
         mediaMime: j['mediaMime'] as String?,
         mediaB64: j['mediaB64'] as String?,
+        avatarKind: j['avatarKind'] as String?,
+        avatarGlyph: j['avatarGlyph'] as String?,
       );
 }
 

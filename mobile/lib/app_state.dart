@@ -1,9 +1,13 @@
 import 'dart:async';
+import 'dart:ui' as ui;
+
 import 'package:flutter/foundation.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:uuid/uuid.dart';
 import 'package:vibration/vibration.dart';
 import 'crypto/crypto.dart';
+import 'l10n/ark8_l10n.dart';
+import 'l10n/locale_resolve.dart';
 import 'models.dart';
 import 'services/call_service.dart';
 import 'services/nearby_native.dart';
@@ -43,6 +47,13 @@ class AppState extends ChangeNotifier {
   String? lastWinkId;
   String? lastWinkChat;
   int winkNonce = 0;
+  WinkAvatar lastWinkAvatar = WinkAvatar(kind: 'monogram', glyph: 'A8');
+  String languageOverride = 'system';
+  String resolvedLanguage = 'en';
+  WinkAvatar avatar = WinkAvatar(kind: 'monogram', glyph: 'A8');
+
+  Ark8L10n get l10n => Ark8L10n(resolvedLanguage);
+  bool get isRtl => isRtlLanguage(resolvedLanguage);
   Timer? _purgeTimer;
   StreamSubscription? _relaySub;
   StreamSubscription? _privacySub;
@@ -64,9 +75,15 @@ class AppState extends ChangeNotifier {
     relayUrl = settings['relayUrl'] as String? ?? relayUrl;
     inviteCode = settings['inviteCode'] as String?;
     biometricEnabled = settings['biometric'] as bool? ?? false;
+    languageOverride = settings['language'] as String? ?? 'system';
+    _loadAvatar(settings);
+    refreshSystemLocale();
     lockPin = await store.readLockPin();
     locked = lockPin != null || biometricEnabled;
     if (identity != null) {
+      if (avatar.kind == 'monogram' && (settings['avatarKind'] == null)) {
+        avatar = monogramAvatar(identity!.pin);
+      }
       await _loadVault();
       vault.purge();
       outbox.purgeExpired();
@@ -145,10 +162,13 @@ class AppState extends ChangeNotifier {
     preKeys = await generateLocalPreKeys(identity!);
     await store.writeIdentity(identity!);
     await store.writePreKeys(preKeys!);
+    avatar = monogramAvatar(identity!.pin);
     await store.writeSettings({
       'relayUrl': relayUrl,
       'inviteCode': inviteCode,
       'biometric': biometricEnabled,
+      'language': languageOverride,
+      ..._avatarSettings(),
     });
     relay = RelayClient(baseUrl: relayUrl);
     await relay!.register(identity: identity!, preKeys: preKeys!, inviteCode: inviteCode);
@@ -250,7 +270,7 @@ class AppState extends ChangeNotifier {
   Future<bool> sendNudge(String peerPin) async {
     vault.purge();
     if (!vault.nudges.trySend(peerPin)) {
-      error = 'Nudge limit reached (${vault.nudges.label(peerPin)} left in 24h)';
+      error = l10n.fill('nudgeLimit', {'quota': vault.nudges.label(peerPin)});
       notifyListeners();
       return false;
     }
@@ -272,15 +292,32 @@ class AppState extends ChangeNotifier {
 
   Future<void> sendWink(String peerPin, String winkId) async {
     if (!isWinkId(winkId)) return;
+    final snapshot = avatar;
     await _sendPayload(
       peerPin,
-      InnerPayload(type: 'wink', id: _uuid.v4(), sentAt: DateTime.now().millisecondsSinceEpoch, body: winkId),
+      InnerPayload(
+        type: 'wink',
+        id: _uuid.v4(),
+        sentAt: DateTime.now().millisecondsSinceEpoch,
+        body: winkId,
+        avatarKind: snapshot.kind,
+        avatarGlyph: snapshot.glyph,
+        mediaMime: snapshot.kind == 'image' ? snapshot.mime : null,
+        mediaB64: snapshot.kind == 'image' ? snapshot.imageB64 : null,
+      ),
       preview: winkLabel(winkId),
       kind: 'wink',
+      messageBody: winkId,
+      mediaB64: snapshot.kind == 'image' ? snapshot.imageB64 : null,
+      mediaMime: snapshot.kind == 'image' ? snapshot.mime : null,
+      avatarKind: snapshot.kind,
+      avatarGlyph: snapshot.glyph,
     );
     lastWinkChat = peerPin;
     lastWinkId = winkId;
+    lastWinkAvatar = snapshot;
     winkNonce++;
+    if (winkId == 'hug') await _warmHugHaptic();
     notifyListeners();
   }
 
@@ -326,7 +363,7 @@ class AppState extends ChangeNotifier {
         sentAt: DateTime.now().millisecondsSinceEpoch,
         disappearSeconds: chat.disappearSeconds,
       ),
-      preview: 'Disappearing timer: ${_label(chat.disappearSeconds)}',
+      preview: l10n.fill('disappearTimer', {'timer': _label(chat.disappearSeconds)}),
       kind: 'system',
     );
   }
@@ -345,6 +382,8 @@ class AppState extends ChangeNotifier {
     String? messageBody,
     String? mediaB64,
     String? mediaMime,
+    String? avatarKind,
+    String? avatarGlyph,
   }) async {
     vault.purge();
     outbox.purgeExpired();
@@ -361,6 +400,8 @@ class AppState extends ChangeNotifier {
       kind: kind,
       mediaB64: mediaB64,
       mediaMime: mediaMime,
+      avatarKind: avatarKind,
+      avatarGlyph: avatarGlyph,
       expiresAt: expiresAtMs(payload.sentAt, chat.disappearSeconds),
     );
     if (!silent && preview.isNotEmpty) {
@@ -461,7 +502,7 @@ class AppState extends ChangeNotifier {
         id: payload.id,
         chatPin: from,
         outgoing: false,
-        body: 'Disappearing timer updated',
+        body: l10n.t('disappearUpdated'),
         sentAt: payload.sentAt,
         kind: 'system',
         status: 'read',
@@ -518,11 +559,31 @@ class AppState extends ChangeNotifier {
         sentAt: payload.sentAt,
         kind: 'wink',
         status: 'read',
+        mediaB64: payload.mediaB64,
+        mediaMime: payload.mediaMime,
+        avatarKind: payload.avatarKind,
+        avatarGlyph: payload.avatarGlyph,
         expiresAt: expiresAtMs(payload.sentAt, chat.disappearSeconds),
       ));
+      final incomingAvatar = winkAvatarFromPayload(
+        avatarKind: payload.avatarKind,
+        avatarGlyph: payload.avatarGlyph,
+        mediaMime: payload.mediaMime,
+        mediaB64: payload.mediaB64,
+        fallbackPin: from,
+      );
+      final contact = vault.contacts[from];
+      if (contact != null) {
+        contact.avatarKind = incomingAvatar.kind;
+        contact.avatarGlyph = incomingAvatar.glyph;
+        contact.avatarImageB64 = incomingAvatar.imageB64;
+        contact.avatarMime = incomingAvatar.mime;
+      }
       lastWinkChat = from;
       lastWinkId = payload.body;
+      lastWinkAvatar = incomingAvatar;
       winkNonce++;
+      if (payload.body == 'hug') await _warmHugHaptic();
       await _sendPayload(
         from,
         InnerPayload(
@@ -602,7 +663,7 @@ class AppState extends ChangeNotifier {
     final body = payload.type == 'ping'
         ? 'PING!'
         : payload.type == 'screenshot'
-            ? 'Screenshot captured'
+            ? l10n.t('screenshotCaptured')
             : (payload.body ?? '');
     chat.messages.add(ChatMessage(
       id: payload.id,
@@ -804,9 +865,9 @@ class AppState extends ChangeNotifier {
             type: 'screenshot',
             id: _uuid.v4(),
             sentAt: DateTime.now().millisecondsSinceEpoch,
-            body: event == 'screenshot' ? 'Screenshot captured' : 'Screen recording detected',
+            body: event == 'screenshot' ? l10n.t('screenshotCaptured') : l10n.t('screenRecording'),
           ),
-          preview: event == 'screenshot' ? 'Screenshot captured' : 'Screen recording detected',
+          preview: event == 'screenshot' ? l10n.t('screenshotCaptured') : l10n.t('screenRecording'),
           kind: 'screenshot',
         );
       }
@@ -829,7 +890,7 @@ class AppState extends ChangeNotifier {
     }
     if (biometricEnabled) {
       final auth = LocalAuthentication();
-      final ok = await auth.authenticate(localizedReason: 'Unlock ARK8');
+      final ok = await auth.authenticate(localizedReason: l10n.t('unlockReason'));
       if (ok) {
         locked = false;
         notifyListeners();
@@ -847,10 +908,98 @@ class AppState extends ChangeNotifier {
 
   Future<void> setBiometric(bool enabled) async {
     biometricEnabled = enabled;
-    final settings = await store.readSettings();
-    settings['biometric'] = enabled;
-    await store.writeSettings(settings);
+    await _writeSettings();
     notifyListeners();
+  }
+
+  void refreshSystemLocale([List<ui.Locale>? locales]) {
+    final tags = (locales ?? ui.PlatformDispatcher.instance.locales).map((l) => l.toLanguageTag()).toList();
+    resolvedLanguage = resolveLanguage(osLanguageCodes: tags, override: languageOverride);
+    notifyListeners();
+  }
+
+  Future<void> setLanguage(String value) async {
+    languageOverride = value == 'system' || supportedLanguages.contains(value) ? value : 'system';
+    refreshSystemLocale();
+    await _writeSettings();
+  }
+
+  Future<void> setAvatarMonogram() async {
+    avatar = monogramAvatar(identity?.pin ?? 'ARK8');
+    await _writeSettings();
+    notifyListeners();
+  }
+
+  Future<void> setAvatarIcon(String icon) async {
+    if (!isAvatarIcon(icon)) return;
+    avatar = WinkAvatar(kind: 'icon', glyph: icon);
+    await _writeSettings();
+    notifyListeners();
+  }
+
+  Future<void> setAvatarImage(Uint8List bytes) async {
+    assertAvatarImage(bytes);
+    avatar = WinkAvatar(
+      kind: 'image',
+      glyph: defaultMonogram(identity?.pin ?? 'ARK8'),
+      mime: avatarMimeForBytes(bytes),
+      imageB64: bytesToB64(bytes),
+    );
+    await _writeSettings();
+    notifyListeners();
+  }
+
+  WinkAvatar avatarFor(String pin) {
+    if (identity?.pin == pin) return avatar;
+    final contact = vault.contacts[pin];
+    if (contact?.avatarKind != null) {
+      return winkAvatarFromPayload(
+        avatarKind: contact!.avatarKind,
+        avatarGlyph: contact.avatarGlyph,
+        mediaMime: contact.avatarMime,
+        mediaB64: contact.avatarImageB64,
+        fallbackPin: pin,
+      );
+    }
+    return monogramAvatar(pin);
+  }
+
+  void _loadAvatar(Map<String, dynamic> settings) {
+    final kind = settings['avatarKind'] as String?;
+    if (kind == null) {
+      avatar = monogramAvatar(identity?.pin ?? 'ARK8');
+      return;
+    }
+    avatar = winkAvatarFromPayload(
+      avatarKind: kind,
+      avatarGlyph: settings['avatarGlyph'] as String?,
+      mediaMime: settings['avatarMime'] as String?,
+      mediaB64: settings['avatarImageB64'] as String?,
+      fallbackPin: identity?.pin ?? 'ARK8',
+    );
+  }
+
+  Map<String, dynamic> _avatarSettings() => {
+        'avatarKind': avatar.kind,
+        'avatarGlyph': avatar.glyph,
+        if (avatar.mime != null) 'avatarMime': avatar.mime,
+        if (avatar.imageB64 != null) 'avatarImageB64': avatar.imageB64,
+      };
+
+  Future<void> _writeSettings() async {
+    final settings = await store.readSettings();
+    settings['relayUrl'] = relayUrl;
+    settings['inviteCode'] = inviteCode;
+    settings['biometric'] = biometricEnabled;
+    settings['language'] = languageOverride;
+    settings.addAll(_avatarSettings());
+    await store.writeSettings(settings);
+  }
+
+  Future<void> _warmHugHaptic() async {
+    if (await Vibration.hasVibrator()) {
+      Vibration.vibrate(pattern: [0, 36, 48, 92]);
+    }
   }
 
   Future<void> panicWipe() async {
@@ -859,6 +1008,9 @@ class AppState extends ChangeNotifier {
     await store.panicWipe();
     identity = null;
     preKeys = null;
+    languageOverride = 'system';
+    avatar = WinkAvatar(kind: 'monogram', glyph: 'A8');
+    refreshSystemLocale();
     vault.chats.clear();
     vault.contacts.clear();
     vault.sessions.clear();

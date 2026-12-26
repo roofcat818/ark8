@@ -5,8 +5,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'app_state.dart';
+import 'avatar_view.dart';
 import 'composer_sheets.dart';
 import 'crypto/crypto.dart';
+import 'l10n/ark8_l10n.dart';
+import 'l10n/locale_resolve.dart';
 import 'models.dart';
 import 'services/nearby_native.dart';
 import 'sticker_view.dart';
@@ -24,6 +27,7 @@ class _LockScreenState extends State<LockScreen> {
   final _pin = TextEditingController();
   @override
   Widget build(BuildContext context) {
+    final l10n = Ark8L10n.of(context);
     return Scaffold(
       body: Padding(
         padding: const EdgeInsets.all(28),
@@ -32,22 +36,22 @@ class _LockScreenState extends State<LockScreen> {
           children: [
             const Ark8Wordmark(size: 42),
             const SizedBox(height: 8),
-            const Text('A zero-trace sanctuary.', style: TextStyle(color: Ark8Theme.muted)),
+            Text(l10n.t('tagline'), style: const TextStyle(color: Ark8Theme.muted)),
             const SizedBox(height: 28),
             TextField(
               controller: _pin,
               obscureText: true,
               keyboardType: TextInputType.number,
-              decoration: const InputDecoration(hintText: 'App PIN'),
+              decoration: InputDecoration(hintText: l10n.t('appPinHint')),
             ),
             const SizedBox(height: 16),
             FilledButton(
               onPressed: () => widget.state.unlock(pin: _pin.text),
-              child: const Text('Unlock'),
+              child: Text(l10n.t('unlock')),
             ),
             TextButton(
               onPressed: () => widget.state.unlock(),
-              child: const Text('Use biometrics'),
+              child: Text(l10n.t('useBiometrics')),
             ),
           ],
         ),
@@ -71,6 +75,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = Ark8L10n.of(context);
     return Scaffold(
       body: SafeArea(
         child: Padding(
@@ -80,14 +85,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             children: [
               const Ark8Wordmark(size: 40),
               const SizedBox(height: 8),
-              const Text(
-                'Anonymous PIN identity. No phone. No email. Messages vanish within 24 hours.',
-                style: TextStyle(color: Ark8Theme.muted, height: 1.4),
+              Text(
+                l10n.t('onboardingBlurb'),
+                style: const TextStyle(color: Ark8Theme.muted, height: 1.4),
               ),
               const SizedBox(height: 28),
-              TextField(controller: relay, decoration: const InputDecoration(labelText: 'Relay URL')),
+              TextField(controller: relay, decoration: InputDecoration(labelText: l10n.t('relayUrl'))),
               const SizedBox(height: 12),
-              TextField(controller: invite, decoration: const InputDecoration(labelText: 'Invite code')),
+              TextField(controller: invite, decoration: InputDecoration(labelText: l10n.t('inviteCode'))),
               if (error != null) ...[
                 const SizedBox(height: 12),
                 Text(error!, style: const TextStyle(color: Ark8Theme.danger)),
@@ -114,7 +119,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             if (mounted) setState(() => busy = false);
                           }
                         },
-                  child: Text(busy ? 'Forging identity…' : 'Create ARK8 PIN'),
+                  child: Text(busy ? l10n.t('forgingIdentity') : l10n.t('createPin')),
                 ),
               ),
             ],
@@ -131,6 +136,7 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = Ark8L10n.of(context);
     final threads = state.threads;
     return Scaffold(
       appBar: AppBar(
@@ -165,7 +171,7 @@ class HomeScreen extends StatelessWidget {
             ),
           Expanded(
             child: threads.isEmpty
-                ? const Center(child: Text('No chats. Add a PIN to begin.', style: TextStyle(color: Ark8Theme.muted)))
+                ? Center(child: Text(l10n.t('noChats'), style: const TextStyle(color: Ark8Theme.muted)))
                 : ListView.separated(
                     itemCount: threads.length,
                     separatorBuilder: (_, _) => const Divider(height: 1),
@@ -173,16 +179,13 @@ class HomeScreen extends StatelessWidget {
                       final chat = threads[i];
                       final contact = state.vault.contacts[chat.pin];
                       return ListTile(
-                        leading: CircleAvatar(
-                          backgroundColor: Ark8Theme.surfaceAlt,
-                          child: Text(chat.pin.substring(0, 1), style: const TextStyle(color: Ark8Theme.green)),
-                        ),
+                        leading: Ark8Avatar(avatar: state.avatarFor(chat.pin), size: 40),
                         title: Text(
                           contact?.label ?? chat.pin,
                           style: contact?.displayName == null ? Ark8Theme.mono : null,
                         ),
                         subtitle: Text(
-                          _preview(chat.last),
+                          _preview(l10n, chat.last),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(color: Ark8Theme.muted),
@@ -210,11 +213,11 @@ class HomeScreen extends StatelessWidget {
     return '';
   }
 
-  String _preview(ChatMessage? last) {
-    if (last == null) return 'Encrypted chat';
+  String _preview(Ark8L10n l10n, ChatMessage? last) {
+    if (last == null) return l10n.t('encryptedChat');
     if (last.kind == 'sticker') return stickerLabel(last.body);
-    if (last.kind == 'gif') return 'GIF';
-    if (last.kind == 'wink') return winkLabel(last.body);
+    if (last.kind == 'gif') return l10n.t('gif');
+    if (last.kind == 'wink') return l10n.winkName(last.body);
     return last.body;
   }
 }
@@ -224,6 +227,7 @@ class PinCard extends StatelessWidget {
   final AppState state;
   @override
   Widget build(BuildContext context) {
+    final l10n = Ark8L10n.of(context);
     final id = state.identity!;
     return Container(
       padding: const EdgeInsets.all(16),
@@ -244,14 +248,16 @@ class PinCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('YOUR ARK8 PIN', style: TextStyle(color: Ark8Theme.muted, letterSpacing: 1.4, fontSize: 11)),
+                Text(l10n.t('yourPin'), style: const TextStyle(color: Ark8Theme.muted, letterSpacing: 1.4, fontSize: 11)),
                 const SizedBox(height: 6),
                 Text(id.pin, style: Ark8Theme.mono.copyWith(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: 1.8)),
                 const SizedBox(height: 4),
-                const Text('Share this PIN or QR. Nothing else.', style: TextStyle(color: Ark8Theme.muted, fontSize: 12)),
+                Text(l10n.t('sharePin'), style: const TextStyle(color: Ark8Theme.muted, fontSize: 12)),
               ],
             ),
           ),
+          const SizedBox(width: 8),
+          Ark8Avatar(avatar: state.avatar, size: 44),
         ],
       ),
     );
@@ -263,15 +269,16 @@ class IdentityScreen extends StatelessWidget {
   final AppState state;
   @override
   Widget build(BuildContext context) {
+    final l10n = Ark8L10n.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('ARK8 PIN')),
+      appBar: AppBar(title: Text(l10n.t('ark8Pin'))),
       body: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
           children: [
             PinCard(state: state),
             const SizedBox(height: 24),
-            const Text('Scan a contact QR or type their 8-character PIN.', style: TextStyle(color: Ark8Theme.muted)),
+            Text(l10n.t('scanOrType'), style: const TextStyle(color: Ark8Theme.muted)),
           ],
         ),
       ),
@@ -291,8 +298,9 @@ class _AddContactScreenState extends State<AddContactScreen> {
   String? error;
   @override
   Widget build(BuildContext context) {
+    final l10n = Ark8L10n.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Add contact')),
+      appBar: AppBar(title: Text(l10n.t('addContact'))),
       body: Padding(
         padding: const EdgeInsets.all(20),
         child: Column(
@@ -313,7 +321,7 @@ class _AddContactScreenState extends State<AddContactScreen> {
                   setState(() => error = e.toString());
                 }
               },
-              child: const Text('Add by PIN'),
+              child: Text(l10n.t('addByPin')),
             ),
             const SizedBox(height: 20),
             SizedBox(
@@ -353,6 +361,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   int _seenNudge = 0;
   int _seenWink = 0;
   String? _overlayWink;
+  WinkAvatar? _overlayAvatar;
 
   @override
   void initState() {
@@ -383,12 +392,14 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
         widget.state.lastWinkId != null) {
       _seenWink = widget.state.winkNonce;
       _overlayWink = widget.state.lastWinkId;
+      _overlayAvatar = widget.state.lastWinkAvatar;
     }
     setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = Ark8L10n.of(context);
     final chat = widget.state.vault.chats[widget.pin];
     final messages = widget.state.vault.readMessages(widget.pin);
     final remaining = widget.state.vault.nudges.label(widget.pin);
@@ -413,7 +424,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
           ),
           actions: [
             IconButton(
-              tooltip: 'Voice call',
+              tooltip: l10n.t('voiceCall'),
               onPressed: () async {
                 await widget.state.startCall(widget.pin, video: false);
                 if (context.mounted) {
@@ -423,7 +434,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
               icon: const Icon(Icons.call),
             ),
             IconButton(
-              tooltip: 'Video call',
+              tooltip: l10n.t('videoCall'),
               onPressed: () async {
                 await widget.state.startCall(widget.pin, video: true);
                 if (context.mounted) {
@@ -437,20 +448,33 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
                 if (v == 'safety') {
                   Navigator.push(context, MaterialPageRoute(builder: (_) => SafetyScreen(state: widget.state, pin: widget.pin)));
                 } else if (v == 'delete') {
-                  await widget.state.deleteChat(widget.pin);
-                  if (context.mounted) Navigator.pop(context);
+                  final ok = await showDialog<bool>(
+                    context: context,
+                    builder: (_) => AlertDialog(
+                      title: Text(l10n.t('wipeChatTitle')),
+                      content: Text(l10n.t('wipeChatBody')),
+                      actions: [
+                        TextButton(onPressed: () => Navigator.pop(context, false), child: Text(l10n.t('cancel'))),
+                        TextButton(onPressed: () => Navigator.pop(context, true), child: Text(l10n.t('confirmWipe'))),
+                      ],
+                    ),
+                  );
+                  if (ok == true) {
+                    await widget.state.deleteChat(widget.pin);
+                    if (context.mounted) Navigator.pop(context);
+                  }
                 } else {
                   await widget.state.setDisappear(widget.pin, int.parse(v));
                 }
               },
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: '30', child: Text('Disappear 30s')),
-                PopupMenuItem(value: '300', child: Text('Disappear 5m')),
-                PopupMenuItem(value: '3600', child: Text('Disappear 1h')),
-                PopupMenuItem(value: '21600', child: Text('Disappear 6h')),
-                PopupMenuItem(value: '86400', child: Text('Disappear 24h')),
-                PopupMenuItem(value: 'safety', child: Text('Safety number')),
-                PopupMenuItem(value: 'delete', child: Text('Wipe chat')),
+              itemBuilder: (_) => [
+                PopupMenuItem(value: '30', child: Text(l10n.t('disappear30s'))),
+                PopupMenuItem(value: '300', child: Text(l10n.t('disappear5m'))),
+                PopupMenuItem(value: '3600', child: Text(l10n.t('disappear1h'))),
+                PopupMenuItem(value: '21600', child: Text(l10n.t('disappear6h'))),
+                PopupMenuItem(value: '86400', child: Text(l10n.t('disappear24h'))),
+                PopupMenuItem(value: 'safety', child: Text(l10n.t('safetyNumber'))),
+                PopupMenuItem(value: 'delete', child: Text(l10n.t('wipeChat'))),
               ],
             ),
           ],
@@ -460,7 +484,10 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
             Padding(
               padding: const EdgeInsets.all(8),
               child: Text(
-                'DISAPPEAR ${_fmt(chat?.disappearSeconds ?? 86400)}  ·  24H CEILING  ·  NUDGE $remaining',
+                l10n.fill('chatMeta', {
+                  'timer': _fmt(chat?.disappearSeconds ?? 86400),
+                  'quota': remaining,
+                }),
                 style: Ark8Theme.mono.copyWith(color: Ark8Theme.muted, fontSize: 11),
               ),
             ),
@@ -538,14 +565,14 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
                               input.text = '${input.text}$emoji';
                               input.selection = TextSelection.collapsed(offset: input.text.length);
                             },
-                            child: Text('EMOJI', style: Ark8Theme.mono.copyWith(color: Ark8Theme.phosphor, fontWeight: FontWeight.w800, fontSize: 12)),
+                            child: Text(l10n.t('emoji'), style: Ark8Theme.mono.copyWith(color: Ark8Theme.phosphor, fontWeight: FontWeight.w800, fontSize: 12)),
                           ),
                           TextButton(
                             onPressed: () async {
                               final id = await showStickerPicker(context);
                               if (id != null) await widget.state.sendSticker(widget.pin, id);
                             },
-                            child: Text('STICKER', style: Ark8Theme.mono.copyWith(color: Ark8Theme.phosphor, fontWeight: FontWeight.w800, fontSize: 12)),
+                            child: Text(l10n.t('sticker'), style: Ark8Theme.mono.copyWith(color: Ark8Theme.phosphor, fontWeight: FontWeight.w800, fontSize: 12)),
                           ),
                           TextButton(
                             onPressed: () async {
@@ -556,27 +583,28 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
                                 widget.state.reportError(e.toString());
                               }
                             },
-                            child: Text('GIF', style: Ark8Theme.mono.copyWith(color: Ark8Theme.phosphor, fontWeight: FontWeight.w800, fontSize: 12)),
+                            child: Text(l10n.t('gif'), style: Ark8Theme.mono.copyWith(color: Ark8Theme.phosphor, fontWeight: FontWeight.w800, fontSize: 12)),
                           ),
                           TextButton(
                             onPressed: () => widget.state.sendPing(widget.pin),
-                            child: Text('PING!', style: Ark8Theme.mono.copyWith(color: Ark8Theme.phosphor, fontWeight: FontWeight.w800)),
+                            child: Text(l10n.t('ping'), style: Ark8Theme.mono.copyWith(color: Ark8Theme.phosphor, fontWeight: FontWeight.w800)),
                           ),
                           TextButton(
                             onPressed: remaining.startsWith('0/') ? null : () => widget.state.sendNudge(widget.pin),
-                            child: Text('NUDGE $remaining', style: Ark8Theme.mono.copyWith(color: Ark8Theme.phosphor, fontWeight: FontWeight.w800, fontSize: 12)),
+                            child: Text(l10n.fill('nudge', {'quota': remaining}), style: Ark8Theme.mono.copyWith(color: Ark8Theme.phosphor, fontWeight: FontWeight.w800, fontSize: 12)),
                           ),
                           PopupMenuButton<String>(
-                            tooltip: 'Wink',
+                            tooltip: l10n.t('wink'),
                             onSelected: (id) => widget.state.sendWink(widget.pin, id),
-                            itemBuilder: (_) => const [
-                              PopupMenuItem(value: 'kiss', child: Text('Kiss')),
-                              PopupMenuItem(value: 'water_balloon', child: Text('Water Balloon')),
-                              PopupMenuItem(value: 'spark', child: Text('Ping/Spark')),
+                            itemBuilder: (_) => [
+                              PopupMenuItem(value: 'kiss', child: Text(l10n.t('kiss'))),
+                              PopupMenuItem(value: 'water_balloon', child: Text(l10n.t('waterBalloon'))),
+                              PopupMenuItem(value: 'hug', child: Text(l10n.t('hug'))),
+                              PopupMenuItem(value: 'spark', child: Text(l10n.t('spark'))),
                             ],
                             child: Padding(
                               padding: const EdgeInsets.symmetric(horizontal: 8),
-                              child: Text('WINK', style: Ark8Theme.mono.copyWith(color: Ark8Theme.phosphor, fontWeight: FontWeight.w800, fontSize: 12)),
+                              child: Text(l10n.t('wink'), style: Ark8Theme.mono.copyWith(color: Ark8Theme.phosphor, fontWeight: FontWeight.w800, fontSize: 12)),
                             ),
                           ),
                         ],
@@ -587,7 +615,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
                         Expanded(
                           child: TextField(
                             controller: input,
-                            decoration: const InputDecoration(hintText: 'Message'),
+                            decoration: InputDecoration(hintText: l10n.t('messageHint')),
                           ),
                         ),
                         IconButton(
@@ -612,8 +640,14 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
             Positioned.fill(
               child: WinkOverlay(
                 winkId: _overlayWink!,
+                avatar: _overlayAvatar ?? widget.state.avatarFor(widget.pin),
                 onDone: () {
-                  if (mounted) setState(() => _overlayWink = null);
+                  if (mounted) {
+                    setState(() {
+                      _overlayWink = null;
+                      _overlayAvatar = null;
+                    });
+                  }
                 },
               ),
             ),
@@ -635,8 +669,9 @@ class SafetyScreen extends StatelessWidget {
   final String pin;
   @override
   Widget build(BuildContext context) {
+    final l10n = Ark8L10n.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Safety number')),
+      appBar: AppBar(title: Text(l10n.t('safetyNumber'))),
       body: FutureBuilder<String>(
         future: state.safetyFor(pin),
         builder: (context, snap) {
@@ -645,7 +680,7 @@ class SafetyScreen extends StatelessWidget {
             padding: const EdgeInsets.all(24),
             child: Column(
               children: [
-                const Text('Compare this number out of band.', style: TextStyle(color: Ark8Theme.muted)),
+                Text(l10n.t('compareSafety'), style: const TextStyle(color: Ark8Theme.muted)),
                 const SizedBox(height: 16),
                 Text(snap.data!, textAlign: TextAlign.center, style: Ark8Theme.mono.copyWith(fontSize: 18, height: 1.6, letterSpacing: 1.1)),
                 const SizedBox(height: 24),
@@ -654,7 +689,7 @@ class SafetyScreen extends StatelessWidget {
                     state.verifyContact(pin);
                     Navigator.pop(context);
                   },
-                  child: const Text('Mark verified'),
+                  child: Text(l10n.t('markVerified')),
                 ),
               ],
             ),
@@ -670,26 +705,69 @@ class SettingsScreen extends StatelessWidget {
   final AppState state;
   @override
   Widget build(BuildContext context) {
+    final l10n = Ark8L10n.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('ARK8 settings')),
+      appBar: AppBar(title: Text(l10n.t('settingsTitle'))),
       body: ListView(
         children: [
+          ListTile(
+            title: Text(l10n.t('language')),
+            subtitle: Text(
+              state.languageOverride == 'system'
+                  ? l10n.t('languageSystem')
+                  : (languageNativeNames[state.languageOverride] ?? state.languageOverride),
+            ),
+            onTap: () async {
+              final chosen = await showModalBottomSheet<String>(
+                context: context,
+                backgroundColor: Ark8Theme.surface,
+                builder: (_) => ListView(
+                  children: [
+                    ListTile(
+                      title: Text(l10n.t('languageSystem')),
+                      trailing: state.languageOverride == 'system' ? const Icon(Icons.check, color: Ark8Theme.phosphor) : null,
+                      onTap: () => Navigator.pop(context, 'system'),
+                    ),
+                    for (final code in supportedLanguages)
+                      ListTile(
+                        title: Text(languageNativeNames[code] ?? code),
+                        trailing: state.languageOverride == code ? const Icon(Icons.check, color: Ark8Theme.phosphor) : null,
+                        onTap: () => Navigator.pop(context, code),
+                      ),
+                  ],
+                ),
+              );
+              if (chosen != null) await state.setLanguage(chosen);
+            },
+          ),
+          ListTile(
+            title: Text(l10n.t('avatar')),
+            subtitle: Text(
+              state.avatar.kind == 'image'
+                  ? l10n.t('avatarImage')
+                  : state.avatar.kind == 'icon'
+                      ? l10n.t('avatarIcon')
+                      : l10n.t('avatarMonogram'),
+            ),
+            leading: Ark8Avatar(avatar: state.avatar, size: 40),
+            onTap: () => _pickAvatar(context),
+          ),
           SwitchListTile(
-            title: const Text('Biometric lock'),
+            title: Text(l10n.t('biometricLock')),
             value: state.biometricEnabled,
             onChanged: state.setBiometric,
           ),
           ListTile(
-            title: const Text('Set app PIN lock'),
+            title: Text(l10n.t('setAppPin')),
             onTap: () async {
               final controller = TextEditingController();
               final pin = await showDialog<String>(
                 context: context,
                 builder: (_) => AlertDialog(
-                  title: const Text('App PIN'),
+                  title: Text(l10n.t('appPinHint')),
                   content: TextField(controller: controller, obscureText: true, keyboardType: TextInputType.number),
                   actions: [
-                    TextButton(onPressed: () => Navigator.pop(context, controller.text), child: const Text('Save')),
+                    TextButton(onPressed: () => Navigator.pop(context, controller.text), child: Text(l10n.t('save'))),
                   ],
                 ),
               );
@@ -697,8 +775,8 @@ class SettingsScreen extends StatelessWidget {
             },
           ),
           ListTile(
-            title: const Text('Nearby offline mode'),
-            subtitle: const Text('BLE / Wi-Fi Direct / Multipeer'),
+            title: Text(l10n.t('nearbyMode')),
+            subtitle: Text(l10n.t('nearbySubtitle')),
             onTap: () async {
               final nearby = NativeNearbyTransport(Theme.of(context).platform == TargetPlatform.iOS ? 'multipeer' : 'ble');
               await nearby.start();
@@ -706,15 +784,84 @@ class SettingsScreen extends StatelessWidget {
             },
           ),
           ListTile(
-            title: const Text('Panic wipe', style: TextStyle(color: Ark8Theme.danger)),
-            subtitle: const Text('Destroy local keys, messages, and PIN'),
+            title: Text(l10n.t('panicWipe'), style: const TextStyle(color: Ark8Theme.danger)),
+            subtitle: Text(l10n.t('panicWipeSubtitle')),
             onTap: () async {
-              await state.panicWipe();
-              if (context.mounted) Navigator.pop(context);
+              final ok = await showDialog<bool>(
+                context: context,
+                builder: (_) => AlertDialog(
+                  title: Text(l10n.t('panicWipeTitle')),
+                  content: Text(l10n.t('panicWipeBody')),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(context, false), child: Text(l10n.t('cancel'))),
+                    TextButton(onPressed: () => Navigator.pop(context, true), child: Text(l10n.t('confirmWipe'))),
+                  ],
+                ),
+              );
+              if (ok == true) {
+                await state.panicWipe();
+                if (context.mounted) Navigator.pop(context);
+              }
             },
           ),
         ],
       ),
+    );
+  }
+
+  Future<void> _pickAvatar(BuildContext context) async {
+    final l10n = Ark8L10n.of(context);
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Ark8Theme.surface,
+      builder: (sheetContext) {
+        return Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(l10n.t('avatar'), style: const TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 12),
+              ListTile(
+                leading: Ark8Avatar(avatar: monogramAvatar(state.identity?.pin ?? 'ARK8'), size: 36),
+                title: Text(l10n.t('avatarMonogram')),
+                onTap: () async {
+                  await state.setAvatarMonogram();
+                  if (sheetContext.mounted) Navigator.pop(sheetContext);
+                },
+              ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final icon in avatarIcons)
+                    InkWell(
+                      onTap: () async {
+                        await state.setAvatarIcon(icon);
+                        if (sheetContext.mounted) Navigator.pop(sheetContext);
+                      },
+                      child: Ark8Avatar(avatar: WinkAvatar(kind: 'icon', glyph: icon), size: 44),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed: () async {
+                  try {
+                    final bytes = await pickAvatarBytes();
+                    if (bytes != null) await state.setAvatarImage(bytes);
+                    if (sheetContext.mounted) Navigator.pop(sheetContext);
+                  } catch (e) {
+                    state.reportError(e.toString().contains('48') ? l10n.t('avatarTooLarge') : e.toString());
+                  }
+                },
+                child: Text(l10n.t('chooseImage')),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
@@ -726,15 +873,16 @@ class CallScreen extends StatelessWidget {
   final bool video;
   @override
   Widget build(BuildContext context) {
+    final l10n = Ark8L10n.of(context);
     return Scaffold(
       backgroundColor: Colors.black,
       body: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Text(video ? 'ARK8 video' : 'ARK8 voice', style: const TextStyle(fontSize: 24, letterSpacing: 2)),
+            Text(video ? l10n.t('videoTitle') : l10n.t('voiceTitle'), style: const TextStyle(fontSize: 24, letterSpacing: 2)),
             const SizedBox(height: 8),
-            const Text('TURN relay · peer IPs hidden', style: TextStyle(color: Ark8Theme.muted)),
+            Text(l10n.t('turnRelay'), style: const TextStyle(color: Ark8Theme.muted)),
             const SizedBox(height: 32),
             FilledButton(
               style: FilledButton.styleFrom(backgroundColor: Ark8Theme.danger),
@@ -742,7 +890,7 @@ class CallScreen extends StatelessWidget {
                 await state.hangup(pin);
                 if (context.mounted) Navigator.pop(context);
               },
-              child: const Text('Hang up'),
+              child: Text(l10n.t('hangUp')),
             ),
           ],
         ),
@@ -757,10 +905,16 @@ class IncomingCallBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (state.incomingCallFrom == null) return const SizedBox.shrink();
+    final l10n = Ark8L10n.of(context);
     return Material(
       color: Ark8Theme.surfaceAlt,
       child: ListTile(
-        title: Text('Incoming ${state.incomingVideo ? 'video' : 'voice'} from ${state.incomingCallFrom}'),
+        title: Text(
+          l10n.fill('incomingFrom', {
+            'kind': state.incomingVideo ? l10n.t('incomingVideo') : l10n.t('incomingVoice'),
+            'pin': state.incomingCallFrom ?? '',
+          }),
+        ),
         trailing: FilledButton(
           onPressed: () async {
             await state.acceptCall();
@@ -773,7 +927,7 @@ class IncomingCallBanner extends StatelessWidget {
               );
             }
           },
-          child: const Text('Accept'),
+          child: Text(l10n.t('accept')),
         ),
       ),
     );

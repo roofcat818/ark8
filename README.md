@@ -30,7 +30,8 @@ WebRTC signaling travels inside the Double Ratchet channel. Nearby BLE / Wi-Fi D
 
 ### Nudge and winks
 - **Nudge / Titreşim** is an E2EE control message that shakes the chat and fires a haptic pulse. Each chat may send **2 nudges per rolling 24 hours**. The composer shows the remaining quota (`2/2`). Extra inbound nudges from a modified client are dropped.
-- Encrypted winks are a small curated set: **Kiss**, **Water Balloon**, and **Ping/Spark**. Kiss and Water Balloon play as original full-screen procedural overlays (canvas-drawn, no third-party art or sound). They travel inside Double Ratchet and expire with the same 24-hour hard TTL as every other message.
+- Encrypted winks are a small curated set: **Kiss**, **Water Balloon**, **Hug**, and **Ping/Spark**. Kiss, Water Balloon, and Hug play as original full-screen POV overlays that use the sender’s avatar (canvas-drawn, no third-party art or sound). They travel inside Double Ratchet and expire with the same 24-hour hard TTL as every other message.
+- The UI follows the phone OS language on launch, with a Settings selector that defaults to System/Auto. Complete localizations ship for Turkish, English, Spanish, German, French, Arabic (RTL), Russian, Portuguese, Japanese, and Chinese, falling back to English.
 - The composer includes a standard emoji grid, an original ARK8 sticker pack drawn in-app, and GIF attachments. Stickers and GIFs are end-to-end encrypted, stored only in the local vault, purged after 24 hours, and destroyed by mutual chat wipe.
 
 ### Device privacy
@@ -58,7 +59,7 @@ npm test
 cd mobile && flutter test
 ```
 
-Coverage includes X3DH, Double Ratchet forward secrecy, out-of-order decrypt, tamper rejection, invite gating, envelope delivery/deletion, offline outbox flush, 24h purge, single-side vs mutual chat wipe, the 2/24h nudge limit, wink expiry, and sticker/GIF retention.
+Coverage includes X3DH, Double Ratchet forward secrecy, out-of-order decrypt, tamper rejection, invite gating, envelope delivery/deletion, offline outbox flush, 24h purge, single-side vs mutual chat wipe, the 2/24h nudge limit, wink expiry, hug/avatar wink payloads, locale resolution, and sticker/GIF retention.
 
 ## Android APK (private link)
 
