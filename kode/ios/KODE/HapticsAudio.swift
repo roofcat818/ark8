@@ -61,7 +61,7 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
 
     func startRecording() throws -> URL {
         let session = AVAudioSession.sharedInstance()
-        try session.setCategory(.playAndRecord, mode: .spokenAudio, options: [.defaultToSpeaker, .allowBluetooth])
+        try session.setCategory(.playAndRecord, mode: .spokenAudio, options: [.defaultToSpeaker, .allowBluetoothA2DP])
         try session.setActive(true)
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("kode-\(UUID().uuidString).m4a")
         let settings: [String: Any] = [

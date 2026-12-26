@@ -162,18 +162,20 @@ def main() -> None:
 				SWIFT_VERSION = 5.0;
     """
     add(debug_proj, f"{{isa = XCBuildConfiguration; buildSettings = {{{common_proj} ONLY_ACTIVE_ARCH = YES; SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG; SWIFT_OPTIMIZATION_LEVEL = \"-Onone\"; }}; name = Debug; }}")
-    add(release_proj, f"{{isa = XCBuildConfiguration; buildSettings = {{{common_proj} SWIFT_COMPILATION_MODE = wholemodule; }}; name = Release; }}")
+    add(release_proj, f"{{isa = XCBuildConfiguration; buildSettings = {{{common_proj} ARCHS = \"$(ARCHS_STANDARD)\"; ONLY_ACTIVE_ARCH = NO; SWIFT_COMPILATION_MODE = wholemodule; }}; name = Release; }}")
     add(config_list_proj, f"{{isa = XCConfigurationList; buildConfigurations = ({debug_proj}, {release_proj}); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; }}")
 
     tgt_settings = """
+				ARCHS = "$(ARCHS_STANDARD)";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIconGraphite AppIconPaper";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_ENTITLEMENTS = KODE/KODE.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_TESTABILITY = YES;
-				ONLY_ACTIVE_ARCH = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				INFOPLIST_FILE = KODE/Info.plist;
@@ -181,16 +183,18 @@ def main() -> None:
 				MARKETING_VERSION = 1.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = app.kode.messenger;
 				PRODUCT_NAME = KODE;
+				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				TARGETED_DEVICE_FAMILY = 1;
     """
-    add(debug_tgt, f"{{isa = XCBuildConfiguration; buildSettings = {{{tgt_settings}}}; name = Debug; }}")
-    add(release_tgt, f"{{isa = XCBuildConfiguration; buildSettings = {{{tgt_settings}}}; name = Release; }}")
+    add(debug_tgt, f"{{isa = XCBuildConfiguration; buildSettings = {{{tgt_settings} ONLY_ACTIVE_ARCH = YES; }}; name = Debug; }}")
+    add(release_tgt, f"{{isa = XCBuildConfiguration; buildSettings = {{{tgt_settings} ONLY_ACTIVE_ARCH = NO; }}; name = Release; }}")
     add(config_list_tgt, f"{{isa = XCConfigurationList; buildConfigurations = ({debug_tgt}, {release_tgt}); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; }}")
 
     test_settings = """
+				ARCHS = "$(ARCHS_STANDARD)";
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
@@ -199,13 +203,14 @@ def main() -> None:
 				MARKETING_VERSION = 1.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = app.kode.messenger.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
-				ONLY_ACTIVE_ARCH = YES;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/KODE.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/KODE";
     """
-    add(debug_test, f"{{isa = XCBuildConfiguration; buildSettings = {{{test_settings}}}; name = Debug; }}")
-    add(release_test, f"{{isa = XCBuildConfiguration; buildSettings = {{{test_settings}}}; name = Release; }}")
+    add(debug_test, f"{{isa = XCBuildConfiguration; buildSettings = {{{test_settings} ONLY_ACTIVE_ARCH = YES; }}; name = Debug; }}")
+    add(release_test, f"{{isa = XCBuildConfiguration; buildSettings = {{{test_settings} ONLY_ACTIVE_ARCH = NO; }}; name = Release; }}")
     add(config_list_test, f"{{isa = XCConfigurationList; buildConfigurations = ({debug_test}, {release_test}); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; }}")
 
     add(project_id, f"""{{
@@ -243,6 +248,9 @@ def main() -> None:
       <BuildActionEntries>
          <BuildActionEntry buildForTesting = "YES" buildForRunning = "YES" buildForProfiling = "YES" buildForArchiving = "YES" buildForAnalyzing = "YES">
             <BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "{target_id}" BuildableName = "KODE.app" BlueprintName = "KODE" ReferencedContainer = "container:KODE.xcodeproj"/>
+         </BuildActionEntry>
+         <BuildActionEntry buildForTesting = "YES" buildForRunning = "NO" buildForProfiling = "NO" buildForArchiving = "NO" buildForAnalyzing = "NO">
+            <BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "{test_target_id}" BuildableName = "KODETests.xctest" BlueprintName = "KODETests" ReferencedContainer = "container:KODE.xcodeproj"/>
          </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>

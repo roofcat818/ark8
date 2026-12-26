@@ -123,10 +123,14 @@ jobs:
             -project kode/ios/KODE.xcodeproj \
             -scheme KODE \
             -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
             -configuration Release \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
             -derivedDataPath build/ios-device \
             build
 

@@ -11,7 +11,7 @@ final class CallKitBridge: NSObject, CXProviderDelegate {
     var onEnd: ((UUID) -> Void)?
 
     override init() {
-        let config = CXProviderConfiguration()
+        let config = CXProviderConfiguration(localizedName: "KODE")
         config.supportsVideo = false
         config.maximumCallsPerCallGroup = 1
         config.supportedHandleTypes = [.generic]
