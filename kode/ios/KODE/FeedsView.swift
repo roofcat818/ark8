@@ -111,13 +111,13 @@ struct FeedsView: View {
                 Spacer()
                 if category != "all" {
                     Button(model.t("feeds.add")) { showAdd = true }
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(model.palette.accent)
+                        .foregroundStyle(model.palette.onAccent)
+                        .clipShape(Capsule())
                 }
-                    .font(.caption.weight(.semibold))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(model.palette.accent)
-                    .foregroundStyle(model.palette.onAccent)
-                    .clipShape(Capsule())
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
