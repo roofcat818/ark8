@@ -20,7 +20,9 @@ import CoreHaptics
       object: nil,
       queue: .main
     ) { [weak self] _ in
-      self?.privacy.emit("screenshot")
+      if self?.privacy.isSecureEnabled == true {
+        self?.privacy.emit("screenshot")
+      }
     }
     NotificationCenter.default.addObserver(
       forName: UIScreen.capturedDidChangeNotification,
@@ -28,9 +30,11 @@ import CoreHaptics
       queue: .main
     ) { [weak self] _ in
       if UIScreen.main.isCaptured {
-        self?.privacy.emit("recording")
-        self?.privacy.showBlur()
-      } else {
+        if self?.privacy.isSecureEnabled == true {
+          self?.privacy.emit("recording")
+          self?.privacy.showBlur()
+        }
+      } else if self?.privacy.isSecureEnabled == true {
         self?.privacy.hideBlur()
       }
     }
@@ -52,7 +56,7 @@ import CoreHaptics
   }
 
   override func applicationDidBecomeActive(_ application: UIApplication) {
-    if !UIScreen.main.isCaptured {
+    if !(privacy.isSecureEnabled && UIScreen.main.isCaptured) {
       privacy.hideBlur()
     }
     privacy.emit("foreground")
@@ -65,6 +69,7 @@ final class PrivacyShield {
   private var blur: UIVisualEffectView?
   private var secureField: UITextField?
   private var secureEnabled = false
+  var isSecureEnabled: Bool { secureEnabled }
 
   func attach(messenger: FlutterBinaryMessenger) {
     FlutterMethodChannel(name: "app.ark8.messenger/privacy", binaryMessenger: messenger)
@@ -74,6 +79,13 @@ final class PrivacyShield {
           result(true)
         } else if call.method == "disableSecureFlag" {
           self.disableSecureField()
+          result(true)
+        } else if call.method == "excludeFromBackup" {
+          let path = (call.arguments as? [String: Any])?["path"] as? String ?? ""
+          var url = URL(fileURLWithPath: path)
+          var values = URLResourceValues()
+          values.isExcludedFromBackup = true
+          try? url.setResourceValues(values)
           result(true)
         } else if call.method == "setBlurShield" {
           let enabled = (call.arguments as? [String: Any])?["enabled"] as? Bool ?? false
@@ -124,6 +136,7 @@ final class PrivacyShield {
 
   func disableSecureField() {
     secureEnabled = false
+    hideBlur()
     if let field = secureField {
       if let window = keyWindow() {
         window.layer.superlayer?.addSublayer(window.layer)

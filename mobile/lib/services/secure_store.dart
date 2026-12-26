@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'dart:typed_data';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path_provider/path_provider.dart';
 import 'dart:io';
@@ -10,7 +10,10 @@ class SecureStore {
       : _storage = storage ??
             const FlutterSecureStorage(
               aOptions: AndroidOptions(encryptedSharedPreferences: true),
-              iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock_this_device),
+              iOptions: IOSOptions(
+                accessibility: KeychainAccessibility.first_unlock_this_device,
+                synchronizable: false,
+              ),
             );
 
   final FlutterSecureStorage _storage;
@@ -70,11 +73,23 @@ class SecureStore {
     final packed = await aeadEncrypt(key, utf8Bytes(jsonEncode(vault)), utf8Bytes('ARK8-Vault'));
     final file = await _dbFile();
     await file.writeAsBytes(packed, flush: true);
+    await _excludeFromBackup(file);
+  }
+
+  Future<void> _excludeFromBackup(File file) async {
+    if (!Platform.isIOS) return;
+    try {
+      await const MethodChannel('app.ark8.messenger/privacy').invokeMethod(
+        'excludeFromBackup',
+        {'path': file.path},
+      );
+    } catch (_) {}
   }
 
   Future<Map<String, dynamic>> readVault() async {
     final file = await _dbFile();
     if (!await file.exists()) return {};
+    await _excludeFromBackup(file);
     final key = await dbKey();
     final packed = await file.readAsBytes();
     final clear = await aeadDecrypt(key, packed, utf8Bytes('ARK8-Vault'));

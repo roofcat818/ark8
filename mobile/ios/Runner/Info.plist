@@ -55,12 +55,37 @@
 	<string>Main</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>UIFileSharingEnabled</key>
+	<false/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<false/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<false/>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+		<key>NSExceptionDomains</key>
+		<dict>
+			<key>ark8-relay.onrender.com</key>
+			<dict>
+				<key>NSIncludesSubdomains</key>
+				<true/>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+				<false/>
+				<key>NSExceptionRequiresForwardSecrecy</key>
+				<true/>
+				<key>NSRequiresCertificateTransparency</key>
+				<false/>
+			</dict>
+		</dict>
+	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>ARK8 uses the camera for QR contact adds and private video calls.</string>
+	<string>ARK8 uses the camera only to scan contact QR codes and for private video calls.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>ARK8 uses the microphone for private voice and video calls.</string>
+	<string>ARK8 uses the microphone only for private voice notes and encrypted calls.</string>
 	<key>NSFaceIDUsageDescription</key>
-	<string>ARK8 uses Face ID to lock the app.</string>
+	<string>ARK8 uses Face ID to unlock the app on this device.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
@@ -70,7 +95,7 @@
 	<key>NSBluetoothPeripheralUsageDescription</key>
 	<string>ARK8 uses Bluetooth for internet-free nearby messaging.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>ARK8 uses the photo library for encrypted attachments and an optional profile photo.</string>
+	<string>ARK8 uses the photo library only to pick encrypted attachments and an optional profile photo. Nothing is saved back to the gallery.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>ARK8 uses the local network for nearby encrypted messaging.</string>
 	<key>NSBonjourServices</key>
