@@ -161,7 +161,7 @@ def main() -> None:
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
     """
-    add(debug_proj, f"{{isa = XCBuildConfiguration; buildSettings = {{{common_proj} SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG; SWIFT_OPTIMIZATION_LEVEL = \"-Onone\"; }}; name = Debug; }}")
+    add(debug_proj, f"{{isa = XCBuildConfiguration; buildSettings = {{{common_proj} ONLY_ACTIVE_ARCH = YES; SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG; SWIFT_OPTIMIZATION_LEVEL = \"-Onone\"; }}; name = Debug; }}")
     add(release_proj, f"{{isa = XCBuildConfiguration; buildSettings = {{{common_proj} SWIFT_COMPILATION_MODE = wholemodule; }}; name = Release; }}")
     add(config_list_proj, f"{{isa = XCConfigurationList; buildConfigurations = ({debug_proj}, {release_proj}); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; }}")
 
@@ -173,6 +173,7 @@ def main() -> None:
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_TESTABILITY = YES;
+				ONLY_ACTIVE_ARCH = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				INFOPLIST_FILE = KODE/Info.plist;
@@ -200,6 +201,7 @@ def main() -> None:
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
+				ONLY_ACTIVE_ARCH = YES;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/KODE.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/KODE";
     """
     add(debug_test, f"{{isa = XCBuildConfiguration; buildSettings = {{{test_settings}}}; name = Debug; }}")
