@@ -48,6 +48,7 @@ struct IdentityView: View {
             .background(model.palette.background)
             .foregroundStyle(model.palette.text)
             .navigationTitle(model.t("tab.identity"))
+            .navigationBarTitleDisplayMode(.inline)
         }
     }
 }

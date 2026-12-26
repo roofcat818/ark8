@@ -30,8 +30,9 @@ struct ContactsView: View {
             .scrollContentBackground(.hidden)
             .background(model.palette.background)
             .navigationTitle(model.t("tab.contacts"))
+            .kodeHeaderChrome()
             .toolbar {
-                ToolbarItemGroup(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarLeading) {
                     Button { showScanner = true } label: { Image(systemName: "qrcode.viewfinder") }
                     Button { showManual = true } label: { Image(systemName: "plus") }
                 }

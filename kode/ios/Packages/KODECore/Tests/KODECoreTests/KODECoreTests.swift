@@ -708,4 +708,15 @@ final class KODECoreTests: XCTestCase {
         XCTAssertEqual(played.count, 480)
         XCTAssertEqual(CallPCM.sampleRate, 16_000)
     }
+
+    func testCallFrameRoundTripUsesMonotonicSequence() throws {
+        let key = CallFrame.deriveKey(secret: Data(repeating: 9, count: 32), room: "room-token-abcdefgh")
+        let pcm = Data([1, 2, 3, 4, 5, 6])
+        let sealed = try XCTUnwrap(CallFrame.seal(pcm: pcm, sequence: 7, key: key))
+        let opened = try XCTUnwrap(CallFrame.open(sealed, key: key))
+        XCTAssertEqual(opened.sequence, 7)
+        XCTAssertEqual(opened.pcm, pcm)
+        XCTAssertNil(CallFrame.open(Data([0, 1]), key: key))
+        XCTAssertEqual(CallFrame.roomToken().count >= 16, true)
+    }
 }

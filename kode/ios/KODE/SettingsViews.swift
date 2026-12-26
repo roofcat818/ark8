@@ -394,7 +394,10 @@ struct AppearanceSettings: View {
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
                     ForEach(AppThemeKind.allCases, id: \.self) { theme in
                         Button {
-                            model.updateSettings { $0.theme = theme }
+                            model.updateSettings {
+                                $0.theme = theme
+                                $0.alternateIcon = theme.iconName
+                            }
                         } label: {
                             ThemePreviewCard(
                                 theme: theme,
@@ -440,15 +443,9 @@ struct AppearanceSettings: View {
                     selected: true
                 )
 
-                Picker("Alternatif uygulama ikonu", selection: Binding(
-                    get: { model.settings.alternateIcon },
-                    set: { value in model.updateSettings { $0.alternateIcon = value } }
-                )) {
-                    Text("Gizli Mühür").tag("AppIcon")
-                    Text("Grafit").tag("AppIconGraphite")
-                    Text("Kağıt").tag("AppIconPaper")
-                }
-                .pickerStyle(.segmented)
+                Text("Tema seçilince Gizli Mühür ikonu aynı palete geçer.")
+                    .font(.caption)
+                    .foregroundStyle(model.palette.secondary)
             }
             .padding(16)
         }
@@ -478,7 +475,6 @@ struct NowPlayingSettings: View {
             )) {
                 Text(model.t("nowplaying.off")).tag("off")
                 Text(model.t("nowplaying.apple")).tag("appleMusic")
-                Text(model.t("nowplaying.spotify")).tag("spotify")
                 Text(model.t("nowplaying.lastfm")).tag("lastfm")
                 Text(model.t("nowplaying.manual")).tag("manual")
             }
@@ -487,15 +483,6 @@ struct NowPlayingSettings: View {
                     get: { model.settings.lastFmUsername },
                     set: { value in model.updateSettings { $0.lastFmUsername = value } }
                 ))
-            }
-            if model.settings.nowPlayingSource == "spotify" {
-                TextField(model.t("nowplaying.spotify.client"), text: Binding(
-                    get: { model.settings.spotifyClientID },
-                    set: { value in model.updateSettings { $0.spotifyClientID = value } }
-                ))
-                Button(model.t("nowplaying.spotify.connect")) {
-                    model.nowPlayingManager.connectSpotify()
-                }
             }
             Section(model.t("nowplaying.manual")) {
                 TextField(model.t("nowplaying.manual.title"), text: $title)

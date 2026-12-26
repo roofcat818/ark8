@@ -1,8 +1,12 @@
-export type FetchLike = (url: string) => Promise<{ ok: boolean; status: number; text: () => Promise<string> }>;
+export type FetchLike = (
+  url: string,
+  init?: { method?: string; body?: string; headers?: Record<string, string> },
+) => Promise<{ ok: boolean; status: number; text: () => Promise<string> }>;
 
 export interface FeedItem {
   id: string;
   source: string;
+  sourceUrl: string;
   title: string;
   author: string;
   videoUrl: string;
@@ -22,7 +26,7 @@ export const DEFAULT_CHANNELS: Record<string, string[]> = {
   comedy: ["UC-lHJZR3Gqxm24_Vd_AJ5Yw"],
   music: ["UC0C-w0YjGpqDXGB8IHb662A"],
   science: ["UCHnyfMqiRRG1u-2MsSQLbXA"],
-  sports: ["UCqZQlzSHbVJrwrn5XvzrzcA"],
+  sports: ["UCiWLfSweyRNmLpgEHekhoAg"],
 };
 
 export function channelsFor(category: string, custom: string[]): string[] {
@@ -78,6 +82,7 @@ export function parseYouTubeFeed(xml: string, category: string): FeedItem[] {
       source: "youtube",
       title: decode(tag(entry, "title") ?? ""),
       author: decode(tag(entry, "name") ?? ""),
+      sourceUrl: `https://www.youtube.com/watch?v=${id}`,
       videoUrl: `https://www.youtube.com/watch?v=${id}`,
       embedUrl: embedUrl(id),
       playerUrl: playerUrl(id),
@@ -208,6 +213,148 @@ function tag(xml: string, name: string): string | null {
 function attr(xml: string, name: string, attribute: string): string | null {
   const match = xml.match(new RegExp(`<${name}[^>]*${attribute}="([^"]+)"`));
   return match?.[1] ?? null;
+}
+
+export function normalizeRegion(value: string | null): string {
+  const region = (value ?? "").trim().toUpperCase();
+  if (!region || region === "GLOBAL") return "GLOBAL";
+  return /^[A-Z]{2}$/.test(region) ? region : "GLOBAL";
+}
+
+export function youtubePlayable(playerJson: string, region: string): boolean {
+  try {
+    const json = JSON.parse(playerJson) as {
+      playabilityStatus?: { status?: string; playableInEmbed?: boolean; reason?: string };
+    };
+    const status = json.playabilityStatus;
+    if (!status || status.status !== "OK") return false;
+    if (status.playableInEmbed === false) return false;
+    if (region !== "GLOBAL" && /country|region/i.test(status.reason ?? "")) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function youtubeEmbeddable(
+  videoId: string,
+  region: string,
+  fetchImpl: FetchLike,
+): Promise<boolean> {
+  try {
+    const response = await fetchImpl("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        context: { client: { clientName: "WEB", clientVersion: "2.20240101.00.00", hl: "en", gl: region === "GLOBAL" ? "US" : region } },
+        videoId,
+      }),
+    });
+    if (!response.ok) return false;
+    return youtubePlayable(await response.text(), region);
+  } catch {
+    return false;
+  }
+}
+
+export function parseDailymotion(raw: string, category: string): FeedItem[] {
+  try {
+    const json = JSON.parse(raw) as { list?: Array<Record<string, unknown>> };
+    return (json.list ?? []).flatMap((item) => {
+      const id = String(item.id ?? "");
+      if (!id) return [];
+      return [{
+        id,
+        source: "dailymotion",
+        sourceUrl: `https://www.dailymotion.com/video/${id}`,
+        title: String(item.title ?? id),
+        author: String(item["owner.screenname"] ?? "Dailymotion"),
+        videoUrl: `https://www.dailymotion.com/video/${id}`,
+        embedUrl: `https://www.dailymotion.com/embed/video/${id}`,
+        playerUrl: `https://www.dailymotion.com/embed/video/${id}`,
+        thumbnailUrl: String(item.thumbnail_url ?? ""),
+        publishedAt: new Date(Number(item.created_time ?? 0) * 1000).toISOString(),
+        category,
+        isShort: false,
+      }];
+    });
+  } catch {
+    return [];
+  }
+}
+
+export function parseArchive(raw: string, category: string): FeedItem[] {
+  try {
+    const json = JSON.parse(raw) as { response?: { docs?: Array<Record<string, unknown>> } };
+    return (json.response?.docs ?? []).flatMap((doc) => {
+      const id = String(doc.identifier ?? "");
+      if (!id) return [];
+      const stream = `https://archive.org/download/${id}/${id}.mp4`;
+      return [{
+        id,
+        source: "archive",
+        sourceUrl: `https://archive.org/details/${id}`,
+        title: String(doc.title ?? id),
+        author: String(doc.creator ?? "Archive.org"),
+        videoUrl: stream,
+        embedUrl: stream,
+        playerUrl: stream,
+        directStreamUrl: stream,
+        thumbnailUrl: `https://archive.org/services/img/${id}`,
+        publishedAt: "",
+        category,
+        isShort: false,
+      }];
+    });
+  } catch {
+    return [];
+  }
+}
+
+export function parsePeerTube(raw: string, category: string): FeedItem[] {
+  try {
+    const json = JSON.parse(raw) as { data?: Array<Record<string, unknown>> };
+    return (json.data ?? []).flatMap((item) => {
+      const id = String(item.uuid ?? item.shortUUID ?? "");
+      if (!id) return [];
+      const host = "https://framatube.org";
+      const stream = `${host}/static/streaming-playlists/hls/${id}/master.m3u8`;
+      return [{
+        id,
+        source: "peertube",
+        sourceUrl: `${host}/w/${id}`,
+        title: String(item.name ?? id),
+        author: String((item.channel as { displayName?: string } | undefined)?.displayName ?? "PeerTube"),
+        videoUrl: stream,
+        embedUrl: `${host}/videos/embed/${id}`,
+        playerUrl: `${host}/videos/embed/${id}`,
+        directStreamUrl: stream,
+        thumbnailUrl: item.thumbnailPath ? `${host}${String(item.thumbnailPath)}` : "",
+        publishedAt: String(item.publishedAt ?? ""),
+        category,
+        isShort: false,
+      }];
+    });
+  } catch {
+    return [];
+  }
+}
+
+export function mixFeeds(groups: FeedItem[][]): FeedItem[] {
+  const mixed: FeedItem[] = [];
+  const seen = new Set<string>();
+  const max = Math.max(0, ...groups.map((group) => group.length));
+  for (let i = 0; i < max; i++) {
+    for (const group of groups) {
+      const item = group[i];
+      if (!item) continue;
+      const key = `${item.source}:${item.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      mixed.push(item);
+    }
+  }
+  return mixed;
 }
 
 function decode(value: string): string {

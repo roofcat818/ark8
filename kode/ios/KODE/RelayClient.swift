@@ -229,14 +229,12 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
             await MainActor.run {
                 self.noteSuccess()
                 for env in envelopes {
-                    guard let id = env["id"] as? String,
-                          let b64 = env["b"] as? String,
-                          let blob = Data(base64Encoded: b64) else { continue }
-                    let accepted = self.delegate?.relayDidReceive(mailbox: mailbox, id: id, blob: blob) ?? false
-                    if accepted {
-                        _ = self.rememberProcessed(id)
-                        self.ack(mailbox: mailbox, id: id)
+                    guard let id = env["id"] as? String else { continue }
+                    if let b64 = env["b"] as? String, let blob = Data(base64Encoded: b64) {
+                        _ = self.delegate?.relayDidReceive(mailbox: mailbox, id: id, blob: blob)
                     }
+                    _ = self.rememberProcessed(id)
+                    self.ack(mailbox: mailbox, id: id)
                 }
             }
             return true
@@ -360,11 +358,9 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
                    let id = json["id"] as? String,
                    let b64 = json["b"] as? String,
                    let blob = Data(base64Encoded: b64) {
-                    let accepted = self.delegate?.relayDidReceive(mailbox: mailbox, id: id, blob: blob) ?? false
-                    if accepted {
-                        _ = self.rememberProcessed(id)
-                        self.ack(mailbox: mailbox, id: id)
-                    }
+                    _ = self.delegate?.relayDidReceive(mailbox: mailbox, id: id, blob: blob)
+                    _ = self.rememberProcessed(id)
+                    self.ack(mailbox: mailbox, id: id)
                 }
                 self.listen()
             }

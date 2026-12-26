@@ -12,9 +12,9 @@ final class VoiceCallEngine {
     var onCaptured: ((Data) -> Void)?
     var muted = false
 
-    func start() throws {
+    func start(preferSpeaker: Bool = false) throws {
         guard !running else { return }
-        try KODEAudioSession.activate(mode: .voiceChat, preferSpeaker: true)
+        try KODEAudioSession.activate(mode: .voiceChat, preferSpeaker: preferSpeaker)
         let input = engine.inputNode
         let hardware = input.inputFormat(forBus: 0)
         guard hardware.sampleRate > 0, hardware.channelCount > 0 else {
@@ -63,6 +63,13 @@ final class VoiceCallEngine {
         }
         if !player.isPlaying { player.play() }
         player.scheduleBuffer(buffer, completionHandler: nil)
+    }
+
+    func applyRoute(speaker: Bool, bluetooth: Bool) {
+        try? KODEAudioSession.activate(mode: .voiceChat, preferSpeaker: speaker && !bluetooth)
+        if bluetooth {
+            try? AVAudioSession.sharedInstance().overrideOutputAudioPort(.none)
+        }
     }
 
     func stop() {

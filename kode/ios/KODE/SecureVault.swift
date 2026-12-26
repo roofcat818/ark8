@@ -5,6 +5,7 @@ import KODECore
 final class SecureVault {
     private let fileURL: URL
     private var key: SymmetricKey
+    private let lock = NSLock()
 
     init() {
         Hardening.applyProcessWide()
@@ -30,6 +31,8 @@ final class SecureVault {
     }
 
     func load() -> Snapshot? {
+        lock.lock()
+        defer { lock.unlock() }
         guard let sealed = try? Data(contentsOf: fileURL) else { return nil }
         do {
             let box = try AES.GCM.SealedBox(combined: sealed)
@@ -41,6 +44,8 @@ final class SecureVault {
     }
 
     func save(_ snapshot: Snapshot) {
+        lock.lock()
+        defer { lock.unlock() }
         do {
             let plain = try JSONEncoder().encode(snapshot)
             let sealed = try AES.GCM.seal(plain, using: key)
@@ -54,6 +59,8 @@ final class SecureVault {
     }
 
     func wipeFiles() {
+        lock.lock()
+        defer { lock.unlock() }
         let dir = Hardening.vaultDirectory()
         if let items = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) {
             for item in items {
@@ -67,6 +74,8 @@ final class SecureVault {
     }
 
     func rotateKeyAfterWipe() {
+        lock.lock()
+        defer { lock.unlock() }
         let fresh = SymmetricKey(size: .bits256)
         fresh.withUnsafeBytes { KeychainStore.set(Data($0), account: "vault.symmetric") }
         key = fresh

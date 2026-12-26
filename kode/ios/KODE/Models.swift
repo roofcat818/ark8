@@ -291,6 +291,46 @@ enum AppThemeKind: String, Codable, CaseIterable {
     }
 
     var isLight: Bool { self == .paper }
+
+    var iconName: String {
+        switch self {
+        case .oled: return "AppIcon"
+        case .graphite: return "AppIconGraphite"
+        case .slate: return "AppIconSlate"
+        case .paper: return "AppIconPaper"
+        }
+    }
+}
+
+struct IncomingBanner: Equatable {
+    var contactID: String
+    var name: String
+    var preview: String
+}
+
+enum EmojiEffect: String, Equatable {
+    case splash, kiss, shatter, winter, christmas, rain
+
+    var soundName: String {
+        switch self {
+        case .splash: return "fx-splash"
+        case .kiss: return "fx-kiss"
+        case .shatter: return "fx-shatter"
+        case .winter: return "fx-winter"
+        case .christmas: return "fx-christmas"
+        case .rain: return "fx-rain"
+        }
+    }
+
+    static func detect(in text: String) -> EmojiEffect? {
+        if text.contains("💦") || text.contains("💧") { return .splash }
+        if text.contains("💋") || text.contains("😘") { return .kiss }
+        if text.contains("😡") || text.contains("🤬") { return .shatter }
+        if text.contains("❄️") || text.contains("⛄") { return .winter }
+        if text.contains("🎄") || text.contains("🎅") { return .christmas }
+        if text.contains("🌧️") || text.contains("☔") { return .rain }
+        return nil
+    }
 }
 
 enum LockTimeout: String, Codable, CaseIterable {

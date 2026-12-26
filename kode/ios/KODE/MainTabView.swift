@@ -5,24 +5,30 @@ struct MainTabView: View {
 
     var body: some View {
         TabView(selection: $model.selectedTab) {
-            ChatsListView()
-                .tabItem { Label(model.t("tab.chats"), systemImage: "bubble.left.and.bubble.right") }
-                .tag(0)
-            FeedsView()
-                .tabItem { Label(model.t("tab.feeds"), systemImage: "play.rectangle") }
-                .tag(1)
             CallsListView()
                 .tabItem { Label(model.t("tab.calls"), systemImage: "phone") }
-                .tag(2)
+                .tag(0)
             ContactsView()
                 .tabItem { Label(model.t("tab.contacts"), systemImage: "person.2") }
-                .tag(3)
-            SettingsRootView()
-                .tabItem { Label(model.t("tab.settings"), systemImage: "gearshape") }
-                .tag(4)
+                .tag(1)
+            ChatsListView()
+                .tabItem { Label(model.t("tab.chats"), systemImage: "bubble.left.and.bubble.right") }
+                .tag(2)
         }
         .toolbarBackground(model.palette.surface, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
         .background(model.palette.background.ignoresSafeArea())
+        .fullScreenCover(isPresented: $model.showFeeds) {
+            FeedsView()
+        }
+        .sheet(isPresented: $model.showNowPlaying) {
+            NavigationStack { NowPlayingSettings() }
+        }
+        .sheet(isPresented: $model.showSettings) {
+            SettingsRootView()
+        }
+        .sheet(isPresented: $model.showIdentity) {
+            IdentityView()
+        }
     }
 }

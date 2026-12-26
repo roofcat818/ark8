@@ -1,5 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { WebSocket } from "ws";
 import { RelayServer } from "../src/server.js";
 import { ZeroLog } from "../src/log.js";
 import { ephemeralStorageNote } from "../src/store.js";
@@ -79,6 +80,12 @@ describe("KODE relay v2 feeds", () => {
       if (url.includes("feeds/videos.xml")) {
         return { ok: true, status: 200, text: async () => SAMPLE_FEED };
       }
+      if (url.includes("youtubei/v1/player")) {
+        return { ok: true, status: 200, text: async () => JSON.stringify({ playabilityStatus: { status: "OK", playableInEmbed: true } }) };
+      }
+      if (url.includes("api.dailymotion.com")) {
+        return { ok: true, status: 200, text: async () => JSON.stringify({ list: [{ id: "xabc", title: "DM Clip", "owner.screenname": "DM", thumbnail_url: "", created_time: 1 }] }) };
+      }
       if (url.includes("/@mkbhd")) {
         return {
           ok: true,
@@ -100,8 +107,9 @@ describe("KODE relay v2 feeds", () => {
     const feedBody = (await feeds.json()) as { ok: boolean; items: Array<{ id: string; embedUrl: string }> };
     assert.equal(feedBody.ok, true);
     assert.ok(feedBody.items.some((item) => item.id === "dQw4w9wgGcQ"));
-    assert.ok(feedBody.items.every((item) => item.embedUrl.includes("youtube-nocookie.com")));
-    assert.ok(feedBody.items.every((item) => (item as { playerUrl?: string }).playerUrl?.includes("/v1/feeds/player?v=")));
+    assert.ok(feedBody.items.some((item) => (item as { source?: string }).source === "dailymotion"));
+    assert.ok(feedBody.items.filter((item) => (item as { source?: string }).source === "youtube").every((item) => item.embedUrl.includes("youtube-nocookie.com")));
+    assert.ok(feedBody.items.filter((item) => (item as { source?: string }).source === "youtube").every((item) => (item as { playerUrl?: string }).playerUrl?.includes("/v1/feeds/player?v=")));
 
     const player = await fetch(`http://127.0.0.1:${port}/v1/feeds/player?v=dQw4w9WgXcQ`);
     assert.equal(player.status, 200);
@@ -143,6 +151,26 @@ describe("KODE relay v2 feeds", () => {
 
     const bad = await fetch(`http://127.0.0.1:${port}/v1/now-playing/oembed?url=${encodeURIComponent("https://evil.example/track")}`);
     assert.equal(bad.status, 400);
+    assert.equal(relay.store.diskWrites, 0);
+    await relay.close();
+  });
+
+  it("forwards binary call frames between two peers and drops the room on disconnect", async () => {
+    const { relay, port } = await startFeedsRelay(async () => ({ ok: false, status: 404, text: async () => "" }));
+    const room = "a".repeat(32);
+    const left = new WebSocket(`ws://127.0.0.1:${port}/v1/call-ws?room=${room}`);
+    const right = new WebSocket(`ws://127.0.0.1:${port}/v1/call-ws?room=${room}`);
+    await Promise.all([
+      new Promise<void>((resolve, reject) => { left.once("open", () => resolve()); left.once("error", reject); }),
+      new Promise<void>((resolve, reject) => { right.once("open", () => resolve()); right.once("error", reject); }),
+    ]);
+    const received = new Promise<Buffer>((resolve) => {
+      right.once("message", (data) => resolve(Buffer.from(data as Buffer)));
+    });
+    left.send(Buffer.from([1, 2, 3, 4]));
+    assert.deepEqual([...(await received)], [1, 2, 3, 4]);
+    left.close();
+    right.close();
     assert.equal(relay.store.diskWrites, 0);
     await relay.close();
   });

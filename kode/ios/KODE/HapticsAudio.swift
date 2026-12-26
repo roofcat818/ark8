@@ -39,14 +39,54 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
 
     func nudgeBurst() {
         AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
-        AudioServicesPlaySystemSound(1007)
+        playSustainedRumble()
         let generator = UIImpactFeedbackGenerator(style: .heavy)
         generator.prepare()
-        for pulse in 0..<4 {
-            DispatchQueue.main.asyncAfter(deadline: .now() + Double(pulse) * 0.14) {
+        for pulse in 0..<6 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(pulse) * 0.18) {
                 AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
                 generator.impactOccurred(intensity: 1)
             }
+        }
+    }
+
+    func playEffectSound(_ name: String) {
+        guard let url = Bundle.main.url(forResource: name, withExtension: "wav") else { return }
+        player = try? AVAudioPlayer(contentsOf: url)
+        player?.play()
+    }
+
+    private func playSustainedRumble() {
+        guard let engine else {
+            UINotificationFeedbackGenerator().notificationOccurred(.error)
+            return
+        }
+        var events: [CHHapticEvent] = [
+            CHHapticEvent(
+                eventType: .hapticContinuous,
+                parameters: [
+                    CHHapticEventParameter(parameterID: .hapticIntensity, value: 1),
+                    CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.35),
+                ],
+                relativeTime: 0,
+                duration: 1.4
+            )
+        ]
+        for index in 0..<5 {
+            events.append(
+                CHHapticEvent(
+                    eventType: .hapticTransient,
+                    parameters: [
+                        CHHapticEventParameter(parameterID: .hapticIntensity, value: 1),
+                        CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.9),
+                    ],
+                    relativeTime: Double(index) * 0.28
+                )
+            )
+        }
+        if let pattern = try? CHHapticPattern(events: events, parameters: []),
+           let player = try? engine.makePlayer(with: pattern) {
+            try? player.start(atTime: 0)
         }
     }
 

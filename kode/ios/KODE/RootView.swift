@@ -51,6 +51,33 @@ struct RootView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 20))
             }
 
+            if let banner = model.incomingBanner, model.activeChatID == nil {
+                VStack {
+                    IncomingBannerView(banner: banner)
+                        .padding(.top, 54)
+                    Spacer()
+                }
+            }
+
+            if let card = model.miniPlayer {
+                VStack {
+                    Spacer()
+                    HStack {
+                        Spacer()
+                        MiniPlayerOverlay(card: card)
+                    }
+                }
+            }
+
+            if let effect = model.emojiFX {
+                EmojiFXOverlay(effect: effect, trigger: model.emojiFXTrigger)
+                    .onAppear {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) {
+                            if model.emojiFXTrigger > 0 { model.emojiFX = nil }
+                        }
+                    }
+            }
+
             if let toast = model.toast {
                 VStack {
                     Spacer()
@@ -75,6 +102,11 @@ struct RootView: View {
         .animation(KODEMotion.snap, value: model.locked)
         .animation(KODEMotion.dissolve, value: model.dissolving)
         .animation(KODEMotion.crisp, value: model.nudgeShake)
+        .alert("Mikrofon izni gerekli", isPresented: $model.micDenied) {
+            Button("Tamam", role: .cancel) {}
+        } message: {
+            Text("KODE şifreli arama için mikrofon izni gerekli. Ayarlar’dan mikrofonu açabilirsiniz.")
+        }
         .fullScreenCover(item: Binding(
             get: { model.activeCall },
             set: { model.activeCall = $0 }
@@ -92,12 +124,12 @@ struct NudgeShakeModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .offset(
-                x: sin(phase * .pi * 8) * 14 * (1 - phase),
-                y: cos(phase * .pi * 6) * 10 * (1 - phase)
+                x: sin(phase * .pi * 10) * 18 * (1 - phase),
+                y: cos(phase * .pi * 8) * 12 * (1 - phase)
             )
             .onChange(of: trigger) { _, _ in
                 phase = 0
-                withAnimation(.linear(duration: 0.55)) { phase = 1 }
+                withAnimation(.easeOut(duration: 1.2)) { phase = 1 }
             }
     }
 }

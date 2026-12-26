@@ -28,6 +28,7 @@ def main() -> None:
     resource_files = [
         SRC / "Assets.xcassets",
         SRC / "PrivacyInfo.xcprivacy",
+        *collect(SRC, (".wav",)),
     ]
     test_files = collect(TESTS, (".swift",))
 
@@ -92,6 +93,8 @@ def main() -> None:
             ftype = "text.xml"
         elif path.name.endswith(".xcassets"):
             ftype = "folder.assetcatalog"
+        elif path.suffix == ".wav":
+            ftype = "audio.wav"
         else:
             ftype = "text"
         add(oid, f"{{isa = PBXFileReference; lastKnownFileType = {ftype}; path = {rel}; sourceTree = \"<group>\"; }}")
@@ -167,7 +170,7 @@ def main() -> None:
 
     tgt_settings = """
 				ARCHS = "$(ARCHS_STANDARD)";
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIconGraphite AppIconPaper";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIconGraphite AppIconPaper AppIconSlate";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;

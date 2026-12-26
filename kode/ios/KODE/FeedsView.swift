@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import KODECore
 
 struct FeedItemDTO: Codable, Identifiable, Equatable {
@@ -31,6 +32,7 @@ struct FeedItemDTO: Codable, Identifiable, Equatable {
 
 struct FeedsView: View {
     @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
     @State private var category = "all"
     @State private var items: [FeedItemDTO] = []
     @State private var loading = false
@@ -38,34 +40,50 @@ struct FeedsView: View {
     @State private var sourceDraft = ""
     @State private var shareItem: FeedItemDTO?
     @State private var selectedContacts: Set<String> = []
+    @State private var page = 0
+    @State private var skipToast = false
 
     private let categories = ["all", "tech", "comedy", "music", "science", "sports"]
 
     var body: some View {
         ZStack(alignment: .top) {
             Color.black.ignoresSafeArea()
-            if items.isEmpty {
-                VStack(spacing: 12) {
-                    Text(model.t("tab.feeds"))
-                        .font(.title2.weight(.semibold))
-                    Text(loading ? model.t("feeds.loading") : model.t("feeds.empty"))
-                        .foregroundStyle(.white.opacity(0.7))
-                }
-                .foregroundStyle(.white)
-            } else {
-                ScrollView(.vertical) {
-                    LazyVStack(spacing: 0) {
-                        ForEach(items) { item in
+            VStack(spacing: 0) {
+                overlayBar
+                if items.isEmpty {
+                    Spacer()
+                    VStack(spacing: 12) {
+                        Text(model.t("tab.feeds"))
+                            .font(.title2.weight(.semibold))
+                        Text(loading ? model.t("feeds.loading") : model.t("feeds.empty"))
+                            .foregroundStyle(.white.opacity(0.7))
+                    }
+                    .foregroundStyle(.white)
+                    Spacer()
+                } else {
+                    TabView(selection: $page) {
+                        ForEach(Array(items.enumerated()), id: \.offset) { index, item in
                             feedPage(item)
-                                .containerRelativeFrame(.vertical)
+                                .tag(index)
                         }
                     }
-                    .scrollTargetLayout()
+                    .tabViewStyle(.page(indexDisplayMode: .never))
+                    .padding(.bottom, 8)
                 }
-                .scrollTargetBehavior(.paging)
-                .ignoresSafeArea()
             }
-            overlayBar
+            if skipToast {
+                VStack {
+                    Spacer()
+                    Text("Bu video bölgede oynatılamıyor, sonrakine geçiliyor")
+                        .font(.footnote.weight(.semibold))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(.black.opacity(0.72))
+                        .foregroundStyle(.white)
+                        .clipShape(Capsule())
+                        .padding(.bottom, 28)
+                }
+            }
         }
         .task { await reload() }
         .onChange(of: category) { _, _ in
@@ -80,6 +98,13 @@ struct FeedsView: View {
     private var overlayBar: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
+                Button(model.t("common.close")) {
+                    if let item = items[safe: page] {
+                        model.miniPlayer = item.card
+                    }
+                    dismiss()
+                }
+                .foregroundStyle(.white)
                 Text(model.t("tab.feeds"))
                     .font(.headline)
                     .foregroundStyle(.white)
@@ -109,12 +134,17 @@ struct FeedsView: View {
         .padding(.horizontal, 16)
         .padding(.top, 12)
         .padding(.bottom, 10)
-        .background(LinearGradient(colors: [.black.opacity(0.72), .clear], startPoint: .top, endPoint: .bottom))
+        .background(Color.black.opacity(0.72))
     }
 
     private func feedPage(_ item: FeedItemDTO) -> some View {
         ZStack(alignment: .bottom) {
-            KodeVideoPlayerView(card: item.card, fillsScreen: true)
+            KodeVideoPlayerView(card: item.card, fillsScreen: false) {
+                skipFailed()
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 18))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(item.title)
@@ -131,15 +161,45 @@ struct FeedsView: View {
                         selectedContacts = []
                         shareItem = item
                     }
-                    feedAction(icon: "play.rectangle.fill", label: "YouTube", crimson: false) {
+                    feedAction(icon: sourceIcon(item.source), label: sourceLabel(item.source), crimson: false) {
                         if let url = URL(string: item.videoUrl) {
                             UIApplication.shared.open(url)
                         }
                     }
+                    feedAction(icon: "pip.enter", label: "PiP", crimson: false) {
+                        model.miniPlayer = item.card
+                        dismiss()
+                    }
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 96)
+            .padding(.horizontal, 20)
+            .padding(.bottom, 28)
+        }
+    }
+
+    private func skipFailed() {
+        skipToast = true
+        if page + 1 < items.count {
+            page += 1
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { skipToast = false }
+    }
+
+    private func sourceLabel(_ source: String) -> String {
+        switch source {
+        case "dailymotion": return "Dailymotion"
+        case "archive": return "Archive.org"
+        case "peertube": return "PeerTube"
+        default: return "YouTube"
+        }
+    }
+
+    private func sourceIcon(_ source: String) -> String {
+        switch source {
+        case "dailymotion": return "play.tv.fill"
+        case "archive": return "building.columns.fill"
+        case "peertube": return "play.circle.fill"
+        default: return "play.rectangle.fill"
         }
     }
 
@@ -222,6 +282,7 @@ struct FeedsView: View {
         loading = true
         defer { loading = false }
         items = await model.fetchFeeds(category: category)
+        page = 0
     }
 
     private func addSource() async {
@@ -232,5 +293,11 @@ struct FeedsView: View {
             showAdd = false
             await reload()
         }
+    }
+}
+
+private extension Array {
+    subscript(safe index: Int) -> Element? {
+        indices.contains(index) ? self[index] : nil
     }
 }

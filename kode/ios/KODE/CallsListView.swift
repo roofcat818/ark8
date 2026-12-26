@@ -48,8 +48,9 @@ struct CallsListView: View {
             }
             .background(model.palette.background)
             .navigationTitle(model.t("tab.calls"))
+            .kodeHeaderChrome()
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .topBarLeading) {
                     Button(model.t("calls.clear")) { model.clearCalls() }
                 }
             }
@@ -60,9 +61,6 @@ struct CallsListView: View {
 struct VoiceCallView: View {
     @EnvironmentObject var model: AppModel
     let call: CallRecord
-    @State private var muted = false
-    @State private var speaker = false
-    @State private var bluetooth = false
 
     var body: some View {
         let contact = model.contacts.first(where: { $0.id == call.contactID })
@@ -93,9 +91,9 @@ struct VoiceCallView: View {
             }
             Spacer()
             HStack(spacing: 22) {
-                toggle("Sessiz", muted, "mic.slash") { muted.toggle() }
-                toggle("Hoparlör", speaker, "speaker.wave.2") { speaker.toggle() }
-                toggle("Bluetooth", bluetooth, "wave.3.right") { bluetooth.toggle() }
+                toggle("Sessiz", model.callMuted, "mic.slash") { model.setCallMuted(!model.callMuted) }
+                toggle("Hoparlör", model.callSpeaker, "speaker.wave.2") { model.setCallSpeaker(!model.callSpeaker) }
+                toggle("Bluetooth", model.callBluetooth, "wave.3.right") { model.setCallBluetooth(!model.callBluetooth) }
             }
             Button(model.t("call.hangup")) { model.endCall() }
                 .buttonStyle(KODEPrimaryButton())

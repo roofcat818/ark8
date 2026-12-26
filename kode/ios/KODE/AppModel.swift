@@ -4,6 +4,7 @@ import Combine
 import LocalAuthentication
 import UserNotifications
 import UIKit
+import AVFoundation
 import CryptoKit
 import KODECore
 
@@ -17,8 +18,21 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var contacts: [Contact] = []
     @Published var messages: [ChatMessage] = []
     @Published var calls: [CallRecord] = []
-    @Published var selectedTab = 0
+    @Published var selectedTab = 2
+    @Published var showFeeds = false
+    @Published var showNowPlaying = false
+    @Published var showSettings = false
+    @Published var showIdentity = false
+    @Published var miniPlayer: FeedVideoCard?
+    @Published var incomingBanner: IncomingBanner?
+    @Published var emojiFX: EmojiEffect?
+    @Published var emojiFXTrigger = 0
+    @Published var callMuted = false
+    @Published var callSpeaker = false
+    @Published var callBluetooth = false
+    @Published var micDenied = false
     @Published var activeChatID: String?
+    @Published var pendingOpenChatID: String?
     @Published var invite: InviteTicket?
     @Published var relayConnected = false
     @Published var nudgeShake = false
@@ -44,6 +58,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     let relay = RelayClient()
     let callsBridge = CallKitBridge()
     let callEngine = VoiceCallEngine()
+    let callRelay = CallRelay()
     let nowPlayingManager = NowPlayingManager()
     @Published var incomingCall: CallRecord?
     @Published var callPhase: String = ""
@@ -64,10 +79,12 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     private var backgroundedAt: Date?
     private var lastActivitySent: [String: Date] = [:]
     private var typingExpiry: [String: Date] = [:]
-    private var callPCM = Data()
-    private var callFlushTask: Task<Void, Never>?
     private var callContactID: String?
-    private var callKey: SymmetricKey?
+    private var callRoom = ""
+    private var callSecret = Data()
+    private var ringTimeout: Task<Void, Never>?
+    private let persistQueue = DispatchQueue(label: "app.kode.persist", qos: .utility)
+    private var persistWork: DispatchWorkItem?
 
     var palette: KODEPalette { KODEPalette.make(theme: settings.theme, accentHex: settings.accentHex) }
     var kodeID: String { identity.kodeID }
@@ -145,6 +162,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         watchOwnInbox()
         if onboarded { startMeetCode() }
         refreshCoverTraffic()
+        settings.alternateIcon = settings.theme.iconName
         applyIcon()
         applyInterfaceStyle()
         if onboarded && !profile.setupComplete && !profile.displayName.isEmpty {
@@ -268,17 +286,36 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func persist() {
-        vault.save(
-            .init(
-                contacts: contacts,
-                messages: messages,
-                calls: calls,
-                profile: profile,
-                settings: settings,
-                sessions: sessions,
-                onboarded: onboarded
-            )
+        let snapshot = SecureVault.Snapshot(
+            contacts: contacts,
+            messages: messages,
+            calls: calls,
+            profile: profile,
+            settings: settings,
+            sessions: sessions,
+            onboarded: onboarded
         )
+        persistWork?.cancel()
+        let work = DispatchWorkItem { [vault] in
+            vault.save(snapshot)
+        }
+        persistWork = work
+        persistQueue.asyncAfter(deadline: .now() + 0.28, execute: work)
+    }
+
+    func flushPersist() {
+        persistWork?.cancel()
+        persistWork = nil
+        let snapshot = SecureVault.Snapshot(
+            contacts: contacts,
+            messages: messages,
+            calls: calls,
+            profile: profile,
+            settings: settings,
+            sessions: sessions,
+            onboarded: onboarded
+        )
+        persistQueue.sync { vault.save(snapshot) }
     }
 
     func completeOnboarding() {
@@ -383,6 +420,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     func fetchFeeds(category: String) async -> [FeedItemDTO] {
         var query = ["category": category]
+        query["region"] = Locale.current.region?.identifier ?? "GLOBAL"
         if !settings.feedChannels.isEmpty {
             query["channels"] = settings.feedChannels.joined(separator: ",")
         }
@@ -594,6 +632,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         )
         messages.append(message)
         persist()
+        triggerEmojiEffect(in: trimmed)
         transmit(kind: .text, body: Data(trimmed.utf8), to: contact, replyTo: replyTo, messageID: message.id)
         sendActivity(.idle, to: contact)
         if contact.isDemo {
@@ -937,6 +976,20 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             toast = "Çevrimdışısınız. Arama başlatılamadı."
             return
         }
+        AVAudioSession.sharedInstance().requestRecordPermission { [weak self] granted in
+            Task { @MainActor in
+                guard let self else { return }
+                guard granted else {
+                    self.micDenied = true
+                    self.toast = "KODE şifreli arama için mikrofon izni gerekli"
+                    return
+                }
+                self.beginOutgoingCall(with: contact)
+            }
+        }
+    }
+
+    private func beginOutgoingCall(with contact: Contact) {
         let now = Date()
         let record = CallRecord(
             id: UUID().uuidString,
@@ -951,37 +1004,84 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         )
         activeCall = record
         callPhase = "ringing"
+        callRoom = CallFrame.roomToken()
         relay.setPollWait(200)
-        sendCallSignal(type: "ring", callID: record.id, to: contact)
+        sendCallSignal(type: "ring", callID: record.id, to: contact, extra: ["room": callRoom])
+        ringTimeout?.cancel()
+        ringTimeout = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 30_000_000_000)
+            guard let self, !Task.isCancelled, self.callPhase == "ringing", self.activeCall?.id == record.id else { return }
+            self.toast = "Yanıt yok"
+            self.endCall(localOnly: true, missed: true)
+        }
     }
 
     func answerIncomingCall() {
+        AVAudioSession.sharedInstance().requestRecordPermission { [weak self] granted in
+            Task { @MainActor in
+                guard let self else { return }
+                guard granted else {
+                    self.micDenied = true
+                    self.toast = "KODE şifreli arama için mikrofon izni gerekli"
+                    return
+                }
+                self.finishAnsweringIncomingCall()
+            }
+        }
+    }
+
+    private func finishAnsweringIncomingCall() {
         guard var call = incomingCall, let contact = contacts.first(where: { $0.id == call.contactID }) else { return }
         incomingCall = nil
         call.missed = false
         activeCall = call
         callPhase = "active"
-        sendCallSignal(type: "answer", callID: call.id, to: contact)
+        sendCallSignal(type: "answer", callID: call.id, to: contact, extra: ["room": callRoom])
         relay.setPollWait(200)
         startCallAudio(with: contact)
     }
 
     func declineIncomingCall() {
         guard let call = incomingCall, let contact = contacts.first(where: { $0.id == call.contactID }) else { return }
-        sendCallSignal(type: "hangup", callID: call.id, to: contact)
+        sendCallSignal(type: "decline", callID: call.id, to: contact)
         var missed = call
         missed.missed = true
         if settings.callLogRule == .twentyFourHours { calls.insert(missed, at: 0) }
         incomingCall = nil
+        callPhase = ""
         persist()
     }
 
     func endCall() {
+        endCall(localOnly: false, missed: false)
+    }
+
+    func setCallMuted(_ muted: Bool) {
+        callMuted = muted
+        callEngine.muted = muted
+    }
+
+    func setCallSpeaker(_ speaker: Bool) {
+        callSpeaker = speaker
+        if speaker { callBluetooth = false }
+        callEngine.applyRoute(speaker: callSpeaker, bluetooth: callBluetooth)
+    }
+
+    func setCallBluetooth(_ bluetooth: Bool) {
+        callBluetooth = bluetooth
+        if bluetooth { callSpeaker = false }
+        callEngine.applyRoute(speaker: callSpeaker, bluetooth: callBluetooth)
+    }
+
+    private func endCall(localOnly: Bool, missed: Bool) {
         guard var record = activeCall else { return }
-        if let contact = contacts.first(where: { $0.id == record.contactID }) {
+        ringTimeout?.cancel()
+        ringTimeout = nil
+        if !localOnly, let contact = contacts.first(where: { $0.id == record.contactID }) {
             sendCallSignal(type: "hangup", callID: record.id, to: contact)
         }
         stopCallAudio()
+        record.missed = missed || record.missed
         record.duration = Date().timeIntervalSince(record.startedAt)
         if settings.callLogRule == .twentyFourHours {
             calls.insert(record, at: 0)
@@ -991,67 +1091,52 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         persist()
     }
 
-    private func sendCallSignal(type: String, callID: String, to contact: Contact, audio: Data? = nil) {
+    private func sendCallSignal(type: String, callID: String, to contact: Contact, extra: [String: String] = [:]) {
         var body: [String: String] = ["type": type, "callId": callID]
-        if let audio { body["audio"] = audio.base64EncodedString() }
+        extra.forEach { body[$0.key] = $0.value }
         let data = (try? JSONSerialization.data(withJSONObject: body)) ?? Data()
         transmit(kind: .callSignal, body: data, to: contact, replyTo: nil, messageID: nil)
     }
 
     private func startCallAudio(with contact: Contact) {
+        ringTimeout?.cancel()
+        ringTimeout = nil
         let secret = (try? PairwiseSession.sharedSecret(
             myAgreementPrivate: identity.identity.agreementPrivate,
             theirAgreementPublic: contact.agreementPub
         )) ?? Data()
-        let key = SymmetricKey(data: SHA256.hash(data: secret + Data("kode-call-audio".utf8)))
-        callKey = key
+        callSecret = secret
         callContactID = contact.id
-        callPCM.removeAll(keepingCapacity: true)
+        callMuted = false
+        callSpeaker = false
+        callBluetooth = KODEAudioSession.externalRouteActive()
+        callEngine.muted = false
         relay.setPollWait(200)
-        callEngine.onCaptured = { [weak self] pcm in
+        callRelay.onFrame = { [weak self] pcm in
             Task { @MainActor in
-                self?.appendCallPCM(pcm)
+                self?.callEngine.play(pcm)
             }
         }
+        if callRoom.isEmpty { callRoom = CallFrame.roomToken() }
+        callRelay.connect(relayURL: Self.liveRelayURL, room: callRoom, secret: secret)
+        callEngine.onCaptured = { [weak self] pcm in
+            self?.callRelay.send(pcm: pcm)
+        }
         do {
-            try callEngine.start()
+            try callEngine.start(preferSpeaker: callSpeaker)
+            callEngine.applyRoute(speaker: callSpeaker, bluetooth: callBluetooth)
         } catch {
             toast = "Arama sesi başlatılamadı"
         }
-        callFlushTask?.cancel()
-        callFlushTask = Task { @MainActor [weak self] in
-            while let self, !Task.isCancelled, self.activeCall != nil {
-                try? await Task.sleep(nanoseconds: 200_000_000)
-                self.flushCallPCM()
-            }
-        }
-    }
-
-    private func appendCallPCM(_ pcm: Data) {
-        callPCM.append(pcm)
-        if callPCM.count >= 12_000 {
-            flushCallPCM()
-        }
-    }
-
-    private func flushCallPCM() {
-        guard !callPCM.isEmpty,
-              let key = callKey,
-              let contactID = callContactID,
-              let contact = contacts.first(where: { $0.id == contactID }),
-              let sealed = VoiceCallEngine.seal(callPCM, key: key) else { return }
-        callPCM.removeAll(keepingCapacity: true)
-        sendCallSignal(type: "audio", callID: activeCall?.id ?? "", to: contact, audio: sealed)
     }
 
     private func stopCallAudio() {
-        flushCallPCM()
-        callFlushTask?.cancel()
-        callFlushTask = nil
+        callRelay.disconnect()
         callEngine.stop()
-        callPCM.removeAll()
-        callKey = nil
+        callSecret.removeAll()
         callContactID = nil
+        callRoom = ""
+        callMuted = false
         relay.setPollWait(5_000)
     }
 
@@ -1208,6 +1293,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         composerMode = settings.defaultComposer
         persist()
         refreshCoverTraffic()
+        settings.alternateIcon = settings.theme.iconName
         applyIcon()
         applyInterfaceStyle()
         if !relayConnected {
@@ -1245,7 +1331,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             if let payload = try? SealedSender.open(blob: blob, state: &state) {
                 sessions[contact.id] = state
                 ingest(payload, from: contact)
-                persist()
+                if !Self.isEphemeral(payload) {
+                    persist()
+                }
                 return true
             }
         }
@@ -1535,6 +1623,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         if settings.hideNotificationPreview {
             notify(body: "Yeni şifreli mesaj")
         }
+        if kind == .text { triggerEmojiEffect(in: text) }
+        if activeChatID != contact.id {
+            incomingBanner = IncomingBanner(contactID: contact.id, name: contact.shownName, preview: settings.hideNotificationPreview ? "Yeni şifreli mesaj" : text)
+        }
     }
 
     private func handleCallSignal(_ body: Data, from contact: Contact) {
@@ -1542,6 +1634,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
               let type = json["type"], let callID = json["callId"] else { return }
         switch type {
         case "ring":
+            callRoom = json["room"] ?? CallFrame.roomToken()
             incomingCall = CallRecord(
                 id: callID,
                 contactID: contact.id,
@@ -1556,28 +1649,54 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             callPhase = "incoming"
             relay.setPollWait(200)
         case "answer":
+            if let room = json["room"], !room.isEmpty { callRoom = room }
             callPhase = "active"
             relay.setPollWait(200)
             startCallAudio(with: contact)
+        case "decline":
+            ringTimeout?.cancel()
+            stopCallAudio()
+            if incomingCall?.id == callID { incomingCall = nil }
+            if var record = activeCall, record.id == callID {
+                record.missed = true
+                if settings.callLogRule == .twentyFourHours { calls.insert(record, at: 0) }
+                activeCall = nil
+            }
+            callPhase = ""
+            toast = "Arama reddedildi"
+            persist()
         case "hangup":
+            ringTimeout?.cancel()
             stopCallAudio()
             if incomingCall?.id == callID { incomingCall = nil }
             if activeCall?.id == callID { activeCall = nil }
             callPhase = ""
-        case "audio":
-            if let b64 = json["audio"], let sealed = Data(base64Encoded: b64) {
-                let secret = (try? PairwiseSession.sharedSecret(
-                    myAgreementPrivate: identity.identity.agreementPrivate,
-                    theirAgreementPublic: contact.agreementPub
-                )) ?? Data()
-                let key = SymmetricKey(data: SHA256.hash(data: secret + Data("kode-call-audio".utf8)))
-                if let pcm = VoiceCallEngine.open(sealed, key: key) {
-                    callEngine.play(pcm)
-                }
-            }
         default:
             break
         }
+    }
+
+    private static func isEphemeral(_ payload: InnerPayload) -> Bool {
+        if payload.kind == .typing || payload.kind == .dummy { return true }
+        guard payload.kind == .callSignal,
+              let json = try? JSONSerialization.jsonObject(with: payload.body) as? [String: String],
+              let type = json["type"] else { return payload.kind == .callSignal }
+        return type == "audio" || type == "ring" || type == "answer"
+    }
+
+    func triggerEmojiEffect(in text: String) {
+        guard let effect = EmojiEffect.detect(in: text) else { return }
+        emojiFX = effect
+        emojiFXTrigger += 1
+        haptics.playEffectSound(effect.soundName)
+    }
+
+    func openIncomingBanner() {
+        guard let banner = incomingBanner else { return }
+        incomingBanner = nil
+        selectedTab = 2
+        activeChatID = banner.contactID
+        pendingOpenChatID = banner.contactID
     }
 
     func triggerNudge() {
@@ -1585,7 +1704,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         if settings.shakeAnimation {
             nudgeShake = true
             nudgeShakeTrigger += 1
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
                 self.nudgeShake = false
             }
         }
@@ -1717,6 +1836,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 guard let self else { return }
                 self.enteredBackground = true
                 self.backgroundedAt = Date()
+                self.flushPersist()
                 if self.settings.hideAppSwitcher { self.switcherShield = true }
             }
         }

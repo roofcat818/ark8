@@ -27,8 +27,9 @@ struct ChatsListView: View {
             .scrollContentBackground(.hidden)
             .background(model.palette.background)
             .navigationTitle(model.t("tab.chats"))
+            .kodeHeaderChrome()
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .topBarLeading) {
                     Menu {
                         ForEach(PresenceStatus.switcherCases, id: \.self) { status in
                             presenceButton(status)
@@ -65,6 +66,14 @@ struct ChatsListView: View {
                     if let pending { model.setNickname(pending, nicknameDraft) }
                 }
                 Button("Vazgeç", role: .cancel) {}
+            }
+            .navigationDestination(isPresented: Binding(
+                get: { model.pendingOpenChatID != nil },
+                set: { if !$0 { model.pendingOpenChatID = nil } }
+            )) {
+                if let id = model.pendingOpenChatID, let contact = model.contacts.first(where: { $0.id == id }) {
+                    ChatScreen(contact: contact)
+                }
             }
         }
     }

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Render KODE's default Gizli Mühür (Stealth) AppIcon.
+"""Render KODE's Gizli Mühür AppIcon variants.
 
 Apple AppIcon assets must be opaque RGB PNGs. iOS applies the squircle mask,
-so this draws a full-bleed 1024x1024 mark and writes AppIcon.appiconset/AppIcon.png.
+so this draws a full-bleed 1024x1024 mark. Theme variants keep the same
+geometry and only change the base and accent colors.
 """
 from __future__ import annotations
 
@@ -14,10 +15,34 @@ from PIL import Image, ImageDraw
 SIZE = 1024
 SCALE = 4
 MARGIN = 0.14
-BG = (6, 6, 8)  # #060608
-CRIMSON = (200, 30, 50)  # #C81E32
-DOT = (224, 30, 55)  # #E01E37
-OUT = Path(__file__).resolve().parent / "KODE/Assets.xcassets/AppIcon.appiconset/AppIcon.png"
+ROOT = Path(__file__).resolve().parent / "KODE/Assets.xcassets"
+
+VARIANTS = {
+    "AppIcon": {
+        "bg": (6, 6, 8),
+        "accent": (200, 30, 50),
+        "dot": (224, 30, 55),
+        "file": "AppIcon.appiconset/AppIcon.png",
+    },
+    "AppIconGraphite": {
+        "bg": (31, 31, 33),
+        "accent": (200, 30, 50),
+        "dot": (224, 30, 55),
+        "file": "AppIconGraphite.appiconset/AppIconGraphite.png",
+    },
+    "AppIconSlate": {
+        "bg": (26, 33, 43),
+        "accent": (168, 184, 204),
+        "dot": (196, 208, 222),
+        "file": "AppIconSlate.appiconset/AppIconSlate.png",
+    },
+    "AppIconPaper": {
+        "bg": (245, 240, 230),
+        "accent": (168, 22, 40),
+        "dot": (184, 28, 46),
+        "file": "AppIconPaper.appiconset/AppIconPaper.png",
+    },
+}
 
 
 def octagon(cx: float, cy: float, radius: float) -> list[tuple[float, float]]:
@@ -69,26 +94,23 @@ def miter_stroke(points: list[tuple[float, float]], width: float) -> list[tuple[
     return left + list(reversed(right))
 
 
-def render() -> Image.Image:
+def render(bg: tuple[int, int, int], accent: tuple[int, int, int], dot: tuple[int, int, int]) -> Image.Image:
     canvas = SIZE * SCALE
-    image = Image.new("RGB", (canvas, canvas), BG)
+    image = Image.new("RGB", (canvas, canvas), bg)
     draw = ImageDraw.Draw(image)
     cx = cy = canvas / 2.0
 
-    # 14% margin is measured to the outer octagon's bounding box.
     half_box = canvas * (0.5 - MARGIN)
     outer_radius = half_box / math.cos(math.radians(22.5))
     outer_stroke = 44 * SCALE
     inner_hole = outer_radius - outer_stroke / math.cos(math.radians(22.5))
 
-    draw.polygon(octagon(cx, cy, outer_radius), fill=CRIMSON)
-    draw.polygon(octagon(cx, cy, inner_hole), fill=BG)
+    draw.polygon(octagon(cx, cy, outer_radius), fill=accent)
+    draw.polygon(octagon(cx, cy, inner_hole), fill=bg)
 
     inner_radius = inner_hole * 0.78
     inner_stroke = 30 * SCALE
     verts = octagon(cx, cy, inner_radius)
-    # verts: 0 right-upper, 1 top-right, 2 top-left, 3 left-upper,
-    #        4 left-lower, 5 bottom-left, 6 bottom-right, 7 right-lower
     gap = 0.18
     top_left = lerp(verts[2], verts[1], gap)
     top_right = lerp(verts[1], verts[2], gap)
@@ -97,33 +119,58 @@ def render() -> Image.Image:
 
     left_bracket = [top_left, verts[2], verts[3], verts[4], verts[5], bottom_left]
     right_bracket = [top_right, verts[1], verts[0], verts[7], verts[6], bottom_right]
-    draw.polygon(miter_stroke(left_bracket, inner_stroke), fill=CRIMSON)
-    draw.polygon(miter_stroke(right_bracket, inner_stroke), fill=CRIMSON)
+    draw.polygon(miter_stroke(left_bracket, inner_stroke), fill=accent)
+    draw.polygon(miter_stroke(right_bracket, inner_stroke), fill=accent)
 
     dot_r = 54 * SCALE
-    draw.ellipse((cx - dot_r, cy - dot_r, cx + dot_r, cy + dot_r), fill=DOT)
+    draw.ellipse((cx - dot_r, cy - dot_r, cx + dot_r, cy + dot_r), fill=dot)
 
     return image.resize((SIZE, SIZE), Image.Resampling.LANCZOS).convert("RGB")
 
 
-def validate(path: Path) -> None:
+def validate(path: Path, bg: tuple[int, int, int], dot: tuple[int, int, int]) -> None:
     with Image.open(path) as image:
         if image.size != (SIZE, SIZE):
-            raise SystemExit(f"AppIcon must be {SIZE}x{SIZE}, got {image.size}")
+            raise SystemExit(f"{path.name} must be {SIZE}x{SIZE}, got {image.size}")
         if image.mode != "RGB":
-            raise SystemExit(f"AppIcon must be opaque RGB, got {image.mode}")
+            raise SystemExit(f"{path.name} must be opaque RGB, got {image.mode}")
         pixels = image.load()
-        if pixels[0, 0] != BG or pixels[SIZE - 1, SIZE - 1] != BG:
-            raise SystemExit("AppIcon corners must stay full-bleed OLED black")
-        if pixels[SIZE // 2, SIZE // 2] != DOT:
-            raise SystemExit("AppIcon center must be the solid crimson vault dot")
+        if pixels[0, 0] != bg or pixels[SIZE - 1, SIZE - 1] != bg:
+            raise SystemExit(f"{path.name} corners must stay full-bleed")
+        if pixels[SIZE // 2, SIZE // 2] != dot:
+            raise SystemExit(f"{path.name} center must be the solid vault dot")
+
+
+def write_contents(folder: Path, filename: str) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "Contents.json").write_text(
+        """{
+  "images" : [
+    {
+      "filename" : "%s",
+      "idiom" : "universal",
+      "platform" : "ios",
+      "size" : "1024x1024"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}
+"""
+        % filename,
+        encoding="utf-8",
+    )
 
 
 def main() -> None:
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    render().save(OUT, format="PNG", optimize=True)
-    validate(OUT)
-    print(f"Wrote opaque {SIZE}x{SIZE} RGB {OUT}")
+    for name, spec in VARIANTS.items():
+        out = ROOT / spec["file"]
+        write_contents(out.parent, out.name)
+        render(spec["bg"], spec["accent"], spec["dot"]).save(out, format="PNG", optimize=True)
+        validate(out, spec["bg"], spec["dot"])
+        print(f"Wrote opaque {SIZE}x{SIZE} RGB {out} ({name})")
 
 
 if __name__ == "__main__":

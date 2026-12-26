@@ -25,6 +25,12 @@ import {
   parseOembed,
   parseResolvedChannel,
   parseYouTubeFeed,
+  mixFeeds,
+  normalizeRegion,
+  parseArchive,
+  parseDailymotion,
+  parsePeerTube,
+  youtubeEmbeddable,
   type FeedItem,
   type FetchLike,
 } from "./feeds.js";
@@ -61,6 +67,7 @@ export class RelayServer {
   private wss: WebSocketServer | null = null;
   private sweepTimer: NodeJS.Timeout | null = null;
   private readonly sockets = new Map<WebSocket, SocketState>();
+  private readonly callRooms = new Map<string, Set<WebSocket>>();
   private readonly subscribers = new Map<string, Set<WebSocket>>();
   private readonly pollWaiters = new Map<string, Set<() => void>>();
 
@@ -73,9 +80,11 @@ export class RelayServer {
     this.sweepIntervalMs = opts.sweepIntervalMs ?? SWEEP_INTERVAL_MS;
     this.fetchImpl =
       opts.fetchImpl ??
-      ((url) =>
+      ((url, init) =>
         fetch(url, {
-          headers: { "user-agent": "KODERelay/2.0", accept: "*/*" },
+          method: init?.method ?? "GET",
+          body: init?.body,
+          headers: { "user-agent": "KODERelay/2.0", accept: "*/*", ...(init?.headers ?? {}) },
         }));
   }
 
@@ -85,7 +94,14 @@ export class RelayServer {
     });
 
     this.wss = new WebSocketServer({ server: this.httpServer });
-    this.wss.on("connection", (socket) => this.onConnection(socket));
+    this.wss.on("connection", (socket, req) => {
+      const url = new URL(req.url ?? "/", "http://relay.local");
+      if (url.pathname === "/v1/call-ws") {
+        this.onCallConnection(socket, url.searchParams.get("room") ?? "");
+        return;
+      }
+      this.onConnection(socket);
+    });
 
     await new Promise<void>((resolve, reject) => {
       this.httpServer!.once("error", reject);
@@ -120,6 +136,12 @@ export class RelayServer {
     }
     this.sockets.clear();
     this.subscribers.clear();
+    for (const peers of this.callRooms.values()) {
+      for (const socket of peers) {
+        try { socket.close(); } catch { /* ignore */ }
+      }
+    }
+    this.callRooms.clear();
     for (const waiters of this.pollWaiters.values()) {
       for (const wake of waiters) wake();
     }
@@ -479,32 +501,87 @@ export class RelayServer {
 
   private async handleFeeds(url: URL, res: http.ServerResponse): Promise<void> {
     const category = (url.searchParams.get("category") ?? "all").toLowerCase();
+    const region = normalizeRegion(url.searchParams.get("region"));
     const custom = (url.searchParams.get("channels") ?? "")
       .split(",")
       .map((value) => value.trim())
       .filter(Boolean);
     const channels = channelsFor(category, custom);
-    const cacheKey = `${category}|${channels.join(",")}`;
+    const cacheKey = `${category}|${region}|${channels.join(",")}`;
     const cached = this.feedCache.get(cacheKey);
     if (cached) {
       jsonBody(res, 200, { ok: true, items: cached });
       return;
     }
-    const items: FeedItem[] = [];
+    const youtube: FeedItem[] = [];
     for (const channel of channels) {
       try {
         const upstream = await this.fetchImpl(
           `https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(channel)}`,
         );
         if (!upstream.ok) continue;
-        items.push(...parseYouTubeFeed(await upstream.text(), category));
+        youtube.push(...parseYouTubeFeed(await upstream.text(), category));
       } catch {
         /* skip a single upstream miss */
       }
     }
-    items.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+    const playable: FeedItem[] = [];
+    for (const item of youtube) {
+      if (await youtubeEmbeddable(item.id, region, this.fetchImpl)) playable.push(item);
+    }
+    const country = region === "GLOBAL" ? "" : `&country=${region.toLowerCase()}`;
+    const extras = await Promise.all([
+      this.fetchFeedJson(`https://api.dailymotion.com/videos?fields=id,title,owner.screenname,thumbnail_url,created_time&limit=8${country}`, (raw) => parseDailymotion(raw, category)),
+      this.fetchFeedJson("https://archive.org/advancedsearch.php?q=mediatype%3Amovies&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=creator&rows=6&output=json", (raw) => parseArchive(raw, category)),
+      this.fetchFeedJson("https://framatube.org/api/v1/videos?count=6&sort=-publishedAt", (raw) => parsePeerTube(raw, category)),
+    ]);
+    const items = mixFeeds([playable, extras[0] ?? [], extras[1] ?? [], extras[2] ?? []]);
     this.feedCache.set(cacheKey, items);
     jsonBody(res, 200, { ok: true, items });
+  }
+
+  private async fetchFeedJson(url: string, parse: (raw: string) => FeedItem[]): Promise<FeedItem[]> {
+    try {
+      const upstream = await this.fetchImpl(url);
+      if (!upstream.ok) return [];
+      return parse(await upstream.text());
+    } catch {
+      return [];
+    }
+  }
+
+  private onCallConnection(socket: WebSocket, room: string): void {
+    if (!/^[A-Za-z0-9_-]{16,128}$/.test(room)) {
+      socket.close();
+      return;
+    }
+    let peers = this.callRooms.get(room);
+    if (!peers) {
+      peers = new Set();
+      this.callRooms.set(room, peers);
+    }
+    if (peers.size >= 2) {
+      socket.close();
+      return;
+    }
+    peers.add(socket);
+    socket.on("message", (data, isBinary) => {
+      const live = this.callRooms.get(room);
+      if (!live) return;
+      for (const peer of live) {
+        if (peer !== socket && peer.readyState === peer.OPEN) {
+          peer.send(data, { binary: isBinary });
+        }
+      }
+    });
+    const leave = () => {
+      const live = this.callRooms.get(room);
+      if (!live) return;
+      live.delete(socket);
+      if (live.size === 0) this.callRooms.delete(room);
+    };
+    socket.on("close", leave);
+    socket.on("error", leave);
   }
 
   private handleFeedPlayer(url: URL, res: http.ServerResponse): void {

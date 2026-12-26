@@ -48,9 +48,6 @@ struct ChatScreen: View {
             if showDrawer { EmojiStickerDrawer { emoji in
                 draft += emoji
                 showDrawer = false
-            } sticker: { sticker in
-                model.sendText(sticker, to: contact, replyTo: replyTo?.id)
-                showDrawer = false
             } }
             composer
         }
@@ -161,17 +158,6 @@ struct ChatScreen: View {
             }
             .buttonStyle(.plain)
             Spacer()
-            Button {
-                model.sendNudge(to: contact)
-            } label: {
-                Label(model.t("chat.nudge"), systemImage: "bell.and.waves.left.and.right.fill")
-                    .font(.caption.weight(.semibold))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
-                    .background(model.palette.accent.opacity(0.22))
-                    .clipShape(Capsule())
-            }
-            .accessibilityLabel(model.t("chat.nudge"))
             Button {
                 model.startCall(with: contact)
             } label: {
@@ -288,58 +274,74 @@ struct ChatScreen: View {
                 }
                 .padding(.horizontal)
             }
-            HStack(spacing: 8) {
-                Button(model.composerMode == .keyboard ? model.t("chat.radio") : model.t("chat.keyboard")) {
+            if model.composerMode == .keyboard {
+                TextField(model.t("chat.placeholder"), text: $draft, axis: .vertical)
+                    .textInputAutocapitalization(model.settings.disablePredictiveKeyboard ? .never : .sentences)
+                    .autocorrectionDisabled(model.settings.disablePredictiveKeyboard)
+                    .padding(10)
+                    .background(model.palette.elevated)
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                    .padding(.horizontal, 12)
+                    .onChange(of: draft) { _, value in
+                        if !value.isEmpty {
+                            model.destructListenedVoiceIfNeeded(contactID: contact.id, replyStarted: true)
+                            model.sendActivity(.typing, to: contact)
+                        } else {
+                            model.sendActivity(.idle, to: contact)
+                        }
+                        if model.settings.enterToSend, value.contains("\n") {
+                            sendDraft()
+                        }
+                    }
+            } else {
+                Text(holding ? (cancelArmed ? model.t("chat.cancel") : model.t("chat.slideCancel")) : model.t("chat.hold"))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 16)
+                    .background(holding ? model.palette.accent.opacity(0.35) : model.palette.elevated)
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                    .scaleEffect(holding ? 0.985 : 1)
+                    .animation(.easeOut(duration: 0.12), value: holding)
+                    .gesture(radioGesture)
+                    .padding(.horizontal, 12)
+            }
+            HStack(spacing: 14) {
+                Button { showDrawer.toggle() } label: { Image(systemName: "face.smiling") }
+                PhotosPicker(selection: $pickerItem, matching: .images) {
+                    Image(systemName: "camera.viewfinder")
+                }
+                Button { showVideoNote = true } label: {
+                    Image(systemName: "video.circle")
+                }
+                Button {
+                    model.sendNudge(to: contact)
+                } label: {
+                    Image(systemName: "bell.and.waves.left.and.right.fill")
+                }
+                .accessibilityLabel(model.t("chat.nudge"))
+                Button {
                     withAnimation(KODEMotion.snap) {
                         model.composerMode = model.composerMode == .keyboard ? .radio : .keyboard
                     }
                     if model.composerMode == .radio {
                         model.destructListenedVoiceIfNeeded(contactID: contact.id, replyStarted: true)
                     }
+                } label: {
+                    Image(systemName: "antenna.radiowaves.left.and.right")
+                        .foregroundStyle(model.composerMode == .radio ? model.palette.accent : model.palette.text)
                 }
-                .font(.caption.weight(.semibold))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
-                .background(model.palette.elevated)
-                .clipShape(Capsule())
-
-                if model.composerMode == .keyboard {
-                    TextField(model.t("chat.placeholder"), text: $draft, axis: .vertical)
-                        .textInputAutocapitalization(model.settings.disablePredictiveKeyboard ? .never : .sentences)
-                        .autocorrectionDisabled(model.settings.disablePredictiveKeyboard)
-                        .padding(10)
-                        .background(model.palette.elevated)
-                        .clipShape(RoundedRectangle(cornerRadius: 14))
-                        .onChange(of: draft) { _, value in
-                            if !value.isEmpty {
-                                model.destructListenedVoiceIfNeeded(contactID: contact.id, replyStarted: true)
-                                model.sendActivity(.typing, to: contact)
-                            } else {
-                                model.sendActivity(.idle, to: contact)
-                            }
-                            if model.settings.enterToSend, value.contains("\n") {
-                                sendDraft()
-                            }
-                        }
-                    Button { showDrawer.toggle() } label: { Image(systemName: "face.smiling") }
-                    PhotosPicker(selection: $pickerItem, matching: .images) {
-                        Image(systemName: "camera.viewfinder")
-                    }
-                    Button { showVideoNote = true } label: {
-                        Image(systemName: "video.circle")
-                    }
-                    Button(model.t("chat.send")) { sendDraft() }
-                        .font(.subheadline.weight(.semibold))
-                } else {
-                    Text(holding ? (cancelArmed ? model.t("chat.cancel") : model.t("chat.slideCancel")) : model.t("chat.hold"))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 16)
-                        .background(holding ? model.palette.accent.opacity(0.35) : model.palette.elevated)
-                        .clipShape(RoundedRectangle(cornerRadius: 16))
-                        .scaleEffect(holding ? 0.985 : 1)
-                        .animation(.easeOut(duration: 0.12), value: holding)
-                        .gesture(radioGesture)
+                .accessibilityLabel(model.t("chat.radio"))
+                Spacer()
+                Button { sendDraft() } label: {
+                    Image(systemName: "paperplane.fill")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(model.palette.onAccent)
+                        .frame(width: 36, height: 36)
+                        .background(model.palette.accent)
+                        .clipShape(Circle())
                 }
+                .accessibilityLabel(model.t("chat.send"))
+                .opacity(model.composerMode == .keyboard ? 1 : 0.35)
+                .disabled(model.composerMode != .keyboard)
             }
             .padding(.horizontal, 12)
             .padding(.bottom, 10)
@@ -710,7 +712,6 @@ struct ViewOnceViewer: View {
 
 struct EmojiStickerDrawer: View {
     var onEmoji: (String) -> Void
-    var sticker: (String) -> Void
     @State private var query = ""
     @State private var category = "Yüzler"
     @State private var recents: [String] = UserDefaults.standard.stringArray(forKey: "kode.emoji.recents") ?? []
@@ -739,25 +740,7 @@ struct EmojiStickerDrawer: View {
                     }
                 }
             }
-            .frame(maxHeight: 180)
-            Text("KODE sticker").font(.caption)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack {
-                    ForEach(KODEStickers.all, id: \.0) { item in
-                        Button {
-                            sticker("[\(item.0)]")
-                        } label: {
-                            VStack {
-                                Image(systemName: item.1)
-                                Text(item.0).font(.caption2)
-                            }
-                            .padding(8)
-                            .background(.thinMaterial)
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                        }
-                    }
-                }
-            }
+            .frame(maxHeight: 220)
         }
         .padding(12)
     }

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct KODEPalette {
     var background: Color
@@ -141,6 +142,10 @@ struct ThemePreviewCard: View {
         let palette = KODEPalette.make(theme: theme, accentHex: accentHex)
         VStack(alignment: .leading, spacing: 8) {
             HStack {
+                Image(uiImage: UIImage(named: theme.iconName) ?? UIImage())
+                    .resizable()
+                    .frame(width: 28, height: 28)
+                    .clipShape(RoundedRectangle(cornerRadius: 7))
                 Text(theme.turkishName)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(palette.text)
