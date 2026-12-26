@@ -47,7 +47,7 @@
 		<false/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>KODE, kişilerinizi eklemek için QR kodunu tarar ve video not kaydeder. Görüntü cihazınızda kalır.</string>
+	<string>KODE, kişilerinizi eklemek için QR kodunu tarar, video not kaydeder ve isteğe bağlı görüntülü arama yapar. Görüntü cihazınızda kalır.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>KODE, bas-konuş sesli notlar ve şifreli aramalar için mikrofonu kullanır.</string>
 	<key>NSFaceIDUsageDescription</key>

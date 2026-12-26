@@ -27,9 +27,8 @@ import {
   parseYouTubeFeed,
   mixFeeds,
   normalizeRegion,
-  parseArchive,
   parseDailymotion,
-  parsePeerTube,
+  filterFeedShape,
   youtubeEmbeddable,
   type FeedItem,
   type FetchLike,
@@ -48,6 +47,29 @@ interface SocketState {
   mailboxes: Set<string>;
 }
 
+interface CallAudioFrame {
+  sender: string;
+  seq: number;
+  kind: "audio" | "video" | "hangup" | "decline";
+  data: Buffer;
+  at: number;
+}
+
+interface CallAudioWaiter {
+  peer: string;
+  wake: () => void;
+}
+
+interface CallAudioRoom {
+  frames: CallAudioFrame[];
+  waiters: Set<CallAudioWaiter>;
+}
+
+const CALL_AUDIO_MAX_BYTES = 64 * 1024;
+const CALL_AUDIO_MAX_FRAMES = 40;
+const CALL_AUDIO_TTL_MS = 8_000;
+const CALL_AUDIO_WAIT_MS = 10_000;
+
 /**
  * Sealed-sender blind-mailbox relay.
  * The process never learns sender identity, recipient identity, or the social graph.
@@ -62,6 +84,11 @@ export class RelayServer {
   private readonly sweepIntervalMs: number;
   private readonly fetchImpl: FetchLike;
   private readonly feedCache = new MemoryCache<FeedItem[]>();
+  private readonly gifCache = new MemoryCache<Array<{ id: string; previewUrl: string; mp4Url: string; title: string }>>();
+  private readonly feedInflight = new Map<string, Promise<FeedItem[]>>();
+  private feedWarmTimer: NodeJS.Timeout | null = null;
+  private readonly callFrames = new Map<string, { frames: Array<{ from: string; b: string }>; waiters: Set<() => void> }>();
+  private readonly callAudioRooms = new Map<string, CallAudioRoom>();
   private readonly resolveCache = new MemoryCache<{ channelId: string; title: string }>();
   private httpServer: http.Server | null = null;
   private wss: WebSocketServer | null = null;
@@ -85,6 +112,7 @@ export class RelayServer {
           method: init?.method ?? "GET",
           body: init?.body,
           headers: { "user-agent": "KODERelay/2.0", accept: "*/*", ...(init?.headers ?? {}) },
+          signal: AbortSignal.timeout(3500),
         }));
   }
 
@@ -110,11 +138,17 @@ export class RelayServer {
 
     this.sweepTimer = setInterval(() => {
       const swept = this.store.sweep();
+      this.sweepCallAudio();
       if (swept.envelopes || swept.invites) {
         this.log.info("sweep", swept);
       }
     }, this.sweepIntervalMs);
     this.sweepTimer.unref();
+    void this.warmCuratedFeeds();
+    this.feedWarmTimer = setInterval(() => {
+      void this.warmCuratedFeeds();
+    }, 4 * 60 * 1000);
+    this.feedWarmTimer.unref();
 
     const address = this.httpServer.address();
     const port =
@@ -127,6 +161,8 @@ export class RelayServer {
   async close(): Promise<void> {
     if (this.sweepTimer) clearInterval(this.sweepTimer);
     this.sweepTimer = null;
+    if (this.feedWarmTimer) clearInterval(this.feedWarmTimer);
+    this.feedWarmTimer = null;
     for (const socket of this.sockets.keys()) {
       try {
         socket.close();
@@ -142,6 +178,10 @@ export class RelayServer {
       }
     }
     this.callRooms.clear();
+    for (const room of this.callAudioRooms.values()) {
+      for (const waiter of room.waiters) waiter.wake();
+    }
+    this.callAudioRooms.clear();
     for (const waiters of this.pollWaiters.values()) {
       for (const wake of waiters) wake();
     }
@@ -150,6 +190,8 @@ export class RelayServer {
       this.wss?.close(() => resolve());
       if (!this.wss) resolve();
     });
+    this.httpServer?.closeIdleConnections();
+    this.httpServer?.closeAllConnections();
     await new Promise<void>((resolve) => {
       this.httpServer?.close(() => resolve());
       if (!this.httpServer) resolve();
@@ -175,6 +217,26 @@ export class RelayServer {
     }
     if (req.method === "GET" && path === "/v1/feeds") {
       await this.handleFeeds(requestUrl, res);
+      return;
+    }
+    if (req.method === "GET" && path === "/v1/gifs") {
+      await this.handleGifs(requestUrl, res);
+      return;
+    }
+    if (req.method === "POST" && path === "/v1/call-frame") {
+      await this.handleCallFrame(req, res);
+      return;
+    }
+    if (req.method === "POST" && path === "/v1/call-poll") {
+      await this.handleCallPoll(req, res);
+      return;
+    }
+    if (req.method === "POST" && path === "/v1/call-audio") {
+      await this.handleCallAudioPost(req, requestUrl, res);
+      return;
+    }
+    if (req.method === "GET" && path === "/v1/call-audio") {
+      await this.handleCallAudioGet(req, requestUrl, res);
       return;
     }
     if (req.method === "GET" && path === "/v1/feeds/player") {
@@ -508,11 +570,41 @@ export class RelayServer {
       .filter(Boolean);
     const channels = channelsFor(category, custom);
     const cacheKey = `${category}|${region}|${channels.join(",")}`;
-    const cached = this.feedCache.get(cacheKey);
-    if (cached) {
-      jsonBody(res, 200, { ok: true, items: cached });
+    const stale = this.feedCache.peek(cacheKey);
+    if (stale) {
+      jsonBody(res, 200, { ok: true, items: stale });
+      if (!this.feedCache.isFresh(cacheKey)) void this.refreshFeeds(cacheKey, category, region, channels);
       return;
     }
+    const items = await this.refreshFeeds(cacheKey, category, region, channels);
+    jsonBody(res, 200, { ok: true, items });
+  }
+
+  private async warmCuratedFeeds(): Promise<void> {
+    const categories = ["all", "tech", "comedy", "music", "science", "sports", "gaming"];
+    for (const region of ["GLOBAL", "TR"]) {
+      for (const category of categories) {
+        const channels = channelsFor(category, []);
+        const cacheKey = `${category}|${region}|${channels.join(",")}`;
+        await this.refreshFeeds(cacheKey, category, region, channels);
+      }
+    }
+  }
+
+  private refreshFeeds(cacheKey: string, category: string, region: string, channels: string[]): Promise<FeedItem[]> {
+    const existing = this.feedInflight.get(cacheKey);
+    if (existing) return existing;
+    const job = this.buildFeeds(category, region, channels)
+      .then((items) => {
+        if (items.length) this.feedCache.set(cacheKey, items);
+        return items.length ? items : (this.feedCache.peek(cacheKey) ?? []);
+      })
+      .finally(() => this.feedInflight.delete(cacheKey));
+    this.feedInflight.set(cacheKey, job);
+    return job;
+  }
+
+  private async buildFeeds(category: string, region: string, channels: string[]): Promise<FeedItem[]> {
     const youtube: FeedItem[] = [];
     for (const channel of channels) {
       try {
@@ -525,19 +617,204 @@ export class RelayServer {
         /* skip a single upstream miss */
       }
     }
+    const shaped = filterFeedShape(youtube, category);
     const playable: FeedItem[] = [];
-    for (const item of youtube) {
+    for (const item of shaped.slice(0, 12)) {
       if (await youtubeEmbeddable(item.id, region, this.fetchImpl)) playable.push(item);
     }
-    const country = region === "GLOBAL" ? "" : `&country=${region.toLowerCase()}`;
-    const extras = await Promise.all([
-      this.fetchFeedJson(`https://api.dailymotion.com/videos?fields=id,title,owner.screenname,thumbnail_url,created_time&limit=8${country}`, (raw) => parseDailymotion(raw, category)),
-      this.fetchFeedJson("https://archive.org/advancedsearch.php?q=mediatype%3Amovies&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=creator&rows=6&output=json", (raw) => parseArchive(raw, category)),
-      this.fetchFeedJson("https://framatube.org/api/v1/videos?count=6&sort=-publishedAt", (raw) => parsePeerTube(raw, category)),
-    ]);
-    const items = mixFeeds([playable, extras[0] ?? [], extras[1] ?? [], extras[2] ?? []]);
-    this.feedCache.set(cacheKey, items);
-    jsonBody(res, 200, { ok: true, items });
+    if (category === "all") return playable;
+    const daily = await this.fetchFeedJson(
+      "https://api.dailymotion.com/videos?fields=id,title,owner.screenname,thumbnail_url,created_time&limit=8",
+      (raw) => parseDailymotion(raw, category),
+    );
+    return mixFeeds([playable, daily]);
+  }
+
+  private async handleGifs(url: URL, res: http.ServerResponse): Promise<void> {
+    const query = (url.searchParams.get("q") ?? "").trim().slice(0, 80);
+    const cacheKey = query || "__trending__";
+    const cached = this.gifCache.peek(cacheKey);
+    if (cached) {
+      jsonBody(res, 200, { ok: true, items: cached });
+      return;
+    }
+    const endpoint = query
+      ? `https://api.giphy.com/v1/gifs/search?api_key=sXpGFDGZs0Dv1mmNFvYaGUvYwKX0PWIh&q=${encodeURIComponent(query)}&limit=24&rating=pg`
+      : "https://api.giphy.com/v1/gifs/trending?api_key=sXpGFDGZs0Dv1mmNFvYaGUvYwKX0PWIh&limit=24&rating=pg";
+    try {
+      const upstream = await this.fetchImpl(endpoint);
+      if (!upstream.ok) {
+        jsonBody(res, 200, { ok: true, items: [] });
+        return;
+      }
+      const json = JSON.parse(await upstream.text()) as {
+        data?: Array<{ id?: string; title?: string; images?: Record<string, { url?: string; mp4?: string }> }>;
+      };
+      const items = (json.data ?? []).flatMap((gif) => {
+        const preview = gif.images?.fixed_height?.url ?? gif.images?.original?.url ?? "";
+        const mp4 = gif.images?.original_mp4?.mp4 ?? gif.images?.fixed_height?.mp4 ?? "";
+        if (!gif.id || (!preview && !mp4)) return [];
+        return [{ id: gif.id, previewUrl: preview, mp4Url: mp4, title: gif.title ?? "" }];
+      });
+      this.gifCache.set(cacheKey, items);
+      jsonBody(res, 200, { ok: true, items });
+    } catch {
+      jsonBody(res, 200, { ok: true, items: [] });
+    }
+  }
+
+  private async handleCallFrame(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+    const body = await readJson(req);
+    const room = typeof body?.room === "string" ? body.room : "";
+    const from = typeof body?.from === "string" ? body.from : "";
+    const blob = typeof body?.b === "string" ? body.b : "";
+    if (!/^[A-Za-z0-9_-]{16,128}$/.test(room) || !/^[A-Za-z0-9_-]{8,64}$/.test(from) || !blob || blob.length > 24_000) {
+      json(res, 400, { ok: false, c: "bad_frame" });
+      return;
+    }
+    const slot = this.callFrames.get(room) ?? { frames: [], waiters: new Set<() => void>() };
+    slot.frames.push({ from, b: blob });
+    if (slot.frames.length > 64) slot.frames.splice(0, slot.frames.length - 64);
+    this.callFrames.set(room, slot);
+    for (const wake of slot.waiters) wake();
+    slot.waiters.clear();
+    json(res, 200, { ok: true });
+  }
+
+  private callAudioRoom(room: string): CallAudioRoom {
+    const existing = this.callAudioRooms.get(room);
+    if (existing) return existing;
+    const created: CallAudioRoom = { frames: [], waiters: new Set() };
+    this.callAudioRooms.set(room, created);
+    return created;
+  }
+
+  private pruneCallAudio(slot: CallAudioRoom, now = Date.now()): void {
+    slot.frames = slot.frames.filter((frame) => now - frame.at <= CALL_AUDIO_TTL_MS);
+    if (slot.frames.length > CALL_AUDIO_MAX_FRAMES) {
+      slot.frames.splice(0, slot.frames.length - CALL_AUDIO_MAX_FRAMES);
+    }
+  }
+
+  private sweepCallAudio(): void {
+    const now = Date.now();
+    for (const [room, slot] of this.callAudioRooms) {
+      this.pruneCallAudio(slot, now);
+      if (slot.frames.length === 0 && slot.waiters.size === 0) this.callAudioRooms.delete(room);
+    }
+  }
+
+  private wakeCallAudio(slot: CallAudioRoom, sender: string): void {
+    for (const waiter of [...slot.waiters]) {
+      if (waiter.peer !== sender) waiter.wake();
+    }
+  }
+
+  private takeCallAudio(slot: CallAudioRoom, peer: string, after: number): CallAudioFrame[] {
+    this.pruneCallAudio(slot);
+    return slot.frames.filter((frame) => frame.sender !== peer && frame.seq > after);
+  }
+
+  private async handleCallAudioPost(
+    req: http.IncomingMessage,
+    url: URL,
+    res: http.ServerResponse,
+  ): Promise<void> {
+    const room = url.searchParams.get("room") ?? "";
+    const sender = url.searchParams.get("sender") ?? "";
+    const seqRaw = url.searchParams.get("seq");
+    const seq = seqRaw == null || seqRaw === "" ? Number.NaN : Number(seqRaw);
+    const kindRaw = (url.searchParams.get("kind") ?? "audio").toLowerCase();
+    const kind = kindRaw === "hangup" || kindRaw === "decline" || kindRaw === "video" ? kindRaw : kindRaw === "audio" ? "audio" : null;
+    if (!/^[A-Za-z0-9_-]{16,128}$/.test(room) || !/^[A-Za-z0-9_-]{8,64}$/.test(sender) || !Number.isInteger(seq) || seq < 0 || !kind) {
+      json(res, 400, { ok: false, c: "bad_call_audio" });
+      return;
+    }
+    const body = await readBinary(req, CALL_AUDIO_MAX_BYTES);
+    if (!body || ((kind === "audio" || kind === "video") && body.length === 0)) {
+      json(res, 400, { ok: false, c: "bad_call_audio" });
+      return;
+    }
+    const slot = this.callAudioRoom(room);
+    this.pruneCallAudio(slot);
+    slot.frames.push({ sender, seq, kind, data: body, at: Date.now() });
+    this.pruneCallAudio(slot);
+    this.wakeCallAudio(slot, sender);
+    res.writeHead(204, { "cache-control": "no-store" });
+    res.end();
+  }
+
+  private async handleCallAudioGet(
+    req: http.IncomingMessage,
+    url: URL,
+    res: http.ServerResponse,
+  ): Promise<void> {
+    const room = url.searchParams.get("room") ?? "";
+    const peer = url.searchParams.get("peer") ?? "";
+    const after = Number(url.searchParams.get("after") ?? "-1");
+    const waitMs = Math.min(CALL_AUDIO_WAIT_MS, Math.max(0, Number(url.searchParams.get("wait") ?? CALL_AUDIO_WAIT_MS)));
+    if (!/^[A-Za-z0-9_-]{16,128}$/.test(room) || !/^[A-Za-z0-9_-]{8,64}$/.test(peer) || !Number.isFinite(after)) {
+      json(res, 400, { ok: false, c: "bad_call_audio" });
+      return;
+    }
+    const slot = this.callAudioRoom(room);
+    let frames = this.takeCallAudio(slot, peer, after);
+    if (!frames.length && waitMs > 0) {
+      await new Promise<void>((resolve) => {
+        const waiter: CallAudioWaiter = {
+          peer,
+          wake: () => {
+            clearTimeout(timer);
+            slot.waiters.delete(waiter);
+            resolve();
+          },
+        };
+        const timer = setTimeout(() => {
+          slot.waiters.delete(waiter);
+          resolve();
+        }, waitMs);
+        slot.waiters.add(waiter);
+        res.on("close", () => waiter.wake());
+      });
+      frames = this.takeCallAudio(slot, peer, after);
+    }
+    jsonBody(res, 200, {
+      frames: frames.map((frame) => ({
+        seq: frame.seq,
+        kind: frame.kind,
+        dataBase64: frame.data.toString("base64"),
+      })),
+    });
+  }
+
+  private async handleCallPoll(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+    const body = await readJson(req);
+    const room = typeof body?.room === "string" ? body.room : "";
+    const peer = typeof body?.peer === "string" ? body.peer : "";
+    const waitMs = Math.min(1500, Math.max(0, Number(body?.waitMs ?? 800)));
+    if (!/^[A-Za-z0-9_-]{16,128}$/.test(room) || !/^[A-Za-z0-9_-]{8,64}$/.test(peer)) {
+      json(res, 400, { ok: false, c: "bad_poll" });
+      return;
+    }
+    const slot = this.callFrames.get(room) ?? { frames: [], waiters: new Set<() => void>() };
+    this.callFrames.set(room, slot);
+    const take = () => {
+      const mine = slot.frames.filter((frame) => frame.from !== peer);
+      slot.frames = slot.frames.filter((frame) => frame.from === peer);
+      return mine;
+    };
+    let frames = take();
+    if (!frames.length && waitMs > 0) {
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, waitMs);
+        slot.waiters.add(() => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+      frames = take();
+    }
+    jsonBody(res, 200, { ok: true, frames });
   }
 
   private async fetchFeedJson(url: string, parse: (raw: string) => FeedItem[]): Promise<FeedItem[]> {
@@ -804,6 +1081,24 @@ function normalizeSend(
     items.push({ mailbox, id, blob });
   }
   return items.length > 0 ? items : null;
+}
+
+function readBinary(req: http.IncomingMessage, maxBytes: number): Promise<Buffer | null> {
+  return new Promise((resolve) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    req.on("data", (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > maxBytes) {
+        req.destroy();
+        resolve(null);
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks)));
+    req.on("error", () => resolve(null));
+  });
 }
 
 function readJson(

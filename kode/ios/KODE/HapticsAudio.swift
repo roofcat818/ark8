@@ -37,17 +37,38 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
         playTransient(intensity: 0.9, sharpness: 0.85)
     }
 
+    private var tonePlayer: AVAudioPlayer?
+    private var toneLoop = false
+
     func nudgeBurst() {
-        AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
         playSustainedRumble()
+        for pulse in 0..<3 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(pulse) * 0.28) {
+                AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
+            }
+        }
         let generator = UIImpactFeedbackGenerator(style: .heavy)
         generator.prepare()
-        for pulse in 0..<6 {
-            DispatchQueue.main.asyncAfter(deadline: .now() + Double(pulse) * 0.18) {
-                AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
+        for pulse in 0..<8 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(pulse) * 0.16) {
                 generator.impactOccurred(intensity: 1)
             }
         }
+    }
+
+    func playCallTone(_ name: String, loop: Bool) {
+        stopCallTone()
+        guard let url = Bundle.main.url(forResource: name, withExtension: "wav") else { return }
+        tonePlayer = try? AVAudioPlayer(contentsOf: url)
+        tonePlayer?.numberOfLoops = loop ? -1 : 0
+        toneLoop = loop
+        tonePlayer?.play()
+    }
+
+    func stopCallTone() {
+        tonePlayer?.stop()
+        tonePlayer = nil
+        toneLoop = false
     }
 
     func playEffectSound(_ name: String) {
@@ -69,7 +90,7 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
                     CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.35),
                 ],
                 relativeTime: 0,
-                duration: 1.4
+                duration: 1.6
             )
         ]
         for index in 0..<5 {
@@ -78,7 +99,7 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
                     eventType: .hapticTransient,
                     parameters: [
                         CHHapticEventParameter(parameterID: .hapticIntensity, value: 1),
-                        CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.9),
+                        CHHapticEventParameter(parameterID: .hapticSharpness, value: 1),
                     ],
                     relativeTime: Double(index) * 0.28
                 )

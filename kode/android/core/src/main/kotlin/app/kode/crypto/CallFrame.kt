@@ -7,6 +7,12 @@ object CallFrame {
     fun deriveKey(secret: ByteArray, room: String): ByteArray =
         Bytes.hkdfSha256(secret, room.toByteArray(), "kode-call-ws".toByteArray(), 32)
 
+    fun sharedKey(callKey: ByteArray): ByteArray = callKey.copyOf()
+
+    fun roomID(callID: String): String = Bytes.sha256(callID.toByteArray()).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+
+    fun freshCallKey(): ByteArray = Bytes.random(32)
+
     fun seal(pcm: ByteArray, sequence: Int, key: ByteArray): ByteArray {
         val header = byteArrayOf(
             ((sequence ushr 24) and 0xff).toByte(),

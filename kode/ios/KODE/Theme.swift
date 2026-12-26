@@ -85,6 +85,10 @@ struct KODEPalette {
     }
 }
 
+extension PresenceStatus {
+    var semanticColor: Color { Color(hex: semanticHex) }
+}
+
 extension Color {
     init(hex: String) {
         let cleaned = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)

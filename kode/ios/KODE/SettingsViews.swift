@@ -475,14 +475,22 @@ struct NowPlayingSettings: View {
             )) {
                 Text(model.t("nowplaying.off")).tag("off")
                 Text(model.t("nowplaying.apple")).tag("appleMusic")
-                Text(model.t("nowplaying.lastfm")).tag("lastfm")
+                Text("Spotify").tag("spotify")
                 Text(model.t("nowplaying.manual")).tag("manual")
             }
-            if model.settings.nowPlayingSource == "lastfm" {
-                TextField(model.t("nowplaying.lastfm.user"), text: Binding(
-                    get: { model.settings.lastFmUsername },
-                    set: { value in model.updateSettings { $0.lastFmUsername = value } }
-                ))
+            if model.settings.nowPlayingSource == "spotify" {
+                Button("Spotify'ı Aç & Paylaş") {
+                    if let clip = UIPasteboard.general.string, clip.contains("spotify.com") {
+                        Task { await model.nowPlayingManager.shareLink(clip) }
+                    } else if let url = URL(string: "spotify://") {
+                        UIApplication.shared.open(url)
+                    }
+                }
+                Button("Panodaki Spotify linkini al") {
+                    if let clip = UIPasteboard.general.string {
+                        Task { await model.nowPlayingManager.shareLink(clip) }
+                    }
+                }
             }
             Section(model.t("nowplaying.manual")) {
                 TextField(model.t("nowplaying.manual.title"), text: $title)

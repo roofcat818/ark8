@@ -12,6 +12,19 @@ public enum CallFrame {
         )
     }
 
+    public static func sharedKey(_ callKey: Data) -> SymmetricKey {
+        SymmetricKey(data: callKey)
+    }
+
+    public static func roomID(callID: String) -> String {
+        SHA256.hash(data: Data(callID.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    public static func freshCallKey() -> Data {
+        var rng = SystemRandomNumberGenerator()
+        return Data((0..<32).map { _ in UInt8.random(in: .min ... .max, using: &rng) })
+    }
+
     public static func seal(pcm: Data, sequence: UInt32, key: SymmetricKey) -> Data? {
         var header = Data(count: 4)
         header[0] = UInt8((sequence >> 24) & 0xff)

@@ -36,7 +36,7 @@ struct IdentityView: View {
                         .foregroundStyle(model.palette.secondary)
                     Text(model.profile.presence.turkishLabel)
                         .font(.footnote)
-                        .foregroundStyle(model.palette.secondary)
+                        .foregroundStyle(model.profile.presence.semanticColor)
 
                     Text("Kod 10 dakika geçerlidir. Karşı taraf kodu girince veya QR’ı tarayınca kişi eklenir.")
                         .font(.caption)

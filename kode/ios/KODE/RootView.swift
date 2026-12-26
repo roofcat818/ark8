@@ -51,7 +51,7 @@ struct RootView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 20))
             }
 
-            if let banner = model.incomingBanner, model.activeChatID == nil {
+            if let banner = model.incomingBanner, model.activeChatID != banner.contactID {
                 VStack {
                     IncomingBannerView(banner: banner)
                         .padding(.top, 54)

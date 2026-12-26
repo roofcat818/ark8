@@ -14,9 +14,15 @@ struct ContactsView: View {
                     NavigationLink {
                         ChatScreen(contact: contact)
                     } label: {
-                        VStack(alignment: .leading) {
-                            Text(contact.shownName)
-                            Text(contact.id).font(.caption.monospaced()).foregroundStyle(model.palette.secondary)
+                        HStack(spacing: 12) {
+                            ContactAvatarView(contact: contact, size: 40, isAnimated: false, showsOnlineDot: true)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(contact.shownName)
+                                Text(contact.aboutHidden || contact.bio.isEmpty ? " " : contact.bio)
+                                    .font(.caption)
+                                    .foregroundStyle(model.palette.secondary)
+                                    .lineLimit(1)
+                            }
                         }
                     }
                     .listRowBackground(model.palette.surface)
@@ -34,7 +40,9 @@ struct ContactsView: View {
             .toolbar {
                 ToolbarItemGroup(placement: .topBarLeading) {
                     Button { showScanner = true } label: { Image(systemName: "qrcode.viewfinder") }
+                        .foregroundStyle(model.palette.accent)
                     Button { showManual = true } label: { Image(systemName: "plus") }
+                        .foregroundStyle(model.palette.accent)
                 }
             }
             .sheet(isPresented: $showScanner) {

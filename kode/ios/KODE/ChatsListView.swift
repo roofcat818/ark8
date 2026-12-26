@@ -83,19 +83,13 @@ struct ChatsListView: View {
             ChatScreen(contact: contact)
         } label: {
             HStack(spacing: 12) {
-                ContactAvatarView(contact: contact, size: 44)
+                ContactAvatarView(contact: contact, size: 44, isAnimated: false, showsOnlineDot: true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(contact.shownName).foregroundStyle(model.palette.text)
                     Text(preview(for: contact))
                         .font(.caption)
                         .foregroundStyle(model.palette.secondary)
                         .lineLimit(1)
-                    if !contact.presenceLine.isEmpty {
-                        Text(contact.presenceLine)
-                            .font(.caption2)
-                            .foregroundStyle(model.palette.secondary)
-                            .lineLimit(1)
-                    }
                     NowPlayingLine(track: contact.aboutHidden ? nil : contact.nowPlaying)
                 }
                 Spacer()
@@ -142,12 +136,7 @@ struct ChatsListView: View {
     }
 
     private var pillColor: Color {
-        switch pillPresence {
-        case .online, .available: return model.palette.accent
-        case .busy: return Color(hex: "E5A03B")
-        case .invisible: return model.palette.secondary
-        case .offline: return model.palette.secondary
-        }
+        pillPresence.semanticColor
     }
 
     private func presenceButton(_ presence: PresenceStatus) -> some View {

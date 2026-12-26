@@ -12,24 +12,33 @@ struct KODEHeaderChrome: ViewModifier {
                     Button {
                         model.showIdentity = true
                     } label: {
-                        Text(model.t("tab.identity"))
-                            .font(.headline)
+                        Text("KODE")
+                            .font(.system(size: 15, weight: .bold, design: .rounded))
+                            .tracking(1.4)
                             .foregroundStyle(model.palette.text)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 6)
+                            .background(.ultraThinMaterial)
+                            .clipShape(Capsule())
+                            .overlay(Capsule().stroke(model.palette.hairline.opacity(0.7), lineWidth: 0.6))
                     }
-                    .accessibilityLabel(model.t("tab.identity"))
+                    .accessibilityLabel("KODE")
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button { model.showFeeds = true } label: {
                         Image(systemName: "play.rectangle.fill")
                     }
+                    .foregroundStyle(model.palette.accent)
                     .accessibilityLabel(model.t("tab.feeds"))
                     Button { model.showNowPlaying = true } label: {
                         Image(systemName: "music.note")
                     }
+                    .foregroundStyle(model.palette.accent)
                     .accessibilityLabel(model.t("settings.nowplaying"))
                     Button { model.showSettings = true } label: {
                         Image(systemName: "gearshape.fill")
                     }
+                    .foregroundStyle(model.palette.accent)
                     .accessibilityLabel(model.t("tab.settings"))
                 }
             }
@@ -138,6 +147,14 @@ struct EmojiFXOverlay: View {
                     drawGlyphs(context: &context, size: size, t: t, glyph: "🎄")
                 case .rain:
                     drawRain(context: &context, size: size, t: t)
+                case .heart:
+                    let beat = 1 + 0.18 * abs(sin(t * .pi * 3))
+                    context.draw(Text("❤️").font(.system(size: 92 * beat)), at: CGPoint(x: size.width / 2, y: size.height / 2))
+                case .heartbreak:
+                    let split = min(80, t * 50)
+                    context.draw(Text("💔").font(.system(size: 96)), at: CGPoint(x: size.width / 2, y: size.height / 2))
+                    context.draw(Text("💔").font(.system(size: 54)), at: CGPoint(x: size.width / 2 - split, y: size.height / 2 + split))
+                    context.draw(Text("💔").font(.system(size: 54)), at: CGPoint(x: size.width / 2 + split, y: size.height / 2 + split))
                 }
             }
         }

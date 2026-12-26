@@ -24,17 +24,28 @@ struct ChatScreen: View {
     @State private var showVideoNote = false
     @State private var actionMessage: ChatMessage?
     @State private var playingFeed: FeedVideoCard?
+    @State private var showGIF = false
+    @State private var revealedTimeID: String?
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         VStack(spacing: 0) {
             header
+            securityPill
             ScrollViewReader { proxy in
                 ScrollView {
+                    let thread = model.messages(for: contact.id)
                     LazyVStack(spacing: 10) {
-                        ForEach(model.messages(for: contact.id)) { message in
-                            bubble(message)
-                                .id(message.id)
-                                .snappyAppear()
+                        ForEach(Array(thread.enumerated()), id: \.element.id) { index, message in
+                            if ChatTimeline.showsDivider(in: thread, at: index) {
+                                timeDivider(message.createdAt)
+                            }
+                            bubble(
+                                message,
+                                showTicks: ChatTimeline.showsDeliveryTicks(in: thread, at: index)
+                            )
+                            .id(message.id)
+                            .snappyAppear()
                         }
                     }
                     .padding(12)
@@ -47,18 +58,25 @@ struct ChatScreen: View {
             }
             if showDrawer { EmojiStickerDrawer { emoji in
                 draft += emoji
+                model.triggerEmojiEffect(in: emoji)
                 showDrawer = false
+            } }
+            if showGIF { GIFDrawer { gif in
+                model.sendGIF(gif, to: contact)
+                showGIF = false
             } }
             composer
         }
         .background(model.palette.background)
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(true)
+        .toolbar(.hidden, for: .navigationBar)
         .animation(KODEMotion.snap, value: model.composerMode)
         .animation(KODEMotion.fade, value: model.typingContactID)
         .animation(KODEMotion.snap, value: showDrawer)
         .onAppear {
             model.activeChatID = contact.id
             model.composerMode = model.settings.defaultComposer
+            model.noteUserActivity()
         }
         .onDisappear { model.activeChatID = nil }
         .confirmationDialog("Sohbeti temizle", isPresented: $confirmClear, titleVisibility: .visible) {
@@ -143,15 +161,25 @@ struct ChatScreen: View {
     private var header: some View {
         HStack(spacing: 10) {
             Button {
+                dismiss()
+            } label: {
+                Image(systemName: "chevron.left")
+                    .font(.headline)
+                    .foregroundStyle(model.palette.text)
+                    .padding(8)
+            }
+            Button {
                 showContactDetail = true
             } label: {
                 HStack(spacing: 10) {
-                    ContactAvatarView(contact: liveContact, size: 36)
+                    ContactAvatarView(contact: liveContact, size: 36, isAnimated: true, showsOnlineDot: true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(model.displayName(for: contact)).font(.headline).foregroundStyle(model.palette.text)
-                        Text(headerStatus)
-                            .font(.caption2)
-                            .foregroundStyle(model.palette.secondary)
+                        if model.typingContactID == contact.id, model.settings.typingIndicator, model.typingState != .idle {
+                            Text(model.typingState.turkishLabel)
+                                .font(.caption2)
+                                .foregroundStyle(model.palette.secondary)
+                        }
                         NowPlayingLine(track: liveContact.aboutHidden ? nil : liveContact.nowPlaying)
                     }
                 }
@@ -172,8 +200,33 @@ struct ChatScreen: View {
         .background(model.palette.surface)
     }
 
+    private var securityPill: some View {
+        Text(model.t("chat.e2ee"))
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(model.palette.secondary)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(model.palette.elevated.opacity(0.9))
+            .clipShape(Capsule())
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity)
+    }
+
+    private func timeDivider(_ date: Date) -> some View {
+        Text(Self.dividerTime(date))
+            .font(.caption2.weight(.medium))
+            .foregroundStyle(model.palette.secondary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .background(model.palette.surface.opacity(0.7))
+            .clipShape(Capsule())
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 4)
+    }
+
     @ViewBuilder
-    private func bubble(_ message: ChatMessage) -> some View {
+    private func bubble(_ message: ChatMessage, showTicks: Bool) -> some View {
         HStack {
             if message.outgoing { Spacer(minLength: 48) }
             VStack(alignment: message.outgoing ? .trailing : .leading, spacing: 4) {
@@ -198,6 +251,8 @@ struct ChatScreen: View {
                     VoiceNoteBubble(message: message)
                 } else if message.kind == .videoNote {
                     VideoNoteBubble(message: message)
+                } else if message.kind == .text, message.text.contains("giphy.com") || message.text.contains(".gif") || message.text.contains(".mp4") {
+                    GIFBubble(url: message.text)
                 } else if message.kind == .feedVideo, let card = message.feedCard {
                     FeedVideoCardView(card: card) { playingFeed = card }
                 } else if message.kind == .viewOncePhoto || message.kind == .viewOnceVideo {
@@ -222,6 +277,11 @@ struct ChatScreen: View {
                         .background(model.palette.surface)
                         .clipShape(Capsule())
                         .frame(maxWidth: .infinity)
+                } else if message.kind == .text, JumboEmoji.isJumbo(message.text) {
+                    Text(message.text)
+                        .font(.system(size: 46))
+                        .padding(.horizontal, 2)
+                        .background(Color.clear)
                 } else {
                     Text(message.text)
                         .font(.system(size: model.settings.fontSize))
@@ -230,17 +290,21 @@ struct ChatScreen: View {
                         .background(message.outgoing ? model.palette.bubbleMine : model.palette.bubbleTheirs)
                         .clipShape(RoundedRectangle(cornerRadius: model.settings.bubbleStyle == .rounded ? 18 : 8))
                 }
-                HStack(spacing: 6) {
-                    Text(Self.sentTime(message.createdAt))
-                    if message.outgoing {
-                        Text(statusTicks(message.status))
-                            .onTapGesture {
-                                if message.status == .failed { model.retryFailed(message) }
-                            }
+                if revealedTimeID == message.id || showTicks {
+                    HStack(spacing: 6) {
+                        if revealedTimeID == message.id {
+                            Text(Self.sentTime(message.createdAt))
+                        }
+                        if showTicks, message.outgoing {
+                            Text(statusTicks(message.status))
+                                .onTapGesture {
+                                    if message.status == .failed { model.retryFailed(message) }
+                                }
+                        }
                     }
+                    .font(.caption2)
+                    .foregroundStyle(model.palette.secondary)
                 }
-                .font(.caption2)
-                .foregroundStyle(model.palette.secondary)
                 if let reaction = message.reaction {
                     Text(reaction)
                         .font(.caption)
@@ -251,6 +315,9 @@ struct ChatScreen: View {
                         .offset(y: -6)
                 }
             }
+            .simultaneousGesture(TapGesture().onEnded {
+                revealedTimeID = revealedTimeID == message.id ? nil : message.id
+            })
             .onLongPressGesture {
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                 actionMessage = message
@@ -304,30 +371,39 @@ struct ChatScreen: View {
                     .gesture(radioGesture)
                     .padding(.horizontal, 12)
             }
-            HStack(spacing: 14) {
-                Button { showDrawer.toggle() } label: { Image(systemName: "face.smiling") }
+            HStack(spacing: 10) {
+                composerChip("face.smiling", filled: false) { showDrawer.toggle(); showGIF = false }
+                composerChip("gift", filled: false) { showGIF.toggle(); showDrawer = false }
                 PhotosPicker(selection: $pickerItem, matching: .images) {
                     Image(systemName: "camera.viewfinder")
+                        .font(.system(size: 18, weight: .semibold))
+                        .frame(width: 40, height: 40)
+                        .background(.ultraThinMaterial)
+                        .clipShape(Circle())
                 }
-                Button { showVideoNote = true } label: {
-                    Image(systemName: "video.circle")
-                }
-                Button {
-                    model.sendNudge(to: contact)
-                } label: {
-                    Image(systemName: "bell.and.waves.left.and.right.fill")
+                Button { model.sendNudge(to: contact) } label: {
+                    Image(systemName: "iphone.radiowaves.left.and.right")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(model.palette.onAccent)
+                        .padding(.horizontal, 12)
+                        .frame(height: 40)
+                        .background(model.palette.accent.opacity(0.92))
+                        .clipShape(Capsule())
+                        .shadow(color: model.palette.accent.opacity(0.55), radius: 8)
                 }
                 .accessibilityLabel(model.t("chat.nudge"))
                 Button {
                     withAnimation(KODEMotion.snap) {
                         model.composerMode = model.composerMode == .keyboard ? .radio : .keyboard
                     }
-                    if model.composerMode == .radio {
-                        model.destructListenedVoiceIfNeeded(contactID: contact.id, replyStarted: true)
-                    }
                 } label: {
-                    Image(systemName: "antenna.radiowaves.left.and.right")
-                        .foregroundStyle(model.composerMode == .radio ? model.palette.accent : model.palette.text)
+                    Image(systemName: "radio")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(model.composerMode == .radio ? model.palette.onAccent : model.palette.text)
+                        .padding(.horizontal, 12)
+                        .frame(height: 40)
+                        .background(model.composerMode == .radio ? model.palette.accent : Color.white.opacity(0.08))
+                        .clipShape(Capsule())
                 }
                 .accessibilityLabel(model.t("chat.radio"))
                 Spacer()
@@ -335,13 +411,11 @@ struct ChatScreen: View {
                     Image(systemName: "paperplane.fill")
                         .font(.system(size: 16, weight: .bold))
                         .foregroundStyle(model.palette.onAccent)
-                        .frame(width: 36, height: 36)
+                        .frame(width: 40, height: 40)
                         .background(model.palette.accent)
                         .clipShape(Circle())
                 }
                 .accessibilityLabel(model.t("chat.send"))
-                .opacity(model.composerMode == .keyboard ? 1 : 0.35)
-                .disabled(model.composerMode != .keyboard)
             }
             .padding(.horizontal, 12)
             .padding(.bottom, 10)
@@ -399,6 +473,16 @@ struct ChatScreen: View {
         )
     }
 
+    private func composerChip(_ icon: String, filled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 20, weight: .semibold))
+                .frame(width: 42, height: 42)
+                .background(.ultraThinMaterial)
+                .clipShape(Circle())
+        }
+    }
+
     private func sendDraft() {
         model.sendText(draft, to: contact, replyTo: replyTo?.id)
         draft = ""
@@ -408,6 +492,16 @@ struct ChatScreen: View {
     private static func sentTime(_ date: Date) -> String {
         let formatter = DateFormatter()
         formatter.dateFormat = "HH:mm"
+        return formatter.string(from: date)
+    }
+
+    private static func dividerTime(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        if Calendar.current.isDateInToday(date) {
+            formatter.dateFormat = "HH:mm"
+        } else {
+            formatter.dateFormat = "d MMM HH:mm"
+        }
         return formatter.string(from: date)
     }
 
@@ -710,6 +804,55 @@ struct ViewOnceViewer: View {
     }
 }
 
+struct GIFDrawer: View {
+    @EnvironmentObject var model: AppModel
+    var onPick: (GIFItem) -> Void
+    @State private var query = ""
+    @State private var items: [GIFItem] = []
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            TextField("GIF ara", text: $query)
+                .textInputAutocapitalization(.never)
+                .onSubmit { Task { items = await model.fetchGIFs(query: query) } }
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                    ForEach(items) { item in
+                        Button {
+                            onPick(item)
+                        } label: {
+                            AsyncImage(url: URL(string: item.previewUrl)) { image in
+                                image.resizable().scaledToFill()
+                            } placeholder: {
+                                model.palette.elevated
+                            }
+                            .frame(height: 84)
+                            .clipped()
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                        }
+                    }
+                }
+            }
+            .frame(maxHeight: 220)
+        }
+        .padding(12)
+        .task { items = await model.fetchGIFs(query: "") }
+    }
+}
+
+struct GIFBubble: View {
+    let url: String
+    var body: some View {
+        AsyncImage(url: URL(string: url.replacingOccurrences(of: ".mp4", with: ".gif"))) { image in
+            image.resizable().scaledToFit()
+        } placeholder: {
+            ProgressView()
+        }
+        .frame(maxWidth: 180, maxHeight: 180)
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
+}
+
 struct EmojiStickerDrawer: View {
     var onEmoji: (String) -> Void
     @State private var query = ""
@@ -721,6 +864,13 @@ struct EmojiStickerDrawer: View {
             TextField("Emoji ara", text: $query)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
+            Text("Efektli Emojiler").font(.caption.weight(.semibold))
+            HStack(spacing: 10) {
+                ForEach(["❤️","💔","💦","💋","😡","❄️","🎄","🌧️"], id: \.self) { item in
+                    Button(item) { onEmoji(item) }
+                        .font(.title)
+                }
+            }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack {
                     chip("Son Kullanılanlar")

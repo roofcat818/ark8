@@ -27,6 +27,7 @@ import app.kode.crypto.inboxTokenHex
 import app.kode.crypto.isInitiator
 import app.kode.crypto.pairwiseRoot
 import app.kode.crypto.sharedSecret
+import app.kode.messenger.media.CallCamera
 import app.kode.messenger.media.CallEngine
 import app.kode.messenger.R
 import app.kode.messenger.net.CallRelay
@@ -167,6 +168,7 @@ class KodeModel(private val app: Application) {
     var showFeeds by mutableStateOf(false)
     var showNowPlaying by mutableStateOf(false)
     var showSettings by mutableStateOf(false)
+    var showIdentity by mutableStateOf(false)
     var miniPlayer by mutableStateOf<FeedVideoCard?>(null)
     var incomingBanner by mutableStateOf<Pair<String, String>?>(null)
     var emojiEffect by mutableStateOf<String?>(null)
@@ -174,6 +176,8 @@ class KodeModel(private val app: Application) {
     var callMuted by mutableStateOf(false)
     var callSpeaker by mutableStateOf(false)
     var callBluetooth by mutableStateOf(false)
+    var callCameraOn by mutableStateOf(false)
+    var remoteCallJPEG by mutableStateOf<ByteArray?>(null)
     var radioMode by mutableStateOf(false)
 
     private val sessions = mutableMapOf<String, RatchetState>()
@@ -184,8 +188,10 @@ class KodeModel(private val app: Application) {
     private var ringJob: Job? = null
     private val callEngine = CallEngine(app)
     private val callRelay = CallRelay()
+    val callCamera = CallCamera(app)
     private var callRoom = ""
     private var callSecret = ByteArray(0)
+    private var callKey = ByteArray(0)
 
     init {
         instance = this
@@ -324,10 +330,17 @@ class KodeModel(private val app: Application) {
         activeCall = record
         callPhase = "ringing"
         callRoom = CallFrame.roomToken()
+        callKey = CallFrame.freshCallKey()
         pollWaitMs = 200
         transmit(
             "callSignal",
-            JSONObject().put("type", "ring").put("callId", record.id).put("room", callRoom).toString().toByteArray(),
+            JSONObject()
+                .put("type", "ring")
+                .put("callId", record.id)
+                .put("room", callRoom)
+                .put("callKey", android.util.Base64.encodeToString(callKey, android.util.Base64.NO_WRAP))
+                .toString()
+                .toByteArray(),
             contact, null, null,
         )
         ringJob?.cancel()
@@ -348,7 +361,13 @@ class KodeModel(private val app: Application) {
         val contact = contacts.firstOrNull { it.id == call.contactID } ?: return
         transmit(
             "callSignal",
-            JSONObject().put("type", "answer").put("callId", call.id).put("room", callRoom).toString().toByteArray(),
+            JSONObject()
+                .put("type", "answer")
+                .put("callId", call.id)
+                .put("room", callRoom)
+                .put("callKey", android.util.Base64.encodeToString(callKey, android.util.Base64.NO_WRAP))
+                .toString()
+                .toByteArray(),
             contact, null, null,
         )
         startCallAudio(contact)
@@ -359,6 +378,11 @@ class KodeModel(private val app: Application) {
         val contact = contacts.firstOrNull { it.id == call.contactID }
         if (contact != null) {
             transmit("callSignal", JSONObject().put("type", "decline").put("callId", call.id).toString().toByteArray(), contact, null, null)
+        }
+        if (callRoom.isNotBlank() && callKey.size == 32) {
+            callRelay.connect("https://kode-relay.apps.grok.bot", callRoom, callKey)
+            callRelay.sendControl("decline")
+            callRelay.disconnect()
         }
         calls.add(0, call.copy(missed = true))
         incomingCall = null
@@ -385,6 +409,25 @@ class KodeModel(private val app: Application) {
         callEngine.applyRoute(callSpeaker, callBluetooth)
     }
 
+    fun toggleCallCamera(granted: Boolean) {
+        if (callCameraOn) {
+            stopCallCamera()
+            return
+        }
+        if (!granted) {
+            toast = "Kamera izni gerekli"
+            return
+        }
+        callCamera.onJPEG = { jpeg -> callRelay.sendVideo(jpeg) }
+        callCamera.start()
+        callCameraOn = true
+    }
+
+    private fun stopCallCamera() {
+        callCamera.stop()
+        callCameraOn = false
+    }
+
     private fun hangup(localOnly: Boolean, missed: Boolean) {
         ringJob?.cancel()
         ringJob = null
@@ -392,6 +435,7 @@ class KodeModel(private val app: Application) {
         val contact = contacts.firstOrNull { it.id == call?.contactID }
         if (!localOnly && call != null && contact != null) {
             transmit("callSignal", JSONObject().put("type", "hangup").put("callId", call.id).toString().toByteArray(), contact, null, null)
+            callRelay.sendControl("hangup")
         }
         if (call != null) {
             calls.add(0, call.copy(duration = System.currentTimeMillis() - call.startedAt, missed = missed || call.missed))
@@ -741,13 +785,24 @@ class KodeModel(private val app: Application) {
         val json = JSONObject(body.decodeToString())
         when (json.optString("type")) {
             "ring" -> {
-                callRoom = json.optString("room").ifBlank { CallFrame.roomToken() }
-                incomingCall = CallRec(json.optString("callId"), contact.id, contact.shownName, false, true, System.currentTimeMillis())
+                val callID = json.optString("callId")
+                callRoom = json.optString("room").ifBlank { CallFrame.roomID(callID) }
+                json.optString("callKey").takeIf { it.isNotBlank() }?.let { encoded ->
+                    runCatching { android.util.Base64.decode(encoded, android.util.Base64.DEFAULT) }.getOrNull()
+                        ?.takeIf { it.size == 32 }
+                        ?.let { callKey = it }
+                }
+                incomingCall = CallRec(callID, contact.id, contact.shownName, false, true, System.currentTimeMillis())
                 callPhase = "incoming"
                 pollWaitMs = 200
             }
             "answer" -> {
                 json.optString("room").takeIf { it.isNotBlank() }?.let { callRoom = it }
+                json.optString("callKey").takeIf { it.isNotBlank() }?.let { encoded ->
+                    runCatching { android.util.Base64.decode(encoded, android.util.Base64.DEFAULT) }.getOrNull()
+                        ?.takeIf { it.size == 32 }
+                        ?.let { callKey = it }
+                }
                 callPhase = "active"
                 startCallAudio(contact)
             }
@@ -767,15 +822,25 @@ class KodeModel(private val app: Application) {
 
     private fun startCallAudio(contact: ContactRec) {
         ringJob?.cancel()
-        callSecret = sharedSecret(identity.agreementPrivate, Bytes.unb64(contact.agreementPub))
+        if (callKey.size != 32) {
+            val shared = sharedSecret(identity.agreementPrivate, Bytes.unb64(contact.agreementPub))
+            callKey = CallFrame.deriveKey(shared, callRoom)
+        }
+        callSecret = callKey
         callMuted = false
         callSpeaker = false
         callBluetooth = false
         callEngine.muted = false
         pollWaitMs = 200
-        if (callRoom.isBlank()) callRoom = CallFrame.roomToken()
+        if (callRoom.isBlank()) callRoom = CallFrame.roomID(activeCall?.id ?: incomingCall?.id ?: CallFrame.roomToken())
         callRelay.onFrame = { pcm -> scope.launch { callEngine.play(pcm) } }
-        callRelay.connect("https://kode-relay.apps.grok.bot", callRoom, callSecret)
+        callRelay.onVideo = { jpeg -> scope.launch { remoteCallJPEG = jpeg } }
+        callRelay.onControl = { kind ->
+            scope.launch {
+                if (kind == "decline" || kind == "hangup") hangup(localOnly = true, missed = kind == "decline")
+            }
+        }
+        callRelay.connect("https://kode-relay.apps.grok.bot", callRoom, callKey)
         callEngine.onCaptured = { pcm -> callRelay.send(pcm) }
         runCatching { callEngine.start() }
         callEngine.applyRoute(callSpeaker, callBluetooth)
@@ -784,7 +849,10 @@ class KodeModel(private val app: Application) {
     private fun stopCallAudio() {
         callRelay.disconnect()
         callEngine.stop()
+        stopCallCamera()
+        remoteCallJPEG = null
         callSecret = ByteArray(0)
+        callKey = ByteArray(0)
         callRoom = ""
         callMuted = false
     }

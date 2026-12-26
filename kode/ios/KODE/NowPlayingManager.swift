@@ -27,9 +27,9 @@ final class NowPlayingManager: NSObject {
         var track: NowPlayingTrack?
         switch source {
         case "appleMusic":
-            track = appleMusicTrack()
-        case "lastfm":
-            track = await lastFmTrack(user: model.settings.lastFmUsername)
+            track = appleMusicTrack() ?? systemNowPlayingTrack()
+        case "spotify":
+            track = systemNowPlayingTrack() ?? model.profile.nowPlaying
         case "manual":
             track = model.profile.nowPlaying
         default:
@@ -64,16 +64,11 @@ final class NowPlayingManager: NSObject {
         return NowPlayingTrack(title: title, artist: artist, source: "appleMusic", url: url)
     }
 
-    private func lastFmTrack(user: String) async -> NowPlayingTrack? {
-        let trimmed = user.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, let model else { return nil }
-        guard let json = await model.relayGet(path: "/v1/now-playing/lastfm", query: ["user": trimmed]) else { return nil }
-        guard let title = json["title"] as? String, !title.isEmpty else { return nil }
-        return NowPlayingTrack(
-            title: title,
-            artist: json["artist"] as? String ?? "",
-            source: "lastfm",
-            url: json["url"] as? String ?? ""
-        )
+    private func systemNowPlayingTrack() -> NowPlayingTrack? {
+        let info = MPNowPlayingInfoCenter.default().nowPlayingInfo
+        let title = (info?[MPMediaItemPropertyTitle] as? String) ?? ""
+        guard !title.isEmpty else { return appleMusicTrack() }
+        let artist = (info?[MPMediaItemPropertyArtist] as? String) ?? ""
+        return NowPlayingTrack(title: title, artist: artist, source: "spotify", url: "")
     }
 }

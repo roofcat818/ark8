@@ -43,7 +43,7 @@ struct FeedsView: View {
     @State private var page = 0
     @State private var skipToast = false
 
-    private let categories = ["all", "tech", "comedy", "music", "science", "sports"]
+    private let categories = ["all", "gaming", "tech", "music", "science", "comedy"]
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -109,7 +109,9 @@ struct FeedsView: View {
                     .font(.headline)
                     .foregroundStyle(.white)
                 Spacer()
-                Button(model.t("feeds.add")) { showAdd = true }
+                if category != "all" {
+                    Button(model.t("feeds.add")) { showAdd = true }
+                }
                     .font(.caption.weight(.semibold))
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)

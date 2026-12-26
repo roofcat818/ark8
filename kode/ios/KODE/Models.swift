@@ -30,6 +30,7 @@ struct Contact: Identifiable, Codable, Equatable {
     var avatarHidden: Bool = false
     var aboutHidden: Bool = false
     var nowPlaying: NowPlayingTrack? = nil
+    var lastSeenAt: Date? = nil
 
     var publicIdentity: IdentityPublic {
         IdentityPublic(agreement: agreementPub, signing: signingPub)
@@ -46,7 +47,7 @@ struct Contact: Identifiable, Codable, Equatable {
     enum CodingKeys: String, CodingKey {
         case id, displayName, statusText, agreementPub, signingPub, verified, blockedUnknown, isDemo
         case localNickname, archived, blocked, avatarPreset, isInitiator, inboxToken
-        case bio, presence, photoFile, avatarHidden, aboutHidden, nowPlaying
+        case bio, presence, photoFile, avatarHidden, aboutHidden, nowPlaying, lastSeenAt
     }
 
     init(
@@ -69,7 +70,8 @@ struct Contact: Identifiable, Codable, Equatable {
         photoFile: String? = nil,
         avatarHidden: Bool = false,
         aboutHidden: Bool = false,
-        nowPlaying: NowPlayingTrack? = nil
+        nowPlaying: NowPlayingTrack? = nil,
+        lastSeenAt: Date? = nil
     ) {
         self.id = id
         self.displayName = displayName
@@ -91,6 +93,7 @@ struct Contact: Identifiable, Codable, Equatable {
         self.avatarHidden = avatarHidden
         self.aboutHidden = aboutHidden
         self.nowPlaying = nowPlaying
+        self.lastSeenAt = lastSeenAt
     }
 
     init(from decoder: Decoder) throws {
@@ -116,11 +119,16 @@ struct Contact: Identifiable, Codable, Equatable {
         avatarHidden = try c.decodeIfPresent(Bool.self, forKey: .avatarHidden) ?? false
         aboutHidden = try c.decodeIfPresent(Bool.self, forKey: .aboutHidden) ?? false
         nowPlaying = try c.decodeIfPresent(NowPlayingTrack.self, forKey: .nowPlaying)
+        lastSeenAt = try c.decodeIfPresent(Date.self, forKey: .lastSeenAt)
+    }
+
+    var displayedPresence: PresenceStatus {
+        PresenceLifecycle.displayed(reported: presence, lastSeen: lastSeenAt, now: Date())
     }
 
     var presenceLine: String {
         if aboutHidden { return "" }
-        let status = presence.turkishLabel
+        let status = displayedPresence.turkishLabel
         if bio.isEmpty { return status }
         return "\(status) · \(bio)"
     }
@@ -216,6 +224,49 @@ struct ChatMessage: Identifiable, Codable, Equatable {
         waveform = try c.decodeIfPresent([Float].self, forKey: .waveform) ?? []
         viewOnceOpened = try c.decodeIfPresent(Bool.self, forKey: .viewOnceOpened) ?? false
         payloadJSON = try c.decodeIfPresent(String.self, forKey: .payloadJSON)
+        expiresAt = MessageExpiry.clamped(createdAt: createdAt, expiresAt: expiresAt)
+    }
+
+    func isExpired(now: Date = Date()) -> Bool {
+        MessageExpiry.isExpired(createdAt: createdAt, expiresAt: expiresAt, now: now)
+    }
+}
+
+enum MessageExpiry {
+    static func clamped(createdAt: Date, expiresAt: Date) -> Date {
+        min(expiresAt, createdAt.addingTimeInterval(AutoDestructEngine.hardCeiling))
+    }
+
+    static func isExpired(createdAt: Date, expiresAt: Date, now: Date = Date()) -> Bool {
+        now >= clamped(createdAt: createdAt, expiresAt: expiresAt)
+            || now.timeIntervalSince(createdAt) >= AutoDestructEngine.hardCeiling
+    }
+}
+
+enum ChatTimeline {
+    static let dividerGap: TimeInterval = 15 * 60
+
+    static func showsDivider(in thread: [ChatMessage], at index: Int) -> Bool {
+        guard thread.indices.contains(index) else { return false }
+        if index == 0 { return true }
+        return thread[index].createdAt.timeIntervalSince(thread[index - 1].createdAt) >= dividerGap
+    }
+
+    static func showsDeliveryTicks(in thread: [ChatMessage], at index: Int) -> Bool {
+        guard thread.indices.contains(index) else { return false }
+        let message = thread[index]
+        guard message.outgoing, message.kind != .system else { return false }
+        if message.status == .failed { return true }
+        var cursor = index + 1
+        while cursor < thread.count {
+            let next = thread[cursor]
+            if next.kind == .system {
+                cursor += 1
+                continue
+            }
+            return !next.outgoing
+        }
+        return true
     }
 }
 
@@ -302,6 +353,13 @@ enum AppThemeKind: String, Codable, CaseIterable {
     }
 }
 
+struct GIFItem: Codable, Identifiable, Equatable {
+    var id: String
+    var previewUrl: String
+    var mp4Url: String
+    var title: String
+}
+
 struct IncomingBanner: Equatable {
     var contactID: String
     var name: String
@@ -309,7 +367,7 @@ struct IncomingBanner: Equatable {
 }
 
 enum EmojiEffect: String, Equatable {
-    case splash, kiss, shatter, winter, christmas, rain
+    case splash, kiss, shatter, winter, christmas, rain, heart, heartbreak
 
     var soundName: String {
         switch self {
@@ -319,10 +377,14 @@ enum EmojiEffect: String, Equatable {
         case .winter: return "fx-winter"
         case .christmas: return "fx-christmas"
         case .rain: return "fx-rain"
+        case .heart: return "fx-heart"
+        case .heartbreak: return "fx-heartbreak"
         }
     }
 
     static func detect(in text: String) -> EmojiEffect? {
+        if text.contains("💔") { return .heartbreak }
+        if text.contains("❤️") || text.contains("♥️") || text.contains("❤") { return .heart }
         if text.contains("💦") || text.contains("💧") { return .splash }
         if text.contains("💋") || text.contains("😘") { return .kiss }
         if text.contains("😡") || text.contains("🤬") { return .shatter }
@@ -395,6 +457,63 @@ enum PresenceStatus: String, Codable, CaseIterable {
         case .offline: return "circle"
         }
     }
+
+    var semanticHex: String {
+        switch self {
+        case .online: return "22C55E"
+        case .available: return "38BDF8"
+        case .busy: return "F59E0B"
+        case .invisible, .offline: return "71717A"
+        }
+    }
+}
+
+enum PresenceLifecycle {
+    static let idleAvailable: TimeInterval = 15 * 60
+    static let staleOffline: TimeInterval = 2 * 60 * 60
+
+    static func isManual(_ presence: PresenceStatus) -> Bool {
+        presence == .busy || presence == .invisible
+    }
+
+    static func afterActivity(current: PresenceStatus) -> PresenceStatus {
+        isManual(current) ? current : .online
+    }
+
+    static func afterIdle(current: PresenceStatus, idle: TimeInterval) -> PresenceStatus {
+        if isManual(current) { return current }
+        if idle >= idleAvailable, current == .online { return .available }
+        return current
+    }
+
+    static func displayed(reported: PresenceStatus, lastSeen: Date?, now: Date) -> PresenceStatus {
+        guard let lastSeen else { return reported }
+        if now.timeIntervalSince(lastSeen) >= staleOffline { return .offline }
+        return reported
+    }
+}
+
+enum JumboEmoji {
+    static func isJumbo(_ text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        var count = 0
+        for character in trimmed {
+            if character.isWhitespace { continue }
+            guard character.isJumboEmoji else { return false }
+            count += 1
+            if count > 3 { return false }
+        }
+        return (1...3).contains(count)
+    }
+}
+
+private extension Character {
+    var isJumboEmoji: Bool {
+        guard let first = unicodeScalars.first else { return false }
+        if first.properties.isEmojiPresentation { return true }
+        return first.properties.isEmoji && unicodeScalars.contains { $0.value == 0xFE0F }
+    }
 }
 
 enum AvatarPreset: String, Codable, CaseIterable, Identifiable {
@@ -436,9 +555,10 @@ struct ProfileState: Codable, Equatable {
     var avatarPreset: AvatarPreset = .anonim
     var setupComplete: Bool = false
     var nowPlaying: NowPlayingTrack? = nil
+    var lastSeenAt: Date? = nil
 
     enum CodingKeys: String, CodingKey {
-        case displayName, statusText, bio, avatarSymbol, photoFile, presence, avatarPreset, setupComplete, nowPlaying
+        case displayName, statusText, bio, avatarSymbol, photoFile, presence, avatarPreset, setupComplete, nowPlaying, lastSeenAt
     }
 
     init() {}
@@ -455,6 +575,7 @@ struct ProfileState: Codable, Equatable {
         avatarPreset = try c.decodeIfPresent(AvatarPreset.self, forKey: .avatarPreset) ?? .anonim
         setupComplete = try c.decodeIfPresent(Bool.self, forKey: .setupComplete) ?? false
         nowPlaying = try c.decodeIfPresent(NowPlayingTrack.self, forKey: .nowPlaying)
+        lastSeenAt = try c.decodeIfPresent(Date.self, forKey: .lastSeenAt)
     }
 
     func sharedProfile(photoJPEG: Data?, shareAvatar: Bool, shareAbout: Bool, hideNowPlaying: Bool = false) -> SharedProfile {
@@ -467,7 +588,8 @@ struct ProfileState: Codable, Equatable {
             shareAvatar: shareAvatar,
             shareAbout: shareAbout,
             nowPlaying: nowPlaying,
-            hideNowPlaying: hideNowPlaying
+            hideNowPlaying: hideNowPlaying,
+            lastSeen: (lastSeenAt ?? Date()).timeIntervalSince1970
         )
     }
 }

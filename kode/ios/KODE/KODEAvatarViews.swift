@@ -155,30 +155,54 @@ struct ContactAvatarView: View {
     @EnvironmentObject var model: AppModel
     let contact: Contact
     var size: CGFloat = 44
+    var isAnimated: Bool = false
+    var showsOnlineDot: Bool = false
+
+    private var shownPresence: PresenceStatus {
+        _ = model.presenceClock
+        return contact.displayedPresence
+    }
+
+    private var showsPresenceDot: Bool {
+        showsOnlineDot && !contact.aboutHidden
+    }
 
     var body: some View {
-        Group {
-            if let image = model.contactImage(contact) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-            } else if contact.avatarHidden {
-                ZStack {
-                    Circle().fill(model.palette.elevated)
-                    Text("K")
-                        .font(.system(size: size * 0.38, weight: .bold, design: .rounded))
-                        .foregroundStyle(model.palette.accent)
+        ZStack(alignment: .bottomTrailing) {
+            Group {
+                if let image = model.contactImage(contact) {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                } else if contact.avatarHidden {
+                    ZStack {
+                        Circle().fill(model.palette.elevated)
+                        Text("K")
+                            .font(.system(size: size * 0.38, weight: .bold, design: .rounded))
+                            .foregroundStyle(model.palette.accent)
+                    }
+                } else {
+                    KODEMascotAvatar(
+                        style: KODEAvatarStyle.from(preset: contact.avatarPreset),
+                        size: size,
+                        accent: model.palette.accent,
+                        animated: isAnimated
+                    )
                 }
-            } else {
-                KODEMascotAvatar(
-                    style: KODEAvatarStyle.from(preset: contact.avatarPreset),
-                    size: size,
-                    accent: model.palette.accent
-                )
+            }
+            .frame(width: size, height: size)
+            .clipShape(Circle())
+            .overlay(Circle().stroke(model.palette.accent.opacity(0.55), lineWidth: 1.5))
+
+            if showsPresenceDot {
+                Circle()
+                    .fill(shownPresence.semanticColor)
+                    .frame(width: max(10, size * 0.28), height: max(10, size * 0.28))
+                    .overlay(Circle().stroke(model.palette.background, lineWidth: 2))
+                    .shadow(color: shownPresence.semanticColor.opacity(shownPresence == .online ? 0.85 : 0.35), radius: 4)
+                    .offset(x: 1, y: 1)
             }
         }
         .frame(width: size, height: size)
-        .clipShape(Circle())
-        .overlay(Circle().stroke(model.palette.accent.opacity(0.55), lineWidth: 1.5))
     }
 }

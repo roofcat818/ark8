@@ -55,6 +55,7 @@ export async function startRelay(clock?: ManualClock): Promise<{
     clock: manual,
     log,
     sweepIntervalMs: 60_000,
+    fetchImpl: async () => ({ ok: false, status: 404, text: async () => "" }),
   });
   const { port } = await relay.listen();
   return { relay, port, log, clock: manual };

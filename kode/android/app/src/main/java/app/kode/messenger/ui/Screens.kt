@@ -63,6 +63,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import android.Manifest
+import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -107,6 +113,17 @@ fun kodeScheme(theme: String, accentHex: String) = if (theme == "paper") {
 
 @Composable
 fun KodeRoot(model: KodeModel, onUnlock: () -> Unit) {
+    androidx.activity.compose.BackHandler(
+        enabled = model.showIdentity || model.showSettings || model.showFeeds || model.showNowPlaying || model.activeChat != null,
+    ) {
+        when {
+            model.showIdentity -> model.showIdentity = false
+            model.showSettings -> model.showSettings = false
+            model.showNowPlaying -> model.showNowPlaying = false
+            model.showFeeds -> model.showFeeds = false
+            model.activeChat != null -> model.activeChat = null
+        }
+    }
     when {
         model.locked -> LockScreen(model, onUnlock)
         !model.settings.guideSeen -> GuideScreen(model)
@@ -166,8 +183,8 @@ private fun MainTabs(model: KodeModel) {
     var chat by remember { mutableStateOf<ContactRec?>(null) }
     val shake = remember { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(model.activeChat) {
-        val id = model.activeChat ?: return@LaunchedEffect
-        chat = model.contacts.firstOrNull { it.id == id }
+        val id = model.activeChat
+        chat = id?.let { wanted -> model.contacts.firstOrNull { it.id == wanted } }
     }
     LaunchedEffect(model.nudgeEventID) {
         if (model.nudgeEventID == 0) return@LaunchedEffect
@@ -184,7 +201,11 @@ private fun MainTabs(model: KodeModel) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Spacer(Modifier.weight(1f))
-                    Text(model.t("tab.identity"), fontWeight = FontWeight.Bold)
+                    Text(
+                        model.t("tab.identity"),
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable { model.showIdentity = true },
+                    )
                     Spacer(Modifier.weight(1f))
                     TextButton(onClick = { model.showFeeds = true }) { Text("▶") }
                     TextButton(onClick = { model.showNowPlaying = true }) { Text("🎵") }
@@ -218,6 +239,7 @@ private fun MainTabs(model: KodeModel) {
             if (model.showFeeds) FeedsScreen(model)
             if (model.showNowPlaying) NowPlayingSheet(model)
             if (model.showSettings) SettingsScreen(model) { model.showSettings = false }
+            if (model.showIdentity) IdentityScreen(model) { model.showIdentity = false }
             model.incomingBanner?.let { banner ->
                 Text(
                     banner.second,
@@ -566,15 +588,54 @@ private fun IncomingCall(model: KodeModel) {
 @Composable
 private fun ActiveCall(model: KodeModel) {
     if (model.callPhase != "active" && model.callPhase != "ringing") return
-    Column(Modifier.fillMaxSize().background(Color(0xEE060608)).padding(24.dp), verticalArrangement = Arrangement.Center) {
-        Text(model.activeCall?.contactName ?: "", color = Color.White, fontSize = 24.sp)
-        Text(if (model.callPhase == "ringing") "Aranıyor..." else model.callPhase, color = Color.Gray)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TextButton(onClick = { model.updateCallMuted(!model.callMuted) }) { Text(if (model.callMuted) "Sessiz açık" else "Sessiz", color = Color.White) }
-            TextButton(onClick = { model.updateCallSpeaker(!model.callSpeaker) }) { Text(if (model.callSpeaker) "Hoparlör açık" else "Hoparlör", color = Color.White) }
-            TextButton(onClick = { model.updateCallBluetooth(!model.callBluetooth) }) { Text(if (model.callBluetooth) "Bluetooth açık" else "Bluetooth", color = Color.White) }
+    val context = LocalContext.current
+    var showRoutes by remember { mutableStateOf(false) }
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        model.toggleCallCamera(granted)
+    }
+    Box(Modifier.fillMaxSize().background(Color(0xEE060608))) {
+        Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
+            model.remoteCallJPEG?.let { bytes ->
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.let { bitmap ->
+                    Image(bitmap.asImageBitmap(), contentDescription = "Uzak kamera", modifier = Modifier.fillMaxWidth().height(240.dp).clip(RoundedCornerShape(18.dp)))
+                }
+            }
+            Text(model.activeCall?.contactName ?: "", color = Color.White, fontSize = 24.sp)
+            Text(if (model.callPhase == "ringing") "Aranıyor..." else model.callPhase, color = Color.Gray)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextButton(onClick = { model.updateCallMuted(!model.callMuted) }) { Text(if (model.callMuted) "Sessiz açık" else "Sessiz", color = Color.White) }
+                TextButton(onClick = {
+                    val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+                    if (model.callCameraOn || granted) model.toggleCallCamera(true) else cameraPermission.launch(Manifest.permission.CAMERA)
+                }) { Text(if (model.callCameraOn) "Kamera açık" else "Kamera", color = Color.White) }
+                TextButton(onClick = { showRoutes = true }) { Text("Hoparlör / Ses Çıkışı", color = Color.White) }
+            }
+            Button(onClick = { model.hangup() }) { Text(model.t("calls.hangup")) }
         }
-        Button(onClick = { model.hangup() }) { Text(model.t("calls.hangup")) }
+        if (model.callCameraOn) {
+            AndroidView(
+                factory = { ctx ->
+                    android.view.TextureView(ctx).also { view ->
+                        model.callCamera.attachPreview(view)
+                    }
+                },
+                modifier = Modifier.align(Alignment.TopEnd).padding(16.dp).size(108.dp, 152.dp).clip(RoundedCornerShape(16.dp)),
+            )
+        }
+        if (showRoutes) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { showRoutes = false },
+                title = { Text("Ses çıkışı") },
+                text = {
+                    Column {
+                        TextButton(onClick = { model.updateCallSpeaker(false); model.updateCallBluetooth(false); showRoutes = false }) { Text("Ahize") }
+                        TextButton(onClick = { model.updateCallSpeaker(true); showRoutes = false }) { Text("Hoparlör") }
+                        TextButton(onClick = { model.updateCallBluetooth(true); showRoutes = false }) { Text("Bluetooth / AirPods") }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { showRoutes = false }) { Text("Kapat") } },
+            )
+        }
     }
 }
 
@@ -691,6 +752,19 @@ private fun QrImage(payload: String) {
         }
     }
     AndroidView(factory = { android.widget.ImageView(it).apply { setImageBitmap(bitmap) } }, modifier = Modifier.size(180.dp).padding(8.dp))
+}
+
+@Composable
+private fun IdentityScreen(model: KodeModel, onClose: () -> Unit) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(16.dp).verticalScroll(rememberScrollState())) {
+        TextButton(onClick = onClose) { Text("‹ Geri") }
+        Text(model.t("tab.identity"), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text(model.settings.displayName, fontWeight = FontWeight.SemiBold)
+        Text(model.identity.kodeID, color = Color.Gray)
+        Text(model.meetCode, color = MaterialTheme.colorScheme.primary, fontSize = 20.sp)
+        QrImage(app.kode.crypto.MeetCode.qrPayload(model.meetCode))
+        TextButton(onClick = onClose) { Text("Kapat") }
+    }
 }
 
 @Composable

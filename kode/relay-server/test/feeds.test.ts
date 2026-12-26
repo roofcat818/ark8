@@ -86,6 +86,9 @@ describe("KODE relay v2 feeds", () => {
       if (url.includes("api.dailymotion.com")) {
         return { ok: true, status: 200, text: async () => JSON.stringify({ list: [{ id: "xabc", title: "DM Clip", "owner.screenname": "DM", thumbnail_url: "", created_time: 1 }] }) };
       }
+      if (url.includes("api.giphy.com")) {
+        return { ok: true, status: 200, text: async () => JSON.stringify({ data: [{ id: "gif1", title: "Wave", images: { fixed_height: { url: "https://media.giphy.com/wave.gif" }, original_mp4: { mp4: "https://media.giphy.com/wave.mp4" } } }] }) };
+      }
       if (url.includes("/@mkbhd")) {
         return {
           ok: true,
@@ -101,15 +104,21 @@ describe("KODE relay v2 feeds", () => {
       }
       return { ok: false, status: 404, text: async () => "" };
     });
-
+    try {
     const feeds = await fetch(`http://127.0.0.1:${port}/v1/feeds?category=tech`);
     assert.equal(feeds.status, 200);
     const feedBody = (await feeds.json()) as { ok: boolean; items: Array<{ id: string; embedUrl: string }> };
     assert.equal(feedBody.ok, true);
     assert.ok(feedBody.items.some((item) => item.id === "dQw4w9wgGcQ"));
+    assert.ok(feedBody.items.every((item) => item.id !== "shortsid123"));
     assert.ok(feedBody.items.some((item) => (item as { source?: string }).source === "dailymotion"));
+    assert.ok(feedBody.items.every((item) => (item as { source?: string }).source !== "archive"));
     assert.ok(feedBody.items.filter((item) => (item as { source?: string }).source === "youtube").every((item) => item.embedUrl.includes("youtube-nocookie.com")));
     assert.ok(feedBody.items.filter((item) => (item as { source?: string }).source === "youtube").every((item) => (item as { playerUrl?: string }).playerUrl?.includes("/v1/feeds/player?v=")));
+    const started = Date.now();
+    const cached = await fetch(`http://127.0.0.1:${port}/v1/feeds?category=tech`);
+    assert.equal(cached.status, 200);
+    assert.ok(Date.now() - started < 100);
 
     const player = await fetch(`http://127.0.0.1:${port}/v1/feeds/player?v=dQw4w9WgXcQ`);
     assert.equal(player.status, 200);
@@ -122,8 +131,11 @@ describe("KODE relay v2 feeds", () => {
     const injected = await fetch(`http://127.0.0.1:${port}/v1/feeds/player?v=${encodeURIComponent("<script>alert(1)</script>")}`);
     assert.equal(injected.status, 400);
 
-    const cached = await fetch(`http://127.0.0.1:${port}/v1/feeds?category=tech`);
-    assert.equal(cached.status, 200);
+    const shorts = await fetch(`http://127.0.0.1:${port}/v1/feeds?category=all`);
+    assert.equal(shorts.status, 200);
+    const shortsBody = (await shorts.json()) as { items: Array<{ id: string; isShort?: boolean; source?: string }> };
+    assert.ok(shortsBody.items.some((item) => item.id === "shortsid123"));
+    assert.ok(shortsBody.items.every((item) => item.source === "youtube" && item.isShort));
     const feedHits = hits.filter((url) => url.includes("feeds/videos.xml")).length;
     const cachedAgain = await fetch(`http://127.0.0.1:${port}/v1/feeds?category=tech`);
     assert.equal(cachedAgain.status, 200);
@@ -149,10 +161,18 @@ describe("KODE relay v2 feeds", () => {
     assert.equal(oembedBody.title, "Karma Police");
     assert.equal(oembedBody.artist, "Radiohead");
 
+    const gifs = await fetch(`http://127.0.0.1:${port}/v1/gifs?q=wave`);
+    assert.equal(gifs.status, 200);
+    const gifBody = (await gifs.json()) as { items: Array<{ previewUrl: string; mp4Url: string }> };
+    assert.ok(gifBody.items[0]?.previewUrl.includes("giphy.com"));
+    assert.ok(gifBody.items[0]?.mp4Url.includes(".mp4"));
+
     const bad = await fetch(`http://127.0.0.1:${port}/v1/now-playing/oembed?url=${encodeURIComponent("https://evil.example/track")}`);
     assert.equal(bad.status, 400);
     assert.equal(relay.store.diskWrites, 0);
-    await relay.close();
+    } finally {
+      await relay.close();
+    }
   });
 
   it("forwards binary call frames between two peers and drops the room on disconnect", async () => {
@@ -173,5 +193,74 @@ describe("KODE relay v2 feeds", () => {
     right.close();
     assert.equal(relay.store.diskWrites, 0);
     await relay.close();
+  });
+
+  it("relays call frames over HTTPS when WebSocket upgrade is unavailable", async () => {
+    const { relay, port } = await startFeedsRelay(async () => ({ ok: false, status: 404, text: async () => "" }));
+    const room = "b".repeat(32);
+    const posted = await fetch(`http://127.0.0.1:${port}/v1/call-frame`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ room, from: "peerleft01", b: Buffer.from([9, 8, 7]).toString("base64") }),
+    });
+    assert.equal(posted.status, 200);
+    const polled = await fetch(`http://127.0.0.1:${port}/v1/call-poll`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ room, peer: "peerright", waitMs: 200 }),
+    });
+    assert.equal(polled.status, 200);
+    const body = (await polled.json()) as { frames: Array<{ b: string }> };
+    assert.equal(body.frames.length, 1);
+    assert.deepEqual([...Buffer.from(body.frames[0]!.b, "base64")], [9, 8, 7]);
+    await relay.close();
+  });
+
+  it("exchanges encrypted call audio over HTTP POST/GET with instant wake", async () => {
+    const { relay, port } = await startFeedsRelay(async () => ({ ok: false, status: 404, text: async () => "" }));
+    try {
+      const room = "c".repeat(32);
+      const left = "peerleft01";
+      const right = "peerright";
+      const key = Buffer.alloc(32, 7);
+      const pcm = Buffer.from("kode-call-pcm-frame");
+      const { createCipheriv, randomBytes } = await import("node:crypto");
+      const nonce = randomBytes(12);
+      const cipher = createCipheriv("aes-256-gcm", key, nonce);
+      const sealed = Buffer.concat([cipher.update(pcm), cipher.final(), cipher.getAuthTag()]);
+      const frame = Buffer.concat([Buffer.from([0, 0, 0, 1]), nonce, sealed]);
+
+      const waiting = fetch(`http://127.0.0.1:${port}/v1/call-audio?room=${room}&peer=${right}&after=-1&wait=10000`);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      const posted = await fetch(`http://127.0.0.1:${port}/v1/call-audio?room=${room}&sender=${left}&seq=1`, {
+        method: "POST",
+        headers: { "content-type": "application/octet-stream" },
+        body: frame,
+      });
+      assert.equal(posted.status, 204);
+      const started = Date.now();
+      const polled = await waiting;
+      const latency = Date.now() - started;
+      assert.equal(polled.status, 200);
+      assert.ok(latency < 50, `wake latency ${latency}ms`);
+      const body = (await polled.json()) as { frames: Array<{ seq: number; dataBase64: string; kind: string }> };
+      assert.equal(body.frames.length, 1);
+      assert.equal(body.frames[0]?.seq, 1);
+      assert.equal(body.frames[0]?.kind, "audio");
+      assert.deepEqual([...Buffer.from(body.frames[0]!.dataBase64, "base64")], [...frame]);
+
+      const hangup = await fetch(`http://127.0.0.1:${port}/v1/call-audio?room=${room}&sender=${left}&seq=2&kind=hangup`, {
+        method: "POST",
+        headers: { "content-type": "application/octet-stream" },
+        body: Buffer.from("hangup"),
+      });
+      assert.equal(hangup.status, 204);
+      const control = await fetch(`http://127.0.0.1:${port}/v1/call-audio?room=${room}&peer=${right}&after=1&wait=200`);
+      const controlBody = (await control.json()) as { frames: Array<{ kind: string }> };
+      assert.equal(controlBody.frames[0]?.kind, "hangup");
+      assert.equal(relay.store.diskWrites, 0);
+    } finally {
+      await relay.close();
+    }
   });
 });

@@ -27,14 +27,26 @@ export const DEFAULT_CHANNELS: Record<string, string[]> = {
   music: ["UC0C-w0YjGpqDXGB8IHb662A"],
   science: ["UCHnyfMqiRRG1u-2MsSQLbXA"],
   sports: ["UCiWLfSweyRNmLpgEHekhoAg"],
+  gaming: ["UCKy1dAqELo0zrOtPkf0eTMw", "UCbu2SsF-Or3Rsn3NxqODImw"],
 };
 
+export const SHORTS_CHANNELS = [
+  "UCX6OQ3DkcsbYNE6H8uQQuVA",
+  "UCKy1dAqELo0zrOtPkf0eTMw",
+  "UC0C-w0YjGpqDXGB8IHb662A",
+  "UCBJycsmduvYEL83R_U4JriQ",
+];
+
 export function channelsFor(category: string, custom: string[]): string[] {
-  const base =
-    category === "all" || !DEFAULT_CHANNELS[category]
-      ? Object.values(DEFAULT_CHANNELS).flat()
-      : DEFAULT_CHANNELS[category];
-  return [...new Set([...base, ...custom.filter((id) => /^UC[\w-]{20,}$/.test(id))])];
+  const extras = custom.filter((id) => /^UC[\w-]{20,}$/.test(id));
+  if (category === "all") return [...new Set([...SHORTS_CHANNELS, ...extras])];
+  const base = DEFAULT_CHANNELS[category] ?? Object.values(DEFAULT_CHANNELS).flat();
+  return [...new Set([...base, ...extras])];
+}
+
+export function filterFeedShape(items: FeedItem[], category: string): FeedItem[] {
+  if (category === "all") return items.filter((item) => item.source === "youtube" && item.isShort);
+  return items.filter((item) => item.source !== "youtube" || !item.isShort);
 }
 
 export function embedUrl(videoId: string): string {
@@ -193,11 +205,17 @@ export class MemoryCache<T> {
   get(key: string): T | undefined {
     const hit = this.items.get(key);
     if (!hit) return undefined;
-    if (hit.expiresAt <= this.now()) {
-      this.items.delete(key);
-      return undefined;
-    }
+    if (hit.expiresAt <= this.now()) return undefined;
     return hit.value;
+  }
+
+  peek(key: string): T | undefined {
+    return this.items.get(key)?.value;
+  }
+
+  isFresh(key: string): boolean {
+    const hit = this.items.get(key);
+    return !!hit && hit.expiresAt > this.now();
   }
 
   set(key: string, value: T): void {
@@ -227,7 +245,9 @@ export function youtubePlayable(playerJson: string, region: string): boolean {
       playabilityStatus?: { status?: string; playableInEmbed?: boolean; reason?: string };
     };
     const status = json.playabilityStatus;
-    if (!status || status.status !== "OK") return false;
+    if (!status) return true;
+    if (status.status === "LOGIN_REQUIRED" || /bot|sign in/i.test(status.reason ?? "")) return true;
+    if (status.status !== "OK") return false;
     if (status.playableInEmbed === false) return false;
     if (region !== "GLOBAL" && /country|region/i.test(status.reason ?? "")) return false;
     return true;
@@ -250,10 +270,10 @@ export async function youtubeEmbeddable(
         videoId,
       }),
     });
-    if (!response.ok) return false;
+    if (!response.ok) return true;
     return youtubePlayable(await response.text(), region);
   } catch {
-    return false;
+    return true;
   }
 }
 

@@ -30,7 +30,12 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var callMuted = false
     @Published var callSpeaker = false
     @Published var callBluetooth = false
+    @Published var callCameraOn = false
+    @Published var remoteCallJPEG: Data?
+    @Published var cameraDenied = false
     @Published var micDenied = false
+    @Published var callConnectedAt: Date?
+    @Published var showGIFDrawer = false
     @Published var activeChatID: String?
     @Published var pendingOpenChatID: String?
     @Published var invite: InviteTicket?
@@ -51,6 +56,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var voicePlaybackProgress: Double = 0
     @Published var voicePlaybackPlaying = false
     @Published var voicePlaybackRate: Float = 1
+    @Published var presenceClock = Date()
 
     let identity: IdentityStore
     let vault: SecureVault
@@ -59,6 +65,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     let callsBridge = CallKitBridge()
     let callEngine = VoiceCallEngine()
     let callRelay = CallRelay()
+    let callCamera = CallCamera()
     let nowPlayingManager = NowPlayingManager()
     @Published var incomingCall: CallRecord?
     @Published var callPhase: String = ""
@@ -82,9 +89,14 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     private var callContactID: String?
     private var callRoom = ""
     private var callSecret = Data()
+    private var callKey = Data()
     private var ringTimeout: Task<Void, Never>?
     private let persistQueue = DispatchQueue(label: "app.kode.persist", qos: .utility)
     private var persistWork: DispatchWorkItem?
+    private var presenceTimer: Timer?
+    private var heartbeatTimer: Timer?
+    private var lastUserActivity = Date()
+    private var appIsActive = true
 
     var palette: KODEPalette { KODEPalette.make(theme: settings.theme, accentHex: settings.accentHex) }
     var kodeID: String { identity.kodeID }
@@ -170,6 +182,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
         persist()
         nowPlayingManager.start()
+        startPresenceLifecycle()
+        if onboarded { noteUserActivity() }
     }
 
     static let liveRelayURL = "https://kode-relay.apps.grok.bot"
@@ -241,7 +255,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     func restore() {
         guard let snap = vault.load() else { return }
         contacts = snap.contacts
-        messages = snap.messages
+        messages = snap.messages.map { message in
+            var copy = message
+            copy.expiresAt = MessageExpiry.clamped(createdAt: message.createdAt, expiresAt: message.expiresAt)
+            return copy
+        }
         calls = snap.calls
         profile = snap.profile
         settings = snap.settings
@@ -402,6 +420,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             }
             contact.statusText = contact.presenceLine
             contact.nowPlaying = shared.nowPlaying
+            if let stamp = shared.lastSeen {
+                contact.lastSeenAt = Date(timeIntervalSince1970: stamp)
+            } else {
+                contact.lastSeenAt = Date()
+            }
         }
     }
 
@@ -539,7 +562,63 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func setPresence(_ presence: PresenceStatus) {
+        lastUserActivity = Date()
+        profile.lastSeenAt = Date()
         updateProfile { $0.presence = presence }
+    }
+
+    func noteUserActivity() {
+        lastUserActivity = Date()
+        profile.lastSeenAt = lastUserActivity
+        let next = PresenceLifecycle.afterActivity(current: profile.presence)
+        if next != profile.presence {
+            profile.presence = next
+            profile.statusText = next.turkishLabel
+            persist()
+            broadcastProfile()
+        }
+    }
+
+    private func startPresenceLifecycle() {
+        presenceTimer?.invalidate()
+        presenceTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.refreshPresenceLifecycle() }
+        }
+        startHeartbeat()
+        refreshPresenceLifecycle()
+    }
+
+    private func startHeartbeat() {
+        heartbeatTimer?.invalidate()
+        heartbeatTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.appIsActive, self.onboarded else { return }
+                self.profile.lastSeenAt = Date()
+                self.broadcastProfile()
+            }
+        }
+    }
+
+    private func refreshPresenceLifecycle() {
+        presenceClock = Date()
+        guard onboarded else { return }
+        let idle = Date().timeIntervalSince(lastUserActivity)
+        let next = PresenceLifecycle.afterIdle(current: profile.presence, idle: idle)
+        if next != profile.presence {
+            profile.presence = next
+            profile.statusText = next.turkishLabel
+            persist()
+            broadcastProfile()
+        }
+        var changed = false
+        for idx in contacts.indices {
+            let shown = contacts[idx].displayedPresence
+            if contacts[idx].statusText != shown.turkishLabel, !contacts[idx].aboutHidden {
+                contacts[idx].statusText = contacts[idx].presenceLine
+                changed = true
+            }
+        }
+        if changed { persist() }
     }
 
     var activeContacts: [Contact] { contacts.filter { !$0.archived } }
@@ -602,7 +681,21 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func messages(for contactID: String) -> [ChatMessage] {
-        messages.filter { $0.contactID == contactID }.sorted { $0.createdAt < $1.createdAt }
+        messages.filter { $0.contactID == contactID && !$0.isExpired() }.sorted { $0.createdAt < $1.createdAt }
+    }
+
+    func sendGIF(_ gif: GIFItem, to contact: Contact) {
+        let url = gif.mp4Url.isEmpty ? gif.previewUrl : gif.mp4Url
+        sendText(url, to: contact, replyTo: nil)
+    }
+
+    func fetchGIFs(query: String) async -> [GIFItem] {
+        let path = query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "/v1/gifs" : "/v1/gifs"
+        let queryItems = query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? [:] : ["q": query]
+        guard let json = await relayGet(path: path, query: queryItems),
+              let raw = json["items"],
+              let data = try? JSONSerialization.data(withJSONObject: raw) else { return [] }
+        return (try? JSONDecoder().decode([GIFItem].self, from: data)) ?? []
     }
 
     func sendText(_ text: String, to contact: Contact, replyTo: String?) {
@@ -632,6 +725,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         )
         messages.append(message)
         persist()
+        noteUserActivity()
         triggerEmojiEffect(in: trimmed)
         transmit(kind: .text, body: Data(trimmed.utf8), to: contact, replyTo: replyTo, messageID: message.id)
         sendActivity(.idle, to: contact)
@@ -685,7 +779,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             return
         }
         lastNudgeAt[contact.id] = Date()
-        triggerNudge()
+        noteUserActivity()
+        haptics.softTick()
         let now = Date()
         messages.append(
             ChatMessage(
@@ -1005,8 +1100,13 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         activeCall = record
         callPhase = "ringing"
         callRoom = CallFrame.roomToken()
+        callKey = CallFrame.freshCallKey()
         relay.setPollWait(200)
-        sendCallSignal(type: "ring", callID: record.id, to: contact, extra: ["room": callRoom])
+        sendCallSignal(type: "ring", callID: record.id, to: contact, extra: [
+            "room": callRoom,
+            "callKey": callKey.base64EncodedString(),
+        ])
+        haptics.playCallTone("tone-ringback", loop: true)
         ringTimeout?.cancel()
         ringTimeout = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 30_000_000_000)
@@ -1036,14 +1136,26 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         call.missed = false
         activeCall = call
         callPhase = "active"
-        sendCallSignal(type: "answer", callID: call.id, to: contact, extra: ["room": callRoom])
+        callConnectedAt = Date()
+        sendCallSignal(type: "answer", callID: call.id, to: contact, extra: [
+            "room": callRoom,
+            "callKey": callKey.base64EncodedString(),
+        ])
         relay.setPollWait(200)
+        haptics.playCallTone("tone-connected", loop: false)
         startCallAudio(with: contact)
     }
 
     func declineIncomingCall() {
         guard let call = incomingCall, let contact = contacts.first(where: { $0.id == call.contactID }) else { return }
+        haptics.stopCallTone()
+        haptics.playCallTone("tone-ended", loop: false)
         sendCallSignal(type: "decline", callID: call.id, to: contact)
+        if !callRoom.isEmpty, !callKey.isEmpty {
+            callRelay.connect(relayURL: Self.liveRelayURL, room: callRoom, secret: callKey)
+            callRelay.sendControl("decline")
+            callRelay.disconnect()
+        }
         var missed = call
         missed.missed = true
         if settings.callLogRule == .twentyFourHours { calls.insert(missed, at: 0) }
@@ -1073,13 +1185,48 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         callEngine.applyRoute(speaker: callSpeaker, bluetooth: callBluetooth)
     }
 
+    func toggleCallCamera() {
+        if callCameraOn {
+            stopCallCamera()
+            return
+        }
+        AVCaptureDevice.requestAccess(for: .video) { [weak self] granted in
+            Task { @MainActor in
+                guard let self else { return }
+                guard granted else {
+                    self.cameraDenied = true
+                    self.toast = "Kamera izni gerekli"
+                    return
+                }
+                do {
+                    self.callCamera.onJPEG = { [weak self] jpeg in
+                        self?.callRelay.sendVideo(jpeg)
+                    }
+                    try self.callCamera.start()
+                    self.callCameraOn = true
+                } catch {
+                    self.toast = "Kamera başlatılamadı"
+                }
+            }
+        }
+    }
+
+    private func stopCallCamera() {
+        callCamera.stop()
+        callCameraOn = false
+    }
+
     private func endCall(localOnly: Bool, missed: Bool) {
         guard var record = activeCall else { return }
         ringTimeout?.cancel()
         ringTimeout = nil
         if !localOnly, let contact = contacts.first(where: { $0.id == record.contactID }) {
             sendCallSignal(type: "hangup", callID: record.id, to: contact)
+            callRelay.sendControl("hangup")
         }
+        haptics.stopCallTone()
+        haptics.playCallTone("tone-ended", loop: false)
+        callConnectedAt = nil
         stopCallAudio()
         record.missed = missed || record.missed
         record.duration = Date().timeIntervalSince(record.startedAt)
@@ -1101,11 +1248,14 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     private func startCallAudio(with contact: Contact) {
         ringTimeout?.cancel()
         ringTimeout = nil
-        let secret = (try? PairwiseSession.sharedSecret(
+        if callKey.count != 32,
+           let secret = try? PairwiseSession.sharedSecret(
             myAgreementPrivate: identity.identity.agreementPrivate,
             theirAgreementPublic: contact.agreementPub
-        )) ?? Data()
-        callSecret = secret
+           ) {
+            callKey = CallFrame.deriveKey(secret: secret, room: callRoom).withUnsafeBytes { Data($0) }
+        }
+        callSecret = callKey
         callContactID = contact.id
         callMuted = false
         callSpeaker = false
@@ -1117,8 +1267,24 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 self?.callEngine.play(pcm)
             }
         }
-        if callRoom.isEmpty { callRoom = CallFrame.roomToken() }
-        callRelay.connect(relayURL: Self.liveRelayURL, room: callRoom, secret: secret)
+        callRelay.onVideo = { [weak self] jpeg in
+            Task { @MainActor in
+                self?.remoteCallJPEG = jpeg
+            }
+        }
+        guard !callRoom.isEmpty, callKey.count == 32 else {
+            toast = "Arama odası kurulamadı"
+            return
+        }
+        callRelay.onControl = { [weak self] kind in
+            Task { @MainActor in
+                guard let self else { return }
+                if kind == "decline" || kind == "hangup" {
+                    self.endCall(localOnly: true, missed: kind == "decline")
+                }
+            }
+        }
+        callRelay.connect(relayURL: Self.liveRelayURL, room: callRoom, secret: callKey)
         callEngine.onCaptured = { [weak self] pcm in
             self?.callRelay.send(pcm: pcm)
         }
@@ -1133,7 +1299,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     private func stopCallAudio() {
         callRelay.disconnect()
         callEngine.stop()
+        stopCallCamera()
+        remoteCallJPEG = nil
         callSecret.removeAll()
+        callKey.removeAll()
         callContactID = nil
         callRoom = ""
         callMuted = false
@@ -1566,6 +1735,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             if settings.hideNotificationPreview {
                 notify(body: "Yeni şifreli mesaj")
             }
+            presentIncoming(from: contact, preview: card.title)
             return
         case .receipt:
             if let id = String(data: payload.body, encoding: .utf8),
@@ -1624,9 +1794,18 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             notify(body: "Yeni şifreli mesaj")
         }
         if kind == .text { triggerEmojiEffect(in: text) }
-        if activeChatID != contact.id {
-            incomingBanner = IncomingBanner(contactID: contact.id, name: contact.shownName, preview: settings.hideNotificationPreview ? "Yeni şifreli mesaj" : text)
-        }
+        presentIncoming(from: contact, preview: text)
+    }
+
+    private func presentIncoming(from contact: Contact, preview: String) {
+        guard activeChatID != contact.id else { return }
+        incomingBanner = IncomingBanner(
+            contactID: contact.id,
+            name: contact.shownName,
+            preview: settings.hideNotificationPreview ? "Yeni şifreli mesaj" : preview
+        )
+        haptics.softTick()
+        haptics.playEffectSound("fx-notify")
     }
 
     private func handleCallSignal(_ body: Data, from contact: Contact) {
@@ -1634,7 +1813,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
               let type = json["type"], let callID = json["callId"] else { return }
         switch type {
         case "ring":
-            callRoom = json["room"] ?? CallFrame.roomToken()
+            let room = json["room"].flatMap { $0.isEmpty ? nil : $0 } ?? CallFrame.roomID(callID: callID)
+            callRoom = room
+            if let encoded = json["callKey"], let key = Data(base64Encoded: encoded), key.count == 32 {
+                callKey = key
+            }
             incomingCall = CallRecord(
                 id: callID,
                 contactID: contact.id,
@@ -1648,13 +1831,23 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             )
             callPhase = "incoming"
             relay.setPollWait(200)
+            haptics.playCallTone("tone-ringtone", loop: true)
+            haptics.nudgeBurst()
         case "answer":
             if let room = json["room"], !room.isEmpty { callRoom = room }
+            if let encoded = json["callKey"], let key = Data(base64Encoded: encoded), key.count == 32 {
+                callKey = key
+            }
             callPhase = "active"
+            callConnectedAt = Date()
             relay.setPollWait(200)
+            haptics.stopCallTone()
+            haptics.playCallTone("tone-connected", loop: false)
             startCallAudio(with: contact)
         case "decline":
             ringTimeout?.cancel()
+            haptics.stopCallTone()
+            haptics.playCallTone("tone-ended", loop: false)
             stopCallAudio()
             if incomingCall?.id == callID { incomingCall = nil }
             if var record = activeCall, record.id == callID {
@@ -1667,6 +1860,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             persist()
         case "hangup":
             ringTimeout?.cancel()
+            haptics.stopCallTone()
+            haptics.playCallTone("tone-ended", loop: false)
+            callConnectedAt = nil
             stopCallAudio()
             if incomingCall?.id == callID { incomingCall = nil }
             if activeCall?.id == callID { activeCall = nil }
@@ -1701,6 +1897,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     func triggerNudge() {
         if settings.hapticPattern || settings.nudgeEnabled { haptics.nudgeBurst() }
+        haptics.playEffectSound("fx-notify")
         if settings.shakeAnimation {
             nudgeShake = true
             nudgeShakeTrigger += 1
@@ -1770,12 +1967,12 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     func purgeExpired() {
         let now = Date()
-        let expiredMessages = messages.filter { now >= $0.expiresAt }
+        let expiredMessages = messages.filter { $0.isExpired(now: now) }
         for msg in expiredMessages {
             if let file = msg.audioFile { vault.deleteBlob(file) }
             if let file = msg.mediaFile { vault.deleteBlob(file) }
         }
-        messages.removeAll { now >= $0.expiresAt }
+        messages.removeAll { $0.isExpired(now: now) }
         if settings.callLogRule == .twentyFourHours {
             calls.removeAll { now >= $0.expiresAt }
         }
@@ -1835,6 +2032,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             Task { @MainActor in
                 guard let self else { return }
                 self.enteredBackground = true
+                self.appIsActive = false
+                self.heartbeatTimer?.invalidate()
                 self.backgroundedAt = Date()
                 self.flushPersist()
                 if self.settings.hideAppSwitcher { self.switcherShield = true }
@@ -1844,6 +2043,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             Task { @MainActor in
                 guard let self else { return }
                 self.switcherShield = false
+                self.appIsActive = true
+                self.startHeartbeat()
+                self.noteUserActivity()
                 self.purgeExpired()
                 guard self.enteredBackground else { return }
                 self.enteredBackground = false

@@ -17,6 +17,7 @@ struct MainTabView: View {
         }
         .toolbarBackground(model.palette.surface, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
+        .tint(model.palette.accent)
         .background(model.palette.background.ignoresSafeArea())
         .fullScreenCover(isPresented: $model.showFeeds) {
             FeedsView()
