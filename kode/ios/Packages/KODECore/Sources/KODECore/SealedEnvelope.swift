@@ -11,6 +11,8 @@ public enum PayloadKind: String, Codable, Sendable {
     case screenshotAlert
     case callSignal
     case profile
+    case intro
+    case voiceListened
     case dummy
     case destructNotice
 }

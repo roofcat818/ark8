@@ -261,6 +261,15 @@ final class KODECoreTests: XCTestCase {
         XCTAssertLessThanOrEqual(delay, 15)
     }
 
+    func testIntroMailboxIsStableAndOpaque() {
+        let id = LocalIdentity.generate()
+        let a = BlindMailbox.introToken(agreementPublic: id.publicIdentity.agreement)
+        let b = BlindMailbox.introToken(agreementPublic: id.publicIdentity.agreement)
+        XCTAssertEqual(a, b)
+        XCTAssertEqual(a.count, 32)
+        XCTAssertNotEqual(a, BlindMailbox.introToken(agreementPublic: LocalIdentity.generate().publicIdentity.agreement))
+    }
+
     func testFixedBucketsAreExactly4_16_64KB() {
         XCTAssertEqual(PacketBucket.kb4.rawValue, 4096)
         XCTAssertEqual(PacketBucket.kb16.rawValue, 16384)

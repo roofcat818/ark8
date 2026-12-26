@@ -90,11 +90,14 @@ struct ChatScreen: View {
             Button {
                 model.sendNudge(to: contact)
             } label: {
-                Image(systemName: "waveform.path")
-                    .padding(8)
-                    .background(model.palette.elevated)
-                    .clipShape(Circle())
+                Label(model.t("chat.nudge"), systemImage: "bell.and.waves.left.and.right.fill")
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .background(model.palette.accent.opacity(0.22))
+                    .clipShape(Capsule())
             }
+            .accessibilityLabel(model.t("chat.nudge"))
             Button {
                 model.startCall(with: contact)
             } label: {
@@ -126,7 +129,7 @@ struct ChatScreen: View {
                     Button {
                         model.playVoice(message)
                     } label: {
-                        Label(message.listened ? model.t("chat.listened") : model.t("chat.voice"), systemImage: "play.fill")
+                        Label(model.t("chat.voice"), systemImage: "play.fill")
                             .padding(12)
                             .foregroundStyle(message.outgoing ? model.palette.onAccent : model.palette.text)
                             .background(message.outgoing ? model.palette.bubbleMine : model.palette.bubbleTheirs)
@@ -312,10 +315,11 @@ struct ChatScreen: View {
 
     private func statusTicks(_ status: DeliveryStatus) -> String {
         switch status {
-        case .sending: return "…"
+        case .sending: return "◷"
         case .sent: return "✓"
         case .delivered: return "✓✓"
         case .read: return "✓✓"
+        case .failed: return "!"
         }
     }
 }

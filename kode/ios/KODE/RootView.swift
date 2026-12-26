@@ -40,6 +40,22 @@ struct RootView: View {
                     .modifier(ShakeEffect(animating: model.nudgeShake))
             }
 
+            if let incoming = model.incomingCall {
+                VStack(spacing: 16) {
+                    Text(model.t("call.incoming")).font(.headline)
+                    Text(incoming.contactName).font(.title2.weight(.semibold))
+                    HStack(spacing: 24) {
+                        Button(model.t("call.decline")) { model.declineIncomingCall() }
+                            .foregroundStyle(model.palette.danger)
+                        Button(model.t("call.answer")) { model.answerIncomingCall() }
+                            .foregroundStyle(model.palette.accent)
+                    }
+                }
+                .padding(24)
+                .background(model.palette.elevated)
+                .clipShape(RoundedRectangle(cornerRadius: 20))
+            }
+
             if let toast = model.toast {
                 VStack {
                     Spacer()

@@ -2,7 +2,7 @@ import Foundation
 import KODECore
 
 enum DeliveryStatus: String, Codable {
-    case sending, sent, delivered, read
+    case sending, sent, delivered, read, failed
 }
 
 enum MessageKind: String, Codable {
@@ -134,7 +134,7 @@ struct KODESettings: Codable, Equatable {
     var callLogRule: CallLogDestructRule = .twentyFourHours
     var forceTURN: Bool = true
     var lowData: Bool = false
-    var relayURL: String = "wss://kode-relay.apps.grok.bot"
+    var relayURL: String = "https://kode-relay.apps.grok.bot"
     var demoMode: Bool = false
     var coverTraffic: Bool = false
     var nudgeEnabled: Bool = true

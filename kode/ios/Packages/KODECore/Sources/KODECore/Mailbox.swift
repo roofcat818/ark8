@@ -34,6 +34,17 @@ public enum BlindMailbox {
         Hex.encode(token(sharedSecret: sharedSecret, epoch: epoch, direction: direction))
     }
 
+    /// Personal intro mailbox so a scanner can deliver the first sealed envelope
+    /// before the recipient knows the sender's public key.
+    public static func introToken(agreementPublic: Data) -> Data {
+        let digest = SHA256.hash(data: Data("kode-intro-v1".utf8) + agreementPublic)
+        return Data(digest)
+    }
+
+    public static func introTokenHex(agreementPublic: Data) -> String {
+        Hex.encode(introToken(agreementPublic: agreementPublic))
+    }
+
     public static func subscriptionTokens(
         sharedSecret: Data,
         sendDirection: MailboxDirection,

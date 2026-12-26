@@ -319,6 +319,64 @@ describe("KODE relay", () => {
     await closeAll(relay, []);
   });
 
+  it("exchanges sealed envelopes over HTTPS send and poll with instant wake-up", async () => {
+    const { relay, port } = await startRelay();
+    const box = mailbox();
+    const id = envelopeId();
+    const blob = paddedBlob(4096);
+
+    const pollPromise = fetch(`http://127.0.0.1:${port}/v1/poll`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ mailbox: box, waitMs: 4000 }),
+    });
+    await new Promise((r) => setTimeout(r, 80));
+    const started = Date.now();
+    const send = await fetch(`http://127.0.0.1:${port}/v1/send`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ mailbox: box, id, b: b64(blob) }),
+    });
+    assert.equal(send.status, 200);
+    const polled = await pollPromise;
+    const elapsed = Date.now() - started;
+    assert.equal(polled.status, 200);
+    const body = (await polled.json()) as {
+      ok: boolean;
+      envelopes: Array<{ id: string; b: string }>;
+    };
+    assert.equal(body.ok, true);
+    assert.equal(body.envelopes.length, 1);
+    assert.equal(body.envelopes[0]?.id, id);
+    assert.deepEqual(Buffer.from(body.envelopes[0]!.b, "base64"), blob);
+    assert.ok(elapsed < 1500, `poll woke too slowly: ${elapsed}ms`);
+    assert.equal(relay.store.stats().envelopes, 0);
+    await closeAll(relay, []);
+  });
+
+  it("carries call-signal sized sealed blobs over HTTPS poll", async () => {
+    const { relay, port } = await startRelay();
+    const box = mailbox();
+    const blob = paddedBlob(16384);
+    const send = await fetch(`http://127.0.0.1:${port}/v1/send`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        envelopes: [{ mailbox: box, id: envelopeId(), b: b64(blob) }],
+      }),
+    });
+    assert.equal(send.status, 200);
+    const poll = await fetch(`http://127.0.0.1:${port}/v1/poll`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ mailbox: box, waitMs: 0 }),
+    });
+    const body = (await poll.json()) as { envelopes: Array<{ b: string }> };
+    assert.equal(body.envelopes.length, 1);
+    assert.equal(Buffer.from(body.envelopes[0]!.b, "base64").length, 16384);
+    await closeAll(relay, []);
+  });
+
   it("rejects identity-bearing protocol fields", () => {
     assert.equal(
       parseClientMessage(

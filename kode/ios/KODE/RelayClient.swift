@@ -11,47 +11,209 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
     private var task: URLSessionWebSocketTask?
     private var session: URLSession?
     private(set) var connected = false
+    private var httpBase: URL?
+    private var useHTTPS = false
+    private var mailboxes: Set<String> = []
+    private var pollTask: Task<Void, Never>?
+    private var reconnectWork: DispatchWorkItem?
+    private var lastURL = ""
 
     func connect(urlString: String) {
         disconnect()
-        guard let url = URL(string: urlString) else { return }
+        lastURL = urlString
+        guard let endpoint = Self.normalized(urlString) else { return }
         let config = URLSessionConfiguration.ephemeral
         config.urlCache = URLCache(memoryCapacity: 0, diskCapacity: 0)
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
         config.httpCookieStorage = nil
+        config.timeoutIntervalForRequest = 20
         session = URLSession(configuration: config, delegate: self, delegateQueue: .main)
-        task = session?.webSocketTask(with: url)
-        task?.resume()
-        listen()
+
+        if endpoint.preferHTTPS {
+            startHTTPS(base: endpoint.httpBase)
+        } else {
+            useHTTPS = false
+            httpBase = endpoint.httpBase
+            task = session?.webSocketTask(with: endpoint.wsURL)
+            task?.resume()
+            listen()
+            // If the edge proxy swallows the upgrade, fall back quickly.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
+                guard let self, !self.connected, !self.useHTTPS else { return }
+                self.startHTTPS(base: endpoint.httpBase)
+            }
+        }
     }
 
     func disconnect() {
+        reconnectWork?.cancel()
+        reconnectWork = nil
+        pollTask?.cancel()
+        pollTask = nil
         task?.cancel(with: .goingAway, reason: nil)
         task = nil
         session?.invalidateAndCancel()
         session = nil
         connected = false
+        useHTTPS = false
         delegate?.relayDidChange(connected: false)
     }
 
-    func subscribe(_ mailboxes: [String]) {
-        send(["t": "sub", "m": mailboxes])
+    func subscribe(_ boxes: [String]) {
+        for box in boxes { mailboxes.insert(box.lowercased()) }
+        if !useHTTPS {
+            send(["t": "sub", "m": Array(mailboxes)])
+        }
     }
 
-    func put(mailbox: String, id: String, blob: Data) {
+    func put(mailbox: String, id: String, blob: Data, completion: ((Bool) -> Void)? = nil) {
+        if useHTTPS {
+            postJSON(path: "/v1/send", body: [
+                "mailbox": mailbox,
+                "id": id,
+                "b": blob.base64EncodedString(),
+            ]) { ok, _ in
+                completion?(ok)
+            }
+            return
+        }
         send(["t": "put", "m": mailbox, "id": id, "b": blob.base64EncodedString()])
+        completion?(connected)
     }
 
     func ack(mailbox: String, id: String) {
+        if useHTTPS { return }
         send(["t": "ack", "m": mailbox, "id": id])
     }
 
     func putInvite(slot: String, blob: Data) {
+        if useHTTPS {
+            postJSON(path: "/invite", body: ["s": slot, "b": blob.base64EncodedString()]) { _, _ in }
+            return
+        }
         send(["t": "inv.put", "s": slot, "b": blob.base64EncodedString()])
     }
 
     func takeInvite(slot: String) {
         send(["t": "inv.take", "s": slot])
+    }
+
+    private func startHTTPS(base: URL) {
+        useHTTPS = true
+        httpBase = base
+        task?.cancel(with: .goingAway, reason: nil)
+        task = nil
+        checkHealthThenPoll()
+    }
+
+    private func checkHealthThenPoll() {
+        guard let base = httpBase else { return }
+        var request = URLRequest(url: base.appendingPathComponent("health"))
+        request.httpMethod = "GET"
+        session?.dataTask(with: request) { [weak self] data, response, _ in
+            guard let self else { return }
+            let ok = (response as? HTTPURLResponse)?.statusCode == 200
+                && (data.flatMap { String(data: $0, encoding: .utf8) }?.contains("\"ok\":true") ?? false)
+            DispatchQueue.main.async {
+                self.connected = ok
+                self.delegate?.relayDidChange(connected: ok)
+                if ok {
+                    self.startPollLoop()
+                } else {
+                    self.scheduleReconnect()
+                }
+            }
+        }.resume()
+    }
+
+    private func startPollLoop() {
+        pollTask?.cancel()
+        pollTask = Task { [weak self] in
+            while let self, !Task.isCancelled, self.useHTTPS {
+                let boxes = Array(self.mailboxes)
+                if boxes.isEmpty {
+                    try? await Task.sleep(nanoseconds: 800_000_000)
+                    continue
+                }
+                await withTaskGroup(of: Void.self) { group in
+                    for box in boxes {
+                        group.addTask { await self.pollOnce(mailbox: box) }
+                    }
+                }
+            }
+        }
+    }
+
+    private func pollOnce(mailbox: String) async {
+        guard let base = httpBase else { return }
+        var request = URLRequest(url: base.appendingPathComponent("v1/poll"))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: [
+            "mailbox": mailbox,
+            "waitMs": 12_000,
+        ])
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard code == 200,
+                  let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let envelopes = json["envelopes"] as? [[String: Any]] else {
+                await MainActor.run {
+                    self.connected = false
+                    self.delegate?.relayDidChange(connected: false)
+                    self.scheduleReconnect()
+                }
+                return
+            }
+            await MainActor.run {
+                self.connected = true
+                self.delegate?.relayDidChange(connected: true)
+                for env in envelopes {
+                    guard let id = env["id"] as? String,
+                          let b64 = env["b"] as? String,
+                          let blob = Data(base64Encoded: b64) else { continue }
+                    self.delegate?.relayDidReceive(mailbox: mailbox, id: id, blob: blob)
+                }
+            }
+        } catch {
+            await MainActor.run {
+                self.connected = false
+                self.delegate?.relayDidChange(connected: false)
+                self.scheduleReconnect()
+            }
+        }
+    }
+
+    private func postJSON(path: String, body: [String: Any], completion: @escaping (Bool, [String: Any]?) -> Void) {
+        guard let base = httpBase else {
+            completion(false, nil)
+            return
+        }
+        var request = URLRequest(url: base.appendingPathComponent(String(path.drop(while: { $0 == "/" }))))
+        // appendingPathComponent drops leading slash handling; build manually
+        request.url = URL(string: path, relativeTo: base)?.absoluteURL
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        session?.dataTask(with: request) { data, response, _ in
+            let ok = (response as? HTTPURLResponse)?.statusCode == 200
+            let json = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+            DispatchQueue.main.async { completion(ok, json) }
+        }.resume()
+    }
+
+    private func scheduleReconnect() {
+        reconnectWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, !self.lastURL.isEmpty else { return }
+            self.connect(urlString: self.lastURL)
+            if !self.mailboxes.isEmpty {
+                self.subscribe(Array(self.mailboxes))
+            }
+        }
+        reconnectWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0, execute: work)
     }
 
     private func send(_ object: [String: Any]) {
@@ -65,8 +227,14 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
             guard let self else { return }
             switch result {
             case .failure:
-                self.connected = false
-                self.delegate?.relayDidChange(connected: false)
+                if !self.useHTTPS {
+                    if let base = self.httpBase {
+                        self.startHTTPS(base: base)
+                    } else {
+                        self.connected = false
+                        self.delegate?.relayDidChange(connected: false)
+                    }
+                }
             case .success(let message):
                 self.connected = true
                 self.delegate?.relayDidChange(connected: true)
@@ -88,7 +256,35 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
     }
 
     func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask, didOpenWithProtocol protocol: String?) {
+        // A real 101 upgrade is required. Some proxies answer 200 with HTML and never open.
         connected = true
         delegate?.relayDidChange(connected: true)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        if task is URLSessionWebSocketTask, !useHTTPS, let base = httpBase {
+            startHTTPS(base: base)
+        }
+    }
+
+    private struct Endpoint {
+        var httpBase: URL
+        var wsURL: URL
+        var preferHTTPS: Bool
+    }
+
+    private static func normalized(_ raw: String) -> Endpoint? {
+        var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.hasPrefix("wss://") { text = "https://" + text.dropFirst(6) }
+        if text.hasPrefix("ws://") { text = "http://" + text.dropFirst(5) }
+        guard let http = URL(string: text), let host = http.host else { return nil }
+        let preferHTTPS = raw.lowercased().hasPrefix("https://")
+            || raw.lowercased().hasPrefix("http://")
+            || host.hasSuffix(".apps.grok.bot")
+            || raw.lowercased().hasPrefix("wss://") && host.hasSuffix(".apps.grok.bot")
+        var wsComponents = URLComponents(url: http, resolvingAgainstBaseURL: false)
+        wsComponents?.scheme = http.scheme == "http" ? "ws" : "wss"
+        guard let ws = wsComponents?.url else { return nil }
+        return Endpoint(httpBase: http, wsURL: ws, preferHTTPS: preferHTTPS || host.hasSuffix(".apps.grok.bot"))
     }
 }

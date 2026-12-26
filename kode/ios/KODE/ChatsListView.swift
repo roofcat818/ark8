@@ -38,7 +38,7 @@ struct ChatsListView: View {
             .navigationTitle(model.t("tab.chats"))
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Text(model.settings.demoMode ? "Demo" : (model.relayConnected ? "Röle" : "Çevrimdışı"))
+                    Text(model.settings.demoMode ? model.t("common.demo") : (model.relayConnected ? model.t("status.online") : model.t("status.offline")))
                         .font(.caption)
                         .foregroundStyle(model.palette.secondary)
                 }

@@ -35,6 +35,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     let haptics = HapticsAudio()
     let relay = RelayClient()
     let callsBridge = CallKitBridge()
+    let callEngine = VoiceCallEngine()
+    @Published var incomingCall: CallRecord?
+    @Published var callPhase: String = ""
 
     private var sessions: [String: RatchetState] = [:]
     private var demoPeer: LocalIdentity?
@@ -81,6 +84,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         observeLifecycle()
         if !settings.demoMode {
             relay.connect(urlString: settings.relayURL)
+            relay.subscribe([BlindMailbox.introTokenHex(agreementPublic: identity.publicIdentity.agreement)])
         }
         if settings.demoMode { ensureDemoPeer() }
         refreshCoverTraffic()
@@ -199,12 +203,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             collapsed: false
         )
         messages.append(message)
-        transmit(kind: .text, body: Data(trimmed.utf8), to: contact, replyTo: replyTo)
-        message.status = .delivered
-        if let idx = messages.firstIndex(where: { $0.id == message.id }) {
-            messages[idx].status = .delivered
-        }
         persist()
+        transmit(kind: .text, body: Data(trimmed.utf8), to: contact, replyTo: replyTo, messageID: message.id)
         if contact.isDemo {
             typingContactID = contact.id
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
@@ -228,15 +228,15 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             outgoing: true,
             createdAt: now,
             expiresAt: AutoDestructEngine.expiry(createdAt: now, interval: settings.defaultDestruct),
-            status: .delivered,
+            status: .sending,
             replyTo: nil,
             reaction: nil,
-            listened: true,
+            listened: false,
             collapsed: false
         )
         messages.append(message)
-        transmit(kind: .voice, body: data, to: contact, replyTo: nil)
         persist()
+        transmit(kind: .voice, body: data, to: contact, replyTo: nil, messageID: message.id)
         if contact.isDemo {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                 self.receiveDemo(kind: .voice, body: data, from: contact)
@@ -251,6 +251,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             return
         }
         lastNudgeAt[contact.id] = Date()
+        triggerNudge()
         let now = Date()
         messages.append(
             ChatMessage(
@@ -270,7 +271,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 collapsed: false
             )
         )
-        transmit(kind: .nudge, body: Data("nudge".utf8), to: contact, replyTo: nil)
+        transmit(kind: .nudge, body: Data("nudge".utf8), to: contact, replyTo: nil, messageID: nil)
         persist()
         if contact.isDemo {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
@@ -301,7 +302,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 collapsed: false
             )
         )
-        transmit(kind: .viewOnce, body: payload, to: contact, replyTo: nil)
+        transmit(kind: .viewOnce, body: payload, to: contact, replyTo: nil, messageID: nil)
         MemoryZeroize.wipe(&payload)
         persist()
         if contact.isDemo {
@@ -366,6 +367,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         guard let file = message.audioFile, let data = vault.readBlob(file) else { return }
         haptics.play(data: data, earpiece: settings.proximityEarpiece)
         markVoiceListened(message)
+        if !message.outgoing {
+            transmit(kind: .voiceListened, body: Data(message.id.utf8), to: contacts.first(where: { $0.id == message.contactID }) ?? Contact(id: message.contactID, displayName: "", statusText: "", agreementPub: Data(), signingPub: Data(), verified: false, blockedUnknown: false, isDemo: false), replyTo: nil, messageID: nil)
+        }
     }
 
     func createInvite() {
@@ -419,8 +423,28 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         )
         if !contacts.contains(where: { $0.id == contact.id }) {
             contacts.append(contact)
+            _ = session(for: contact, initiator: true)
             persist()
+            sendIntro(to: contact)
         }
+    }
+
+    private func sendIntro(to contact: Contact) {
+        let payload = InnerPayload(
+            kind: .intro,
+            senderKodeID: kodeID,
+            senderAgreementPub: identity.publicIdentity.agreement,
+            senderSigningPub: identity.publicIdentity.signing,
+            body: Data(kodeID.utf8)
+        )
+        guard let blob = try? IntroSeal.seal(payload: payload, recipientAgreementPub: contact.agreementPub) else { return }
+        let mailbox = BlindMailbox.introTokenHex(agreementPublic: contact.agreementPub)
+        let id = Hex.encode(Data((0..<16).map { _ in UInt8.random(in: 0...255) }))
+        relay.subscribe([
+            mailbox,
+            BlindMailbox.introTokenHex(agreementPublic: identity.publicIdentity.agreement),
+        ])
+        relay.put(mailbox: mailbox, id: id, blob: blob)
     }
 
     var qrPayload: String {
@@ -428,6 +452,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func startCall(with contact: Contact) {
+        if !settings.demoMode && !relayConnected {
+            toast = "Çevrimdışısınız. Arama başlatılamadı."
+            return
+        }
         let now = Date()
         let record = CallRecord(
             id: UUID().uuidString,
@@ -441,17 +469,65 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             expiresAt: AutoDestructEngine.expiry(createdAt: now, interval: .twentyFourHours)
         )
         activeCall = record
-        callsBridge.startOutgoing(uuid: UUID(), handle: contact.displayName)
+        callPhase = "ringing"
+        sendCallSignal(type: "ring", callID: record.id, to: contact)
+    }
+
+    func answerIncomingCall() {
+        guard var call = incomingCall, let contact = contacts.first(where: { $0.id == call.contactID }) else { return }
+        incomingCall = nil
+        call.missed = false
+        activeCall = call
+        callPhase = "active"
+        sendCallSignal(type: "answer", callID: call.id, to: contact)
+        startCallAudio(with: contact)
+    }
+
+    func declineIncomingCall() {
+        guard let call = incomingCall, let contact = contacts.first(where: { $0.id == call.contactID }) else { return }
+        sendCallSignal(type: "hangup", callID: call.id, to: contact)
+        var missed = call
+        missed.missed = true
+        if settings.callLogRule == .twentyFourHours { calls.insert(missed, at: 0) }
+        incomingCall = nil
+        persist()
     }
 
     func endCall() {
         guard var record = activeCall else { return }
+        if let contact = contacts.first(where: { $0.id == record.contactID }) {
+            sendCallSignal(type: "hangup", callID: record.id, to: contact)
+        }
+        callEngine.stop()
         record.duration = Date().timeIntervalSince(record.startedAt)
         if settings.callLogRule == .twentyFourHours {
             calls.insert(record, at: 0)
         }
         activeCall = nil
+        callPhase = ""
         persist()
+    }
+
+    private func sendCallSignal(type: String, callID: String, to contact: Contact, audio: Data? = nil) {
+        var body: [String: String] = ["type": type, "callId": callID]
+        if let audio { body["audio"] = audio.base64EncodedString() }
+        let data = (try? JSONSerialization.data(withJSONObject: body)) ?? Data()
+        transmit(kind: .callSignal, body: data, to: contact, replyTo: nil, messageID: nil)
+    }
+
+    private func startCallAudio(with contact: Contact) {
+        let secret = (try? PairwiseSession.sharedSecret(
+            myAgreementPrivate: identity.identity.agreementPrivate,
+            theirAgreementPublic: contact.agreementPub
+        )) ?? Data()
+        let key = SymmetricKey(data: SHA256.hash(data: secret + Data("kode-call-audio".utf8)))
+        callEngine.onCaptured = { [weak self] pcm in
+            guard let self, let sealed = VoiceCallEngine.seal(pcm, key: key) else { return }
+            Task { @MainActor in
+                self.sendCallSignal(type: "audio", callID: self.activeCall?.id ?? "", to: contact, audio: sealed)
+            }
+        }
+        try? callEngine.start()
     }
 
     func deleteCall(_ record: CallRecord) {
@@ -575,13 +651,49 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 return
             }
         }
+        if let payload = try? openIntro(blob: blob) {
+            let contact = upsertContact(from: payload)
+            ingest(payload, from: contact)
+            persist()
+        }
+    }
+
+    private func openIntro(blob: Data) throws -> InnerPayload? {
+        try IntroSeal.open(blob: blob, recipientPrivate: identity.identity.agreementPrivate)
+    }
+
+    @discardableResult
+    private func upsertContact(from payload: InnerPayload) -> Contact {
+        if let existing = contacts.first(where: { $0.id == payload.senderKodeID }) {
+            return existing
+        }
+        let contact = Contact(
+            id: payload.senderKodeID,
+            displayName: payload.senderKodeID,
+            statusText: "",
+            agreementPub: payload.senderAgreementPub,
+            signingPub: payload.senderSigningPub,
+            verified: false,
+            blockedUnknown: false,
+            isDemo: false
+        )
+        contacts.append(contact)
+        _ = session(for: contact, initiator: false)
+        return contact
     }
 
     func relayDidChange(connected: Bool) {
         relayConnected = connected
     }
 
-    private func transmit(kind: PayloadKind, body: Data, to contact: Contact, replyTo: String?) {
+    private func transmit(
+        kind: PayloadKind,
+        body: Data,
+        to contact: Contact,
+        replyTo: String?,
+        messageID: String?,
+        mailboxOverride: String? = nil
+    ) {
         guard var state = sessions[contact.id] ?? Optional(session(for: contact, initiator: true)) else { return }
         let payload = InnerPayload(
             kind: kind,
@@ -600,13 +712,31 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             sendDirection: .initiatorToResponder,
             receiveDirection: .responderToInitiator
         )
-        if let packet = try? SealedSender.seal(payload: payload, state: &state, mailboxHex: tokens.send) {
+        let mailbox = mailboxOverride ?? tokens.send
+        if let packet = try? SealedSender.seal(payload: payload, state: &state, mailboxHex: mailbox) {
             sessions[contact.id] = state
-            if !settings.demoMode {
-                relay.subscribe([tokens.send] + tokens.receive)
-                relay.put(mailbox: packet.mailboxHex, id: packet.envelopeID, blob: packet.blob)
+            if settings.demoMode {
+                markStatus(messageID, .sent)
+            } else if !relayConnected {
+                markStatus(messageID, .failed)
+            } else {
+                relay.subscribe(
+                    [tokens.send, BlindMailbox.introTokenHex(agreementPublic: identity.publicIdentity.agreement)]
+                    + tokens.receive
+                )
+                relay.put(mailbox: packet.mailboxHex, id: packet.envelopeID, blob: packet.blob) { [weak self] ok in
+                    self?.markStatus(messageID, ok ? .sent : .failed)
+                }
             }
+        } else {
+            markStatus(messageID, .failed)
         }
+    }
+
+    private func markStatus(_ messageID: String?, _ status: DeliveryStatus) {
+        guard let messageID, let idx = messages.firstIndex(where: { $0.id == messageID }) else { return }
+        messages[idx].status = status
+        persist()
     }
 
     private func receiveDemo(kind: PayloadKind, body: Data, from contact: Contact) {
@@ -644,9 +774,27 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         case .screenshotAlert:
             kind = .system
             text = "Karşı taraf ekran görüntüsü aldı"
+        case .receipt:
+            if let id = String(data: payload.body, encoding: .utf8),
+               let idx = messages.firstIndex(where: { $0.id == id && $0.outgoing }) {
+                messages[idx].status = .delivered
+            }
+            return
+        case .voiceListened:
+            if let id = String(data: payload.body, encoding: .utf8),
+               let idx = messages.firstIndex(where: { $0.contactID == contact.id && $0.outgoing && $0.kind == .voice && ($0.id == id || id == "voice") }) {
+                collapseVoice(at: idx)
+            }
+            return
+        case .callSignal:
+            handleCallSignal(payload.body, from: contact)
+            return
+        case .intro, .profile:
+            return
         default:
             break
         }
+        transmit(kind: .receipt, body: Data((messages.last?.id ?? "").utf8), to: contact, replyTo: nil, messageID: nil)
         messages.append(
             ChatMessage(
                 id: UUID().uuidString,
@@ -670,6 +818,47 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
     }
 
+    private func handleCallSignal(_ body: Data, from contact: Contact) {
+        guard let json = try? JSONSerialization.jsonObject(with: body) as? [String: String],
+              let type = json["type"], let callID = json["callId"] else { return }
+        switch type {
+        case "ring":
+            incomingCall = CallRecord(
+                id: callID,
+                contactID: contact.id,
+                contactName: contact.displayName,
+                outgoing: false,
+                missed: true,
+                startedAt: Date(),
+                duration: 0,
+                relayed: settings.forceTURN,
+                expiresAt: AutoDestructEngine.expiry(createdAt: Date(), interval: .twentyFourHours)
+            )
+            callPhase = "incoming"
+        case "answer":
+            callPhase = "active"
+            startCallAudio(with: contact)
+        case "hangup":
+            callEngine.stop()
+            if incomingCall?.id == callID { incomingCall = nil }
+            if activeCall?.id == callID { activeCall = nil }
+            callPhase = ""
+        case "audio":
+            if let b64 = json["audio"], let sealed = Data(base64Encoded: b64) {
+                let secret = (try? PairwiseSession.sharedSecret(
+                    myAgreementPrivate: identity.identity.agreementPrivate,
+                    theirAgreementPublic: contact.agreementPub
+                )) ?? Data()
+                let key = SymmetricKey(data: SHA256.hash(data: secret + Data("kode-call-audio".utf8)))
+                if let pcm = VoiceCallEngine.open(sealed, key: key) {
+                    callEngine.play(pcm)
+                }
+            }
+        default:
+            break
+        }
+    }
+
     func triggerNudge() {
         if settings.hapticPattern { haptics.nudgeBurst() }
         if settings.shakeAnimation {
@@ -682,7 +871,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     func screenshotTaken() {
         guard settings.screenshotAlerts, let chat = activeChatID, let contact = contacts.first(where: { $0.id == chat }) else { return }
-        transmit(kind: .screenshotAlert, body: Data("screenshot".utf8), to: contact, replyTo: nil)
+        transmit(kind: .screenshotAlert, body: Data("screenshot".utf8), to: contact, replyTo: nil, messageID: nil)
         toast = "Ekran görüntüsü uyarısı gönderildi"
     }
 

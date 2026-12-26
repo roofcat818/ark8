@@ -73,7 +73,7 @@ struct VoiceCallView: View {
                 .font(.system(size: 36))
                 .foregroundStyle(model.palette.accent)
             Text(call.contactName).font(.largeTitle.weight(.semibold))
-            Text(model.t("call.encrypted"))
+            Text(model.callPhase == "ringing" ? model.t("call.ringing") : model.t("call.encrypted"))
                 .foregroundStyle(model.palette.secondary)
             HStack {
                 ForEach(sas, id: \.self) { item in

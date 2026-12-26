@@ -75,7 +75,7 @@ swift test
 
 Tek cihazda denemek için `Ayarlar → Ağ & Arama Gizliliği → Tek cihaz test / demo modu` açık kalsın. Röle olmadan sohbet, telsiz, titreşim ve imha akışları `Deneme Kişisi` üzerinden çalışır.
 
-Varsayılan röle adresi `wss://kode-relay.apps.grok.bot` olur ve demo modu kapalıdır. Tek cihazda denemek için demo modunu Ayarlar’dan açabilirsiniz. Adres Ayarlar’dan değiştirilebilir.
+Varsayılan röle adresi `https://kode-relay.apps.grok.bot` olur ve demo modu kapalıdır. Grok Build kenarı WebSocket yükseltmesini iletmediği için istemci HTTPS `POST /v1/send` ve `POST /v1/poll` kullanır; kayıtlı `wss://` adresi de otomatik olarak HTTPS’e düşer. Tek cihazda denemek için demo modunu Ayarlar’dan açabilirsiniz. Adres Ayarlar’dan değiştirilebilir.
 
 ## Tema ve dil
 

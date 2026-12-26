@@ -11,7 +11,7 @@ import {
 } from "./protocol.js";
 import { RamStore } from "./store.js";
 import { statusPage } from "./status.js";
-import { isHex, INVITE_SLOT_HEX_LEN } from "./constants.js";
+import { isHex, INVITE_SLOT_HEX_LEN, MAILBOX_HEX_LEN } from "./constants.js";
 
 export interface RelayOptions {
   host?: string;
@@ -42,6 +42,7 @@ export class RelayServer {
   private sweepTimer: NodeJS.Timeout | null = null;
   private readonly sockets = new Map<WebSocket, SocketState>();
   private readonly subscribers = new Map<string, Set<WebSocket>>();
+  private readonly pollWaiters = new Map<string, Set<() => void>>();
 
   constructor(opts: RelayOptions = {}) {
     this.host = opts.host ?? "127.0.0.1";
@@ -92,6 +93,10 @@ export class RelayServer {
     }
     this.sockets.clear();
     this.subscribers.clear();
+    for (const waiters of this.pollWaiters.values()) {
+      for (const wake of waiters) wake();
+    }
+    this.pollWaiters.clear();
     await new Promise<void>((resolve) => {
       this.wss?.close(() => resolve());
       if (!this.wss) resolve();
@@ -136,6 +141,39 @@ export class RelayServer {
       }
       const stored = this.store.putInvite(slot, blob);
       json(res, stored ? 200 : 409, stored ? { ok: true } : { ok: false, c: "invite_rejected" });
+      return;
+    }
+    if (req.method === "POST" && path === "/v1/send") {
+      const body = await readJson(req);
+      const items = normalizeSend(body);
+      if (!items) {
+        json(res, 400, { ok: false, c: "bad_envelope" });
+        return;
+      }
+      for (const item of items) {
+        const stored = this.store.putEnvelope(item.mailbox, item.id, item.blob);
+        if (!stored) {
+          json(res, 429, { ok: false, c: "queue_full" });
+          return;
+        }
+        this.fanout(item.mailbox, item.id, item.blob);
+        this.wakePollers(item.mailbox);
+      }
+      json(res, 200, { ok: true });
+      this.log.info("put", { bytes: items[0]?.blob.length ?? 0 });
+      return;
+    }
+    if (req.method === "POST" && path === "/v1/poll") {
+      const body = await readJson(req);
+      const mailbox =
+        typeof body?.mailbox === "string" ? body.mailbox.toLowerCase() : "";
+      const waitMs = clampWait(body?.waitMs);
+      if (!isHex(mailbox, MAILBOX_HEX_LEN)) {
+        json(res, 400, { ok: false, c: "bad_mailbox" });
+        return;
+      }
+      const envelopes = await this.waitForMail(mailbox, waitMs);
+      json(res, 200, { ok: true, envelopes });
       return;
     }
     if (req.method === "POST" && path === "/invite/take") {
@@ -255,16 +293,74 @@ export class RelayServer {
       id,
       b: encodeBlob(blob),
     };
-    const live = this.subscribers.get(mailbox);
-    if (live) {
-      for (const peer of live) {
-        if (peer !== socket && peer.readyState === peer.OPEN) {
-          this.send(peer, payload);
-        }
-      }
-    }
+    this.fanout(mailbox, id, blob, socket);
+    this.wakePollers(mailbox);
     this.send(socket, { t: "ok" });
     this.log.info("put", { bytes: blob.length });
+  }
+
+  private fanout(
+    mailbox: string,
+    id: string,
+    blob: Buffer,
+    except?: WebSocket,
+  ): void {
+    const payload: ServerMessage = {
+      t: "env",
+      m: mailbox,
+      id,
+      b: encodeBlob(blob),
+    };
+    const live = this.subscribers.get(mailbox);
+    if (!live) return;
+    for (const peer of live) {
+      if (peer !== except && peer.readyState === peer.OPEN) {
+        this.send(peer, payload);
+      }
+    }
+  }
+
+  private wakePollers(mailbox: string): void {
+    const waiters = this.pollWaiters.get(mailbox);
+    if (!waiters) return;
+    this.pollWaiters.delete(mailbox);
+    for (const wake of waiters) wake();
+  }
+
+  private waitForMail(
+    mailbox: string,
+    waitMs: number,
+  ): Promise<Array<{ m: string; id: string; b: string }>> {
+    const drain = () => {
+      const queued = this.store.list(mailbox);
+      for (const env of queued) this.store.ack(mailbox, env.id);
+      return queued.map((env) => ({
+        m: env.mailbox,
+        id: env.id,
+        b: encodeBlob(env.blob),
+      }));
+    };
+    const ready = drain();
+    if (ready.length > 0 || waitMs <= 0) return Promise.resolve(ready);
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        const set = this.pollWaiters.get(mailbox);
+        set?.delete(finish);
+        if (set && set.size === 0) this.pollWaiters.delete(mailbox);
+        resolve(drain());
+      };
+      const timer = setTimeout(finish, waitMs);
+      let set = this.pollWaiters.get(mailbox);
+      if (!set) {
+        set = new Set();
+        this.pollWaiters.set(mailbox, set);
+      }
+      set.add(finish);
+    });
   }
 
   private handleAck(socket: WebSocket, mailbox: string, id: string): void {
@@ -314,6 +410,35 @@ function json(
   res.end(JSON.stringify(body));
 }
 
+function clampWait(value: unknown): number {
+  const n = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return Math.min(15_000, Math.floor(n));
+}
+
+function normalizeSend(
+  body: Record<string, unknown> | null,
+): Array<{ mailbox: string; id: string; blob: Buffer }> | null {
+  if (!body) return null;
+  const rawItems = Array.isArray(body.envelopes) ? body.envelopes : [body];
+  const items: Array<{ mailbox: string; id: string; blob: Buffer }> = [];
+  for (const raw of rawItems) {
+    if (!raw || typeof raw !== "object") return null;
+    const item = raw as Record<string, unknown>;
+    const mailbox =
+      typeof item.mailbox === "string"
+        ? item.mailbox.toLowerCase()
+        : typeof item.m === "string"
+          ? item.m.toLowerCase()
+          : "";
+    const id = typeof item.id === "string" ? item.id.toLowerCase() : "";
+    const blob = typeof item.b === "string" ? decodeBlob(item.b) : null;
+    if (!isHex(mailbox, 64) || !isHex(id, 32) || !blob) return null;
+    items.push({ mailbox, id, blob });
+  }
+  return items.length > 0 ? items : null;
+}
+
 function readJson(
   req: http.IncomingMessage,
 ): Promise<Record<string, unknown> | null> {
@@ -322,7 +447,7 @@ function readJson(
     let size = 0;
     req.on("data", (chunk: Buffer) => {
       size += chunk.length;
-      if (size > 120_000) {
+      if (size > 512_000) {
         req.destroy();
         resolve(null);
         return;
