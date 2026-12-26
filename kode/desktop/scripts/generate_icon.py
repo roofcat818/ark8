@@ -7,8 +7,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 IOS_SCRIPT = ROOT.parent / "ios" / "generate_app_icon.py"
-OUT_PNG = ROOT / "build" / "icon.png"
-OUT_ICO = ROOT / "build" / "icon.ico"
+OUT_PNG = ROOT / "icons" / "icon.png"
+OUT_ICO = ROOT / "icons" / "icon.ico"
 
 
 def load_renderer():

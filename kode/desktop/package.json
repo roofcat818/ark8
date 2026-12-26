@@ -34,7 +34,7 @@
     "productName": "KODE",
     "directories": {
       "output": "release",
-      "buildResources": "build"
+      "buildResources": "icons"
     },
     "files": [
       "dist/**/*",
@@ -50,7 +50,7 @@
           ]
         }
       ],
-      "icon": "build/icon.ico",
+      "icon": "icons/icon.ico",
       "artifactName": "KODE-Windows-x64.exe"
     },
     "portable": {
