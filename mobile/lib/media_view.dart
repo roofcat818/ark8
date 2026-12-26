@@ -29,7 +29,7 @@ class _AmberTimerPill extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: const TextStyle(
+        style: TextStyle(
           fontFamily: 'Roboto',
           color: Ark8Theme.amber,
           fontWeight: FontWeight.w700,
@@ -107,12 +107,12 @@ class ViewOncePill extends StatelessWidget {
               ),
               if (!opened) ...[
                 const SizedBox(width: 6),
-                const Icon(Icons.lock_outline, size: 13, color: Ark8Theme.muted),
+                Icon(Icons.lock_outline, size: 13, color: Ark8Theme.muted),
                 const SizedBox(width: 6),
                 Container(
                   width: 7,
                   height: 7,
-                  decoration: const BoxDecoration(color: Ark8Theme.amber, shape: BoxShape.circle),
+                  decoration: BoxDecoration(color: Ark8Theme.amber, shape: BoxShape.circle),
                 ),
               ] else ...[
                 const SizedBox(width: 8),
@@ -308,7 +308,7 @@ class _ViewOnceViewerState extends State<ViewOnceViewer> {
                 : Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Icon(Icons.videocam, color: Ark8Theme.amber, size: 56),
+                      Icon(Icons.videocam, color: Ark8Theme.amber, size: 56),
                       const SizedBox(height: 12),
                       Text(
                         l10n.t('viewOnceHint'),

@@ -180,19 +180,23 @@ void main() {
     expect(clampDisappearSeconds(30), 30);
   });
 
-  test('nudge is limited to 2 per chat per 24h', () {
+  test('nudge is unlimited on send and receive during testing', () {
     final ledger = NudgeLedger();
     final t0 = DateTime.now().millisecondsSinceEpoch;
-    expect(ledger.label('PEER-0001', t0), '2/2');
     expect(ledger.trySend('PEER-0001', t0), true);
     expect(ledger.trySend('PEER-0001', t0 + 1), true);
-    expect(ledger.label('PEER-0001', t0 + 2), '0/2');
-    expect(ledger.trySend('PEER-0001', t0 + 3), false);
-    expect(ledger.trySend('PEER-0001', t0 + maxRetentionMs), true);
+    expect(ledger.trySend('PEER-0001', t0 + 2), true);
+    expect(ledger.trySend('PEER-0001', t0 + 3), true);
+    expect(ledger.tryAccept('PEER-0001', t0), true);
+    expect(ledger.tryAccept('PEER-0001', t0 + 1), true);
+    expect(ledger.tryAccept('PEER-0001', t0 + 2), true);
   });
 
   test('stickers and GIFs expire with the 24h vault ceiling', () {
     expect(isStickerId('sanctuary'), true);
+    expect(isStickerId('robot_wisp_wave'), true);
+    expect(isStickerId('retro_heart'), true);
+    expect(isStickerId('daily_gg'), true);
     expect(isStickerId('copied-msn'), false);
     expect(isGifBytes(Uint8List.fromList([0x47, 0x49, 0x46, 0x38, 0x39, 0x61])), true);
     final vault = ClientVault();

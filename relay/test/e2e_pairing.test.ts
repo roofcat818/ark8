@@ -138,7 +138,10 @@ async function sendPayload(
 ) {
   const envelope = encryptPayload(from, toPin, session, payload, x3dh);
   const blob = encodeBlob(envelope);
-  if (payload.body) assert.equal(blob.includes(payload.body), false);
+  if (payload.body) {
+    const decoded = Buffer.from(blob, 'base64url').toString('utf8');
+    assert.equal(decoded.includes(`"body":"${payload.body}"`), false);
+  }
   ws.send(JSON.stringify({ type: 'send', id: payload.id, to: toPin, blob }));
   await inbox.expect('sent');
 }

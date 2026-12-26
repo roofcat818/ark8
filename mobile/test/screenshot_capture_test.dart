@@ -273,8 +273,8 @@ void main() {
     expect(find.text('NOVA'), findsOneWidget);
     expect(find.byKey(const ValueKey('chat-header-voice')), findsOneWidget);
     expect(find.byKey(const ValueKey('chat-header-video')), findsOneWidget);
-    expect(find.text('D'), findsWidgets);
-    expect(find.text('R'), findsWidgets);
+    expect(find.text('İletildi'), findsWidgets);
+    expect(find.text('Okundu'), findsWidgets);
     expect(find.text('Fotoğraf'), findsWidgets);
     expect(find.text('Video'), findsWidgets);
     expect(find.text('Açıldı'), findsOneWidget);

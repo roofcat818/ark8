@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-const maxGifBytes = 400000;
+const maxGifBytes = 1500000;
 const gifMime = 'image/gif';
 
 const maxVoiceBytes = 1500000;
@@ -21,7 +21,7 @@ void assertGifPayload(Uint8List bytes) {
     throw const FormatException('attachment is not a GIF');
   }
   if (bytes.length > maxGifBytes) {
-    throw const FormatException('GIF exceeds 400 KB limit');
+    throw const FormatException('GIF exceeds size limit');
   }
 }
 

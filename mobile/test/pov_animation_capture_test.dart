@@ -215,6 +215,12 @@ Future<void> _encodeMp4(String framesDir, String output) async {
   expect(File(output).lengthSync(), greaterThan(20 * 1024));
 }
 
+Future<void> _encodeMp4ToArtifacts(String framesDir, String mp4Name) async {
+  final tmp = '/tmp/$mp4Name';
+  await _encodeMp4(framesDir, tmp);
+  await File(tmp).copy('$_artifactDir/$mp4Name');
+}
+
 Future<void> _captureClip(
   WidgetTester tester, {
   required String winkId,
@@ -237,14 +243,15 @@ Future<void> _captureClip(
   }
   framesDir.createSync(recursive: true);
 
-  const step = Duration(milliseconds: _clipMs ~/ _frameCount);
+  final clipMs = winkId == 'water_balloon' ? 3800 : winkId == 'kiss' ? 3600 : _clipMs;
+  final step = Duration(milliseconds: clipMs ~/ _frameCount);
   for (var i = 0; i < _frameCount; i++) {
     if (i > 0) await tester.pump(step);
     await _writeFrame(tester, '${framesDir.path}/frame_${i.toString().padLeft(3, '0')}.png');
   }
 
   expect(find.text('NOVA'), findsOneWidget);
-  await tester.runAsync(() => _encodeMp4(framesDir.path, '$_artifactDir/$mp4Name'));
+  await tester.runAsync(() => _encodeMp4ToArtifacts(framesDir.path, mp4Name));
 }
 
 void main() {

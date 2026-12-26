@@ -24,7 +24,11 @@ import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.view.Gravity
+import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.ImageView
 import androidx.core.app.ActivityCompat
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -46,10 +50,43 @@ class MainActivity : FlutterFragmentActivity() {
     private var gattServer: BluetoothGattServer? = null
     private val peers = mutableMapOf<String, BluetoothDevice>()
     private var advertisedPin: String = ""
+    private var privacyCover: FrameLayout? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
+    override fun onPause() {
+        showPrivacyCover()
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        hidePrivacyCover()
+    }
+
+    private fun showPrivacyCover() {
+        if (privacyCover != null) return
+        val root = window.decorView as? ViewGroup ?: return
+        val cover = FrameLayout(this)
+        cover.setBackgroundColor(0xFF0B0D11.toInt())
+        cover.isClickable = false
+        val emblem = ImageView(this)
+        emblem.setImageResource(R.drawable.launch_image)
+        emblem.adjustViewBounds = true
+        val size = (196 * resources.displayMetrics.density).toInt()
+        val params = FrameLayout.LayoutParams(size, size, Gravity.CENTER)
+        cover.addView(emblem, params)
+        root.addView(cover, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        privacyCover = cover
+    }
+
+    private fun hidePrivacyCover() {
+        val cover = privacyCover ?: return
+        (cover.parent as? ViewGroup)?.removeView(cover)
+        privacyCover = null
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {

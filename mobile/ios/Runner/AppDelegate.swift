@@ -122,6 +122,16 @@ final class PrivacyShield {
     view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     view.backgroundColor = UIColor(red: 0.043137, green: 0.050980, blue: 0.066667, alpha: 1)
     view.isUserInteractionEnabled = false
+    let emblem = UIImageView(image: UIImage(named: "LaunchImage"))
+    emblem.contentMode = .scaleAspectFit
+    emblem.translatesAutoresizingMaskIntoConstraints = false
+    view.addSubview(emblem)
+    NSLayoutConstraint.activate([
+      emblem.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+      emblem.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+      emblem.widthAnchor.constraint(equalToConstant: 196),
+      emblem.heightAnchor.constraint(equalToConstant: 196),
+    ])
     window.addSubview(view)
     cover = view
   }

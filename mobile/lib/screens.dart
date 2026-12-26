@@ -9,15 +9,19 @@ import 'package:image_picker/image_picker.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:share_plus/share_plus.dart';
 import 'app_state.dart';
 import 'config.dart';
 import 'avatar_view.dart';
+import 'chat_theme.dart';
 import 'composer_sheets.dart';
 import 'media_drawer.dart';
 import 'crypto/crypto.dart';
 import 'l10n/ark8_l10n.dart';
 import 'l10n/locale_resolve.dart';
 import 'media_view.dart';
+import 'message_status.dart';
+import 'msn_emoticon.dart';
 import 'profile_crop.dart';
 import 'models.dart';
 import 'services/media_io.dart';
@@ -44,9 +48,9 @@ class _LockScreenState extends State<LockScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Ark8Wordmark(size: 42),
+            const Ark8Emblem(size: 148),
             const SizedBox(height: 8),
-            Text(l10n.t('tagline'), style: const TextStyle(color: Ark8Theme.muted)),
+            Text(l10n.t('tagline'), style: TextStyle(color: Ark8Theme.muted)),
             const SizedBox(height: 28),
             TextField(
               controller: _pin,
@@ -452,7 +456,7 @@ class CharacterPickerGrid extends StatelessWidget {
                   const SizedBox(height: 4),
                   Text(
                     character.codename,
-                    style: const TextStyle(fontSize: 10, color: Ark8Theme.amber, fontWeight: FontWeight.w700),
+                    style: TextStyle(fontSize: 10, color: Ark8Theme.amber, fontWeight: FontWeight.w700),
                   ),
                 ],
               ),
@@ -585,17 +589,17 @@ class _MainShellState extends State<MainShell> {
         destinations: [
           NavigationDestination(
             icon: const Icon(Icons.chat_bubble_outline),
-            selectedIcon: const Icon(Icons.chat_bubble, color: Ark8Theme.amber),
+            selectedIcon: Icon(Icons.chat_bubble, color: Ark8Theme.amber),
             label: l10n.t('tabChats'),
           ),
           NavigationDestination(
             icon: const Icon(Icons.people_outline),
-            selectedIcon: const Icon(Icons.people, color: Ark8Theme.amber),
+            selectedIcon: Icon(Icons.people, color: Ark8Theme.amber),
             label: l10n.t('tabContacts'),
           ),
           NavigationDestination(
             icon: const Icon(Icons.settings_outlined),
-            selectedIcon: const Icon(Icons.settings, color: Ark8Theme.amber),
+            selectedIcon: Icon(Icons.settings, color: Ark8Theme.amber),
             label: l10n.t('tabSettings'),
           ),
         ],
@@ -786,10 +790,11 @@ class _ChatsTabState extends State<ChatsTab> {
                                   style: const TextStyle(color: Colors.black, fontSize: 11, fontWeight: FontWeight.w800),
                                 ),
                               )
-                            else
-                              Text(
-                                chat.last?.outgoing == true ? _receipt(chat.last!.status) : '',
-                                style: const TextStyle(color: Ark8Theme.emerald, fontWeight: FontWeight.w700, fontSize: 12),
+                            else if (chat.last?.outgoing == true)
+                              MessageStatusLabel(
+                                status: chat.last!.status,
+                                readReceipts: state.readReceipts,
+                                messageId: chat.last!.id,
                               ),
                           ],
                         ),
@@ -829,23 +834,50 @@ class ContactsTab extends StatelessWidget {
               title: Text(l10n.t('tabContacts')),
               actions: [
                 IconButton(
+                  key: const ValueKey('invite-friend-contacts'),
+                  tooltip: l10n.t('inviteFriend'),
+                  onPressed: () => showInviteFriendSheet(context, state),
+                  icon: const Icon(Icons.person_add_alt_1_outlined),
+                ),
+                IconButton(
                   onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => QrHubScreen(state: state))),
                   icon: const Icon(Icons.qr_code_2),
                 ),
               ],
             ),
       body: contacts.isEmpty
-          ? _EmptyState(
-              icon: Icons.person_outline,
-              text: l10n.t('noContacts'),
-              action: l10n.t('addByQrPin'),
-              onAction: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => QrHubScreen(state: state, initialTab: 1)),
-              ),
+          ? Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                  child: FilledButton.icon(
+                    key: const ValueKey('invite-friend-empty'),
+                    onPressed: () => showInviteFriendSheet(context, state),
+                    icon: const Icon(Icons.person_add_alt_1_outlined),
+                    label: Text(l10n.t('inviteFriend')),
+                  ),
+                ),
+                Expanded(
+                  child: _EmptyState(
+                    icon: Icons.person_outline,
+                    text: l10n.t('noContacts'),
+                    action: l10n.t('addByQrPin'),
+                    onAction: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => QrHubScreen(state: state, initialTab: 1)),
+                    ),
+                  ),
+                ),
+              ],
             )
           : Column(
               children: [
+                ListTile(
+                  key: const ValueKey('invite-friend-list'),
+                  leading: Icon(Icons.person_add_alt_1_outlined, color: Ark8Theme.amber),
+                  title: Text(l10n.t('inviteFriend')),
+                  onTap: () => showInviteFriendSheet(context, state),
+                ),
                 if (state.incomingRequests.isNotEmpty)
                   _IncomingRequestList(state: state, onOpenChat: onOpenChat),
                 Expanded(
@@ -877,7 +909,7 @@ class ContactsTab extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       IconButton(
-                        icon: const Icon(Icons.call_outlined, color: Ark8Theme.text),
+                        icon: Icon(Icons.call_outlined, color: Ark8Theme.text),
                         onPressed: () async {
                           if (!await PermissionsService().ensureCall(context, video: false)) return;
                           await state.startCall(contact.pin, video: false);
@@ -887,7 +919,7 @@ class ContactsTab extends StatelessWidget {
                         },
                       ),
                       IconButton(
-                        icon: const Icon(Icons.videocam_outlined, color: Ark8Theme.text),
+                        icon: Icon(Icons.videocam_outlined, color: Ark8Theme.text),
                         onPressed: () async {
                           if (!await PermissionsService().ensureCall(context, video: true)) return;
                           await state.startCall(contact.pin, video: true);
@@ -937,7 +969,7 @@ class _IncomingRequestList extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(l10n.t('contactRequest'), style: const TextStyle(color: Ark8Theme.amber, fontWeight: FontWeight.w700, fontSize: 12)),
+                Text(l10n.t('contactRequest'), style: TextStyle(color: Ark8Theme.amber, fontWeight: FontWeight.w700, fontSize: 12)),
                 const SizedBox(height: 8),
                 Row(
                   children: [
@@ -1033,12 +1065,6 @@ class _StatusDot extends StatelessWidget {
       ),
     );
   }
-}
-
-String _receipt(String status) {
-  if (status == 'read') return 'R';
-  if (status == 'delivered') return 'D';
-  return '';
 }
 
 String _chatPreview(Ark8L10n l10n, ChatMessage? last) {
@@ -1469,7 +1495,7 @@ class _AddContactScreenState extends State<AddContactScreen> {
                           MobileScanner(controller: _scanner, onDetect: _onDetect),
                           const IgnorePointer(child: _AmberViewfinder()),
                           if (_scanning)
-                            const ColoredBox(
+                            ColoredBox(
                               color: Color(0x66000000),
                               child: Center(
                                 child: CircularProgressIndicator(color: Ark8Theme.amber),
@@ -1640,13 +1666,13 @@ class ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
           key: const ValueKey('chat-header-voice'),
           tooltip: l10n.t('voiceCall'),
           onPressed: onVoice,
-          icon: const Icon(Icons.call_outlined, color: Ark8Theme.text),
+          icon: Icon(Icons.call_outlined, color: Ark8Theme.text),
         ),
         IconButton(
           key: const ValueKey('chat-header-video'),
           tooltip: l10n.t('videoCall'),
           onPressed: onVideo,
-          icon: const Icon(Icons.videocam_outlined, color: Ark8Theme.text),
+          icon: Icon(Icons.videocam_outlined, color: Ark8Theme.text),
         ),
         PopupMenuButton<String>(
           onSelected: onMenu,
@@ -1768,7 +1794,7 @@ class _PendingLinkBanner extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(l10n.t('contactRequest'), style: const TextStyle(color: Ark8Theme.amber, fontWeight: FontWeight.w700)),
+            Text(l10n.t('contactRequest'), style: TextStyle(color: Ark8Theme.amber, fontWeight: FontWeight.w700)),
             const SizedBox(height: 10),
             Row(
               children: [
@@ -1919,6 +1945,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     final accepted = contact?.accepted ?? false;
     final messages = widget.state.vault.readMessages(widget.pin);
     final remaining = widget.state.vault.nudges.label(widget.pin);
+    final look = widget.state.chatLookFor(widget.pin);
     return AnimatedBuilder(
       animation: _shake,
       builder: (context, child) {
@@ -1938,6 +1965,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
         child: Stack(
         children: [
           Scaffold(
+        backgroundColor: widget.state.chatLookFor(widget.pin).canvas,
         appBar: ChatAppBar(
           showBack: !widget.embedded,
           characterId: widget.state.characterFor(widget.pin),
@@ -1966,6 +1994,11 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
           onMenu: (v) async {
             if (v == 'safety') {
               Navigator.push(context, MaterialPageRoute(builder: (_) => ChatInfoScreen(state: widget.state, pin: widget.pin)));
+            } else if (v == 'chatTheme') {
+              final chosen = await showChatThemeSheet(context, widget.state.vault.contacts[widget.pin]?.chatTheme);
+              if (chosen != null) {
+                await widget.state.setContactChatTheme(widget.pin, chosen == 'global' ? null : chosen);
+              }
             } else if (v == 'delete') {
               final ok = await showDialog<bool>(
                 context: context,
@@ -1993,10 +2026,13 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
             PopupMenuItem(value: '21600', child: Text(l10n.t('disappear6h'))),
             PopupMenuItem(value: '86400', child: Text(l10n.t('disappear24h'))),
             PopupMenuItem(value: 'safety', child: Text(l10n.t('safetyNumber'))),
+            PopupMenuItem(value: 'chatTheme', child: Text(l10n.t('chatTheme'))),
             PopupMenuItem(value: 'delete', child: Text(l10n.t('wipeChat'))),
           ],
         ),
-        body: Column(
+        body: ChatThemeBackdrop(
+          look: widget.state.chatLookFor(widget.pin),
+          child: Column(
           children: [
             if (chat?.lateOpenWipeAt != null)
               Padding(
@@ -2022,9 +2058,10 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
                   final accent = m.kind == 'ping' || m.kind == 'nudge' || m.kind == 'wink';
                   final compact = m.kind == 'photo' || m.kind == 'video' || m.kind == 'voice_note';
                   final receipt = mine
-                      ? Text(
-                          m.status == 'read' ? 'R' : m.status == 'delivered' ? 'D' : '',
-                          style: const TextStyle(color: Ark8Theme.emerald, fontWeight: FontWeight.w700, fontSize: 11),
+                      ? MessageStatusLabel(
+                          status: m.status,
+                          readReceipts: widget.state.readReceipts,
+                          messageId: m.id,
                         )
                       : null;
                   if (compact) {
@@ -2058,12 +2095,12 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                       decoration: BoxDecoration(
                         color: accent
-                            ? Ark8Theme.phosphor.withValues(alpha: 0.10)
+                            ? look.accent.withValues(alpha: 0.10)
                             : mine
-                                ? Ark8Theme.bubbleOut
-                                : Ark8Theme.bubbleIn,
+                                ? look.bubbleOut
+                                : look.bubbleIn,
                         borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: accent ? Ark8Theme.amber.withValues(alpha: 0.35) : Ark8Theme.line, width: 1),
+                        border: Border.all(color: accent ? look.accent.withValues(alpha: 0.35) : Ark8Theme.line, width: 1),
                       ),
                       child: Column(
                         crossAxisAlignment: mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
@@ -2083,11 +2120,15 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
 
                             )
                           else
-                            Text(
-                              m.body,
-                              style: (m.kind == 'ping' || m.kind == 'nudge' ? Ark8Theme.mono : const TextStyle()).copyWith(
-                                color: accent ? Ark8Theme.phosphor : Ark8Theme.text,
-                                fontWeight: accent ? FontWeight.w700 : FontWeight.w400,
+                            Text.rich(
+                              TextSpan(
+                                children: msnAwareSpans(
+                                  m.body,
+                                  style: (m.kind == 'ping' || m.kind == 'nudge' ? Ark8Theme.mono : const TextStyle()).copyWith(
+                                    color: accent ? Ark8Theme.phosphor : Ark8Theme.text,
+                                    fontWeight: accent ? FontWeight.w700 : FontWeight.w400,
+                                  ),
+                                ),
                               ),
                             ),
                           ?receipt,
@@ -2235,6 +2276,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
                   if (_drawerOpen)
                     MediaDrawer(
                       nudgeQuota: remaining,
+                      relayUrl: widget.state.relayUrl,
                       onEmoji: (emoji) {
                         input.text = '${input.text}$emoji';
                         input.selection = TextSelection.collapsed(offset: input.text.length);
@@ -2261,6 +2303,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
             ),
           ],
         ),
+          ),
           ),
           if (_overlayWink != null)
             Positioned.fill(
@@ -2439,7 +2482,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             state.customStatus.trim().isNotEmpty
                                 ? state.customStatus
                                 : l10n.t('status_${state.statusPreset}'),
-                            style: const TextStyle(color: Ark8Theme.amber, fontSize: 12),
+                            style: TextStyle(color: Ark8Theme.amber, fontSize: 12),
                           ),
                         ],
                       ),
@@ -2464,13 +2507,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   children: [
                     ListTile(
                       title: Text(l10n.t('languageSystem')),
-                      trailing: state.languageOverride == 'system' ? const Icon(Icons.check, color: Ark8Theme.phosphor) : null,
+                      trailing: state.languageOverride == 'system' ? Icon(Icons.check, color: Ark8Theme.phosphor) : null,
                       onTap: () => Navigator.pop(context, 'system'),
                     ),
                     for (final code in supportedLanguages)
                       ListTile(
                         title: Text(languageNativeNames[code] ?? code),
-                        trailing: state.languageOverride == code ? const Icon(Icons.check, color: Ark8Theme.phosphor) : null,
+                        trailing: state.languageOverride == code ? Icon(Icons.check, color: Ark8Theme.phosphor) : null,
                         onTap: () => Navigator.pop(context, code),
                       ),
                   ],
@@ -2487,6 +2530,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   : l10n.t('status_${state.statusPreset}'),
             ),
             onTap: () => _editStatus(context),
+          ),
+          ListTile(
+            key: const ValueKey('invite-friend-settings'),
+            leading: Icon(Icons.person_add_alt_1_outlined, color: Ark8Theme.amber),
+            title: Text(l10n.t('inviteFriend')),
+            onTap: () => showInviteFriendSheet(context, state),
+          ),
+          ListTile(
+            title: Text(l10n.t('themeAppearance')),
+            subtitle: Text(l10n.t('theme_${state.appThemeId}')),
+            onTap: () async {
+              final chosen = await showAppThemeSheet(context, state.appThemeId);
+              if (chosen != null) await state.setAppTheme(chosen);
+            },
+          ),
+          ListTile(
+            title: Text(l10n.t('chatThemeGlobal')),
+            subtitle: Text(l10n.t('chatLook_${state.globalChatThemeId}')),
+            onTap: () async {
+              final chosen = await showChatThemeSheet(context, state.globalChatThemeId, allowGlobal: false);
+              if (chosen != null) await state.setGlobalChatTheme(chosen);
+            },
           ),
           ListTile(
             title: Text(l10n.t('privacy')),
@@ -2568,7 +2633,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   for (final value in const ['available', 'busy', 'dnd', 'invisible'])
                     ListTile(
                       title: Text(l10n.t('status_$value')),
-                      trailing: preset == value ? const Icon(Icons.check, color: Ark8Theme.amber) : null,
+                      trailing: preset == value ? Icon(Icons.check, color: Ark8Theme.amber) : null,
                       onTap: () => setSheet(() => preset = value),
                     ),
                   TextField(
@@ -2747,6 +2812,53 @@ class PrivacySettingsScreen extends StatelessWidget {
       },
     );
   }
+}
+
+Future<String?> showAppThemeSheet(BuildContext context, String current) {
+  final l10n = Ark8L10n.of(context);
+  const ids = ['obsidian_amber', 'night_sapphire', 'emerald_dark', 'burgundy_velvet', 'oled_black'];
+  return showModalBottomSheet<String>(
+    context: context,
+    backgroundColor: Ark8Theme.surface,
+    builder: (_) => ListView(
+      shrinkWrap: true,
+      children: [
+        for (final id in ids)
+          ListTile(
+            title: Text(l10n.t('theme_$id')),
+            trailing: current == id ? Icon(Icons.check, color: Ark8Theme.amber) : null,
+            onTap: () => Navigator.pop(context, id),
+          ),
+      ],
+    ),
+  );
+}
+
+Future<String?> showChatThemeSheet(BuildContext context, String? current, {bool allowGlobal = true}) {
+  final l10n = Ark8L10n.of(context);
+  const ids = ['amber', 'sapphire', 'emerald', 'burgundy', 'oled'];
+  return showModalBottomSheet<String>(
+    context: context,
+    backgroundColor: Ark8Theme.surface,
+    builder: (_) => ListView(
+      shrinkWrap: true,
+      children: [
+        if (allowGlobal)
+          ListTile(
+            title: Text(l10n.t('chatThemeUseGlobal')),
+            trailing: current == null ? Icon(Icons.check, color: Ark8Theme.amber) : null,
+            onTap: () => Navigator.pop(context, 'global'),
+          ),
+        for (final id in ids)
+          ListTile(
+            leading: CircleAvatar(backgroundColor: resolveChatLook(id).accent, radius: 10),
+            title: Text(l10n.t('chatLook_$id')),
+            trailing: current == id ? Icon(Icons.check, color: Ark8Theme.amber) : null,
+            onTap: () => Navigator.pop(context, id),
+          ),
+      ],
+    ),
+  );
 }
 
 class ChatInfoScreen extends StatelessWidget {
@@ -2991,7 +3103,7 @@ class IncomingCallScreen extends StatelessWidget {
             children: [
               Text(
                 state.incomingVideo ? l10n.t('incomingVideoCall') : l10n.t('incomingVoiceCall'),
-                style: const TextStyle(color: Ark8Theme.amber, fontWeight: FontWeight.w700, letterSpacing: 0.6),
+                style: TextStyle(color: Ark8Theme.amber, fontWeight: FontWeight.w700, letterSpacing: 0.6),
               ),
               const Spacer(),
               _PulseAvatar(characterId: state.characterFor(pin), photoB64: state.photoFor(pin)),
@@ -3138,3 +3250,65 @@ class _CallRoundButton extends StatelessWidget {
 
 // keep clipboard available for PIN copy later
 void copyPin(String pin) => Clipboard.setData(ClipboardData(text: pin));
+
+String inviteFriendText(Ark8L10n l10n, AppState state) {
+  final pin = state.rotatingPin ?? state.identity?.pin ?? '';
+  return l10n.fill('inviteFriendMessage', {'pin': pin});
+}
+
+Future<void> showInviteFriendSheet(BuildContext context, AppState state) async {
+  final l10n = Ark8L10n.of(context);
+  final pin = state.rotatingPin ?? state.identity?.pin ?? '';
+  final message = inviteFriendText(l10n, state);
+  await showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: Ark8Theme.surface,
+    builder: (sheetContext) {
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(l10n.t('inviteFriend'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 10),
+              Text(message, style: const TextStyle(color: Ark8Theme.muted, height: 1.4)),
+              const SizedBox(height: 8),
+              Text(pin, textAlign: TextAlign.center, style: Ark8Theme.mono.copyWith(fontSize: 22, color: Ark8Theme.amber, letterSpacing: 1.4)),
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                key: const ValueKey('invite-share'),
+                onPressed: () async {
+                  try {
+                    await SharePlus.instance.share(ShareParams(text: message));
+                  } catch (_) {
+                    await Clipboard.setData(ClipboardData(text: message));
+                    if (sheetContext.mounted) {
+                      ScaffoldMessenger.of(sheetContext).showSnackBar(SnackBar(content: Text(l10n.t('inviteCopied'))));
+                    }
+                  }
+                },
+                icon: const Icon(Icons.ios_share),
+                label: Text(l10n.t('shareInvite')),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                key: const ValueKey('invite-copy'),
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: message));
+                  if (sheetContext.mounted) {
+                    Navigator.pop(sheetContext);
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.t('inviteCopied'))));
+                  }
+                },
+                icon: const Icon(Icons.copy),
+                label: Text(l10n.t('copyInvite')),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}

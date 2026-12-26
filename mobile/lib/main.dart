@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import 'app_state.dart';
+import 'ark8_motion_logo.dart';
 import 'l10n/ark8_l10n.dart';
 import 'l10n/locale_resolve.dart';
 import 'screens.dart';
@@ -56,9 +57,9 @@ class _Ark8AppState extends State<Ark8App> with WidgetsBindingObserver {
         final state = widget.state;
         Widget home;
         if (!state.ready) {
-          home = const Scaffold(
+          home = Scaffold(
             backgroundColor: Ark8Theme.canvas,
-            body: Center(child: Ark8Emblem(size: 168)),
+            body: const Center(child: Ark8Emblem(size: 168)),
           );
         } else if (state.identity == null) {
           home = OnboardingScreen(state: state);
@@ -99,7 +100,7 @@ class _Ark8AppState extends State<Ark8App> with WidgetsBindingObserver {
               textDirection: state.isRtl ? TextDirection.rtl : TextDirection.ltr,
               child: Ark8L10nScope(
                 l10n: state.l10n,
-                child: Ark8StartupReveal(child: child ?? const SizedBox.shrink()),
+                child: Ark8MotionReveal(child: child ?? const SizedBox.shrink()),
               ),
             );
           },
@@ -110,62 +111,3 @@ class _Ark8AppState extends State<Ark8App> with WidgetsBindingObserver {
   }
 }
 
-class Ark8StartupReveal extends StatefulWidget {
-  const Ark8StartupReveal({super.key, required this.child});
-  final Widget child;
-
-  @override
-  State<Ark8StartupReveal> createState() => _Ark8StartupRevealState();
-}
-
-class _Ark8StartupRevealState extends State<Ark8StartupReveal> with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-  late final Animation<double> _fade;
-  late final Animation<double> _scale;
-  bool _done = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 450));
-    _fade = CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic);
-    _scale = Tween<double>(begin: 0.92, end: 1).animate(_fade);
-    _controller.forward().whenComplete(() {
-      if (mounted) setState(() => _done = true);
-    });
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return ColoredBox(
-      color: Ark8Theme.canvas,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          widget.child,
-          if (!_done)
-            IgnorePointer(
-              child: FadeTransition(
-                opacity: ReverseAnimation(_fade),
-                child: ColoredBox(
-                  color: Ark8Theme.canvas,
-                  child: Center(
-                    child: ScaleTransition(
-                      scale: _scale,
-                      child: const Ark8Emblem(size: 196),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}

@@ -44,9 +44,9 @@ class _WinkOverlayState extends State<WinkOverlay> with SingleTickerProviderStat
   Duration get _duration {
     switch (widget.winkId) {
       case 'kiss':
-        return const Duration(milliseconds: 2400);
+        return const Duration(milliseconds: 3600);
       case 'water_balloon':
-        return const Duration(milliseconds: 2400);
+        return const Duration(milliseconds: 3800);
       case 'hug':
         return const Duration(milliseconds: 2700);
       case 'nudge':
@@ -194,10 +194,11 @@ CharacterPose _poseFor(String winkId, double t) {
 }
 
 _AvatarPose _avatarPose(String winkId, Size size, double t) {
-  final fade = t < 0.10 ? 0.35 + 0.65 * (t / 0.10) : (t > 0.86 ? (1 - t) / 0.14 : 1.0);
+  final linger = winkId == 'kiss' || winkId == 'water_balloon';
+  final fade = t < 0.10 ? 0.35 + 0.65 * (t / 0.10) : (t > (linger ? 0.78 : 0.86) ? (1 - t) / (linger ? 0.22 : 0.14) : 1.0);
   if (winkId == 'kiss') {
-    final approach = Curves.easeOutBack.transform((t / 0.36).clamp(0.0, 1.0)).clamp(0.0, 1.12);
-    final settle = t > 0.78 ? (1 - ((t - 0.78) / 0.22).clamp(0.0, 1.0)) : 1.0;
+    final approach = Curves.easeOutBack.transform((t / 0.28).clamp(0.0, 1.0)).clamp(0.0, 1.12);
+    final settle = t > 0.62 ? (1 - ((t - 0.62) / 0.20).clamp(0.0, 1.0)) : 1.0;
     return _AvatarPose(
       center: Offset(size.width / 2, size.height * (0.80 - 0.18 * approach)),
       size: 176,
@@ -226,13 +227,13 @@ _AvatarPose _avatarPose(String winkId, Size size, double t) {
     );
   }
   if (winkId == 'water_balloon') {
-    final wind = Curves.easeInOut.transform((t / 0.28).clamp(0.0, 1.0));
-    final throwU = t < 0.28 ? 0.0 : Curves.easeOutCubic.transform(((t - 0.28) / 0.20).clamp(0.0, 1.0));
+    final wind = Curves.easeInOut.transform((t / 0.18).clamp(0.0, 1.0));
+    final throwU = t < 0.18 ? 0.0 : Curves.easeOutCubic.transform(((t - 0.18) / 0.14).clamp(0.0, 1.0));
     return _AvatarPose(
       center: Offset(size.width * (0.50 - 0.04 * wind + 0.03 * throwU), size.height * (0.84 - 0.04 * throwU)),
       size: 156,
       scale: 0.90 + 0.08 * wind,
-      opacity: fade * (t < 0.82 ? 1 : (1 - ((t - 0.82) / 0.18).clamp(0.0, 1.0))),
+      opacity: fade * (t < 0.58 ? 1 : (1 - ((t - 0.58) / 0.16).clamp(0.0, 1.0))),
     );
   }
   if (winkId == 'shhh') {
@@ -277,7 +278,8 @@ class _FullScreenWinkPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final fade = t < 0.10 ? t / 0.10 : (t > 0.86 ? (1 - t) / 0.14 : 1.0);
+    final linger = winkId == 'kiss' || winkId == 'water_balloon';
+    final fade = t < 0.08 ? t / 0.08 : (t > (linger ? 0.92 : 0.86) ? (1 - t) / (linger ? 0.08 : 0.14) : 1.0);
     if (!foreground) {
       _paintGlassVignette(canvas, size, fade);
       if (winkId == 'shhh') _paintShhh(canvas, size, fade);
@@ -338,8 +340,8 @@ class _FullScreenWinkPainter extends CustomPainter {
     const crimson = Color(0xFFE11D48);
     const pink = Color(0xFFFF2E55);
 
-    if (t > 0.50 && t < 0.76) {
-      final fly = Curves.easeOutCubic.transform(((t - 0.50) / 0.22).clamp(0.0, 1.0));
+    if (t > 0.28 && t < 0.52) {
+      final fly = Curves.easeOutCubic.transform(((t - 0.28) / 0.22).clamp(0.0, 1.0));
       final end = Offset(size.width / 2, size.height * 0.30);
       final pos = Offset.lerp(hand, end, fly)!;
       final scale = 0.38 + 1.45 * fly;
@@ -357,9 +359,9 @@ class _FullScreenWinkPainter extends CustomPainter {
       }
     }
 
-    if (t >= 0.70) {
-      final land = Curves.easeOutBack.transform(((t - 0.70) / 0.14).clamp(0.0, 1.0)).clamp(0.0, 1.15);
-      final hold = t > 0.88 ? (1 - ((t - 0.88) / 0.12).clamp(0.0, 1.0)) : 1.0;
+    if (t >= 0.48) {
+      final land = Curves.easeOutBack.transform(((t - 0.48) / 0.10).clamp(0.0, 1.0)).clamp(0.0, 1.15);
+      final hold = t > 0.92 ? (1 - ((t - 0.92) / 0.08).clamp(0.0, 1.0)) : 1.0;
       final glass = Offset(size.width / 2, size.height * 0.30);
       final squash = 1.0 + 0.16 * math.sin(land.clamp(0.0, 1.0) * math.pi);
       canvas.drawCircle(
@@ -388,7 +390,7 @@ class _FullScreenWinkPainter extends CustomPainter {
         );
       }
       for (var i = 0; i < 12; i++) {
-        final drift = ((t - 0.70) * 40 + i * 7) % 36;
+        final drift = ((t - 0.48) * 28 + i * 7) % 36;
         final spark = Offset(
           glass.dx + math.sin(i * 1.7) * (22 + i * 2.4),
           glass.dy - 8 - drift + math.cos(i) * 6,
@@ -467,20 +469,20 @@ class _FullScreenWinkPainter extends CustomPainter {
     final impact = Offset(size.width / 2, size.height * 0.38);
     const water = Color(0xFF7DD3FC);
 
-    if (t < 0.50) {
-      final hold = t < 0.28;
-      final u = hold ? 0.0 : Curves.easeInCubic.transform(((t - 0.28) / 0.22).clamp(0.0, 1.0));
+    if (t < 0.36) {
+      final hold = t < 0.18;
+      final u = hold ? 0.0 : Curves.easeInCubic.transform(((t - 0.18) / 0.16).clamp(0.0, 1.0));
       final start = hold ? hand : Offset(pose.center.dx + 18, pose.center.dy - pose.size * 0.55);
       final control = Offset(size.width * 0.58, size.height * 0.16);
       final pos = hold ? hand : _quad(start, control, impact, u);
       final scale = hold ? 0.78 : 0.78 + 1.62 * u;
-      final squash = t > 0.46 ? 1.0 + 0.28 * ((t - 0.46) / 0.04).clamp(0.0, 1.0) : 1.0;
+      final squash = t > 0.32 ? 1.0 + 0.28 * ((t - 0.32) / 0.04).clamp(0.0, 1.0) : 1.0;
       _paintBalloon(canvas, pos, scale, fade, squash: squash, slosh: t);
     }
 
-    if (t >= 0.48) {
-      final splash = ((t - 0.48) / 0.18).clamp(0.0, 1.0);
-      final settle = t > 0.88 ? (1 - ((t - 0.88) / 0.12).clamp(0.0, 1.0)) : 1.0;
+    if (t >= 0.34) {
+      final splash = ((t - 0.34) / 0.12).clamp(0.0, 1.0);
+      final settle = t > 0.92 ? (1 - ((t - 0.92) / 0.08).clamp(0.0, 1.0)) : 1.0;
       canvas.drawCircle(
         impact,
         12 + splash * size.shortestSide * 0.42,
@@ -505,8 +507,8 @@ class _FullScreenWinkPainter extends CustomPainter {
       }
 
       for (var i = 0; i < 16; i++) {
-        final delay = 0.50 + (i % 6) * 0.018;
-        final slideT = ((t - delay) / 0.46).clamp(0.0, 1.0);
+        final delay = 0.36 + (i % 6) * 0.012;
+        final slideT = ((t - delay) / 0.56).clamp(0.0, 1.0);
         if (slideT <= 0) continue;
         final seed = i * 1.91;
         final x = impact.dx + math.sin(seed) * size.width * 0.40 + math.sin(slideT * 4 + i) * 4;

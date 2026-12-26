@@ -12,6 +12,7 @@ import {
   MAX_UNREAD_RETENTION_MS,
 } from '@ark8/protocol';
 import { loadConfig, resolveIceServers, type RelayConfig } from './config.js';
+import { listTrendingGifs, proxyGifBytes, searchGifs } from './gifs.js';
 import { log } from './log.js';
 import { RelayStore, type StoredAccount } from './store.js';
 import { verifyAuth, verifySignedRequest } from './auth.js';
@@ -116,6 +117,43 @@ export async function startRelay(overrides: Partial<RelayConfig> = {}): Promise<
             turn: true,
             iceTransportPolicy: config.iceTransportPolicy,
           });
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/v1/gifs/trending') {
+          if (!limiter.allow(`gifs:${clientKey(req)}`, 40, 60_000)) {
+            json(res, 429, { error: 'rate_limited' });
+            return;
+          }
+          const result = await listTrendingGifs();
+          json(res, 200, result);
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/v1/gifs/search') {
+          if (!limiter.allow(`gifs:${clientKey(req)}`, 40, 60_000)) {
+            json(res, 429, { error: 'rate_limited' });
+            return;
+          }
+          const result = await searchGifs(url.searchParams.get('q') ?? '');
+          json(res, 200, result);
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/v1/gifs/media') {
+          if (!limiter.allow(`gifs-media:${clientKey(req)}`, 80, 60_000)) {
+            json(res, 429, { error: 'rate_limited' });
+            return;
+          }
+          try {
+            const media = await proxyGifBytes(url.searchParams.get('url') ?? '');
+            applySecurityHeaders(res);
+            res.writeHead(200, {
+              'content-type': media.contentType,
+              'cache-control': 'public, max-age=300',
+              'content-length': media.bytes.length,
+            });
+            res.end(media.bytes);
+          } catch {
+            json(res, 400, { error: 'gif_unavailable' });
+          }
           return;
         }
         if (req.method === 'GET' && url.pathname.startsWith('/v1/bundles/')) {

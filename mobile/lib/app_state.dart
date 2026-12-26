@@ -6,10 +6,12 @@ import 'package:flutter/foundation.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:uuid/uuid.dart';
 import 'package:vibration/vibration.dart';
+import 'chat_theme.dart';
 import 'config.dart';
 import 'crypto/crypto.dart';
 import 'l10n/ark8_l10n.dart';
 import 'l10n/locale_resolve.dart';
+import 'message_status.dart';
 import 'models.dart';
 import 'services/call_service.dart';
 import 'services/haptics.dart';
@@ -18,6 +20,7 @@ import 'services/permissions.dart';
 import 'services/privacy.dart';
 import 'services/relay_client.dart';
 import 'services/secure_store.dart';
+import 'theme.dart';
 
 class PendingContact {
   PendingContact({
@@ -66,6 +69,9 @@ class AppState extends ChangeNotifier {
   final outbox = OfflineOutbox([]);
   final calls = CallService();
   final _uuid = const Uuid();
+  Future<void> _cryptoChain = Future<void>.value();
+  Future<void> _relayChain = Future<void>.value();
+  final _handledRelay = <String>{};
 
   Identity? identity;
   LocalPreKeys? preKeys;
@@ -77,6 +83,8 @@ class AppState extends ChangeNotifier {
   int cosmeticHandleAt = 0;
   String statusPreset = 'available';
   String customStatus = '';
+  String appThemeId = 'obsidian_amber';
+  String globalChatThemeId = 'amber';
   bool readReceipts = true;
   bool typingIndicator = true;
   bool callsFromContactsOnly = false;
@@ -159,6 +167,9 @@ class AppState extends ChangeNotifier {
     cosmeticHandleAt = settings['cosmeticHandleAt'] as int? ?? 0;
     statusPreset = settings['statusPreset'] as String? ?? 'available';
     customStatus = (settings['customStatus'] as String?) ?? '';
+    appThemeId = settings['appThemeId'] as String? ?? 'obsidian_amber';
+    globalChatThemeId = settings['globalChatThemeId'] as String? ?? 'amber';
+    Ark8Theme.applyPalette(appThemeId);
     readReceipts = settings['readReceipts'] as bool? ?? true;
     typingIndicator = settings['typingIndicator'] as bool? ?? true;
     callsFromContactsOnly = settings['callsFromContactsOnly'] as bool? ?? false;
@@ -352,6 +363,32 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  Future<void> setAppTheme(String id) async {
+    appThemeId = ark8Palettes.containsKey(id) ? id : 'obsidian_amber';
+    Ark8Theme.applyPalette(appThemeId);
+    await _writeSettings();
+    notifyListeners();
+  }
+
+  Future<void> setGlobalChatTheme(String id) async {
+    globalChatThemeId = chatLooks.containsKey(id) ? id : 'amber';
+    await _writeSettings();
+    notifyListeners();
+  }
+
+  Future<void> setContactChatTheme(String pin, String? id) async {
+    final contact = vault.contacts[pin];
+    if (contact == null) return;
+    contact.chatTheme = (id != null && chatLooks.containsKey(id)) ? id : null;
+    await _persist();
+    notifyListeners();
+  }
+
+  ChatLook chatLookFor(String pin) {
+    final override = vault.contacts[pin]?.chatTheme;
+    return resolveChatLook(override ?? globalChatThemeId);
+  }
+
   Future<void> setPrivacy({
     bool? readReceipts,
     bool? typingIndicator,
@@ -538,8 +575,13 @@ class AppState extends ChangeNotifier {
     if (relay?.connected != true) return;
     await outbox.flush((item) async {
       relay!.sendEnvelope(id: item.id, to: item.toPin, blob: item.blob);
+      _markStatus(item.id, 'sent');
     });
+    for (final item in outbox.items.where((i) => i.status == 'failed')) {
+      _markStatus(item.id, 'failed');
+    }
     await _persist();
+    notifyListeners();
   }
 
   Future<void> _ensureRelayReady() async {
@@ -990,14 +1032,16 @@ class AppState extends ChangeNotifier {
     }
 
     try {
-      final session = await _ensureSession(peerPin);
-      final x3dh = _pendingX3dh.remove(peerPin);
-      final envelope = await encryptPayload(identity!, peerPin, session, payload, x3dh: x3dh);
-      final blob = envelope.encodeBlob();
+      final blob = await _serializeCrypto(() async {
+        final session = await _ensureSession(peerPin);
+        final x3dh = _pendingX3dh.remove(peerPin);
+        final envelope = await encryptPayload(identity!, peerPin, session, payload, x3dh: x3dh);
+        return envelope.encodeBlob();
+      });
       final envId = payload.id;
       if (relay?.connected == true) {
+        if (!silent) _advanceOutgoing(msg, 'sent');
         relay!.sendEnvelope(id: envId, to: peerPin, blob: blob);
-        msg.status = 'sent';
       } else {
         outbox.enqueue(OutboxItem(id: envId, toPin: peerPin, blob: blob, createdAt: payload.sentAt));
         await _sendNearby(peerPin, blob);
@@ -1007,13 +1051,19 @@ class AppState extends ChangeNotifier {
       return true;
     } catch (e) {
       if (!silent && preview.isNotEmpty) {
-        chat.messages.removeWhere((m) => m.id == msg.id);
+        _advanceOutgoing(msg, 'failed');
       }
       error = e.toString();
       await _persist();
       notifyListeners();
       return false;
     }
+  }
+
+  Future<T> _serializeCrypto<T>(Future<T> Function() action) {
+    final result = _cryptoChain.then((_) => action());
+    _cryptoChain = result.then((_) {}, onError: (_) {});
+    return result;
   }
 
   Future<void> _sendNearby(String peerPin, String blob) async {
@@ -1036,13 +1086,28 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<void> _onRelay(Map<String, dynamic> msg) async {
+  Future<void> _onRelay(Map<String, dynamic> msg) {
+    relay?.forgetInbox(msg);
+    final previous = _relayChain;
+    final gate = Completer<void>();
+    _relayChain = gate.future;
+    return previous.then((_) => _handleRelay(msg)).whenComplete(gate.complete);
+  }
+
+  Future<void> _handleRelay(Map<String, dynamic> msg) async {
     try {
       final type = msg['type'];
+      if (type == 'envelope' || type == 'delivered') {
+        final id = msg['id'] as String? ?? '';
+        if (id.isNotEmpty && !_handledRelay.add('$type:$id')) return;
+      }
       if (type == 'envelope') {
         await _onEnvelope(msg['id'] as String, msg['from'] as String, msg['blob'] as String);
       } else if (type == 'delivered') {
         _markStatus(msg['id'] as String, 'delivered');
+        await _persist();
+      } else if (type == 'sent') {
+        _markStatus(msg['id'] as String, 'sent');
       } else if (type == 'chat_delete') {
         await _onRemoteDelete(msg['from'] as String, mutual: msg['mutual'] == true);
       } else if (type == 'pair_wiped') {
@@ -1059,15 +1124,17 @@ class AppState extends ChangeNotifier {
   Future<void> _onEnvelope(String id, String from, String blob) async {
     vault.purge();
     final envelope = SessionEnvelope.decodeBlob(blob);
-    SessionState session;
-    if (envelope.kind == 'prekey' || vault.sessions[from] == null) {
-      session = await startSessionBob(identity!, preKeys!, envelope);
-      vault.sessions[from] = session;
-      vault.sessionCreatedAt[from] = DateTime.now().millisecondsSinceEpoch;
-    } else {
-      session = vault.sessions[from]!;
-    }
-    final payload = await decryptPayload(session, envelope);
+    final payload = await _serializeCrypto(() async {
+      SessionState session;
+      if (envelope.kind == 'prekey' || vault.sessions[from] == null) {
+        session = await startSessionBob(identity!, preKeys!, envelope);
+        vault.sessions[from] = session;
+        vault.sessionCreatedAt[from] = DateTime.now().millisecondsSinceEpoch;
+      } else {
+        session = vault.sessions[from]!;
+      }
+      return decryptPayload(session, envelope);
+    });
     relay?.ack(id);
     await _ensureIncomingContact(from, envelope);
     await _applyPayload(from, payload);
@@ -1148,6 +1215,8 @@ class AppState extends ChangeNotifier {
     }
     if (payload.type == 'receipt') {
       _markStatus(payload.targetId ?? '', payload.receipt == 'read' ? 'read' : 'delivered');
+      await _persist();
+      notifyListeners();
       return;
     }
     if (payload.type == 'disappear') {
@@ -1392,12 +1461,23 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _advanceOutgoing(ChatMessage message, String status) {
+    advanceOutgoingStatus(message.status, status, (next) => message.status = next);
+  }
+
   void _markStatus(String id, String status) {
+    if (id.isEmpty) return;
     for (final chat in vault.chats.values) {
       for (final m in chat.messages) {
-        if (m.id == id) m.status = status;
+        if (m.id == id && m.outgoing) _advanceOutgoing(m, status);
       }
     }
+  }
+
+  /// Test-only status injection for consecutive outgoing receipts.
+  void applyOutgoingStatus(String id, String status) {
+    _markStatus(id, status);
+    notifyListeners();
   }
 
   Future<void> markChatRead(String pin) async {
@@ -1838,6 +1918,8 @@ class AppState extends ChangeNotifier {
     settings['cosmeticHandleAt'] = cosmeticHandleAt;
     settings['statusPreset'] = statusPreset;
     settings['customStatus'] = customStatus;
+    settings['appThemeId'] = appThemeId;
+    settings['globalChatThemeId'] = globalChatThemeId;
     settings['readReceipts'] = readReceipts;
     settings['typingIndicator'] = typingIndicator;
     settings['callsFromContactsOnly'] = callsFromContactsOnly;

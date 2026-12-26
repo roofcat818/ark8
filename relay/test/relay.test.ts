@@ -111,6 +111,36 @@ async function connectAuthed(port: number, identity: ReturnType<typeof generateI
   return { ws, inbox, ok };
 }
 
+describe('gif channel proxy', () => {
+  it('returns live trending GIF urls or an empty live list, and always rejects blocked hosts', async () => {
+    const relay = await startRelay({
+      host: '127.0.0.1',
+      port: 0,
+      dataDir: ':memory:',
+      inviteRequired: false,
+      inviteCodes: [],
+    });
+    try {
+      const trending = await fetch(`http://127.0.0.1:${relay.port}/v1/gifs/trending`);
+      assert.equal(trending.status, 200);
+      const body = (await trending.json()) as { items: { url: string }[]; source: string };
+      assert.equal(Array.isArray(body.items), true);
+      if (body.items.length > 0) {
+        const media = await fetch(`http://127.0.0.1:${relay.port}/v1/gifs/media?url=${encodeURIComponent(body.items[0]!.url)}`);
+        assert.equal(media.status, 200);
+        const bytes = new Uint8Array(await media.arrayBuffer());
+        const sig = String.fromCharCode(bytes[0]!, bytes[1]!, bytes[2]!, bytes[3]!, bytes[4]!, bytes[5]!);
+        assert.equal(sig === 'GIF87a' || sig === 'GIF89a', true);
+        assert.equal(bytes.length > 6, true);
+      }
+      const blocked = await fetch(`http://127.0.0.1:${relay.port}/v1/gifs/media?url=${encodeURIComponent('https://example.com/x.gif')}`);
+      assert.equal(blocked.status, 400);
+    } finally {
+      await relay.close();
+    }
+  });
+});
+
 describe('relay config and health', () => {
   it('reads Render PORT and defaults invite gating off', () => {
     const render = loadConfig({ PORT: '10000' });

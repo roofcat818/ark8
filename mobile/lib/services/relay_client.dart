@@ -254,6 +254,10 @@ class RelayClient {
     _channel?.sink.add(jsonEncode(msg));
   }
 
+  void forgetInbox(Map<String, dynamic> msg) {
+    _inbox.remove(msg);
+  }
+
   Future<void> drainInbox(Future<void> Function(Map<String, dynamic> msg) handler) async {
     final pending = _inbox.where((m) => m['type'] == 'envelope' || m['type'] == 'delivered' || m['type'] == 'chat_delete' || m['type'] == 'pair_wiped').toList();
     _inbox.removeWhere((m) => m['type'] == 'envelope' || m['type'] == 'delivered' || m['type'] == 'chat_delete' || m['type'] == 'pair_wiped');

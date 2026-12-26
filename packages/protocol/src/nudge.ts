@@ -1,60 +1,40 @@
-/** Classic MSN-style nudge: at most 2 per chat in any rolling 24-hour window. */
-export const NUDGE_LIMIT_PER_WINDOW = 2;
+/** Testing window: nudges are unlimited on both sender and receiver. */
+export const NUDGE_LIMIT_PER_WINDOW = Number.POSITIVE_INFINITY;
 export const NUDGE_WINDOW_MS = 86_400_000;
+export const NUDGE_UNLIMITED = true;
 
 export interface NudgeSnapshot {
   sent: Record<string, number[]>;
   received: Record<string, number[]>;
 }
 
-function prune(stamps: number[], now: number): number[] {
-  return stamps.filter((t) => now - t < NUDGE_WINDOW_MS);
-}
-
 export class NudgeLedger {
   sent = new Map<string, number[]>();
   received = new Map<string, number[]>();
 
-  remaining(chatPin: string, now = Date.now()): number {
-    const used = prune(this.sent.get(chatPin) ?? [], now);
-    this.sent.set(chatPin, used);
-    return Math.max(0, NUDGE_LIMIT_PER_WINDOW - used.length);
+  remaining(_chatPin: string, _now = Date.now()): number {
+    return Number.POSITIVE_INFINITY;
   }
 
-  label(chatPin: string, now = Date.now()): string {
-    return `${this.remaining(chatPin, now)}/${NUDGE_LIMIT_PER_WINDOW}`;
+  label(_chatPin: string, _now = Date.now()): string {
+    return '∞';
   }
 
   trySend(chatPin: string, now = Date.now()): boolean {
-    if (this.remaining(chatPin, now) <= 0) return false;
     const next = [...(this.sent.get(chatPin) ?? []), now];
     this.sent.set(chatPin, next);
     return true;
   }
 
-  /** Drop flood nudges from a modified peer; at most 2 accepted per 24h. */
   tryAccept(chatPin: string, now = Date.now()): boolean {
-    const used = prune(this.received.get(chatPin) ?? [], now);
-    if (used.length >= NUDGE_LIMIT_PER_WINDOW) {
-      this.received.set(chatPin, used);
-      return false;
-    }
-    used.push(now);
-    this.received.set(chatPin, used);
+    const next = [...(this.received.get(chatPin) ?? []), now];
+    this.received.set(chatPin, next);
     return true;
   }
 
-  purge(now = Date.now()): void {
-    for (const [pin, stamps] of [...this.sent.entries()]) {
-      const next = prune(stamps, now);
-      if (next.length === 0) this.sent.delete(pin);
-      else this.sent.set(pin, next);
-    }
-    for (const [pin, stamps] of [...this.received.entries()]) {
-      const next = prune(stamps, now);
-      if (next.length === 0) this.received.delete(pin);
-      else this.received.set(pin, next);
-    }
+  purge(_now = Date.now()): void {
+    this.sent.clear();
+    this.received.clear();
   }
 
   wipe(chatPin: string): void {

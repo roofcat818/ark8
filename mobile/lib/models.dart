@@ -11,6 +11,7 @@ class Contact {
     this.statusText,
     this.linkStatus = 'accepted',
     this.nameCustomized = false,
+    this.chatTheme,
   });
 
   final String pin;
@@ -24,6 +25,7 @@ class Contact {
   String? statusText;
   String linkStatus; // accepted | pending_outgoing | pending_incoming
   bool nameCustomized;
+  String? chatTheme;
 
   bool get accepted => linkStatus == 'accepted';
   bool get pendingOutgoing => linkStatus == 'pending_outgoing';
@@ -39,6 +41,7 @@ class Contact {
         'verified': verified,
         'linkStatus': linkStatus,
         'nameCustomized': nameCustomized,
+        if (chatTheme != null) 'chatTheme': chatTheme,
         if (characterId != null) 'characterId': characterId,
         if (photoB64 != null) 'photoB64': photoB64,
         if (status != null) 'status': status,
@@ -57,6 +60,7 @@ class Contact {
         statusText: j['statusText'] as String?,
         linkStatus: j['linkStatus'] as String? ?? 'accepted',
         nameCustomized: j['nameCustomized'] as bool? ?? false,
+        chatTheme: j['chatTheme'] as String?,
       );
 }
 
@@ -84,7 +88,7 @@ class ChatMessage {
   final bool outgoing;
   final String body;
   final int sentAt;
-  String status; // sending | sent | delivered | read
+  String status; // sending | sent | delivered | read | failed
   final String kind; // text | ping | system | screenshot | nudge | wink | sticker | gif | voice_note | photo | video
   String? mediaB64;
   final String? mediaMime;

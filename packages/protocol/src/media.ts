@@ -1,5 +1,5 @@
 /** GIF attachments travel inside Double Ratchet and obey the 24h ceiling. */
-export const MAX_GIF_BYTES = 400_000;
+export const MAX_GIF_BYTES = 1_500_000;
 export const GIF_MIME = 'image/gif';
 
 export const MAX_VOICE_BYTES = 1_500_000;
@@ -73,5 +73,5 @@ export function isGifBytes(bytes: Uint8Array): boolean {
 
 export function assertGifPayload(bytes: Uint8Array): void {
   if (!isGifBytes(bytes)) throw new Error('attachment is not a GIF');
-  if (bytes.length > MAX_GIF_BYTES) throw new Error('GIF exceeds 400 KB limit');
+  if (bytes.length > MAX_GIF_BYTES) throw new Error('GIF exceeds size limit');
 }

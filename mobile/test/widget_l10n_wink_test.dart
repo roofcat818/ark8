@@ -100,7 +100,7 @@ void main() {
         expect(nudgeShakeOffset(0).distance, 0);
         expect(nudgeShakeOffset(0.32).distance, greaterThan(4));
       }
-      await tester.pump(const Duration(milliseconds: 2800));
+      await tester.pump(const Duration(milliseconds: 4200));
       expect(done, true);
     }
   });
