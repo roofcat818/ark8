@@ -10,6 +10,7 @@ desktop/dist/
 desktop/dist-electron/
 desktop/release/
 desktop/swift-interop/.build/
+**/__pycache__/
 **/.DS_Store
 *.xcuserstate
 xcuserdata/
