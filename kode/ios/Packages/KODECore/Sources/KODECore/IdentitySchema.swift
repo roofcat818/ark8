@@ -47,6 +47,7 @@ public struct FeedVideoCard: Codable, Equatable, Sendable, Identifiable {
     public var embedUrl: String
     public var videoUrl: String
     public var thumbnailUrl: String
+    public var playerUrl: String
 
     public init(
         videoId: String,
@@ -55,7 +56,8 @@ public struct FeedVideoCard: Codable, Equatable, Sendable, Identifiable {
         author: String,
         embedUrl: String,
         videoUrl: String,
-        thumbnailUrl: String
+        thumbnailUrl: String,
+        playerUrl: String = ""
     ) {
         self.videoId = videoId
         self.source = source
@@ -64,6 +66,23 @@ public struct FeedVideoCard: Codable, Equatable, Sendable, Identifiable {
         self.embedUrl = embedUrl
         self.videoUrl = videoUrl
         self.thumbnailUrl = thumbnailUrl
+        self.playerUrl = playerUrl
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case videoId, source, title, author, embedUrl, videoUrl, thumbnailUrl, playerUrl
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        videoId = try c.decode(String.self, forKey: .videoId)
+        source = try c.decode(String.self, forKey: .source)
+        title = try c.decode(String.self, forKey: .title)
+        author = try c.decode(String.self, forKey: .author)
+        embedUrl = try c.decode(String.self, forKey: .embedUrl)
+        videoUrl = try c.decode(String.self, forKey: .videoUrl)
+        thumbnailUrl = try c.decode(String.self, forKey: .thumbnailUrl)
+        playerUrl = try c.decodeIfPresent(String.self, forKey: .playerUrl) ?? ""
     }
 }
 

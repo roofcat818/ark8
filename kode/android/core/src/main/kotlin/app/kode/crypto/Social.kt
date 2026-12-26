@@ -39,6 +39,7 @@ data class FeedVideoCard(
     val embedUrl: String,
     val videoUrl: String,
     val thumbnailUrl: String,
+    val playerUrl: String = "",
 )
 
 @Serializable

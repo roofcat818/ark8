@@ -34,18 +34,15 @@ final class VoiceCallEngine {
         }
         engine.connect(player, to: engine.mainMixerNode, format: mono)
         input.removeTap(onBus: 0)
+        let sourceRate = hardware.sampleRate
         input.installTap(onBus: 0, bufferSize: 1024, format: hardware) { [weak self] buffer, _ in
             guard let self, !self.muted else { return }
             guard let channel = buffer.floatChannelData?[0] else { return }
             let count = Int(buffer.frameLength)
             guard count > 0 else { return }
-            var samples = [Int16](repeating: 0, count: count)
-            for i in 0..<count {
-                let clipped = max(-1, min(1, channel[i]))
-                samples[i] = Int16(clipped * Float(Int16.max))
-            }
-            let data = samples.withUnsafeBufferPointer { Data(buffer: $0) }
-            self.onCaptured?(data)
+            let samples = Array(UnsafeBufferPointer(start: channel, count: count))
+            let data = CallPCM.encode16k(samples: samples, sourceRate: sourceRate)
+            if !data.isEmpty { self.onCaptured?(data) }
         }
         engine.prepare()
         try engine.start()
@@ -55,16 +52,14 @@ final class VoiceCallEngine {
 
     func play(_ data: Data) {
         guard running, !data.isEmpty, let format = playbackFormat else { return }
-        let frames = data.count / MemoryLayout<Int16>.size
+        let floats = CallPCM.decode16k(data, targetRate: format.sampleRate)
+        let frames = floats.count
         guard frames > 0,
               let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)) else { return }
         buffer.frameLength = AVAudioFrameCount(frames)
-        data.withUnsafeBytes { raw in
-            let src = raw.bindMemory(to: Int16.self)
-            guard let dst = buffer.floatChannelData?[0] else { return }
-            for i in 0..<frames {
-                dst[i] = Float(src[i]) / Float(Int16.max)
-            }
+        floats.withUnsafeBufferPointer { src in
+            guard let dst = buffer.floatChannelData?[0], let base = src.baseAddress else { return }
+            dst.update(from: base, count: frames)
         }
         if !player.isPlaying { player.play() }
         player.scheduleBuffer(buffer, completionHandler: nil)

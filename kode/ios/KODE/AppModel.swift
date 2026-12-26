@@ -22,6 +22,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var invite: InviteTicket?
     @Published var relayConnected = false
     @Published var nudgeShake = false
+    @Published var nudgeShakeTrigger = 0
     @Published var toast: String?
     @Published var activeCall: CallRecord?
     @Published var composerMode: ComposerMode = .keyboard
@@ -1580,11 +1581,12 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func triggerNudge() {
-        if settings.hapticPattern { haptics.nudgeBurst() }
+        if settings.hapticPattern || settings.nudgeEnabled { haptics.nudgeBurst() }
         if settings.shakeAnimation {
-            withAnimation(KODEMotion.crisp) { nudgeShake = true }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
-                withAnimation(KODEMotion.crisp) { self.nudgeShake = false }
+            nudgeShake = true
+            nudgeShakeTrigger += 1
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
+                self.nudgeShake = false
             }
         }
     }

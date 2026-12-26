@@ -157,6 +157,7 @@ class KodeModel(private val app: Application) {
     var incomingCall by mutableStateOf<CallRec?>(null)
     var callPhase by mutableStateOf("")
     var nudgeShake by mutableStateOf(false)
+    var nudgeEventID by mutableStateOf(0)
     var nowPlaying by mutableStateOf<NowPlayingTrack?>(null)
     var feeds by mutableStateOf<List<FeedVideoCard>>(emptyList())
     var pollWaitMs = 5000
@@ -214,6 +215,7 @@ class KodeModel(private val app: Application) {
         val message = MessageRec(UUID.randomUUID().toString(), contact.id, "nudge", t("chat.nudge"), true, now, now + 86_400_000)
         messages.add(message)
         transmit("nudge", "nudge".toByteArray(), contact, null, message.id)
+        triggerNudge()
     }
 
     fun sendVoice(bytes: ByteArray, contact: ContactRec) {
@@ -378,6 +380,7 @@ class KodeModel(private val app: Application) {
                             embedUrl = item.optString("embedUrl"),
                             videoUrl = item.optString("directStreamUrl").ifBlank { item.optString("videoUrl") },
                             thumbnailUrl = item.optString("thumbnailUrl"),
+                            playerUrl = item.optString("playerUrl"),
                         ),
                     )
                 }
@@ -716,10 +719,19 @@ class KodeModel(private val app: Application) {
 
     private fun triggerNudge() {
         nudgeShake = true
-        val vibrator = app.getSystemService(android.os.Vibrator::class.java)
-        vibrator?.vibrate(android.os.VibrationEffect.createWaveform(longArrayOf(0, 40, 40, 80), -1))
+        nudgeEventID += 1
+        val vibrator = if (android.os.Build.VERSION.SDK_INT >= 31) {
+            app.getSystemService(android.os.VibratorManager::class.java)?.defaultVibrator
+        } else {
+            app.getSystemService(android.os.Vibrator::class.java)
+        }
+        vibrator?.vibrate(android.os.VibrationEffect.createWaveform(longArrayOf(0, 120, 80, 160, 80, 120), -1))
+        runCatching {
+            android.media.ToneGenerator(android.media.AudioManager.STREAM_NOTIFICATION, 90)
+                .startTone(android.media.ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 280)
+        }
         scope.launch {
-            delay(220)
+            delay(550)
             nudgeShake = false
         }
     }

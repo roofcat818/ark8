@@ -696,4 +696,16 @@ final class KODECoreTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(FeedVideoCard.self, from: opened.body), card)
         XCTAssertEqual(PayloadKind.feedVideo.rawValue, "feedVideo")
     }
+
+    func testCallPCMResamplesHardwareAudioTo16kAndBack() {
+        let sourceRate = 48_000.0
+        let samples = (0..<480).map { i -> Float in
+            sin(Float(i) / 12)
+        }
+        let wire = CallPCM.encode16k(samples: samples, sourceRate: sourceRate)
+        XCTAssertEqual(wire.count, 160 * MemoryLayout<Int16>.size)
+        let played = CallPCM.decode16k(wire, targetRate: sourceRate)
+        XCTAssertEqual(played.count, 480)
+        XCTAssertEqual(CallPCM.sampleRate, 16_000)
+    }
 }

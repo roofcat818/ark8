@@ -17,12 +17,9 @@ struct MainTabView: View {
             ContactsView()
                 .tabItem { Label(model.t("tab.contacts"), systemImage: "person.2") }
                 .tag(3)
-            IdentityView()
-                .tabItem { Label(model.t("tab.identity"), systemImage: "qrcode") }
-                .tag(4)
             SettingsRootView()
                 .tabItem { Label(model.t("tab.settings"), systemImage: "gearshape") }
-                .tag(5)
+                .tag(4)
         }
         .toolbarBackground(model.palette.surface, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)

@@ -159,7 +159,14 @@ private fun OnboardingScreen(model: KodeModel) {
 private fun MainTabs(model: KodeModel) {
     var tab by remember { mutableIntStateOf(0) }
     var chat by remember { mutableStateOf<ContactRec?>(null) }
-    val shake = if (model.nudgeShake) 8.dp else 0.dp
+    val shake = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(model.nudgeEventID) {
+        if (model.nudgeEventID == 0) return@LaunchedEffect
+        val steps = listOf(14f, -14f, 12f, -12f, 8f, -8f, 4f, 0f)
+        for (step in steps) {
+            shake.animateTo(step, androidx.compose.animation.core.tween(68))
+        }
+    }
     Scaffold(
         bottomBar = {
             if (chat == null) {
@@ -171,7 +178,7 @@ private fun MainTabs(model: KodeModel) {
             }
         },
     ) { padding ->
-        Box(Modifier.padding(padding).offset(x = shake).fillMaxSize()) {
+        Box(Modifier.padding(padding).offset(x = shake.value.dp).fillMaxSize()) {
             val open = chat
             if (open != null) ChatScreen(model, open) { chat = null; model.activeChat = null }
             else when (tab) {
@@ -354,11 +361,20 @@ private fun FeedsScreen(model: KodeModel) {
                 val card = model.feeds[page]
                 Box(Modifier.fillMaxSize()) {
                     FeedPlayer(card) {}
-                    Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
-                        Text(card.title, color = Color.White, fontWeight = FontWeight.Bold)
-                        Text(card.author, color = Color.LightGray)
-                        Button(onClick = { share = card }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC81E32))) {
-                            Text(model.t("feeds.send"))
+                    Row(
+                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 96.dp),
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(card.title, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 2)
+                            Text(card.author, color = Color.LightGray)
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            FeedAction(label = if (model.settings.language == "en") "Send" else "Gönder", crimson = true) { share = card }
+                            val context = LocalContext.current
+                            FeedAction(label = "YouTube", crimson = false) {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(card.videoUrl)))
+                            }
                         }
                     }
                 }
@@ -394,11 +410,26 @@ private fun FeedPlayer(card: FeedVideoCard, onClose: () -> Unit) {
                 settings.domStorageEnabled = false
                 webViewClient = WebViewClient()
                 CookieManager.getInstance().removeAllCookies(null)
-                loadUrl(card.embedUrl.ifBlank { "https://www.youtube-nocookie.com/embed/${card.videoId}?playsinline=1&rel=0" })
+                settings.mediaPlaybackRequiresUserGesture = false
+                val player = card.playerUrl.ifBlank { "https://kode-relay.apps.grok.bot/v1/feeds/player?v=${card.videoId}" }
+                loadUrl(player, mapOf("Referer" to "https://kode-relay.apps.grok.bot/"))
             }
         }, modifier = Modifier.fillMaxSize())
     }
     TextButton(onClick = onClose) { Text(" ") }
+}
+
+@Composable
+private fun FeedAction(label: String, crimson: Boolean, onClick: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable(onClick = onClick)) {
+        Box(
+            Modifier.size(46.dp).clip(CircleShape).background(if (crimson) Color(0xFFC81E32) else Color.White.copy(alpha = 0.18f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(if (crimson) "➤" else "▶", color = Color.White)
+        }
+        Text(label, color = Color.White, fontSize = 11.sp)
+    }
 }
 
 @Composable

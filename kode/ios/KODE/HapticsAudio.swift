@@ -38,27 +38,15 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
     }
 
     func nudgeBurst() {
-        guard let engine else {
-            AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
-            return
-        }
-        var events: [CHHapticEvent] = []
-        for i in 0..<6 {
-            let t = TimeInterval(i) * 0.09
-            events.append(
-                CHHapticEvent(
-                    eventType: .hapticTransient,
-                    parameters: [
-                        CHHapticEventParameter(parameterID: .hapticIntensity, value: i % 2 == 0 ? 1 : 0.55),
-                        CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.7),
-                    ],
-                    relativeTime: t
-                )
-            )
-        }
-        if let pattern = try? CHHapticPattern(events: events, parameters: []),
-           let player = try? engine.makePlayer(with: pattern) {
-            try? player.start(atTime: 0)
+        AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
+        AudioServicesPlaySystemSound(1007)
+        let generator = UIImpactFeedbackGenerator(style: .heavy)
+        generator.prepare()
+        for pulse in 0..<4 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(pulse) * 0.14) {
+                AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
+                generator.impactOccurred(intensity: 1)
+            }
         }
     }
 

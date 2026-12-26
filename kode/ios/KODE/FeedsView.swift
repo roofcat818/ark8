@@ -8,6 +8,7 @@ struct FeedItemDTO: Codable, Identifiable, Equatable {
     var author: String
     var videoUrl: String
     var embedUrl: String
+    var playerUrl: String?
     var directStreamUrl: String?
     var thumbnailUrl: String
     var publishedAt: String
@@ -22,7 +23,8 @@ struct FeedItemDTO: Codable, Identifiable, Equatable {
             author: author,
             embedUrl: embedUrl,
             videoUrl: directStreamUrl ?? videoUrl,
-            thumbnailUrl: thumbnailUrl
+            thumbnailUrl: thumbnailUrl,
+            playerUrl: playerUrl ?? ""
         )
     }
 }
@@ -113,28 +115,49 @@ struct FeedsView: View {
     private func feedPage(_ item: FeedItemDTO) -> some View {
         ZStack(alignment: .bottom) {
             KodeVideoPlayerView(card: item.card, fillsScreen: true)
-            VStack(alignment: .leading, spacing: 8) {
-                Text(item.title)
-                    .font(.headline)
-                    .foregroundStyle(.white)
-                    .lineLimit(2)
-                Text(item.author)
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.75))
-                Button(model.t("feeds.send")) {
-                    selectedContacts = []
-                    shareItem = item
+            HStack(alignment: .bottom) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(item.title)
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                        .lineLimit(2)
+                    Text(item.author)
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.75))
                 }
-                .font(.subheadline.weight(.semibold))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
-                .background(model.palette.accent)
-                .foregroundStyle(model.palette.onAccent)
-                .clipShape(RoundedRectangle(cornerRadius: 14))
+                Spacer(minLength: 12)
+                VStack(spacing: 14) {
+                    feedAction(icon: "paperplane.fill", label: model.t("feeds.send.short"), crimson: true) {
+                        selectedContacts = []
+                        shareItem = item
+                    }
+                    feedAction(icon: "play.rectangle.fill", label: "YouTube", crimson: false) {
+                        if let url = URL(string: item.videoUrl) {
+                            UIApplication.shared.open(url)
+                        }
+                    }
+                }
             }
-            .padding(16)
-            .background(LinearGradient(colors: [.clear, .black.opacity(0.82)], startPoint: .top, endPoint: .bottom))
+            .padding(.horizontal, 16)
+            .padding(.bottom, 96)
         }
+    }
+
+    private func feedAction(icon: String, label: String, crimson: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                Image(systemName: icon)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 46, height: 46)
+                    .background(crimson ? model.palette.accent : Color.white.opacity(0.18))
+                    .clipShape(Circle())
+                Text(label)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.white)
+            }
+        }
+        .buttonStyle(.plain)
     }
 
     private var addSourceSheet: some View {

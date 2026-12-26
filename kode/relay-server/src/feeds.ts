@@ -7,6 +7,7 @@ export interface FeedItem {
   author: string;
   videoUrl: string;
   embedUrl: string;
+  playerUrl: string;
   directStreamUrl?: string;
   thumbnailUrl: string;
   publishedAt: string;
@@ -36,6 +37,35 @@ export function embedUrl(videoId: string): string {
   return `https://www.youtube-nocookie.com/embed/${videoId}?playsinline=1&rel=0&modestbranding=1&controls=1`;
 }
 
+export const RELAY_PUBLIC_BASE = (process.env.KODE_RELAY_PUBLIC_URL ?? "https://kode-relay.apps.grok.bot").replace(/\/$/, "");
+
+export function isYouTubeId(value: string): boolean {
+  return /^[A-Za-z0-9_-]{11}$/.test(value);
+}
+
+export function playerUrl(videoId: string, base = RELAY_PUBLIC_BASE): string {
+  return `${base}/v1/feeds/player?v=${videoId}`;
+}
+
+export function playerPage(videoId: string, origin = RELAY_PUBLIC_BASE): string {
+  const src = `https://www.youtube.com/embed/${videoId}?playsinline=1&rel=0&modestbranding=1&enablejsapi=1&origin=${origin}`;
+  return `<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <style>
+    html, body { margin: 0; width: 100%; height: 100%; background: #060608; overflow: hidden; }
+    iframe { border: 0; width: 100%; height: 100%; display: block; }
+  </style>
+</head>
+<body>
+  <iframe src="${src}" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
+</body>
+</html>`;
+}
+
 export function parseYouTubeFeed(xml: string, category: string): FeedItem[] {
   const entries = xml.split("<entry>").slice(1);
   const items: FeedItem[] = [];
@@ -50,6 +80,7 @@ export function parseYouTubeFeed(xml: string, category: string): FeedItem[] {
       author: decode(tag(entry, "name") ?? ""),
       videoUrl: `https://www.youtube.com/watch?v=${id}`,
       embedUrl: embedUrl(id),
+      playerUrl: playerUrl(id),
       thumbnailUrl: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
       publishedAt: tag(entry, "published") ?? "",
       category,

@@ -46,13 +46,22 @@ app.whenReady().then(() => {
     }
     return { ok: response.ok, status: response.status, json };
   });
-  ipcMain.handle("window-shake", async () => {
-    const [x, y] = win.getPosition();
-    for (const delta of [12, -12, 8, -8, 4, -4, 0]) {
-      win.setPosition(x + delta, y);
-      await new Promise((resolve) => setTimeout(resolve, 28));
+  const nudgeWindow = async () => {
+    win.flashFrame(true);
+    if (win.isMaximized() || win.isFullScreen()) {
+      return { shakeDom: true };
     }
-  });
+    const [origX, origY] = win.getPosition();
+    const frames = [12, -12, 10, -10, 8, -8, 12, -6, 6, -4, 4, -2, 2, 0];
+    for (const delta of frames) {
+      win.setPosition(origX + delta, origY + (delta === 0 ? 0 : Math.round(delta / 3)));
+      await new Promise((resolve) => setTimeout(resolve, 38));
+    }
+    win.setPosition(origX, origY);
+    return { shakeDom: false };
+  };
+  ipcMain.handle("window-shake", nudgeWindow);
+  ipcMain.handle("kode:nudgeWindow", nudgeWindow);
 });
 
 app.on("window-all-closed", () => {

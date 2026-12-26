@@ -18,7 +18,9 @@ import {
   handleFromInput,
   MemoryCache,
   isAllowedMusicURL,
+  isYouTubeId,
   oembedEndpoint,
+  playerPage,
   parseLastFmNowPlaying,
   parseOembed,
   parseResolvedChannel,
@@ -151,6 +153,10 @@ export class RelayServer {
     }
     if (req.method === "GET" && path === "/v1/feeds") {
       await this.handleFeeds(requestUrl, res);
+      return;
+    }
+    if (req.method === "GET" && path === "/v1/feeds/player") {
+      this.handleFeedPlayer(requestUrl, res);
       return;
     }
     if (req.method === "GET" && path === "/v1/feeds/resolve") {
@@ -499,6 +505,21 @@ export class RelayServer {
     items.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
     this.feedCache.set(cacheKey, items);
     jsonBody(res, 200, { ok: true, items });
+  }
+
+  private handleFeedPlayer(url: URL, res: http.ServerResponse): void {
+    const videoId = (url.searchParams.get("v") ?? "").trim();
+    if (!isYouTubeId(videoId)) {
+      json(res, 400, { ok: false, c: "bad_video" });
+      return;
+    }
+    res.writeHead(200, {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-store",
+      "referrer-policy": "strict-origin-when-cross-origin",
+      "content-security-policy": "default-src 'none'; frame-src https://www.youtube.com https://www.youtube-nocookie.com; style-src 'unsafe-inline'; img-src https://i.ytimg.com",
+    });
+    res.end(playerPage(videoId));
   }
 
   private async handleFeedResolve(url: URL, res: http.ServerResponse): Promise<void> {

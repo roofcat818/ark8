@@ -13,11 +13,17 @@ struct KodeVideoPlayerView: View {
             if let stream = directStreamURL {
                 NativeStreamPlayer(url: stream)
             } else {
-                HardenedYouTubePlayer(embedURL: card.embedUrl.isEmpty ? "https://www.youtube-nocookie.com/embed/\(card.videoId)?playsinline=1&rel=0&modestbranding=1&controls=1" : card.embedUrl)
+                HardenedYouTubePlayer(playerURL: Self.playerURL(for: card, relayBase: AppModel.liveRelayURL))
             }
         }
         .background(Color.black)
         .ignoresSafeArea(edges: fillsScreen ? .all : [])
+    }
+
+    static func playerURL(for card: FeedVideoCard, relayBase: String) -> String {
+        if !card.playerUrl.isEmpty { return card.playerUrl }
+        let base = relayBase.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        return "\(base)/v1/feeds/player?v=\(card.videoId)"
     }
 
     private var directStreamURL: URL? {
@@ -46,7 +52,7 @@ private struct NativeStreamPlayer: View {
 }
 
 private struct HardenedYouTubePlayer: UIViewRepresentable {
-    let embedURL: String
+    let playerURL: String
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
@@ -57,8 +63,10 @@ private struct HardenedYouTubePlayer: UIViewRepresentable {
         view.isOpaque = false
         view.backgroundColor = .black
         view.scrollView.isScrollEnabled = false
-        if let url = URL(string: embedURL) {
-            view.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData))
+        if let url = URL(string: playerURL) {
+            var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+            request.setValue("strict-origin-when-cross-origin", forHTTPHeaderField: "Referrer-Policy")
+            view.load(request)
         }
         return view
     }

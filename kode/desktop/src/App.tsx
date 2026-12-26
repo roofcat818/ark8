@@ -100,6 +100,21 @@ function saveVault(vault: Vault) {
   localStorage.setItem("kode.desktop.vault", JSON.stringify(vault));
 }
 
+function playNudge() {
+  void (window.kodeDesktop?.nudgeWindow?.() ?? window.kodeDesktop?.shake());
+  const audio = new AudioContext();
+  const osc = audio.createOscillator();
+  osc.frequency.value = 520;
+  osc.connect(audio.destination);
+  osc.start();
+  osc.stop(audio.currentTime + 0.18);
+  const root = document.querySelector(".app, .onboard");
+  root?.classList.remove("kode-nudge-shake");
+  void (root as HTMLElement | null)?.offsetWidth;
+  root?.classList.add("kode-nudge-shake");
+  window.setTimeout(() => root?.classList.remove("kode-nudge-shake"), 560);
+}
+
 function serialize(state: RatchetState): SerializedRatchet {
   return {
     rootKey: b64encode(state.rootKey),
@@ -409,13 +424,7 @@ export function App() {
             continue;
           }
           if (opened.kind === "nudge") {
-            void window.kodeDesktop?.shake();
-            const audio = new AudioContext();
-            const osc = audio.createOscillator();
-            osc.frequency.value = 520;
-            osc.connect(audio.destination);
-            osc.start();
-            osc.stop(audio.currentTime + 0.18);
+            playNudge();
           }
           let text = new TextDecoder().decode(opened.body);
           let media: string | undefined;
@@ -607,7 +616,7 @@ export function App() {
               <button className="iconbtn" onClick={() => {
                 const id = crypto.randomUUID();
                 void sendKind("nudge", new TextEncoder().encode("nudge"), { id, contactID: active.id, kind: "nudge", text: "Titreşim", outgoing: true, createdAt: Date.now() });
-                void window.kodeDesktop?.shake();
+                playNudge();
               }}>Titreşim</button>
             </div>
             <div className="messages">

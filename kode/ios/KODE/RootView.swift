@@ -35,11 +35,6 @@ struct RootView: View {
                     )
             }
 
-            if model.nudgeShake {
-                Color.clear
-                    .modifier(ShakeEffect(animating: model.nudgeShake))
-            }
-
             if let incoming = model.incomingCall {
                 VStack(spacing: 16) {
                     Text(model.t("call.incoming")).font(.headline)
@@ -74,6 +69,7 @@ struct RootView: View {
                 }
             }
         }
+        .modifier(NudgeShakeModifier(trigger: model.nudgeShakeTrigger))
         .tint(model.palette.accent)
         .animation(KODEMotion.snap, value: model.onboarded)
         .animation(KODEMotion.snap, value: model.locked)
@@ -86,6 +82,23 @@ struct RootView: View {
             VoiceCallView(call: call)
                 .transition(.opacity.combined(with: .scale(scale: 0.98)))
         }
+    }
+}
+
+struct NudgeShakeModifier: ViewModifier {
+    let trigger: Int
+    @State private var phase: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .offset(
+                x: sin(phase * .pi * 8) * 14 * (1 - phase),
+                y: cos(phase * .pi * 6) * 10 * (1 - phase)
+            )
+            .onChange(of: trigger) { _, _ in
+                phase = 0
+                withAnimation(.linear(duration: 0.55)) { phase = 1 }
+            }
     }
 }
 

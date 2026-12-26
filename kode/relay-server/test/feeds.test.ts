@@ -101,6 +101,18 @@ describe("KODE relay v2 feeds", () => {
     assert.equal(feedBody.ok, true);
     assert.ok(feedBody.items.some((item) => item.id === "dQw4w9wgGcQ"));
     assert.ok(feedBody.items.every((item) => item.embedUrl.includes("youtube-nocookie.com")));
+    assert.ok(feedBody.items.every((item) => (item as { playerUrl?: string }).playerUrl?.includes("/v1/feeds/player?v=")));
+
+    const player = await fetch(`http://127.0.0.1:${port}/v1/feeds/player?v=dQw4w9WgXcQ`);
+    assert.equal(player.status, 200);
+    assert.equal(player.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
+    const playerHtml = await player.text();
+    assert.match(playerHtml, /youtube\.com\/embed\/dQw4w9WgXcQ/);
+    assert.match(playerHtml, /origin=https:\/\/kode-relay\.apps\.grok\.bot/);
+    const badPlayer = await fetch(`http://127.0.0.1:${port}/v1/feeds/player?v=not-a-valid-id`);
+    assert.equal(badPlayer.status, 400);
+    const injected = await fetch(`http://127.0.0.1:${port}/v1/feeds/player?v=${encodeURIComponent("<script>alert(1)</script>")}`);
+    assert.equal(injected.status, 400);
 
     const cached = await fetch(`http://127.0.0.1:${port}/v1/feeds?category=tech`);
     assert.equal(cached.status, 200);
