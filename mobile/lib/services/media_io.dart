@@ -3,9 +3,12 @@ import 'dart:typed_data';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:image/image.dart' as img;
+import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 
+import '../crypto/bytes.dart';
 import '../crypto/media.dart';
 
 /// In-memory media I/O. Temp files are overwritten and deleted; nothing is saved to gallery/music.
@@ -13,6 +16,36 @@ class MediaIo {
   AudioPlayer? _player;
   AudioRecorder? _recorder;
   File? _voiceTemp;
+
+  Future<String?> pickProfilePhotoB64() async {
+    final picked = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 512,
+      maxHeight: 512,
+      imageQuality: 85,
+    );
+    if (picked == null) return null;
+    final raw = await picked.readAsBytes();
+    final decoded = img.decodeImage(raw);
+    if (decoded == null) return null;
+    final side = decoded.width < decoded.height ? decoded.width : decoded.height;
+    final cropped = img.copyCrop(
+      decoded,
+      x: (decoded.width - side) ~/ 2,
+      y: (decoded.height - side) ~/ 2,
+      width: side,
+      height: side,
+    );
+    final resized = img.copyResize(cropped, width: 128, height: 128, interpolation: img.Interpolation.average);
+    var quality = 78;
+    var jpeg = Uint8List.fromList(img.encodeJpg(resized, quality: quality));
+    while (jpeg.length > 18_000 && quality > 42) {
+      quality -= 8;
+      jpeg = Uint8List.fromList(img.encodeJpg(resized, quality: quality));
+    }
+    if (jpeg.length > 24_000) return null;
+    return bytesToB64(jpeg);
+  }
 
   Future<Uint8List?> pickPhotoBytes() async {
     final result = await FilePicker.platform.pickFiles(

@@ -7,7 +7,8 @@ import {
   bytesToB64,
   signBytes,
   authChallengeMessage,
-  aliasRegisterMessage,
+  bodyHashHex,
+  signedRequestMessage,
   startSessionAlice,
   startSessionBob,
   encryptPayload,
@@ -68,23 +69,30 @@ async function register(
   identity = generateIdentity(),
   pre = generateLocalPreKeys(identity, 5),
 ) {
+  const payload = JSON.stringify({
+    inviteCode: invite,
+    pin: identity.pin,
+    identitySignPub: bytesToB64(identity.sign.publicKey),
+    identityDhPub: bytesToB64(identity.dh.publicKey),
+    signedPreKey: {
+      id: pre.signed.id,
+      pub: bytesToB64(pre.signed.publicKey),
+      sig: bytesToB64(pre.signed.signature),
+    },
+    oneTimePreKeys: pre.oneTime.map((k) => ({ id: k.id, pub: bytesToB64(k.publicKey) })),
+  });
+  const timestamp = Date.now();
+  const signature = bytesToB64(signBytes(identity, signedRequestMessage('POST', '/v1/register', timestamp, bodyHashHex(payload))));
   const res = await fetch(`http://127.0.0.1:${port}/v1/register`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      inviteCode: invite,
-      pin: identity.pin,
-      identitySignPub: bytesToB64(identity.sign.publicKey),
-      identityDhPub: bytesToB64(identity.dh.publicKey),
-      signedPreKey: {
-        id: pre.signed.id,
-        pub: bytesToB64(pre.signed.publicKey),
-        sig: bytesToB64(pre.signed.signature),
-      },
-      oneTimePreKeys: pre.oneTime.map((k) => ({ id: k.id, pub: bytesToB64(k.publicKey) })),
-    }),
+    headers: {
+      'content-type': 'application/json',
+      'x-ark8-timestamp': String(timestamp),
+      'x-ark8-signature': signature,
+    },
+    body: payload,
   });
-  return { res, identity, pre, body: await res.json() as Record<string, unknown> };
+  return { res, identity, pre, body: await res.json() as Record<string, unknown>, payload, timestamp, signature };
 }
 
 async function connectAuthed(port: number, identity: ReturnType<typeof generateIdentity>) {
@@ -125,6 +133,10 @@ describe('relay config and health', () => {
     const res = await fetch(`http://127.0.0.1:${relay.port}/health`);
     assert.equal(res.status, 200);
     assert.deepEqual(await res.json(), { ok: true });
+    assert.equal(res.headers.get('cache-control'), 'no-store');
+    assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(res.headers.get('referrer-policy'), 'no-referrer');
+    assert.equal(res.headers.get('x-frame-options'), 'DENY');
     await relay.close();
   });
 });
@@ -372,17 +384,17 @@ describe('relay rotating contact aliases', () => {
     });
     const registered = await register(relay.port, undefined);
     const aliasPin = '7K4M-9X2P';
+    const aliasBody = JSON.stringify({ pin: registered.identity.pin, aliasPin });
     const timestamp = Date.now();
-    const signature = bytesToB64(signBytes(registered.identity, aliasRegisterMessage(registered.identity.pin, aliasPin, timestamp)));
+    const signature = bytesToB64(signBytes(registered.identity, signedRequestMessage('POST', '/v1/alias', timestamp, bodyHashHex(aliasBody))));
     const created = await fetch(`http://127.0.0.1:${relay.port}/v1/alias`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        pin: registered.identity.pin,
-        aliasPin,
-        timestamp,
-        signature,
-      }),
+      headers: {
+        'content-type': 'application/json',
+        'x-ark8-timestamp': String(timestamp),
+        'x-ark8-signature': signature,
+      },
+      body: aliasBody,
     });
     assert.equal(created.status, 200);
 
@@ -393,11 +405,101 @@ describe('relay rotating contact aliases', () => {
 
     relay.store.putAlias(aliasPin, registered.identity.pin, 1, Date.now() - 10);
     const expired = await fetch(`http://127.0.0.1:${relay.port}/v1/bundles/${aliasPin}`);
+    const missing = await fetch(`http://127.0.0.1:${relay.port}/v1/bundles/0000-0000`);
     assert.equal(expired.status, 404);
+    assert.equal(missing.status, 404);
+    assert.deepEqual(await expired.json(), { error: 'not_found' });
+    assert.deepEqual(await missing.json(), { error: 'not_found' });
 
     const permanent = await fetch(`http://127.0.0.1:${relay.port}/v1/bundles/${registered.identity.pin}`);
     assert.equal(permanent.status, 200);
     await relay.close();
+  });
+});
+
+describe('relay security invariants', () => {
+  it('rejects unsigned registration, bad signatures, and replayed signed requests', async () => {
+    const relay = await startRelay({
+      host: '127.0.0.1',
+      port: 0,
+      dataDir: ':memory:',
+      inviteRequired: false,
+      inviteCodes: [],
+    });
+    const identity = generateIdentity();
+    const pre = generateLocalPreKeys(identity, 2);
+    const unsigned = await fetch(`http://127.0.0.1:${relay.port}/v1/register`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        pin: identity.pin,
+        identitySignPub: bytesToB64(identity.sign.publicKey),
+        identityDhPub: bytesToB64(identity.dh.publicKey),
+        signedPreKey: {
+          id: pre.signed.id,
+          pub: bytesToB64(pre.signed.publicKey),
+          sig: bytesToB64(pre.signed.signature),
+        },
+        oneTimePreKeys: pre.oneTime.map((k) => ({ id: k.id, pub: bytesToB64(k.publicKey) })),
+      }),
+    });
+    assert.equal(unsigned.status, 401);
+
+    const ok = await register(relay.port, undefined, identity, pre);
+    assert.equal(ok.res.status, 200);
+
+    const replayed = await fetch(`http://127.0.0.1:${relay.port}/v1/register`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-ark8-timestamp': String(ok.timestamp),
+        'x-ark8-signature': ok.signature,
+      },
+      body: ok.payload,
+    });
+    assert.equal(replayed.status, 401);
+    assert.equal((await replayed.json() as { error: string }).error, 'replay');
+
+    const other = generateIdentity();
+    const badSig = await fetch(`http://127.0.0.1:${relay.port}/v1/alias`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-ark8-timestamp': String(Date.now()),
+        'x-ark8-signature': bytesToB64(signBytes(other, signedRequestMessage('POST', '/v1/alias', Date.now(), bodyHashHex('{}')))),
+      },
+      body: JSON.stringify({ pin: identity.pin, aliasPin: '7K4M-9X2P' }),
+    });
+    assert.equal(badSig.status, 401);
+    await relay.close();
+  });
+
+  it('emits only lifecycle logs and never writes PINs or addresses', async () => {
+    const chunks: string[] = [];
+    const original = process.stdout.write.bind(process.stdout);
+    process.stdout.write = ((chunk: string | Uint8Array, ...args: unknown[]) => {
+      chunks.push(String(chunk));
+      return original(chunk as never, ...(args as []));
+    }) as typeof process.stdout.write;
+    try {
+      const relay = await startRelay({
+        host: '127.0.0.1',
+        port: 0,
+        dataDir: ':memory:',
+        inviteRequired: false,
+        inviteCodes: [],
+      });
+      const registered = await register(relay.port, undefined);
+      await fetch(`http://127.0.0.1:${relay.port}/v1/bundles/${registered.identity.pin}`);
+      await relay.close();
+      const text = chunks.filter((line) => line.trim().startsWith('{')).join('');
+      assert.equal(text.includes(registered.identity.pin), false);
+      assert.equal(/"event":"(register|auth|envelope_queued|envelope_deleted|chat_delete)"/.test(text), false);
+      assert.match(text, /"event":"listen"/);
+      assert.equal(/127\.0\.0\.1|x-forwarded-for/i.test(text), false);
+    } finally {
+      process.stdout.write = original;
+    }
   });
 });
 

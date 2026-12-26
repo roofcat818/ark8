@@ -1,4 +1,5 @@
 import { bytesToB64, b64ToBytes, fromUtf8, utf8 } from './bytes.js';
+import { padPayload, unpadPayload } from './pad.js';
 import { type Identity } from './identity.js';
 import { derivePin } from './pin.js';
 import {
@@ -120,7 +121,7 @@ export function encryptPayload(
   payload: InnerPayload,
   x3dh?: X3dhHeader,
 ): SessionEnvelope {
-  const ratchet = ratchetEncrypt(session.ratchet, utf8(JSON.stringify(payload)), session.associatedData);
+  const ratchet = ratchetEncrypt(session.ratchet, padPayload(utf8(JSON.stringify(payload))), session.associatedData);
   return {
     v: 1,
     kind: x3dh ? 'prekey' : 'msg',
@@ -132,7 +133,7 @@ export function encryptPayload(
 }
 
 export function decryptPayload(session: SessionState, envelope: SessionEnvelope): InnerPayload {
-  const pt = ratchetDecrypt(session.ratchet, envelope.ratchet, session.associatedData);
+  const pt = unpadPayload(ratchetDecrypt(session.ratchet, envelope.ratchet, session.associatedData));
   return JSON.parse(fromUtf8(pt)) as InnerPayload;
 }
 

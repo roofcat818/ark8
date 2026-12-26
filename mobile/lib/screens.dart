@@ -77,12 +77,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   String? error;
   late String selectedCharacter;
   late final PageController _carousel;
+  late final PageController _briefing;
+  bool briefingDone = false;
+  int briefingPage = 0;
+  String avatarMode = 'robot';
+  String? profilePhotoB64;
+  final _media = MediaIo();
 
   @override
   void initState() {
     super.initState();
     selectedCharacter = widget.state.pendingCharacterId;
     nickname.text = widget.state.nickname;
+    _briefing = PageController();
     final initial = ark8Characters.indexWhere((c) => c.id == selectedCharacter);
     _carousel = PageController(viewportFraction: 0.42, initialPage: initial < 0 ? 0 : initial);
     unawaited(widget.state.privacy.disableSecureFlag());
@@ -92,12 +99,28 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   void dispose() {
     nickname.dispose();
     _carousel.dispose();
+    _briefing.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = Ark8L10n.of(context);
+    if (!briefingDone) {
+      return _OnboardingBriefing(
+        controller: _briefing,
+        page: briefingPage,
+        onPage: (i) => setState(() => briefingPage = i),
+        onSkip: () => setState(() => briefingDone = true),
+        onNext: () {
+          if (briefingPage >= 2) {
+            setState(() => briefingDone = true);
+          } else {
+            _briefing.nextPage(duration: const Duration(milliseconds: 280), curve: Curves.easeOutCubic);
+          }
+        },
+      );
+    }
     return Scaffold(
       body: SafeArea(
         child: Padding(
@@ -112,7 +135,25 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: Ark8Theme.muted, height: 1.4),
               ),
-              const SizedBox(height: 28),
+              const SizedBox(height: 20),
+              _AvatarModeToggle(
+                mode: avatarMode,
+                photoB64: profilePhotoB64,
+                characterId: selectedCharacter,
+                onMode: (mode) async {
+                  if (mode == 'photo') {
+                    final photo = await _media.pickProfilePhotoB64();
+                    if (photo == null) return;
+                    setState(() {
+                      avatarMode = 'photo';
+                      profilePhotoB64 = photo;
+                    });
+                  } else {
+                    setState(() => avatarMode = 'robot');
+                  }
+                },
+              ),
+              const SizedBox(height: 16),
               Text(l10n.t('chooseCharacter'), style: const TextStyle(fontWeight: FontWeight.w700)),
               const SizedBox(height: 12),
               SizedBox(
@@ -189,6 +230,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                               inviteCode: '',
                               characterId: selectedCharacter,
                               nickname: chosen,
+                              avatarMode: avatarMode,
+                              profilePhotoB64: profilePhotoB64,
                             );
                           } catch (e) {
                             if (mounted) setState(() => error = widget.state.friendlyRelayMessage(e));
@@ -209,6 +252,140 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _OnboardingBriefing extends StatelessWidget {
+  const _OnboardingBriefing({
+    required this.controller,
+    required this.page,
+    required this.onPage,
+    required this.onSkip,
+    required this.onNext,
+  });
+
+  final PageController controller;
+  final int page;
+  final ValueChanged<int> onPage;
+  final VoidCallback onSkip;
+  final VoidCallback onNext;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = Ark8L10n.of(context);
+    final cards = [
+      (Icons.shield_outlined, l10n.t('introSecurityTitle'), l10n.t('introSecurityBody')),
+      (Icons.qr_code_2, l10n.t('introPinTitle'), l10n.t('introPinBody')),
+      (Icons.auto_delete_outlined, l10n.t('introWipeTitle'), l10n.t('introWipeBody')),
+    ];
+    return Scaffold(
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+          child: Column(
+            children: [
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(onPressed: onSkip, child: Text(l10n.t('skip'))),
+              ),
+              const Ark8Wordmark(size: 28),
+              const SizedBox(height: 18),
+              Expanded(
+                child: PageView.builder(
+                  controller: controller,
+                  onPageChanged: onPage,
+                  itemCount: cards.length,
+                  itemBuilder: (context, i) {
+                    final card = cards[i];
+                    return Container(
+                      margin: const EdgeInsets.symmetric(vertical: 8),
+                      padding: const EdgeInsets.all(24),
+                      decoration: BoxDecoration(
+                        color: Ark8Theme.surface,
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(color: Ark8Theme.line),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(card.$1, size: 42, color: Ark8Theme.amber),
+                          const SizedBox(height: 18),
+                          Text(card.$2, textAlign: TextAlign.center, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+                          const SizedBox(height: 14),
+                          Text(card.$3, textAlign: TextAlign.center, style: const TextStyle(color: Ark8Theme.muted, height: 1.45)),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (var i = 0; i < 3; i++)
+                    Container(
+                      width: i == page ? 18 : 8,
+                      height: 8,
+                      margin: const EdgeInsets.symmetric(horizontal: 4),
+                      decoration: BoxDecoration(
+                        color: i == page ? Ark8Theme.amber : Ark8Theme.line,
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: onNext,
+                  child: Text(page >= 2 ? l10n.t('introContinue') : l10n.t('next')),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AvatarModeToggle extends StatelessWidget {
+  const _AvatarModeToggle({
+    required this.mode,
+    required this.photoB64,
+    required this.characterId,
+    required this.onMode,
+  });
+
+  final String mode;
+  final String? photoB64;
+  final String characterId;
+  final ValueChanged<String> onMode;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = Ark8L10n.of(context);
+    return Column(
+      children: [
+        Ark8ProfileAvatar(
+          characterId: characterId,
+          photoB64: mode == 'photo' ? photoB64 : null,
+          size: 72,
+          glow: true,
+        ),
+        const SizedBox(height: 12),
+        SegmentedButton<String>(
+          segments: [
+            ButtonSegment(value: 'robot', label: Text(l10n.t('avatarRobot')), icon: const Icon(Icons.smart_toy_outlined, size: 16)),
+            ButtonSegment(value: 'photo', label: Text(l10n.t('avatarPhoto')), icon: const Icon(Icons.photo_outlined, size: 16)),
+          ],
+          selected: {mode},
+          onSelectionChanged: (v) => onMode(v.first),
+        ),
+      ],
     );
   }
 }
@@ -390,7 +567,7 @@ class ChatsTab extends StatelessWidget {
                       return ListTile(
                         leading: Stack(
                           children: [
-                            Ark8Avatar(characterId: state.characterFor(chat.pin), size: 44),
+                            Ark8ProfileAvatar(characterId: state.characterFor(chat.pin), photoB64: state.photoFor(chat.pin), size: 44),
                             Positioned(
                               right: 0,
                               bottom: 0,
@@ -488,7 +665,7 @@ class ContactsTab extends StatelessWidget {
                 return ListTile(
                   leading: Stack(
                     children: [
-                      Ark8Avatar(characterId: state.characterFor(contact.pin), size: 44),
+                      Ark8ProfileAvatar(characterId: state.characterFor(contact.pin), photoB64: state.photoFor(contact.pin), size: 44),
                       Positioned(right: 0, bottom: 0, child: _StatusDot(status: contact.status)),
                     ],
                   ),
@@ -1034,6 +1211,7 @@ class ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
   const ChatAppBar({
     super.key,
     required this.characterId,
+    this.photoB64,
     required this.label,
     required this.onVoice,
     required this.onVideo,
@@ -1043,6 +1221,7 @@ class ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
   });
 
   final String characterId;
+  final String? photoB64;
   final String label;
   final VoidCallback onVoice;
   final VoidCallback onVideo;
@@ -1085,7 +1264,7 @@ class ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
                 ),
               ),
               const SizedBox(height: 4),
-              Ark8Avatar(characterId: characterId, size: 64),
+              Ark8ProfileAvatar(characterId: characterId, photoB64: photoB64, size: 64),
               const SizedBox(height: 4),
               ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 160),
@@ -1227,6 +1406,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
           Scaffold(
         appBar: ChatAppBar(
           characterId: widget.state.characterFor(widget.pin),
+          photoB64: widget.state.photoFor(widget.pin),
           label: widget.state.isPeerTyping(widget.pin)
               ? l10n.t('typingNow')
               : (widget.state.vault.contacts[widget.pin]?.label ?? widget.pin),
@@ -1677,7 +1857,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   InkWell(
                     onTap: () => _pickCharacter(context),
                     customBorder: const CircleBorder(),
-                    child: Ark8Avatar(characterId: state.characterId, size: 64),
+                    child: Ark8ProfileAvatar(
+                      characterId: state.characterId,
+                      photoB64: state.photoFor(state.identity?.pin ?? ''),
+                      size: 64,
+                    ),
                   ),
                   const SizedBox(width: 16),
                   Expanded(
@@ -1867,6 +2051,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: Ark8Theme.surface,
+      isScrollControlled: true,
       builder: (sheetContext) {
         return Padding(
           padding: const EdgeInsets.all(16),
@@ -1874,6 +2059,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              _AvatarModeToggle(
+                mode: state.avatarMode,
+                photoB64: state.profilePhotoB64,
+                characterId: state.characterId,
+                onMode: (mode) async {
+                  if (mode == 'photo') {
+                    final photo = await MediaIo().pickProfilePhotoB64();
+                    if (photo != null) await state.setProfilePhoto(photo);
+                  } else {
+                    await state.setAvatarMode('robot');
+                  }
+                },
+              ),
+              const SizedBox(height: 16),
               Text(l10n.t('chooseCharacter'), style: const TextStyle(fontWeight: FontWeight.w700)),
               const SizedBox(height: 4),
               Text(l10n.t('characterHint'), style: const TextStyle(color: Ark8Theme.muted, fontSize: 12)),
@@ -1950,7 +2149,7 @@ class ChatInfoScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(24),
         children: [
-          Center(child: Ark8Avatar(characterId: state.characterFor(pin), size: 84)),
+          Center(child: Ark8ProfileAvatar(characterId: state.characterFor(pin), photoB64: state.photoFor(pin), size: 84)),
           const SizedBox(height: 12),
           Text(contact?.label ?? pin, textAlign: TextAlign.center, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
           const SizedBox(height: 6),

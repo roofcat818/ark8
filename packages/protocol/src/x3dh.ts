@@ -8,6 +8,7 @@ import {
   verifyBytes,
 } from './identity.js';
 import { x3dhMasterSecret } from './kdf.js';
+import { derivePin, formatPin } from './pin.js';
 
 const F = new Uint8Array(32).fill(0xff);
 
@@ -97,10 +98,14 @@ export function publicBundle(
 
 export function verifyBundle(bundle: PreKeyBundlePublic): void {
   const signPub = b64ToBytes(bundle.identitySignPub);
+  const dhPub = b64ToBytes(bundle.identityDhPub);
   const spkPub = b64ToBytes(bundle.signedPreKey.pub);
   const sig = b64ToBytes(bundle.signedPreKey.sig);
   const ok = verifyBytes(signPub, signedPreKeyMessage(bundle.signedPreKey.id, spkPub), sig);
   if (!ok) throw new Error('signed pre-key signature is invalid');
+  if (formatPin(bundle.pin) !== derivePin(signPub, dhPub)) {
+    throw new Error('bundle PIN does not match identity keys');
+  }
 }
 
 export function x3dhInitiate(alice: Identity, bundle: PreKeyBundlePublic): X3dhInitResult {

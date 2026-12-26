@@ -173,11 +173,15 @@ PreKeyBundlePublic publicBundle(Identity identity, SignedPreKey signed, [OneTime
 
 Future<void> verifyBundle(PreKeyBundlePublic bundle) async {
   final signPub = b64ToBytes(bundle.identitySignPub);
+  final dhPub = b64ToBytes(bundle.identityDhPub);
   final spkPub = b64ToBytes(bundle.signedPreKey['pub'] as String);
   final sig = b64ToBytes(bundle.signedPreKey['sig'] as String);
   final id = bundle.signedPreKey['id'] as int;
   final ok = await verifyBytes(signPub, signedPreKeyMessage(id, spkPub), sig);
   if (!ok) throw StateError('signed pre-key signature is invalid');
+  if (formatPin(bundle.pin) != await derivePin(signPub, dhPub)) {
+    throw StateError('bundle PIN does not match identity keys');
+  }
 }
 
 Future<({Uint8List sharedSecret, Uint8List associatedData, X3dhHeader header})> x3dhInitiate(

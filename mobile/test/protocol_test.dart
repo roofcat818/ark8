@@ -19,6 +19,32 @@ void main() {
     final right = await emojiSas(bob.sign.publicKey, alice.sign.publicKey);
     expect(left, right);
     expect(left.length, 4);
+    final mitm = await generateIdentity();
+    expect(await emojiSas(alice.sign.publicKey, mitm.sign.publicKey), isNot(left));
+  });
+
+  test('payload padding uses 256-byte buckets and accepts legacy plaintext', () {
+    final short = padPayload(utf8Bytes('hi'));
+    final longer = padPayload(utf8Bytes('hello there'));
+    expect(short.length % 256, 0);
+    expect(short.length, longer.length);
+    expect(fromUtf8(unpadPayload(short)), 'hi');
+    expect(fromUtf8(unpadPayload(utf8Bytes('{"type":"text"}'))), '{"type":"text"}');
+  });
+
+  test('bundle PIN must match identity keys', () async {
+    final bob = await generateIdentity();
+    final other = await generateIdentity();
+    final pre = await generateLocalPreKeys(bob, oneTimeCount: 1);
+    final bundle = publicBundle(bob, pre.signed, pre.oneTime.first);
+    final swapped = PreKeyBundlePublic(
+      pin: other.pin,
+      identitySignPub: bundle.identitySignPub,
+      identityDhPub: bundle.identityDhPub,
+      signedPreKey: bundle.signedPreKey,
+      oneTimePreKey: bundle.oneTimePreKey,
+    );
+    await expectLater(verifyBundle(swapped), throwsA(isA<StateError>()));
   });
 
   test('PIN and QR identity round-trip', () async {

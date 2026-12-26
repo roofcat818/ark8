@@ -1,9 +1,10 @@
 import { x25519 } from '@noble/curves/ed25519.js';
 import { aeadDecrypt, aeadEncrypt } from './aead.js';
-import { bytesToB64, bytesToHex, b64ToBytes, concat, utf8 } from './bytes.js';
+import { bytesToB64, bytesToHex, b64ToBytes, concat, utf8, wipe } from './bytes.js';
 import { deriveAeadKey, kdfChain, kdfRoot } from './kdf.js';
 
 const MAX_SKIP = 1000;
+const MAX_SKIPPED_KEYS = 2000;
 
 export interface RatchetHeader {
   dh: string;
@@ -73,9 +74,15 @@ export function initBob(sharedSecret: Uint8Array, bobSignedSecret: Uint8Array, b
 function skipMessageKeys(state: RatchetState, until: number): void {
   if (state.ckr === null || state.dhrPk === null) return;
   if (until - state.nr > MAX_SKIP) throw new Error('too many skipped messages');
+  if (Object.keys(state.skipped).length + (until - state.nr) > MAX_SKIPPED_KEYS) {
+    throw new Error('skipped message key map is full');
+  }
   while (state.nr < until) {
+    const prev = state.ckr;
     const { nextChainKey, messageKey } = kdfChain(state.ckr);
     state.skipped[skipKey(state.dhrPk, state.nr)] = bytesToB64(messageKey);
+    wipe(messageKey);
+    wipe(prev);
     state.ckr = nextChainKey;
     state.nr += 1;
   }
@@ -86,15 +93,21 @@ function dhRatchet(state: RatchetState, header: RatchetHeader): void {
   state.ns = 0;
   state.nr = 0;
   state.dhrPk = b64ToBytes(header.dh);
+  const oldDhs = state.dhsSk;
+  const oldRk = state.rk;
   const dhRecv = x25519.getSharedSecret(state.dhsSk, state.dhrPk);
   const recv = kdfRoot(state.rk, dhRecv);
+  wipe(dhRecv);
   state.rk = recv.rootKey;
   state.ckr = recv.chainKey;
   const newDhs = x25519.keygen();
   state.dhsSk = newDhs.secretKey;
   state.dhsPk = newDhs.publicKey;
+  wipe(oldDhs);
   const dhSend = x25519.getSharedSecret(state.dhsSk, state.dhrPk);
   const send = kdfRoot(state.rk, dhSend);
+  wipe(dhSend);
+  wipe(oldRk);
   state.rk = send.rootKey;
   state.cks = send.chainKey;
 }
@@ -105,12 +118,16 @@ export function ratchetEncrypt(
   associatedData: Uint8Array,
 ): EncryptedRatchetMessage {
   if (!state.cks) throw new Error('sending chain is not initialized');
+  const prev = state.cks;
   const { nextChainKey, messageKey } = kdfChain(state.cks);
+  wipe(prev);
   state.cks = nextChainKey;
   const header: RatchetHeader = { dh: bytesToB64(state.dhsPk), pn: state.pn, n: state.ns };
   state.ns += 1;
   const aeadKey = deriveAeadKey(messageKey);
   const packed = aeadEncrypt(aeadKey, plaintext, headerAad(header, associatedData));
+  wipe(messageKey);
+  wipe(aeadKey);
   return { header, ciphertext: bytesToB64(packed) };
 }
 

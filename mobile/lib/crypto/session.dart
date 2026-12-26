@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'bytes.dart';
 import 'identity.dart';
 import 'pin.dart';
+import 'pad.dart';
 import 'ratchet.dart';
 import 'x3dh.dart';
 
@@ -191,7 +192,7 @@ Future<SessionEnvelope> encryptPayload(
 }) async {
   final ratchet = await ratchetEncrypt(
     session.ratchet,
-    utf8Bytes(jsonEncode(payload.toJson())),
+    padPayload(utf8Bytes(jsonEncode(payload.toJson()))),
     session.associatedData,
   );
   return SessionEnvelope(
@@ -205,5 +206,5 @@ Future<SessionEnvelope> encryptPayload(
 
 Future<InnerPayload> decryptPayload(SessionState session, SessionEnvelope envelope) async {
   final pt = await ratchetDecrypt(session.ratchet, envelope.ratchet, session.associatedData);
-  return InnerPayload.fromJson(jsonDecode(fromUtf8(pt)) as Map<String, dynamic>);
+  return InnerPayload.fromJson(jsonDecode(fromUtf8(unpadPayload(pt))) as Map<String, dynamic>);
 }

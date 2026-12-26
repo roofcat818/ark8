@@ -71,7 +71,10 @@ class AppState extends ChangeNotifier {
   String resolvedLanguage = 'en';
   String characterId = 'ark8_char_1';
   String pendingCharacterId = 'ark8_char_1';
+  String avatarMode = 'robot';
+  String? profilePhotoB64;
   final pendingCharacters = <String, String>{};
+  final pendingPhotos = <String, String>{};
 
   Ark8L10n get l10n => Ark8L10n(resolvedLanguage);
   bool get isRtl => isRtlLanguage(resolvedLanguage);
@@ -196,6 +199,8 @@ class AppState extends ChangeNotifier {
     String? inviteCode,
     String? characterId,
     String? nickname,
+    String? avatarMode,
+    String? profilePhotoB64,
   }) async {
     this.relayUrl = _resolveRelayUrl(relayUrl ?? this.relayUrl);
     this.inviteCode = inviteCode?.trim().isEmpty == true ? null : inviteCode?.trim();
@@ -214,6 +219,8 @@ class AppState extends ChangeNotifier {
     await store.writeIdentity(identity!);
     await store.writePreKeys(preKeys!);
     this.characterId = resolveCharacterId(characterId ?? pendingCharacterId, identity!.pin);
+    this.avatarMode = avatarMode == 'photo' && (profilePhotoB64 ?? this.profilePhotoB64)?.isNotEmpty == true ? 'photo' : 'robot';
+    this.profilePhotoB64 = this.avatarMode == 'photo' ? (profilePhotoB64 ?? this.profilePhotoB64) : null;
     await store.writeSettings({
       'relayUrl': this.relayUrl,
       'inviteCode': this.inviteCode,
@@ -223,6 +230,8 @@ class AppState extends ChangeNotifier {
       'biometric': biometricEnabled,
       'language': languageOverride,
       'characterId': this.characterId,
+      'avatarMode': this.avatarMode,
+      'profilePhotoB64': this.profilePhotoB64,
     });
     relay = nextRelay;
     await connectRelay();
@@ -435,6 +444,7 @@ class AppState extends ChangeNotifier {
       displayName: vault.contacts[permanentPin]?.displayName,
       verified: vault.contacts[permanentPin]?.verified ?? false,
       characterId: pendingCharacters.remove(permanentPin) ?? vault.contacts[permanentPin]?.characterId,
+      photoB64: pendingPhotos.remove(permanentPin) ?? vault.contacts[permanentPin]?.photoB64,
     );
     vault.chats.putIfAbsent(permanentPin, () => ChatThread(pin: permanentPin));
     try {
@@ -451,6 +461,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> _storeContact(PreKeyBundlePublic bundle) async {
+    await verifyBundle(bundle);
     vault.contacts[bundle.pin] = Contact(
       pin: bundle.pin,
       signPub: bundle.identitySignPub,
@@ -458,6 +469,7 @@ class AppState extends ChangeNotifier {
       displayName: vault.contacts[bundle.pin]?.displayName,
       verified: vault.contacts[bundle.pin]?.verified ?? false,
       characterId: pendingCharacters.remove(bundle.pin) ?? vault.contacts[bundle.pin]?.characterId,
+      photoB64: pendingPhotos.remove(bundle.pin) ?? vault.contacts[bundle.pin]?.photoB64,
       status: vault.contacts[bundle.pin]?.status,
       statusText: vault.contacts[bundle.pin]?.statusText,
     );
@@ -947,8 +959,14 @@ class AppState extends ChangeNotifier {
         }
         if (payload.status != null) contact.status = payload.status;
         if (payload.statusText != null) contact.statusText = payload.statusText;
+        if (payload.mediaMime == 'image/jpeg') {
+          contact.photoB64 = (payload.mediaB64 != null && payload.mediaB64!.isNotEmpty) ? payload.mediaB64 : null;
+        }
       } else {
         pendingCharacters[from] = id;
+        if (payload.mediaMime == 'image/jpeg' && payload.mediaB64 != null && payload.mediaB64!.isNotEmpty) {
+          pendingPhotos[from] = payload.mediaB64!;
+        }
       }
       await _persist();
       notifyListeners();
@@ -1302,6 +1320,33 @@ class AppState extends ChangeNotifier {
     if (!isCharacterId(id)) return;
     characterId = id;
     pendingCharacterId = id;
+    avatarMode = 'robot';
+    await _writeSettings();
+    notifyListeners();
+    if (identity == null) return;
+    for (final pin in vault.contacts.keys.toList()) {
+      await _sendProfile(pin);
+    }
+  }
+
+  Future<void> setProfilePhoto(String? photoB64) async {
+    if (photoB64 == null || photoB64.isEmpty) {
+      avatarMode = 'robot';
+      profilePhotoB64 = null;
+    } else {
+      avatarMode = 'photo';
+      profilePhotoB64 = photoB64;
+    }
+    await _writeSettings();
+    notifyListeners();
+    if (identity == null) return;
+    for (final pin in vault.contacts.keys.toList()) {
+      await _sendProfile(pin);
+    }
+  }
+
+  Future<void> setAvatarMode(String mode) async {
+    avatarMode = mode == 'photo' && profilePhotoB64 != null && profilePhotoB64!.isNotEmpty ? 'photo' : 'robot';
     await _writeSettings();
     notifyListeners();
     if (identity == null) return;
@@ -1316,9 +1361,16 @@ class AppState extends ChangeNotifier {
     return resolveCharacterId(stored, pin);
   }
 
+  String? photoFor(String pin) {
+    if (identity?.pin == pin) return avatarMode == 'photo' ? profilePhotoB64 : null;
+    return vault.contacts[pin]?.photoB64 ?? pendingPhotos[pin];
+  }
+
   void _loadAvatar(Map<String, dynamic> settings) {
     characterId = resolveCharacterId(settings['characterId'] as String?, identity?.pin ?? 'ARK8');
     pendingCharacterId = characterId;
+    profilePhotoB64 = settings['profilePhotoB64'] as String?;
+    avatarMode = settings['avatarMode'] as String? ?? (profilePhotoB64 == null ? 'robot' : 'photo');
   }
 
   Future<void> _sendProfile(String peerPin) async {
@@ -1333,6 +1385,8 @@ class AppState extends ChangeNotifier {
         body: nickname.isEmpty ? null : nickname,
         status: statusPreset,
         statusText: customStatus.trim().isEmpty ? null : customStatus.trim(),
+        mediaMime: 'image/jpeg',
+        mediaB64: avatarMode == 'photo' ? profilePhotoB64 : '',
       ),
       preview: '',
       kind: 'system',
@@ -1355,18 +1409,39 @@ class AppState extends ChangeNotifier {
     settings['biometric'] = biometricEnabled;
     settings['language'] = languageOverride;
     settings['characterId'] = characterId;
+    settings['avatarMode'] = avatarMode;
+    settings['profilePhotoB64'] = profilePhotoB64;
     await store.writeSettings(settings);
+  }
+
+  void _zeroIdentity() {
+    final id = identity;
+    if (id != null) {
+      zeroBytes(id.sign.secretKey);
+      zeroBytes(id.dh.secretKey);
+    }
+    final keys = preKeys;
+    if (keys != null) {
+      zeroBytes(keys.signed.secretKey);
+      for (final k in keys.oneTime) {
+        zeroBytes(k.secretKey);
+      }
+    }
   }
 
   Future<void> panicWipe() async {
     await calls.hangup();
     await relay?.disconnect();
+    _zeroIdentity();
     await store.panicWipe();
     identity = null;
     preKeys = null;
     languageOverride = 'system';
     characterId = 'ark8_char_1';
     pendingCharacterId = 'ark8_char_1';
+    avatarMode = 'robot';
+    profilePhotoB64 = null;
+    pendingPhotos.clear();
     nickname = '';
     cosmeticHandle = '';
     cosmeticHandleAt = 0;

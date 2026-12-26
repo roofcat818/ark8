@@ -165,6 +165,7 @@ export class RelayStore {
   }
 
   takeBundle(pin: string): StoredAccount | undefined {
+    this.sweepAliases();
     const resolved = this.resolvePin(pin);
     if (!resolved) return undefined;
     const acc = this.accounts.get(resolved);
@@ -277,6 +278,7 @@ export class RelayStore {
   sweepExpired(ttlMs: number, now = Date.now()): number {
     const ttl = Math.min(ttlMs, MAX_RETENTION_MS);
     let n = 0;
+    this.sweepAliases(now);
     for (const env of [...this.envelopes.values()]) {
       if (now - env.createdAt >= ttl) {
         this.envelopes.delete(env.id);

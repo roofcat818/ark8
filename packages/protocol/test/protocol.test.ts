@@ -14,6 +14,9 @@ import {
   decodeQrPayload,
   safetyNumber,
   emojiSas,
+  padPayload,
+  unpadPayload,
+  verifyBundle,
   bytesToB64,
   deserializeIdentity,
   serializeIdentity,
@@ -206,6 +209,28 @@ describe('safety numbers', () => {
     const right = emojiSas(b.sign.publicKey, a.sign.publicKey);
     assert.deepEqual(left, right);
     assert.equal(left.length, 4);
+    const mitm = generateIdentity();
+    assert.notDeepEqual(left, emojiSas(a.sign.publicKey, mitm.sign.publicKey));
+  });
+});
+
+describe('payload padding and bundle binding', () => {
+  it('pads to 256-byte buckets and still accepts legacy unpadded payloads', () => {
+    const short = padPayload(new TextEncoder().encode('hi'));
+    const longer = padPayload(new TextEncoder().encode('hello there'));
+    assert.equal(short.length % 256, 0);
+    assert.equal(short.length, longer.length);
+    assert.equal(new TextDecoder().decode(unpadPayload(short)), 'hi');
+    assert.equal(new TextDecoder().decode(unpadPayload(new TextEncoder().encode('{"type":"text"}'))), '{"type":"text"}');
+  });
+
+  it('rejects a bundle whose PIN does not match the identity keys', () => {
+    const bob = generateIdentity();
+    const other = generateIdentity();
+    const bobPre = generateLocalPreKeys(bob, 1);
+    const bundle = publicBundle(bob, bobPre.signed, bobPre.oneTime[0]);
+    bundle.pin = other.pin;
+    assert.throws(() => verifyBundle(bundle), /PIN/);
   });
 });
 

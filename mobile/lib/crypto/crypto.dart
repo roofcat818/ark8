@@ -17,3 +17,4 @@ export 'wink.dart';
 export 'character.dart';
 export 'sticker.dart';
 export 'media.dart';
+export 'pad.dart';

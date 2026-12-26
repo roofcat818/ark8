@@ -95,11 +95,20 @@ Uint8List signedPreKeyMessage(int spkId, List<int> spkPub) {
 }
 
 Uint8List authChallengeMessage(String pin, int timestamp, String nonceB64) {
-  return utf8Bytes('ARK8-AUTH-v1|${formatPin(pin)}|$timestamp|$nonceB64');
+  return utf8Bytes('ARK8-AUTH-v2|WS|/v1/ws|${formatPin(pin)}|$timestamp|$nonceB64');
 }
 
 Uint8List aliasRegisterMessage(String pin, String aliasPin, int timestamp) {
   return utf8Bytes('ARK8-ALIAS-v1|${formatPin(pin)}|${formatPin(aliasPin)}|$timestamp');
+}
+
+Future<String> bodyHashHex(String body) async {
+  final digest = await Sha256().hash(utf8Bytes(body));
+  return bytesToHex(digest.bytes);
+}
+
+Uint8List signedRequestMessage(String method, String path, int timestamp, String bodyHash) {
+  return utf8Bytes('ARK8-REQ-v1|${method.toUpperCase()}|$path|$timestamp|$bodyHash');
 }
 
 Future<Uint8List> x25519Shared(List<int> secretKey, List<int> publicKey) async {

@@ -6,6 +6,14 @@ import 'identity.dart';
 import 'kdf.dart';
 
 const _maxSkip = 1000;
+const _maxSkippedKeys = 2000;
+
+void _wipe(Uint8List? bytes) {
+  if (bytes == null) return;
+  for (var i = 0; i < bytes.length; i++) {
+    bytes[i] = 0;
+  }
+}
 
 class RatchetHeader {
   RatchetHeader({required this.dh, required this.pn, required this.n});
@@ -136,9 +144,15 @@ RatchetState initBob(List<int> sharedSecret, List<int> bobSignedSecret, List<int
 Future<void> _skipMessageKeys(RatchetState state, int until) async {
   if (state.ckr == null || state.dhrPk == null) return;
   if (until - state.nr > _maxSkip) throw StateError('too many skipped messages');
+  if (state.skipped.length + (until - state.nr) > _maxSkippedKeys) {
+    throw StateError('skipped message key map is full');
+  }
   while (state.nr < until) {
+    final prev = state.ckr;
     final stepped = await kdfChain(state.ckr!);
     state.skipped[_skipKey(state.dhrPk!, state.nr)] = bytesToB64(stepped.messageKey);
+    _wipe(stepped.messageKey);
+    _wipe(prev);
     state.ckr = stepped.nextChainKey;
     state.nr += 1;
   }
@@ -149,15 +163,21 @@ Future<void> _dhRatchet(RatchetState state, RatchetHeader header) async {
   state.ns = 0;
   state.nr = 0;
   state.dhrPk = b64ToBytes(header.dh);
+  final oldDhs = state.dhsSk;
+  final oldRk = state.rk;
   final dhRecv = await x25519Shared(state.dhsSk, state.dhrPk!);
   final recv = await kdfRoot(state.rk, dhRecv);
+  _wipe(dhRecv);
   state.rk = recv.rootKey;
   state.ckr = recv.chainKey;
   final newDhs = await x25519Keygen();
   state.dhsSk = newDhs.secretKey;
   state.dhsPk = newDhs.publicKey;
+  _wipe(oldDhs);
   final dhSend = await x25519Shared(state.dhsSk, state.dhrPk!);
   final send = await kdfRoot(state.rk, dhSend);
+  _wipe(dhSend);
+  _wipe(oldRk);
   state.rk = send.rootKey;
   state.cks = send.chainKey;
 }
@@ -168,12 +188,16 @@ Future<EncryptedRatchetMessage> ratchetEncrypt(
   List<int> associatedData,
 ) async {
   if (state.cks == null) throw StateError('sending chain is not initialized');
+  final prev = state.cks;
   final stepped = await kdfChain(state.cks!);
+  _wipe(prev);
   state.cks = stepped.nextChainKey;
   final header = RatchetHeader(dh: bytesToB64(state.dhsPk), pn: state.pn, n: state.ns);
   state.ns += 1;
   final aeadKey = await deriveAeadKey(stepped.messageKey);
   final packed = await aeadEncrypt(aeadKey, plaintext, _headerAad(header, associatedData));
+  _wipe(stepped.messageKey);
+  _wipe(aeadKey);
   return EncryptedRatchetMessage(header: header, ciphertext: bytesToB64(packed));
 }
 

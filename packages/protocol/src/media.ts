@@ -61,7 +61,7 @@ export function assertVideoPayload(bytes: Uint8Array): void {
 
 export function isGifBytes(bytes: Uint8Array): boolean {
   if (bytes.length < 6) return false;
-  const sig = String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5]);
+  const sig = String.fromCharCode(bytes[0]!, bytes[1]!, bytes[2]!, bytes[3]!, bytes[4]!, bytes[5]!);
   return sig === 'GIF87a' || sig === 'GIF89a';
 }
 

@@ -61,6 +61,9 @@ void main() {
       expect(l10n.t('tabChats'), isNotEmpty);
       expect(l10n.t('addByQrPin'), isNotEmpty);
       expect(l10n.t('e2eeVerified'), isNotEmpty);
+      expect(l10n.t('introSecurityTitle'), isNotEmpty);
+      expect(l10n.t('introContinue'), isNotEmpty);
+      expect(l10n.t('avatarPhoto'), isNotEmpty);
       expect(l10n.fill('nudge', {'quota': '2/2'}), contains('2/2'));
     }
     expect(const Ark8L10n('tr').t('nickname'), 'Takma isim');
@@ -70,6 +73,8 @@ void main() {
     expect(const Ark8L10n('en').t('continue'), 'Continue');
     expect(const Ark8L10n('tr').t('tabChats'), 'Sohbetler');
     expect(const Ark8L10n('tr').t('e2eeVerified'), 'Uçtan uca şifreli');
+    expect(const Ark8L10n('tr').t('introContinue'), 'Anladım, Devam Et');
+    expect(const Ark8L10n('tr').t('avatarRobot'), 'Robotik Karakter');
     expect(const Ark8L10n('tr').t('status'), 'Durum');
     expect(const Ark8L10n('tr').t('privacy'), 'Gizlilik');
     expect(const Ark8L10n('tr').t('readReceipts'), 'Okundu bilgisi');

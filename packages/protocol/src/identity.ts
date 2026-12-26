@@ -1,5 +1,6 @@
 import { ed25519, x25519 } from '@noble/curves/ed25519.js';
-import { bytesToB64, b64ToBytes, concat, utf8 } from './bytes.js';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToB64, bytesToHex, b64ToBytes, concat, utf8 } from './bytes.js';
 import { derivePin, encodeQrPayload, formatPin } from './pin.js';
 
 export interface KeyPairX {
@@ -87,9 +88,23 @@ export function signedPreKeyMessage(spkId: number, spkPub: Uint8Array): Uint8Arr
 }
 
 export function authChallengeMessage(pin: string, timestamp: number, nonceB64: string): Uint8Array {
-  return utf8(`ARK8-AUTH-v1|${formatPin(pin)}|${timestamp}|${nonceB64}`);
+  return utf8(`ARK8-AUTH-v2|WS|/v1/ws|${formatPin(pin)}|${timestamp}|${nonceB64}`);
 }
 
 export function aliasRegisterMessage(pin: string, aliasPin: string, timestamp: number): Uint8Array {
   return utf8(`ARK8-ALIAS-v1|${formatPin(pin)}|${formatPin(aliasPin)}|${timestamp}`);
+}
+
+export function bodyHashHex(body: string | Uint8Array): string {
+  const bytes = typeof body === 'string' ? utf8(body) : body;
+  return bytesToHex(sha256(bytes));
+}
+
+export function signedRequestMessage(
+  method: string,
+  path: string,
+  timestamp: number,
+  bodyHash: string,
+): Uint8Array {
+  return utf8(`ARK8-REQ-v1|${method.toUpperCase()}|${path}|${timestamp}|${bodyHash}`);
 }

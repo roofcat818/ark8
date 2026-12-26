@@ -3,10 +3,48 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'crypto/bytes.dart';
 import 'crypto/character.dart';
 import 'theme.dart';
 
 enum CharacterPose { idle, kiss, toss, hug, knock, highFive, shhh, wink, nudge }
+
+/// Circular profile: custom photo when present, otherwise the robotic character.
+class Ark8ProfileAvatar extends StatelessWidget {
+  const Ark8ProfileAvatar({
+    super.key,
+    required this.characterId,
+    this.photoB64,
+    this.size = 40,
+    this.glow = false,
+  });
+
+  final String characterId;
+  final String? photoB64;
+  final double size;
+  final bool glow;
+
+  @override
+  Widget build(BuildContext context) {
+    final photo = photoB64;
+    if (photo != null && photo.isNotEmpty) {
+      try {
+        final bytes = b64ToBytes(photo);
+        return Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(color: glow ? Ark8Theme.amber : Ark8Theme.line, width: glow ? 1.6 : 1),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Image.memory(bytes, fit: BoxFit.cover, gaplessPlayback: true),
+        );
+      } catch (_) {}
+    }
+    return Ark8Avatar(characterId: characterId, size: size, glow: glow);
+  }
+}
 
 /// Shaded full-body ARK8 robotic-human. Circular widgets crop a head-and-shoulders portrait.
 class Ark8Avatar extends StatelessWidget {
@@ -53,7 +91,7 @@ class Ark8Avatar extends StatelessWidget {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         gradient: const RadialGradient(
-          colors: [Color(0xFF2A3140), Color(0xFF141820)],
+          colors: [Color(0xFF4A5568), Color(0xFF1C2330)],
         ),
         border: Border.all(color: glow ? Ark8Theme.amber : Ark8Theme.line, width: glow ? 1.6 : 1),
         boxShadow: [
@@ -183,8 +221,8 @@ class Ark8CharacterPainter extends CustomPainter {
   }
 
   void _drawTorso(Canvas canvas, _CharSpec spec, _Rig rig) {
-    final shoulderW = spec.feminine ? 34.0 : 40.0;
-    final waistW = spec.feminine ? 22.0 : 26.0;
+    final shoulderW = spec.feminine ? 32.0 : 44.0;
+    final waistW = spec.feminine ? 20.0 : 28.0;
     final path = Path()
       ..moveTo(rig.chest.dx - shoulderW / 2, rig.chest.dy - 10)
       ..quadraticBezierTo(rig.chest.dx - shoulderW / 2 - 2, rig.chest.dy + 6, rig.hip.dx - waistW / 2, rig.hip.dy - 4)
@@ -204,7 +242,7 @@ class Ark8CharacterPainter extends CustomPainter {
       Rect.fromCenter(center: Offset(rig.chest.dx, rig.chest.dy + 8), width: 12, height: 16),
       const Radius.circular(3),
     );
-    canvas.drawRRect(core, Paint()..color = const Color(0xFF0E1218));
+    canvas.drawRRect(core, Paint()..color = const Color(0xFF2A3344));
     canvas.drawRRect(
       core,
       Paint()
@@ -303,63 +341,163 @@ class Ark8CharacterPainter extends CustomPainter {
     canvas.drawRRect(RRect.fromRectAndRadius(rect, const Radius.circular(2)), _metal(rect, spec, lift: -0.02));
   }
 
+  void _drawHair(Canvas canvas, _CharSpec spec, _Rig rig) {
+    final paint = Paint()..color = spec.hair;
+    switch (spec.hairStyle) {
+      case _Hair.crop:
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(center: Offset(rig.head.dx, rig.head.dy - spec.faceH / 2 + 4), width: spec.faceW + 2, height: 10),
+            const Radius.circular(4),
+          ),
+          paint,
+        );
+      case _Hair.buzz:
+        canvas.drawOval(
+          Rect.fromCenter(center: Offset(rig.head.dx, rig.head.dy - 4), width: spec.faceW + 4, height: spec.faceH - 4),
+          Paint()..color = spec.hair.withValues(alpha: 0.55),
+        );
+      case _Hair.swept:
+        final sweep = Path()
+          ..moveTo(rig.head.dx - spec.faceW / 2, rig.head.dy - 4)
+          ..quadraticBezierTo(rig.head.dx - 4, rig.head.dy - spec.faceH / 2 - 8, rig.head.dx + spec.faceW / 2 + 4, rig.head.dy - 8)
+          ..lineTo(rig.head.dx + spec.faceW / 2, rig.head.dy + 2)
+          ..close();
+        canvas.drawPath(sweep, paint);
+      case _Hair.helm:
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(center: Offset(rig.head.dx, rig.head.dy - 2), width: spec.faceW + 6, height: spec.faceH + 4),
+            const Radius.circular(5),
+          ),
+          Paint()..color = spec.hair.withValues(alpha: 0.9),
+        );
+      case _Hair.buns:
+        canvas.drawCircle(Offset(rig.head.dx - spec.faceW / 2 - 1, rig.head.dy - 8), 6.5, paint);
+        canvas.drawCircle(Offset(rig.head.dx + spec.faceW / 2 + 1, rig.head.dy - 8), 6.5, paint);
+      case _Hair.long:
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(center: Offset(rig.head.dx - spec.faceW / 2 + 1, rig.head.dy + 8), width: 7, height: 28),
+            const Radius.circular(4),
+          ),
+          paint,
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(center: Offset(rig.head.dx + spec.faceW / 2 - 1, rig.head.dy + 8), width: 7, height: 28),
+            const Radius.circular(4),
+          ),
+          paint,
+        );
+      case _Hair.halo:
+        canvas.drawCircle(
+          Offset(rig.head.dx, rig.head.dy - 2),
+          spec.faceW / 2 + 5,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.2
+            ..color = spec.hair,
+        );
+      case _Hair.bob:
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(center: Offset(rig.head.dx, rig.head.dy + 4), width: spec.faceW + 8, height: spec.faceH + 6),
+            const Radius.circular(12),
+          ),
+          paint,
+        );
+    }
+  }
+
   void _drawHead(Canvas canvas, _CharSpec spec, _Rig rig) {
+    _drawHair(canvas, spec, rig);
     switch (spec.crest) {
       case _Crest.fin:
         final fin = Path()
-          ..moveTo(rig.head.dx - 3, rig.head.dy - spec.faceH / 2 + 2)
-          ..lineTo(rig.head.dx, rig.head.dy - spec.faceH / 2 - 10)
-          ..lineTo(rig.head.dx + 3, rig.head.dy - spec.faceH / 2 + 2)
+          ..moveTo(rig.head.dx - 4, rig.head.dy - spec.faceH / 2 + 2)
+          ..lineTo(rig.head.dx, rig.head.dy - spec.faceH / 2 - 14)
+          ..lineTo(rig.head.dx + 4, rig.head.dy - spec.faceH / 2 + 2)
           ..close();
-        canvas.drawPath(fin, Paint()..color = spec.accent.withValues(alpha: 0.85));
+        canvas.drawPath(fin, Paint()..color = spec.accent);
       case _Crest.ridge:
         final ridge = RRect.fromRectAndRadius(
-          Rect.fromCenter(center: Offset(rig.head.dx, rig.head.dy - spec.faceH / 2 + 1), width: 22, height: 5),
+          Rect.fromCenter(center: Offset(rig.head.dx, rig.head.dy - spec.faceH / 2 + 1), width: 24, height: 6),
           const Radius.circular(2),
         );
-        canvas.drawRRect(ridge, _metal(ridge.outerRect, spec, lift: 0.16));
+        canvas.drawRRect(ridge, _metal(ridge.outerRect, spec, lift: 0.22));
+        canvas.drawRRect(
+          ridge,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.1
+            ..color = spec.accent,
+        );
       case _Crest.twin:
-        for (final dx in [-12.0, 12.0]) {
-          final horn = RRect.fromRectAndRadius(
-            Rect.fromCenter(center: Offset(rig.head.dx + dx, rig.head.dy - spec.faceH / 2 + 2), width: 5, height: 12),
-            const Radius.circular(2),
-          );
-          canvas.drawRRect(horn, _metal(horn.outerRect, spec, lift: 0.12));
+        for (final dx in [-13.0, 13.0]) {
+          canvas.drawCircle(Offset(rig.head.dx + dx, rig.head.dy - spec.faceH / 2 + 1), 5.4, Paint()..color = spec.hair);
+          canvas.drawCircle(Offset(rig.head.dx + dx, rig.head.dy - spec.faceH / 2 + 1), 2.2, Paint()..color = spec.accent);
         }
       case _Crest.antenna:
+        canvas.drawCircle(
+          Offset(rig.head.dx, rig.head.dy - spec.faceH / 2 - 8),
+          8,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.6
+            ..color = spec.accent.withValues(alpha: 0.85),
+        );
         canvas.drawLine(
           Offset(rig.head.dx, rig.head.dy - spec.faceH / 2),
-          Offset(rig.head.dx, rig.head.dy - spec.faceH / 2 - 10),
+          Offset(rig.head.dx, rig.head.dy - spec.faceH / 2 - 12),
           Paint()
-            ..color = const Color(0xFFB7C0CE)
-            ..strokeWidth = 1.4,
+            ..color = const Color(0xFFE8EEF6)
+            ..strokeWidth = 1.6,
         );
-        canvas.drawCircle(Offset(rig.head.dx, rig.head.dy - spec.faceH / 2 - 12), 2.4, Paint()..color = spec.accent);
+        canvas.drawCircle(Offset(rig.head.dx, rig.head.dy - spec.faceH / 2 - 14), 2.8, Paint()..color = spec.accent);
       case _Crest.none:
-        break;
+        final cap = RRect.fromRectAndRadius(
+          Rect.fromCenter(center: Offset(rig.head.dx, rig.head.dy - spec.faceH / 2 + 3), width: spec.faceW - 2, height: 8),
+          const Radius.circular(3),
+        );
+        canvas.drawRRect(cap, Paint()..color = spec.hair);
     }
 
     final helm = RRect.fromRectAndRadius(
       Rect.fromCenter(center: rig.head, width: spec.faceW, height: spec.faceH),
-      Radius.circular(spec.feminine ? 12 : 8),
+      Radius.circular(spec.feminine ? 14 : 6),
     );
-    canvas.drawRRect(helm, _metal(helm.outerRect, spec, lift: 0.1));
+    canvas.drawRRect(helm, _metal(helm.outerRect, spec, lift: 0.18));
     canvas.drawRRect(
       helm,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2
+        ..strokeWidth = 1.4
         ..shader = ui.Gradient.linear(
           helm.outerRect.topLeft,
           helm.outerRect.bottomRight,
-          [const Color(0xFFE8EEF6).withValues(alpha: 0.55), const Color(0xFF2A3140).withValues(alpha: 0.2)],
+          [const Color(0xFFFFFFFF).withValues(alpha: 0.85), spec.rim.withValues(alpha: 0.55)],
         ),
     );
+    if (!spec.feminine) {
+      final jaw = Path()
+        ..moveTo(rig.head.dx - spec.faceW / 2 + 3, rig.head.dy + spec.faceH / 2 - 8)
+        ..lineTo(rig.head.dx - spec.faceW / 2 + 1, rig.head.dy + spec.faceH / 2 - 1)
+        ..lineTo(rig.head.dx + spec.faceW / 2 - 1, rig.head.dy + spec.faceH / 2 - 1)
+        ..lineTo(rig.head.dx + spec.faceW / 2 - 3, rig.head.dy + spec.faceH / 2 - 8);
+      canvas.drawPath(
+        jaw,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.3
+          ..color = spec.rim.withValues(alpha: 0.7),
+      );
+    }
 
-    final visorRect = characterId == 'ark8_char_4'
-        ? Rect.fromCenter(center: Offset(rig.head.dx, rig.head.dy - 1), width: spec.faceW - 8, height: 11)
-        : Rect.fromCenter(center: Offset(rig.head.dx, rig.head.dy - 1), width: spec.faceW - 10, height: 10);
-    if (characterId == 'ark8_char_4') {
+    final visorRect = spec.visor == _Visor.hex
+        ? Rect.fromCenter(center: Offset(rig.head.dx, rig.head.dy - 1), width: spec.faceW - 7, height: 12)
+        : Rect.fromCenter(center: Offset(rig.head.dx, rig.head.dy - 1), width: spec.faceW - 9, height: spec.visor == _Visor.slit ? 7 : 11);
+    if (spec.visor == _Visor.hex) {
       final hex = Path()
         ..moveTo(visorRect.left + 4, visorRect.top)
         ..lineTo(visorRect.right - 4, visorRect.top)
@@ -368,31 +506,45 @@ class Ark8CharacterPainter extends CustomPainter {
         ..lineTo(visorRect.left + 4, visorRect.bottom)
         ..lineTo(visorRect.left, visorRect.center.dy)
         ..close();
+      canvas.drawPath(hex, Paint()..color = const Color(0xFF1A2230));
       canvas.drawPath(
         hex,
         Paint()
-          ..shader = ui.Gradient.linear(
-            visorRect.topLeft,
-            visorRect.bottomRight,
-            [const Color(0xFF10141C), spec.accent.withValues(alpha: 0.35)],
-          ),
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2
+          ..color = spec.accent,
+      );
+    } else if (spec.visor == _Visor.heart) {
+      final heart = Path()
+        ..moveTo(visorRect.center.dx, visorRect.bottom)
+        ..cubicTo(visorRect.left - 1, visorRect.center.dy, visorRect.left + 2, visorRect.top, visorRect.center.dx, visorRect.top + 3)
+        ..cubicTo(visorRect.right - 2, visorRect.top, visorRect.right + 1, visorRect.center.dy, visorRect.center.dx, visorRect.bottom);
+      canvas.drawPath(heart, Paint()..color = const Color(0xFF1A2230));
+      canvas.drawPath(
+        heart,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.1
+          ..color = spec.accent,
       );
     } else {
       canvas.drawRRect(
-        RRect.fromRectAndRadius(visorRect, const Radius.circular(4)),
+        RRect.fromRectAndRadius(visorRect, Radius.circular(spec.visor == _Visor.slit ? 2 : 5)),
+        Paint()..color = const Color(0xFF1B2433),
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(visorRect, Radius.circular(spec.visor == _Visor.slit ? 2 : 5)),
         Paint()
-          ..shader = ui.Gradient.linear(
-            visorRect.topCenter,
-            visorRect.bottomCenter,
-            [const Color(0xFF0A0D12), spec.accent.withValues(alpha: 0.28)],
-          ),
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.1
+          ..color = spec.accent.withValues(alpha: 0.9),
       );
     }
 
     final eyeY = visorRect.center.dy;
     _eye(canvas, Offset(rig.head.dx - 6.2, eyeY), spec, mood: rig.eyeMood, closed: false);
     _eye(canvas, Offset(rig.head.dx + 6.2, eyeY), spec, mood: rig.eyeMood, closed: rig.wink);
-    final mouthY = rig.head.dy + spec.faceH / 2 - 8;
+    final mouthY = rig.head.dy + spec.faceH / 2 - (spec.feminine ? 7.0 : 8.5);
     if (rig.eyeMood == _EyeMood.happy) {
       final smile = Path()
         ..moveTo(rig.head.dx - 5.4, mouthY - 0.4)
@@ -479,9 +631,9 @@ class Ark8CharacterPainter extends CustomPainter {
           bounds.topLeft,
           bounds.bottomRight,
           [
-            Color.lerp(const Color(0xFFD5DCE6), spec.plate, 0.35 + shade)!,
+            Color.lerp(const Color(0xFFFFFFFF), spec.plate, 0.18 + shade)!,
             spec.plate,
-            Color.lerp(spec.plate, const Color(0xFF0A0C10), 0.45)!,
+            Color.lerp(spec.plate, spec.rim, 0.35)!,
           ],
           const [0.0, 0.45, 1.0],
         ),
@@ -506,9 +658,9 @@ class Ark8CharacterPainter extends CustomPainter {
         rect.topLeft,
         rect.bottomRight,
         [
-          Color.lerp(const Color(0xFFF2F5F8), spec.plate, 0.42 - lift)!,
+          Color.lerp(const Color(0xFFFFFFFF), spec.plate, 0.22 - lift)!,
           spec.plate,
-          Color.lerp(spec.plate, const Color(0xFF07090D), 0.55)!,
+          Color.lerp(spec.plate, spec.rim, 0.42)!,
         ],
         const [0.0, 0.42, 1.0],
       );
@@ -520,7 +672,7 @@ class Ark8CharacterPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 0.9
-        ..color = spec.accent.withValues(alpha: 0.28),
+        ..color = spec.rim.withValues(alpha: 0.7),
     );
   }
 
@@ -597,8 +749,8 @@ class _Rig {
   final double lean;
 
   factory _Rig.fromPose(CharacterPose pose, _CharSpec spec, double motion) {
-    final shoulder = spec.feminine ? 16.0 : 19.0;
-    final hipW = spec.feminine ? 9.0 : 8.0;
+    final shoulder = spec.feminine ? 15.0 : 21.0;
+    final hipW = spec.feminine ? 10.0 : 8.0;
     const head = Offset(50, 28);
     const chest = Offset(50, 62);
     const hip = Offset(50, 96);
@@ -769,11 +921,19 @@ enum _EyeMood { idle, happy, wink, focus, shy }
 
 enum _Crest { none, fin, ridge, twin, antenna }
 
+enum _Visor { band, slit, hex, heart }
+
+enum _Hair { crop, buzz, swept, helm, buns, long, halo, bob }
+
 class _CharSpec {
   const _CharSpec({
     required this.accent,
     required this.plate,
+    required this.rim,
+    required this.hair,
     required this.crest,
+    required this.visor,
+    required this.hairStyle,
     required this.feminine,
     required this.faceW,
     required this.faceH,
@@ -782,7 +942,11 @@ class _CharSpec {
 
   final Color accent;
   final Color plate;
+  final Color rim;
+  final Color hair;
   final _Crest crest;
+  final _Visor visor;
+  final _Hair hairStyle;
   final bool feminine;
   final double faceW;
   final double faceH;
@@ -791,74 +955,106 @@ class _CharSpec {
 
 const _specs = <String, _CharSpec>{
   'ark8_char_1': _CharSpec(
-    accent: Color(0xFFE2A23B),
-    plate: Color(0xFF3A414C),
+    accent: Color(0xFFFFC14D),
+    plate: Color(0xFFD7DEE8),
+    rim: Color(0xFFFFB020),
+    hair: Color(0xFF8A6230),
     crest: _Crest.ridge,
+    visor: _Visor.band,
+    hairStyle: _Hair.crop,
     feminine: false,
-    faceW: 28,
+    faceW: 30,
     faceH: 32,
     neckH: 10,
   ),
   'ark8_char_2': _CharSpec(
-    accent: Color(0xFF7BA3C9),
-    plate: Color(0xFF343B46),
+    accent: Color(0xFF6EC8FF),
+    plate: Color(0xFFC5D0DC),
+    rim: Color(0xFF3D8DFF),
+    hair: Color(0xFF2C3A4A),
     crest: _Crest.none,
+    visor: _Visor.slit,
+    hairStyle: _Hair.buzz,
     feminine: false,
-    faceW: 30,
-    faceH: 30,
+    faceW: 32,
+    faceH: 29,
     neckH: 9,
   ),
   'ark8_char_3': _CharSpec(
-    accent: Color(0xFFD4C4A8),
-    plate: Color(0xFF3C4148),
+    accent: Color(0xFFF3E0B5),
+    plate: Color(0xFFE4D7C3),
+    rim: Color(0xFFD7B56A),
+    hair: Color(0xFFC9B48A),
     crest: _Crest.fin,
+    visor: _Visor.band,
+    hairStyle: _Hair.swept,
     feminine: false,
-    faceW: 27,
-    faceH: 34,
+    faceW: 28,
+    faceH: 35,
     neckH: 11,
   ),
   'ark8_char_4': _CharSpec(
-    accent: Color(0xFFA78BFA),
-    plate: Color(0xFF323844),
+    accent: Color(0xFFC4A6FF),
+    plate: Color(0xFFD5D0EA),
+    rim: Color(0xFF8B6CFF),
+    hair: Color(0xFF4A3F72),
     crest: _Crest.ridge,
+    visor: _Visor.hex,
+    hairStyle: _Hair.helm,
     feminine: false,
-    faceW: 29,
+    faceW: 31,
     faceH: 32,
     neckH: 10,
   ),
   'ark8_char_5': _CharSpec(
-    accent: Color(0xFFF0D7A3),
-    plate: Color(0xFF3E4450),
+    accent: Color(0xFFFFE08A),
+    plate: Color(0xFFF3E6C8),
+    rim: Color(0xFFE8C15A),
+    hair: Color(0xFFE8C872),
     crest: _Crest.twin,
+    visor: _Visor.band,
+    hairStyle: _Hair.buns,
     feminine: true,
-    faceW: 26,
+    faceW: 25,
     faceH: 30,
     neckH: 10,
   ),
   'ark8_char_6': _CharSpec(
-    accent: Color(0xFF7DD3FC),
-    plate: Color(0xFF303743),
+    accent: Color(0xFF7AF0FF),
+    plate: Color(0xFFD5EAF2),
+    rim: Color(0xFF2EC4D6),
+    hair: Color(0xFF1F6F86),
     crest: _Crest.fin,
+    visor: _Visor.slit,
+    hairStyle: _Hair.long,
     feminine: true,
-    faceW: 25,
-    faceH: 32,
+    faceW: 24,
+    faceH: 33,
     neckH: 10,
   ),
   'ark8_char_7': _CharSpec(
-    accent: Color(0xFFE8A06A),
-    plate: Color(0xFF3B414C),
+    accent: Color(0xFFFFB070),
+    plate: Color(0xFFF0D8C4),
+    rim: Color(0xFFFF8A3D),
+    hair: Color(0xFFD4783A),
     crest: _Crest.antenna,
+    visor: _Visor.band,
+    hairStyle: _Hair.halo,
     feminine: true,
-    faceW: 26,
+    faceW: 25,
     faceH: 30,
     neckH: 10,
   ),
   'ark8_char_8': _CharSpec(
-    accent: Color(0xFFE8B4C8),
-    plate: Color(0xFF383E4A),
+    accent: Color(0xFFFFB7D5),
+    plate: Color(0xFFF3DCE6),
+    rim: Color(0xFFE089B0),
+    hair: Color(0xFFC76A96),
     crest: _Crest.twin,
+    visor: _Visor.heart,
+    hairStyle: _Hair.bob,
     feminine: true,
-    faceW: 26,
+    faceW: 25,
     faceH: 31,
     neckH: 10,
   ),

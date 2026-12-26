@@ -43,6 +43,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): RelayConfig {
     turnSecret: env.TURN_SECRET ?? 'change-me-turn-secret',
     turnUrls: splitList(env.TURN_URLS ?? 'turn:127.0.0.1:3478'),
     turnTtlSec: Number(env.TURN_TTL_SEC ?? 3600),
-    authSkewMs: Number(env.AUTH_SKEW_MS ?? 60_000),
+    authSkewMs: Number(env.AUTH_SKEW_MS ?? 30_000),
   };
 }

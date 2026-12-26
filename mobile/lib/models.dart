@@ -6,6 +6,7 @@ class Contact {
     this.displayName,
     this.verified = false,
     this.characterId,
+    this.photoB64,
     this.status,
     this.statusText,
   });
@@ -16,6 +17,7 @@ class Contact {
   String? displayName;
   bool verified;
   String? characterId;
+  String? photoB64;
   String? status;
   String? statusText;
 
@@ -28,6 +30,7 @@ class Contact {
         'displayName': displayName,
         'verified': verified,
         if (characterId != null) 'characterId': characterId,
+        if (photoB64 != null) 'photoB64': photoB64,
         if (status != null) 'status': status,
         if (statusText != null) 'statusText': statusText,
       };
@@ -39,6 +42,7 @@ class Contact {
         displayName: j['displayName'] as String?,
         verified: j['verified'] as bool? ?? false,
         characterId: j['characterId'] as String?,
+        photoB64: j['photoB64'] as String?,
         status: j['status'] as String?,
         statusText: j['statusText'] as String?,
       );

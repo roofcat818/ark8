@@ -44,26 +44,35 @@ class RelayClient {
     }
   }
 
+  Future<void> _signRequest(HttpClientRequest req, Identity identity, String method, String path, String body) async {
+    final timestamp = DateTime.now().millisecondsSinceEpoch;
+    final hash = await bodyHashHex(body);
+    final signature = bytesToB64(await signBytes(identity, signedRequestMessage(method, path, timestamp, hash)));
+    req.headers.set('x-ark8-timestamp', '$timestamp');
+    req.headers.set('x-ark8-signature', signature);
+  }
+
   Future<void> register({
     required Identity identity,
     required LocalPreKeys preKeys,
     String? inviteCode,
   }) async {
-    final body = {
+    final body = jsonEncode({
       'inviteCode': inviteCode,
       'pin': identity.pin,
       'identitySignPub': bytesToB64(identity.sign.publicKey),
       'identityDhPub': bytesToB64(identity.dh.publicKey),
       'signedPreKey': preKeys.signed.toPublicJson(),
       'oneTimePreKeys': preKeys.oneTime.map((k) => k.toPublicJson()).toList(),
-    };
+    });
     Object? lastError;
     for (var attempt = 0; attempt < 3; attempt++) {
       final client = _client();
       try {
         final req = await client.postUrl(_http.replace(path: '/v1/register')).timeout(kRelayTimeout);
         req.headers.contentType = ContentType('application', 'json', charset: 'utf-8');
-        req.write(jsonEncode(body));
+        await _signRequest(req, identity, 'POST', '/v1/register', body);
+        req.write(body);
         final res = await req.close().timeout(kRelayTimeout);
         final text = await res.transform(utf8.decoder).join().timeout(kRelayTimeout);
         final decoded = jsonDecode(text) as Map<String, dynamic>;
@@ -128,20 +137,16 @@ class RelayClient {
     required Identity identity,
     required String aliasPin,
   }) async {
-    final timestamp = DateTime.now().millisecondsSinceEpoch;
-    final signature = bytesToB64(
-      await signBytes(identity, aliasRegisterMessage(identity.pin, aliasPin, timestamp)),
-    );
+    final body = jsonEncode({
+      'pin': identity.pin,
+      'aliasPin': aliasPin,
+    });
     final client = _client();
     try {
       final req = await client.postUrl(_http.replace(path: '/v1/alias')).timeout(kRelayTimeout);
       req.headers.contentType = ContentType('application', 'json', charset: 'utf-8');
-      req.write(jsonEncode({
-        'pin': identity.pin,
-        'aliasPin': aliasPin,
-        'timestamp': timestamp,
-        'signature': signature,
-      }));
+      await _signRequest(req, identity, 'POST', '/v1/alias', body);
+      req.write(body);
       final res = await req.close().timeout(kRelayTimeout);
       final text = await res.transform(utf8.decoder).join().timeout(kRelayTimeout);
       final decoded = jsonDecode(text) as Map<String, dynamic>;
@@ -161,7 +166,9 @@ class RelayClient {
     send({'type': 'fetch_bundle', 'pin': pin});
     final msg = await waiter.timeout(kRelayTimeout);
     if (msg['type'] != 'bundle') throw StateError('contact_not_found');
-    return PreKeyBundlePublic.fromJson(msg);
+    final bundle = PreKeyBundlePublic.fromJson(msg);
+    await verifyBundle(bundle);
+    return bundle;
   }
 
   void sendEnvelope({required String id, required String to, required String blob}) {

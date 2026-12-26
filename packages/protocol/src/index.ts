@@ -17,3 +17,4 @@ export * from './wink.js';
 export * from './character.js';
 export * from './sticker.js';
 export * from './media.js';
+export * from './pad.js';
