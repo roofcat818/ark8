@@ -10,6 +10,8 @@ import {
   type ServerMessage,
 } from "./protocol.js";
 import { RamStore } from "./store.js";
+import { statusPage } from "./status.js";
+import { isHex, INVITE_SLOT_HEX_LEN } from "./constants.js";
 
 export interface RelayOptions {
   host?: string;
@@ -43,7 +45,7 @@ export class RelayServer {
 
   constructor(opts: RelayOptions = {}) {
     this.host = opts.host ?? "127.0.0.1";
-    this.port = opts.port ?? 8787;
+    this.port = opts.port ?? 8080;
     this.clock = opts.clock ?? systemClock;
     this.log = opts.log ?? new ZeroLog("info");
     this.store = new RamStore(this.clock);
@@ -52,17 +54,7 @@ export class RelayServer {
 
   async listen(): Promise<{ port: number }> {
     this.httpServer = http.createServer((req, res) => {
-      // Health only. Do not read or log headers, URL query, or socket addresses.
-      if (req.method === "GET" && req.url === "/health") {
-        res.writeHead(200, {
-          "content-type": "application/json",
-          "cache-control": "no-store",
-        });
-        res.end(JSON.stringify({ ok: true }));
-        return;
-      }
-      res.writeHead(404, { "cache-control": "no-store" });
-      res.end();
+      void this.handleHttp(req, res);
     });
 
     this.wss = new WebSocketServer({ server: this.httpServer });
@@ -110,6 +102,59 @@ export class RelayServer {
     });
     this.wss = null;
     this.httpServer = null;
+  }
+
+  private async handleHttp(
+    req: http.IncomingMessage,
+    res: http.ServerResponse,
+  ): Promise<void> {
+    // Do not read or log headers, query strings, or socket addresses.
+    const path = (req.url ?? "/").split("?")[0];
+    if (req.method === "GET" && (path === "/" || path === "")) {
+      res.writeHead(200, {
+        "content-type": "text/html; charset=utf-8",
+        "cache-control": "no-store",
+      });
+      res.end(statusPage());
+      return;
+    }
+    if (req.method === "GET" && path === "/health") {
+      res.writeHead(200, {
+        "content-type": "application/json",
+        "cache-control": "no-store",
+      });
+      res.end(JSON.stringify({ ok: true }));
+      return;
+    }
+    if (req.method === "POST" && path === "/invite") {
+      const body = await readJson(req);
+      const slot = typeof body?.s === "string" ? body.s.toLowerCase() : "";
+      const blob = typeof body?.b === "string" ? decodeBlob(body.b) : null;
+      if (!isHex(slot, INVITE_SLOT_HEX_LEN) || !blob) {
+        json(res, 400, { ok: false, c: "bad_invite" });
+        return;
+      }
+      const stored = this.store.putInvite(slot, blob);
+      json(res, stored ? 200 : 409, stored ? { ok: true } : { ok: false, c: "invite_rejected" });
+      return;
+    }
+    if (req.method === "POST" && path === "/invite/take") {
+      const body = await readJson(req);
+      const slot = typeof body?.s === "string" ? body.s.toLowerCase() : "";
+      if (!isHex(slot, INVITE_SLOT_HEX_LEN)) {
+        json(res, 400, { ok: false, c: "bad_invite" });
+        return;
+      }
+      const blob = this.store.takeInvite(slot);
+      if (!blob) {
+        json(res, 404, { ok: false, c: "invite_missing" });
+        return;
+      }
+      json(res, 200, { ok: true, b: encodeBlob(blob) });
+      return;
+    }
+    res.writeHead(404, { "cache-control": "no-store" });
+    res.end();
   }
 
   private onConnection(socket: WebSocket): void {
@@ -255,4 +300,43 @@ export class RelayServer {
       socket.send(JSON.stringify(msg));
     }
   }
+}
+
+function json(
+  res: http.ServerResponse,
+  status: number,
+  body: Record<string, unknown>,
+): void {
+  res.writeHead(status, {
+    "content-type": "application/json",
+    "cache-control": "no-store",
+  });
+  res.end(JSON.stringify(body));
+}
+
+function readJson(
+  req: http.IncomingMessage,
+): Promise<Record<string, unknown> | null> {
+  return new Promise((resolve) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    req.on("data", (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > 120_000) {
+        req.destroy();
+        resolve(null);
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => {
+      try {
+        const parsed = JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
+        resolve(parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : null);
+      } catch {
+        resolve(null);
+      }
+    });
+    req.on("error", () => resolve(null));
+  });
 }

@@ -37,14 +37,14 @@ npm test
 npm run dev
 ```
 
-Varsayılan adres: `ws://127.0.0.1:8787`. Sağlık kontrolü: `GET /health`. Süreç IP, User-Agent veya başlık yazmaz; diske zarf yazmaz.
+Varsayılan adres: `ws://127.0.0.1:8080` (`PORT` veya `KODE_RELAY_PORT`). Durum sayfası: `GET /`. Sağlık kontrolü: `GET /health`. Davet: `POST /invite` ve `POST /invite/take`. Süreç IP, User-Agent veya başlık yazmaz; diske zarf yazmaz.
 
 Docker:
 
 ```bash
 cd kode/relay-server
 docker build -t kode-relay .
-docker run --rm -p 8787:8787 kode-relay
+docker run --rm -p 8080:8080 kode-relay
 ```
 
 ## Swift çekirdek testleri
@@ -81,6 +81,10 @@ Röleye bağlamak için demo modunu kapatın ve `wss://` adresini girin.
 
 Varsayılan vurgu **KODE Kızıl `#C81E32`** (basılı `#A81628`). Yüzey temaları: Saf Siyah (OLED), Grafit Koyu (varsayılan), Gece Taşı, Kağıt Açık. Dil: Sistem, Türkçe, English, Deutsch, Español, Français, Русский, العربية (RTL), 中文, 日本語, Português.
 
+## Ücretsiz Apple ID ile yükleme (AltStore / SideStore / Sideloadly)
+
+GitHub’da **KODE iOS CI** çalıştıktan sonra ilgili çalışmanın **Artifacts** bölümünden `KODE-unsigned-ipa` dosyasını indirin. İçindeki `KODE.ipa` imzasızdır. AltStore, SideStore veya Sideloadly’yi açın, ücretsiz iCloud Apple ID’nizle giriş yapın ve `KODE.ipa` dosyasını iPhone’a yükleyin. Ücretsiz hesaplarda uygulama genelde 7 günde bir yeniden imzalanmalıdır. İlk açılışta **Ayarlar → Genel → VPN ve Cihaz Yönetimi** altından geliştirici uygulamasına güvenin.
+
 ## CI
 
-`.github/workflows/kode-ios-ci.yml` yalnızca `kode/**` değişince çalışır: röle testleri, `swift test`, `macos-15` üzerinde `xcodebuild` ve iOS birim testleri.
+`.github/workflows/kode-ios-ci.yml` `pull_request`, `main` dalına `push` ve `workflow_dispatch` ile çalışır; aynı ref üzerindeki eski koşular iptal edilir. Röle testleri, `swift test`, `macos-15` üzerinde `xcodebuild`, iOS birim testleri ve imzasız `KODE.ipa` üretimi yapılır.

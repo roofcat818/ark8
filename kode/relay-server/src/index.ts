@@ -1,7 +1,7 @@
 import { RelayServer } from "./server.js";
 import { ZeroLog } from "./log.js";
 
-const port = Number(process.env.KODE_RELAY_PORT ?? "8787");
+const port = Number(process.env.PORT ?? process.env.KODE_RELAY_PORT ?? "8080");
 const host = process.env.KODE_RELAY_HOST ?? "0.0.0.0";
 const log = new ZeroLog(process.env.KODE_RELAY_LOG === "silent" ? "silent" : "info");
 

@@ -277,6 +277,48 @@ describe("KODE relay", () => {
     await closeAll(relay, [a]);
   });
 
+  it("serves a zero-log status page and health endpoint", async () => {
+    const { relay, port, log } = await startRelay();
+    const home = await fetch(`http://127.0.0.1:${port}/`);
+    const health = await fetch(`http://127.0.0.1:${port}/health`);
+    assert.equal(home.status, 200);
+    assert.match(await home.text(), /KODE/);
+    assert.equal(health.status, 200);
+    assert.deepEqual(await health.json(), { ok: true });
+    const dump = log.snapshot().join("\n");
+    assert.equal(dump.includes("127.0.0.1"), false);
+    await closeAll(relay, []);
+  });
+
+  it("exchanges single-use invites over HTTP without logging slots", async () => {
+    const { relay, port, log } = await startRelay();
+    const slot = inviteSlot();
+    const blob = paddedBlob(4096);
+    const put = await fetch(`http://127.0.0.1:${port}/invite`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ s: slot, b: b64(blob) }),
+    });
+    assert.equal(put.status, 200);
+    const take = await fetch(`http://127.0.0.1:${port}/invite/take`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ s: slot }),
+    });
+    assert.equal(take.status, 200);
+    const taken = (await take.json()) as { b: string };
+    assert.deepEqual(Buffer.from(taken.b, "base64"), blob);
+    const again = await fetch(`http://127.0.0.1:${port}/invite/take`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ s: slot }),
+    });
+    assert.equal(again.status, 404);
+    const dump = log.snapshot().join("\n");
+    assert.equal(dump.includes(slot), false);
+    await closeAll(relay, []);
+  });
+
   it("rejects identity-bearing protocol fields", () => {
     assert.equal(
       parseClientMessage(

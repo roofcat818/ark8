@@ -4,9 +4,18 @@ on:
   pull_request:
     paths:
       - "kode/**"
+      - ".github/workflows/kode-ios-ci.yml"
   push:
+    branches:
+      - main
     paths:
       - "kode/**"
+      - ".github/workflows/kode-ios-ci.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: kode-ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   relay:
@@ -75,8 +84,32 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             test
 
-      - name: Run relay tests on macOS as well
-        working-directory: kode/relay-server
+      - name: Build unsigned device app
         run: |
-          npm ci || npm install
-          npm test
+          xcodebuild \
+            -project kode/ios/KODE.xcodeproj \
+            -scheme KODE \
+            -sdk iphoneos \
+            -configuration Release \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            -derivedDataPath build/ios-device \
+            build
+
+      - name: Package unsigned KODE.ipa
+        run: |
+          APP_PATH="$(find build/ios-device/Build/Products/Release-iphoneos -name 'KODE.app' -type d | head -n 1)"
+          test -n "$APP_PATH"
+          rm -rf Payload KODE.ipa
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/KODE.app
+          zip -r KODE.ipa Payload
+          test -f KODE.ipa
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: KODE-unsigned-ipa
+          path: KODE.ipa
+          if-no-files-found: error
