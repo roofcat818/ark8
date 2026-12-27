@@ -248,11 +248,25 @@ struct FeedReactWire: Codable {
     var authorID: String
     var authorName: String
     var text: String?
+    var createdAt: Date? = nil
+}
+
+struct StorySparkPerson: Equatable, Identifiable {
+    var id: String
+    var name: String
+    var createdAt: Date?
+}
+
+struct StoryViewerPerson: Equatable, Identifiable {
+    var id: String
+    var name: String
 }
 
 struct StoryAudience: Equatable {
     var viewers: [String]
     var likers: [String]
+    var sparkers: [StorySparkPerson] = []
+    var viewerPeople: [StoryViewerPerson] = []
 }
 
 struct GroupWireMessage: Codable {

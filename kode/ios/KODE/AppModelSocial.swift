@@ -944,12 +944,26 @@ extension AppModel {
             let wire = try? JSONDecoder().decode(FeedReactWire.self, from: plain)
             let text = wire?.kind ?? String(data: plain, encoding: .utf8) ?? ""
             let name = shownFeedName(authorID: wire?.authorID ?? "", stored: wire?.authorName ?? "Arkadaş")
-            events.append(FeedReactionMath.Event(authorID: wire?.authorID ?? name, authorName: name, kind: text.hasPrefix("comment") ? "comment" : text))
+            events.append(FeedReactionMath.Event(
+                authorID: wire?.authorID ?? name,
+                authorName: name,
+                kind: text.hasPrefix("comment") ? "comment" : text,
+                createdAt: wire?.createdAt
+            ))
         }
         let snap = FeedReactionMath.aggregate(events, selfID: kodeID)
+        let sparkers = snap.sparkerIDs.compactMap { id -> StorySparkPerson? in
+            guard let event = events.last(where: { $0.authorID == id && $0.kind == "spark" }) else { return nil }
+            return StorySparkPerson(id: id, name: event.authorName, createdAt: event.createdAt)
+        }
+        let viewerPeople = snap.viewerIDs.map { id in
+            StoryViewerPerson(id: id, name: events.last(where: { $0.authorID == id && $0.kind == "view" })?.authorName ?? id)
+        }
         storyAudience[item.id] = StoryAudience(
             viewers: snap.viewers,
-            likers: item.kind == "story" ? snap.sparkerIDs.compactMap { id in events.last(where: { $0.authorID == id && $0.kind == "spark" })?.authorName } : snap.likers
+            likers: item.kind == "story" ? sparkers.map(\.name) : snap.likers,
+            sparkers: item.kind == "story" ? sparkers : [],
+            viewerPeople: viewerPeople
         )
         guard let idx = feedItems.firstIndex(where: { $0.id == item.id }) else { return }
         if item.kind == "story" {
@@ -1733,6 +1747,19 @@ extension AppModel {
         persist()
     }
 
+    func deleteActivity(postID: String) {
+        feedActivity.removeAll { $0.postID == postID }
+        persist()
+    }
+
+    func clearNotifications() {
+        feedActivity.removeAll()
+        for idx in calls.indices where calls[idx].missed {
+            calls[idx].missed = false
+        }
+        persist()
+    }
+
     private func appendNotice(_ notice: FeedActivityNotice, from contact: Contact) {
         let id = "notice-\(notice.postID)-\(notice.kind)-\(contact.id)"
         if messages.contains(where: { $0.id == id }) { return }
@@ -1911,7 +1938,8 @@ extension AppModel {
                 kind: text.hasPrefix("comment:") ? "comment" : text,
                 authorID: kodeID,
                 authorName: ownFeedAuthorName(),
-                text: text.hasPrefix("comment:") ? String(text.dropFirst(8)) : nil
+                text: text.hasPrefix("comment:") ? String(text.dropFirst(8)) : nil,
+                createdAt: Date()
               )),
               let sealed = try? FeedCrypto.seal(payload, feedKey: key) else { return }
         let id = UUID().uuidString.replacingOccurrences(of: "-", with: "")

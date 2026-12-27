@@ -1034,20 +1034,32 @@ struct StoryAudienceView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section(item.kind == "story" ? "Spark" : "Beğenenler") {
-                    let likers = model.storyAudience[item.id]?.likers ?? []
-                    if likers.isEmpty { Text(item.kind == "story" ? "Henüz Spark yok" : "Henüz beğeni yok").foregroundStyle(model.palette.secondary).listRowBackground(model.palette.surface) }
-                    ForEach(likers, id: \.self) { name in
-                        Label(name, systemImage: item.kind == "story" ? "sparkles" : "heart.fill")
-                            .listRowBackground(model.palette.surface)
+                if item.kind == "story" {
+                    sparkSection
+                } else {
+                    Section("Beğenenler") {
+                        let likers = model.storyAudience[item.id]?.likers ?? []
+                        if likers.isEmpty { Text("Henüz beğeni yok").foregroundStyle(model.palette.secondary).listRowBackground(model.palette.surface) }
+                        ForEach(likers, id: \.self) { name in
+                            Label(name, systemImage: "heart.fill")
+                                .listRowBackground(model.palette.surface)
+                        }
                     }
                 }
                 Section("Görenler") {
-                    let viewers = model.storyAudience[item.id]?.viewers ?? []
-                    if viewers.isEmpty { Text("Henüz görüntüleme yok").foregroundStyle(model.palette.secondary).listRowBackground(model.palette.surface) }
-                    ForEach(viewers, id: \.self) { name in
-                        Label(name, systemImage: "eye")
-                            .listRowBackground(model.palette.surface)
+                    let people = model.storyAudience[item.id]?.viewerPeople ?? []
+                    let sparkIDs = Set((model.storyAudience[item.id]?.sparkers ?? []).map(\.id))
+                    if people.isEmpty { Text("Henüz görüntüleme yok").foregroundStyle(model.palette.secondary).listRowBackground(model.palette.surface) }
+                    ForEach(people) { person in
+                        HStack(spacing: 10) {
+                            KAvatar(name: person.name, personID: person.id, size: 32)
+                            Text(person.name).foregroundStyle(model.palette.text)
+                            Spacer()
+                            if sparkIDs.contains(person.id) {
+                                SparkGlowMark(size: 18)
+                            }
+                        }
+                        .listRowBackground(model.palette.surface)
                     }
                 }
             }
@@ -1058,6 +1070,58 @@ struct StoryAudienceView: View {
             .navigationTitle("Görüntüleyenler")
             .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
         }
+    }
+
+    private var sparkSection: some View {
+        let sparkers = model.storyAudience[item.id]?.sparkers ?? []
+        return Section {
+            HStack(spacing: 10) {
+                SparkGlowMark(size: 28)
+                Text("Spark")
+                    .font(.headline.weight(.bold))
+                    .foregroundStyle(model.palette.accent)
+                Spacer()
+                Text("\(sparkers.count)")
+                    .font(.headline.monospacedDigit())
+                    .foregroundStyle(model.palette.text)
+            }
+            .padding(.vertical, 4)
+            .listRowBackground(
+                LinearGradient(
+                    colors: [model.palette.accent.opacity(0.22), model.palette.surface],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+            )
+            if sparkers.isEmpty {
+                Text("Henüz Spark yok")
+                    .foregroundStyle(model.palette.secondary)
+                    .listRowBackground(model.palette.surface)
+            }
+            ForEach(sparkers) { person in
+                HStack(spacing: 10) {
+                    KAvatar(name: person.name, personID: person.id, size: 36)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(person.name)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(model.palette.text)
+                        Text(sparkTime(person.createdAt))
+                            .font(.caption2)
+                            .foregroundStyle(model.palette.secondary)
+                    }
+                    Spacer()
+                    SparkGlowMark(size: 20)
+                }
+                .listRowBackground(model.palette.surface)
+            }
+        }
+    }
+
+    private func sparkTime(_ date: Date?) -> String {
+        guard let date else { return "Spark" }
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm"
+        return formatter.string(from: date)
     }
 }
 
@@ -1103,6 +1167,7 @@ struct FeedLikesSheet: View {
 struct FeedActivityView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
+    @State private var confirmClear = false
 
     var groups: [(String, [FeedActivityItem])] {
         Dictionary(grouping: model.feedActivity, by: \.postID)
@@ -1117,8 +1182,7 @@ struct FeedActivityView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
+            List {
                     let missed = model.calls.filter(\.missed)
                     if groups.isEmpty && missed.isEmpty {
                         KODEEmptyState(
@@ -1126,9 +1190,10 @@ struct FeedActivityView: View {
                             title: "Henüz bildirim yok",
                             detail: "Beğeniler, arkadaşlık istekleri ve cevapsız aramalar burada toplanır."
                         )
+                        .listRowBackground(Color.clear)
                     }
                     if !missed.isEmpty {
-                        KODEGroupedCard(title: "Aramalar") {
+                        Section("Aramalar") {
                             ForEach(missed) { call in
                                 Button {
                                     model.pendingOpenChatID = call.contactID
@@ -1138,12 +1203,12 @@ struct FeedActivityView: View {
                                     KODEPersonRow(name: call.contactName, subtitle: "Sohbete gider")
                                 }
                                 .buttonStyle(KODEPressButtonStyle())
-                                KODEHairline()
+                                .listRowBackground(model.palette.surface)
                             }
                         }
                     }
                     if !groups.isEmpty {
-                        KODEGroupedCard(title: "Bildirimler") {
+                        Section("Bildirimler") {
                             ForEach(groups, id: \.0) { postID, rows in
                                 VStack(alignment: .leading, spacing: 8) {
                                     Button {
@@ -1198,20 +1263,36 @@ struct FeedActivityView: View {
                                 .contextMenu {
                                     Button("Okundu yap") { model.markActivityRead() }
                                     Button("Sil", role: .destructive) {
-                                        model.feedActivity.removeAll { $0.postID == postID }
+                                        model.deleteActivity(postID: postID)
                                     }
                                 }
-                                KODEHairline()
+                                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                    Button("Sil", role: .destructive) {
+                                        model.deleteActivity(postID: postID)
+                                    }
+                                }
+                                .listRowBackground(model.palette.surface)
                             }
                         }
                     }
-                }
-                .padding(.vertical, 12)
             }
+            .scrollContentBackground(.hidden)
             .background(model.palette.background.ignoresSafeArea())
             .navigationTitle("Bildirimler")
             .kodeScrollChrome()
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Temizle") { confirmClear = true }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(model.palette.accent)
+                        .disabled(model.feedActivity.isEmpty && model.calls.filter(\.missed).isEmpty)
+                }
+                ToolbarItem(placement: .topBarTrailing) { KCloseButton() }
+            }
+            .confirmationDialog("Tüm bildirimler silinsin mi?", isPresented: $confirmClear, titleVisibility: .visible) {
+                Button("Temizle", role: .destructive) { model.clearNotifications() }
+                Button("Vazgeç", role: .cancel) {}
+            }
         }
     }
 

@@ -16,11 +16,13 @@ public enum FeedReactionMath {
         public var authorID: String
         public var authorName: String
         public var kind: String
+        public var createdAt: Date?
 
-        public init(authorID: String, authorName: String, kind: String) {
+        public init(authorID: String, authorName: String, kind: String, createdAt: Date? = nil) {
             self.authorID = authorID
             self.authorName = authorName
             self.kind = kind
+            self.createdAt = createdAt
         }
     }
 
