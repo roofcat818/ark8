@@ -327,7 +327,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         contacts = snap.contacts
         messages = snap.messages.map { message in
             var copy = message
-            copy.expiresAt = MessageExpiry.clamped(createdAt: message.createdAt, expiresAt: message.expiresAt)
+            copy.expiresAt = MessageExpiry.clamped(
+                createdAt: message.createdAt,
+                expiresAt: message.expiresAt,
+                sharedThread: ConversationRetentionPolicy.isSharedThread(message.contactID)
+            )
             return copy
         }
         calls = snap.calls
