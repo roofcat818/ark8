@@ -1,14 +1,6 @@
 name: KODE Windows EXE
 
 on:
-  pull_request:
-    paths:
-      - "kode/desktop/**"
-      - ".github/workflows/kode-windows-exe.yml"
-  push:
-    paths:
-      - "kode/desktop/**"
-      - ".github/workflows/kode-windows-exe.yml"
   workflow_dispatch:
 
 concurrency:

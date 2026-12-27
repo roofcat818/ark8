@@ -1,14 +1,6 @@
 name: KODE Android APK
 
 on:
-  pull_request:
-    paths:
-      - "kode/android/**"
-      - ".github/workflows/kode-android-apk.yml"
-  push:
-    paths:
-      - "kode/android/**"
-      - ".github/workflows/kode-android-apk.yml"
   workflow_dispatch:
 
 concurrency:
