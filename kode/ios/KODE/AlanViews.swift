@@ -305,7 +305,10 @@ struct AlanDetailView: View {
         }
         .kodeScrollChrome()
         .task(id: alanID) {
-            await refreshSummaries()
+            while !Task.isCancelled {
+                await refreshSummaries()
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+            }
         }
         .onAppear {
             model.viewingAlanID = alanID
@@ -476,23 +479,35 @@ struct AlanDetailView: View {
                     .padding(.horizontal, 14)
                     .padding(.bottom, 8)
             }
-            if let summary, !summary.identities.isEmpty {
-                ForEach(orderedVoiceMembers(summary.identities), id: \.self) { identity in
+            let identities = voiceIdentities(summary)
+            if !identities.isEmpty {
+                ForEach(orderedVoiceMembers(identities), id: \.self) { identity in
                     voiceMemberRow(identity: identity, alan: alan, joinedHere: joined)
                 }
+            } else if let summary, summary.count > 0 {
+                Text("\(summary.count) kişi seste")
+                    .font(.caption)
+                    .foregroundStyle(model.palette.secondary)
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 8)
             }
         }
     }
 
+    private func voiceIdentities(_ summary: RosterSummary?) -> [String] {
+        if let summary, !summary.identities.isEmpty { return summary.identities }
+        return []
+    }
+
     private func orderedVoiceMembers(_ identities: [String]) -> [String] {
-        let mine = identities.filter { $0 == model.kodeID }
-        let others = identities.filter { $0 != model.kodeID }
+        let mine = identities.filter { $0 == model.localCallIdentity }
+        let others = identities.filter { $0 != model.localCallIdentity }
         return mine + others
     }
 
     private func voiceMemberRow(identity: String, alan: KodeAlan, joinedHere: Bool) -> some View {
         let name = participantHandle(identity, alan: alan)
-        let isSelf = identity == model.kodeID
+        let isSelf = identity == model.localCallIdentity
         return HStack(spacing: 8) {
             KAvatar(name: name, size: 22, speaking: model.speakingIDs.contains(identity))
             Text(name)
@@ -572,15 +587,22 @@ struct AlanDetailView: View {
     }
 
     private func participantName(_ identity: String, alan: KodeAlan) -> String {
-        alan.members.first(where: { $0.id == identity })?.displayName ?? "Üye"
+        if let member = alan.members.first(where: { member in
+            member.id == identity || model.relayIdentity(for: member.signingPub) == identity
+        }) {
+            return member.displayName
+        }
+        return model.callDisplayName(for: identity)
     }
 
     private func participantHandle(_ identity: String, alan: KodeAlan) -> String {
-        if identity == model.kodeID {
+        if identity == model.localCallIdentity || identity == model.kodeID {
             let username = UserDefaults.standard.string(forKey: "kode.username") ?? ""
             if !username.isEmpty { return "@\(username)" }
         }
-        if let username = model.contacts.first(where: { $0.id == identity })?.username, !username.isEmpty {
+        if let member = alan.members.first(where: { model.relayIdentity(for: $0.signingPub) == identity || $0.id == identity }),
+           let username = model.contacts.first(where: { $0.id == member.id })?.username,
+           !username.isEmpty {
             return "@\(username)"
         }
         return participantName(identity, alan: alan)

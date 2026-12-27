@@ -755,7 +755,7 @@ extension AppModel {
     func refreshRoomSummary(alanID: String, roomID: String) async -> RosterSummary? {
         let room = alanRoomKey(alanID: alanID, roomID: roomID)
         if let demo = demoRoomOccupancy[room] { return demo }
-        if let cached = rosterSummaries[room], Date().timeIntervalSince(cached.1) < 4 {
+        if let cached = rosterSummaries[room], Date().timeIntervalSince(cached.1) < 1.5 {
             return cached.0
         }
         guard let summary = await SFUClient.summary(room: room) else { return rosterSummaries[room]?.0 }
