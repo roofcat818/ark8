@@ -13,10 +13,11 @@ struct CallsListView: View {
     }
 
     var body: some View {
+        NavigationStack {
         VStack {
                 Picker("Filtre", selection: $filter) {
-                    Text(model.t("calls.all")).tag(0)
-                    Text(model.t("calls.missed")).tag(1)
+                    Text("Tümü").tag(0)
+                    Text("Cevapsız").tag(1)
                 }
                 .pickerStyle(.segmented)
                 .padding()
@@ -70,6 +71,7 @@ struct CallsListView: View {
                 Button(model.t("calls.clear"), role: .destructive) { model.clearCalls() }
                 Button(model.t("common.close"), role: .cancel) {}
             }
+        }
     }
 }
 

@@ -20,6 +20,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var messages: [ChatMessage] = []
     @Published var calls: [CallRecord] = []
     @Published var selectedTab = 0
+    @Published var scrollToTopTick = 0
     @Published var groups: [KodeGroup] = []
     @Published var alanlar: [KodeAlan] = []
     @Published var feedItems: [KodeFeedItem] = []
@@ -1652,13 +1653,13 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             return
         }
         if let room = CallChrome.alanRoomIDs(from: call.contactID) {
-            selectedTab = 1
+            selectedTab = 2
             pendingOpenAlanID = room.alanID
             pendingOpenRoomID = room.roomID
             return
         }
         if call.contactID.hasPrefix("a:") {
-            selectedTab = 1
+            selectedTab = 2
             pendingOpenAlanID = String(call.contactID.dropFirst(2))
             return
         }

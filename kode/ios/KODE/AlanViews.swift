@@ -39,6 +39,7 @@ struct AlanlarView: View {
             .background(model.palette.background)
             .navigationTitle("Alanlar")
             .kodeHeaderChrome()
+            .refreshable { model.watchSocialMailboxes() }
             .navigationDestination(isPresented: Binding(
                 get: { model.pendingOpenAlanID != nil },
                 set: { if !$0 { model.pendingOpenAlanID = nil } }

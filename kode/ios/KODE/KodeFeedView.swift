@@ -12,8 +12,11 @@ struct KodeFeedView: View {
 
     var body: some View {
         NavigationStack {
+            ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: KODESpace.md) {
+                    KODEScreenTitle(title: "Akış")
+                        .id("feed-top")
                     stories
                     let posts = model.feedItems.filter { $0.kind != "story" && !$0.isExpired }
                     if posts.isEmpty {
@@ -30,9 +33,21 @@ struct KodeFeedView: View {
                 }
                 .padding(KODESpace.md)
             }
+            .modifier(KODEScrollTopReader(proxy: proxy, anchor: "feed-top"))
+            }
             .background(model.palette.background)
-            .navigationTitle("Akış")
-            .kodeHeaderChrome { showShareSheet = true }
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { model.showIdentity = true } label: {
+                        HStack(spacing: 6) {
+                            Text("K").font(.system(size: 16, weight: .black, design: .rounded))
+                            Text("KODE").font(KODEType.caption.weight(.bold))
+                        }
+                        .foregroundStyle(model.palette.accent)
+                    }
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showActivity = true } label: {
@@ -160,25 +175,34 @@ struct KodeFeedView: View {
     private func feedCard(_ item: KodeFeedItem) -> some View {
         KODECard {
             VStack(alignment: .leading, spacing: KODESpace.sm) {
-                HStack {
-                    Text(item.authorName).font(KODEType.headline)
+                HStack(spacing: 10) {
+                    Circle()
+                        .fill(model.palette.elevated)
+                        .frame(width: 40, height: 40)
+                        .overlay(Text(String(item.authorName.prefix(1))).font(KODEType.headline))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.authorName).font(KODEType.headline).foregroundStyle(model.palette.text)
+                        Text(FeedTTLLabel.text(kind: item.kind, expiresAt: item.expiresAt))
+                            .font(KODEType.micro)
+                            .foregroundStyle(model.palette.secondary)
+                    }
                     Spacer()
-                    Text(FeedTTLLabel.text(kind: item.kind, expiresAt: item.expiresAt))
-                        .font(KODEType.micro)
+                    Image(systemName: "ellipsis")
                         .foregroundStyle(model.palette.secondary)
                 }
                 if let data = item.imageJPEG, let image = UIImage(data: data) {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFill()
-                        .frame(maxHeight: 280)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 240)
                         .clipped()
-                        .clipShape(RoundedRectangle(cornerRadius: KODERadius.sm, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
                 }
                 if !item.caption.isEmpty {
-                    Text(item.caption).foregroundStyle(model.palette.text)
+                    Text(item.caption).font(KODEType.body).foregroundStyle(model.palette.text)
                 }
-                HStack(spacing: KODESpace.md) {
+                HStack(spacing: 18) {
                     Button {
                         model.likeFeed(item)
                     } label: {
@@ -192,7 +216,7 @@ struct KodeFeedView: View {
                     Spacer()
                 }
                 .font(KODEType.caption)
-                .foregroundStyle(model.palette.accent)
+                .foregroundStyle(item.liked ? model.palette.accent : model.palette.text)
             }
         }
         .onAppear { Task { await model.refreshFeedReactions(item) } }

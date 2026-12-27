@@ -50,7 +50,8 @@ struct ChatsListView: View {
             }
             .scrollContentBackground(.hidden)
             .background(model.palette.background)
-            .navigationTitle(model.t("tab.chats"))
+            .navigationTitle("Sohbetler")
+            .refreshable { model.relay.ensureConnected() }
             .kodeHeaderChrome()
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {

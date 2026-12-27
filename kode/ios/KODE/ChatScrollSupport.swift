@@ -21,20 +21,28 @@ struct ChatBottomAnchor: View {
 struct NewMessagesPill: View {
     @EnvironmentObject var model: AppModel
     let count: Int
+    var visible: Bool = true
     var action: () -> Void
 
     var body: some View {
-        if count > 0 {
+        if visible || count > 0 {
             Button(action: action) {
-                Text(ChatScrollPolicy.pillLabel(count: count))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(Color(hex: "22C55E"))
-                    .clipShape(Capsule())
+                HStack(spacing: 6) {
+                    Image(systemName: "chevron.down")
+                    if count > 0 {
+                        Text(count > 99 ? "99+" : "\(count)")
+                            .font(KODEType.micro.weight(.bold))
+                    }
+                }
+                .foregroundStyle(model.palette.onAccent)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(model.palette.accent)
+                .clipShape(Capsule())
+                .shadow(color: .black.opacity(0.25), radius: 8, y: 3)
             }
-            .padding(.bottom, 8)
+            .padding(.bottom, 10)
+            .accessibilityLabel(count > 0 ? "\(count) yeni mesaj" : "En alta in")
         }
     }
 }

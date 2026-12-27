@@ -39,7 +39,7 @@ struct SettingsRootView: View {
             }
             .scrollContentBackground(.hidden)
             .background(model.palette.background)
-            .navigationTitle(model.t("tab.settings"))
+            .navigationTitle("Profil")
             .sheet(isPresented: $showGuide) {
                 HowKODEWorksView { showGuide = false }
             }

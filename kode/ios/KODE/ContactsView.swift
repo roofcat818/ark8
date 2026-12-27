@@ -8,8 +8,15 @@ struct ContactsView: View {
     @State private var manualCode = ""
 
     var body: some View {
-        NavigationStack {
             List {
+                if model.contacts.isEmpty {
+                    KODEEmptyState(
+                        icon: "person.badge.plus",
+                        title: "Henüz kişi yok",
+                        detail: "QR kodu okutun veya buluşma parolasıyla arkadaş ekleyin."
+                    )
+                    .listRowBackground(Color.clear)
+                }
                 ForEach(model.contacts) { contact in
                     NavigationLink {
                         ChatScreen(contact: contact)
@@ -65,7 +72,6 @@ struct ContactsView: View {
                     .navigationTitle(model.t("contacts.add"))
                 }
             }
-        }
     }
 }
 

@@ -12,7 +12,6 @@ extension AppModel {
 
     func relayRegionBlocked() {
         regionBlocked = true
-        toast = "KODE şu an yalnızca Türkiye'de kullanılabilir."
     }
 
     func restoreSocial(_ snap: SecureVault.Snapshot) {

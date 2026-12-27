@@ -40,10 +40,13 @@ struct GroupCallView: View {
             }
             .font(KODEType.caption)
             .foregroundStyle(model.palette.secondary)
-            Text(call.contactName)
-                .font(KODEType.title)
-                .foregroundStyle(model.palette.text)
-                .multilineTextAlignment(.center)
+            HStack {
+                Text(call.contactName)
+                    .font(KODEType.title)
+                    .foregroundStyle(model.palette.text)
+                Spacer()
+                CallChatButton()
+            }
             if let started = model.callConnectedAt {
                 TimelineView(.periodic(from: started, by: 1)) { context in
                     Text(clock(context.date.timeIntervalSince(started)))
@@ -80,37 +83,42 @@ struct GroupCallView: View {
     }
 
     private var voiceRow: some View {
-        HStack(spacing: 12) {
+        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 22) {
             ForEach(voiceOnly.prefix(KodeLimits.voiceParticipantsMax), id: \.identity) { person in
-                VStack(spacing: 6) {
+                let speaking = model.speakingIDs.contains(person.identity)
+                VStack(spacing: 8) {
                     Circle()
                         .fill(model.palette.elevated)
-                        .frame(width: 48, height: 48)
-                        .overlay(Text(String(person.identity.prefix(1)).uppercased()).font(.headline))
+                        .frame(width: 108, height: 108)
+                        .overlay(Text(person.identity == model.localCallIdentity ? "Sen" : String(person.identity.prefix(1)).uppercased()).font(KODEType.headline))
                         .overlay(
                             Circle()
-                                .stroke(model.speakingIDs.contains(person.identity) ? model.palette.accent : model.palette.hairline, lineWidth: model.speakingIDs.contains(person.identity) ? 4 : 2)
-                                .shadow(color: model.speakingIDs.contains(person.identity) ? model.palette.accent.opacity(0.85) : .clear, radius: model.speakingIDs.contains(person.identity) ? 10 : 0)
-                                .scaleEffect(model.speakingIDs.contains(person.identity) ? 1.08 : 1)
-                                .animation(.easeInOut(duration: 0.28).repeatForever(autoreverses: true), value: model.speakingIDs.contains(person.identity))
+                                .stroke(speaking ? model.palette.accent : model.palette.hairline, lineWidth: speaking ? 4 : 2)
+                                .shadow(color: speaking ? model.palette.accent.opacity(0.9) : .clear, radius: speaking ? 12 : 0)
                         )
                         .overlay(alignment: .bottomTrailing) {
                             if model.callMuted && person.identity == model.localCallIdentity {
                                 Image(systemName: "mic.slash.fill")
-                                    .font(.caption2)
-                                    .padding(4)
-                                    .background(model.palette.elevated)
+                                    .font(.caption)
+                                    .padding(6)
+                                    .background(model.palette.surface)
                                     .clipShape(Circle())
                             }
                         }
-                    Text("Ses")
-                        .font(KODEType.micro)
-                        .foregroundStyle(model.palette.secondary)
+                    HStack(spacing: 6) {
+                        Text(person.identity == model.localCallIdentity ? "Sen" : String(person.identity.prefix(8)))
+                            .font(KODEType.headline)
+                            .foregroundStyle(model.palette.text)
+                        if speaking {
+                            Image(systemName: "waveform")
+                                .foregroundStyle(model.palette.accent)
+                        }
+                    }
                 }
             }
         }
         .padding(.top, 18)
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 28)
     }
 
     private var controls: some View {

@@ -151,7 +151,7 @@ struct MiniPlayerOverlay: View {
                 .frame(width: 168, height: 96)
             HStack {
                 Button {
-                    model.selectedTab = 2
+                    model.selectedTab = 1
                     model.miniPlayer = nil
                 } label: {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")

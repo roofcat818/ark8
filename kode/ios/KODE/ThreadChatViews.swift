@@ -76,11 +76,12 @@ struct ThreadChatScreen: View {
                         ChatScroll.scrollToBottom(proxy)
                     }
                 }
-                .overlay(alignment: .bottom) {
-                    NewMessagesPill(count: scroll.pendingNew) {
+                .overlay(alignment: .bottomTrailing) {
+                    NewMessagesPill(count: scroll.pendingNew, visible: !scroll.follow) {
                         scroll.pendingNew = 0
                         ChatScroll.scrollToBottom(proxy)
                     }
+                    .padding(.trailing, 14)
                 }
             }
             if let line = model.typingPreview(for: threadID) {

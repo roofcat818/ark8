@@ -76,11 +76,12 @@ struct ChatScreen: View {
                         ChatScroll.scrollToBottom(proxy)
                     }
                 }
-                .overlay(alignment: .bottom) {
-                    NewMessagesPill(count: scroll.pendingNew) {
+                .overlay(alignment: .bottomTrailing) {
+                    NewMessagesPill(count: scroll.pendingNew, visible: !scroll.follow) {
                         scroll.pendingNew = 0
                         ChatScroll.scrollToBottom(proxy)
                     }
+                    .padding(.trailing, 14)
                 }
             }
             if showDrawer { EmojiStickerDrawer { emoji in
@@ -211,38 +212,57 @@ struct ChatScreen: View {
     private func inviteCard(_ message: ChatMessage) -> some View {
         let invite = model.pendingInvites.first(where: { $0.id == message.id })
         let pending = (message.payloadJSON ?? invite?.status ?? "pending") == "pending"
-        return VStack(alignment: .leading, spacing: 10) {
-            Text(message.text)
-                .font(.headline)
-                .foregroundStyle(model.palette.text)
-            Text(invite?.kind == "alan" ? "Alan daveti" : "Grup daveti")
-                .font(.caption)
-                .foregroundStyle(model.palette.secondary)
+        let alan = invite?.kind == "alan"
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Text("K")
+                    .font(.system(size: 22, weight: .black, design: .rounded))
+                    .foregroundStyle(model.palette.accent)
+                    .frame(width: 48, height: 48)
+                    .background(model.palette.elevated)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(model.palette.accent.opacity(0.7), lineWidth: 1))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(invite?.title ?? message.text)
+                        .font(KODEType.headline)
+                        .foregroundStyle(model.palette.text)
+                    Text(alan ? alanInviteMeta(invite) : "Grup daveti")
+                        .font(KODEType.caption)
+                        .foregroundStyle(model.palette.secondary)
+                }
+            }
+            Divider().overlay(model.palette.hairline)
             if pending, message.outgoing == false, let invite {
-                HStack {
+                HStack(spacing: 10) {
                     Button("Katıl") { model.acceptInvite(invite) }
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(model.palette.onAccent)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
                         .background(model.palette.accent)
                         .clipShape(Capsule())
                     Button("Reddet") { model.declineInvite(invite) }
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(model.palette.text)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
                         .overlay(Capsule().stroke(model.palette.hairline))
                 }
             } else {
                 Text(pending ? "Yanıt bekleniyor" : (message.payloadJSON == "accepted" ? "Katıldınız" : "Kapatıldı"))
-                    .font(.caption)
+                    .font(KODEType.caption)
                     .foregroundStyle(model.palette.secondary)
             }
         }
-        .padding(14)
+        .padding(16)
         .background(model.palette.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: KODERadius.lg, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: KODERadius.lg, style: .continuous).stroke(model.palette.hairline, lineWidth: 0.6))
+    }
+
+    private func alanInviteMeta(_ invite: PendingInvite?) -> String {
+        guard let alan = invite?.alan else { return "Alan daveti" }
+        return "Alan · \(alan.members.count)/\(KodeLimits.alanMembersMax) üye · \(alan.rooms.count) oda"
     }
 
     private func noticeRow(_ message: ChatMessage) -> some View {
@@ -320,13 +340,10 @@ struct ChatScreen: View {
             }
             .buttonStyle(.plain)
             Spacer()
-            Button {
+            KODEIconButton(systemName: "phone") { model.startCall(with: contact) }
+            KODEIconButton(systemName: "video") {
                 model.startCall(with: contact)
-            } label: {
-                Image(systemName: "phone.fill")
-                    .padding(8)
-                    .background(model.palette.elevated)
-                    .clipShape(Circle())
+                model.toggleCallCamera()
             }
         }
         .padding(.horizontal, 16)
@@ -483,14 +500,44 @@ struct ChatScreen: View {
                 .padding(.horizontal)
             }
             if model.composerMode == .keyboard {
-                    TextField(model.t("chat.placeholder"), text: $draft, axis: .vertical)
-                    .focused($composerFocused)
-                    .textInputAutocapitalization(model.settings.disablePredictiveKeyboard ? .never : .sentences)
-                    .autocorrectionDisabled(model.settings.disablePredictiveKeyboard)
-                    .padding(10)
-                    .background(model.palette.elevated)
-                    .clipShape(RoundedRectangle(cornerRadius: 14))
-                    .padding(.horizontal, 12)
+                HStack(spacing: 8) {
+                    PhotosPicker(selection: $pickerItem, matching: .images) {
+                        Image(systemName: "plus")
+                            .font(.system(size: 18, weight: .semibold))
+                            .frame(width: 36, height: 36)
+                    }
+                    Button { showDrawer.toggle(); showGIF = false } label: {
+                        Image(systemName: "face.smiling")
+                            .font(.system(size: 18, weight: .semibold))
+                    }
+                    TextField("Mesaj yaz...", text: $draft, axis: .vertical)
+                        .focused($composerFocused)
+                        .textInputAutocapitalization(model.settings.disablePredictiveKeyboard ? .never : .sentences)
+                        .autocorrectionDisabled(model.settings.disablePredictiveKeyboard)
+                    Button { showGIF.toggle(); showDrawer = false } label: {
+                        Text("GIF")
+                            .font(KODEType.micro.weight(.bold))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .overlay(Capsule().stroke(model.palette.hairline))
+                    }
+                    Button {
+                        if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            model.composerMode = .radio
+                        } else {
+                            sendDraft()
+                        }
+                    } label: {
+                        Image(systemName: draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "mic.fill" : "paperplane.fill")
+                            .foregroundStyle(model.palette.accent)
+                    }
+                }
+                .foregroundStyle(model.palette.text)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(model.palette.elevated)
+                .clipShape(Capsule())
+                .padding(.horizontal, 12)
                     .onChange(of: draft) { _, value in
                         if !value.isEmpty {
                             model.destructListenedVoiceIfNeeded(contactID: contact.id, replyStarted: true)
@@ -514,31 +561,13 @@ struct ChatScreen: View {
                     .padding(.horizontal, 12)
             }
             HStack(spacing: 10) {
-                composerChip("face.smiling", filled: false) { showDrawer.toggle(); showGIF = false }
-                composerChip("gift", filled: false) { showGIF.toggle(); showDrawer = false }
                 PhotosPicker(selection: $videoItem, matching: .videos) {
                     Image(systemName: "paperclip")
-                        .font(.system(size: 18, weight: .semibold))
-                        .frame(width: 40, height: 40)
-                        .background(.ultraThinMaterial)
-                        .clipShape(Circle())
-                }
-                PhotosPicker(selection: $pickerItem, matching: .images) {
-                    Image(systemName: "camera.viewfinder")
-                        .font(.system(size: 18, weight: .semibold))
-                        .frame(width: 40, height: 40)
-                        .background(.ultraThinMaterial)
-                        .clipShape(Circle())
+                        .frame(width: 36, height: 36)
                 }
                 Button { model.sendNudge(to: contact) } label: {
                     Image(systemName: "iphone.radiowaves.left.and.right")
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(model.palette.onAccent)
-                        .padding(.horizontal, 12)
-                        .frame(height: 40)
-                        .background(model.palette.accent.opacity(0.92))
-                        .clipShape(Capsule())
-                        .shadow(color: model.palette.accent.opacity(0.55), radius: 8)
+                        .frame(width: 36, height: 36)
                 }
                 .accessibilityLabel(model.t("chat.nudge"))
                 Button {
@@ -547,27 +576,14 @@ struct ChatScreen: View {
                     }
                 } label: {
                     Image(systemName: "radio")
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(model.composerMode == .radio ? model.palette.onAccent : model.palette.text)
-                        .padding(.horizontal, 12)
-                        .frame(height: 40)
-                        .background(model.composerMode == .radio ? model.palette.accent : Color.white.opacity(0.08))
-                        .clipShape(Capsule())
+                        .frame(width: 36, height: 36)
                 }
                 .accessibilityLabel(model.t("chat.radio"))
                 Spacer()
-                Button { sendDraft() } label: {
-                    Image(systemName: "paperplane.fill")
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(model.palette.onAccent)
-                        .frame(width: 40, height: 40)
-                        .background(model.palette.accent)
-                        .clipShape(Circle())
-                }
-                .accessibilityLabel(model.t("chat.send"))
             }
-            .padding(.horizontal, 12)
-            .padding(.bottom, 10)
+            .foregroundStyle(model.palette.secondary)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 8)
         }
         .background(model.palette.surface)
         .foregroundStyle(model.palette.text)

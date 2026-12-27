@@ -16,11 +16,12 @@ enum KODERadius {
 }
 
 enum KODEType {
-    static let title = Font.system(size: 28, weight: .semibold, design: .rounded)
-    static let headline = Font.system(size: 17, weight: .semibold)
-    static let body = Font.system(size: 16)
-    static let caption = Font.system(size: 13)
-    static let micro = Font.system(size: 11, weight: .medium)
+    static let display = Font.system(.largeTitle, design: .rounded).weight(.bold)
+    static let title = Font.system(.title2, design: .rounded).weight(.semibold)
+    static let headline = Font.system(.headline)
+    static let body = Font.system(.body)
+    static let caption = Font.system(.subheadline)
+    static let micro = Font.system(.caption2).weight(.medium)
 }
 
 struct KODEEmptyState: View {
@@ -59,6 +60,94 @@ struct KODELoadingState: View {
                 .foregroundStyle(model.palette.secondary)
         }
         .frame(maxWidth: .infinity, minHeight: 160)
+    }
+}
+
+struct KODEPrimaryButtonStyle: ButtonStyle {
+    @EnvironmentObject var model: AppModel
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(KODEType.headline)
+            .foregroundStyle(model.palette.onAccent)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 14)
+            .background(model.palette.accent.opacity(configuration.isPressed ? 0.78 : 1))
+            .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
+    }
+}
+
+struct KODESecondaryButtonStyle: ButtonStyle {
+    @EnvironmentObject var model: AppModel
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(KODEType.headline)
+            .foregroundStyle(model.palette.text)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 14)
+            .background(model.palette.elevated.opacity(configuration.isPressed ? 0.7 : 1))
+            .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
+    }
+}
+
+struct KODEIconButton: View {
+    @EnvironmentObject var model: AppModel
+    let systemName: String
+    var filled = false
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(filled ? model.palette.onAccent : model.palette.text)
+                .frame(width: 40, height: 40)
+                .background(filled ? model.palette.accent : model.palette.elevated)
+                .clipShape(Circle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+struct KODEBadge: View {
+    @EnvironmentObject var model: AppModel
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(KODEType.micro.weight(.bold))
+            .foregroundStyle(model.palette.onAccent)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(model.palette.accent)
+            .clipShape(Capsule())
+    }
+}
+
+struct KODEScreenTitle: View {
+    @EnvironmentObject var model: AppModel
+    let title: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(KODEType.display)
+                .foregroundStyle(model.palette.text)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct KODEScrollTopReader: ViewModifier {
+    @EnvironmentObject var model: AppModel
+    let proxy: ScrollViewProxy
+    let anchor: String
+
+    func body(content: Content) -> some View {
+        content.onChange(of: model.scrollToTopTick) { _, _ in
+            withAnimation(.easeOut(duration: 0.2)) {
+                proxy.scrollTo(anchor, anchor: .top)
+            }
+        }
     }
 }
 
