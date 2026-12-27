@@ -113,9 +113,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     private var lastActivitySent: [String: Date] = [:]
     private var typingExpiry: [String: Date] = [:]
     private var callContactID: String?
-    private var callRoom = ""
+    var callRoom = ""
     private var callSecret = Data()
-    private var callKey = Data()
+    var callKey = Data()
     private var ringTimeout: Task<Void, Never>?
     private var fallbackMachine = CallFallbackMachine()
     private var fallbackTimer: Task<Void, Never>?

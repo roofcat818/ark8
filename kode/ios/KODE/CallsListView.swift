@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import WebRTC
+import KODECore
 
 struct CallsListView: View {
     @EnvironmentObject var model: AppModel
