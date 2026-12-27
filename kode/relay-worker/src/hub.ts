@@ -93,6 +93,7 @@ interface CallSignalFrame {
 interface CallAudioRoom {
   frames: CallAudioFrame[];
   waiters: Set<{ peer: string; wake: () => void }>;
+  nextSeq: number;
 }
 
 interface CallSignalRoom {
@@ -684,11 +685,11 @@ export class RelayHubV3 extends DurableObject<Env> {
       this.send(ws, { t: "err", c: "bad_call_audio" });
       return;
     }
-    this.pushCallAudio(room, attach.peer, seq, kind, data);
+    const roomSeq = this.pushCallAudio(room, attach.peer, seq, kind, data);
     this.fanoutCall(ws, attach, {
       t: "call.audio",
       room,
-      seq,
+      seq: roomSeq,
       kind,
       b: bytesToB64(data),
       from: attach.peer,
@@ -854,7 +855,7 @@ export class RelayHubV3 extends DurableObject<Env> {
   private callAudioRoom(room: string): CallAudioRoom {
     const existing = this.callAudioRooms.get(room);
     if (existing) return existing;
-    const created: CallAudioRoom = { frames: [], waiters: new Set() };
+    const created: CallAudioRoom = { frames: [], waiters: new Set(), nextSeq: 0 };
     this.callAudioRooms.set(room, created);
     return created;
   }
@@ -877,15 +878,19 @@ export class RelayHubV3 extends DurableObject<Env> {
     seq: number,
     kind: CallAudioFrame["kind"],
     data: Uint8Array,
-  ): void {
+  ): number {
+    void seq;
     const slot = this.callAudioRoom(room);
     this.pruneCallAudio(slot);
-    slot.frames.push({ sender, seq, kind, data, at: Date.now() });
+    slot.nextSeq += 1;
+    const roomSeq = slot.nextSeq;
+    slot.frames.push({ sender, seq: roomSeq, kind, data, at: Date.now() });
     this.pruneCallAudio(slot);
     for (const waiter of [...slot.waiters]) {
       if (waiter.peer !== sender) waiter.wake();
     }
     this.ensureAwake();
+    return roomSeq;
   }
 
   private async handleCallAudioPost(request: Request, url: URL): Promise<Response> {

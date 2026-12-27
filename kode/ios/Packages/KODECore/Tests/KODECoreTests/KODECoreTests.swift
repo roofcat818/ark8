@@ -1180,4 +1180,26 @@ final class KODECoreTests: XCTestCase {
         XCTAssertEqual(layout.x, 300)
         XCTAssertEqual(layout.y, 672)
     }
+
+    func testFriendIntroOpensOnlyForRecipient() throws {
+        let alice = LocalIdentity.generate()
+        let bob = LocalIdentity.generate()
+        let eve = LocalIdentity.generate()
+        let card = HandshakeCard(
+            kodeID: alice.kodeID,
+            displayName: "Alice",
+            avatarStyle: "anonim",
+            agreementPub: alice.publicIdentity.agreement,
+            signingPub: alice.publicIdentity.signing,
+            inboxToken: String(repeating: "ab", count: 32)
+        )
+        let blob = try IntroEnvelope.seal(
+            FriendIntro(card: card, username: "alice_1"),
+            recipientAgreementPub: bob.publicIdentity.agreement
+        )
+        let opened = try IntroEnvelope.open(blob, recipientAgreementPrivate: bob.agreementPrivate.rawRepresentation)
+        XCTAssertEqual(opened.username, "alice_1")
+        XCTAssertEqual(opened.card.kodeID, alice.kodeID)
+        XCTAssertThrowsError(try IntroEnvelope.open(blob, recipientAgreementPrivate: eve.agreementPrivate.rawRepresentation))
+    }
 }

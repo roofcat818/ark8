@@ -191,22 +191,26 @@ export default {
       const suffix = path.endsWith("/lookup") ? "/lookup" : path.endsWith("/password") ? "/password" : path.endsWith("/privacy") ? "/privacy" : path.endsWith("/available") ? "/available" : "/delete";
       const deleted = await accountFetch(env, request, suffix, body, auth.identity);
       if (suffix === "/delete" && deleted.status === 200) {
-        const payload = (await deleted.clone().json()) as { mailbox?: string };
-        if (payload.mailbox) {
+        try {
+          const payload = (await deleted.clone().json()) as { mailbox?: string };
+          if (payload.mailbox) {
+            const hub = env.RELAY_HUB.get(env.RELAY_HUB.idFromName("hub"));
+            await hub.fetch("https://hub/v1/inbox/purge", {
+              method: "POST",
+              headers: { "content-type": "application/json", "x-kode-identity": auth.identity },
+              body: JSON.stringify({ mailbox: payload.mailbox }),
+            });
+          }
+          await deleteAuthorFeed(env, auth.identity);
           const hub = env.RELAY_HUB.get(env.RELAY_HUB.idFromName("hub"));
-          await hub.fetch("https://hub/v1/inbox/purge", {
+          await hub.fetch("https://hub/v1/circle/cascade", {
             method: "POST",
             headers: { "content-type": "application/json", "x-kode-identity": auth.identity },
-            body: JSON.stringify({ mailbox: payload.mailbox }),
+            body: JSON.stringify({ identity: auth.identity }),
           });
+        } catch {
+          // Account row is already gone. A hub purge failure must not turn that into a 404 on retry.
         }
-        await deleteAuthorFeed(env, auth.identity);
-        const hub = env.RELAY_HUB.get(env.RELAY_HUB.idFromName("hub"));
-        await hub.fetch("https://hub/v1/circle/cascade", {
-          method: "POST",
-          headers: { "content-type": "application/json", "x-kode-identity": auth.identity },
-          body: JSON.stringify({ identity: auth.identity }),
-        });
       }
       return deleted;
     }
@@ -288,26 +292,34 @@ async function handleSfu(
     if (!ROOM_RE.test(room)) return json(400, { ok: false, c: "bad_room" });
     return rosterFetch(env, room, identity, "/summary", { room });
   }
-  if (!sfuConfigured(env)) {
-    return json(503, { ok: false, c: "sfu_unavailable", fallback: "p2p" });
-  }
   if (!ROOM_RE.test(room)) return json(400, { ok: false, c: "bad_room" });
 
   if (path === "/v1/sfu/join") {
-    const created = await sfuRequest(env, "POST", "/sessions/new", undefined);
-    const createdOut = sfuPublicError(created.status, created.json);
-    if (createdOut.status !== 200) return jsonBody(createdOut.status, createdOut.body);
-    const sessionId = typeof created.json.sessionId === "string" ? created.json.sessionId : "";
-    if (!sessionId) return json(502, { ok: false, c: "sfu_error" });
+    let sessionId = "";
+    if (sfuConfigured(env)) {
+      const created = await sfuRequest(env, "POST", "/sessions/new", undefined);
+      const createdOut = sfuPublicError(created.status, created.json);
+      if (createdOut.status !== 200) return jsonBody(createdOut.status, createdOut.body);
+      sessionId = typeof created.json.sessionId === "string" ? created.json.sessionId : "";
+      if (!sessionId) return json(502, { ok: false, c: "sfu_error" });
+    } else {
+      sessionId = crypto.randomUUID().replace(/-/g, "");
+    }
     const roster = await rosterFetch(env, room, identity, "/join", { room, sessionId });
     if (roster.status !== 200) return roster;
     const rosterJson = (await roster.json()) as Record<string, unknown>;
-    return jsonBody(200, { ok: true, sessionId, roster: rosterJson.roster, limits });
+    return jsonBody(200, {
+      ok: true,
+      sessionId,
+      roster: rosterJson.roster,
+      limits,
+      fallback: sfuConfigured(env) ? "sfu" : "frames",
+    });
   }
 
   if (path === "/v1/sfu/leave") {
     const sessionId = typeof body.sessionId === "string" ? body.sessionId : "";
-    if (sessionId) {
+    if (sessionId && sfuConfigured(env)) {
       await sfuRequest(env, "PUT", `/sessions/${encodeURIComponent(sessionId)}/tracks/close`, {
         tracks: [],
         force: true,
@@ -326,6 +338,10 @@ async function handleSfu(
       on: body.on === true,
       screenShare: body.screenShare === true,
     });
+  }
+
+  if (!sfuConfigured(env)) {
+    return json(503, { ok: false, c: "sfu_unavailable", fallback: "frames" });
   }
 
   const sessionId = typeof body.sessionId === "string" ? body.sessionId : "";

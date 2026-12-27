@@ -59,23 +59,13 @@ struct KimligimCard: View {
             HStack(spacing: 12) {
                 ShareLink(item: model.profileShareLink) {
                     Text("Paylaş")
-                        .font(KODEType.headline)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                        .background(model.palette.accent)
-                        .foregroundStyle(model.palette.onAccent)
-                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
+                .buttonStyle(KODEPrimaryButtonStyle())
                 Button("Bağlantıyı kopyala") {
                     UIPasteboard.general.string = model.profileShareLink
                     model.toast = "Kopyalandı"
                 }
-                .font(KODEType.headline)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
-                .background(model.palette.elevated)
-                .foregroundStyle(model.palette.text)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .buttonStyle(KODESecondaryButtonStyle())
             }
         }
         .padding(20)

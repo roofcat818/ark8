@@ -170,6 +170,73 @@ struct KODEHairline: View {
     }
 }
 
+struct KODEChip: View {
+    @EnvironmentObject var model: AppModel
+    let title: String
+    var selected = false
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(selected ? model.palette.onAccent : model.palette.text)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(selected ? model.palette.accent : model.palette.elevated)
+                .clipShape(Capsule())
+        }
+        .buttonStyle(KODEPressButtonStyle())
+    }
+}
+
+struct KODEPersonRow: View {
+    @EnvironmentObject var model: AppModel
+    let name: String
+    var subtitle: String? = nil
+    var unread: Int = 0
+    var online: Bool? = nil
+
+    var body: some View {
+        HStack(spacing: 12) {
+            KAvatar(name: name, size: 44, online: online)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(name)
+                    .font(unread > 0 ? .body.weight(.semibold) : .body)
+                    .foregroundStyle(model.palette.text)
+                    .lineLimit(1)
+                if let subtitle, !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(model.palette.secondary)
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: 8)
+            if unread > 0 {
+                Text(unread > 99 ? "99+" : "\(unread)")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(model.palette.onAccent)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(model.palette.accent)
+                    .clipShape(Capsule())
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .contentShape(Rectangle())
+    }
+}
+
+struct KODEScreenBackground: ViewModifier {
+    @EnvironmentObject var model: AppModel
+    func body(content: Content) -> some View {
+        content
+            .background(model.palette.background.ignoresSafeArea())
+    }
+}
+
 struct KODESheetClose: View {
     @Environment(\.dismiss) private var dismiss
     var title = "Kapat"

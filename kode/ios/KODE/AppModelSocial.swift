@@ -1,4 +1,5 @@
 import Foundation
+import AVFoundation
 import CryptoKit
 import KODECore
 
@@ -1595,6 +1596,20 @@ extension AppModel {
     }
 
     private func startSharedSFUCall(title: String, roomSeed: String, contactID: String) {
+        AVAudioSession.sharedInstance().requestRecordPermission { [weak self] granted in
+            Task { @MainActor in
+                guard let self else { return }
+                guard granted else {
+                    self.micDenied = true
+                    self.toast = "KODE şifreli arama için mikrofon izni gerekli"
+                    return
+                }
+                self.beginSharedVoice(title: title, roomSeed: roomSeed, contactID: contactID)
+            }
+        }
+    }
+
+    private func beginSharedVoice(title: String, roomSeed: String, contactID: String) {
         let room = String(SHA256.hash(data: Data(roomSeed.utf8)).map { String(format: "%02x", $0) }.joined().prefix(32))
         callRoom = room
         callContactID = contactID
@@ -1625,12 +1640,58 @@ extension AppModel {
         Task { @MainActor in
             let status = await SFUClient.status()
             let mediaKey = CallMediaKey.derive(callKey: self.callKey, room: self.callRoom, epoch: 1)
-            guard CallTransportPolicy.choose(sfuAvailable: status.available, frameE2EEReady: mediaKey.count == 32) == .sfu else {
-                self.toast = "Grup araması için SFU gerekli"
-                self.endCall()
-                return
+            if CallTransportPolicy.choose(sfuAvailable: status.available, frameE2EEReady: mediaKey.count == 32) == .sfu {
+                await self.startSFU(mediaKey: mediaKey)
+            } else {
+                await self.startFrameGroupVoice()
             }
-            await self.startSFU(mediaKey: mediaKey)
+        }
+    }
+
+    private func startFrameGroupVoice() async {
+        guard let joined = await SFUClient.join(room: callRoom) else {
+            toast = "Ses odasına katılınamadı"
+            endCall()
+            return
+        }
+        usingFrameVoice = true
+        frameVoiceSession = joined.sessionId
+        sfuRoster = joined.roster
+        rosterSummaries[callRoom] = (
+            RosterSummary(
+                room: callRoom,
+                count: joined.roster.participants.count,
+                cameras: joined.roster.cameras,
+                identities: joined.roster.participants.map(\.identity)
+            ),
+            Date()
+        )
+        callPathStatus = "Şifreli ses"
+        callRelay.onFrame = { [weak self] pcm in
+            Task { @MainActor in
+                self?.callEngine.play(pcm)
+            }
+        }
+        callRelay.connect(relayURL: Self.liveRelayURL, room: callRoom, secret: callKey)
+        startRelayMedia()
+        markCallMediaConnected()
+        frameVoiceRosterTask?.cancel()
+        frameVoiceRosterTask = Task { @MainActor [weak self] in
+            while let self, !Task.isCancelled, self.usingFrameVoice, self.activeCall != nil {
+                if let snapshot = await SFUClient.roster(room: self.callRoom) {
+                    self.sfuRoster = snapshot
+                    self.rosterSummaries[self.callRoom] = (
+                        RosterSummary(
+                            room: self.callRoom,
+                            count: snapshot.participants.count,
+                            cameras: snapshot.cameras,
+                            identities: snapshot.participants.map(\.identity)
+                        ),
+                        Date()
+                    )
+                }
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+            }
         }
     }
 

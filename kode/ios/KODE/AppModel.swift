@@ -146,6 +146,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     private var webrtcLocalTrack: RTCVideoTrack?
     private var relayMediaStarted = false
     private var usingSFU = false
+    var usingFrameVoice = false
+    var frameVoiceSession = ""
+    var frameVoiceRosterTask: Task<Void, Never>?
     private var mediaEpoch: UInt32 = 1
     @Published var sfuRoster: SFURosterSnapshot?
     private let cryptoQueue = DispatchQueue(label: "app.kode.crypto", qos: .userInitiated)
@@ -647,7 +650,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             } else {
                 contacts[idx].friendship = "pendingOut"
                 contacts[idx].chatHidden = true
-                transmit(kind: .friendRequest, body: Data(normalized.utf8), to: contacts[idx], replyTo: nil, messageID: nil)
+                sendFriendRequest(to: contacts[idx])
                 toast = "Arkadaşlık isteği gönderildi"
             }
         }
@@ -1866,7 +1869,12 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 return
             }
             self.saveHandshakeContact(card)
-            self.toast = "Kişi eklendi"
+            if let contact = self.contacts.first(where: { $0.id == card.kodeID }), contact.friendship != "friends" {
+                self.sendFriendRequest(to: contact)
+                self.toast = "Arkadaşlık isteği gönderildi"
+            } else {
+                self.toast = "Kişi eklendi"
+            }
         }
     }
 
@@ -1898,7 +1906,12 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             return
         }
         saveHandshakeContact(card)
-        toast = "Kişi eklendi"
+        if let contact = contacts.first(where: { $0.id == card.kodeID }), contact.friendship != "friends" {
+            sendFriendRequest(to: contact)
+            toast = "Arkadaşlık isteği gönderildi"
+        } else {
+            toast = "Kişi eklendi"
+        }
     }
 
     static func username(fromShare raw: String) -> String? {
@@ -2792,7 +2805,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
     }
 
-    private func markCallMediaConnected() {
+    func markCallMediaConnected() {
         if callPhase != "active" {
             callPhase = "active"
         }
@@ -2858,7 +2871,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
     }
 
-    private func startRelayMedia() {
+    func startRelayMedia() {
         guard !relayMediaStarted else { return }
         relayMediaStarted = true
         callEngine.onCaptured = { [weak self] pcm in
@@ -2894,6 +2907,15 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         webrtc.stop()
         sfu.stop()
         usingSFU = false
+        if usingFrameVoice, !frameVoiceSession.isEmpty, !callRoom.isEmpty {
+            let leavingRoom = callRoom
+            let leavingSession = frameVoiceSession
+            Task { await SFUClient.leave(room: leavingRoom, sessionId: leavingSession) }
+        }
+        usingFrameVoice = false
+        frameVoiceSession = ""
+        frameVoiceRosterTask?.cancel()
+        frameVoiceRosterTask = nil
         callScreenOn = false
         mediaEpoch = 1
         sfuRoster = nil
@@ -3186,10 +3208,70 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 return true
             }
         }
+        if receiveFriendIntro(blob) {
+            flushPersist()
+            return true
+        }
         if sawContact {
             return noteDecryptFailure(id)
         }
         return false
+    }
+
+    private func sendFriendRequest(to contact: Contact) {
+        sessions[contact.id] = nil
+        _ = session(for: contact, initiator: PairwiseRole.isInitiator(localID: kodeID, remoteID: contact.id))
+        var card = handshakeCard()
+        card.photoJPEG = nil
+        let username = UserDefaults.standard.string(forKey: "kode.username") ?? ""
+        if let blob = try? IntroEnvelope.seal(FriendIntro(card: card, username: username), recipientAgreementPub: contact.agreementPub) {
+            let envelopeID = Hex.encode(Data((0..<16).map { _ in UInt8.random(in: 0...255) }))
+            relay.put(mailbox: contact.resolvedInbox, id: envelopeID, blob: blob)
+        }
+        transmit(kind: .friendRequest, body: Data(username.utf8), to: contact, replyTo: nil, messageID: nil)
+    }
+
+    @discardableResult
+    private func receiveFriendIntro(_ blob: Data) -> Bool {
+        guard let intro = try? IntroEnvelope.open(
+            blob,
+            recipientAgreementPrivate: identity.identity.agreementPrivate.rawRepresentation
+        ) else { return false }
+        let card = intro.card
+        guard card.kodeID != kodeID, card.agreementPub.count == 32, card.signingPub.count == 32 else { return false }
+        if contacts.first(where: { $0.id == card.kodeID })?.blocked == true { return true }
+        let priorFriendship = contacts.first(where: { $0.id == card.kodeID })?.friendship
+        saveHandshakeContact(card)
+        guard let idx = contacts.firstIndex(where: { $0.id == card.kodeID }) else { return false }
+        if !intro.username.isEmpty {
+            contacts[idx].username = intro.username
+        }
+        if priorFriendship == "pendingOut" {
+            contacts[idx].friendship = "friends"
+            contacts[idx].chatHidden = false
+            toast = "Arkadaş oldunuz"
+        } else if priorFriendship != "friends" {
+            contacts[idx].friendship = "pendingIn"
+            contacts[idx].chatHidden = true
+            feedActivity.removeAll { $0.kind == "friend" && $0.actorID == card.kodeID }
+            feedActivity.insert(
+                FeedActivityItem(
+                    id: "friend-\(card.kodeID)",
+                    postID: card.kodeID,
+                    kind: "friend",
+                    actorID: card.kodeID,
+                    actorName: contacts[idx].shownName,
+                    text: "Arkadaşlık isteği",
+                    createdAt: Date(),
+                    read: false
+                ),
+                at: 0
+            )
+        }
+        sessions[card.kodeID] = nil
+        _ = session(for: contacts[idx], initiator: contacts[idx].isInitiator)
+        persist()
+        return true
     }
 
     private func isKnownSocialMailbox(_ mailbox: String) -> Bool {
@@ -3210,7 +3292,6 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         if fails >= 3 {
             decryptNotice = "Bir mesaj çözülemedi. Dokunarak kapatın."
             decryptFailures[id] = nil
-            return true
         }
         return false
     }

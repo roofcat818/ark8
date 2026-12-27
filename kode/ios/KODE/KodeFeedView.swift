@@ -42,7 +42,7 @@ struct KodeFeedView: View {
             .modifier(KODEScrollTopReader(proxy: proxy, anchor: "feed-top"))
             .kodeScrollChrome()
             }
-            .background(model.palette.background)
+            .background(model.palette.background.ignoresSafeArea())
             .kodeReadableWidth()
             .navigationTitle("Akış")
             .navigationBarTitleDisplayMode(.large)
@@ -141,13 +141,13 @@ struct KodeFeedView: View {
                 } label: {
                     VStack(spacing: 6) {
                         ZStack(alignment: .bottomTrailing) {
-                            Circle()
+                            RoundedRectangle(cornerRadius: 20, style: .continuous)
                                 .stroke(model.palette.hairline, lineWidth: 2)
                                 .frame(width: 62, height: 62)
                                 .overlay {
                                     if let own = model.feedItems.first(where: { $0.kind == "story" && !$0.isExpired && $0.authorID == model.kodeID }),
                                        let data = own.imageJPEG, let image = UIImage(data: data) {
-                                        Image(uiImage: image).resizable().scaledToFill().frame(width: 56, height: 56).clipShape(Circle())
+                                        Image(uiImage: image).resizable().scaledToFill().frame(width: 56, height: 56).clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                                     } else {
                                         Text(String((model.profile.displayName.isEmpty ? "K" : model.profile.displayName).prefix(1))).font(.headline)
                                     }
@@ -171,7 +171,7 @@ struct KodeFeedView: View {
                     } label: {
                         VStack(spacing: 6) {
                             ZStack {
-                                Circle()
+                                RoundedRectangle(cornerRadius: 20, style: .continuous)
                                     .stroke(model.palette.accent, lineWidth: 2)
                                     .frame(width: 62, height: 62)
                                 if let data = story.imageJPEG, let image = UIImage(data: data) {
@@ -179,7 +179,7 @@ struct KodeFeedView: View {
                                         .resizable()
                                         .scaledToFill()
                                         .frame(width: 56, height: 56)
-                                        .clipShape(Circle())
+                                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                                 } else {
                                     Text(String(story.authorName.prefix(1))).font(.headline)
                                 }
@@ -200,10 +200,7 @@ struct KodeFeedView: View {
         KODECard {
             VStack(alignment: .leading, spacing: KODESpace.sm) {
                 HStack(spacing: 10) {
-                    Circle()
-                        .fill(model.palette.elevated)
-                        .frame(width: 40, height: 40)
-                        .overlay(Text(String(item.authorName.prefix(1))).font(KODEType.headline))
+                    KAvatar(name: item.authorName, size: 40)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.authorName).font(KODEType.headline).foregroundStyle(model.palette.text)
                         Text(FeedTTLLabel.text(kind: item.kind, expiresAt: item.expiresAt))
@@ -368,8 +365,11 @@ struct NewPostView: View {
                         .focused($captionFocused)
                         .lineLimit(3...8)
                         .padding(12)
+                        .frame(maxWidth: .infinity, minHeight: 88, alignment: .topLeading)
                         .background(model.palette.surface)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .contentShape(Rectangle())
+                        .onTapGesture { captionFocused = true }
                     if let photoJPEG, let image = UIImage(data: photoJPEG) {
                         Image(uiImage: image)
                             .resizable()
@@ -1002,84 +1002,77 @@ struct FeedActivityView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                let missed = model.calls.filter(\.missed)
-                if groups.isEmpty && missed.isEmpty {
-                    KODEEmptyState(
-                        icon: "bell",
-                        title: "Henüz bildirim yok",
-                        detail: "Beğeniler, arkadaşlık istekleri ve cevapsız aramalar burada toplanır."
-                    )
-                    .listRowBackground(Color.clear)
-                }
-                ForEach(missed) { call in
-                    Button {
-                        model.pendingOpenChatID = call.contactID
-                        model.selectedTab = 0
-                        dismiss()
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: "phone.down.fill")
-                                .foregroundStyle(model.palette.danger)
-                                .frame(width: 40, height: 40)
-                                .background(model.palette.elevated)
-                                .clipShape(Circle())
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(call.contactName).foregroundStyle(model.palette.text)
-                                Text("Cevapsız arama").font(.caption).foregroundStyle(model.palette.secondary)
-                            }
-                            Spacer()
-                        }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    let missed = model.calls.filter(\.missed)
+                    if groups.isEmpty && missed.isEmpty {
+                        KODEEmptyState(
+                            icon: "bell",
+                            title: "Henüz bildirim yok",
+                            detail: "Beğeniler, arkadaşlık istekleri ve cevapsız aramalar burada toplanır."
+                        )
                     }
-                }
-                ForEach(groups, id: \.0) { postID, rows in
-                    VStack(alignment: .leading, spacing: 8) {
-                        Button {
-                            if rows.first?.kind == "friend", let contact = model.contacts.first(where: { $0.id == postID }) {
-                                model.pendingOpenChatID = contact.id
-                            } else if let item = model.feedItems.first(where: { $0.id == postID }) {
-                                dismiss()
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                                    NotificationCenter.default.post(name: Notification.Name("kode.openFeed"), object: item.id)
+                    if !missed.isEmpty {
+                        KODEGroupedCard(title: "Aramalar") {
+                            ForEach(missed) { call in
+                                Button {
+                                    model.pendingOpenChatID = call.contactID
+                                    model.selectedTab = 0
+                                    dismiss()
+                                } label: {
+                                    KODEPersonRow(name: call.contactName, subtitle: "Cevapsız arama")
                                 }
-                            }
-                        } label: {
-                            HStack(spacing: 12) {
-                                Circle()
-                                    .fill(model.palette.elevated)
-                                    .frame(width: 40, height: 40)
-                                    .overlay(Text(String((rows.first?.actorName ?? "?").prefix(1))).font(.headline))
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(activityTitle(rows))
-                                        .font(.subheadline)
-                                        .foregroundStyle(model.palette.text)
-                                    Text(rows.first?.kind == "friend" ? "Arkadaşlık isteği" : (model.feedItems.first(where: { $0.id == postID })?.kind == "story" ? "Hikâye" : "Gönderi"))
-                                        .font(.caption)
-                                        .foregroundStyle(model.palette.secondary)
-                                }
-                                Spacer()
-                                Image(systemName: rows.first?.kind == "friend" ? "person.badge.plus" : "heart.fill")
-                                    .foregroundStyle(model.palette.accent)
-                            }
-                        }
-                        if rows.first?.kind == "friend", let contact = model.contacts.first(where: { $0.id == postID && $0.friendship == "pendingIn" }) {
-                            HStack {
-                                Button("Kabul") { model.acceptFriend(contact) }
-                                    .buttonStyle(.borderedProminent)
-                                Button("Reddet", role: .destructive) { model.declineFriend(contact) }
-                                    .buttonStyle(.bordered)
+                                .buttonStyle(KODEPressButtonStyle())
+                                KODEHairline()
                             }
                         }
                     }
-                    .padding(.vertical, 4)
-                    .contextMenu {
-                        Button("Okundu yap") { model.markActivityRead() }
-                        Button("Sil", role: .destructive) {
-                            model.feedActivity.removeAll { $0.postID == postID }
+                    if !groups.isEmpty {
+                        KODEGroupedCard(title: "Bildirimler") {
+                            ForEach(groups, id: \.0) { postID, rows in
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Button {
+                                        if rows.first?.kind == "friend" {
+                                            model.selectedTab = 1
+                                            dismiss()
+                                        } else if let item = model.feedItems.first(where: { $0.id == postID }) {
+                                            dismiss()
+                                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                                                NotificationCenter.default.post(name: Notification.Name("kode.openFeed"), object: item.id)
+                                            }
+                                        }
+                                    } label: {
+                                        KODEPersonRow(
+                                            name: rows.first?.actorName ?? "KODE",
+                                            subtitle: activityTitle(rows)
+                                        )
+                                    }
+                                    .buttonStyle(KODEPressButtonStyle())
+                                    if rows.first?.kind == "friend", let contact = model.contacts.first(where: { $0.id == postID && $0.friendship == "pendingIn" }) {
+                                        HStack(spacing: 8) {
+                                            Button("Kabul et") { model.acceptFriend(contact) }
+                                                .buttonStyle(KODEPrimaryButtonStyle())
+                                            Button("Reddet") { model.declineFriend(contact) }
+                                                .buttonStyle(KODESecondaryButtonStyle())
+                                        }
+                                        .padding(.horizontal, 14)
+                                        .padding(.bottom, 10)
+                                    }
+                                }
+                                .contextMenu {
+                                    Button("Okundu yap") { model.markActivityRead() }
+                                    Button("Sil", role: .destructive) {
+                                        model.feedActivity.removeAll { $0.postID == postID }
+                                    }
+                                }
+                                KODEHairline()
+                            }
                         }
                     }
                 }
+                .padding(.vertical, 12)
             }
+            .background(model.palette.background.ignoresSafeArea())
             .navigationTitle("Bildirimler")
             .kodeScrollChrome()
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Kapat") { dismiss() } } }

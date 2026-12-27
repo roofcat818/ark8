@@ -28,12 +28,9 @@ struct ContactsView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    TextField("KODE ADI ile ara", text: $query)
+                    KTextField(placeholder: "KODE ADI ile ara", text: $query)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                        .padding(12)
-                        .background(model.palette.surface)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .padding(.horizontal, 16)
                         .padding(.bottom, 12)
 
@@ -54,6 +51,23 @@ struct ContactsView: View {
                                         .font(.caption.weight(.semibold))
                                     Button("Reddet", role: .destructive) { model.declineFriend(contact) }
                                         .font(.caption.weight(.semibold))
+                                }
+                                .padding(14)
+                                KODEHairline()
+                            }
+                        }
+                    }
+                    let outgoing = model.contacts.filter { $0.friendship == "pendingOut" }
+                    if !outgoing.isEmpty {
+                        KODEGroupedCard(title: "Gönderilen istekler") {
+                            ForEach(outgoing) { contact in
+                                HStack {
+                                    KAvatar(name: contact.shownName, size: 36)
+                                    Text(contact.shownName).foregroundStyle(model.palette.text)
+                                    Spacer()
+                                    Text("Bekliyor")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(model.palette.secondary)
                                 }
                                 .padding(14)
                                 KODEHairline()

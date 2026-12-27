@@ -16,12 +16,8 @@ struct AlanlarView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
-        if sizeClass == .regular {
-            iPadColumns
-        } else {
-            NavigationStack {
-                alanList
-            }
+        NavigationStack {
+            alanList
         }
     }
 
@@ -97,30 +93,23 @@ struct AlanlarView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(model.palette.background)
             } else {
-                List {
-                    Section("Alanların") {
+                ScrollView {
+                    KODEGroupedCard(title: "Alanların") {
                         ForEach(model.alanlar) { alan in
-                            if sizeClass == .regular {
-                                Button {
-                                    selectedAlanID = alan.id
-                                    selectedRoomID = nil
-                                } label: { alanRow(alan) }
-                                .buttonStyle(KODEPressButtonStyle())
-                            } else {
-                                NavigationLink {
-                                    AlanDetailView(alanID: alan.id)
-                                } label: {
-                                    alanRow(alan)
-                                }
+                            NavigationLink {
+                                AlanDetailView(alanID: alan.id)
+                            } label: {
+                                alanRow(alan)
                             }
+                            KODEHairline()
                         }
                     }
+                    .padding(.vertical, 8)
                 }
-                .scrollContentBackground(.hidden)
                 .kodeScrollChrome()
             }
         }
-        .background(model.palette.background)
+        .background(model.palette.background.ignoresSafeArea())
         .navigationTitle("Alanlar")
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
@@ -131,11 +120,8 @@ struct AlanlarView: View {
             await refreshAlanVoice()
         }
         .task { await refreshAlanVoice() }
-        .onChange(of: model.pendingOpenAlanID) { _, id in
-            if sizeClass == .regular, let id { selectedAlanID = id }
-        }
         .navigationDestination(isPresented: Binding(
-            get: { sizeClass != .regular && model.pendingOpenAlanID != nil },
+            get: { model.pendingOpenAlanID != nil },
             set: { if !$0 { model.pendingOpenAlanID = nil } }
         )) {
             if let id = model.pendingOpenAlanID {
@@ -217,7 +203,8 @@ struct AlanlarView: View {
                     .clipShape(Capsule())
             }
         }
-        .listRowBackground(model.palette.surface)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
     }
 }
 
@@ -240,7 +227,7 @@ struct AlanDetailView: View {
             if let alan {
                 VStack(alignment: .leading, spacing: 16) {
                     header(alan)
-                    KODEGroupedCard(title: "Metin odaları") {
+                    KODEGroupedCard(title: "METİN ODALARI") {
                         VStack(spacing: 0) {
                             ForEach(alan.rooms.filter { !$0.isVoice }) { room in
                                 textRoomRow(alan: alan, room: room)
@@ -252,7 +239,7 @@ struct AlanDetailView: View {
                             }
                         }
                     }
-                    KODEGroupedCard(title: "Ses odaları") {
+                    KODEGroupedCard(title: "SES ODALARI") {
                         VStack(spacing: 0) {
                             let voiceRooms = alan.rooms.filter(\.isVoice)
                             if voiceRooms.isEmpty {
@@ -267,7 +254,7 @@ struct AlanDetailView: View {
                             }
                         }
                     }
-                    KODEGroupedCard(title: "Yönetici") {
+                    KODEGroupedCard(title: "YÖNETİCİ") {
                         VStack(spacing: 0) {
                             ForEach(alan.members.filter { $0.role == .admin }) { member in
                                 memberRow(member, alan: alan)
@@ -275,7 +262,7 @@ struct AlanDetailView: View {
                             }
                         }
                     }
-                    KODEGroupedCard(title: "Çevrimiçi") {
+                    KODEGroupedCard(title: "ÇEVRİMİÇİ") {
                         VStack(spacing: 0) {
                             ForEach(alan.members.filter { $0.role != .admin }) { member in
                                 memberRow(member, alan: alan)
@@ -596,7 +583,7 @@ struct AlanRoomChatScreen: View {
                 }
                 composer(room: room, alan: alan)
             }
-            .background(model.palette.background)
+            .background(model.palette.background.ignoresSafeArea())
             .navigationBarBackButtonHidden(true)
             .toolbar(.hidden, for: .navigationBar)
             .toolbar(.hidden, for: .tabBar)

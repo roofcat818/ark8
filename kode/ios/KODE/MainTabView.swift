@@ -24,6 +24,8 @@ struct MainTabView: View {
                 .tabItem { Label("Profil", systemImage: "person.fill") }
                 .tag(4)
         }
+        .toolbarBackground(model.palette.background, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         .toolbarBackground(.ultraThinMaterial, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
         .toolbar(.visible, for: .tabBar)

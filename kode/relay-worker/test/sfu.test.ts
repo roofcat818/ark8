@@ -45,10 +45,19 @@ describe("SFU proxy", () => {
     expect(body.limits.roomsPerAlanMax).toBe(ROOMS_PER_ALAN_MAX);
     expect(body.limits.alanMembersMax).toBe(ALAN_MEMBERS_MAX);
 
-    const join = await signedJson(idn, "/v1/sfu/join", { room: ROOM });
+    const joinRoom = "kodeJoinRoom_16xx";
+    const join = await signedJson(idn, "/v1/sfu/join", { room: joinRoom });
     if (!body.sfu) {
-      expect(join.status).toBe(503);
-      expect(((await join.json()) as { c: string }).c).toBe("sfu_unavailable");
+      expect(join.status).toBe(200);
+      const joined = (await join.json()) as { ok: boolean; sessionId: string; fallback: string };
+      expect(joined.ok).toBe(true);
+      expect(joined.sessionId.length).toBeGreaterThan(8);
+      expect(joined.fallback).toBe("frames");
+      const summary = await signedJson(idn, "/v1/sfu/summary", { room: joinRoom });
+      const occupancy = (await summary.json()) as { summary: { count: number } };
+      expect(occupancy.summary.count).toBe(1);
+      const left = await signedJson(idn, "/v1/sfu/leave", { room: joinRoom, sessionId: joined.sessionId });
+      expect(left.status).toBe(200);
     }
   });
 

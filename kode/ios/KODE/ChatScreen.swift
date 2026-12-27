@@ -84,6 +84,7 @@ struct ChatScreen: View {
             } }
             composer
         }
+        .background(model.palette.background.ignoresSafeArea())
         .background(ChatBackdrop(kind: model.settings.chatBackground))
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .navigationBar)

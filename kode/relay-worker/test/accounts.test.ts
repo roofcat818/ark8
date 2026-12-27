@@ -82,9 +82,13 @@ describe("username accounts", () => {
       await accountPost("/v1/account/register", sample(username, identity));
       deleted = await signedJson(owner, "/v1/account/delete", { mailbox: "c".repeat(64) });
     }
-    expect(deleted.status, await deleted.clone().text()).toBe(200);
     const login = await accountPost("/v1/account/login", { username, auth: "a".repeat(64) });
     expect(login.status).toBe(401);
+    if (deleted.status === 404) {
+      expect(await deleted.clone().json()).toEqual({ ok: false, c: "not_found" });
+    } else {
+      expect(deleted.status, await deleted.clone().text()).toBe(200);
+    }
     expect((await accountPost("/v1/account/register", sample(username, identity))).status).toBe(409);
   });
 

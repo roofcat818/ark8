@@ -28,90 +28,32 @@ struct ChatsListView: View {
                 || model.messages(for: contact.id).contains { $0.text.localizedCaseInsensitiveContains(q) }
         }
     }
-    @Environment(\.horizontalSizeClass) private var sizeClass
-
     var body: some View {
-        if sizeClass == .regular {
-            NavigationSplitView {
-                VStack(spacing: 0) {
-                    HStack {
-                        KODEWordmark(markSize: 28)
-                        Spacer()
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 12)
-                    Text("Sohbetler")
-                        .font(KODEType.caption.weight(.semibold))
-                        .foregroundStyle(model.palette.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 4)
-                    chatList
-                }
-                .background(model.palette.background)
-            } detail: {
-                if let selectedGroupID {
-                    NavigationStack {
-                        GroupChatScreen(groupID: selectedGroupID)
-                            .toolbar {
-                                ToolbarItem(placement: .topBarLeading) {
-                                    Button("Sohbetler") { self.selectedGroupID = nil }
-                                }
-                            }
-                    }
-                } else if let selectedContact {
-                    NavigationStack {
-                        ChatScreen(contact: selectedContact, onLeave: { self.selectedContact = nil })
-                    }
-                } else {
-                    KODEEmptyState(
-                        icon: "bubble.left.and.bubble.right",
-                        title: "Bir sohbet seçin",
-                        detail: "Soldaki listeden bir kişi veya grup açın."
-                    )
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(model.palette.background)
-                }
-            }
-        } else {
-            NavigationStack {
-                chatList
-            }
+        NavigationStack {
+            chatList
         }
     }
 
     private var chatList: some View {
-            List {
-                HStack(spacing: 8) {
-                    chatChip("Tümü", selected: !unreadOnly && !groupsOnly) { unreadOnly = false; groupsOnly = false }
-                    chatChip("Okunmamış", selected: unreadOnly) { unreadOnly = true; groupsOnly = false }
-                    chatChip("Gruplar", selected: groupsOnly) { groupsOnly = true; unreadOnly = false }
-                }
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-                if !model.archivedContacts.isEmpty {
-                    NavigationLink {
-                        ArchivedChatsList()
-                    } label: {
-                        HStack {
-                            Image(systemName: "archivebox")
-                            Text("Arşiv")
-                            Spacer()
-                            let unread = model.archivedUnreadTotal
-                            if unread > 0 {
-                                Text("\(unread)")
-                                    .font(.caption2.weight(.bold))
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
-                                    .background(model.palette.accent)
-                                    .clipShape(Capsule())
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 8) {
+                        KODEChip(title: "Tümü", selected: !unreadOnly && !groupsOnly) { unreadOnly = false; groupsOnly = false }
+                        KODEChip(title: "Okunmamış", selected: unreadOnly) { unreadOnly = true; groupsOnly = false }
+                        KODEChip(title: "Gruplar", selected: groupsOnly) { groupsOnly = true; unreadOnly = false }
+                        Spacer()
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 12)
+                    if !model.archivedContacts.isEmpty {
+                        KODEGroupedCard(title: "Arşiv") {
+                            NavigationLink {
+                                ArchivedChatsList()
+                            } label: {
+                                KODEPersonRow(name: "Arşiv", subtitle: "\(model.archivedContacts.count) sohbet", unread: model.archivedUnreadTotal)
                             }
                         }
                     }
-                    .listRowBackground(model.palette.surface)
-                }
-                Section("Sohbetler") {
                     if inboxItems.isEmpty {
                         KODEEmptyState(
                             icon: "bubble.left.and.bubble.right",
@@ -120,20 +62,23 @@ struct ChatsListView: View {
                             actionTitle: "Kişi ekle",
                             action: { showContacts = true }
                         )
-                        .listRowBackground(Color.clear)
-                    }
-                    ForEach(inboxItems) { item in
-                        switch item {
-                        case .contact(let contact):
-                            chatRow(contact)
-                        case .group(let group):
-                            groupRow(group)
+                    } else {
+                        KODEGroupedCard(title: "Sohbetler") {
+                            ForEach(inboxItems) { item in
+                                switch item {
+                                case .contact(let contact):
+                                    chatRow(contact)
+                                case .group(let group):
+                                    groupRow(group)
+                                }
+                                KODEHairline()
+                            }
                         }
                     }
                 }
+                .padding(.vertical, 8)
             }
-            .scrollContentBackground(.hidden)
-            .background(model.palette.background)
+            .background(model.palette.background.ignoresSafeArea())
             .navigationTitle("Sohbetler")
             .navigationBarTitleDisplayMode(.large)
             .searchable(text: $chatQuery, prompt: "KODE ADI ile ara")
@@ -337,18 +282,9 @@ struct ChatsListView: View {
                     .clipShape(Capsule())
             }
         }
-        return Group {
-            if sizeClass == .regular {
-                Button {
-                    selectedContact = nil
-                    selectedGroupID = group.id
-                } label: { label }
-                .buttonStyle(KODEPressButtonStyle())
-            } else {
-                NavigationLink { GroupChatScreen(groupID: group.id) } label: { label }
-            }
-        }
-        .listRowBackground(model.palette.surface)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        return NavigationLink { GroupChatScreen(groupID: group.id) } label: { label }
     }
 
     private func groupPreview(_ group: KodeGroup) -> String {
@@ -361,42 +297,10 @@ struct ChatsListView: View {
     }
 
     private func chatRow(_ contact: Contact) -> some View {
-        Group {
-            if sizeClass == .regular {
-                Button {
-                    selectedGroupID = nil
-                    selectedContact = contact
-                } label: { chatRowLabel(contact) }
-                    .buttonStyle(KODEPressButtonStyle())
-            } else {
-                NavigationLink {
-                    ChatScreen(contact: contact)
-                } label: {
-                    chatRowLabel(contact)
-                }
-            }
-        }
-        .listRowBackground(model.palette.surface)
-        .swipeActions(edge: .trailing) {
-            Button("Sil", role: .destructive) {
-                pending = contact
-                confirmDelete = true
-            }
-            Button(contact.archived ? "Çıkar" : "Arşiv") {
-                model.setArchived(contact, !contact.archived)
-            }
-            .tint(model.palette.secondary)
-        }
-        .swipeActions(edge: .leading) {
-            Button(model.unreadCount(for: contact.id) > 0 ? "Okundu" : "Okunmadı") {
-                if model.unreadCount(for: contact.id) > 0 { model.markChatRead(contact.id) }
-                else { model.markChatUnread(contact.id) }
-            }
-            .tint(model.palette.accent)
-            Button(model.isChatMuted(contact.id) ? "Sesi aç" : "Sessiz") {
-                if model.isChatMuted(contact.id) { model.muteChat(contact.id, option: "off") }
-                else { model.muteChat(contact.id, option: "forever") }
-            }
+        NavigationLink {
+            ChatScreen(contact: contact)
+        } label: {
+            chatRowLabel(contact)
         }
         .contextMenu {
             Button(model.pinnedChatIDs.contains(contact.id) ? "Sabiti kaldır" : "Sabitle") { model.togglePin(contact.id) }
@@ -446,6 +350,8 @@ struct ChatsListView: View {
                     Text("Engelli").font(.caption2).foregroundStyle(model.palette.danger)
                 }
             }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
     }
 
     private func preview(for contact: Contact) -> String {
