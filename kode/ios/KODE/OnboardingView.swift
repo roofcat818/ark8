@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import KODECore
 
 struct HowKODEWorksView: View {
     @EnvironmentObject var model: AppModel
@@ -116,7 +117,7 @@ struct OnboardingView: View {
                             .background(model.profile.avatarPreset == preset ? model.palette.accent.opacity(0.25) : model.palette.elevated)
                             .clipShape(RoundedRectangle(cornerRadius: 14))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(KODEPressButtonStyle())
                     }
                 }
                 HStack {
@@ -158,8 +159,12 @@ struct AccountOnboardingView: View {
     @State private var mode = 0
     @State private var username = ""
     @State private var password = ""
+    @State private var confirm = ""
+    @State private var showPassword = false
     @State private var nick = ""
     @State private var busy = false
+    @State private var availability = ""
+    @State private var availabilityTask: Task<Void, Never>?
 
     var body: some View {
         ScrollView {
@@ -182,17 +187,38 @@ struct AccountOnboardingView: View {
                     .padding(12)
                     .background(model.palette.surface)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
-                SecureField("Parola", text: $password)
-                    .padding(12)
-                    .background(model.palette.surface)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                HStack {
+                    Group {
+                        if showPassword {
+                            TextField("Parola", text: $password)
+                        } else {
+                            SecureField("Parola", text: $password)
+                        }
+                    }
+                    Button(showPassword ? "Gizle" : "Göster") { showPassword.toggle() }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(model.palette.accent)
+                }
+                .padding(12)
+                .background(model.palette.surface)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
                 if mode == 1 {
+                    SecureField("Parolayı doğrula", text: $confirm)
+                        .padding(12)
+                        .background(model.palette.surface)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
                     passwordRule("En az 8 karakter", password.count >= 8)
                     passwordRule("En az 1 harf", password.contains(where: \.isLetter))
                     passwordRule("En az 1 rakam", password.contains(where: \.isNumber))
+                    passwordRule("Parolalar eşleşiyor", !confirm.isEmpty && confirm == password)
                     Text("KODE ADI: 3–20 karakter, a–z, 0–9, _ ve .")
                         .font(.caption)
                         .foregroundStyle(model.palette.secondary)
+                    if !availability.isEmpty {
+                        Text(availability)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(availability == "Kullanılabilir" ? model.palette.accent : model.palette.danger)
+                    }
                 }
                 if mode == 1 {
                     TextField("Nick", text: $nick)
@@ -208,7 +234,7 @@ struct AccountOnboardingView: View {
                             } label: {
                                 KODEMascotAvatar(style: KODEAvatarStyle.from(preset: preset), size: 44, accent: model.palette.accent)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(KODEPressButtonStyle())
                         }
                     }
                 }
@@ -224,16 +250,34 @@ struct AccountOnboardingView: View {
                     }
                 }
                 .buttonStyle(KODEPrimaryButton())
-                .disabled(busy || (mode == 1 && !passwordReady))
+                .disabled(busy || (mode == 1 && (!passwordReady || availability == "Alınmış")))
             }
             .padding(24)
         }
         .background(model.palette.background.ignoresSafeArea())
         .foregroundStyle(model.palette.text)
+        .onChange(of: username) { _, _ in scheduleAvailability() }
+        .onChange(of: mode) { _, _ in scheduleAvailability() }
     }
 
     private var passwordReady: Bool {
-        password.count >= 8 && password.contains(where: \.isLetter) && password.contains(where: \.isNumber)
+        password.count >= 8 && password.contains(where: \.isLetter) && password.contains(where: \.isNumber) && confirm == password
+    }
+
+    private func scheduleAvailability() {
+        availabilityTask?.cancel()
+        availability = ""
+        guard mode == 1, let normalized = AccountUsername.normalize(username) else { return }
+        availabilityTask = Task {
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            guard !Task.isCancelled else { return }
+            let free = await AccountClient.available(username: normalized)
+            await MainActor.run {
+                if free == true { availability = "Kullanılabilir" }
+                else if free == false { availability = "Alınmış" }
+                else { availability = "Kontrol edilemedi" }
+            }
+        }
     }
 
     private func passwordRule(_ title: String, _ ok: Bool) -> some View {
@@ -250,10 +294,13 @@ struct KODEPrimaryButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.headline)
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, minHeight: 44)
             .padding(.vertical, 14)
-            .background(Color(hex: "22C55E").opacity(configuration.isPressed ? 0.75 : 1))
+            .background(Color(hex: "22C55E").opacity(configuration.isPressed ? 0.86 : 1))
             .foregroundStyle(.black)
             .clipShape(RoundedRectangle(cornerRadius: 14))
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .opacity(configuration.isPressed ? 0.92 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.8), value: configuration.isPressed)
     }
 }

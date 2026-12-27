@@ -17,8 +17,7 @@ struct KodeFeedView: View {
             ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: KODESpace.md) {
-                    KODEScreenTitle(title: "Akış")
-                        .id("feed-top")
+                    Color.clear.frame(height: 1).id("feed-top")
                     stories
                     let posts = model.feedItems.filter { $0.kind != "story" && !$0.isExpired }
                     KODESectionHeader(title: "Gönderiler")
@@ -45,7 +44,8 @@ struct KodeFeedView: View {
             }
             .background(model.palette.background)
             .kodeReadableWidth()
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("Akış")
+            .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     AccountAvatarButton()
@@ -132,18 +132,34 @@ struct KodeFeedView: View {
     private var stories: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: KODESpace.sm) {
-                Button { showStoryCreator = true } label: {
+                Button {
+                    if let own = model.feedItems.first(where: { $0.kind == "story" && !$0.isExpired && $0.authorID == model.kodeID }) {
+                        selected = own
+                    } else {
+                        showStoryCreator = true
+                    }
+                } label: {
                     VStack(spacing: 6) {
                         ZStack(alignment: .bottomTrailing) {
                             Circle()
                                 .stroke(model.palette.hairline, lineWidth: 2)
                                 .frame(width: 62, height: 62)
-                                .overlay(Text(String((model.profile.displayName.isEmpty ? "K" : model.profile.displayName).prefix(1))).font(.headline))
-                            Image(systemName: "plus.circle.fill")
-                                .foregroundStyle(model.palette.accent)
-                                .background(Circle().fill(model.palette.background))
+                                .overlay {
+                                    if let own = model.feedItems.first(where: { $0.kind == "story" && !$0.isExpired && $0.authorID == model.kodeID }),
+                                       let data = own.imageJPEG, let image = UIImage(data: data) {
+                                        Image(uiImage: image).resizable().scaledToFill().frame(width: 56, height: 56).clipShape(Circle())
+                                    } else {
+                                        Text(String((model.profile.displayName.isEmpty ? "K" : model.profile.displayName).prefix(1))).font(.headline)
+                                    }
+                                }
+                            Button { showStoryCreator = true } label: {
+                                Image(systemName: "plus.circle.fill")
+                                    .foregroundStyle(model.palette.accent)
+                                    .background(Circle().fill(model.palette.background))
+                            }
+                            .buttonStyle(KODEPressButtonStyle())
                         }
-                        Text("Hikayen")
+                        Text("Sen")
                             .font(KODEType.micro)
                             .foregroundStyle(model.palette.secondary)
                     }
@@ -971,39 +987,72 @@ struct FeedActivityView: View {
     var body: some View {
         NavigationStack {
             List {
-                if groups.isEmpty {
+                let missed = model.calls.filter(\.missed)
+                if groups.isEmpty && missed.isEmpty {
                     KODEEmptyState(
                         icon: "bell",
                         title: "Henüz bildirim yok",
-                        detail: "Beğeniler burada toplanır."
+                        detail: "Beğeniler, arkadaşlık istekleri ve cevapsız aramalar burada toplanır."
                     )
                     .listRowBackground(Color.clear)
                 }
-                ForEach(groups, id: \.0) { postID, rows in
+                ForEach(missed) { call in
                     Button {
-                        if let item = model.feedItems.first(where: { $0.id == postID }) {
-                            dismiss()
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                                NotificationCenter.default.post(name: Notification.Name("kode.openFeed"), object: item.id)
-                            }
-                        }
+                        model.pendingOpenChatID = call.contactID
+                        model.selectedTab = 0
+                        dismiss()
                     } label: {
                         HStack(spacing: 12) {
-                            Circle()
-                                .fill(model.palette.elevated)
+                            Image(systemName: "phone.down.fill")
+                                .foregroundStyle(model.palette.danger)
                                 .frame(width: 40, height: 40)
-                                .overlay(Text(String((rows.first?.actorName ?? "?").prefix(1))).font(.headline))
+                                .background(model.palette.elevated)
+                                .clipShape(Circle())
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(activityTitle(rows))
-                                    .font(.subheadline)
-                                    .foregroundStyle(model.palette.text)
-                                Text(model.feedItems.first(where: { $0.id == postID })?.kind == "story" ? "Hikâye" : "Gönderi")
-                                    .font(.caption)
-                                    .foregroundStyle(model.palette.secondary)
+                                Text(call.contactName).foregroundStyle(model.palette.text)
+                                Text("Cevapsız arama").font(.caption).foregroundStyle(model.palette.secondary)
                             }
                             Spacer()
-                            Image(systemName: "heart.fill")
-                                .foregroundStyle(model.palette.accent)
+                        }
+                    }
+                }
+                ForEach(groups, id: \.0) { postID, rows in
+                    VStack(alignment: .leading, spacing: 8) {
+                        Button {
+                            if rows.first?.kind == "friend", let contact = model.contacts.first(where: { $0.id == postID }) {
+                                model.pendingOpenChatID = contact.id
+                            } else if let item = model.feedItems.first(where: { $0.id == postID }) {
+                                dismiss()
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                                    NotificationCenter.default.post(name: Notification.Name("kode.openFeed"), object: item.id)
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 12) {
+                                Circle()
+                                    .fill(model.palette.elevated)
+                                    .frame(width: 40, height: 40)
+                                    .overlay(Text(String((rows.first?.actorName ?? "?").prefix(1))).font(.headline))
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(activityTitle(rows))
+                                        .font(.subheadline)
+                                        .foregroundStyle(model.palette.text)
+                                    Text(rows.first?.kind == "friend" ? "Arkadaşlık isteği" : (model.feedItems.first(where: { $0.id == postID })?.kind == "story" ? "Hikâye" : "Gönderi"))
+                                        .font(.caption)
+                                        .foregroundStyle(model.palette.secondary)
+                                }
+                                Spacer()
+                                Image(systemName: rows.first?.kind == "friend" ? "person.badge.plus" : "heart.fill")
+                                    .foregroundStyle(model.palette.accent)
+                            }
+                        }
+                        if rows.first?.kind == "friend", let contact = model.contacts.first(where: { $0.id == postID && $0.friendship == "pendingIn" }) {
+                            HStack {
+                                Button("Kabul") { model.acceptFriend(contact) }
+                                    .buttonStyle(.borderedProminent)
+                                Button("Reddet", role: .destructive) { model.declineFriend(contact) }
+                                    .buttonStyle(.bordered)
+                            }
                         }
                     }
                     .padding(.vertical, 4)

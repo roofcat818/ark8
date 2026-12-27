@@ -328,14 +328,16 @@ extension AppModel {
     func createAlan(name: String) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        let code = String((0..<8).map { _ in "ABCDEFGHJKLMNPQRSTUVWXYZ23456789".randomElement()! })
         let alan = KodeAlan(
             id: UUID().uuidString,
             name: trimmed,
             key: GroupCrypto.freshKey(),
-            inviteCode: code,
+            inviteCode: Self.freshInviteCode(),
             members: [GroupMember(id: kodeID, role: .admin, displayName: profile.displayName.isEmpty ? kodeID : profile.displayName, signingPub: identity.publicIdentity.signing)],
-            rooms: [KodeAlanRoom(id: UUID().uuidString, name: "Genel")],
+            rooms: [
+                KodeAlanRoom(id: UUID().uuidString, name: "genel", kind: "text"),
+                KodeAlanRoom(id: UUID().uuidString, name: "Ses", kind: "voice"),
+            ],
             createdAt: Date()
         )
         if let existing = alanlar.first(where: { $0.name == trimmed && $0.members.contains(where: { $0.id == kodeID && $0.role == .admin }) }) {
@@ -350,7 +352,7 @@ extension AppModel {
         watchSocialMailboxes()
     }
 
-    func addAlanRoom(alanID: String, name: String) {
+    func addAlanRoom(alanID: String, name: String, kind: String = "text") {
         guard let idx = alanlar.firstIndex(where: { $0.id == alanID }) else { return }
         guard alanlar[idx].members.first(where: { $0.id == kodeID })?.role == .admin else { return }
         guard alanlar[idx].rooms.count < KodeLimits.roomsPerAlanMax else {
@@ -359,10 +361,92 @@ extension AppModel {
         }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        alanlar[idx].rooms.append(KodeAlanRoom(id: UUID().uuidString, name: trimmed))
+        alanlar[idx].rooms.append(KodeAlanRoom(id: UUID().uuidString, name: trimmed, kind: kind == "voice" ? "voice" : "text"))
         persist()
         publishAlanInvite(alanlar[idx])
         watchSocialMailboxes()
+    }
+
+    func updateAlanProfile(alanID: String, name: String, detail: String, iconJPEG: Data?) {
+        guard let idx = alanlar.firstIndex(where: { $0.id == alanID }) else { return }
+        guard alanlar[idx].members.first(where: { $0.id == kodeID })?.role == .admin else { return }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            toast = "Alan adı gerekli"
+            return
+        }
+        alanlar[idx].name = trimmed
+        alanlar[idx].detail = String(detail.trimmingCharacters(in: .whitespacesAndNewlines).prefix(140))
+        alanlar[idx].iconJPEG = iconJPEG
+        persist()
+        publishAlanInvite(alanlar[idx])
+        syncAlanCard(alanlar[idx])
+    }
+
+    func renameAlanRoom(alanID: String, roomID: String, name: String) {
+        guard let idx = alanlar.firstIndex(where: { $0.id == alanID }),
+              alanlar[idx].members.first(where: { $0.id == kodeID })?.role == .admin,
+              let room = alanlar[idx].rooms.firstIndex(where: { $0.id == roomID }) else { return }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        alanlar[idx].rooms[room].name = trimmed
+        persist()
+        publishAlanInvite(alanlar[idx])
+        syncAlanCard(alanlar[idx])
+    }
+
+    func deleteAlanRoom(alanID: String, roomID: String) {
+        guard let idx = alanlar.firstIndex(where: { $0.id == alanID }),
+              alanlar[idx].members.first(where: { $0.id == kodeID })?.role == .admin else { return }
+        guard alanlar[idx].rooms.count > 1 else {
+            toast = "Alanda en az bir oda kalmalı"
+            return
+        }
+        alanlar[idx].rooms.removeAll { $0.id == roomID }
+        clearThread(CallChrome.alanRoomContactID(alanID: alanID, roomID: roomID))
+        persist()
+        publishAlanInvite(alanlar[idx])
+        syncAlanCard(alanlar[idx])
+        watchSocialMailboxes()
+    }
+
+    func moveAlanRooms(alanID: String, from: IndexSet, to: Int) {
+        guard let idx = alanlar.firstIndex(where: { $0.id == alanID }),
+              alanlar[idx].members.first(where: { $0.id == kodeID })?.role == .admin else { return }
+        alanlar[idx].rooms.move(fromOffsets: from, toOffset: to)
+        persist()
+        publishAlanInvite(alanlar[idx])
+        syncAlanCard(alanlar[idx])
+    }
+
+    func setAlanMemberRole(_ memberID: String, alanID: String, role: GroupRole) {
+        guard let idx = alanlar.firstIndex(where: { $0.id == alanID }),
+              alanlar[idx].members.first(where: { $0.id == kodeID })?.role == .admin,
+              memberID != kodeID,
+              let member = alanlar[idx].members.firstIndex(where: { $0.id == memberID }) else { return }
+        alanlar[idx].members[member].role = role
+        persist()
+        publishAlanInvite(alanlar[idx])
+        syncAlanCard(alanlar[idx])
+    }
+
+    func muteAlan(_ alan: KodeAlan, muted: Bool) {
+        for room in alan.rooms {
+            muteChat(CallChrome.alanRoomContactID(alanID: alan.id, roomID: room.id), option: muted ? "forever" : "off")
+        }
+    }
+
+    func isAlanMuted(_ alan: KodeAlan) -> Bool {
+        alan.rooms.contains { isChatMuted(CallChrome.alanRoomContactID(alanID: alan.id, roomID: $0.id)) }
+    }
+
+    private func syncAlanCard(_ alan: KodeAlan) {
+        for member in alan.members where member.id != kodeID {
+            if let contact = contacts.first(where: { $0.id == member.id }),
+               let data = try? JSONEncoder().encode(AlanInviteCard(alan: alan)) {
+                transmit(kind: .alan, body: data, to: contact, replyTo: nil, messageID: nil)
+            }
+        }
     }
 
     func joinAlan(code: String) {
@@ -944,7 +1028,6 @@ extension AppModel {
                 guard let plain = try? GroupCrypto.open(blob, groupKey: roomKey) else { return false }
                 let thread = CallChrome.alanRoomContactID(alanID: alan.id, roomID: room.id)
                 if let obj = try? JSONSerialization.jsonObject(with: plain) as? [String: String], obj["kind"] == "call", obj["from"] != kodeID {
-                    presentSharedCall(contactID: thread, title: obj["title"] ?? room.name)
                     return true
                 }
                 if let typing = try? JSONDecoder().decode(ThreadTypingWire.self, from: plain) {
@@ -1042,6 +1125,11 @@ extension AppModel {
             collapsed: false,
             payloadJSON: (try? JSONEncoder().encode(meta)).flatMap { String(data: $0, encoding: .utf8) }
         ))
+        if activeChatID == threadID {
+            markChatRead(threadID)
+        } else {
+            refreshAppBadge()
+        }
         if settings.notifyMentions, MentionParse.mentioned(text: text, myName: profile.displayName) {
             feedActivity.insert(FeedActivityItem(
                 id: UUID().uuidString,
@@ -1530,7 +1618,7 @@ extension AppModel {
             expiresAt: AutoDestructEngine.expiry(createdAt: Date(), interval: .twentyFourHours)
         )
         activeCall = record
-        callMinimized = false
+        callMinimized = contactID.hasPrefix("a:")
         markChatRead(record.contactID)
         callPhase = "connecting"
         beginCallAudio(callID: record.id, handle: title, outgoing: true)

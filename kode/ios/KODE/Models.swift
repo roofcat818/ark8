@@ -662,6 +662,11 @@ struct KODESettings: Codable, Equatable {
     var callNotifications: Bool = true
     var disablePredictiveKeyboard: Bool = true
     var alternateIcon: String = "AppIcon"
+    var boldText: Bool = false
+    var chatBackground: String = "aurora"
+    var bubbleDensity: String = "comfortable"
+    var groupMessages: Bool = true
+    var reduceMotion: Bool = false
 
     enum CodingKeys: String, CodingKey {
         case theme, accentHex, language, biometricLock, pinLock, lockTimeout
@@ -675,6 +680,7 @@ struct KODESettings: Codable, Equatable {
         case bubbleStyle, fontSize, enterToSend, viewOnceDefault, stripEXIF
         case hideNotificationPreview, quietHours, callNotifications
         case disablePredictiveKeyboard, alternateIcon, hideUsername
+        case boldText, chatBackground, bubbleDensity, groupMessages, reduceMotion
     }
 
     init() {}
@@ -735,6 +741,11 @@ struct KODESettings: Codable, Equatable {
         disablePredictiveKeyboard = try c.decodeIfPresent(Bool.self, forKey: .disablePredictiveKeyboard) ?? true
         alternateIcon = try c.decodeIfPresent(String.self, forKey: .alternateIcon) ?? "AppIcon"
         hideUsername = try c.decodeIfPresent(Bool.self, forKey: .hideUsername) ?? false
+        boldText = try c.decodeIfPresent(Bool.self, forKey: .boldText) ?? false
+        chatBackground = try c.decodeIfPresent(String.self, forKey: .chatBackground) ?? "aurora"
+        bubbleDensity = try c.decodeIfPresent(String.self, forKey: .bubbleDensity) ?? "comfortable"
+        groupMessages = try c.decodeIfPresent(Bool.self, forKey: .groupMessages) ?? true
+        reduceMotion = try c.decodeIfPresent(Bool.self, forKey: .reduceMotion) ?? false
     }
 }
 

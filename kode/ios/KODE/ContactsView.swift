@@ -6,75 +6,101 @@ struct ContactsView: View {
     @State private var showScanner = false
     @State private var showManual = false
     @State private var manualCode = ""
+    @State private var query = ""
+    @State private var selected: Contact?
+    @State private var confirmRemove: Contact?
+
+    private var friends: [Contact] {
+        let base = model.contacts.filter { $0.friendship == "friends" && !$0.blocked }
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return base }
+        return base.filter {
+            $0.shownName.localizedCaseInsensitiveContains(q)
+                || $0.username.localizedCaseInsensitiveContains(q)
+        }
+    }
+
+    private var online: [Contact] {
+        friends.filter { $0.displayedPresence != .offline }
+    }
 
     var body: some View {
-            List {
-                ForEach(model.contacts.filter { $0.friendship == "pendingIn" }) { contact in
-                    HStack {
-                        Text(contact.shownName)
-                        Spacer()
-                        Button("Kabul") { model.acceptFriend(contact) }
-                        Button("Reddet", role: .destructive) { model.declineFriend(contact) }
-                    }
-                    .listRowBackground(model.palette.surface)
-                }
-                if model.contacts.filter({ $0.friendship == "friends" }).isEmpty {
-                    KODEEmptyState(
-                        icon: "person.badge.plus",
-                        title: "Henüz kişi yok",
-                        detail: "KODE ADI ile ara, bağlantıyı aç veya QR tara.",
-                        actionTitle: "Arkadaş ekle",
-                        action: { showManual = true }
-                    )
-                    .listRowBackground(Color.clear)
-                }
-                ForEach(model.contacts.filter { $0.friendship == "friends" }) { contact in
-                    NavigationLink {
-                        ChatScreen(contact: contact)
-                    } label: {
-                        HStack(spacing: 12) {
-                            ContactAvatarView(contact: contact, size: 40, isAnimated: false, showsOnlineDot: true)
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(contact.shownName)
-                                Text(contact.aboutHidden || contact.bio.isEmpty ? " " : contact.bio)
-                                    .font(.caption)
-                                    .foregroundStyle(model.palette.secondary)
-                                    .lineLimit(1)
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    TextField("KODE ADI ile ara", text: $query)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .padding(12)
+                        .background(model.palette.surface)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 12)
+
+                    Button("Arkadaş ekle") { showManual = true }
+                        .buttonStyle(KODEPrimaryButtonStyle())
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 16)
+
+                    let pending = model.contacts.filter { $0.friendship == "pendingIn" }
+                    if !pending.isEmpty {
+                        KODEGroupedCard(title: "Bekleyen istekler") {
+                            ForEach(pending) { contact in
+                                HStack {
+                                    KAvatar(name: contact.shownName, size: 36)
+                                    Text(contact.shownName).foregroundStyle(model.palette.text)
+                                    Spacer()
+                                    Button("Kabul et") { model.acceptFriend(contact) }
+                                        .font(.caption.weight(.semibold))
+                                    Button("Reddet", role: .destructive) { model.declineFriend(contact) }
+                                        .font(.caption.weight(.semibold))
+                                }
+                                .padding(14)
+                                KODEHairline()
                             }
                         }
                     }
-                    .listRowBackground(model.palette.surface)
-                    .swipeActions {
-                        Button("Arkadaşlıktan çıkar", role: .destructive) {
-                            model.removeContact(contact)
+
+                    if friends.isEmpty {
+                        KODEEmptyState(
+                            icon: "person.2",
+                            title: "Henüz kişi yok",
+                            detail: "KODE ADI ile ara, Kimliğim kartını paylaş veya bağlantıyı aç.",
+                            actionTitle: "Arkadaş ekle",
+                            action: { showManual = true }
+                        )
+                        .padding(.top, 24)
+                    } else {
+                        KODEGroupedCard(title: "Çevrimiçi — \(online.count)") {
+                            if online.isEmpty {
+                                Text("Şu an çevrimiçi arkadaş yok.")
+                                    .font(KODEType.caption)
+                                    .foregroundStyle(model.palette.secondary)
+                                    .padding(14)
+                            }
+                            ForEach(online) { contact in
+                                personRow(contact)
+                                KODEHairline()
+                            }
                         }
-                    }
-                    .contextMenu {
-                        Button("Mesaj") { model.pendingOpenChatID = contact.id; model.selectedTab = 0 }
-                        Button("Ara") { model.startCall(with: contact) }
-                        Button("Profili gör") { model.pendingOpenChatID = contact.id; model.selectedTab = 0 }
-                        Button(contact.hideUsername ? "KODE ADI’nı göster" : "KODE ADI’nı gizle") {
-                            model.setHideUsername(contact, !contact.hideUsername)
+                        KODEGroupedCard(title: "Tümü — \(friends.count)") {
+                            ForEach(friends) { contact in
+                                personRow(contact)
+                                KODEHairline()
+                            }
                         }
-                        Button(contact.blocked ? "Engeli kaldır" : "Engelle", role: .destructive) {
-                            model.setBlocked(contact, !contact.blocked)
-                        }
-                        Button("Bildir") { model.reportTarget = contact.shownName }
                     }
                 }
+                .padding(.vertical, 12)
             }
-            .scrollContentBackground(.hidden)
-            .background(model.palette.background)
+            .background(model.palette.background.ignoresSafeArea())
             .navigationTitle("Kişiler")
             .navigationBarTitleDisplayMode(.large)
-            .kodeScrollChrome()
-            .toolbar {
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button { showScanner = true } label: { Image(systemName: "qrcode.viewfinder") }
-                        .foregroundStyle(model.palette.accent)
-                    Button { showManual = true } label: { Image(systemName: "plus") }
-                        .foregroundStyle(model.palette.accent)
-                }
+            .sheet(item: $selected) { contact in
+                ContactProfileSheet(contact: contact)
+            }
+            .sheet(isPresented: $showManual) {
+                addSheet
             }
             .sheet(isPresented: $showScanner) {
                 QRScannerSheet { code in
@@ -82,30 +108,124 @@ struct ContactsView: View {
                     showScanner = false
                 }
             }
-            .sheet(isPresented: $showManual) {
-                NavigationStack {
-                    ScrollView {
-                        VStack(spacing: 16) {
-                            KimligimCard()
-                            TextField("KODE ADI ile ara", text: $manualCode)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                                .padding(12)
-                                .background(model.palette.elevated)
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            Button("Arkadaş ekle") {
-                                Task { await model.addFriend(username: manualCode) }
-                                showManual = false
-                            }
-                            .buttonStyle(KODEPrimaryButtonStyle())
-                        }
-                        .padding(16)
-                    }
-                    .background(model.palette.background)
-                    .navigationTitle("Arkadaş ekle")
-                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Kapat") { showManual = false } } }
+            .confirmationDialog("Arkadaşlıktan çıkar", isPresented: Binding(get: { confirmRemove != nil }, set: { if !$0 { confirmRemove = nil } }), titleVisibility: .visible) {
+                Button("Arkadaşlıktan çıkar", role: .destructive) {
+                    if let confirmRemove { model.removeContact(confirmRemove) }
+                    confirmRemove = nil
                 }
+                Button("Vazgeç", role: .cancel) { confirmRemove = nil }
             }
+        }
+    }
+
+    private func personRow(_ contact: Contact) -> some View {
+        Button { selected = contact } label: {
+            HStack(spacing: 12) {
+                KAvatar(name: contact.shownName, size: 40, online: contact.displayedPresence != .offline)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(contact.shownName).foregroundStyle(model.palette.text)
+                    Text(contact.presenceLine.isEmpty ? contact.displayedPresence.pillLabel : contact.presenceLine)
+                        .font(.caption)
+                        .foregroundStyle(model.palette.secondary)
+                        .lineLimit(1)
+                }
+                Spacer()
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+        }
+        .buttonStyle(KODEPressButtonStyle())
+    }
+
+    private var addSheet: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 16) {
+                    KimligimCard()
+                    TextField("KODE ADI ile ara", text: $manualCode)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .padding(12)
+                        .background(model.palette.elevated)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    Button("Bağlantı veya KODE ADI ile ekle") {
+                        Task { await model.addFriend(username: manualCode) }
+                        showManual = false
+                    }
+                    .buttonStyle(KODEPrimaryButtonStyle())
+                    Button("QR tara") {
+                        showManual = false
+                        showScanner = true
+                    }
+                    .font(KODEType.headline)
+                    .foregroundStyle(model.palette.accent)
+                }
+                .padding(16)
+            }
+            .background(model.palette.background)
+            .navigationTitle("Arkadaş ekle")
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Kapat") { showManual = false } } }
+        }
+    }
+}
+
+struct ContactProfileSheet: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    let contact: Contact
+    @State private var confirmRemove = false
+
+    private var live: Contact {
+        model.contacts.first(where: { $0.id == contact.id }) ?? contact
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 14) {
+                KAvatar(name: live.shownName, size: 72, online: live.displayedPresence != .offline)
+                Text(live.shownName).font(KODEType.title)
+                if !live.username.isEmpty, !live.hideUsername {
+                    Text("@\(live.username)").foregroundStyle(model.palette.secondary)
+                }
+                Text(live.displayedPresence.pillLabel).foregroundStyle(model.palette.secondary)
+                Button("Mesaj gönder") {
+                    model.unhideChat(for: live.id)
+                    model.pendingOpenChatID = live.id
+                    model.selectedTab = 0
+                    dismiss()
+                }
+                .buttonStyle(KODEPrimaryButtonStyle())
+                Button("Ara") { model.startCall(with: live) }
+                    .disabled(live.displayedPresence == .offline || live.blocked)
+                Button("Görüntülü") {
+                    model.startCall(with: live)
+                    model.toggleCallCamera()
+                }
+                .disabled(live.displayedPresence == .offline || live.blocked)
+                Button(model.isChatMuted(live.id) ? "Sesi aç" : "Sessize al") {
+                    model.muteChat(live.id, option: model.isChatMuted(live.id) ? "off" : "forever")
+                }
+                Button(live.blocked ? "Engeli kaldır" : "Engelle", role: .destructive) {
+                    model.setBlocked(live, !live.blocked)
+                }
+                Button("Arkadaşlıktan çıkar", role: .destructive) { confirmRemove = true }
+                Spacer()
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity)
+            .background(model.palette.background)
+            .foregroundStyle(model.palette.text)
+            .navigationTitle("Profil")
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Kapat") { dismiss() } } }
+            .confirmationDialog("Arkadaşlıktan çıkar", isPresented: $confirmRemove, titleVisibility: .visible) {
+                Button("Arkadaşlıktan çıkar", role: .destructive) {
+                    model.removeContact(live)
+                    dismiss()
+                }
+                Button("Vazgeç", role: .cancel) {}
+            }
+        }
+        .presentationDetents([.medium, .large])
     }
 }
 

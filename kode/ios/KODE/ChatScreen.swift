@@ -27,7 +27,6 @@ struct ChatScreen: View {
     @State private var editingNickname = false
     @State private var nicknameDraft = ""
     @State private var showContactDetail = false
-    @State private var showSafety = false
     @State private var showVideoNote = false
     @State private var actionMessage: ChatMessage?
     @State private var playingFeed: FeedVideoCard?
@@ -43,6 +42,7 @@ struct ChatScreen: View {
         VStack(spacing: 0) {
             header
             securityPill
+            CallHistoryStrip(threadID: contact.id)
             ScrollViewReader { proxy in
                 ScrollView {
                     threadStack
@@ -83,7 +83,7 @@ struct ChatScreen: View {
             } }
             composer
         }
-        .background(model.palette.background)
+        .background(ChatBackdrop(kind: model.settings.chatBackground))
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
@@ -111,6 +111,7 @@ struct ChatScreen: View {
             }
         }
         .onAppear {
+            model.unhideChat(for: contact.id)
             model.activeChatID = contact.id
             unreadAnchor = model.firstUnreadID(in: contact.id)
             model.markChatRead(contact.id)
@@ -151,7 +152,7 @@ struct ChatScreen: View {
             Button("Vazgeç", role: .cancel) {}
         }
         .sheet(isPresented: $showContactDetail) {
-            ContactDetailSheet(contact: liveContact, showSafety: $showSafety) {
+            ContactDetailSheet(contact: liveContact) {
                 nicknameDraft = liveContact.localNickname
                 editingNickname = true
             }
@@ -170,7 +171,7 @@ struct ChatScreen: View {
                     onReply: {
                         replyTo = actionMessage
                         self.actionMessage = nil
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        KODEHaptics.soft()
                     },
                     onForward: {
                         forwardMessage = actionMessage
@@ -371,7 +372,7 @@ struct ChatScreen: View {
     private func replySwipe(_ message: ChatMessage) -> some Gesture {
         DragGesture(minimumDistance: 24).onEnded { value in
             if value.translation.width > 48 {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                KODEHaptics.soft()
                 replyTo = message
             }
         }
@@ -400,11 +401,16 @@ struct ChatScreen: View {
             Button {
                 dismiss()
             } label: {
-                Image(systemName: "chevron.left")
-                    .font(.headline)
-                    .foregroundStyle(model.palette.text)
-                    .padding(8)
+                HStack(spacing: 4) {
+                    Image(systemName: "chevron.left")
+                        .font(.headline)
+                    Text("Sohbetler")
+                        .font(.body)
+                }
+                .foregroundStyle(model.palette.text)
+                .frame(minHeight: 44)
             }
+            .accessibilityLabel("Sohbetler")
             Button {
                 showContactDetail = true
             } label: {
@@ -421,7 +427,7 @@ struct ChatScreen: View {
                     }
                 }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(KODEPressButtonStyle())
             Spacer()
             KODEIconButton(systemName: "photo.on.rectangle") { showGallery = true }
             KODEIconButton(systemName: "phone") { model.startCall(with: contact) }
@@ -478,7 +484,7 @@ struct ChatScreen: View {
                             .background(model.palette.elevated)
                             .clipShape(RoundedRectangle(cornerRadius: 10))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(KODEPressButtonStyle())
                 }
                 if message.kind == .destructedVoice {
                     Text(model.t("chat.listened"))
@@ -548,10 +554,10 @@ struct ChatScreen: View {
                         .padding(.horizontal, 2)
                         .background(Color.clear)
                 } else {
-                    Text(message.text)
-                        .font(.system(size: model.settings.fontSize))
-                        .foregroundStyle(message.outgoing ? model.palette.onAccent : model.palette.text)
-                        .padding(12)
+                        Text(message.text)
+                            .font(.system(size: model.settings.fontSize, weight: model.settings.boldText ? .semibold : .regular))
+                            .foregroundStyle(message.outgoing ? model.palette.onAccent : model.palette.text)
+                            .padding(model.settings.bubbleDensity == "compact" ? 8 : 12)
                         .background(bubbleFill(message))
                         .clipShape(KODEBubbleShape(outgoing: message.outgoing))
                         .overlay(
@@ -588,14 +594,11 @@ struct ChatScreen: View {
                         .offset(y: -6)
                 }
             }
-            .simultaneousGesture(TapGesture(count: 2).onEnded {
-                model.react(message, emoji: "❤️")
-            })
-            .simultaneousGesture(TapGesture().onEnded {
+            .onTapGesture {
                 revealedTimeID = revealedTimeID == message.id ? nil : message.id
-            })
+            }
             .onLongPressGesture {
-                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                KODEHaptics.soft()
                 actionMessage = message
             }
             .contextMenu {
@@ -613,7 +616,7 @@ struct ChatScreen: View {
             .gesture(DragGesture(minimumDistance: 28).onEnded { value in
                 if value.translation.width > 56 {
                     replyTo = message
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    KODEHaptics.soft()
                 }
             })
             .animation(KODEMotion.fade, value: message.collapsed)
@@ -637,7 +640,7 @@ struct ChatScreen: View {
                         Button("Kapat") { self.replyTo = nil }
                     }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(KODEPressButtonStyle())
                 .padding(.horizontal)
             }
             if model.composerMode == .keyboard {
@@ -704,12 +707,12 @@ struct ChatScreen: View {
                     onStart: {
                         model.destructListenedVoiceIfNeeded(contactID: contact.id, replyStarted: true)
                         model.sendActivity(.recordingAudio, to: contact)
-                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        KODEHaptics.soft()
                         if model.settings.radioChirp { model.haptics.chirp() }
                         try? model.haptics.startRecording()
                     },
                     onFinish: { send in
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        KODEHaptics.soft()
                         if send, let recorded = model.haptics.stopRecording() {
                             model.sendVoice(recorded.data, to: contact, duration: recorded.duration, waveform: recorded.samples, replyTo: replyTo?.id)
                             replyTo = nil
@@ -757,7 +760,7 @@ struct ChatScreen: View {
                     recordStartedAt = Date()
                     model.destructListenedVoiceIfNeeded(contactID: contact.id, replyStarted: true)
                     model.sendActivity(.recordingAudio, to: contact)
-                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    KODEHaptics.soft()
                     if model.settings.radioChirp { model.haptics.chirp() }
                     try? model.haptics.startRecording()
                 }
@@ -765,7 +768,7 @@ struct ChatScreen: View {
                 if nextCancel != cancelArmed {
                     cancelArmed = nextCancel
                     if nextCancel {
-                        UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
+                        KODEHaptics.selection()
                     }
                 }
                 if value.translation.width > 80 { lockedRecord = true }
@@ -776,11 +779,11 @@ struct ChatScreen: View {
                 if cancelArmed && !lockedRecord {
                     model.haptics.cancelRecording()
                     model.sendActivity(.idle, to: contact)
-                    UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+                    KODEHaptics.soft()
                 } else if let recorded = model.haptics.stopRecording() {
                     model.sendVoice(recorded.data, to: contact, duration: recorded.duration, waveform: recorded.samples, replyTo: replyTo?.id)
                     replyTo = nil
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    KODEHaptics.soft()
                 }
                 lockedRecord = false
                 cancelArmed = false
@@ -925,7 +928,7 @@ struct VoiceNoteBubble: View {
                     .background(message.outgoing ? model.palette.onAccent : model.palette.accent)
                     .clipShape(Circle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(KODEPressButtonStyle())
             GeometryReader { geo in
                 let count = max(bars.count, 1)
                 let spacing: CGFloat = 1.5
@@ -971,7 +974,7 @@ struct VoiceNoteBubble: View {
                         .background(tint.opacity(0.16))
                         .clipShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(KODEPressButtonStyle())
             }
             .frame(width: 46, alignment: .trailing)
         }
@@ -1270,7 +1273,6 @@ struct ContactDetailSheet: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
     let contact: Contact
-    @Binding var showSafety: Bool
     var editNickname: () -> Void
 
     var body: some View {
@@ -1344,56 +1346,6 @@ struct ContactDetailSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
-    }
-}
-
-struct SafetyView: View {
-    @EnvironmentObject var model: AppModel
-    @Environment(\.dismiss) private var dismiss
-    let contact: Contact
-
-    var body: some View {
-        let hex = model.safetyNumber(for: contact)
-        let live = model.contacts.first(where: { $0.id == contact.id }) ?? contact
-        VStack(spacing: 16) {
-            HStack {
-                Spacer()
-                Button("Kapat") { dismiss() }
-            }
-            Text("Güvenlik parmak izi")
-                .font(.headline)
-            if live.keyChanged {
-                Text("Bu kişinin anahtarı değişti. Kodu yeniden karşılaştırın.")
-                    .font(.footnote)
-                    .foregroundStyle(model.palette.danger)
-                    .multilineTextAlignment(.center)
-            }
-            if live.verified {
-                Text("Doğrulandı")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(model.palette.onAccent)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(model.palette.accent)
-                    .clipShape(Capsule())
-            }
-            if let image = QRRenderer.image(from: hex) {
-                Image(uiImage: image).interpolation(.none).resizable().scaledToFit().frame(width: 180, height: 180)
-            }
-            Text(hex)
-                .font(.system(.footnote, design: .monospaced))
-                .multilineTextAlignment(.center)
-            Text("Karşı taraftaki kodla karşılaştırın.")
-                .font(.footnote)
-                .foregroundStyle(model.palette.secondary)
-            Button("Doğrulandı") { model.markVerified(live) }
-                .buttonStyle(KODEPrimaryButtonStyle())
-                .padding(.horizontal, 32)
-        }
-        .padding()
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(model.palette.background)
-        .foregroundStyle(model.palette.text)
     }
 }
 

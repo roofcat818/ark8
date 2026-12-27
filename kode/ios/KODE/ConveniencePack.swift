@@ -65,7 +65,7 @@ struct LinkPreviewCard: View {
             .background(model.palette.elevated)
             .clipShape(RoundedRectangle(cornerRadius: KODERadius.sm, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(KODEPressButtonStyle())
     }
 }
 
@@ -113,6 +113,11 @@ struct MediaSendPreview: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: KODESpace.md) {
+                TextField("Açıklama", text: $caption)
+                    .padding(12)
+                    .background(model.palette.elevated)
+                    .clipShape(RoundedRectangle(cornerRadius: KODERadius.sm, style: .continuous))
+                    .padding(.horizontal, KODESpace.md)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 12) {
                         ForEach(items) { item in
@@ -131,11 +136,6 @@ struct MediaSendPreview: View {
                     }
                     .padding(.horizontal, KODESpace.md)
                 }
-                TextField("Açıklama", text: $caption)
-                    .padding(12)
-                    .background(model.palette.elevated)
-                    .clipShape(RoundedRectangle(cornerRadius: KODERadius.sm, style: .continuous))
-                    .padding(.horizontal, KODESpace.md)
                 Spacer()
                 Button("Gönder") {
                     onSend(caption)
@@ -313,7 +313,7 @@ struct MediaBubble: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(KODEPressButtonStyle())
         .contextMenu {
             Button("Paylaş") {
                 if let image { UIPasteboard.general.image = image; model.toast = "Kopyalandı" }

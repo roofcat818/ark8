@@ -35,11 +35,17 @@ struct KODEApp: App {
                     if ProcessInfo.processInfo.arguments.contains("-KODEScreenshotDemo") {
                         model.ensureDemoPeer()
                     }
-                    if ProcessInfo.processInfo.arguments.contains("-KODEAlanDemo") {
+                    if ProcessInfo.processInfo.arguments.contains("-KODEAlanDemo")
+                        || ProcessInfo.processInfo.arguments.contains("-KODEAlanChatDemo")
+                        || ProcessInfo.processInfo.arguments.contains("-KODEAlanSettingsDemo") {
                         model.ensureAlanScreenshotDemo()
                     }
                     if ProcessInfo.processInfo.arguments.contains("-KODEDestroyDemo") {
                         model.ensureDestroyScreenshotDemo()
+                    }
+                    if let route = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix("-KODESettings=") }) {
+                        model.ensureDestroyScreenshotDemo()
+                        model.pendingSettingsRoute = String(route.dropFirst("-KODESettings=".count))
                     }
                 }
                 .onOpenURL { url in

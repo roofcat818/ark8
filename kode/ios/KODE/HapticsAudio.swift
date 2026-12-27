@@ -5,6 +5,29 @@ import AudioToolbox
 import UIKit
 import KODECore
 
+enum KODEHaptics {
+    static var enabled = true
+
+    static func soft() {
+        guard enabled else { return }
+        let generator = UIImpactFeedbackGenerator(style: .soft)
+        generator.prepare()
+        generator.impactOccurred(intensity: 0.45)
+    }
+
+    static func light() {
+        guard enabled else { return }
+        let generator = UIImpactFeedbackGenerator(style: .light)
+        generator.prepare()
+        generator.impactOccurred(intensity: 0.42)
+    }
+
+    static func selection() {
+        guard enabled else { return }
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+}
+
 final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
     private var engine: CHHapticEngine?
     private var player: AVAudioPlayer?
@@ -30,28 +53,23 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
     }
 
     func softTick() {
-        UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+        KODEHaptics.soft()
     }
 
     func radioClick() {
-        playTransient(intensity: 0.9, sharpness: 0.85)
+        guard KODEHaptics.enabled else { return }
+        playTransient(intensity: 0.42, sharpness: 0.28)
     }
 
     private var tonePlayer: AVAudioPlayer?
     private var toneLoop = false
 
     func nudgeBurst() {
+        guard KODEHaptics.enabled else { return }
         playSustainedRumble()
         for pulse in 0..<3 {
-            DispatchQueue.main.asyncAfter(deadline: .now() + Double(pulse) * 0.28) {
-                AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
-            }
-        }
-        let generator = UIImpactFeedbackGenerator(style: .heavy)
-        generator.prepare()
-        for pulse in 0..<8 {
-            DispatchQueue.main.asyncAfter(deadline: .now() + Double(pulse) * 0.16) {
-                generator.impactOccurred(intensity: 1)
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(pulse) * 0.22) {
+                KODEHaptics.soft()
             }
         }
     }
@@ -79,29 +97,29 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
 
     private func playSustainedRumble() {
         guard let engine else {
-            UINotificationFeedbackGenerator().notificationOccurred(.error)
+            KODEHaptics.soft()
             return
         }
         var events: [CHHapticEvent] = [
             CHHapticEvent(
                 eventType: .hapticContinuous,
                 parameters: [
-                    CHHapticEventParameter(parameterID: .hapticIntensity, value: 1),
-                    CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.35),
+                    CHHapticEventParameter(parameterID: .hapticIntensity, value: 0.45),
+                    CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.2),
                 ],
                 relativeTime: 0,
-                duration: 1.6
+                duration: 0.7
             )
         ]
-        for index in 0..<5 {
+        for index in 0..<3 {
             events.append(
                 CHHapticEvent(
                     eventType: .hapticTransient,
                     parameters: [
-                        CHHapticEventParameter(parameterID: .hapticIntensity, value: 1),
-                        CHHapticEventParameter(parameterID: .hapticSharpness, value: 1),
+                        CHHapticEventParameter(parameterID: .hapticIntensity, value: 0.42),
+                        CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.25),
                     ],
-                    relativeTime: Double(index) * 0.28
+                    relativeTime: Double(index) * 0.22
                 )
             )
         }
@@ -274,7 +292,7 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
 
     private func playTransient(intensity: Float, sharpness: Float) {
         guard let engine else {
-            UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
+            KODEHaptics.soft()
             return
         }
         let event = CHHapticEvent(

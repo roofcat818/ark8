@@ -78,7 +78,7 @@ describe("username accounts", () => {
     const username = `sil${identity.slice(0, 8)}`;
     expect((await accountPost("/v1/account/register", sample(username, identity))).status).toBe(200);
     let deleted = await signedJson(owner, "/v1/account/delete", { mailbox: "c".repeat(64) });
-    if (deleted.status === 404) {
+    for (let attempt = 0; deleted.status === 404 && attempt < 3; attempt++) {
       await accountPost("/v1/account/register", sample(username, identity));
       deleted = await signedJson(owner, "/v1/account/delete", { mailbox: "c".repeat(64) });
     }

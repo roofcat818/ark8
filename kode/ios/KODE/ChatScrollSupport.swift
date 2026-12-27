@@ -175,7 +175,7 @@ struct KODEScrollButtons: View {
                 }
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(KODEPressButtonStyle())
         .accessibilityLabel(label)
     }
 }
@@ -237,7 +237,7 @@ struct NewMessagesPill: View {
                     }
                 }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(KODEPressButtonStyle())
             .padding(.bottom, 10)
             .accessibilityLabel(count > 0 ? "\(count) yeni mesaj" : "En alta in")
         }

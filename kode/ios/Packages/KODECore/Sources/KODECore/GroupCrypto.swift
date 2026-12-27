@@ -40,14 +40,19 @@ public enum GroupCrypto {
     }
 
     public static func seal(_ plain: Data, groupKey: Data) throws -> Data {
-        let box = try AES.GCM.seal(plain, using: SymmetricKey(data: groupKey))
+        let padded = try PacketPadding.pad(plain)
+        let box = try AES.GCM.seal(padded, using: SymmetricKey(data: groupKey))
         guard let combined = box.combined else { throw KODECryptoError.decryptFailed }
         return combined
     }
 
     public static func open(_ blob: Data, groupKey: Data) throws -> Data {
         let box = try AES.GCM.SealedBox(combined: blob)
-        return try AES.GCM.open(box, using: SymmetricKey(data: groupKey))
+        let opened = try AES.GCM.open(box, using: SymmetricKey(data: groupKey))
+        if let plain = try? PacketPadding.unpad(opened) {
+            return plain
+        }
+        return opened
     }
 
     public static func canAddMember(currentCount: Int) -> Bool {

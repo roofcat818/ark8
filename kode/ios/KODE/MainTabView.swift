@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct MainTabView: View {
     @EnvironmentObject var model: AppModel
@@ -6,26 +7,31 @@ struct MainTabView: View {
     var body: some View {
         TabView(selection: tabSelection) {
             ChatsListView()
-                .tabItem { Label("Sohbetler", systemImage: "bubble.left.and.bubble.right") }
+                .tabItem { Label("Sohbetler", systemImage: "bubble.left.and.bubble.right.fill") }
                 .badge(model.chatsUnreadTotal)
                 .tag(0)
-            KodeFeedView()
-                .tabItem { Label("Akış", systemImage: "house") }
+            ContactsView()
+                .tabItem { Label("Kişiler", systemImage: "person.2.fill") }
                 .tag(1)
-            AlanlarView()
-                .tabItem { Label("Alanlar", systemImage: "square.grid.2x2") }
-                .badge(model.alanUnreadTotal)
+            KodeFeedView()
+                .tabItem { Label("Akış", systemImage: "house.fill") }
                 .tag(2)
-            SettingsHubView(embedded: true)
-                .tabItem { Label("Profil", systemImage: "person") }
+            AlanlarView()
+                .tabItem { Label("Alanlar", systemImage: "square.grid.2x2.fill") }
+                .badge(model.alanUnreadTotal)
                 .tag(3)
+            SettingsHubView(embedded: true)
+                .tabItem { Label("Profil", systemImage: "person.fill") }
+                .tag(4)
         }
         .toolbarBackground(.ultraThinMaterial, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
+        .toolbar(.visible, for: .tabBar)
         .tint(model.palette.accent)
+        .onAppear { KODETabChrome.apply() }
         .background(model.palette.background.ignoresSafeArea())
         .safeAreaInset(edge: .top, spacing: 0) {
-            if model.callMinimized, let call = model.activeCall {
+            if model.callMinimized, let call = model.activeCall, !model.isAlanHangout {
                 CallMinimizedBar(call: call)
             }
         }
@@ -42,6 +48,9 @@ struct MainTabView: View {
             SettingsHubView()
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
+            if model.isAlanHangout, let call = model.activeCall {
+                AlanHangoutBar(title: call.contactName)
+            }
             if model.regionBlocked {
                 Text("KODE şu an yalnızca Türkiye'de kullanılabilir.")
                     .font(KODEType.caption.weight(.semibold))
@@ -65,6 +74,23 @@ struct MainTabView: View {
                 model.selectedTab = next
             }
         )
+    }
+}
+
+enum KODETabChrome {
+    static func apply() {
+        let appearance = UITabBarAppearance()
+        appearance.configureWithDefaultBackground()
+        let muted = UIColor(red: 0.54, green: 0.59, blue: 0.68, alpha: 1)
+        let selected = UIColor(red: 0.13, green: 0.77, blue: 0.37, alpha: 1)
+        for item in [appearance.stackedLayoutAppearance, appearance.inlineLayoutAppearance, appearance.compactInlineLayoutAppearance] {
+            item.normal.iconColor = muted
+            item.normal.titleTextAttributes = [.foregroundColor: muted]
+            item.selected.iconColor = selected
+            item.selected.titleTextAttributes = [.foregroundColor: selected]
+        }
+        UITabBar.appearance().standardAppearance = appearance
+        UITabBar.appearance().scrollEdgeAppearance = appearance
     }
 }
 

@@ -33,7 +33,22 @@ struct ChatsListView: View {
     var body: some View {
         if sizeClass == .regular {
             NavigationSplitView {
-                chatList
+                VStack(spacing: 0) {
+                    HStack {
+                        KODEWordmark(markSize: 28)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 12)
+                    Text("Sohbetler")
+                        .font(KODEType.caption.weight(.semibold))
+                        .foregroundStyle(model.palette.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 4)
+                    chatList
+                }
+                .background(model.palette.background)
             } detail: {
                 if let selectedGroupID {
                     NavigationStack {
@@ -128,6 +143,12 @@ struct ChatsListView: View {
             .navigationBarTitleDisplayMode(.large)
             .searchable(text: $chatQuery, prompt: "KODE ADI ile ara")
             .refreshable { model.relay.ensureConnected() }
+            .task {
+                while !Task.isCancelled {
+                    for group in model.groups { await model.refreshGroupVoice(group) }
+                    try? await Task.sleep(nanoseconds: 5_000_000_000)
+                }
+            }
             .kodeScrollChrome()
             .overlay(alignment: .bottomTrailing) {
                 Menu {
@@ -166,7 +187,7 @@ struct ChatsListView: View {
                     .accessibilityLabel("Bildirimler")
                 }
                 ToolbarItem(placement: .topBarLeading) {
-                    AccountAvatarButton()
+                    KODEWordmark(markSize: 26)
                 }
                 ToolbarItem(placement: .topBarLeading) {
                     Button { showPresence = true } label: {
@@ -246,7 +267,7 @@ struct ChatsListView: View {
                 .background(selected ? model.palette.accent : model.palette.elevated)
                 .clipShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(KODEPressButtonStyle())
     }
 
     private enum InboxItem: Identifiable {
@@ -295,6 +316,19 @@ struct ChatsListView: View {
                     .font(.caption)
                     .foregroundStyle(model.palette.secondary)
                     .lineLimit(1)
+                let voice = model.voiceCount(for: thread)
+                if voice > 0 {
+                    HStack(spacing: 6) {
+                        Image(systemName: "speaker.wave.2.fill")
+                        Text("Seste · \(voice)")
+                    }
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(model.palette.accent)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(model.palette.accent.opacity(0.16))
+                    .clipShape(Capsule())
+                }
             }
             Spacer()
             let unread = model.unreadCount(for: thread)
@@ -314,7 +348,7 @@ struct ChatsListView: View {
                     selectedContact = nil
                     selectedGroupID = group.id
                 } label: { label }
-                .buttonStyle(.plain)
+                .buttonStyle(KODEPressButtonStyle())
             } else {
                 NavigationLink { GroupChatScreen(groupID: group.id) } label: { label }
             }
@@ -338,7 +372,7 @@ struct ChatsListView: View {
                     selectedGroupID = nil
                     selectedContact = contact
                 } label: { chatRowLabel(contact) }
-                    .buttonStyle(.plain)
+                    .buttonStyle(KODEPressButtonStyle())
             } else {
                 NavigationLink {
                     ChatScreen(contact: contact)

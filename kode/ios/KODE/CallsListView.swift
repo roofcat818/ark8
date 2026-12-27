@@ -3,88 +3,70 @@ import UIKit
 import WebRTC
 import KODECore
 
-struct CallsListView: View {
+struct CallHistoryStrip: View {
     @EnvironmentObject var model: AppModel
-    @State private var filter = 0
-    @State private var confirmClear = false
-
-    var filtered: [CallRecord] {
-        filter == 0 ? model.calls : model.calls.filter(\.missed)
-    }
+    let threadID: String
 
     var body: some View {
-        NavigationStack {
-        VStack {
-                Picker("Filtre", selection: $filter) {
-                    Text("Tümü").tag(0)
-                    Text("Cevapsız").tag(1)
-                }
-                .pickerStyle(.segmented)
-                .padding()
-
-                List {
-                    if filtered.isEmpty {
-                        KODEEmptyState(
-                            icon: "phone",
-                            title: filter == 0 ? "Henüz arama yok" : "Cevapsız arama yok",
-                            detail: "Aramalar bir sohbetin içinden başlar."
-                        )
-                        .listRowBackground(Color.clear)
-                    }
-                    ForEach(filtered) { call in
-                        HStack(spacing: 12) {
-                            if let contact = model.contacts.first(where: { $0.id == call.contactID }) {
-                                ContactAvatarView(contact: contact, size: 40, isAnimated: false, showsOnlineDot: true)
-                            }
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(call.contactName).foregroundStyle(model.palette.text)
-                                HStack(spacing: 6) {
-                                    Image(systemName: "lock.fill")
-                                    if call.relayed { Text("Relay") }
-                                    Text(call.missed ? "Cevapsız" : (call.outgoing ? "Giden" : "Gelen"))
-                                }
-                                .font(.caption)
-                                .foregroundStyle(model.palette.secondary)
-                            }
-                            Spacer()
-                            Button(model.t("calls.call")) {
-                                if let contact = model.contacts.first(where: { $0.id == call.contactID }) {
-                                    model.startCall(with: contact)
-                                }
-                            }
-                        }
-                        .listRowBackground(model.palette.surface)
-                        .swipeActions {
-                            Button("Sil", role: .destructive) { model.deleteCall(call) }
-                        }
+        let rows = model.calls(for: threadID).prefix(3)
+        if !rows.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(Array(rows)) { call in
+                    HStack(spacing: 8) {
+                        Image(systemName: call.missed ? "phone.down.fill" : "phone.fill")
+                            .foregroundStyle(call.missed ? model.palette.danger : model.palette.accent)
+                        Text(call.missed ? "Cevapsız arama" : (call.outgoing ? "Giden arama" : "Gelen arama"))
+                            .font(.caption.weight(.semibold))
+                        Spacer()
+                        Text(call.startedAt, style: .time)
+                            .font(.caption2)
+                            .foregroundStyle(model.palette.secondary)
                     }
                 }
-                .scrollContentBackground(.hidden)
             }
-            .background(model.palette.background)
-            .navigationTitle("Aramalar")
-            .navigationBarTitleDisplayMode(.large)
-            .refreshable { model.relay.ensureConnected() }
-            .kodeScrollChrome()
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    AccountAvatarButton()
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        confirmClear = true
-                    } label: {
-                        Image(systemName: "trash")
-                    }
-                    .foregroundStyle(model.palette.accent)
-                    .accessibilityLabel(model.t("calls.clear"))
-                }
-            }
-            .confirmationDialog(model.t("calls.clear"), isPresented: $confirmClear, titleVisibility: .visible) {
-                Button(model.t("calls.clear"), role: .destructive) { model.clearCalls() }
-                Button(model.t("common.close"), role: .cancel) {}
-            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .background(model.palette.surface)
         }
+    }
+}
+
+struct AlanHangoutBar: View {
+    @EnvironmentObject var model: AppModel
+    let title: String
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Ses odası")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(model.palette.accent)
+                Text(title)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(model.palette.text)
+                    .lineLimit(1)
+            }
+            Spacer()
+            Button {
+                model.setCallMuted(!model.callMuted)
+            } label: {
+                Image(systemName: model.callMuted ? "mic.slash.fill" : "mic.fill")
+            }
+            .accessibilityLabel("Sustur")
+            Button {
+                model.setCallDeafened(!model.callDeafened)
+            } label: {
+                Image(systemName: model.callDeafened ? "speaker.slash.fill" : "speaker.wave.2.fill")
+            }
+            .accessibilityLabel("Sağırlaştır")
+            Button("Ayrıl") { model.endCall() }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(model.palette.danger)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(model.palette.elevated)
+        .overlay(Rectangle().fill(model.palette.hairline).frame(height: 1), alignment: .top)
     }
 }
 
@@ -102,9 +84,9 @@ struct VoiceCallView: View {
                 cameraGrid
                     .padding(.top, 72)
             } else if videoActive {
-                remoteVideoLayer
-                    .ignoresSafeArea()
-                    .allowsHitTesting(false)
+                ScreenShareStage(sharingName: call.contactName, localShare: model.callScreenOn && !model.remoteWebRTCVideo) {
+                    remoteVideoLayer
+                }
             }
             VStack(spacing: 16) {
                 HStack {
@@ -129,7 +111,7 @@ struct VoiceCallView: View {
                 }
                 Text(call.contactName).font(.largeTitle.weight(.semibold))
                     .shadow(color: videoActive ? .black.opacity(0.55) : .clear, radius: 8)
-                if call.contactID.hasPrefix("g:") || call.contactID.hasPrefix("a:") {
+                if call.contactID.hasPrefix("g:") {
                     sharedCallRoster
                 }
                 Text(model.callPhase == "ringing" ? model.t("call.ringing") : model.t("call.encrypted"))
@@ -199,8 +181,15 @@ struct VoiceCallView: View {
                     if call.contactID.hasPrefix("g:") || call.contactID.hasPrefix("a:") {
                         toggle("Ekle", false, "person.badge.plus") { showAddParticipant = true }
                     }
-                    toggle("Ekran Paylaş", model.callScreenOn, model.callScreenOn ? "rectangle.on.rectangle.fill" : "rectangle.on.rectangle") {
-                        model.toggleCallScreenShare()
+                    ZStack {
+                        toggle("Ekran Paylaş", model.callScreenOn, model.callScreenOn ? "rectangle.on.rectangle.fill" : "rectangle.on.rectangle") {
+                            model.toggleCallScreenShare()
+                        }
+                        if model.callScreenOn {
+                            BroadcastPickerButton()
+                                .frame(width: 44, height: 44)
+                                .opacity(0.02)
+                        }
                     }
                     callRouteMenu
                     CallChatButton()
@@ -240,7 +229,7 @@ struct VoiceCallView: View {
     }
 
     private var cameraGrid: some View {
-        let tracks = Array(model.groupRemoteVideoTracks.prefix(4))
+        let tracks = Array(model.groupRemoteVideoTracks.prefix(KodeLimits.simultaneousCamerasMax))
         return LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
             ForEach(Array(tracks.enumerated()), id: \.offset) { _, track in
                 WebRTCVideoView(track: track)
@@ -260,11 +249,12 @@ struct VoiceCallView: View {
                 .resizable()
                 .scaledToFill()
         } else if model.callScreenOn {
-            Text("Ekranını paylaşıyorsun")
+            Text("Ekran paylaşılıyor · Durdur")
                 .font(.headline)
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color.black)
+                .onTapGesture { model.toggleCallScreenShare() }
         } else if let track = model.activeLocalVideoTrack {
             WebRTCVideoView(track: track)
         } else {
@@ -275,7 +265,7 @@ struct VoiceCallView: View {
     private var sharedCallRoster: some View {
         let people = model.sfuRoster?.participants ?? []
         return HStack(spacing: 12) {
-            ForEach(people, id: \.identity) { person in
+            ForEach(people.prefix(KodeLimits.voiceParticipantsMax), id: \.identity) { person in
                 VStack(spacing: 4) {
                     KAvatar(
                         name: model.callDisplayName(for: person.identity),
@@ -322,6 +312,55 @@ struct VoiceCallView: View {
                     .background(on ? model.palette.accent.opacity(0.3) : model.palette.elevated)
                     .clipShape(Circle())
                 Text(title).font(.caption2)
+            }
+        }
+    }
+}
+
+struct ScreenShareStage<Content: View>: View {
+    @EnvironmentObject var model: AppModel
+    let sharingName: String
+    let localShare: Bool
+    @ViewBuilder var content: Content
+    @State private var scale: CGFloat = 1
+    @State private var pipOffset = CGSize.zero
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            Color.black.ignoresSafeArea()
+            content
+                .scaledToFit()
+                .scaleEffect(scale)
+                .gesture(MagnificationGesture().onChanged { scale = min(4, max(1, $0)) }.onEnded { _ in
+                    if scale < 1.05 { scale = 1 }
+                })
+            Text(localShare ? "Ekran paylaşılıyor · Durdur" : "\(sharingName) ekranını paylaşıyor")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(.black.opacity(0.62))
+                .clipShape(Capsule())
+                .padding(.top, 56)
+                .onTapGesture {
+                    if localShare { model.toggleCallScreenShare() }
+                }
+            if !model.groupRemoteVideoTracks.isEmpty {
+                VStack {
+                    Spacer()
+                    HStack {
+                        Spacer()
+                        ForEach(Array(model.groupRemoteVideoTracks.prefix(3).enumerated()), id: \.offset) { _, track in
+                            WebRTCVideoView(track: track)
+                                .frame(width: 92, height: 124)
+                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }
+                    }
+                    .padding(.trailing, 16)
+                    .padding(.bottom, 180)
+                    .offset(pipOffset)
+                    .gesture(DragGesture().onChanged { pipOffset = $0.translation })
+                }
             }
         }
     }

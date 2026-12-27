@@ -33,7 +33,7 @@ struct SettingsRootView: View {
                         }
                         .padding(.vertical, 6)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(KODEPressButtonStyle())
                 }
                 .listRowBackground(model.palette.surface)
 
@@ -51,7 +51,6 @@ struct SettingsRootView: View {
                     NavigationLink(model.t("settings.notifications")) { NotificationSettings() }
                     NavigationLink(model.t("settings.appearance")) { AppearanceSettings() }
                     NavigationLink(model.t("settings.nowplaying")) { NowPlayingSettings() }
-                    NavigationLink(model.t("settings.language")) { LanguageSettings() }
                     Button(model.settings.language == "en" ? "How KODE Works" : "KODE Nasıl Çalışır?") {
                         showGuide = true
                     }
@@ -88,106 +87,70 @@ struct IdentityProfileSettings: View {
     @State private var showCamera = false
 
     var body: some View {
-        Form {
-            Section {
-                HStack {
-                    Spacer()
-                    ProfileAvatarView(size: 108)
-                    Spacer()
-                }
-                HStack(spacing: 12) {
-                    ForEach(AvatarPreset.allCases) { preset in
-                        Button {
-                            model.updateProfile {
-                                $0.avatarPreset = preset
-                                $0.avatarSymbol = preset.symbol
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                OwnNowPlayingCard()
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 12)
+                KODEGroupedCard(title: "Fotoğraf") {
+                    VStack(spacing: 12) {
+                        ProfileAvatarView(size: 96)
+                        HStack(spacing: 12) {
+                            ForEach(AvatarPreset.allCases) { preset in
+                                Button {
+                                    model.updateProfile {
+                                        $0.avatarPreset = preset
+                                        $0.avatarSymbol = preset.symbol
+                                    }
+                                } label: {
+                                    KODEMascotAvatar(style: KODEAvatarStyle.from(preset: preset), size: 44, accent: model.palette.accent)
+                                }
+                                .buttonStyle(KODEPressButtonStyle())
                             }
-                        } label: {
-                            KODEMascotAvatar(
-                                style: KODEAvatarStyle.from(preset: preset),
-                                size: 48,
-                                accent: model.palette.accent
-                            )
-                            .overlay(
-                                Circle().stroke(model.profile.avatarPreset == preset ? model.palette.accent : Color.clear, lineWidth: 2)
-                            )
                         }
-                        .buttonStyle(.plain)
+                        PhotosPicker(selection: $pickerItem, matching: .images) { Text("Fotoğraf seç") }
+                        Button("Kamera") { showCamera = true }
+                        if model.profile.photoFile != nil {
+                            Button("Fotoğrafı kaldır", role: .destructive) { model.removeProfilePhoto() }
+                        }
                     }
+                    .padding(14)
+                    .frame(maxWidth: .infinity)
                 }
-                PhotosPicker(selection: $pickerItem, matching: .images) {
-                    Text(model.t("profile.pick"))
-                }
-                Button(model.t("profile.camera")) { showCamera = true }
-                if model.profile.photoFile != nil {
-                    Button(model.t("profile.remove"), role: .destructive) {
-                        model.removeProfilePhoto()
+                settingsFooter("Avatarın sohbetlerde ve Kimliğim kartında görünür.")
+                KODEGroupedCard(title: "Kimlik") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        if let username = UserDefaults.standard.string(forKey: "kode.username") {
+                            Text("@\(username)").foregroundStyle(model.palette.secondary)
+                        }
+                        Toggle("KODE ADImı gizle", isOn: Binding(
+                            get: { model.settings.hideUsername },
+                            set: { value in
+                                model.updateSettings { $0.hideUsername = value }
+                                Task { _ = await AccountClient.setDiscoverable(!value) }
+                            }
+                        ))
+                        TextField("Nick", text: Binding(
+                            get: { model.profile.displayName },
+                            set: { value in model.updateProfile { $0.displayName = value } }
+                        ))
+                        TextField("Hakkında", text: Binding(
+                            get: { model.profile.bio },
+                            set: { value in model.updateProfile { $0.bio = value } }
+                        ), axis: .vertical)
+                        Button("Kimliğim kartını aç") { model.showIdentity = true }
                     }
+                    .padding(14)
+                    .foregroundStyle(model.palette.text)
+                    .tint(model.palette.accent)
                 }
-            } header: {
-                Text(model.t("profile.photo"))
+                settingsFooter("Paylaşım kartı, QR ve bağlantı Kimliğim’de durur. Anahtar ve cihaz kimliği burada gösterilmez.")
             }
-
-            Section {
-                if let username = UserDefaults.standard.string(forKey: "kode.username") {
-                    Text("@\(username)").foregroundStyle(model.palette.secondary)
-                }
-                Toggle("KODE ADImı gizle", isOn: Binding(
-                    get: { model.settings.hideUsername },
-                    set: { value in
-                        model.updateSettings { $0.hideUsername = value }
-                        Task { _ = await AccountClient.setDiscoverable(!value) }
-                    }
-                ))
-                if let username = UserDefaults.standard.string(forKey: "kode.username"), !model.settings.hideUsername {
-                    ShareLink(item: model.profileShareLink) {
-                        Label("Profil bağlantısını paylaş", systemImage: "square.and.arrow.up")
-                    }
-                    Text("KODE ADI gizlenince profil bağlantısında görünmez.")
-                        .font(.caption)
-                        .foregroundStyle(model.palette.secondary)
-                }
-                TextField("Nick", text: Binding(
-                    get: { model.profile.displayName },
-                    set: { value in model.updateProfile { $0.displayName = value } }
-                ))
-                HStack {
-                    Text(model.t("profile.status"))
-                    Spacer()
-                    PresenceDot(status: model.profile.presence, size: 12)
-                    Text(model.profile.presence.turkishLabel).foregroundStyle(model.palette.secondary)
-                }
-                TextField("Hakkında", text: Binding(
-                    get: { model.profile.bio },
-                    set: { value in model.updateProfile { $0.bio = value } }
-                ), axis: .vertical)
-                LabeledContent(model.t("profile.code"), value: model.kodeID)
-            }
-
-            Section(model.t("profile.qr")) {
-                if let image = QRRenderer.image(from: model.qrPayload) {
-                    HStack {
-                        Spacer()
-                        Image(uiImage: image)
-                            .interpolation(.none)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 160, height: 160)
-                            .padding(10)
-                            .background(Color.white)
-                            .clipShape(RoundedRectangle(cornerRadius: 12))
-                        Spacer()
-                    }
-                }
-            }
-
-            Section {
-                Text(model.t("profile.privacy"))
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
+            .padding(.vertical, 12)
         }
-        .navigationTitle(model.t("settings.profile"))
+        .background(model.palette.background.ignoresSafeArea())
+        .navigationTitle("Profil")
+        .navigationBarTitleDisplayMode(.inline)
         .onChange(of: pickerItem) { _, item in
             Task {
                 if let data = try? await item?.loadTransferable(type: Data.self) {
@@ -196,9 +159,7 @@ struct IdentityProfileSettings: View {
             }
         }
         .sheet(isPresented: $showCamera) {
-            CameraPicker { data in
-                model.setProfilePhoto(data)
-            }
+            CameraPicker { data in model.setProfilePhoto(data) }
         }
     }
 }
@@ -234,45 +195,62 @@ struct PrivacySettings: View {
     @State private var confirmPanic = false
 
     var body: some View {
-        Form {
-            Toggle("Face ID / Touch ID kilidi", isOn: Binding(
-                get: { model.settings.biometricLock },
-                set: { model.setBiometricLock($0) }
-            ))
-            Toggle("Uygulama PIN kilidi", isOn: bind(\.pinLock))
-            Picker("Kilit süresi", selection: bind(\.lockTimeout)) {
-                ForEach(LockTimeout.allCases, id: \.self) { Text($0.turkishName).tag($0) }
-            }
-            SecureField("Yeni PIN", text: $pin)
-            Button("PIN kaydet") { if pin.count >= 4 { model.setPIN(pin, duress: false); pin = "" } }
-            SecureField("Tuzak PIN", text: $duress)
-            Button("Tuzak PIN kaydet") { if duress.count >= 4 { model.setPIN(duress, duress: true); duress = "" } }
-            Text("Tuzak PIN girilirse anahtarlar, sohbetler ve arama kaydı sessizce silinir; uygulama boş bir KODE olarak açılır.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-            Toggle("App Switcher gizleme", isOn: bind(\.hideAppSwitcher))
-            Toggle("Ekran görüntüsü uyarısı", isOn: bind(\.screenshotAlerts))
-            Toggle("Okundu bilgisi", isOn: bind(\.readReceipts))
-            Toggle("Son görülmeyi gizle", isOn: bind(\.hideLastSeen))
-            if !model.blockedContacts.isEmpty {
-                Section("Engellenenler") {
-                    ForEach(model.blockedContacts) { contact in
-                        HStack {
-                            Text(contact.shownName)
-                            Spacer()
-                            Button("Engeli kaldır") { model.setBlocked(contact, false) }
-                        }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                KODEGroupedCard(title: "Kilit") {
+                    Toggle("Face ID / Touch ID kilidi", isOn: Binding(
+                        get: { model.settings.biometricLock },
+                        set: { model.setBiometricLock($0) }
+                    )).padding(14)
+                    KODEHairline()
+                    Toggle("Uygulama PIN kilidi", isOn: bind(\.pinLock)).padding(14)
+                    KODEHairline()
+                    Picker("Kilit süresi", selection: bind(\.lockTimeout)) {
+                        ForEach(LockTimeout.allCases, id: \.self) { Text($0.turkishName).tag($0) }
                     }
+                    .padding(14)
+                    SecureField("Yeni PIN", text: $pin).padding(.horizontal, 14)
+                    Button("PIN kaydet") { if pin.count >= 4 { model.setPIN(pin, duress: false); pin = "" } }
+                        .padding(14)
+                    SecureField("Tuzak PIN", text: $duress).padding(.horizontal, 14)
+                    Button("Tuzak PIN kaydet") { if duress.count >= 4 { model.setPIN(duress, duress: true); duress = "" } }
+                        .padding(14)
                 }
+                settingsFooter("Tuzak PIN girilirse anahtarlar, sohbetler ve arama kaydı sessizce silinir.")
+                KODEGroupedCard(title: "Görünürlük") {
+                    Toggle("App Switcher gizleme", isOn: bind(\.hideAppSwitcher)).padding(14)
+                    KODEHairline()
+                    Toggle("Ekran görüntüsü uyarısı", isOn: bind(\.screenshotAlerts)).padding(14)
+                    KODEHairline()
+                    Toggle("Okundu bilgisi", isOn: bind(\.readReceipts)).padding(14)
+                    KODEHairline()
+                    Toggle("Son görülmeyi gizle", isOn: bind(\.hideLastSeen)).padding(14)
+                    KODEHairline()
+                    Toggle("Yazıyor göstergesi", isOn: bind(\.typingIndicator)).padding(14)
+                    KODEHairline()
+                    Toggle("Profil fotoğrafını göster", isOn: bind(\.shareAvatar)).padding(14)
+                    KODEHairline()
+                    Toggle("Hakkında ve durumu göster", isOn: bind(\.shareAbout)).padding(14)
+                    KODEHairline()
+                    Toggle(model.t("nowplaying.hide"), isOn: bind(\.hideNowPlaying)).padding(14)
+                    KODEHairline()
+                    Toggle("Bilinmeyen davetleri engelle", isOn: bind(\.blockUnknownInvites)).padding(14)
+                }
+                settingsFooter("Kapattığın bilgi arkadaşlarına gitmez. Engel listesi ayrı satırdadır.")
+                KODEGroupedCard(title: "Acil") {
+                    Button(model.t("privacy.panic"), role: .destructive) { confirmPanic = true }
+                        .padding(14)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                settingsFooter("Acil sıfırlama bu cihazdaki anahtarları ve sohbetleri siler.")
             }
-            Toggle("Yazıyor / Kaydediyor Göstergesi", isOn: bind(\.typingIndicator))
-            Toggle("Profil Fotoğrafı / Avatarı Göster", isOn: bind(\.shareAvatar))
-            Toggle("Hakkında ve Durumu Göster", isOn: bind(\.shareAbout))
-            Toggle(model.t("nowplaying.hide"), isOn: bind(\.hideNowPlaying))
-            Toggle("Bilinmeyen davetleri engelle", isOn: bind(\.blockUnknownInvites))
-            Button(model.t("privacy.panic"), role: .destructive) { confirmPanic = true }
+            .padding(.vertical, 12)
+            .tint(model.palette.accent)
+            .foregroundStyle(model.palette.text)
         }
-        .navigationTitle(model.t("settings.privacy"))
+        .background(model.palette.background.ignoresSafeArea())
+        .navigationTitle("Gizlilik")
+        .navigationBarTitleDisplayMode(.inline)
         .confirmationDialog("Tüm anahtarlar, mesajlar ve arama kaydı silinsin mi?", isPresented: $confirmPanic, titleVisibility: .visible) {
             Button("Acil sıfırla", role: .destructive) { model.panicWipe() }
             Button("Vazgeç", role: .cancel) {}
@@ -290,22 +268,37 @@ struct PrivacySettings: View {
 struct DestructSettings: View {
     @EnvironmentObject var model: AppModel
     var body: some View {
-        Form {
-            Picker("Varsayılan imha süresi", selection: bind(\.defaultDestruct)) {
-                ForEach(DestructInterval.allCases, id: \.self) { Text($0.turkishLabel).tag($0) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                KODEGroupedCard(title: "Süre") {
+                    Picker("Varsayılan imha", selection: bind(\.defaultDestruct)) {
+                        ForEach(DestructInterval.allCases, id: \.self) { Text($0.turkishLabel).tag($0) }
+                    }
+                    .padding(14)
+                }
+                settingsFooter("Doğrudan sohbetlerde üst sınır 24 saattir.")
+                KODEGroupedCard(title: "Kurallar") {
+                    Toggle("Doğrulanmamış davetleri alma", isOn: bind(\.blockUnknownInvites)).padding(14)
+                    KODEHairline()
+                    Picker("Sesli mesaj", selection: bind(\.voiceRule)) {
+                        ForEach(VoiceDestructRule.allCases, id: \.self) { Text($0.turkishLabel).tag($0) }
+                    }
+                    .padding(14)
+                    KODEHairline()
+                    Picker("Arama geçmişi", selection: bind(\.callLogRule)) {
+                        ForEach(CallLogDestructRule.allCases, id: \.self) { Text($0.turkishLabel).tag($0) }
+                    }
+                    .padding(14)
+                }
+                settingsFooter("Süre dolunca içerik bu cihazdan kalkar. Karşı tarafın kopyası kendi süresine bağlıdır.")
             }
-            Text("Doğrudan sohbetlerde üst sınır 24 saattir.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-            Toggle("Doğrulanmamış kişilerden davet alma", isOn: bind(\.blockUnknownInvites))
-            Picker("Sesli Mesaj İmha Kuralı", selection: bind(\.voiceRule)) {
-                ForEach(VoiceDestructRule.allCases, id: \.self) { Text($0.turkishLabel).tag($0) }
-            }
-            Picker("Arama geçmişi imha", selection: bind(\.callLogRule)) {
-                ForEach(CallLogDestructRule.allCases, id: \.self) { Text($0.turkishLabel).tag($0) }
-            }
+            .padding(.vertical, 12)
+            .tint(model.palette.accent)
+            .foregroundStyle(model.palette.text)
         }
-        .navigationTitle(model.t("settings.destruct"))
+        .background(model.palette.background.ignoresSafeArea())
+        .navigationTitle("Davetler ve imha")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     private func bind<T>(_ keyPath: WritableKeyPath<KODESettings, T>) -> Binding<T> {
@@ -352,15 +345,32 @@ struct NetworkSettings: View {
 struct HapticSettings: View {
     @EnvironmentObject var model: AppModel
     var body: some View {
-        Form {
-            Toggle("Titreşim izni", isOn: bind(\.nudgeEnabled))
-            Toggle("1/dk spam koruması", isOn: bind(\.nudgeSpamGuard))
-            Toggle("Ekran sallama animasyonu", isOn: bind(\.shakeAnimation))
-            Toggle("Haptik desen", isOn: bind(\.hapticPattern))
-            Toggle("Telsiz klik haptiği", isOn: bind(\.radioClickHaptic))
-            Toggle("Telsiz bip sesi", isOn: bind(\.radioChirp))
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                KODEGroupedCard(title: "Titreşim") {
+                    Toggle("Titreşim izni", isOn: bind(\.nudgeEnabled)).padding(14)
+                    KODEHairline()
+                    Toggle("1/dk spam koruması", isOn: bind(\.nudgeSpamGuard)).padding(14)
+                    KODEHairline()
+                    Toggle("Haptik desen", isOn: bind(\.hapticPattern)).padding(14)
+                    KODEHairline()
+                    Toggle("Ekran sallama", isOn: bind(\.shakeAnimation)).padding(14)
+                }
+                settingsFooter("Dürtme kapalıyken karşı taraf seni titretemez.")
+                KODEGroupedCard(title: "Telsiz") {
+                    Toggle("Telsiz klik haptiği", isOn: bind(\.radioClickHaptic)).padding(14)
+                    KODEHairline()
+                    Toggle("Telsiz bip sesi", isOn: bind(\.radioChirp)).padding(14)
+                }
+                settingsFooter("Bip, bas-konuş başlarken kısa bir onay sesi verir.")
+            }
+            .padding(.vertical, 12)
+            .tint(model.palette.accent)
+            .foregroundStyle(model.palette.text)
         }
-        .navigationTitle(model.t("settings.haptics"))
+        .background(model.palette.background.ignoresSafeArea())
+        .navigationTitle("Sesler ve titreşim")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     private func bind<T>(_ keyPath: WritableKeyPath<KODESettings, T>) -> Binding<T> {
@@ -374,24 +384,40 @@ struct HapticSettings: View {
 struct ChatSettings: View {
     @EnvironmentObject var model: AppModel
     var body: some View {
-        Form {
-            Picker("Varsayılan giriş çubuğu", selection: bind(\.defaultComposer)) {
-                Text("Klavye").tag(ComposerMode.keyboard)
-                Text("Telsiz").tag(ComposerMode.radio)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                KODEGroupedCard(title: "Yazma") {
+                    Picker("Giriş çubuğu", selection: bind(\.defaultComposer)) {
+                        Text("Klavye").tag(ComposerMode.keyboard)
+                        Text("Telsiz").tag(ComposerMode.radio)
+                    }
+                    .padding(14)
+                    KODEHairline()
+                    Toggle("Canlı telsiz", isOn: bind(\.liveRadio)).padding(14)
+                    KODEHairline()
+                    Toggle("Enter ile gönder", isOn: bind(\.enterToSend)).padding(14)
+                    KODEHairline()
+                    Toggle("Tahmini klavyeyi kapat", isOn: bind(\.disablePredictiveKeyboard)).padding(14)
+                }
+                settingsFooter("Yazı boyutu ve balon aralığı Görünüm’dedir.")
+                KODEGroupedCard(title: "Dinleme") {
+                    Toggle("Yakınlık sensörüyle ahize", isOn: bind(\.proximityEarpiece)).padding(14)
+                    KODEHairline()
+                    Picker("Balon stili", selection: bind(\.bubbleStyle)) {
+                        Text("Yuvarlak").tag(BubbleStyle.rounded)
+                        Text("Sıkı").tag(BubbleStyle.compact)
+                    }
+                    .padding(14)
+                }
+                settingsFooter("Telefonu kulağa götürünce sesli not ahizeden çalar.")
             }
-            Toggle("Canlı Telsiz izni", isOn: bind(\.liveRadio))
-            Toggle("Yakınlık sensörüyle ahizeden çal", isOn: bind(\.proximityEarpiece))
-            Picker("Balon stili", selection: bind(\.bubbleStyle)) {
-                Text("Yuvarlak").tag(BubbleStyle.rounded)
-                Text("Sıkı").tag(BubbleStyle.compact)
-            }
-            Text("Yazı boyutu Görünüm ayarlarında.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-            Toggle("Enter ile gönder", isOn: bind(\.enterToSend))
-            Toggle("Hassas alanlarda tahmini klavyeyi kapat", isOn: bind(\.disablePredictiveKeyboard))
+            .padding(.vertical, 12)
+            .tint(model.palette.accent)
+            .foregroundStyle(model.palette.text)
         }
-        .navigationTitle(model.t("settings.chat"))
+        .background(model.palette.background.ignoresSafeArea())
+        .navigationTitle("Sohbet")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     private func bind<T>(_ keyPath: WritableKeyPath<KODESettings, T>) -> Binding<T> {
@@ -405,15 +431,38 @@ struct ChatSettings: View {
 struct MediaSettings: View {
     @EnvironmentObject var model: AppModel
     var body: some View {
-        Form {
-            Toggle("Tek kullanımlık medya varsayılanı", isOn: bind(\.viewOnceDefault))
-            Toggle("EXIF temizleme", isOn: bind(\.stripEXIF))
-            Toggle("Bağlantı önizlemesi", isOn: bind(\.linkPreviews))
-            Toggle("Medyayı otomatik indir", isOn: bind(\.mediaAutoDownload))
-            LabeledContent("Depolama", value: ByteCountFormatter.string(fromByteCount: model.vault.cacheBytes(), countStyle: .file))
-            Button("Önbelleği temizle") { model.clearCache() }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                KODEGroupedCard(title: "Gönderim") {
+                    Toggle("Tek kullanımlık medya", isOn: bind(\.viewOnceDefault)).padding(14)
+                    KODEHairline()
+                    Toggle("EXIF temizleme", isOn: bind(\.stripEXIF)).padding(14)
+                    KODEHairline()
+                    Toggle("Bağlantı önizlemesi", isOn: bind(\.linkPreviews)).padding(14)
+                    KODEHairline()
+                    Toggle("Medyayı otomatik indir", isOn: bind(\.mediaAutoDownload)).padding(14)
+                }
+                settingsFooter("EXIF temizliği fotoğraftaki konum ve cihaz bilgisini göndermeden siler.")
+                KODEGroupedCard(title: "Yer") {
+                    HStack {
+                        Text("Önbellek")
+                        Spacer()
+                        Text(ByteCountFormatter.string(fromByteCount: model.vault.cacheBytes(), countStyle: .file))
+                            .foregroundStyle(model.palette.secondary)
+                    }
+                    .padding(14)
+                    Button("Önbelleği temizle") { model.clearCache() }
+                        .padding(14)
+                }
+                settingsFooter("Temizlik geçici dosyaları siler. Sohbetler durur.")
+            }
+            .padding(.vertical, 12)
+            .tint(model.palette.accent)
+            .foregroundStyle(model.palette.text)
         }
-        .navigationTitle(model.t("settings.media"))
+        .background(model.palette.background.ignoresSafeArea())
+        .navigationTitle("Medya")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     private func bind<T>(_ keyPath: WritableKeyPath<KODESettings, T>) -> Binding<T> {
@@ -427,14 +476,30 @@ struct MediaSettings: View {
 struct NotificationSettings: View {
     @EnvironmentObject var model: AppModel
     var body: some View {
-        Form {
-            Toggle("Önizlemeyi gizle — yalnızca “Yeni şifreli mesaj”", isOn: bind(\.hideNotificationPreview))
-            Toggle("Sessiz saatler", isOn: bind(\.quietHours))
-            Toggle("Arama bildirimleri", isOn: bind(\.callNotifications))
-            Toggle("Beğeni bildirimleri", isOn: bind(\.notifyLikes))
-            Toggle("Bahsetme bildirimleri", isOn: bind(\.notifyMentions))
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                KODEGroupedCard(title: "Mesajlar") {
+                    Toggle("Önizlemeyi gizle", isOn: bind(\.hideNotificationPreview)).padding(14)
+                    KODEHairline()
+                    Toggle("Sessiz saatler", isOn: bind(\.quietHours)).padding(14)
+                }
+                settingsFooter("Önizleme kapalıyken bildirimde yalnızca “Yeni şifreli mesaj” yazar.")
+                KODEGroupedCard(title: "Arama ve akış") {
+                    Toggle("Arama bildirimleri", isOn: bind(\.callNotifications)).padding(14)
+                    KODEHairline()
+                    Toggle("Beğeni bildirimleri", isOn: bind(\.notifyLikes)).padding(14)
+                    KODEHairline()
+                    Toggle("Bahsetme bildirimleri", isOn: bind(\.notifyMentions)).padding(14)
+                }
+                settingsFooter("Beğeniler Bildirimler kutusuna düşer. Yanıtlar özel mesaj olarak gelir.")
+            }
+            .padding(.vertical, 12)
+            .tint(model.palette.accent)
+            .foregroundStyle(model.palette.text)
         }
-        .navigationTitle(model.t("settings.notifications"))
+        .background(model.palette.background.ignoresSafeArea())
+        .navigationTitle("Bildirimler")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     private func bind<T>(_ keyPath: WritableKeyPath<KODESettings, T>) -> Binding<T> {
@@ -450,35 +515,207 @@ struct AppearanceSettings: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                Text("Yazı boyutu")
-                    .font(.headline)
+            VStack(alignment: .leading, spacing: 0) {
+                KODEGroupedCard(title: "Önizleme") {
+                    AppearanceChatPreview()
+                        .padding(12)
+                }
+                settingsFooter("Yazı, balon ve arka plan değişince bu sohbet hemen güncellenir.")
+
+                KODEGroupedCard(title: "Yazı") {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(spacing: 10) {
+                            Text("A").font(.system(size: 13, weight: .semibold))
+                            Slider(value: bind(\.fontSize), in: 13...22, step: 1)
+                                .tint(model.palette.accent)
+                            Text("A").font(.system(size: 22, weight: .semibold))
+                        }
+                        .foregroundStyle(model.palette.secondary)
+                        KODEHairline()
+                        Toggle("Kalın metin", isOn: bind(\.boldText))
+                            .tint(model.palette.accent)
+                    }
+                    .padding(14)
                     .foregroundStyle(model.palette.text)
-                Slider(value: Binding(
-                    get: { model.settings.fontSize },
-                    set: { value in model.updateSettings { $0.fontSize = value } }
-                ), in: 13...22, step: 1)
-                Text("Örnek mesaj")
-                    .font(.system(size: model.settings.fontSize))
+                }
+                settingsFooter("Boyut sohbet balonlarına uygulanır. Kalın metin okumayı kolaylaştırır.")
+
+                KODEGroupedCard(title: "Sohbet") {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Sohbet arka planı")
+                            .font(KODEType.caption.weight(.semibold))
+                            .foregroundStyle(model.palette.secondary)
+                        HStack(spacing: 10) {
+                            backgroundChoice("plain", "Düz")
+                            backgroundChoice("pattern", "Hafif desen")
+                            backgroundChoice("aurora", "Aurora")
+                        }
+                        KODEHairline()
+                        Text("Balon yoğunluğu")
+                            .font(KODEType.caption.weight(.semibold))
+                            .foregroundStyle(model.palette.secondary)
+                        Picker("Balon yoğunluğu", selection: bind(\.bubbleDensity)) {
+                            Text("Rahat").tag("comfortable")
+                            Text("Kompakt").tag("compact")
+                        }
+                        .pickerStyle(.segmented)
+                        KODEHairline()
+                        Toggle("Mesaj gruplama", isOn: bind(\.groupMessages))
+                            .tint(model.palette.accent)
+                    }
+                    .padding(14)
                     .foregroundStyle(model.palette.text)
-                Text(model.t("appearance.preview"))
-                    .font(.headline)
+                }
+                settingsFooter("Rahat aralık daha ferah durur. Gruplama aynı kişiden gelen ardışık mesajları yaklaştırır.")
+
+                KODEGroupedCard(title: "Hareket") {
+                    VStack(spacing: 0) {
+                        Toggle("Animasyonları azalt", isOn: bind(\.reduceMotion))
+                            .padding(14)
+                        KODEHairline()
+                        Toggle("Dokunsal geri bildirim", isOn: bind(\.hapticPattern))
+                            .padding(14)
+                    }
+                    .tint(model.palette.accent)
                     .foregroundStyle(model.palette.text)
-                ThemePreviewCard(
-                    theme: .slate,
-                    accentHex: "22C55E",
-                    selected: true
-                )
-                Text("KODE tek tema kullanır: koyu lacivert zemin ve zümrüt yeşili vurgu.")
-                    .font(.caption)
-                    .foregroundStyle(model.palette.secondary)
-                NavigationLink("Dil") { LanguageSettings() }
-                    .font(.headline)
+                }
+                settingsFooter("Hareket azaltılınca geçişler sakinleşir. Dokunsal geri bildirim gönderim ve tepkilerde kısa bir titreşim verir.")
             }
-            .padding(16)
+            .padding(.vertical, 12)
         }
-        .background(model.palette.background)
-        .navigationTitle(model.t("settings.appearance"))
+        .background(model.palette.background.ignoresSafeArea())
+        .navigationTitle("Görünüm")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func backgroundChoice(_ id: String, _ title: String) -> some View {
+        Button {
+            model.updateSettings { $0.chatBackground = id }
+        } label: {
+            VStack(spacing: 6) {
+                ChatBackdrop(kind: id)
+                    .frame(height: 54)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(model.settings.chatBackground == id ? model.palette.accent : model.palette.hairline, lineWidth: model.settings.chatBackground == id ? 2 : 1)
+                    )
+                Text(title)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(model.settings.chatBackground == id ? model.palette.accent : model.palette.secondary)
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(KODEPressButtonStyle())
+    }
+
+    private func bind<T>(_ keyPath: WritableKeyPath<KODESettings, T>) -> Binding<T> {
+        Binding(
+            get: { model.settings[keyPath: keyPath] },
+            set: { value in model.updateSettings { $0[keyPath: keyPath] = value } }
+        )
+    }
+}
+
+struct AppearanceChatPreview: View {
+    @EnvironmentObject var model: AppModel
+
+    private var size: CGFloat { model.settings.fontSize }
+    private var weight: Font.Weight { model.settings.boldText ? .semibold : .regular }
+    private var pad: CGFloat { model.settings.bubbleDensity == "compact" ? 8 : 12 }
+    private var gap: CGFloat { model.settings.groupMessages ? 4 : 10 }
+
+    var body: some View {
+        ZStack {
+            ChatBackdrop(kind: model.settings.chatBackground)
+            VStack(alignment: .leading, spacing: gap) {
+                HStack(alignment: .bottom, spacing: 8) {
+                    KAvatar(name: "Deniz", size: 28)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Akşam 8 gibi orada olurum.")
+                            .font(.system(size: size, weight: weight))
+                            .foregroundStyle(model.palette.text)
+                            .padding(pad)
+                            .background(model.palette.elevated)
+                            .clipShape(KODEBubbleShape(outgoing: false))
+                            .overlay(KODEBubbleShape(outgoing: false).stroke(model.palette.hairline, lineWidth: 1))
+                        HStack(spacing: 6) {
+                            Text("20:14").font(.caption2).foregroundStyle(model.palette.secondary)
+                            Text("❤️")
+                                .font(.caption2)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(model.palette.surface)
+                                .clipShape(Capsule())
+                        }
+                    }
+                    Spacer(minLength: 24)
+                }
+                HStack {
+                    Spacer(minLength: 36)
+                    VStack(alignment: .trailing, spacing: 4) {
+                        Text("Tamam, kapıdayım.")
+                            .font(.system(size: size, weight: weight))
+                            .foregroundStyle(model.palette.onAccent)
+                            .padding(pad)
+                            .background(
+                                LinearGradient(colors: [Color(hex: "22C55E"), Color(hex: "14B8A6")], startPoint: .topLeading, endPoint: .bottomTrailing)
+                            )
+                            .clipShape(KODEBubbleShape(outgoing: true))
+                        HStack(spacing: 4) {
+                            Text("20:15").font(.caption2)
+                            Image(systemName: "checkmark.circle.fill").font(.caption2)
+                        }
+                        .foregroundStyle(model.palette.secondary)
+                    }
+                }
+            }
+            .padding(12)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(minHeight: 168)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+}
+
+struct ChatBackdrop: View {
+    @EnvironmentObject var model: AppModel
+    var kind: String
+
+    var body: some View {
+        ZStack {
+            model.palette.background
+            if kind == "aurora" {
+                KODEAurora()
+            } else if kind == "pattern" {
+                Canvas { context, size in
+                    let step: CGFloat = 18
+                    for x in stride(from: 0, through: size.width, by: step) {
+                        for y in stride(from: 0, through: size.height, by: step) {
+                            let rect = CGRect(x: x, y: y, width: 1.4, height: 1.4)
+                            context.fill(Path(ellipseIn: rect), with: .color(Color(hex: "8A97AD").opacity(0.22)))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+func settingsFooter(_ text: String) -> some View {
+    SettingsFooterText(text: text)
+}
+
+struct SettingsFooterText: View {
+    @EnvironmentObject var model: AppModel
+    let text: String
+    var body: some View {
+        Text(text)
+            .font(KODEType.caption)
+            .foregroundStyle(model.palette.secondary)
+            .padding(.horizontal, 22)
+            .padding(.bottom, 16)
+            .padding(.top, -8)
     }
 }
 
@@ -545,7 +782,9 @@ struct NowPlayingSettings: View {
                 Text(track.line)
             }
         }
-        .navigationTitle(model.t("settings.nowplaying"))
+        .scrollContentBackground(.hidden)
+        .background(model.palette.background)
+        .navigationTitle("Müzik")
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Kapat") { model.showNowPlaying = false }

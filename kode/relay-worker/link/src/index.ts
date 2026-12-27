@@ -4,7 +4,7 @@ interface Env {
 
 const USERNAME_RE = /^[a-z0-9_.]{3,20}$/;
 const SLUG_RE = /^[a-z0-9]{6,16}$/;
-const TEAM_APP_ID = "R2LHCCP78B.app.kode.messenger";
+const TEAM_APP_ID = "R2LHCCP78B.app.kode.messenger.R2LHCCP78B";
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {

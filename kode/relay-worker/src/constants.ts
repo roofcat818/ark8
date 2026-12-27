@@ -1,5 +1,7 @@
 /** Fixed envelope buckets. Observers only ever see one of these sizes. */
 export const BUCKET_SIZES = [4096, 16384, 65536, 524288, 1048576, 2097152, 4194304] as const;
+/** Largest padded bucket plus AES-GCM nonce and tag, for legacy and newly sealed envelopes. */
+export const MAX_ENVELOPE_BYTES = 4_194_304 + 32;
 export type BucketSize = (typeof BUCKET_SIZES)[number];
 
 export const MAILBOX_HEX_LEN = 64;

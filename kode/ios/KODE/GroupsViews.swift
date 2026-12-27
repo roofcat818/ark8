@@ -27,6 +27,43 @@ struct GroupChatScreen: View {
                     model.sendGroupText(text, group: group, replyTo: reply, gif: gif)
                 }
             )
+            .safeAreaInset(edge: .top, spacing: 0) {
+                let voice = model.voiceCount(for: "g:\(group.id)")
+                if voice > 0 {
+                    HStack(spacing: 10) {
+                        Image(systemName: "speaker.wave.2.fill")
+                            .foregroundStyle(model.palette.accent)
+                        Text(voice > 0 ? "Seste · \(voice) kişi" : "Sesli sohbet")
+                            .font(.caption.weight(.semibold))
+                        Spacer()
+                        Button(voice > 0 && model.activeCall?.contactID == "g:\(group.id)" ? "Açık" : "Katıl") {
+                            if model.activeCall?.contactID != "g:\(group.id)" {
+                                model.startGroupCall(group)
+                            } else {
+                                model.callMinimized = false
+                            }
+                        }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(model.palette.onAccent)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(model.palette.accent)
+                        .clipShape(Capsule())
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(model.palette.surface)
+                }
+            }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                CallHistoryStrip(threadID: "g:\(group.id)")
+            }
+            .task {
+                while !Task.isCancelled {
+                    await model.refreshGroupVoice(group)
+                    try? await Task.sleep(nanoseconds: 4_000_000_000)
+                }
+            }
             .toolbar(.hidden, for: .tabBar)
             .toolbar {
                 ToolbarItem(placement: .principal) {
@@ -41,7 +78,7 @@ struct GroupChatScreen: View {
                             }
                         }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(KODEPressButtonStyle())
                     .accessibilityLabel("Grup bilgisi")
                 }
                 ToolbarItem(placement: .topBarTrailing) {

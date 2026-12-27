@@ -25,6 +25,10 @@ final class CallAudioController {
         RTCAudioSession.sharedInstance().useManualAudio = true
     }
 
+    func setDeafened(_ deafened: Bool) {
+        RTCAudioSession.sharedInstance().isAudioEnabled = !deafened
+    }
+
     func beginCall(video: Bool) {
         self.video = video
         if callActive {

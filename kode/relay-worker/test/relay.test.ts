@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodeBlob, parseClientMessage } from "../src/protocol";
+import { decodeBlob, decodeEnvelopeBlob, parseClientMessage } from "../src/protocol";
 import {
   b64,
   envelopeId,
@@ -177,12 +177,33 @@ describe("KODE worker relay contract", () => {
     expect(((await poll.json()) as { envelopes: unknown[] }).envelopes).toHaveLength(0);
   });
 
-  it("rejects envelopes that are not padded to a fixed bucket", async () => {
+  it("accepts a legacy unpadded envelope on HTTPS send and websocket put", async () => {
+    const idn = await makeIdentity();
+    const box = mailbox();
+    const id = envelopeId();
+    const blob = crypto.getRandomValues(new Uint8Array(150));
+    expect((await signedJson(idn, "/v1/send", { mailbox: box, id, b: b64(blob) })).status).toBe(200);
+    const poll = await signedJson(idn, "/v1/poll", { mailbox: box, waitMs: 0 });
+    const body = (await poll.json()) as { envelopes: Array<{ id: string; b: string }> };
+    expect(body.envelopes[0]?.id).toBe(id);
+    expect(atob(body.envelopes[0]!.b).length).toBe(150);
+
+    const ws = await openWs(idn);
+    const putBox = mailbox();
+    const putID = envelopeId();
+    send(ws, { t: "sub", m: [putBox] });
+    await waitFor(ws, (m) => m.t === "ok");
+    send(ws, { t: "put", m: putBox, id: putID, b: b64(blob) });
+    await waitFor(ws, (m) => m.t === "ok");
+    ws.close();
+  });
+
+  it("rejects an empty envelope", async () => {
     const idn = await makeIdentity();
     const bad = await signedJson(idn, "/v1/send", {
       mailbox: mailbox(),
       id: envelopeId(),
-      b: b64(crypto.getRandomValues(new Uint8Array(100))),
+      b: b64(new Uint8Array(0)),
     });
     expect(bad.status).toBe(400);
   });
@@ -230,6 +251,8 @@ describe("KODE worker relay contract", () => {
     expect(parseClientMessage(JSON.stringify({ t: "put", from: "KODE-AAAA-BBBB", to: "x" }))).toBeNull();
     expect(decodeBlob(b64(crypto.getRandomValues(new Uint8Array(12))))).toBeNull();
     expect(decodeBlob(b64(paddedBlob(4096)))).not.toBeNull();
+    expect(decodeEnvelopeBlob(b64(crypto.getRandomValues(new Uint8Array(150))))).not.toBeNull();
+    expect(decodeEnvelopeBlob(b64(new Uint8Array(0)))).toBeNull();
   });
 });
 

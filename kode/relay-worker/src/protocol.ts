@@ -3,6 +3,7 @@ import {
   INVITE_SLOT_HEX_LEN,
   MAILBOX_HEX_LEN,
   ROOM_RE,
+  MAX_ENVELOPE_BYTES,
   isBucketSize,
   isHex,
 } from "./constants";
@@ -106,6 +107,17 @@ export function decodeBlob(b64: string): Uint8Array | null {
   try {
     const buf = b64ToBytes(b64);
     if (!buf || !isBucketSize(buf.length)) return null;
+    return buf;
+  } catch {
+    return null;
+  }
+}
+
+/** Message put/send. Bucket sizes stay valid; legacy unpadded blobs of 1..MAX are accepted too. */
+export function decodeEnvelopeBlob(b64: string): Uint8Array | null {
+  try {
+    const buf = b64ToBytes(b64);
+    if (!buf || buf.length < 1 || buf.length > MAX_ENVELOPE_BYTES) return null;
     return buf;
   } catch {
     return null;

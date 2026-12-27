@@ -37,6 +37,7 @@ import {
   b64ToBytes,
   bytesToB64,
   decodeBlob,
+  decodeEnvelopeBlob,
   encodeBlob,
   parseClientMessage,
   type ServerMessage,
@@ -630,7 +631,7 @@ export class RelayHubV3 extends DurableObject<Env> {
   }
 
   private async handlePut(ws: WebSocket, mailbox: string, id: string, b64: string, ephemeral = false): Promise<void> {
-    const blob = decodeBlob(b64);
+    const blob = decodeEnvelopeBlob(b64);
     if (!blob) {
       this.send(ws, { t: "err", c: "bad_bucket" });
       return;
@@ -1295,7 +1296,7 @@ function normalizeSend(
           ? item.m.toLowerCase()
           : "";
     const id = typeof item.id === "string" ? item.id.toLowerCase() : "";
-    const blob = typeof item.b === "string" ? decodeBlob(item.b) : null;
+    const blob = typeof item.b === "string" ? decodeEnvelopeBlob(item.b) : null;
     if (!isHex(mailbox, MAILBOX_HEX_LEN) || !isHex(id, ENVELOPE_ID_HEX_LEN) || !blob) return null;
     items.push({ mailbox, id, blob, ephemeral: item.e === true });
   }

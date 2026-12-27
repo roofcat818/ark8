@@ -88,8 +88,13 @@ enum AccountClient {
         request.httpBody = payload
         request.timeoutInterval = 30
         if signed { RelayAuth.apply(to: &request, body: payload) }
-        guard let (data, response) = try? await KODEHTTP.session.data(for: request),
-              (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-        return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        guard let (data, response) = try? await KODEHTTP.session.data(for: request) else {
+            lastError = "network"
+            return nil
+        }
+        let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        lastError = json?["c"] as? String
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return json
     }
 }

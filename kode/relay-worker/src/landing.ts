@@ -1,4 +1,4 @@
-const TEAM_APP_ID = "R2LHCCP78B.app.kode.messenger";
+const TEAM_APP_ID = "R2LHCCP78B.app.kode.messenger.R2LHCCP78B";
 
 export function appleAppSiteAssociation(): Response {
   const body = {

@@ -59,7 +59,7 @@ struct ThreadChatScreen: View {
                                 .id(message.id)
                                 .gesture(DragGesture(minimumDistance: 24).onEnded { value in
                                     if value.translation.width > 48 {
-                                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                        KODEHaptics.soft()
                                         replyTo = message
                                     }
                                 })
@@ -113,6 +113,14 @@ struct ThreadChatScreen: View {
         .background(model.palette.background)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                VStack(spacing: 1) {
+                    Text(title).font(.headline).foregroundStyle(model.palette.text)
+                    Text(subtitle).font(.caption2).foregroundStyle(model.palette.secondary)
+                }
+            }
+        }
         .background(KODESwipeBack())
         .onAppear {
             model.activeChatID = threadID
@@ -235,8 +243,10 @@ struct ThreadChatScreen: View {
                         .clipShape(Capsule())
                 }
             }
-            .onLongPressGesture { actionMessage = message }
-            .simultaneousGesture(TapGesture(count: 2).onEnded { model.reactThread(message, emoji: "❤️") })
+            .onLongPressGesture {
+                KODEHaptics.soft()
+                actionMessage = message
+            }
             .contextMenu {
                 Button("Yanıtla") { replyTo = message }
                 Button("Kopyala") {
@@ -249,7 +259,7 @@ struct ThreadChatScreen: View {
             .gesture(DragGesture(minimumDistance: 28).onEnded { value in
                 if value.translation.width > 56 {
                     replyTo = message
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    KODEHaptics.soft()
                 }
             })
             if !message.outgoing { Spacer(minLength: 36) }

@@ -17,7 +17,7 @@ struct NowPlayingLine: View {
                     .foregroundStyle(model.palette.accent)
                     .lineLimit(1)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(KODEPressButtonStyle())
             .confirmationDialog(model.t("nowplaying.jump"), isPresented: $jump, titleVisibility: .visible) {
                 if let url = URL(string: track.url), !track.url.isEmpty {
                     Button(model.t("nowplaying.open")) {
@@ -26,6 +26,49 @@ struct NowPlayingLine: View {
                 }
                 Button(model.t("common.close"), role: .cancel) {}
             }
+        }
+    }
+}
+
+struct OwnNowPlayingCard: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        if model.settings.nowPlayingSource != "off",
+           let track = model.profile.nowPlaying,
+           track.isFresh {
+            HStack(spacing: 12) {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color(hex: "1DB954"))
+                    .frame(width: 48, height: 48)
+                    .overlay(
+                        Image(systemName: "music.note")
+                            .font(.headline)
+                            .foregroundStyle(.white)
+                    )
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Şu an çalıyor")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(Color(hex: "1DB954"))
+                    Text(track.title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(model.palette.text)
+                        .lineLimit(1)
+                    Text(track.artist.isEmpty ? track.source : track.artist)
+                        .font(.caption)
+                        .foregroundStyle(model.palette.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(12)
+            .background(model.palette.elevated)
+            .overlay(alignment: .leading) {
+                Rectangle()
+                    .fill(Color(hex: "1DB954"))
+                    .frame(width: 3)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
     }
 }
@@ -66,7 +109,7 @@ struct FeedVideoCardView: View {
             )
             .clipShape(RoundedRectangle(cornerRadius: 16))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(KODEPressButtonStyle())
         .frame(maxWidth: 260)
     }
 }

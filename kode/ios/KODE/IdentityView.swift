@@ -41,6 +41,7 @@ struct KimligimCard: View {
                     .font(KODEType.caption)
                     .foregroundStyle(model.palette.secondary)
             }
+            OwnNowPlayingCard()
             if let image = QRRenderer.branded(from: model.profileShareLink) {
                 Image(uiImage: image)
                     .interpolation(.none)

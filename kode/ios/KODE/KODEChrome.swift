@@ -106,7 +106,7 @@ struct CallMinimizedBar: View {
                 .background(model.palette.accent)
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(KODEPressButtonStyle())
         .accessibilityLabel("Aramaya dön")
         .background(model.palette.accent.ignoresSafeArea(edges: .top))
     }
@@ -134,7 +134,7 @@ struct IncomingBannerView: View {
             .clipShape(RoundedRectangle(cornerRadius: 16))
             .padding(.horizontal, 16)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(KODEPressButtonStyle())
         .foregroundStyle(model.palette.text)
     }
 }
@@ -151,7 +151,7 @@ struct MiniPlayerOverlay: View {
                 .frame(width: 168, height: 96)
             HStack {
                 Button {
-                    model.selectedTab = 1
+                    model.selectedTab = 2
                     model.miniPlayer = nil
                 } label: {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")

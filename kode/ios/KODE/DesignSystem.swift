@@ -52,6 +52,42 @@ struct KODEAurora: View {
     }
 }
 
+struct KODEMark: View {
+    var size: CGFloat = 28
+
+    var body: some View {
+        Image("KodeMark")
+            .resizable()
+            .scaledToFill()
+            .frame(width: size, height: size)
+            .clipShape(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
+            .accessibilityHidden(true)
+    }
+}
+
+struct KODEWordmark: View {
+    @EnvironmentObject var model: AppModel
+    var markSize: CGFloat = 28
+
+    var body: some View {
+        HStack(spacing: 8) {
+            KODEMark(size: markSize)
+            Text("KODE")
+                .font(.system(size: markSize * 0.62, weight: .bold, design: .rounded))
+                .foregroundStyle(model.palette.text)
+                .tracking(0.6)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("KODE")
+    }
+}
+
+enum KODEVersion {
+    static var short: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
+    }
+}
+
 struct KODEEmptyState: View {
     @EnvironmentObject var model: AppModel
     let icon: String
@@ -62,6 +98,8 @@ struct KODEEmptyState: View {
 
     var body: some View {
         VStack(spacing: KODESpace.sm) {
+            KODEWordmark(markSize: 22)
+                .padding(.bottom, 4)
             Image(systemName: icon)
                 .font(.system(size: 34, weight: .semibold))
                 .foregroundStyle(model.palette.accent)
@@ -156,16 +194,28 @@ struct KODELoadingState: View {
     }
 }
 
+struct KODEPressButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .opacity(configuration.isPressed ? 0.88 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.8), value: configuration.isPressed)
+    }
+}
+
 struct KODEPrimaryButtonStyle: ButtonStyle {
     @EnvironmentObject var model: AppModel
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(KODEType.headline)
             .foregroundStyle(model.palette.onAccent)
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, minHeight: 44)
             .padding(.vertical, 14)
-            .background(model.palette.accent.opacity(configuration.isPressed ? 0.78 : 1))
+            .background(model.palette.accent.opacity(configuration.isPressed ? 0.86 : 1))
             .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .opacity(configuration.isPressed ? 0.92 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.8), value: configuration.isPressed)
     }
 }
 
@@ -175,10 +225,13 @@ struct KODESecondaryButtonStyle: ButtonStyle {
         configuration.label
             .font(KODEType.headline)
             .foregroundStyle(model.palette.text)
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, minHeight: 44)
             .padding(.vertical, 14)
-            .background(model.palette.elevated.opacity(configuration.isPressed ? 0.7 : 1))
+            .background(model.palette.elevated.opacity(configuration.isPressed ? 0.82 : 1))
             .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .opacity(configuration.isPressed ? 0.92 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.8), value: configuration.isPressed)
     }
 }
 
@@ -193,11 +246,11 @@ struct KODEIconButton: View {
             Image(systemName: systemName)
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(filled ? model.palette.onAccent : model.palette.text)
-                .frame(width: 40, height: 40)
+                .frame(width: 44, height: 44)
                 .background(filled ? model.palette.accent : model.palette.elevated)
                 .clipShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(KODEPressButtonStyle())
     }
 }
 
@@ -268,7 +321,7 @@ struct KButton: View {
         }
         .disabled(disabled || busy)
         .opacity(disabled ? 0.45 : 1)
-        .buttonStyle(.plain)
+        .buttonStyle(KODEPressButtonStyle())
     }
 
     private var foreground: Color {
@@ -301,7 +354,7 @@ struct KTopBar: View {
                 Image(systemName: leading == .back ? "chevron.left" : "xmark")
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(model.palette.text)
-                    .frame(width: 36, height: 36)
+                    .frame(width: 44, height: 44)
             }
             .accessibilityLabel(leading == .back ? "Geri" : "Kapat")
             VStack(alignment: .leading, spacing: 2) {

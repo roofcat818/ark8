@@ -20,6 +20,7 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
     private var extraMailboxes: [String] = []
     private var regionBlocked = false
     private var pollTask: Task<Void, Never>?
+    private var safetyPollTask: Task<Void, Never>?
     private var processedIDs: [String] = []
     private var reconnectWork: DispatchWorkItem?
     private var lastURL = ""
@@ -81,6 +82,7 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         if regionBlocked { return }
         if connected && !useHTTPS {
             resubscribe()
+            startSafetyPoll()
             return
         }
         if connecting { return }
@@ -103,6 +105,8 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         tearDownSocket(keepSession: false)
         pollTask?.cancel()
         pollTask = nil
+        safetyPollTask?.cancel()
+        safetyPollTask = nil
         useHTTPS = false
         connecting = false
         markOffline(immediate: true)
@@ -396,6 +400,19 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
                 }
             }
         }.resume()
+    }
+
+    private func startSafetyPoll() {
+        guard !useHTTPS, !inbox.isEmpty else { return }
+        safetyPollTask?.cancel()
+        safetyPollTask = Task { [weak self] in
+            while let self, !Task.isCancelled, self.connected, !self.useHTTPS {
+                for box in self.watchedMailboxes() {
+                    _ = await self.pollOnce(mailbox: box, wait: false)
+                }
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+            }
+        }
     }
 
     private func startInboxPoll() {
@@ -725,6 +742,7 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         DeliveryMetrics.event("ws-open")
         subscribedKey = ""
         resubscribe(force: true)
+        startSafetyPoll()
         startPing()
     }
 

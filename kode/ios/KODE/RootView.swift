@@ -156,7 +156,7 @@ struct RootView: View {
             Text("KODE şifreli arama için mikrofon izni gerekli. Ayarlar’dan mikrofonu açabilirsiniz.")
         }
         .fullScreenCover(item: Binding(
-            get: { model.callMinimized ? nil : model.activeCall },
+            get: { (model.callMinimized || model.isAlanHangout) ? nil : model.activeCall },
             set: { newValue in
                 if newValue == nil, model.activeCall != nil {
                     model.callMinimized = true
@@ -167,6 +167,7 @@ struct RootView: View {
             .toolbar(.hidden, for: .tabBar)
             .transition(.opacity.combined(with: .scale(scale: 0.98)))
         }
+        .buttonStyle(KODEPressButtonStyle())
     }
 }
 
@@ -201,6 +202,7 @@ struct ReportSheet: View {
             }
         }
         .presentationDetents([.medium])
+        .buttonStyle(KODEPressButtonStyle())
     }
 }
 
