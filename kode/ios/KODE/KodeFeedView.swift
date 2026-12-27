@@ -6,9 +6,6 @@ struct KodeFeedView: View {
     @EnvironmentObject var model: AppModel
     @State private var selected: KodeFeedItem?
     @State private var likesItem: KodeFeedItem?
-    @State private var showShareSheet = false
-    @State private var showNewPost = false
-    @State private var showStoryCreator = false
     @State private var showActivity = false
 
     var body: some View {
@@ -26,7 +23,7 @@ struct KodeFeedView: View {
                         KODEEmptyState(
                             icon: "rectangle.stack",
                             title: "Akış henüz boş",
-                            detail: "Arkadaşlarınla ilk anını paylaşmak için sağ alttaki artıya dokun."
+                            detail: "Arkadaşlarınla ilk anını paylaşmak için üstteki artıya dokun."
                         )
                     } else {
                         ForEach(posts) { item in
@@ -49,29 +46,6 @@ struct KodeFeedView: View {
             .sheet(isPresented: $showActivity) {
                 FeedActivityView()
             }
-            .overlay(alignment: .bottomTrailing) {
-                Button { showShareSheet = true } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 24, weight: .bold))
-                        .foregroundStyle(Color(hex: "0B111C"))
-                        .frame(width: 58, height: 58)
-                        .background(
-                            LinearGradient(
-                                colors: [Color(hex: "6EE7A8"), Color(hex: "22C55E"), Color(hex: "14B8A6")],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .clipShape(Circle())
-                        .overlay(Circle().stroke(Color.white.opacity(0.28), lineWidth: 1))
-                        .shadow(color: Color(hex: "22C55E").opacity(0.55), radius: 14, y: 4)
-                        .shadow(color: .black.opacity(0.35), radius: 8, y: 6)
-                }
-                .buttonStyle(KODEPressButtonStyle())
-                .padding(.trailing, 18)
-                .padding(.bottom, 22)
-                .accessibilityLabel("Paylaş")
-            }
             .refreshable { await model.refreshFeed() }
             .fullScreenCover(item: $selected) { item in
                 StoryViewer(startID: item.id)
@@ -79,27 +53,6 @@ struct KodeFeedView: View {
             .sheet(item: $likesItem) { item in
                 FeedLikesSheet(item: item)
                     .presentationDetents([.medium, .large])
-            }
-            .sheet(isPresented: $showShareSheet) {
-                FeedShareSheet(
-                    onPost: {
-                        showShareSheet = false
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { showNewPost = true }
-                    },
-                    onStory: {
-                        showShareSheet = false
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { showStoryCreator = true }
-                    }
-                )
-                .presentationDetents([.height(280)])
-                .presentationDragIndicator(.visible)
-                .presentationBackground(model.palette.background)
-            }
-            .sheet(isPresented: $showNewPost) {
-                NewPostView()
-            }
-            .fullScreenCover(isPresented: $showStoryCreator) {
-                StoryCreatorView()
             }
         }
         .task { await model.refreshFeed() }
@@ -121,24 +74,16 @@ struct KodeFeedView: View {
                     if let own = model.feedItems.first(where: { $0.kind == "story" && !$0.isExpired && $0.authorID == model.kodeID }) {
                         selected = own
                     } else {
-                        showStoryCreator = true
+                        model.showFeedCreateSheet = true
                     }
                 } label: {
                     VStack(spacing: 6) {
-                        ZStack(alignment: .bottomTrailing) {
-                            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                .stroke(model.palette.hairline, lineWidth: 2)
-                                .frame(width: 62, height: 62)
-                                .overlay {
-                                    KAvatar(name: model.ownFeedAuthorName(), personID: model.kodeID, size: 56)
-                                }
-                            Button { showStoryCreator = true } label: {
-                                Image(systemName: "plus.circle.fill")
-                                    .foregroundStyle(model.palette.accent)
-                                    .background(Circle().fill(model.palette.background))
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .stroke(model.palette.hairline, lineWidth: 2)
+                            .frame(width: 62, height: 62)
+                            .overlay {
+                                KAvatar(name: model.ownFeedAuthorName(), personID: model.kodeID, size: 56)
                             }
-                            .buttonStyle(KODEPressButtonStyle())
-                        }
                         Text("Sen")
                             .font(KODEType.micro)
                             .foregroundStyle(model.palette.secondary)

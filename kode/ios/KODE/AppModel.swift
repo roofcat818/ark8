@@ -36,6 +36,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     var historyRequestedAt: [String: Date] = [:]
     @Published var showNowPlaying = false
     @Published var showSpark = false
+    @Published var showFeedCreateSheet = false
+    @Published var showNewPost = false
+    @Published var showStoryCreator = false
     @Published var showSettings = false
     @Published var showIdentity = false
     @Published var showFeedActivity = false

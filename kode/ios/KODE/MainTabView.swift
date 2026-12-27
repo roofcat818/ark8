@@ -49,6 +49,27 @@ struct MainTabView: View {
         .sheet(isPresented: $model.showNowPlaying) {
             NavigationStack { NowPlayingSettings() }
         }
+        .sheet(isPresented: $model.showFeedCreateSheet) {
+            FeedShareSheet(
+                onPost: {
+                    model.showFeedCreateSheet = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { model.showNewPost = true }
+                },
+                onStory: {
+                    model.showFeedCreateSheet = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { model.showStoryCreator = true }
+                }
+            )
+            .presentationDetents([.height(280)])
+            .presentationDragIndicator(.visible)
+            .presentationBackground(model.palette.background)
+        }
+        .sheet(isPresented: $model.showNewPost) {
+            NewPostView()
+        }
+        .fullScreenCover(isPresented: $model.showStoryCreator) {
+            StoryCreatorView()
+        }
         .sheet(isPresented: $model.showSpark) {
             SparkComingSoonSheet()
         }
@@ -154,19 +175,29 @@ struct KODEPersistentTopBar: View {
             .buttonStyle(KODEPressButtonStyle())
             .accessibilityLabel("Ayarlar")
             Spacer()
-            Button { model.selectedTab = 2; model.showFeedActivity = true } label: {
-                ZStack(alignment: .topTrailing) {
-                    Image(systemName: "bell")
+            HStack(spacing: 10) {
+                Button { model.showFeedCreateSheet = true } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(model.palette.text)
                         .frame(width: 32, height: 32)
-                    if model.unreadActivityCount > 0 {
-                        Circle().fill(model.palette.accent).frame(width: 8, height: 8)
+                }
+                .buttonStyle(KODEPressButtonStyle())
+                .accessibilityLabel("Oluştur")
+                Button { model.selectedTab = 2; model.showFeedActivity = true } label: {
+                    ZStack(alignment: .topTrailing) {
+                        Image(systemName: "bell")
+                            .foregroundStyle(model.palette.text)
+                            .frame(width: 32, height: 32)
+                        if model.unreadActivityCount > 0 {
+                            Circle().fill(model.palette.accent).frame(width: 8, height: 8)
+                        }
                     }
                 }
+                .accessibilityLabel("Bildirimler")
+                NowPlayingTopButton()
+                SparkTopButton()
             }
-            .accessibilityLabel("Bildirimler")
-            NowPlayingTopButton()
-            SparkTopButton()
         }
         .padding(.horizontal, 16)
         .padding(.top, UIDevice.current.userInterfaceIdiom == .pad ? 18 : 4)
