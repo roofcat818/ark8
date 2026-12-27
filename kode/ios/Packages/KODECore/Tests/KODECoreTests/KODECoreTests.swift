@@ -1290,6 +1290,13 @@ final class KODECoreTests: XCTestCase {
         XCTAssertEqual(NudgePolicy.countdownLabel(4.2), "5")
     }
 
+    func testSparkStoreUsesSingleTestPriceConstant() {
+        XCTAssertEqual(SparkStoreCatalog.sparkAvatarItemID, "spark_avatar")
+        XCTAssertEqual(SparkStoreCatalog.sparkAvatarFinalPrice, 50)
+        XCTAssertEqual(SparkStoreCatalog.sparkAvatarTestPrice, 1)
+        XCTAssertEqual(SparkStoreCatalog.sparkAvatarPrice, SparkStoreCatalog.sparkAvatarTestPrice)
+    }
+
     func testSpotifyPKCEAndPlaybackParsing() {
         let verifier = SpotifyPKCE.verifier()
         XCTAssertGreaterThanOrEqual(verifier.count, 32)

@@ -1,0 +1,189 @@
+import type { Env } from "./env";
+import { readScore } from "./score";
+
+const AUTHOR_RE = /^[0-9a-f]{64}$/;
+const REQUEST_RE = /^[A-Za-z0-9_-]{8,64}$/;
+
+export const SPARK_AVATAR_ITEM = "spark_avatar";
+export const SPARK_AVATAR_PRICE_FINAL = 50;
+export const SPARK_AVATAR_PRICE_TEST = 1;
+/** Active store price. Test builds spend 1 Spark; shipping price is 50. */
+export const SPARK_AVATAR_PRICE = SPARK_AVATAR_PRICE_TEST;
+
+const CATALOG: Record<string, number> = {
+  [SPARK_AVATAR_ITEM]: SPARK_AVATAR_PRICE,
+};
+
+export type StoreSnapshot = {
+  balance: number;
+  earned: number;
+  spent: number;
+  owned: string[];
+  catalog: { id: string; price: number }[];
+};
+
+function ownKey(identity: string, item: string): string {
+  return `store/own/${identity}/${item}`;
+}
+
+function spendKey(identity: string, requestId: string): string {
+  return `store/spend/${identity}/${requestId}`;
+}
+
+function requestKey(identity: string, requestId: string): string {
+  return `store/req/${identity}/${requestId}`;
+}
+
+function lockKey(identity: string): string {
+  return `store/lock/${identity}`;
+}
+
+async function listPrefix(env: Env, prefix: string): Promise<R2Object[]> {
+  if (!env.FEED_BUCKET) return [];
+  const objects: R2Object[] = [];
+  let cursor: string | undefined;
+  do {
+    const listed = await env.FEED_BUCKET.list({ prefix, cursor, limit: 200 });
+    objects.push(...listed.objects);
+    cursor = listed.truncated ? listed.cursor : undefined;
+  } while (cursor);
+  return objects;
+}
+
+export async function readSpent(env: Env, identity: string): Promise<number> {
+  if (!env.FEED_BUCKET || !AUTHOR_RE.test(identity)) return 0;
+  let spent = 0;
+  for (const item of await listPrefix(env, `store/spend/${identity}/`)) {
+    const meta = item.customMetadata ?? (await env.FEED_BUCKET.head(item.key))?.customMetadata;
+    let amount = Number(meta?.amount ?? "");
+    if (!Number.isFinite(amount) || amount <= 0) {
+      const stored = await env.FEED_BUCKET.get(item.key);
+      amount = stored ? Number(await stored.text()) : 0;
+    }
+    if (Number.isFinite(amount) && amount > 0) spent += amount;
+  }
+  return spent;
+}
+
+export async function readOwned(env: Env, identity: string): Promise<string[]> {
+  if (!env.FEED_BUCKET || !AUTHOR_RE.test(identity)) return [];
+  const owned: string[] = [];
+  for (const item of await listPrefix(env, `store/own/${identity}/`)) {
+    const id = item.key.split("/").pop() ?? "";
+    if (id) owned.push(id);
+  }
+  return owned.sort();
+}
+
+export async function readStore(env: Env, identity: string): Promise<{ ok: true } & StoreSnapshot | { ok: false; status: number; c: string }> {
+  if (!env.FEED_BUCKET) return { ok: false, status: 503, c: "feed_unavailable" };
+  if (!AUTHOR_RE.test(identity)) return { ok: false, status: 400, c: "bad_store" };
+  const score = await readScore(env, identity);
+  if (!score.ok) return score;
+  const spent = await readSpent(env, identity);
+  const owned = await readOwned(env, identity);
+  return {
+    ok: true,
+    earned: score.points,
+    spent,
+    balance: Math.max(0, score.points - spent),
+    owned,
+    catalog: Object.entries(CATALOG).map(([id, price]) => ({ id, price })),
+  };
+}
+
+async function acquireLock(env: Env, identity: string): Promise<boolean> {
+  if (!env.FEED_BUCKET) return false;
+  const key = lockKey(identity);
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const existing = await env.FEED_BUCKET.head(key);
+    const stamped = Number(existing?.customMetadata?.at ?? "0");
+    if (existing && Date.now() - stamped < 8_000) {
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      continue;
+    }
+    if (existing) await env.FEED_BUCKET.delete(key);
+    const wrote = await env.FEED_BUCKET.put(key, new Uint8Array([1]), {
+      onlyIf: { etagDoesNotMatch: "*" },
+      customMetadata: { at: String(Date.now()) },
+    });
+    if (wrote) return true;
+    await new Promise((resolve) => setTimeout(resolve, 40));
+  }
+  return false;
+}
+
+async function releaseLock(env: Env, identity: string): Promise<void> {
+  if (!env.FEED_BUCKET) return;
+  await env.FEED_BUCKET.delete(lockKey(identity));
+}
+
+export async function purchaseItem(
+  env: Env,
+  identity: string,
+  item: string,
+  requestId: string,
+): Promise<
+  | { ok: true; alreadyOwned: boolean; snapshot: StoreSnapshot }
+  | { ok: false; status: number; c: string }
+> {
+  if (!env.FEED_BUCKET) return { ok: false, status: 503, c: "feed_unavailable" };
+  if (!AUTHOR_RE.test(identity) || !REQUEST_RE.test(requestId) || !(item in CATALOG)) {
+    return { ok: false, status: 400, c: "bad_store" };
+  }
+  const prior = await env.FEED_BUCKET.get(requestKey(identity, requestId));
+  if (prior) {
+    const snapshot = await readStore(env, identity);
+    if (!snapshot.ok) return snapshot;
+    const stored = (await prior.json()) as { alreadyOwned?: boolean };
+    return { ok: true, alreadyOwned: stored.alreadyOwned === true, snapshot };
+  }
+  if (!(await acquireLock(env, identity))) return { ok: false, status: 409, c: "store_busy" };
+  try {
+    const again = await env.FEED_BUCKET.get(requestKey(identity, requestId));
+    if (again) {
+      const snapshot = await readStore(env, identity);
+      if (!snapshot.ok) return snapshot;
+      const stored = (await again.json()) as { alreadyOwned?: boolean };
+      return { ok: true, alreadyOwned: stored.alreadyOwned === true, snapshot };
+    }
+    const ownedHead = await env.FEED_BUCKET.head(ownKey(identity, item));
+    if (ownedHead) {
+      const snapshot = await readStore(env, identity);
+      if (!snapshot.ok) return snapshot;
+      await env.FEED_BUCKET.put(requestKey(identity, requestId), JSON.stringify({ alreadyOwned: true, item }), {
+        customMetadata: { item, requestId },
+      });
+      return { ok: true, alreadyOwned: true, snapshot };
+    }
+    const before = await readStore(env, identity);
+    if (!before.ok) return before;
+    const price = CATALOG[item]!;
+    if (before.balance < price) return { ok: false, status: 402, c: "insufficient_sparks" };
+    const spendWrote = await env.FEED_BUCKET.put(spendKey(identity, requestId), String(price), {
+      onlyIf: { etagDoesNotMatch: "*" },
+      customMetadata: { item, amount: String(price), requestId },
+    });
+    if (!spendWrote) {
+      const snapshot = await readStore(env, identity);
+      if (!snapshot.ok) return snapshot;
+      return { ok: true, alreadyOwned: snapshot.owned.includes(item), snapshot };
+    }
+    await env.FEED_BUCKET.put(ownKey(identity, item), new Uint8Array([1]), {
+      customMetadata: { item, requestId, price: String(price) },
+    });
+    const after = await readStore(env, identity);
+    if (!after.ok) return after;
+    if (after.spent > after.earned) {
+      await env.FEED_BUCKET.delete(spendKey(identity, requestId));
+      await env.FEED_BUCKET.delete(ownKey(identity, item));
+      return { ok: false, status: 402, c: "insufficient_sparks" };
+    }
+    await env.FEED_BUCKET.put(requestKey(identity, requestId), JSON.stringify({ alreadyOwned: false, item }), {
+      customMetadata: { item, requestId },
+    });
+    return { ok: true, alreadyOwned: false, snapshot: after };
+  } finally {
+    await releaseLock(env, identity);
+  }
+}

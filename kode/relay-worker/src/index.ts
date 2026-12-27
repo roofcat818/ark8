@@ -21,6 +21,7 @@ import {
 } from "./feeds";
 import { getFeedObject, listFeedByAuthor, listFeedChildren, putFeedObject, type FeedKind } from "./feedstore";
 import { addScore, readScore } from "./score";
+import { purchaseItem, readStore } from "./sparkstore";
 import { apnsConfigured, isCallID, isIdentityHex, normalizeVoipToken, sendVoipPush } from "./apns";
 import { regionAllowed } from "./geo";
 import { proxyGifFile, rewriteGifItems, searchGifs, type GifItem } from "./gif";
@@ -56,7 +57,7 @@ const PUBLIC_GET = new Set([
   "/v1/now-playing/oembed",
 ]);
 
-const FEED_PATHS = new Set(["/v1/feed/put", "/v1/feed/get", "/v1/feed/list", "/v1/score/add", "/v1/score/get"]);
+const FEED_PATHS = new Set(["/v1/feed/put", "/v1/feed/get", "/v1/feed/list", "/v1/score/add", "/v1/score/get", "/v1/store/inventory", "/v1/store/purchase"]);
 
 const SFU_PATHS = new Set([
   "/v1/sfu/status",
@@ -617,7 +618,30 @@ async function handleFeed(path: string, bodyBuf: ArrayBuffer, env: Env, identity
     const author = typeof body.author === "string" && body.author ? body.author.toLowerCase() : identity;
     const score = await readScore(env, author);
     if (!score.ok) return json(score.status, { ok: false, c: score.c });
-    return jsonBody(200, { ok: true, points: score.points, likes: score.likes, sparks: score.sparks });
+    const store = await readStore(env, author);
+    const spent = store.ok ? store.spent : 0;
+    const balance = store.ok ? store.balance : score.points;
+    return jsonBody(200, { ok: true, points: balance, likes: score.likes, sparks: score.sparks, earned: score.points, spent });
+  }
+  if (path === "/v1/store/inventory") {
+    const store = await readStore(env, identity);
+    if (!store.ok) return json(store.status, { ok: false, c: store.c });
+    return jsonBody(200, { ok: true, balance: store.balance, earned: store.earned, spent: store.spent, owned: store.owned, catalog: store.catalog });
+  }
+  if (path === "/v1/store/purchase") {
+    const item = typeof body.item === "string" ? body.item : "";
+    const requestId = typeof body.requestId === "string" ? body.requestId : "";
+    const bought = await purchaseItem(env, identity, item, requestId);
+    if (!bought.ok) return json(bought.status, { ok: false, c: bought.c });
+    return jsonBody(200, {
+      ok: true,
+      alreadyOwned: bought.alreadyOwned,
+      balance: bought.snapshot.balance,
+      earned: bought.snapshot.earned,
+      spent: bought.snapshot.spent,
+      owned: bought.snapshot.owned,
+      catalog: bought.snapshot.catalog,
+    });
   }
   return json(404, { ok: false, c: "not_found" });
 }

@@ -969,7 +969,79 @@ extension AppModel {
     }
 
     func refreshSparkCount() async {
+        await refreshSparkStore()
+    }
+
+    func refreshSparkStore() async {
+        if let inventory = await relay.fetchStoreInventory() {
+            sparkCount = FeedScore.sparkCount(from: inventory.balance)
+            ownedSparkItems = Set(inventory.owned)
+            UserDefaults.standard.set(Array(ownedSparkItems), forKey: "kode.ownedSparkItems")
+            if !inventory.catalog.isEmpty {
+                sparkCatalog = inventory.catalog.map {
+                    SparkStoreItem(
+                        id: $0.id,
+                        title: $0.id == SparkStoreCatalog.sparkAvatarItemID ? "Spark avatar" : $0.id,
+                        detail: "Animasyonlu profil ve kendi çerçevesi",
+                        price: $0.price
+                    )
+                }
+            }
+            if profile.avatarPreset == .spark && !ownedSparkItems.contains(SparkStoreCatalog.sparkAvatarItemID) {
+                profile.avatarPreset = .classicOne
+                persist()
+            }
+            return
+        }
         sparkCount = FeedScore.sparkCount(from: await relay.fetchScore())
+    }
+
+    func purchaseSparkItem(_ itemID: String) async {
+        let requestId = UUID().uuidString.replacingOccurrences(of: "-", with: "")
+        guard let result = await relay.purchaseStoreItem(item: itemID, requestId: requestId) else {
+            toast = "Satın alma tamamlanamadı"
+            return
+        }
+        if result.code == "insufficient_sparks" {
+            toast = "Yeterli Spark yok"
+            await refreshSparkStore()
+            return
+        }
+        guard result.ok else {
+            toast = "Satın alma tamamlanamadı"
+            return
+        }
+        sparkCount = FeedScore.sparkCount(from: result.balance)
+        ownedSparkItems = Set(result.owned)
+        UserDefaults.standard.set(Array(ownedSparkItems), forKey: "kode.ownedSparkItems")
+        if itemID == SparkStoreCatalog.sparkAvatarItemID {
+            equipSparkAvatar()
+        }
+    }
+
+    func equipSparkAvatar() {
+        guard ownedSparkItems.contains(SparkStoreCatalog.sparkAvatarItemID) else {
+            showSpark = true
+            return
+        }
+        updateProfile {
+            $0.avatarPreset = .spark
+            $0.avatarSymbol = AvatarPreset.spark.symbol
+            $0.photoFile = nil
+        }
+        toast = "Spark avatar kullanılıyor"
+    }
+
+    func chooseAvatarPreset(_ preset: AvatarPreset) {
+        if preset == .spark && !ownedSparkItems.contains(SparkStoreCatalog.sparkAvatarItemID) {
+            showSpark = true
+            return
+        }
+        updateProfile {
+            $0.avatarPreset = preset
+            $0.avatarSymbol = preset.symbol
+            $0.photoFile = nil
+        }
     }
 
     func ownFeedAuthorName() -> String {

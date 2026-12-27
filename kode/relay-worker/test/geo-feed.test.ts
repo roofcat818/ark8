@@ -116,9 +116,11 @@ describe("KODE Feed ciphertext store", () => {
     expect(selfReact.status).toBe(403);
     const score = await signedJson(author, "/v1/score/get", {});
     expect(score.status).toBe(200);
-    const body = (await score.json()) as { points: number; sparks: number };
+    const body = (await score.json()) as { points: number; sparks: number; earned: number; spent: number };
     expect(body.points).toBe(1);
     expect(body.sparks).toBe(1);
+    expect(body.earned).toBe(1);
+    expect(body.spent).toBe(0);
   });
 });
 

@@ -67,11 +67,19 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
     func nudgeBurst() {
         guard KODEHaptics.enabled else { return }
         playSustainedRumble()
-        for pulse in 0..<3 {
-            DispatchQueue.main.asyncAfter(deadline: .now() + Double(pulse) * 0.22) {
-                KODEHaptics.soft()
+        let heavy = UIImpactFeedbackGenerator(style: .heavy)
+        heavy.prepare()
+        heavy.impactOccurred(intensity: 1)
+        for pulse in 0..<4 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(pulse) * 0.18) {
+                let tap = UIImpactFeedbackGenerator(style: .heavy)
+                tap.impactOccurred(intensity: 0.92)
             }
         }
+    }
+
+    func playNudgeSound() {
+        playEffectSound("fx-nudge")
     }
 
     func playCallTone(_ name: String, loop: Bool) {
@@ -106,22 +114,22 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
             CHHapticEvent(
                 eventType: .hapticContinuous,
                 parameters: [
-                    CHHapticEventParameter(parameterID: .hapticIntensity, value: 0.45),
-                    CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.2),
+                    CHHapticEventParameter(parameterID: .hapticIntensity, value: 0.95),
+                    CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.55),
                 ],
                 relativeTime: 0,
-                duration: 0.7
+                duration: 0.95
             )
         ]
-        for index in 0..<3 {
+        for index in 0..<5 {
             events.append(
                 CHHapticEvent(
                     eventType: .hapticTransient,
                     parameters: [
-                        CHHapticEventParameter(parameterID: .hapticIntensity, value: 0.42),
-                        CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.25),
+                        CHHapticEventParameter(parameterID: .hapticIntensity, value: 1),
+                        CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.7),
                     ],
-                    relativeTime: Double(index) * 0.22
+                    relativeTime: Double(index) * 0.18
                 )
             )
         }

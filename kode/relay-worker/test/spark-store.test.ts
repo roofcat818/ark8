@@ -1,0 +1,77 @@
+import { describe, expect, it } from "vitest";
+import { SPARK_AVATAR_ITEM, SPARK_AVATAR_PRICE } from "../src/sparkstore";
+import { makeIdentity, signedJson } from "./helpers";
+
+async function identityHex(publicKey: Uint8Array): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", publicKey);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function grantSpark(author: Awaited<ReturnType<typeof makeIdentity>>, actor: Awaited<ReturnType<typeof makeIdentity>>, item: string) {
+  const putParent = await signedJson(author, "/v1/feed/put", {
+    id: item,
+    kind: "post",
+    b: "Y2lwaGVydGV4dA==",
+  });
+  if (putParent.status === 503) return false;
+  expect(putParent.status).toBe(200);
+  const authorHex = await identityHex(author.publicKey);
+  const scored = await signedJson(actor, "/v1/score/add", { author: authorHex, item, kind: "spark" });
+  expect(scored.status).toBe(200);
+  return true;
+}
+
+describe("Spark store purchases", () => {
+  it("rejects a purchase with no Sparks and keeps ownership server-side", async () => {
+    const buyer = await makeIdentity();
+    const inventory = await signedJson(buyer, "/v1/store/inventory", {});
+    if (inventory.status === 503) {
+      expect(((await inventory.json()) as { c: string }).c).toBe("feed_unavailable");
+      return;
+    }
+    expect(inventory.status).toBe(200);
+    const empty = (await inventory.json()) as { balance: number; owned: string[]; catalog: { id: string; price: number }[] };
+    expect(empty.balance).toBe(0);
+    expect(empty.owned).toEqual([]);
+    expect(empty.catalog).toEqual([{ id: SPARK_AVATAR_ITEM, price: SPARK_AVATAR_PRICE }]);
+
+    const broke = await signedJson(buyer, "/v1/store/purchase", { item: SPARK_AVATAR_ITEM, requestId: "req-broke-01" });
+    expect(broke.status).toBe(402);
+    expect(((await broke.json()) as { c: string }).c).toBe("insufficient_sparks");
+  });
+
+  it("spends Sparks once, stays owned, and is idempotent", async () => {
+    const author = await makeIdentity();
+    const actor = await makeIdentity();
+    const ready = await grantSpark(author, actor, "storeparent00001");
+    if (!ready) return;
+
+    const first = await signedJson(author, "/v1/store/purchase", { item: SPARK_AVATAR_ITEM, requestId: "req-buy-0001" });
+    expect(first.status).toBe(200);
+    const bought = (await first.json()) as { alreadyOwned: boolean; balance: number; owned: string[] };
+    expect(bought.alreadyOwned).toBe(false);
+    expect(bought.owned).toContain(SPARK_AVATAR_ITEM);
+    expect(bought.balance).toBe(0);
+
+    const replay = await signedJson(author, "/v1/store/purchase", { item: SPARK_AVATAR_ITEM, requestId: "req-buy-0001" });
+    expect(replay.status).toBe(200);
+    expect(((await replay.json()) as { balance: number }).balance).toBe(0);
+
+    const again = await signedJson(author, "/v1/store/purchase", { item: SPARK_AVATAR_ITEM, requestId: "req-buy-0002" });
+    expect(again.status).toBe(200);
+    const owned = (await again.json()) as { alreadyOwned: boolean; balance: number; owned: string[] };
+    expect(owned.alreadyOwned).toBe(true);
+    expect(owned.balance).toBe(0);
+    expect(owned.owned).toContain(SPARK_AVATAR_ITEM);
+
+    const score = await signedJson(author, "/v1/score/get", {});
+    expect(score.status).toBe(200);
+    const points = (await score.json()) as { points: number; earned: number; spent: number };
+    expect(points.earned).toBe(1);
+    expect(points.spent).toBe(SPARK_AVATAR_PRICE);
+    expect(points.points).toBe(0);
+
+    const unknown = await signedJson(author, "/v1/store/purchase", { item: "gold_frame", requestId: "req-buy-0003" });
+    expect(unknown.status).toBe(400);
+  });
+});

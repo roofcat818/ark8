@@ -86,7 +86,7 @@ struct MainTabView: View {
             CallsHistoryView()
         }
         .sheet(isPresented: $model.showSpark) {
-            SparkComingSoonSheet()
+            SparkStoreSheet()
         }
         .sheet(isPresented: $model.showIdentity) {
             IdentityView()

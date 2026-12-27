@@ -97,11 +97,7 @@ struct IdentityProfileSettings: View {
                     VStack(spacing: 12) {
                         ProfileAvatarView(size: 96)
                         AvatarPresetPicker { preset in
-                            model.updateProfile {
-                                $0.avatarPreset = preset
-                                $0.avatarSymbol = preset.symbol
-                            }
-                            model.broadcastProfile()
+                            model.chooseAvatarPreset(preset)
                         }
                         PhotosPicker(selection: $pickerItem, matching: .images) { Text("Fotoğraf seç") }
                         Button("Kamera") { showCamera = true }

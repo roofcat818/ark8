@@ -121,6 +121,7 @@ struct ChatScreen: View {
         }
         .background(model.palette.background.ignoresSafeArea())
         .background(ChatBackdrop(kind: model.settings.chatBackground))
+        .modifier(NudgeShakeModifier(trigger: model.activeChatID == contact.id ? model.nudgeShakeTrigger : 0))
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)

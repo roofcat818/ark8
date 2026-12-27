@@ -1,15 +1,20 @@
 import SwiftUI
 
 enum KODEAvatarStyle {
-    case standart
+    case classicOne
+    case classicTwo
     case spark
 
     static func from(preset: String) -> KODEAvatarStyle {
-        preset == AvatarPreset.spark.rawValue || preset == "spark" ? .spark : .standart
+        switch AvatarPreset.parse(preset) {
+        case .spark: return .spark
+        case .classicTwo: return .classicTwo
+        case .classicOne: return .classicOne
+        }
     }
 
     static func from(preset: AvatarPreset) -> KODEAvatarStyle {
-        preset == .spark ? .spark : .standart
+        from(preset: preset.rawValue)
     }
 }
 
@@ -20,29 +25,27 @@ struct KODEMascotAvatar: View {
     var animated: Bool = true
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: animated ? 1.0 / 24.0 : 10, paused: !animated)) { context in
+        TimelineView(.animation(minimumInterval: style == .spark && animated ? 1.0 / 24.0 : 10, paused: style != .spark || !animated)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
-            let pulse = animated ? 0.5 + 0.5 * sin(t * 1.7) : 0.5
+            let pulse = style == .spark && animated ? 0.5 + 0.5 * sin(t * 1.7) : 0.5
             ZStack {
                 Circle()
                     .fill(
                         RadialGradient(
-                            colors: style == .spark
-                                ? [Color(hex: "FFF4C2"), Color(hex: "F5B544"), Color(hex: "7C3AED")]
-                                : [Color(hex: "6EE7A8"), Color(hex: "0F766E"), Color(hex: "0B111C")],
+                            colors: colors,
                             center: .topLeading,
                             startRadius: 2,
                             endRadius: size
                         )
                     )
                 Circle()
-                    .stroke(Color.white.opacity(0.35 + 0.25 * pulse), lineWidth: max(1.2, size * 0.035))
+                    .stroke(Color.white.opacity(style == .spark ? 0.35 + 0.25 * pulse : 0.28), lineWidth: max(1.2, size * 0.035))
                     .padding(size * 0.08)
-                Image(systemName: style == .spark ? "sparkles" : "person.fill")
+                Image(systemName: symbol)
                     .font(.system(size: size * 0.42, weight: .bold))
                     .foregroundStyle(.white)
-                    .shadow(color: .white.opacity(0.55), radius: animated ? 6 : 2)
-                    .scaleEffect(animated ? 0.96 + 0.06 * pulse : 1)
+                    .shadow(color: .white.opacity(style == .spark ? 0.55 : 0.2), radius: style == .spark && animated ? 6 : 1)
+                    .scaleEffect(style == .spark && animated ? 0.96 + 0.06 * pulse : 1)
                 if style == .spark {
                     ForEach(0..<3, id: \.self) { index in
                         Image(systemName: "sparkle")
@@ -57,6 +60,25 @@ struct KODEMascotAvatar: View {
             .clipShape(Circle())
         }
         .frame(width: size, height: size)
+    }
+
+    private var colors: [Color] {
+        switch style {
+        case .classicOne:
+            return [Color(hex: "6EE7A8"), Color(hex: "0F766E"), Color(hex: "0B111C")]
+        case .classicTwo:
+            return [Color(hex: "93C5FD"), Color(hex: "1E3A8A"), Color(hex: "0B111C")]
+        case .spark:
+            return [Color(hex: "FFF4C2"), Color(hex: "F5B544"), Color(hex: "7C3AED")]
+        }
+    }
+
+    private var symbol: String {
+        switch style {
+        case .classicOne: return "person.fill"
+        case .classicTwo: return "moon.fill"
+        case .spark: return "sparkles"
+        }
     }
 }
 
@@ -91,19 +113,22 @@ struct AvatarPresetPicker: View {
     var onPick: (AvatarPreset) -> Void
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 10) {
             ForEach(AvatarPreset.allCases) { preset in
-                let locked = preset == .spark && !AvatarUnlock.sparkUnlocked(count: model.sparkCount)
+                let locked = preset == .spark && !model.ownedSparkItems.contains("spark_avatar")
                 Button {
-                    guard !locked else { return }
+                    if locked {
+                        model.showSpark = true
+                        return
+                    }
                     onPick(preset)
                 } label: {
                     VStack(spacing: 6) {
                         ZStack {
-                            KODEMascotAvatar(style: KODEAvatarStyle.from(preset: preset), size: 58, accent: model.palette.accent, animated: !model.settings.reduceMotion)
-                            AvatarFrameRing(frameID: preset.frameID, size: 58, animated: !model.settings.reduceMotion)
+                            KODEMascotAvatar(style: KODEAvatarStyle.from(preset: preset), size: 54, accent: model.palette.accent, animated: preset == .spark && !model.settings.reduceMotion)
+                            AvatarFrameRing(frameID: preset.frameID, size: 54, animated: !model.settings.reduceMotion)
                             if locked {
-                                Circle().fill(Color.black.opacity(0.45)).frame(width: 58, height: 58)
+                                Circle().fill(Color.black.opacity(0.45)).frame(width: 54, height: 54)
                                 Image(systemName: "lock.fill")
                                     .foregroundStyle(Color(hex: "F5B544"))
                                     .shadow(color: Color(hex: "F5B544").opacity(0.8), radius: 6)
@@ -111,13 +136,13 @@ struct AvatarPresetPicker: View {
                         }
                         Text(preset.turkishLabel).font(.caption2.weight(.semibold))
                         if locked {
-                            Text("\(AvatarUnlock.sparkThreshold) Spark ile aç")
+                            Text("Mağaza")
                                 .font(.caption2)
                                 .foregroundStyle(model.palette.secondary)
                         }
                     }
                     .padding(8)
-                    .background(model.profile.avatarPreset == preset ? model.palette.accent.opacity(0.22) : model.palette.elevated)
+                    .background(model.profile.avatarPreset == preset && model.profile.photoFile == nil ? model.palette.accent.opacity(0.22) : model.palette.elevated)
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
                 .buttonStyle(KODEPressButtonStyle())

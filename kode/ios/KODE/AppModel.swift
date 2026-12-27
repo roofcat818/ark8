@@ -76,6 +76,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var pendingOpenChatID: String?
     @Published var pendingFeedQuote: FeedQuoteWire?
     @Published var sparkCount = 0
+    @Published var ownedSparkItems: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "kode.ownedSparkItems") ?? [])
+    @Published var sparkCatalog: [SparkStoreItem] = [
+        SparkStoreItem(id: SparkStoreCatalog.sparkAvatarItemID, title: "Spark avatar", detail: "Animasyonlu profil ve kendi çerçevesi", price: SparkStoreCatalog.sparkAvatarPrice)
+    ]
     var memberAvatarFiles: [String: String] = UserDefaults.standard.dictionary(forKey: "kode.memberAvatarFiles") as? [String: String] ?? [:]
     var memberAvatarPreset: [String: String] = UserDefaults.standard.dictionary(forKey: "kode.memberAvatarPreset") as? [String: String] ?? [:]
     var memberAvatarFrame: [String: String] = UserDefaults.standard.dictionary(forKey: "kode.memberAvatarFrame") as? [String: String] ?? [:]
@@ -297,7 +301,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             if let contact = contacts.first(where: { $0.id == resolved }) { return contact.avatarPreset }
             if let preset = memberAvatarPreset[resolved] { return preset }
         }
-        return AvatarPreset.standart.rawValue
+        return AvatarPreset.classicOne.rawValue
     }
 
     func avatarFrame(personID: String? = nil, name: String = "", callIdentity: String? = nil) -> String? {
@@ -969,6 +973,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         profile.bio = ProfileNotes.shown(notes: profile.notes, selected: profile.selectedNoteIndex, bio: profile.bio)
         profile.presence = .online
         profile.statusText = profile.presence.turkishLabel
+        if profile.avatarPreset == .spark && !ownedSparkItems.contains(SparkStoreCatalog.sparkAvatarItemID) {
+            profile.avatarPreset = .classicOne
+        }
         profile.avatarSymbol = profile.avatarPreset.symbol
         profile.setupComplete = true
         onboarded = true
@@ -1819,7 +1826,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         nudgeSentAt[contact.id, default: []].append(now)
         lastNudgeAt[contact.id] = now
         noteUserActivity()
-        haptics.softTick()
+        playClassicNudge(spark: false)
         messages.append(
             ChatMessage(
                 id: UUID().uuidString,
@@ -4369,7 +4376,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             waveform = VoiceNoteFormat.fallbackBars(seed: audio ?? payload.senderKodeID)
         case .nudge:
             kind = .nudge
-            text = "\(contact.shownName) sana titreşim gönderdi"
+            text = "\(contact.shownName) titreşim gönderdi"
         case .viewOnce:
             if let wire = try? JSONDecoder().decode(ViewOncePhotoWire.self, from: payload.body) {
                 Task { await self.ingestViewOncePhoto(wire, from: contact, messageID: payload.messageID) }
@@ -4725,7 +4732,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 preview: "Titreşim",
                 isNudge: true
             )
-            haptics.nudgeBurst()
+            playClassicNudge(spark: false)
             let shown = contact.id
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
                 guard let self, self.incomingBanner?.contactID == shown else { return }
@@ -4734,10 +4741,19 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
     }
 
-    private func playNudgeBurst(from contact: Contact) {
+    func usesSparkAvatar(personID: String? = nil, contact: Contact? = nil) -> Bool {
+        if let contact {
+            return contact.avatarPreset == AvatarPreset.spark.rawValue && contactImage(contact) == nil
+        }
+        if personID == nil || personID == kodeID {
+            return profile.avatarPreset == .spark && profile.photoFile == nil
+        }
+        return avatarPreset(personID: personID) == AvatarPreset.spark.rawValue && avatarImage(personID: personID) == nil
+    }
+
+    private func playClassicNudge(spark: Bool, from contact: Contact? = nil) {
         if settings.hapticPattern || settings.nudgeEnabled { haptics.nudgeBurst() }
-        haptics.playEffectSound("fx-notify")
-        nudgeBurst = NudgeBurstState(contactID: contact.id, name: contact.shownName, trigger: (nudgeBurst?.trigger ?? 0) + 1)
+        haptics.playNudgeSound()
         if settings.shakeAnimation, !settings.reduceMotion {
             nudgeShake = true
             nudgeShakeTrigger += 1
@@ -4745,9 +4761,18 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 self.nudgeShake = false
             }
         }
+        guard spark, let contact else {
+            nudgeBurst = nil
+            return
+        }
+        nudgeBurst = NudgeBurstState(contactID: contact.id, name: contact.shownName, trigger: (nudgeBurst?.trigger ?? 0) + 1, spark: true)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.7) { [weak self] in
             self?.nudgeBurst = nil
         }
+    }
+
+    private func playNudgeBurst(from contact: Contact) {
+        playClassicNudge(spark: usesSparkAvatar(contact: contact), from: contact)
     }
 
     func openIncomingBanner() {

@@ -354,6 +354,57 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         }
     }
 
+    struct StoreCatalogEntry {
+        var id: String
+        var price: Int
+    }
+
+    struct StoreInventory {
+        var balance: Int
+        var owned: [String]
+        var catalog: [StoreCatalogEntry]
+    }
+
+    struct StorePurchaseResult {
+        var ok: Bool
+        var code: String?
+        var balance: Int
+        var owned: [String]
+    }
+
+    func fetchStoreInventory() async -> StoreInventory? {
+        await withCheckedContinuation { continuation in
+            postJSON(path: "/v1/store/inventory", body: [:]) { ok, json in
+                guard ok, let json else {
+                    continuation.resume(returning: nil)
+                    return
+                }
+                let catalog = (json["catalog"] as? [[String: Any]] ?? []).compactMap { row -> StoreCatalogEntry? in
+                    guard let id = row["id"] as? String else { return nil }
+                    return StoreCatalogEntry(id: id, price: row["price"] as? Int ?? 0)
+                }
+                continuation.resume(returning: StoreInventory(
+                    balance: json["balance"] as? Int ?? 0,
+                    owned: json["owned"] as? [String] ?? [],
+                    catalog: catalog
+                ))
+            }
+        }
+    }
+
+    func purchaseStoreItem(item: String, requestId: String) async -> StorePurchaseResult? {
+        await withCheckedContinuation { continuation in
+            postJSON(path: "/v1/store/purchase", body: ["item": item, "requestId": requestId]) { ok, json in
+                continuation.resume(returning: StorePurchaseResult(
+                    ok: ok,
+                    code: json?["c"] as? String,
+                    balance: json?["balance"] as? Int ?? 0,
+                    owned: json?["owned"] as? [String] ?? []
+                ))
+            }
+        }
+    }
+
     func registerVoIP(token: String) async {
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             postJSON(path: "/v1/voip/register", body: ["token": token]) { _, _ in

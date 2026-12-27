@@ -101,8 +101,7 @@ struct OnboardingView: View {
 
                 ProfileAvatarView(size: 88)
                 AvatarPresetPicker { preset in
-                    model.profile.avatarPreset = preset
-                    model.profile.avatarSymbol = preset.symbol
+                    model.chooseAvatarPreset(preset)
                 }
                 HStack {
                     PhotosPicker(selection: $pickerItem, matching: .images) {
@@ -177,8 +176,7 @@ struct AccountOnboardingView: View {
                             authField("Takma ad", text: $nick)
                             ProfileAvatarView(size: 72)
                             AvatarPresetPicker { preset in
-                                model.profile.avatarPreset = preset
-                                model.profile.avatarSymbol = preset.symbol
+                                model.chooseAvatarPreset(preset)
                             }
                         }
                         authField("KODE ADI", text: $username)

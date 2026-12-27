@@ -133,7 +133,6 @@ struct CallMinimizedBar: View {
 struct IncomingBannerView: View {
     @EnvironmentObject var model: AppModel
     let banner: IncomingBanner
-    @State private var nudgeShakeTick = 0
 
     var body: some View {
         Button {
@@ -141,11 +140,9 @@ struct IncomingBannerView: View {
         } label: {
             HStack(spacing: 10) {
                 if banner.isNudge {
-                    KAvatar(name: banner.name, personID: banner.contactID, size: 36, animated: !model.settings.reduceMotion)
-                        .shadow(color: model.palette.accent.opacity(0.8), radius: 10)
-                        .modifier(NudgeShakeModifier(trigger: nudgeShakeTick))
+                    KAvatar(name: banner.name, personID: banner.contactID, size: 36, animated: false)
                     Image(systemName: "iphone.radiowaves.left.and.right")
-                        .foregroundStyle(model.palette.accent)
+                        .foregroundStyle(model.palette.secondary)
                 } else {
                     Image(systemName: "bubble.left.fill")
                         .foregroundStyle(model.palette.accent)
@@ -159,20 +156,10 @@ struct IncomingBannerView: View {
             .padding(12)
             .background(model.palette.elevated)
             .clipShape(RoundedRectangle(cornerRadius: 16))
-            .overlay(
-                RoundedRectangle(cornerRadius: 16)
-                    .stroke(banner.isNudge ? model.palette.accent.opacity(0.7) : Color.clear, lineWidth: 1)
-            )
-            .shadow(color: banner.isNudge ? model.palette.accent.opacity(0.45) : .clear, radius: 12)
             .padding(.horizontal, 16)
         }
         .buttonStyle(KODEPressButtonStyle())
         .foregroundStyle(model.palette.text)
-        .onAppear {
-            if banner.isNudge, !model.settings.reduceMotion {
-                nudgeShakeTick += 1
-            }
-        }
     }
 }
 

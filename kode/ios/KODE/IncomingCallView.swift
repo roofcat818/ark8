@@ -11,7 +11,7 @@ struct IncomingCallView: View {
     }
 
     private var sparkCaller: Bool {
-        model.avatarFrame(personID: call.contactID, name: call.contactName) == "spark"
+        model.usesSparkAvatar(personID: call.contactID)
     }
 
     private var quiet: Bool { reduceMotion || model.settings.reduceMotion }

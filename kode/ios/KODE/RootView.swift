@@ -100,7 +100,7 @@ struct RootView: View {
                     }
             }
 
-            if let burst = model.nudgeBurst {
+            if let burst = model.nudgeBurst, burst.spark {
                 NudgeBurstOverlay(burst: burst)
             }
 
@@ -122,7 +122,6 @@ struct RootView: View {
                 }
             }
         }
-        .modifier(NudgeShakeModifier(trigger: model.nudgeShakeTrigger))
         .tint(model.palette.accent)
         .animation(KODEMotion.snap, value: model.onboarded)
         .animation(KODEMotion.snap, value: model.locked)
@@ -201,10 +200,7 @@ struct NudgeShakeModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .offset(
-                x: sin(phase * .pi * 14) * 26 * (1 - phase),
-                y: cos(phase * .pi * 11) * 16 * (1 - phase)
-            )
+            .offset(x: sin(phase * .pi * 16) * 28 * (1 - phase))
             .onChange(of: trigger) { _, _ in start() }
     }
 

@@ -21,7 +21,7 @@ struct Contact: Identifiable, Codable, Equatable {
     var localNickname: String = ""
     var archived: Bool = false
     var blocked: Bool = false
-    var avatarPreset: String = "standart"
+    var avatarPreset: String = "classic_1"
     var avatarFrame: String? = nil
     var isInitiator: Bool = true
     var inboxToken: String = ""
@@ -116,7 +116,7 @@ struct Contact: Identifiable, Codable, Equatable {
         localNickname = try c.decodeIfPresent(String.self, forKey: .localNickname) ?? ""
         archived = try c.decodeIfPresent(Bool.self, forKey: .archived) ?? false
         blocked = try c.decodeIfPresent(Bool.self, forKey: .blocked) ?? false
-        avatarPreset = try c.decodeIfPresent(String.self, forKey: .avatarPreset) ?? "standart"
+        avatarPreset = try c.decodeIfPresent(String.self, forKey: .avatarPreset) ?? "classic_1"
         avatarFrame = try c.decodeIfPresent(String.self, forKey: .avatarFrame)
         isInitiator = try c.decodeIfPresent(Bool.self, forKey: .isInitiator) ?? true
         let storedInbox = try c.decodeIfPresent(String.self, forKey: .inboxToken) ?? ""
@@ -425,6 +425,7 @@ struct NudgeBurstState: Equatable {
     var contactID: String
     var name: String
     var trigger: Int
+    var spark: Bool = false
 }
 
 enum EmojiEffect: String, Equatable {
@@ -555,29 +556,26 @@ private extension Character {
     }
 }
 
-enum AvatarUnlock {
-    /// Testing threshold. The shipping unlock will be 50 Spark.
-    static let sparkThreshold = 1
-
-    static func sparkUnlocked(count: Int) -> Bool {
-        count >= sparkThreshold
-    }
-}
-
 enum AvatarPreset: String, Codable, CaseIterable, Identifiable {
-    case standart
-    case spark
+    case classicOne = "classic_1"
+    case classicTwo = "classic_2"
+    case spark = "spark"
+
+    static let standart = AvatarPreset.classicOne
 
     var id: String { rawValue }
+    var isFree: Bool { self != .spark }
     var turkishLabel: String {
         switch self {
-        case .standart: return "Standart"
+        case .classicOne: return "Klasik"
+        case .classicTwo: return "Gece"
         case .spark: return "Spark"
         }
     }
     var symbol: String {
         switch self {
-        case .standart: return "person.crop.circle"
+        case .classicOne: return "person.crop.circle"
+        case .classicTwo: return "moon.circle"
         case .spark: return "sparkle"
         }
     }
@@ -585,7 +583,15 @@ enum AvatarPreset: String, Codable, CaseIterable, Identifiable {
 
     init(from decoder: Decoder) throws {
         let raw = try decoder.singleValueContainer().decode(String.self)
-        self = raw == AvatarPreset.spark.rawValue ? .spark : .standart
+        self = AvatarPreset.parse(raw)
+    }
+
+    static func parse(_ raw: String) -> AvatarPreset {
+        switch raw {
+        case AvatarPreset.spark.rawValue, "spark": return .spark
+        case AvatarPreset.classicTwo.rawValue, "gece": return .classicTwo
+        default: return .classicOne
+        }
     }
 }
 
@@ -608,7 +614,7 @@ struct ProfileState: Codable, Equatable {
     var avatarSymbol: String = "person.crop.circle"
     var photoFile: String? = nil
     var presence: PresenceStatus = .online
-    var avatarPreset: AvatarPreset = .standart
+    var avatarPreset: AvatarPreset = .classicOne
     var setupComplete: Bool = false
     var nowPlaying: NowPlayingTrack? = nil
     var lastSeenAt: Date? = nil
@@ -634,7 +640,7 @@ struct ProfileState: Codable, Equatable {
         avatarSymbol = try c.decodeIfPresent(String.self, forKey: .avatarSymbol) ?? "person.crop.circle"
         photoFile = try c.decodeIfPresent(String.self, forKey: .photoFile)
         presence = try c.decodeIfPresent(PresenceStatus.self, forKey: .presence) ?? .online
-        avatarPreset = try c.decodeIfPresent(AvatarPreset.self, forKey: .avatarPreset) ?? .standart
+        avatarPreset = try c.decodeIfPresent(AvatarPreset.self, forKey: .avatarPreset) ?? .classicOne
         setupComplete = try c.decodeIfPresent(Bool.self, forKey: .setupComplete) ?? false
         nowPlaying = try c.decodeIfPresent(NowPlayingTrack.self, forKey: .nowPlaying)
         lastSeenAt = try c.decodeIfPresent(Date.self, forKey: .lastSeenAt)

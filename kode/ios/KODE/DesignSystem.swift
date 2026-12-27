@@ -787,33 +787,6 @@ struct SparkTopButton: View {
     }
 }
 
-struct SparkComingSoonSheet: View {
-    @EnvironmentObject var model: AppModel
-
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 18) {
-                SparkGlowMark(size: 72)
-                Text("Spark çok yakında")
-                    .font(KODEType.title)
-                    .foregroundStyle(model.palette.text)
-                SparkCountBadge(count: model.sparkCount)
-                Text("Beğeniler ve hikâye Spark’ları bu toplamda birikir.")
-                    .font(KODEType.caption)
-                    .foregroundStyle(model.palette.secondary)
-                    .multilineTextAlignment(.center)
-                Spacer()
-            }
-            .padding(24)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(model.palette.background.ignoresSafeArea())
-            .navigationTitle("Spark")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton { model.showSpark = false } } }
-            .task { await model.refreshSparkCount() }
-        }
-    }
-}
 
 enum ChatPreview {
     static func label(for message: ChatMessage) -> String {
@@ -931,33 +904,26 @@ struct NudgeSystemLine: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            KAvatar(name: name, personID: personID, size: 22, animated: !model.settings.reduceMotion)
-            Image(systemName: "iphone.radiowaves.left.and.right")
+            Image(systemName: sparkLine ? "sparkles" : "iphone.radiowaves.left.and.right")
                 .font(.caption.weight(.bold))
-                .foregroundStyle(model.palette.accent)
-                .symbolEffect(.variableColor.iterative, isActive: !model.settings.reduceMotion)
+                .foregroundStyle(sparkLine ? Color(hex: "F5B544") : model.palette.secondary)
             Text(nudgeCaption)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(model.palette.text)
+                .foregroundStyle(model.palette.secondary)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
-        .background(
-            Capsule()
-                .fill(model.palette.accent.opacity(0.16))
-                .shadow(color: model.palette.accent.opacity(0.55), radius: 10)
-        )
-        .overlay(
-            Capsule().stroke(model.palette.accent.opacity(0.7), lineWidth: 1)
-        )
+        .background(Capsule().fill(model.palette.surface))
         .frame(maxWidth: .infinity)
     }
 
+    private var sparkLine: Bool {
+        model.usesSparkAvatar(personID: personID)
+    }
+
     private var nudgeCaption: String {
-        if message.outgoing { return "Titreşim gönderdin" }
-        let trimmed = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty || trimmed == "Titreşim" { return "\(name) titreşim gönderdi" }
-        return trimmed
+        if message.outgoing { return sparkLine ? "Spark titreşim gönderdin" : "Titreşim gönderdin" }
+        return "\(name) titreşim gönderdi"
     }
 }
 
@@ -968,30 +934,46 @@ struct NudgeBurstOverlay: View {
     @State private var popped = false
     @State private var flying = false
     @State private var ripple = false
-    @State private var shake: CGFloat = 0
+    @State private var sparks = false
 
     private var quiet: Bool { reduceMotion || model.settings.reduceMotion }
 
     var body: some View {
         GeometryReader { geo in
             let center = CGPoint(x: geo.size.width / 2, y: geo.size.height * 0.42)
-            let dock = CGPoint(x: 36, y: geo.size.height - 120)
             ZStack {
-                Color.black.opacity(quiet ? 0.12 : 0.28).ignoresSafeArea()
+                LinearGradient(
+                    colors: [Color(hex: "1A1208").opacity(0.72), Color(hex: "3B2410").opacity(0.55), Color(hex: "F5B544").opacity(0.28)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                .ignoresSafeArea()
                 if !quiet {
                     ForEach(0..<3, id: \.self) { index in
                         Circle()
-                            .stroke(model.palette.accent.opacity(ripple ? 0 : 0.7), lineWidth: 3)
+                            .stroke(Color(hex: "F5B544").opacity(ripple ? 0 : 0.75), lineWidth: 3)
                             .frame(width: ripple ? 280 + CGFloat(index) * 36 : 70, height: ripple ? 280 + CGFloat(index) * 36 : 70)
                             .position(center)
                     }
+                    ForEach(0..<14, id: \.self) { index in
+                        Image(systemName: "sparkle")
+                            .font(.system(size: index.isMultiple(of: 2) ? 16 : 11, weight: .bold))
+                            .foregroundStyle(Color(hex: "FFF4C2"))
+                            .position(
+                                x: center.x + CGFloat(cos(Double(index) / 14 * .pi * 2)) * (sparks ? 150 : 28),
+                                y: center.y + CGFloat(sin(Double(index) / 14 * .pi * 2)) * (sparks ? 150 : 28)
+                            )
+                            .opacity(sparks ? 0.15 : 1)
+                    }
                 }
-                KAvatar(name: burst.name, personID: burst.contactID, size: flying ? 36 : 132, animated: !quiet)
-                    .shadow(color: model.palette.accent.opacity(0.85), radius: quiet ? 8 : 28)
-                    .scaleEffect(popped ? 1 : 0.2)
-                    .opacity(popped ? (flying ? 0.15 : 1) : 0)
-                    .offset(x: quiet ? 0 : sin(shake * .pi * 12) * 16, y: quiet ? 0 : cos(shake * .pi * 10) * 10)
-                    .position(flying && !quiet ? dock : center)
+                ZStack {
+                    AvatarFrameRing(frameID: "spark", size: flying ? 36 : 132, animated: !quiet)
+                    KAvatar(name: burst.name, personID: burst.contactID, size: flying ? 36 : 132, animated: !quiet)
+                }
+                .shadow(color: Color(hex: "F5B544").opacity(0.9), radius: quiet ? 8 : 28)
+                .scaleEffect(popped ? 1 : 0.2)
+                .opacity(popped ? (flying ? 0.15 : 1) : 0)
+                .position(center)
             }
             .onAppear { start() }
         }
@@ -1005,7 +987,7 @@ struct NudgeBurstOverlay: View {
         }
         withAnimation(.spring(response: 0.32, dampingFraction: 0.62)) { popped = true }
         withAnimation(.easeOut(duration: 0.9)) { ripple = true }
-        withAnimation(.easeInOut(duration: 1.0)) { shake = 1 }
+        withAnimation(.easeOut(duration: 1.05)) { sparks = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.05) {
             withAnimation(.easeIn(duration: 0.45)) { flying = true }
         }
