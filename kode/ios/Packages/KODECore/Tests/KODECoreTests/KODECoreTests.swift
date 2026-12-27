@@ -1015,6 +1015,18 @@ final class KODECoreTests: XCTestCase {
         XCTAssertEqual(CallChrome.occupancyLabel(count: 2), "2 kişi içeride")
         XCTAssertTrue(CallChrome.isGroupCall(contactID: "g:abc"))
         XCTAssertFalse(CallChrome.isGroupCall(contactID: "KODE-AAAA-BBBB"))
+        XCTAssertEqual(CallChrome.groupID(from: "g:abc"), "abc")
+        XCTAssertEqual(CallChrome.alanRoomContactID(alanID: "alan1", roomID: "room2"), "a:alan1:room2")
+        XCTAssertEqual(CallChrome.alanRoomIDs(from: "a:alan1:room2")?.alanID, "alan1")
+        XCTAssertEqual(CallChrome.alanRoomIDs(from: "a:alan1:room2")?.roomID, "room2")
+        XCTAssertEqual(CallChrome.minimizedBarText(elapsed: 75), "Aramada · 01:15")
+        let earlier = Date(timeIntervalSince1970: 10)
+        let later = Date(timeIntervalSince1970: 20)
+        XCTAssertEqual(CallChrome.unreadCount(incomingCreatedAt: [earlier, later], lastRead: earlier, now: later), 1)
+        XCTAssertEqual(CallChrome.unreadCount(incomingCreatedAt: [earlier, later], lastRead: nil, now: later), 2)
+        let alanKey = Data(repeating: 7, count: 32)
+        XCTAssertEqual(GroupCrypto.alanRoomKey(alanKey: alanKey, roomID: "oda"), GroupCrypto.alanRoomKey(alanKey: alanKey, roomID: "oda"))
+        XCTAssertNotEqual(GroupCrypto.alanRoomKey(alanKey: alanKey, roomID: "oda"), GroupCrypto.alanRoomKey(alanKey: alanKey, roomID: "diger"))
     }
 
     func testFeedTTLLabels() {

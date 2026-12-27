@@ -155,7 +155,7 @@ struct VoiceCallView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 14) {
-                HStack(spacing: 22) {
+                HStack(spacing: 12) {
                     toggle("Sessiz", model.callMuted || model.callEngine.muted, "mic.slash") {
                         model.setCallMuted(!model.callMuted)
                     }
@@ -166,6 +166,7 @@ struct VoiceCallView: View {
                         model.toggleCallScreenShare()
                     }
                     callRouteMenu
+                    CallChatButton()
                 }
                 Button(model.t("call.hangup")) { model.endCall() }
                     .buttonStyle(KODEPrimaryButton())
@@ -206,7 +207,7 @@ struct VoiceCallView: View {
         } label: {
             VStack {
                 Image(systemName: model.callAudioOutput == .speaker ? "speaker.wave.2.fill" : (model.callAudioOutput == .headset ? "headphones" : "iphone"))
-                    .padding(16)
+                    .padding(12)
                     .background(model.palette.elevated)
                     .clipShape(Circle())
                 Text(CallAudioRouteLogic.label(for: model.callAudioOutput)).font(.caption2)
@@ -224,7 +225,7 @@ struct VoiceCallView: View {
         Button(action: action) {
             VStack {
                 Image(systemName: icon)
-                    .padding(16)
+                    .padding(12)
                     .background(on ? model.palette.accent.opacity(0.3) : model.palette.elevated)
                     .clipShape(Circle())
                 Text(title).font(.caption2)

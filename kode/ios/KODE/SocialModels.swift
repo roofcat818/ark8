@@ -75,6 +75,14 @@ struct GroupWireMessage: Codable {
     var senderName: String
 }
 
+struct AlanRoomWireMessage: Codable {
+    var alanID: String
+    var roomID: String
+    var messageID: String
+    var text: String
+    var senderName: String
+}
+
 struct FeedNotice: Codable {
     var postID: String
     var authorID: String

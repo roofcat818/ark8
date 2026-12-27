@@ -22,6 +22,42 @@ public enum CallChrome {
         guard count > 0 else { return nil }
         return "\(count) kişi içeride"
     }
+
+    public static func clock(_ interval: TimeInterval) -> String {
+        let total = max(0, Int(interval))
+        return String(format: "%02d:%02d", total / 60, total % 60)
+    }
+
+    public static func minimizedBarText(elapsed: TimeInterval) -> String {
+        "Aramada · \(clock(elapsed))"
+    }
+
+    public static func groupID(from contactID: String) -> String? {
+        guard contactID.hasPrefix("g:") else { return nil }
+        let id = String(contactID.dropFirst(2))
+        return id.isEmpty ? nil : id
+    }
+
+    public static func alanRoomIDs(from contactID: String) -> (alanID: String, roomID: String)? {
+        guard contactID.hasPrefix("a:") else { return nil }
+        let parts = contactID.dropFirst(2).split(separator: ":", maxSplits: 1).map(String.init)
+        guard parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty else { return nil }
+        return (parts[0], parts[1])
+    }
+
+    public static func alanRoomContactID(alanID: String, roomID: String) -> String {
+        "a:\(alanID):\(roomID)"
+    }
+
+    public static func unreadCount(
+        incomingCreatedAt: [Date],
+        lastRead: Date?,
+        now: Date = Date()
+    ) -> Int {
+        incomingCreatedAt.filter { created in
+            created <= now && (lastRead == nil || created > lastRead!)
+        }.count
+    }
 }
 
 public enum FeedTTLLabel {

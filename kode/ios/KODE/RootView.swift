@@ -51,10 +51,17 @@ struct RootView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 20))
             }
 
+            if model.callMinimized, let call = model.activeCall {
+                VStack {
+                    CallMinimizedBar(call: call)
+                    Spacer()
+                }
+            }
+
             if let banner = model.incomingBanner, model.activeChatID != banner.contactID {
                 VStack {
                     IncomingBannerView(banner: banner)
-                        .padding(.top, 54)
+                        .padding(.top, model.callMinimized ? 86 : 54)
                     Spacer()
                 }
             }
@@ -108,8 +115,12 @@ struct RootView: View {
             Text("KODE şifreli arama için mikrofon izni gerekli. Ayarlar’dan mikrofonu açabilirsiniz.")
         }
         .fullScreenCover(item: Binding(
-            get: { model.activeCall },
-            set: { model.activeCall = $0 }
+            get: { model.callMinimized ? nil : model.activeCall },
+            set: { newValue in
+                if newValue == nil, model.activeCall != nil {
+                    model.callMinimized = true
+                }
+            }
         )) { call in
             if call.contactID.hasPrefix("g:") || call.contactID.hasPrefix("a:") {
                 GroupCallView(call: call)

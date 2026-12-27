@@ -105,6 +105,7 @@ struct GroupChatScreen: View {
         .sheet(isPresented: $showMembers) {
             GroupMembersSheet(groupID: groupID)
         }
+        .onAppear { model.markChatRead("g:\(groupID)") }
     }
 }
 

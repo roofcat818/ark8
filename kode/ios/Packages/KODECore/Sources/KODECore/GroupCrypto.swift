@@ -51,6 +51,14 @@ public enum GroupCrypto {
     public static func canAddMember(currentCount: Int) -> Bool {
         currentCount < KodeLimits.groupMembersMax
     }
+
+    public static func alanRoomKey(alanKey: Data, roomID: String) -> Data {
+        let mac = HMAC<SHA256>.authenticationCode(
+            for: Data("kode-alan-room|\(roomID)".utf8),
+            using: SymmetricKey(data: alanKey)
+        )
+        return Data(mac)
+    }
 }
 
 public enum AlanInvite {

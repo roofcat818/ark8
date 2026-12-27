@@ -51,6 +51,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var showGIFDrawer = false
     @Published var activeChatID: String?
     @Published var pendingOpenChatID: String?
+    @Published var pendingOpenGroupID: String?
+    @Published var pendingOpenAlanID: String?
+    @Published var pendingOpenRoomID: String?
+    @Published var callMinimized = false
+    @Published var chatLastRead: [String: Date] = [:]
     @Published var invite: InviteTicket?
     @Published var relayConnected = false
     @Published var nudgeShake = false
@@ -1141,6 +1146,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             expiresAt: AutoDestructEngine.expiry(createdAt: now, interval: .twentyFourHours)
         )
         activeCall = record
+        callMinimized = false
+        markChatRead(record.contactID)
         callPhase = "ringing"
         callRoom = CallFrame.roomToken()
         callKey = CallFrame.freshCallKey()
@@ -1182,6 +1189,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         incomingCall = nil
         call.missed = false
         activeCall = call
+        callMinimized = false
+        markChatRead(call.contactID)
         callPhase = "connecting"
         callConnectedAt = nil
         sendCallSignal(type: "answer", callID: call.id, to: contact, extra: [
@@ -1368,8 +1377,62 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             calls.insert(record, at: 0)
         }
         activeCall = nil
+        callMinimized = false
         callPhase = ""
         persist()
+    }
+
+    func minimizeCallToChat() {
+        guard let call = activeCall else { return }
+        callMinimized = true
+        openChat(forCall: call)
+    }
+
+    func restoreCallScreen() {
+        guard activeCall != nil else { return }
+        callMinimized = false
+    }
+
+    func openChat(forCall call: CallRecord) {
+        if let groupID = CallChrome.groupID(from: call.contactID) {
+            selectedTab = 0
+            pendingOpenChatID = nil
+            pendingOpenGroupID = groupID
+            return
+        }
+        if let room = CallChrome.alanRoomIDs(from: call.contactID) {
+            selectedTab = 1
+            pendingOpenAlanID = room.alanID
+            pendingOpenRoomID = room.roomID
+            return
+        }
+        if call.contactID.hasPrefix("a:") {
+            selectedTab = 1
+            pendingOpenAlanID = String(call.contactID.dropFirst(2))
+            return
+        }
+        selectedTab = 0
+        pendingOpenGroupID = nil
+        pendingOpenChatID = call.contactID
+    }
+
+    func markChatRead(_ threadID: String) {
+        chatLastRead[threadID] = Date()
+    }
+
+    func unreadCount(for threadID: String) -> Int {
+        let stamps = messages(for: threadID).filter { !$0.outgoing }.map(\.createdAt)
+        return CallChrome.unreadCount(incomingCreatedAt: stamps, lastRead: chatLastRead[threadID])
+    }
+
+    var activeCallUnreadCount: Int {
+        guard let id = activeCall?.contactID else { return 0 }
+        return unreadCount(for: id)
+    }
+
+    var minimizedCallElapsed: TimeInterval {
+        let started = callConnectedAt ?? activeCall?.startedAt ?? Date()
+        return Date().timeIntervalSince(started)
     }
 
     private func sendCallSignal(type: String, callID: String, to contact: Contact, extra: [String: String] = [:]) {
@@ -2049,6 +2112,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @discardableResult
     func relayDidReceive(mailbox: String, id: String, blob: Data) -> Bool {
         if ingestGroupBlob(mailbox: mailbox, blob: blob) { return true }
+        if ingestAlanRoomBlob(mailbox: mailbox, blob: blob) { return true }
         for contact in contacts where !contact.blocked {
             guard var state = sessions[contact.id] else { continue }
             if let payload = try? SealedSender.open(blob: blob, state: &state) {
@@ -2426,6 +2490,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 record.missed = true
                 if settings.callLogRule == .twentyFourHours { calls.insert(record, at: 0) }
                 activeCall = nil
+                callMinimized = false
             }
             callPhase = ""
             toast = "Arama reddedildi"
@@ -2437,7 +2502,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             callConnectedAt = nil
             stopCallAudio()
             if incomingCall?.id == callID { incomingCall = nil }
-            if activeCall?.id == callID { activeCall = nil }
+            if activeCall?.id == callID {
+                activeCall = nil
+                callMinimized = false
+            }
             callPhase = ""
         case "media-key":
             if let raw = json["epoch"], let epoch = UInt32(raw), callKey.count == 32 {

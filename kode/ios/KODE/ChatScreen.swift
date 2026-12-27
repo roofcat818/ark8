@@ -74,6 +74,7 @@ struct ChatScreen: View {
         .animation(KODEMotion.snap, value: showDrawer)
         .onAppear {
             model.activeChatID = contact.id
+            model.markChatRead(contact.id)
             model.composerMode = model.settings.defaultComposer
             model.noteUserActivity()
         }

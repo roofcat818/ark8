@@ -39,7 +39,17 @@ extension AppModel {
     }
 
     func watchSocialMailboxes() {
-        relay.watchMailboxes(groups.map(\.mailbox))
+        var boxes = groups.map(\.mailbox)
+        for alan in alanlar {
+            for room in alan.rooms {
+                boxes.append(alanRoomMailbox(alan: alan, roomID: room.id))
+            }
+        }
+        relay.watchMailboxes(boxes)
+    }
+
+    func alanRoomMailbox(alan: KodeAlan, roomID: String) -> String {
+        GroupCrypto.mailboxToken(groupKey: GroupCrypto.alanRoomKey(alanKey: alan.key, roomID: roomID))
     }
 
     func createGroup(name: String) {
@@ -128,6 +138,7 @@ extension AppModel {
         alanlar.insert(alan, at: 0)
         persist()
         publishAlanInvite(alan)
+        watchSocialMailboxes()
     }
 
     func addAlanRoom(alanID: String, name: String) {
@@ -142,6 +153,7 @@ extension AppModel {
         alanlar[idx].rooms.append(KodeAlanRoom(id: UUID().uuidString, name: trimmed))
         persist()
         publishAlanInvite(alanlar[idx])
+        watchSocialMailboxes()
     }
 
     func joinAlan(code: String) {
@@ -170,12 +182,52 @@ extension AppModel {
                 self.alanlar.insert(alan, at: 0)
             }
             self.persist()
+            self.watchSocialMailboxes()
             self.toast = "Alana katıldınız"
         }
     }
 
     func startAlanRoomCall(alan: KodeAlan, room: KodeAlanRoom) {
-        startSharedSFUCall(title: "\(alan.name) · \(room.name)", roomSeed: "alan-\(alan.id)-\(room.id)", contactID: "a:\(alan.id)")
+        startSharedSFUCall(
+            title: "\(alan.name) · \(room.name)",
+            roomSeed: "alan-\(alan.id)-\(room.id)",
+            contactID: CallChrome.alanRoomContactID(alanID: alan.id, roomID: room.id)
+        )
+    }
+
+    func sendAlanRoomText(_ text: String, alan: KodeAlan, room: KodeAlanRoom) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let now = Date()
+        let thread = CallChrome.alanRoomContactID(alanID: alan.id, roomID: room.id)
+        let message = ChatMessage(
+            id: UUID().uuidString,
+            contactID: thread,
+            kind: .text,
+            text: trimmed,
+            audioFile: nil,
+            mediaFile: nil,
+            outgoing: true,
+            createdAt: now,
+            expiresAt: AutoDestructEngine.expiry(createdAt: now, interval: settings.defaultDestruct),
+            status: .sending,
+            replyTo: nil,
+            reaction: nil,
+            listened: true,
+            collapsed: false
+        )
+        messages.append(message)
+        persist()
+        let wire = AlanRoomWireMessage(alanID: alan.id, roomID: room.id, messageID: message.id, text: trimmed, senderName: profile.displayName)
+        let roomKey = GroupCrypto.alanRoomKey(alanKey: alan.key, roomID: room.id)
+        guard let plain = try? JSONEncoder().encode(wire),
+              let sealed = try? GroupCrypto.seal(plain, groupKey: roomKey) else {
+            markStatus(message.id, .failed)
+            return
+        }
+        relay.put(mailbox: alanRoomMailbox(alan: alan, roomID: room.id), id: Hex.encode(Data((0..<16).map { _ in UInt8.random(in: 0...255) })), blob: sealed) { [weak self] ok in
+            self?.markStatus(message.id, ok ? .sent : .failed)
+        }
     }
 
     func alanRoomKey(alanID: String, roomID: String) -> String {
@@ -325,6 +377,41 @@ extension AppModel {
         return true
     }
 
+    func ingestAlanRoomBlob(mailbox: String, blob: Data) -> Bool {
+        for alan in alanlar {
+            for room in alan.rooms {
+                let token = alanRoomMailbox(alan: alan, roomID: room.id)
+                guard token == mailbox || token == mailbox.lowercased() else { continue }
+                let roomKey = GroupCrypto.alanRoomKey(alanKey: alan.key, roomID: room.id)
+                guard let plain = try? GroupCrypto.open(blob, groupKey: roomKey),
+                      let wire = try? JSONDecoder().decode(AlanRoomWireMessage.self, from: plain) else { return false }
+                if messages.contains(where: { $0.id == wire.messageID }) { return true }
+                let now = Date()
+                messages.append(
+                    ChatMessage(
+                        id: wire.messageID,
+                        contactID: CallChrome.alanRoomContactID(alanID: alan.id, roomID: room.id),
+                        kind: .text,
+                        text: wire.text,
+                        audioFile: nil,
+                        mediaFile: nil,
+                        outgoing: false,
+                        createdAt: now,
+                        expiresAt: AutoDestructEngine.expiry(createdAt: now, interval: settings.defaultDestruct),
+                        status: .delivered,
+                        replyTo: nil,
+                        reaction: nil,
+                        listened: true,
+                        collapsed: false
+                    )
+                )
+                persist()
+                return true
+            }
+        }
+        return false
+    }
+
     private func publishAlanInvite(_ alan: KodeAlan) {
         guard let blob = try? JSONEncoder().encode(AlanInviteCard(alan: alan)) else { return }
         relay.putAlanInvite(slot: alanSlot(alan.inviteCode), blob: blob)
@@ -385,6 +472,8 @@ extension AppModel {
             expiresAt: AutoDestructEngine.expiry(createdAt: Date(), interval: .twentyFourHours)
         )
         activeCall = record
+        callMinimized = false
+        markChatRead(record.contactID)
         callPhase = "connecting"
         beginCallAudio(callID: record.id, handle: title, outgoing: true)
         Task { @MainActor in

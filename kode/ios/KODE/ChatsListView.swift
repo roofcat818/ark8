@@ -92,6 +92,14 @@ struct ChatsListView: View {
                     ChatScreen(contact: contact)
                 }
             }
+            .navigationDestination(isPresented: Binding(
+                get: { model.pendingOpenGroupID != nil },
+                set: { if !$0 { model.pendingOpenGroupID = nil } }
+            )) {
+                if let id = model.pendingOpenGroupID {
+                    GroupChatScreen(groupID: id)
+                }
+            }
         }
     }
 

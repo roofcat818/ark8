@@ -49,6 +49,69 @@ extension View {
     }
 }
 
+struct CallChatButton: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        Button {
+            model.minimizeCallToChat()
+        } label: {
+            VStack(spacing: 6) {
+                ZStack(alignment: .topTrailing) {
+                    Image(systemName: "bubble.left.and.bubble.right")
+                        .frame(width: 44, height: 44)
+                        .background(model.palette.elevated)
+                        .clipShape(Circle())
+                    if model.activeCallUnreadCount > 0 {
+                        Text(model.activeCallUnreadCount > 99 ? "99+" : "\(model.activeCallUnreadCount)")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(Color(hex: "C81E32"))
+                            .clipShape(Capsule())
+                            .offset(x: 6, y: -4)
+                    }
+                }
+                Text("Sohbet").font(KODEType.micro)
+            }
+        }
+        .foregroundStyle(model.palette.text)
+        .accessibilityLabel("Sohbet")
+    }
+}
+
+struct CallMinimizedBar: View {
+    @EnvironmentObject var model: AppModel
+    let call: CallRecord
+
+    var body: some View {
+        Button {
+            model.restoreCallScreen()
+        } label: {
+            TimelineView(.periodic(from: .now, by: 1)) { _ in
+                HStack(spacing: 8) {
+                    Image(systemName: "phone.fill")
+                    Text(CallChrome.minimizedBarText(elapsed: model.minimizedCallElapsed))
+                        .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                    Text(call.contactName)
+                        .font(.system(size: 13, weight: .medium))
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity)
+                .background(Color(hex: "C81E32"))
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Aramaya dön")
+        .background(Color(hex: "C81E32").ignoresSafeArea(edges: .top))
+    }
+}
+
 struct IncomingBannerView: View {
     @EnvironmentObject var model: AppModel
     let banner: IncomingBanner

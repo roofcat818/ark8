@@ -103,7 +103,7 @@ struct GroupCallView: View {
                     .font(KODEType.caption)
                     .foregroundStyle(model.palette.secondary)
             }
-            HStack(spacing: 18) {
+            HStack(spacing: 10) {
                 control("Sessiz", model.callMuted, "mic.slash") { model.setCallMuted(!model.callMuted) }
                 control("Kamera", model.callCameraOn, model.callCameraOn ? "video.fill" : "video.slash") {
                     model.toggleCallCamera()
@@ -118,12 +118,13 @@ struct GroupCallView: View {
                 } label: {
                     VStack(spacing: 6) {
                         Image(systemName: model.callAudioOutput == .speaker ? "speaker.wave.2.fill" : (model.callAudioOutput == .headset ? "headphones" : "iphone"))
-                            .frame(width: 48, height: 48)
+                            .frame(width: 44, height: 44)
                             .background(model.palette.elevated)
                             .clipShape(Circle())
                         Text(CallAudioRouteLogic.label(for: model.callAudioOutput)).font(KODEType.micro)
                     }
                 }
+                CallChatButton()
             }
             Button("Kapat") { model.endCall() }
                 .font(.headline)
@@ -144,7 +145,7 @@ struct GroupCallView: View {
         Button(action: action) {
             VStack(spacing: 6) {
                 Image(systemName: icon)
-                    .frame(width: 48, height: 48)
+                    .frame(width: 44, height: 44)
                     .background(on ? model.palette.accent.opacity(0.28) : model.palette.elevated)
                     .clipShape(Circle())
                 Text(title).font(KODEType.micro)
