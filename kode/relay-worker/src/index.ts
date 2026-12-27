@@ -33,7 +33,9 @@ import { mintTurnCredentials } from "./turn";
 import { appleAppSiteAssociation, landingPage } from "./landing";
 import { normalizeUsername } from "./accounts";
 
-export { RelayHubV3, CallRosterV3, AccountDirectory };
+export class RelayHubV4 extends RelayHubV3 {}
+export class CallRosterV4 extends CallRosterV3 {}
+export class AccountDirectoryV2 extends AccountDirectory {}
 
 const gifCache = new MemoryCache<GifItem[]>();
 const ipBuckets = new TokenBucket(8, 240);
