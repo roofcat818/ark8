@@ -12,6 +12,7 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
     var onFailed: (() -> Void)?
     var onRemoteVideo: ((RTCVideoTrack?) -> Void)?
     var onLocalVideo: ((RTCVideoTrack?) -> Void)?
+    var onRemoteDescriptionApplied: (() -> Void)?
 
     private static let factory: RTCPeerConnectionFactory = {
         RTCInitializeSSL()
@@ -30,6 +31,7 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
     private var ignoreOffer = false
     private var polite = false
     private var pendingRemote: [RTCIceCandidate] = []
+    private var pendingRemoteSDP: (RTCSessionDescription, String)?
     private var remoteReady = false
     private(set) var localFingerprint = ""
     private(set) var cameraEnabled = false
@@ -38,7 +40,11 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
     }
 
     func start(polite: Bool, preferSpeaker: Bool, iceServers: [IceServerConfig] = []) throws {
+        let queuedSDP = pendingRemoteSDP
+        let queuedICE = pendingRemote
         stop()
+        pendingRemoteSDP = queuedSDP
+        pendingRemote = queuedICE
         self.polite = polite
         try KODEAudioSession.activate(mode: .voiceChat, preferSpeaker: preferSpeaker)
         let rtcAudio = RTCAudioSession.sharedInstance()
@@ -67,6 +73,10 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
             throw NSError(domain: "KODECall", code: 10, userInfo: [NSLocalizedDescriptionKey: "WebRTC kurulamadı"])
         }
         self.peer = peer
+        if let pending = pendingRemoteSDP {
+            pendingRemoteSDP = nil
+            applyRemote(sdp: pending.0, expectedFingerprint: pending.1)
+        }
 
         let audioConstraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         let source = Self.factory.audioSource(with: audioConstraints)
@@ -101,7 +111,10 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
     }
 
     func applyRemote(sdp: RTCSessionDescription, expectedFingerprint: String) {
-        guard let peer else { return }
+        guard let peer else {
+            pendingRemoteSDP = (sdp, expectedFingerprint)
+            return
+        }
         let remotePrint = CallSignaling.extractFingerprint(from: sdp.sdp) ?? ""
         let expected = CallSignaling.normalizeFingerprint(expectedFingerprint)
         guard !remotePrint.isEmpty, remotePrint == expected else {
@@ -121,6 +134,7 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
                 }
                 self.remoteReady = true
                 self.flushCandidates()
+                self.onRemoteDescriptionApplied?()
                 if sdp.type == .offer {
                     self.createAnswer()
                 }
@@ -169,6 +183,7 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
         videoSource = nil
         audioTrack = nil
         pendingRemote.removeAll()
+        pendingRemoteSDP = nil
         remoteReady = false
         cameraEnabled = false
         localFingerprint = ""

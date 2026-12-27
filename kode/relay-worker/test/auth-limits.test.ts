@@ -57,18 +57,16 @@ describe("KODE worker abuse controls", () => {
 
   it("caps websocket connections per identity", async () => {
     const idn = await makeIdentity();
-    const a = await openWs(idn);
-    const b = await openWs(idn);
+    const sockets = [await openWs(idn), await openWs(idn), await openWs(idn), await openWs(idn)];
     const path = "/v1/ws";
     const { signHeaders } = await import("./helpers");
     const headers = {
       ...(await signHeaders(idn, "GET", path, new ArrayBuffer(0))),
       Upgrade: "websocket",
     };
-    const third = await SELF.fetch(`https://kode-relay.test${path}`, { headers });
-    expect(third.status).toBe(429);
-    a.close();
-    b.close();
+    const overflow = await SELF.fetch(`https://kode-relay.test${path}`, { headers });
+    expect(overflow.status).toBe(429);
+    for (const socket of sockets) socket.close();
   });
 
   it("rejects malformed websocket messages", async () => {

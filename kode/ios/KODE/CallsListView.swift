@@ -81,32 +81,26 @@ struct VoiceCallView: View {
     var body: some View {
         let contact = model.contacts.first(where: { $0.id == call.contactID })
         let sas = SASEmoji.pair(from: contact.map { model.safetyNumber(for: $0) } ?? "A1B2")
-        ZStack(alignment: .topTrailing) {
-            VStack(spacing: 24) {
-                Spacer()
-                if model.remoteWebRTCVideo, let track = model.activeRemoteVideoTrack {
-                    WebRTCVideoView(track: track)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 280)
-                        .clipShape(RoundedRectangle(cornerRadius: 22))
-                        .padding(.horizontal, 20)
-                } else if let jpeg = model.remoteCallJPEG, let image = UIImage(data: jpeg) {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 280)
-                        .clipShape(RoundedRectangle(cornerRadius: 22))
-                        .padding(.horizontal, 20)
-                } else {
+        let videoActive = model.callCameraOn || model.remoteWebRTCVideo || model.remoteCallJPEG != nil
+        ZStack {
+            model.palette.background.ignoresSafeArea()
+            if videoActive {
+                remoteVideoLayer
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+            }
+            VStack(spacing: 16) {
+                Spacer(minLength: 12)
+                if !videoActive {
                     Image(systemName: "lock.shield.fill")
                         .font(.system(size: 36))
                         .foregroundStyle(model.palette.accent)
                 }
                 Text(call.contactName).font(.largeTitle.weight(.semibold))
+                    .shadow(color: videoActive ? .black.opacity(0.55) : .clear, radius: 8)
                 Text(model.callPhase == "ringing" ? model.t("call.ringing") : model.t("call.encrypted"))
                     .foregroundStyle(model.palette.secondary)
-                if model.callPhase == "active", !model.callPathStatus.isEmpty {
+                if (model.callPhase == "active" || model.callPhase == "connecting"), !model.callPathStatus.isEmpty {
                     Text(model.callPathStatus)
                         .font(.caption)
                         .foregroundStyle(model.palette.secondary)
@@ -133,7 +127,34 @@ struct VoiceCallView: View {
                         .background(model.palette.accent.opacity(0.2))
                         .clipShape(Capsule())
                 }
-                Spacer()
+                Spacer(minLength: 12)
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 168)
+            if model.callCameraOn {
+                VStack {
+                    HStack {
+                        Spacer()
+                        Group {
+                            if let track = model.activeLocalVideoTrack {
+                                WebRTCVideoView(track: track)
+                            } else {
+                                CallCameraPreview(session: model.callCamera.session)
+                            }
+                        }
+                        .frame(width: 108, height: 152)
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                        .overlay(RoundedRectangle(cornerRadius: 16).stroke(model.palette.hairline, lineWidth: 1))
+                        .padding(.top, 12)
+                        .padding(.trailing, 16)
+                    }
+                    Spacer()
+                }
+                .allowsHitTesting(false)
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 14) {
                 HStack(spacing: 22) {
                     toggle("Sessiz", model.callMuted || model.callEngine.muted, "mic.slash") {
                         model.setCallMuted(!model.callMuted)
@@ -146,27 +167,31 @@ struct VoiceCallView: View {
                 Button(model.t("call.hangup")) { model.endCall() }
                     .buttonStyle(KODEPrimaryButton())
                     .padding(.horizontal, 40)
-                    .padding(.bottom, 32)
+                    .accessibilityIdentifier("call.hangup")
             }
-            if model.callCameraOn {
-                Group {
-                    if let track = model.activeLocalVideoTrack {
-                        WebRTCVideoView(track: track)
-                    } else {
-                        CallCameraPreview(session: model.callCamera.session)
-                    }
-                }
-                .frame(width: 108, height: 152)
-                .clipShape(RoundedRectangle(cornerRadius: 16))
-                .overlay(RoundedRectangle(cornerRadius: 16).stroke(model.palette.hairline, lineWidth: 1))
-                .padding(.top, 56)
-                .padding(.trailing, 16)
-            }
+            .padding(.top, 12)
+            .padding(.bottom, 12)
+            .frame(maxWidth: .infinity)
+            .background(model.palette.background.opacity(videoActive ? 0.82 : 1))
         }
         .foregroundStyle(model.palette.text)
-        .background(model.palette.background.ignoresSafeArea())
         .alert("Kamera izni gerekli", isPresented: $model.cameraDenied) {
             Button("Tamam", role: .cancel) {}
+        }
+    }
+
+    @ViewBuilder
+    private var remoteVideoLayer: some View {
+        if model.remoteWebRTCVideo, let track = model.activeRemoteVideoTrack {
+            WebRTCVideoView(track: track)
+        } else if let jpeg = model.remoteCallJPEG, let image = UIImage(data: jpeg) {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFill()
+        } else if let track = model.activeLocalVideoTrack {
+            WebRTCVideoView(track: track)
+        } else {
+            CallCameraPreview(session: model.callCamera.session)
         }
     }
 

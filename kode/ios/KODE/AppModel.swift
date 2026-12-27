@@ -98,6 +98,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     private var fallbackMachine = CallFallbackMachine()
     private var fallbackTimer: Task<Void, Never>?
     private var signalSeq: UInt32 = 0
+    private var callSession = CallSessionMachine()
+    private var pendingCallSignalBlobs: [Data] = []
+    private var webrtcReady = false
+    private var sdpRetransmitTask: Task<Void, Never>?
+    private var mailboxSignalRetry: Task<Void, Never>?
     private var webrtcRemoteTrack: RTCVideoTrack?
     private var webrtcLocalTrack: RTCVideoTrack?
     private var relayMediaStarted = false
@@ -178,6 +183,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         observeLifecycle()
         settings.relayURL = Self.liveRelayURL
         settings.demoMode = false
+        #if DEBUG
+        KODEDebug.deliveryTiming = true
+        #endif
         relay.onPollCycle = { [weak self] in
             Task { @MainActor in self?.flushOutbox() }
         }
@@ -738,7 +746,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         persist()
         noteUserActivity()
         triggerEmojiEffect(in: trimmed)
+        let sendStarted = Date()
         transmit(kind: .text, body: Data(trimmed.utf8), to: contact, replyTo: replyTo, messageID: message.id)
+        DeliveryMetrics.mark("ui-send-text", startedAt: sendStarted, detail: relay.transportName)
         sendActivity(.idle, to: contact)
         if contact.isDemo {
             typingContactID = contact.id
@@ -1117,6 +1127,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             "room": callRoom,
             "callKey": callKey.base64EncodedString(),
         ])
+        retryMailboxSignal(type: "ring", callID: record.id, to: contact, extra: [
+            "room": callRoom,
+            "callKey": callKey.base64EncodedString(),
+        ])
         haptics.playCallTone("tone-ringback", loop: true)
         ringTimeout?.cancel()
         ringTimeout = Task { @MainActor [weak self] in
@@ -1146,9 +1160,13 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         incomingCall = nil
         call.missed = false
         activeCall = call
-        callPhase = "active"
-        callConnectedAt = Date()
+        callPhase = "connecting"
+        callConnectedAt = nil
         sendCallSignal(type: "answer", callID: call.id, to: contact, extra: [
+            "room": callRoom,
+            "callKey": callKey.base64EncodedString(),
+        ])
+        retryMailboxSignal(type: "answer", callID: call.id, to: contact, extra: [
             "room": callRoom,
             "callKey": callKey.base64EncodedString(),
         ])
@@ -1326,13 +1344,35 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         startWebRTC(with: contact)
     }
 
+    private func retryMailboxSignal(type: String, callID: String, to contact: Contact, extra: [String: String]) {
+        mailboxSignalRetry?.cancel()
+        mailboxSignalRetry = Task { @MainActor [weak self] in
+            for delay in CallSignalDelivery.mailboxRetryDelaysMs {
+                try? await Task.sleep(nanoseconds: UInt64(delay) * 1_000_000)
+                guard let self, !Task.isCancelled else { return }
+                if type == "ring", self.callPhase != "ringing" { return }
+                if type == "answer", self.activeCall?.id != callID { return }
+                self.sendCallSignal(type: type, callID: callID, to: contact, extra: extra)
+            }
+        }
+    }
+
     private func startWebRTC(with contact: Contact) {
         fallbackTimer?.cancel()
+        sdpRetransmitTask?.cancel()
         fallbackMachine = CallFallbackMachine()
         fallbackMachine.start(nowMs: Int64(Date().timeIntervalSince1970 * 1000))
+        callSession.begin(
+            role: activeCall?.outgoing == true ? .caller : .callee,
+            callId: activeCall?.id ?? "",
+            nowMs: Int64(Date().timeIntervalSince1970 * 1000)
+        )
+        if activeCall?.outgoing == true { callSession.markAnsweredByCaller() }
         callPathStatus = fallbackMachine.statusTR
         relayMediaStarted = false
         signalSeq = 0
+        webrtcReady = false
+        pendingCallSignalBlobs.removeAll()
         webrtc.muted = callMuted
         webrtc.onLocalSDP = { [weak self] sdp in
             Task { @MainActor in
@@ -1349,6 +1389,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                     sdpType: sdp.type == .offer ? "offer" : "answer",
                     fingerprint: CallSignaling.extractFingerprint(from: sdp.sdp)
                 )
+                self.startSDPRetransmit()
             }
         }
         webrtc.onIceCandidate = { [weak self] candidate in
@@ -1366,8 +1407,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             Task { @MainActor in
                 guard let self, self.fallbackMachine.phase == .connecting || self.fallbackMachine.phase == .p2p else { return }
                 self.fallbackMachine.iceConnected()
+                self.callSession.iceConnected()
                 self.callPathStatus = self.fallbackMachine.statusTR
                 self.fallbackTimer?.cancel()
+                self.sdpRetransmitTask?.cancel()
+                self.markCallMediaConnected()
             }
         }
         webrtc.onFailed = { [weak self] in
@@ -1387,22 +1431,35 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 self?.webrtcLocalTrack = track
             }
         }
+        webrtc.onRemoteDescriptionApplied = { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                let flushed = self.callSession.markRemoteDescriptionSet()
+                self.applyCallDecisions(flushed.map { .apply($0) }, contact: contact)
+            }
+        }
         Task { @MainActor in
             let ice = await self.relay.fetchTurnCredentials()
             do {
                 try self.webrtc.start(polite: self.activeCall?.outgoing != true, preferSpeaker: self.callSpeaker, iceServers: ice)
                 self.webrtc.applyRoute(speaker: self.callSpeaker, bluetooth: self.callBluetooth)
+                self.webrtcReady = true
+                let ready = self.callSession.markLocalReady()
+                self.applyCallDecisions(ready.map { .apply($0) }, contact: contact)
+                self.flushPendingCallSignals(contact: contact)
                 if self.activeCall?.outgoing == true {
                     self.webrtc.createOffer()
                 }
+                self.fallbackTimer?.cancel()
+                self.fallbackTimer = Task { @MainActor [weak self] in
+                    try? await Task.sleep(nanoseconds: UInt64(CallSignaling.iceTimeoutMs) * 1_000_000)
+                    guard let self, !Task.isCancelled else { return }
+                    if self.fallbackMachine.tick(nowMs: Int64(Date().timeIntervalSince1970 * 1000)) {
+                        self.callSession.tick(nowMs: Int64(Date().timeIntervalSince1970 * 1000))
+                        self.enterRelayFallback(notifyPeer: true)
+                    }
+                }
             } catch {
-                self.enterRelayFallback(notifyPeer: true)
-            }
-        }
-        fallbackTimer = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(CallSignaling.iceTimeoutMs) * 1_000_000)
-            guard let self, !Task.isCancelled else { return }
-            if self.fallbackMachine.tick(nowMs: Int64(Date().timeIntervalSince1970 * 1000)) {
                 self.enterRelayFallback(notifyPeer: true)
             }
         }
@@ -1413,32 +1470,76 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     var activeLocalVideoTrack: RTCVideoTrack? { webrtcLocalTrack }
 
     private func handleCallSignalBlob(_ blob: Data, contact: Contact) {
+        if !webrtcReady {
+            pendingCallSignalBlobs.append(blob)
+            return
+        }
         let key = CallFrame.sharedKey(callKey)
         guard let message = CallSignaling.open(blob, key: key),
               CallSignaling.verify(message, publicKey: contact.signingPub),
               message.callId == (activeCall?.id ?? incomingCall?.id) else { return }
-        switch message.type {
-        case "offer", "renegotiate":
-            guard let sdp = message.sdp, let fingerprint = message.fingerprint else { return }
-            webrtc.applyRemote(sdp: RTCSessionDescription(type: .offer, sdp: sdp), expectedFingerprint: fingerprint)
-        case "answer", "renegotiate-answer":
-            guard let sdp = message.sdp, let fingerprint = message.fingerprint else { return }
-            webrtc.applyRemote(sdp: RTCSessionDescription(type: .answer, sdp: sdp), expectedFingerprint: fingerprint)
-        case "ice":
-            guard let candidate = message.candidate else { return }
-            webrtc.addIce(RTCIceCandidate(sdp: candidate, sdpMLineIndex: message.sdpMLineIndex ?? 0, sdpMid: message.sdpMid))
-        case "camera":
-            if message.cameraOn != true {
-                remoteWebRTCVideo = false
-                webrtcRemoteTrack = nil
-            }
-        case "fallback":
-            enterRelayFallback(notifyPeer: false)
-        case "hangup":
-            endCall(localOnly: true, missed: callPhase != "active")
-        default:
-            break
+        applyCallDecisions([callSession.ingest(message)], contact: contact)
+    }
+
+    private func flushPendingCallSignals(contact: Contact) {
+        let queued = pendingCallSignalBlobs
+        pendingCallSignalBlobs.removeAll()
+        for blob in queued {
+            handleCallSignalBlob(blob, contact: contact)
         }
+    }
+
+    private func applyCallDecisions(_ decisions: [CallSignalDecision], contact: Contact) {
+        for decision in decisions {
+            guard case .apply(let message) = decision else { continue }
+            switch message.type {
+            case "offer", "renegotiate":
+                guard let sdp = message.sdp, let fingerprint = message.fingerprint else { continue }
+                webrtc.applyRemote(sdp: RTCSessionDescription(type: .offer, sdp: sdp), expectedFingerprint: fingerprint)
+            case "answer", "renegotiate-answer":
+                guard let sdp = message.sdp, let fingerprint = message.fingerprint else { continue }
+                webrtc.applyRemote(sdp: RTCSessionDescription(type: .answer, sdp: sdp), expectedFingerprint: fingerprint)
+            case "ice":
+                guard let candidate = message.candidate else { continue }
+                webrtc.addIce(RTCIceCandidate(sdp: candidate, sdpMLineIndex: message.sdpMLineIndex ?? 0, sdpMid: message.sdpMid))
+            case "camera":
+                if message.cameraOn != true {
+                    remoteWebRTCVideo = false
+                    webrtcRemoteTrack = nil
+                }
+            case "fallback":
+                callSession.peerRequestedFallback()
+                enterRelayFallback(notifyPeer: false)
+            case "hangup":
+                endCall(localOnly: true, missed: callPhase != "active")
+            default:
+                break
+            }
+        }
+        _ = contact
+    }
+
+    private func startSDPRetransmit() {
+        sdpRetransmitTask?.cancel()
+        sdpRetransmitTask = Task { @MainActor [weak self] in
+            while let self, !Task.isCancelled, self.callSession.shouldRetransmitSDP {
+                try? await Task.sleep(nanoseconds: UInt64(CallSignalDelivery.retransmitIntervalMs) * 1_000_000)
+                guard !Task.isCancelled, self.callSession.shouldRetransmitSDP, let last = self.callSession.lastLocalSDP else { return }
+                self.callRelay.sendSignal(
+                    (try? CallSignaling.seal(last, key: CallFrame.sharedKey(self.callKey), sequence: last.seq)) ?? Data()
+                )
+            }
+        }
+    }
+
+    private func markCallMediaConnected() {
+        if callPhase != "active" {
+            callPhase = "active"
+        }
+        if callConnectedAt == nil {
+            callConnectedAt = Date()
+        }
+        mailboxSignalRetry?.cancel()
     }
 
     private func sendWebRTCSignal(
@@ -1467,14 +1568,20 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         )
         guard let signed = try? CallSignaling.sign(message, privateKey: identity.identity.signingPrivate),
               let sealed = try? CallSignaling.seal(signed, key: CallFrame.sharedKey(callKey), sequence: signalSeq) else { return }
+        if type == "offer" || type == "answer" || type == "renegotiate" || type == "renegotiate-answer" {
+            callSession.rememberLocalSDP(signed)
+        }
         callRelay.sendSignal(sealed)
     }
 
     private func enterRelayFallback(notifyPeer: Bool) {
         guard fallbackMachine.phase == .connecting || fallbackMachine.phase == .p2p else { return }
         fallbackMachine.iceFailed()
+        callSession.iceFailed()
         callPathStatus = fallbackMachine.statusTR
         fallbackTimer?.cancel()
+        sdpRetransmitTask?.cancel()
+        markCallMediaConnected()
         if notifyPeer { sendWebRTCSignal(type: "fallback") }
         webrtc.stop()
         webrtcRemoteTrack = nil
@@ -1510,7 +1617,14 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     private func stopCallAudio() {
         fallbackTimer?.cancel()
         fallbackTimer = nil
+        sdpRetransmitTask?.cancel()
+        sdpRetransmitTask = nil
+        mailboxSignalRetry?.cancel()
+        mailboxSignalRetry = nil
         fallbackMachine.hangup()
+        callSession.hangup()
+        webrtcReady = false
+        pendingCallSignalBlobs.removeAll()
         callPathStatus = ""
         webrtc.stop()
         webrtcRemoteTrack = nil
@@ -2034,6 +2148,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
               let type = json["type"], let callID = json["callId"] else { return }
         switch type {
         case "ring":
+            if incomingCall?.id == callID || activeCall?.id == callID { return }
             let room = json["room"].flatMap { $0.isEmpty ? nil : $0 } ?? CallFrame.roomID(callID: callID)
             callRoom = room
             if let encoded = json["callKey"], let key = Data(base64Encoded: encoded), key.count == 32 {
@@ -2055,12 +2170,14 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             haptics.playCallTone("tone-ringtone", loop: true)
             haptics.nudgeBurst()
         case "answer":
+            if activeCall?.id == callID, callPhase == "connecting" || callPhase == "active" { return }
             if let room = json["room"], !room.isEmpty { callRoom = room }
             if let encoded = json["callKey"], let key = Data(base64Encoded: encoded), key.count == 32 {
                 callKey = key
             }
-            callPhase = "active"
-            callConnectedAt = Date()
+            callPhase = "connecting"
+            callConnectedAt = nil
+            callSession.markAnsweredByCaller()
             relay.setPollWait(200)
             haptics.stopCallTone()
             haptics.playCallTone("tone-connected", loop: false)
@@ -2268,6 +2385,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 self.startHeartbeat()
                 self.noteUserActivity()
                 self.purgeExpired()
+                self.relay.ensureConnected()
+                self.flushOutbox()
                 guard self.enteredBackground else { return }
                 self.enteredBackground = false
                 if self.isAuthenticating || Date() < self.recentlyUnlockedUntil { return }

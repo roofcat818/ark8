@@ -90,4 +90,46 @@ describe("KODE worker calls", () => {
     left.close();
     right.close();
   });
+
+  it("queues call-signal while the callee is unsubscribed and delivers on poll or later subscribe", async () => {
+    const idn = await makeIdentity();
+    const room = "f".repeat(32);
+    const left = "peerleft01";
+    const right = "peerright";
+    const opaque = new TextEncoder().encode("sealed-answer-before-subscribe");
+    const posted = await signedFetch(idn, `/v1/call-signal?room=${room}&sender=${left}&seq=7`, {
+      method: "POST",
+      headers: { "content-type": "application/octet-stream" },
+      body: opaque,
+    });
+    expect(posted.status).toBe(204);
+
+    const polled = await signedFetch(idn, `/v1/call-signal?room=${room}&peer=${right}&after=-1&wait=200`);
+    const body = (await polled.json()) as { frames: Array<{ seq: number; dataBase64: string }> };
+    expect(body.frames).toHaveLength(1);
+    expect(body.frames[0]?.seq).toBe(7);
+
+    const rightId = await makeIdentity();
+    const rightWs = await openWs(rightId);
+    const replay = waitFor(rightWs, (m) => m.t === "call.signal");
+    send(rightWs, { t: "call.sub", room, peer: right });
+    const frame = await replay;
+    expect(frame.seq).toBe(7);
+    rightWs.close();
+  });
+
+  it("keeps call-signal available to HTTPS poll when the recipient websocket is down", async () => {
+    const sender = await makeIdentity();
+    const room = "g".repeat(32);
+    const left = "peerleft01";
+    const right = "peerright";
+    const posted = await signedFetch(sender, `/v1/call-signal?room=${room}&sender=${left}&seq=3`, {
+      method: "POST",
+      headers: { "content-type": "application/octet-stream" },
+      body: new TextEncoder().encode("queued-while-ws-down"),
+    });
+    expect(posted.status).toBe(204);
+    const polled = await signedFetch(sender, `/v1/call-signal?room=${room}&peer=${right}&after=-1&wait=300`);
+    expect(((await polled.json()) as { frames: unknown[] }).frames).toHaveLength(1);
+  });
 });

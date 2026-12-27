@@ -27,7 +27,7 @@ export const CALL_FRAME_MAX_QUEUE = 64;
 
 export const MAX_JSON_BYTES = 8_000_000;
 export const MAX_WS_MESSAGE_BYTES = 6_000_000;
-export const MAX_WS_PER_IDENTITY = 2;
+export const MAX_WS_PER_IDENTITY = 4;
 export const MAX_WS_GLOBAL = 4_000;
 export const WS_MSG_PER_SEC = 40;
 export const CALL_FRAMES_PER_SEC = 50;

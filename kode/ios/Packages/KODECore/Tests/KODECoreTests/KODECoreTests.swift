@@ -821,4 +821,68 @@ final class KODECoreTests: XCTestCase {
         XCTAssertEqual(parsed[1].username, "user")
         XCTAssertEqual(IceServers.parse([:]), IceServers.stunOnly)
     }
+
+    func testCallSessionBuffersEarlyIceAndConnectsCaller() {
+        var caller = CallSessionMachine()
+        caller.begin(role: .caller, callId: "call-9", nowMs: 1_000)
+        caller.markAnsweredByCaller()
+        XCTAssertEqual(caller.phase, .connecting)
+
+        let ice = CallSignalMessage(callId: "call-9", type: "ice", candidate: "candidate:1", sdpMid: "0", sdpMLineIndex: 0, seq: 2)
+        XCTAssertEqual(caller.ingest(ice), .buffered)
+        let answer = CallSignalMessage(callId: "call-9", type: "answer", sdp: "v=0", sdpType: "answer", fingerprint: String(repeating: "ab", count: 32), seq: 1)
+        XCTAssertEqual(caller.ingest(answer), .buffered)
+
+        let ready = caller.markLocalReady()
+        XCTAssertEqual(ready.map(\.type), ["answer"])
+        XCTAssertEqual(caller.pending.map(\.type), ["ice"])
+
+        let flushedIce = caller.markRemoteDescriptionSet()
+        XCTAssertEqual(flushedIce.map(\.seq), [2])
+        XCTAssertTrue(caller.pending.isEmpty)
+
+        XCTAssertEqual(caller.ingest(answer), .drop)
+        caller.rememberLocalSDP(CallSignalMessage(callId: "call-9", type: "offer", seq: 1))
+        XCTAssertTrue(caller.shouldRetransmitSDP)
+        caller.iceConnected()
+        XCTAssertEqual(caller.phase, .connected)
+        XCTAssertTrue(caller.callerDidConnect)
+        XCTAssertEqual(caller.statusTR, "Doğrudan bağlantı")
+        XCTAssertFalse(caller.shouldRetransmitSDP)
+    }
+
+    func testCallSessionIgnoresWrongCallIdAndConvergesOnFallback() {
+        var callee = CallSessionMachine()
+        callee.begin(role: .callee, callId: "call-a", nowMs: 50)
+        _ = callee.markLocalReady()
+        let foreign = CallSignalMessage(callId: "other", type: "offer", sdp: "v=0", seq: 1)
+        XCTAssertEqual(callee.ingest(foreign), .drop)
+
+        XCTAssertTrue(callee.tick(nowMs: 50 + 7_000))
+        XCTAssertEqual(callee.transport.phase, .fallback)
+        XCTAssertEqual(callee.phase, .connected)
+        XCTAssertEqual(callee.statusTR, "Relay üzerinden")
+
+        var peer = CallSessionMachine()
+        peer.begin(role: .caller, callId: "call-a", nowMs: 80)
+        peer.markAnsweredByCaller()
+        peer.peerRequestedFallback()
+        XCTAssertEqual(peer.transport.phase, .fallback)
+        XCTAssertEqual(peer.statusTR, "Relay üzerinden")
+        peer.hangup()
+        XCTAssertEqual(peer.phase, .ended)
+        XCTAssertEqual(peer.ingest(CallSignalMessage(callId: "call-a", type: "ice", candidate: "x", seq: 3)), .drop)
+    }
+
+    func testDeliveryMetricsStayOffUntilDebugFlag() {
+        KODEDebug.deliveryTiming = false
+        DeliveryMetrics.reset()
+        DeliveryMetrics.mark("send", startedAt: Date().addingTimeInterval(-0.2), detail: "ws")
+        XCTAssertTrue(DeliveryMetrics.snapshot().isEmpty)
+        KODEDebug.deliveryTiming = true
+        DeliveryMetrics.mark("send", startedAt: Date().addingTimeInterval(-0.05), detail: "ws")
+        XCTAssertEqual(DeliveryMetrics.snapshot().count, 1)
+        KODEDebug.deliveryTiming = false
+        DeliveryMetrics.reset()
+    }
 }

@@ -25,6 +25,48 @@ describe("KODE worker relay contract", () => {
     expect(await health.json()).toEqual({ ok: true });
   });
 
+  it("fans out a sealed envelope to an open websocket in under a second", async () => {
+    const alice = await makeIdentity();
+    const bob = await makeIdentity();
+    const a = await openWs(alice);
+    const b = await openWs(bob);
+    const box = mailbox();
+    const id = envelopeId();
+    const blob = paddedBlob(4096);
+    send(b, { t: "sub", m: [box] });
+    await waitFor(b, (m) => m.t === "ok");
+    const incoming = waitFor(b, (m) => m.t === "env", 1000);
+    const started = Date.now();
+    send(a, { t: "put", m: box, id, b: b64(blob) });
+    await waitFor(a, (m) => m.t === "ok");
+    const env = await incoming;
+    const elapsed = Date.now() - started;
+    expect(env.id).toBe(id);
+    expect(elapsed).toBeLessThan(1000);
+    a.close();
+    b.close();
+  });
+
+  it("fans out an HTTPS send to a websocket subscriber immediately", async () => {
+    const alice = await makeIdentity();
+    const bob = await makeIdentity();
+    const b = await openWs(bob);
+    const box = mailbox();
+    const id = envelopeId();
+    const blob = paddedBlob(4096);
+    send(b, { t: "sub", m: [box] });
+    await waitFor(b, (m) => m.t === "ok");
+    const incoming = waitFor(b, (m) => m.t === "env", 1000);
+    const started = Date.now();
+    const sendRes = await signedJson(alice, "/v1/send", { mailbox: box, id, b: b64(blob) });
+    expect(sendRes.status).toBe(200);
+    const env = await incoming;
+    const elapsed = Date.now() - started;
+    expect(env.id).toBe(id);
+    expect(elapsed).toBeLessThan(1000);
+    b.close();
+  });
+
   it("delivers a sealed envelope to a blind mailbox subscriber over websocket", async () => {
     const alice = await makeIdentity();
     const bob = await makeIdentity();

@@ -354,6 +354,7 @@ export class RelayHub extends DurableObject<Env> {
         attach.room = msg.room;
         attach.peer = msg.peer;
         ws.serializeAttachment(attach);
+        this.replayCallSignal(ws, attach);
         this.send(ws, { t: "ok" });
         return;
       case "call.audio":
@@ -669,6 +670,23 @@ export class RelayHub extends DurableObject<Env> {
   private takeCallSignal(slot: CallSignalRoom, peer: string, after: number): CallSignalFrame[] {
     this.pruneCallSignal(slot);
     return slot.frames.filter((frame) => frame.sender !== peer && frame.seq > after);
+  }
+
+  private replayCallSignal(ws: WebSocket, attach: SocketAttach): void {
+    if (!attach.room || !attach.peer) return;
+    const slot = this.callSignalRooms.get(attach.room);
+    if (!slot) return;
+    this.pruneCallSignal(slot);
+    for (const frame of slot.frames) {
+      if (frame.sender === attach.peer) continue;
+      this.send(ws, {
+        t: "call.signal",
+        room: attach.room,
+        seq: frame.seq,
+        b: bytesToB64(frame.data),
+        from: frame.sender,
+      });
+    }
   }
 
   private pushCallSignal(room: string, sender: string, seq: number, data: Uint8Array): void {

@@ -28,6 +28,8 @@ final class CallRelay: NSObject {
     private var lastSeq: Int = -1
     private var signalSequence: UInt32 = 0
     private var lastSignalSeq: Int = -1
+    private var seenSignalSeq: Set<Int> = []
+    private var wsSubscribed = false
     private var secret = Data()
     private var room = ""
     private var peer = ""
@@ -54,6 +56,8 @@ final class CallRelay: NSObject {
         lastSeq = -1
         signalSequence = 0
         lastSignalSeq = -1
+        seenSignalSeq.removeAll()
+        wsSubscribed = false
         pendingPCM.removeAll()
         session = KODEHTTP.session
         openCallSocket()
@@ -68,11 +72,8 @@ final class CallRelay: NSObject {
         }
         signalPollTask = Task { [weak self] in
             while let self, !Task.isCancelled, !self.room.isEmpty {
-                if self.wsLive {
-                    try? await Task.sleep(nanoseconds: 400_000_000)
-                    continue
-                }
                 await self.pollSignal()
+                try? await Task.sleep(nanoseconds: 200_000_000)
             }
         }
     }
@@ -105,7 +106,9 @@ final class CallRelay: NSObject {
                    let data = text.data(using: .utf8),
                    let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                    let t = json["t"] as? String {
-                    if t == "call.audio" {
+                    if t == "ok" {
+                        self.wsSubscribed = true
+                    } else if t == "call.audio" {
                         let kind = json["kind"] as? String ?? "audio"
                         if kind == "hangup" || kind == "decline" || kind == "video_off" {
                             self.onControl?(kind)
@@ -113,7 +116,8 @@ final class CallRelay: NSObject {
                             if kind == "video" { self.openVideo(blob) } else { self.open(blob) }
                         }
                     } else if t == "call.signal", let b64 = json["b"] as? String, let blob = Data(base64Encoded: b64) {
-                        self.onSignal?(blob)
+                        let seq = json["seq"] as? Int ?? -1
+                        self.deliverSignal(blob, seq: seq)
                     }
                 }
                 self.listenWS()
@@ -153,9 +157,8 @@ final class CallRelay: NSObject {
             URLQueryItem(name: "sender", value: peer),
             URLQueryItem(name: "seq", value: String(seq)),
         ]
-        if wsLive {
+        if wsLive && wsSubscribed {
             sendWS(["t": "call.signal", "room": room, "seq": Int(seq), "b": blob.base64EncodedString()])
-            return
         }
         guard let url = components?.url else { return }
         var request = URLRequest(url: url)
@@ -190,6 +193,8 @@ final class CallRelay: NSObject {
         wsTask?.cancel(with: .goingAway, reason: nil)
         wsTask = nil
         wsLive = false
+        wsSubscribed = false
+        seenSignalSeq.removeAll()
         session = nil
         secret.removeAll()
         room = ""
@@ -302,7 +307,7 @@ final class CallRelay: NSObject {
         components?.queryItems = [
             URLQueryItem(name: "room", value: room),
             URLQueryItem(name: "peer", value: peer),
-            URLQueryItem(name: "after", value: String(lastSignalSeq)),
+            URLQueryItem(name: "after", value: "-1"),
             URLQueryItem(name: "wait", value: "10000"),
         ]
         guard let url = components?.url, let session else { return }
@@ -317,11 +322,25 @@ final class CallRelay: NSObject {
             return
         }
         for frame in frames {
-            if let seq = frame["seq"] as? Int { lastSignalSeq = max(lastSignalSeq, seq) }
+            let seq = frame["seq"] as? Int ?? -1
             if let b64 = frame["dataBase64"] as? String, let blob = Data(base64Encoded: b64) {
-                onSignal?(blob)
+                deliverSignal(blob, seq: seq)
             }
         }
+    }
+
+    private func deliverSignal(_ blob: Data, seq: Int) {
+        seqLock.lock()
+        if seq >= 0 {
+            if seenSignalSeq.contains(seq) {
+                seqLock.unlock()
+                return
+            }
+            seenSignalSeq.insert(seq)
+            lastSignalSeq = max(lastSignalSeq, seq)
+        }
+        seqLock.unlock()
+        onSignal?(blob)
     }
 
     private func open(_ data: Data) {
