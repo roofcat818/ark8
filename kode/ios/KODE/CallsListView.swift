@@ -36,37 +36,57 @@ struct AlanHangoutBar: View {
     let title: String
 
     var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Ses odası")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(model.palette.accent)
-                Text(title)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(model.palette.text)
-                    .lineLimit(1)
+        HStack(spacing: 10) {
+            Button {
+                if let call = model.activeCall { model.openChat(forCall: call) }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "speaker.wave.2.fill")
+                    Text(title)
+                        .lineLimit(1)
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(model.palette.text)
             }
-            Spacer()
+            .buttonStyle(KODEPressButtonStyle())
+            Spacer(minLength: 8)
             Button {
                 model.setCallMuted(!model.callMuted)
             } label: {
                 Image(systemName: model.callMuted ? "mic.slash.fill" : "mic.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(model.palette.text)
+                    .frame(width: 28, height: 28)
             }
-            .accessibilityLabel("Sustur")
+            .buttonStyle(KODEPressButtonStyle())
+            .accessibilityLabel("Mikrofon")
             Button {
                 model.setCallDeafened(!model.callDeafened)
             } label: {
                 Image(systemName: model.callDeafened ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(model.palette.text)
+                    .frame(width: 28, height: 28)
             }
-            .accessibilityLabel("Sağırlaştır")
+            .buttonStyle(KODEPressButtonStyle())
+            .accessibilityLabel("Hoparlör")
             Button("Ayrıl") { model.endCall() }
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(model.palette.danger)
+                .foregroundStyle(Color.white)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(model.palette.danger)
+                .clipShape(Capsule())
+                .buttonStyle(KODEPressButtonStyle())
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
         .background(model.palette.elevated)
-        .overlay(Rectangle().fill(model.palette.hairline).frame(height: 1), alignment: .top)
+        .clipShape(Capsule())
+        .overlay(Capsule().stroke(model.palette.hairline, lineWidth: 1))
+        .padding(.horizontal, 12)
+        .padding(.top, 4)
+        .padding(.bottom, 6)
     }
 }
 

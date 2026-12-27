@@ -641,6 +641,50 @@ final class KODECoreTests: XCTestCase {
         XCTAssertEqual(PayloadKind.viewOnceOpened.rawValue, "viewOnceOpened")
     }
 
+    func testFriendshipRepairSurfacesUnknownMailAndRequiresPersistBeforeAccept() {
+        XCTAssertEqual(FriendshipRepair.incoming(decrypted: true, knownContact: true, openedIntro: false), .deliver)
+        XCTAssertEqual(FriendshipRepair.incoming(decrypted: false, knownContact: false, openedIntro: true), .pendingRequest)
+        XCTAssertEqual(FriendshipRepair.incoming(decrypted: false, knownContact: false, openedIntro: false), .retryAfterIntro)
+        XCTAssertEqual(FriendshipRepair.incoming(decrypted: false, knownContact: true, openedIntro: false), .retryAfterIntro)
+        let sent = Date(timeIntervalSince1970: 1_000)
+        XCTAssertFalse(FriendshipRepair.senderNeedsRepair(friendship: "friends", oldestUnackedSend: sent, now: sent.addingTimeInterval(5)))
+        XCTAssertTrue(FriendshipRepair.senderNeedsRepair(friendship: "friends", oldestUnackedSend: sent, now: sent.addingTimeInterval(20)))
+        XCTAssertFalse(FriendshipRepair.senderNeedsRepair(friendship: "pendingIn", oldestUnackedSend: sent, now: sent.addingTimeInterval(40)))
+        XCTAssertFalse(FriendshipRepair.canShowAccepted(persistedFriendship: "pendingOut"))
+        XCTAssertTrue(FriendshipRepair.canShowAccepted(persistedFriendship: "friends"))
+    }
+
+    func testPersistenceFallbackRejectsUnsignedAccessGroupsAndKeepsExistingVault() {
+        XCTAssertNil(PersistenceFallback.usableAccessGroup("app.kode.messenger.R2LHCCP78B"))
+        XCTAssertNil(PersistenceFallback.usableAccessGroup("$(AppIdentifierPrefix)app.kode.messenger.R2LHCCP78B"))
+        XCTAssertNil(PersistenceFallback.usableAccessGroup(""))
+        XCTAssertEqual(
+            PersistenceFallback.usableAccessGroup("R2LHCCP78B.app.kode.messenger.R2LHCCP78B"),
+            "R2LHCCP78B.app.kode.messenger.R2LHCCP78B"
+        )
+        XCTAssertEqual(PersistenceFallback.accessGroupsToTry(configured: "app.kode.messenger.R2LHCCP78B"), [nil])
+        XCTAssertEqual(
+            PersistenceFallback.accessGroupsToTry(configured: "R2LHCCP78B.app.kode.messenger.R2LHCCP78B"),
+            ["R2LHCCP78B.app.kode.messenger.R2LHCCP78B", nil]
+        )
+        XCTAssertNil(PersistenceFallback.usableAppGroup(""))
+        XCTAssertEqual(PersistenceFallback.usableAppGroup("group.app.kode.messenger.R2LHCCP78B"), "group.app.kode.messenger.R2LHCCP78B")
+        let support = URL(fileURLWithPath: "/tmp/support", isDirectory: true)
+        let group = URL(fileURLWithPath: "/tmp/group", isDirectory: true)
+        XCTAssertEqual(
+            PersistenceFallback.vaultDirectory(appGroupContainer: nil, applicationSupport: support, existingSupportStore: false).path,
+            "/tmp/support/KODEVault"
+        )
+        XCTAssertEqual(
+            PersistenceFallback.vaultDirectory(appGroupContainer: group, applicationSupport: support, existingSupportStore: true).path,
+            "/tmp/support/KODEVault"
+        )
+        XCTAssertEqual(
+            PersistenceFallback.vaultDirectory(appGroupContainer: group, applicationSupport: support, existingSupportStore: false).path,
+            "/tmp/group/KODEVault"
+        )
+    }
+
     func testIdentitySchemaV2ResetsLegacyDataAndKeepsFreshInstalls() {
         XCTAssertEqual(IdentitySchema.current, 2)
         XCTAssertEqual(IdentitySchema.versionKey, "kode_identity_schema_version")

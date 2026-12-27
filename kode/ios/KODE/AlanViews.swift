@@ -112,6 +112,7 @@ struct AlanlarView: View {
         .background(model.palette.background.ignoresSafeArea())
         .navigationTitle("Alanlar")
         .navigationBarTitleDisplayMode(.large)
+        .onAppear { model.viewingAlanID = nil }
         .toolbar {
             ToolbarItem(placement: .topBarLeading) { AccountAvatarButton() }
         }
@@ -295,7 +296,12 @@ struct AlanDetailView: View {
             await refreshSummaries()
         }
         .onAppear {
+            model.viewingAlanID = alanID
+            model.viewingAlanDetail = true
             if model.pendingAlanSettingsID == alanID { showSettings = true }
+        }
+        .onDisappear {
+            model.viewingAlanDetail = false
         }
         .sheet(isPresented: $showSettings) {
             AlanSettingsView(alanID: alanID)
@@ -415,38 +421,89 @@ struct AlanDetailView: View {
 
     private func voiceRoomBlock(alan: KodeAlan, room: KodeAlanRoom) -> some View {
         let summary = summaries[room.id]
-        return VStack(alignment: .leading, spacing: 8) {
+        let joined = model.activeCall?.contactID == CallChrome.alanRoomContactID(alanID: alan.id, roomID: room.id)
+        return VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Image(systemName: "speaker.wave.2.fill").foregroundStyle(model.palette.accent)
                 Text(room.name).foregroundStyle(model.palette.text)
                 Spacer()
-                Button(model.activeCall?.contactID == CallChrome.alanRoomContactID(alanID: alan.id, roomID: room.id) ? "Bağlı" : "Sese katıl") {
-                    model.startAlanRoomCall(alan: alan, room: room)
+                if joined {
+                    Button("Ayrıl") { model.endCall() }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(model.palette.danger)
+                        .clipShape(Capsule())
+                        .buttonStyle(KODEPressButtonStyle())
+                } else {
+                    Button("Sese katıl") { model.startAlanRoomCall(alan: alan, room: room) }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(model.palette.onAccent)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(model.palette.accent)
+                        .clipShape(Capsule())
+                        .buttonStyle(KODEPressButtonStyle())
                 }
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(model.palette.onAccent)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(model.palette.accent)
-                    .clipShape(Capsule())
             }
-            if let summary, summary.count > 0 {
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(summary.identities.prefix(6), id: \.self) { identity in
-                        let name = participantName(identity, alan: alan)
-                        HStack(spacing: 8) {
-                            KAvatar(name: name, size: 22, speaking: model.speakingIDs.contains(identity))
-                            Text(name)
-                                .font(.caption)
-                                .foregroundStyle(model.palette.secondary)
-                        }
-                        .padding(.leading, 18)
-                    }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            if let summary, !summary.identities.isEmpty {
+                ForEach(orderedVoiceMembers(summary.identities), id: \.self) { identity in
+                    voiceMemberRow(identity: identity, alan: alan, joinedHere: joined)
                 }
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+    }
+
+    private func orderedVoiceMembers(_ identities: [String]) -> [String] {
+        let mine = identities.filter { $0 == model.kodeID }
+        let others = identities.filter { $0 != model.kodeID }
+        return mine + others
+    }
+
+    private func voiceMemberRow(identity: String, alan: KodeAlan, joinedHere: Bool) -> some View {
+        let name = participantHandle(identity, alan: alan)
+        let isSelf = identity == model.kodeID
+        return HStack(spacing: 8) {
+            KAvatar(name: name, size: 22, speaking: model.speakingIDs.contains(identity))
+            Text(name)
+                .font(.caption)
+                .foregroundStyle(model.palette.text)
+                .lineLimit(1)
+            if isSelf && model.callMuted {
+                Image(systemName: "mic.slash.fill")
+                    .font(.caption2)
+                    .foregroundStyle(model.palette.danger)
+            }
+            Spacer()
+            if isSelf && joinedHere {
+                Button {
+                    model.setCallMuted(!model.callMuted)
+                } label: {
+                    Image(systemName: model.callMuted ? "mic.slash.fill" : "mic.fill")
+                        .font(.caption)
+                        .foregroundStyle(model.palette.text)
+                        .frame(width: 28, height: 28)
+                }
+                .buttonStyle(KODEPressButtonStyle())
+                .accessibilityLabel("Mikrofon")
+                Button {
+                    model.setCallDeafened(!model.callDeafened)
+                } label: {
+                    Image(systemName: model.callDeafened ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                        .font(.caption)
+                        .foregroundStyle(model.palette.text)
+                        .frame(width: 28, height: 28)
+                }
+                .buttonStyle(KODEPressButtonStyle())
+                .accessibilityLabel("Hoparlör")
+            }
+        }
+        .padding(.leading, 28)
+        .padding(.trailing, 14)
+        .padding(.vertical, 6)
     }
 
     private func memberRow(_ member: GroupMember, alan: KodeAlan) -> some View {
@@ -489,6 +546,17 @@ struct AlanDetailView: View {
 
     private func participantName(_ identity: String, alan: KodeAlan) -> String {
         alan.members.first(where: { $0.id == identity })?.displayName ?? "Üye"
+    }
+
+    private func participantHandle(_ identity: String, alan: KodeAlan) -> String {
+        if identity == model.kodeID {
+            let username = UserDefaults.standard.string(forKey: "kode.username") ?? ""
+            if !username.isEmpty { return "@\(username)" }
+        }
+        if let username = model.contacts.first(where: { $0.id == identity })?.username, !username.isEmpty {
+            return "@\(username)"
+        }
+        return participantName(identity, alan: alan)
     }
 
     private func refreshSummaries() async {
@@ -584,6 +652,8 @@ struct AlanRoomChatScreen: View {
             .toolbar(.hidden, for: .navigationBar)
             .toolbar(.hidden, for: .tabBar)
             .onAppear {
+                model.viewingAlanID = alanID
+                model.viewingAlanDetail = false
                 model.activeChatID = threadID
                 model.markChatRead(threadID)
                 if draft.isEmpty { draft = model.chatDrafts[threadID] ?? "" }

@@ -68,6 +68,8 @@ struct ContactsView: View {
                                     Text("Bekliyor")
                                         .font(.caption.weight(.semibold))
                                         .foregroundStyle(model.palette.secondary)
+                                    Button("Yeniden gönder") { model.resendFriendRequest(contact) }
+                                        .font(.caption.weight(.semibold))
                                 }
                                 .padding(14)
                                 KODEHairline()

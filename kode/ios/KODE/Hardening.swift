@@ -1,4 +1,5 @@
 import Foundation
+import KODECore
 import UIKit
 
 enum Hardening {
@@ -16,8 +17,16 @@ enum Hardening {
     }
 
     static func vaultDirectory() -> URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("KODEVault", isDirectory: true)
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let supportVault = support.appendingPathComponent("KODEVault", isDirectory: true)
+        let existing = FileManager.default.fileExists(atPath: supportVault.appendingPathComponent("store.sealed").path)
+        let groupID = PersistenceFallback.usableAppGroup(KODEIdentifiers.appGroup)
+        let container = groupID.flatMap { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) }
+        let base = PersistenceFallback.vaultDirectory(
+            appGroupContainer: container,
+            applicationSupport: support,
+            existingSupportStore: existing
+        )
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
         excludeFromBackup(base)
         return base

@@ -30,7 +30,9 @@ struct MainTabView: View {
         .onAppear { KODETabChrome.apply() }
         .background(model.palette.background.ignoresSafeArea())
         .safeAreaInset(edge: .top, spacing: 0) {
-            if model.callMinimized, let call = model.activeCall, !model.isAlanHangout {
+            if model.showsAlanHangoutBar, let call = model.activeCall {
+                AlanHangoutBar(title: call.contactName)
+            } else if model.callMinimized, let call = model.activeCall, !model.isAlanHangout {
                 CallMinimizedBar(call: call)
             }
         }
@@ -47,9 +49,6 @@ struct MainTabView: View {
             SettingsHubView()
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if model.isAlanHangout, let call = model.activeCall {
-                AlanHangoutBar(title: call.contactName)
-            }
             if model.regionBlocked {
                 Text("KODE şu an yalnızca Türkiye'de kullanılabilir.")
                     .font(KODEType.caption.weight(.semibold))

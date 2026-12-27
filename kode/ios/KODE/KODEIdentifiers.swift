@@ -1,4 +1,5 @@
 import Foundation
+import KODECore
 
 enum KODEIdentifiers {
     static var bundleID: String {
@@ -6,7 +7,7 @@ enum KODEIdentifiers {
     }
 
     static var appGroup: String {
-        info("KODEAppGroup") ?? "group.app.kode.messenger.R2LHCCP78B"
+        PersistenceFallback.usableAppGroup(info("KODEAppGroup")) ?? "group.app.kode.messenger.R2LHCCP78B"
     }
 
     static var broadcastBundleID: String {
@@ -14,9 +15,7 @@ enum KODEIdentifiers {
     }
 
     static var keychainAccessGroup: String? {
-        let value = info("KODEKeychainAccessGroup") ?? ""
-        if value.isEmpty || value.contains("$(") { return nil }
-        return value
+        PersistenceFallback.usableAccessGroup(info("KODEKeychainAccessGroup"))
     }
 
     static var linkHost: String {

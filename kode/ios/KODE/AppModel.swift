@@ -20,6 +20,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var messages: [ChatMessage] = []
     @Published var calls: [CallRecord] = []
     @Published var selectedTab = 0
+    @Published var viewingAlanID: String?
+    @Published var viewingAlanDetail = false
     @Published var scrollToTopTick = 0
     @Published var groups: [KodeGroup] = []
     @Published var alanlar: [KodeAlan] = []
@@ -118,6 +120,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var meetExpiresAt: Date?
     private var outbox: [OutboxItem] = []
     private var decryptFailures: [String: Int] = [:]
+    @Published var friendRepairIDs: Set<String> = []
+    private var unknownInbound: [(mailbox: String, id: String, blob: Data)] = []
     @Published var identityRevealed = false
     var isAuthenticating = false
     var recentlyUnlockedUntil = Date.distantPast
@@ -278,7 +282,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         if onboarded && !profile.setupComplete && !profile.displayName.isEmpty {
             profile.setupComplete = true
         }
-        persist()
+        if vault.storeUnreadable {
+            toast = "Yerel kayıt açılamadı. Sohbetler silinmedi."
+        } else {
+            persist()
+        }
         nowPlayingManager.start()
         startPresenceLifecycle()
         loadChatPrefs()
@@ -444,6 +452,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func persist() {
+        guard !vault.storeUnreadable else { return }
         let snapshot = SecureVault.Snapshot(
             contacts: contacts,
             messages: messages,
@@ -475,6 +484,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     func flushPersist() {
         persistWork?.cancel()
         persistWork = nil
+        guard !vault.storeUnreadable else { return }
         let snapshot = SecureVault.Snapshot(
             contacts: contacts,
             messages: messages,
@@ -664,10 +674,31 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         guard let idx = contacts.firstIndex(where: { $0.id == contact.id }) else { return }
         contacts[idx].friendship = "friends"
         contacts[idx].chatHidden = false
+        persist()
+        guard FriendshipRepair.canShowAccepted(persistedFriendship: contacts[idx].friendship) else { return }
+        sendFriendIntro(to: contacts[idx])
         transmit(kind: .friendAccept, body: Data("ok".utf8), to: contacts[idx], replyTo: nil, messageID: nil)
         feedActivity.removeAll { $0.kind == "friend" && $0.actorID == contact.id }
         persist()
         toast = "Arkadaş oldunuz"
+    }
+
+    func resendFriendRequest(_ contact: Contact) {
+        guard let idx = contacts.firstIndex(where: { $0.id == contact.id }) else { return }
+        friendRepairIDs.remove(contact.id)
+        Task { @MainActor in
+            if !contacts[idx].username.isEmpty {
+                await refreshFriendKeys(username: contacts[idx].username, contactID: contact.id)
+            }
+            guard let live = contacts.firstIndex(where: { $0.id == contact.id }) else { return }
+            sendFriendRequest(to: contacts[live])
+            persist()
+            toast = "Arkadaşlık isteği yeniden gönderildi"
+        }
+    }
+
+    func friendshipNeedsRepair(_ contactID: String) -> Bool {
+        friendRepairIDs.contains(contactID)
     }
 
     func declineFriend(_ contact: Contact) {
@@ -2410,6 +2441,15 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         activeCall?.contactID.hasPrefix("a:") == true
     }
 
+    var hangoutAlanID: String? {
+        guard let contactID = activeCall?.contactID else { return nil }
+        return CallChrome.alanRoomIDs(from: contactID)?.alanID
+    }
+
+    var showsAlanHangoutBar: Bool {
+        isAlanHangout && selectedTab != 3
+    }
+
     func groupCallRoom(_ groupID: String) -> String {
         String(SHA256.hash(data: Data("group-\(groupID)".utf8)).map { String(format: "%02x", $0) }.joined().prefix(32))
     }
@@ -3239,7 +3279,15 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
         if receiveFriendIntro(blob) {
             flushPersist()
+            retryUnknownInbound()
             return true
+        }
+        switch FriendshipRepair.incoming(decrypted: false, knownContact: sawContact, openedIntro: false) {
+        case .retryAfterIntro:
+            stashUnknownInbound(mailbox: mailbox, id: id, blob: blob)
+            return true
+        case .deliver, .pendingRequest, .drop:
+            break
         }
         if sawContact {
             return noteDecryptFailure(id)
@@ -3247,16 +3295,51 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         return false
     }
 
-    private func sendFriendRequest(to contact: Contact) {
-        sessions[contact.id] = nil
-        _ = session(for: contact, initiator: PairwiseRole.isInitiator(localID: kodeID, remoteID: contact.id))
+    private func stashUnknownInbound(mailbox: String, id: String, blob: Data) {
+        guard !unknownInbound.contains(where: { $0.id == id }) else { return }
+        unknownInbound.append((mailbox, id, blob))
+        if unknownInbound.count > 24 {
+            unknownInbound.removeFirst(unknownInbound.count - 24)
+        }
+    }
+
+    private func retryUnknownInbound() {
+        let pending = unknownInbound
+        unknownInbound.removeAll()
+        for item in pending {
+            _ = relayDidReceive(mailbox: item.mailbox, id: item.id, blob: item.blob)
+        }
+    }
+
+    private func sendFriendIntro(to contact: Contact) {
         var card = handshakeCard()
         card.photoJPEG = nil
         let username = UserDefaults.standard.string(forKey: "kode.username") ?? ""
-        if let blob = try? IntroEnvelope.seal(FriendIntro(card: card, username: username), recipientAgreementPub: contact.agreementPub) {
-            let envelopeID = Hex.encode(Data((0..<16).map { _ in UInt8.random(in: 0...255) }))
-            relay.put(mailbox: contact.resolvedInbox, id: envelopeID, blob: blob)
+        guard let blob = try? IntroEnvelope.seal(FriendIntro(card: card, username: username), recipientAgreementPub: contact.agreementPub) else { return }
+        let envelopeID = Hex.encode(Data((0..<16).map { _ in UInt8.random(in: 0...255) }))
+        relay.put(mailbox: contact.resolvedInbox, id: envelopeID, blob: blob)
+    }
+
+    private func refreshFriendKeys(username: String, contactID: String) async {
+        guard let json = await AccountClient.lookup(username: username),
+              let agreementB64 = json["agreementPub"] as? String,
+              let signingB64 = json["signingPub"] as? String,
+              let agreement = Data(base64Encoded: agreementB64),
+              let signing = Data(base64Encoded: signingB64),
+              let idx = contacts.firstIndex(where: { $0.id == contactID }) else { return }
+        contacts[idx].agreementPub = agreement
+        contacts[idx].signingPub = signing
+        if let inbox = json["inbox"] as? String, !inbox.isEmpty {
+            contacts[idx].inboxToken = inbox
         }
+        sessions[contactID] = nil
+    }
+
+    private func sendFriendRequest(to contact: Contact) {
+        sessions[contact.id] = nil
+        _ = session(for: contact, initiator: PairwiseRole.isInitiator(localID: kodeID, remoteID: contact.id))
+        sendFriendIntro(to: contact)
+        let username = UserDefaults.standard.string(forKey: "kode.username") ?? ""
         transmit(kind: .friendRequest, body: Data(username.utf8), to: contact, replyTo: nil, messageID: nil)
     }
 
@@ -3430,6 +3513,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             replyTo: replyTo,
             messageID: messageID
         )
+        if friendRepairIDs.contains(contact.id) {
+            sendFriendIntro(to: contact)
+        }
         let mailbox = mailboxOverride ?? contact.resolvedInbox
         let contactID = contact.id
         let demo = settings.demoMode
@@ -3481,6 +3567,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 guard let self else { return }
                 if ok {
                     self.markStatus(item.messageID, .sent)
+                    self.scheduleRepairCheck(messageID: item.messageID)
                 } else if OutboxRetry.shouldRetry(attempt: attempt) {
                     self.outbox.append(item)
                     let delay = OutboxRetry.delaySeconds(afterAttempt: attempt)
@@ -3529,6 +3616,20 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             body = Data(message.text.utf8)
         }
         transmit(kind: kind, body: body, to: contact, replyTo: message.replyTo, messageID: message.id)
+    }
+
+    private func scheduleRepairCheck(messageID: String?) {
+        guard let messageID else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + FriendshipRepair.ackTimeout) { [weak self] in
+            guard let self else { return }
+            guard let message = self.messages.first(where: { $0.id == messageID && $0.outgoing }) else { return }
+            guard message.status == .sent || message.status == .sending else { return }
+            guard let contact = self.contacts.first(where: { $0.id == message.contactID }) else { return }
+            guard FriendshipRepair.senderNeedsRepair(friendship: contact.friendship, oldestUnackedSend: message.createdAt) else { return }
+            self.friendRepairIDs.insert(contact.id)
+            self.sendFriendIntro(to: contact)
+            self.toast = "Arkadaşlık yenilenmeli"
+        }
     }
 
     func markStatus(_ messageID: String?, _ status: DeliveryStatus) {
@@ -3666,6 +3767,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             if let id = String(data: payload.body, encoding: .utf8),
                let idx = messages.firstIndex(where: { $0.id == id && $0.outgoing }) {
                 messages[idx].status = .delivered
+                friendRepairIDs.remove(contact.id)
             }
             return
         case .voiceListened:
@@ -3702,9 +3804,12 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             if let idx = contacts.firstIndex(where: { $0.id == contact.id }) {
                 contacts[idx].friendship = "friends"
                 contacts[idx].chatHidden = false
+                friendRepairIDs.remove(contact.id)
                 persist()
             }
-            toast = "\(contact.shownName) isteği kabul etti"
+            if FriendshipRepair.canShowAccepted(persistedFriendship: contacts.first(where: { $0.id == contact.id })?.friendship) {
+                toast = "\(contact.shownName) isteği kabul etti"
+            }
             return
         case .intro:
             applyProfileCard(nil, from: contact)

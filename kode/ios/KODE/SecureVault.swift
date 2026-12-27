@@ -6,6 +6,7 @@ final class SecureVault {
     private let fileURL: URL
     private var key: SymmetricKey
     private let lock = NSLock()
+    private(set) var storeUnreadable = false
 
     init() {
         Hardening.applyProcessWide()
@@ -13,10 +14,17 @@ final class SecureVault {
         Hardening.excludeFromBackup(fileURL)
         if let existing = KeychainStore.get("vault.symmetric") {
             key = SymmetricKey(data: existing)
+        } else if FileManager.default.fileExists(atPath: fileURL.path) {
+            // A missing key must not mint a replacement and then overwrite the sealed store.
+            key = SymmetricKey(size: .bits256)
+            storeUnreadable = true
         } else {
             let fresh = SymmetricKey(size: .bits256)
             fresh.withUnsafeBytes { KeychainStore.set(Data($0), account: "vault.symmetric") }
             key = fresh
+            if KeychainStore.get("vault.symmetric") == nil {
+                storeUnreadable = true
+            }
         }
     }
 
@@ -108,6 +116,7 @@ final class SecureVault {
     func save(_ snapshot: Snapshot) {
         lock.lock()
         defer { lock.unlock() }
+        guard !storeUnreadable else { return }
         do {
             let plain = try JSONEncoder().encode(snapshot)
             let sealed = try AES.GCM.seal(plain, using: key)

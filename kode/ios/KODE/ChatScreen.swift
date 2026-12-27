@@ -42,6 +42,21 @@ struct ChatScreen: View {
     var body: some View {
         VStack(spacing: 0) {
             header
+            if model.friendshipNeedsRepair(contact.id) {
+                HStack {
+                    Text("Arkadaşlık yenilenmeli")
+                        .font(.caption.weight(.semibold))
+                    Spacer()
+                    Button("İsteği yeniden gönder") {
+                        model.resendFriendRequest(contact)
+                    }
+                    .font(.caption.weight(.semibold))
+                }
+                .foregroundStyle(model.palette.text)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .background(model.palette.elevated)
+            }
             securityPill
             CallHistoryStrip(threadID: contact.id)
             ScrollViewReader { proxy in

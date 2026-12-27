@@ -1,0 +1,39 @@
+import Foundation
+
+/// Recovers a one-sided friendship after one device loses its contact or keys.
+public enum FriendshipRepair {
+    public static let ackTimeout: TimeInterval = 20
+
+    public enum Incoming: Equatable, Sendable {
+        case deliver
+        case pendingRequest
+        case retryAfterIntro
+        case drop
+    }
+
+    /// A sealed chat blob cannot name its sender until it decrypts.
+    /// An intro can, so an unknown or undecryptable blob waits for that intro
+    /// instead of being acknowledged and discarded.
+    public static func incoming(decrypted: Bool, knownContact: Bool, openedIntro: Bool) -> Incoming {
+        if decrypted { return .deliver }
+        if openedIntro { return .pendingRequest }
+        if !knownContact { return .retryAfterIntro }
+        return .retryAfterIntro
+    }
+
+    public static func senderNeedsRepair(
+        friendship: String,
+        oldestUnackedSend: Date?,
+        now: Date = Date(),
+        timeout: TimeInterval = ackTimeout
+    ) -> Bool {
+        guard friendship == "friends" || friendship == "pendingOut" else { return false }
+        guard let oldestUnackedSend else { return false }
+        return now.timeIntervalSince(oldestUnackedSend) >= timeout
+    }
+
+    /// Acceptance is visible only after the contact row is stored.
+    public static func canShowAccepted(persistedFriendship: String?) -> Bool {
+        persistedFriendship == "friends"
+    }
+}
