@@ -27,7 +27,7 @@ targets:
       - package: WebRTC
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.kode.messenger
+        PRODUCT_BUNDLE_IDENTIFIER: app.kode.messenger.R2LHCCP78B
         PRODUCT_NAME: KODE
         INFOPLIST_FILE: KODE/Info.plist
         CODE_SIGN_ENTITLEMENTS: KODE/KODE.entitlements
@@ -58,7 +58,7 @@ targets:
       - package: KODECore
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.kode.messenger.tests
+        PRODUCT_BUNDLE_IDENTIFIER: app.kode.messenger.R2LHCCP78B.tests
         GENERATE_INFOPLIST_FILE: true
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/KODE.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/KODE"
         BUNDLE_LOADER: "$(TEST_HOST)"

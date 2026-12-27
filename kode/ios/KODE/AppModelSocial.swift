@@ -10,16 +10,12 @@ extension AppModel {
             Task { await addFriend(username: user) }
             return
         }
-        if MeetCode.isWellFormed(raw) || raw.lowercased().contains("meet/") {
-            claimMeetCode(raw)
-            return
-        }
-        if raw.lowercased().contains("group/") || raw.lowercased().hasPrefix("kode://group/") {
-            joinGroup(link: raw)
+        if raw.lowercased().contains("/a/") || raw.lowercased().contains("group/") || raw.lowercased().hasPrefix("kode://a/") || raw.lowercased().hasPrefix("kode://group/") {
+            joinInviteSlug(raw)
             return
         }
         if let code = AlanInvite.code(from: raw) {
-            joinAlan(code: code)
+            joinInviteSlug(code)
         }
     }
 
@@ -97,16 +93,30 @@ extension AppModel {
     }
 
     static func freshInviteCode() -> String {
-        String((0..<8).map { _ in "ABCDEFGHJKLMNPQRSTUVWXYZ23456789".randomElement()! })
+        String((0..<6).map { _ in "abcdefghjkmnpqrstuvwxyz23456789".randomElement()! })
     }
 
     func groupShareLink(_ group: KodeGroup) -> String {
-        let base = RelayConfig.baseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        return "\(base)/l/group/\(group.inviteCode)"
+        "\(RelayConfig.linkBase)/a/\(group.inviteCode.lowercased())"
     }
 
     func alanShareLink(_ alan: KodeAlan) -> String {
-        AlanInvite.httpsLink(for: alan.inviteCode, base: RelayConfig.baseURL)
+        AlanInvite.httpsLink(for: alan.inviteCode, base: RelayConfig.linkBase)
+    }
+
+    func joinInviteSlug(_ raw: String) {
+        guard let code = AlanInvite.code(from: raw) else {
+            toast = "Davet bağlantısı geçersiz"
+            return
+        }
+        relay.takeAlanInvite(slot: alanSlot("group-\(code)")) { [weak self] blob in
+            guard let self else { return }
+            if blob != nil {
+                self.joinGroup(link: code)
+            } else {
+                self.joinAlan(code: code)
+            }
+        }
     }
 
     func publishGroupInvite(_ group: KodeGroup) {
@@ -140,8 +150,7 @@ extension AppModel {
 
     func joinGroup(link: String) {
         let code = link.uppercased().split(separator: "/").last.map(String.init)?.filter { $0.isLetter || $0.isNumber } ?? ""
-        guard code.count >= 8 else {
-            toast = "Grup daveti geçersiz"
+        guard code.count >= 6 else {
             return
         }
         relay.takeAlanInvite(slot: alanSlot("group-\(code)")) { [weak self] blob in
@@ -358,7 +367,7 @@ extension AppModel {
 
     func joinAlan(code: String) {
         guard let normalized = AlanInvite.code(from: code) else {
-            toast = "Davet kodu geçersiz"
+            toast = "Davet bağlantısı geçersiz"
             return
         }
         let slot = alanSlot(normalized)
@@ -572,6 +581,7 @@ extension AppModel {
 
     func refreshRoomSummary(alanID: String, roomID: String) async -> RosterSummary? {
         let room = alanRoomKey(alanID: alanID, roomID: roomID)
+        if let demo = demoRoomOccupancy[room] { return demo }
         if let cached = rosterSummaries[room], Date().timeIntervalSince(cached.1) < 4 {
             return cached.0
         }
@@ -689,6 +699,17 @@ extension AppModel {
         persist()
         Task { await putFeedReact(parent: item.id, text: "comment:\(trimmed)") }
         notifyFeedAuthor(item, kind: "comment", text: "yorum yaptı: \(trimmed)")
+    }
+
+    func messageAuthor(about item: KodeFeedItem) {
+        guard let contact = contacts.first(where: { $0.id == item.authorID && $0.friendship == "friends" }) else {
+            toast = "Yalnızca arkadaşlara mesaj gönderilebilir"
+            return
+        }
+        let quote = item.caption.isEmpty ? "Gönderi" : item.caption
+        sendText("↪ \(quote)", to: contact, replyTo: nil)
+        pendingOpenChatID = contact.id
+        selectedTab = 0
     }
 
     func markFeedViewed(_ item: KodeFeedItem) {

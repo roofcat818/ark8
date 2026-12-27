@@ -95,7 +95,6 @@ struct VoiceCallView: View {
 
     var body: some View {
         let contact = model.contacts.first(where: { $0.id == call.contactID })
-        let sas = SASEmoji.pair(from: contact.map { model.safetyNumber(for: $0) } ?? "A1B2")
         let videoActive = model.callCameraOn || model.callScreenOn || model.remoteWebRTCVideo || model.remoteCallJPEG != nil
         ZStack {
             model.palette.background.ignoresSafeArea()
@@ -144,15 +143,6 @@ struct VoiceCallView: View {
                     TimelineView(.periodic(from: started, by: 1)) { context in
                         Text(Self.clock(context.date.timeIntervalSince(started)))
                             .font(.title3.monospacedDigit())
-                    }
-                }
-                HStack {
-                    ForEach(sas, id: \.self) { item in
-                        Text(item)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(model.palette.elevated)
-                            .clipShape(Capsule())
                     }
                 }
                 if call.relayed || model.callPathStatus == "Relay üzerinden" {

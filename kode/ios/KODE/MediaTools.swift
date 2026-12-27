@@ -18,6 +18,38 @@ enum QRRenderer {
         guard let cg = context.createCGImage(transformed, from: transformed.extent) else { return nil }
         return UIImage(cgImage: cg)
     }
+
+    static func branded(from string: String, scale: CGFloat = 10) -> UIImage? {
+        guard let base = image(from: string, scale: scale), let cg = base.cgImage else { return nil }
+        let size = CGSize(width: cg.width, height: cg.height)
+        let renderer = UIGraphicsImageRenderer(size: size)
+        return renderer.image { ctx in
+            UIColor(red: 0.075, green: 0.106, blue: 0.161, alpha: 1).setFill()
+            ctx.fill(CGRect(origin: .zero, size: size))
+            let emerald = UIColor(red: 0.133, green: 0.773, blue: 0.369, alpha: 1)
+            guard let data = ctx.cgContext.data else {
+                base.draw(in: CGRect(origin: .zero, size: size))
+                return
+            }
+            _ = data
+            UIColor.black.setFill()
+            base.draw(in: CGRect(origin: .zero, size: size))
+            ctx.cgContext.setBlendMode(.sourceIn)
+            emerald.setFill()
+            ctx.fill(CGRect(origin: .zero, size: size))
+            let badge = min(size.width, size.height) * 0.22
+            let rect = CGRect(x: (size.width - badge) / 2, y: (size.height - badge) / 2, width: badge, height: badge)
+            UIColor(red: 0.075, green: 0.106, blue: 0.161, alpha: 1).setFill()
+            UIBezierPath(roundedRect: rect, cornerRadius: badge * 0.28).fill()
+            let text = "K" as NSString
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: UIFont.systemFont(ofSize: badge * 0.52, weight: .bold),
+                .foregroundColor: emerald,
+            ]
+            let textSize = text.size(withAttributes: attrs)
+            text.draw(at: CGPoint(x: rect.midX - textSize.width / 2, y: rect.midY - textSize.height / 2), withAttributes: attrs)
+        }
+    }
 }
 
 enum MediaSanitizer {

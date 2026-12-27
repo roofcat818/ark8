@@ -29,9 +29,10 @@ import { CallRosterV3 } from "./roster";
 import { sfuConfigured, sfuPublicError, sfuRequest } from "./sfu";
 import { statusPage } from "./status";
 import { mintTurnCredentials } from "./turn";
+import { appleAppSiteAssociation, landingPage } from "./landing";
+import { normalizeUsername } from "./accounts";
 
-export { RelayHubV3 as RelayHub, CallRosterV3 as CallRoster, AccountDirectory };
-export { RelayHubV3, CallRosterV3 };
+export { RelayHubV3, CallRosterV3, AccountDirectory };
 
 const gifCache = new MemoryCache<GifItem[]>();
 const ipBuckets = new TokenBucket(8, 240);
@@ -104,16 +105,18 @@ export default {
     if (request.method === "GET" && path === "/health") {
       return json(200, { ok: true });
     }
-    if (request.method === "GET" && path === "/.well-known/apple-app-site-association") {
-      return new Response(JSON.stringify({
-        applinks: { apps: [], details: [{ appID: "app.kode.messenger", paths: ["/l/*"] }] },
-      }), { status: 200, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+    if (request.method === "GET" && (path === "/.well-known/apple-app-site-association" || path === "/apple-app-site-association")) {
+      return appleAppSiteAssociation();
     }
-    if (request.method === "GET" && path.startsWith("/l/")) {
-      const safe = path.replace(/[^A-Za-z0-9/_-]/g, "");
-      const scheme = safe.replace(/^\/l\//, "kode://");
-      const html = `<!doctype html><meta name="viewport" content="width=device-width"><title>KODE</title><body style="font-family:sans-serif;background:#0b1220;color:#fff;padding:32px"><p>KODE’de açılıyor…</p><p><a style="color:#22C55E" href="${scheme}">Uygulamayı aç</a></p><script>location.replace(${JSON.stringify(scheme)})</script>`;
-      return new Response(html, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+    if (request.method === "GET" && path.startsWith("/v1/public/profile/")) {
+      const username = normalizeUsername(decodeURIComponent(path.slice("/v1/public/profile/".length)));
+      if (!username) return json(404, { ok: false, c: "not_found" });
+      const encoded = new TextEncoder().encode(JSON.stringify({ username }));
+      const previewBody = encoded.buffer.slice(encoded.byteOffset, encoded.byteOffset + encoded.byteLength);
+      return accountFetch(env, request, "/preview", previewBody as ArrayBuffer, "");
+    }
+    if (request.method === "GET" && (path.startsWith("/l/") || path.startsWith("/a/") || isProfilePath(path))) {
+      return relayLanding(request, path, env);
     }
 
     if (!regionAllowed(request, env)) {
@@ -130,6 +133,13 @@ export default {
 
     if (request.headers.get("x-kode-client") !== "3") {
       return json(426, { ok: false, c: "client_upgrade_required" });
+    }
+
+    if (request.method === "POST" && path === "/v1/account/available") {
+      if (!(await allowIp(env, ipKey))) return json(429, { ok: false, c: "rate_limited" });
+      const availableBody = await readBody(request, 16_384);
+      if (availableBody === null) return json(413, { ok: false, c: "too_large" });
+      return accountFetch(env, request, "/available", availableBody, "");
     }
 
     if (request.method === "POST" && (path === "/v1/account/register" || path === "/v1/account/login")) {
@@ -178,7 +188,7 @@ export default {
 
     if (isAccount) {
       if (!(await allowIdentity(env, auth.identity))) return json(429, { ok: false, c: "rate_limited" });
-      const suffix = path.endsWith("/lookup") ? "/lookup" : path.endsWith("/password") ? "/password" : path.endsWith("/privacy") ? "/privacy" : "/delete";
+      const suffix = path.endsWith("/lookup") ? "/lookup" : path.endsWith("/password") ? "/password" : path.endsWith("/privacy") ? "/privacy" : path.endsWith("/available") ? "/available" : "/delete";
       const deleted = await accountFetch(env, request, suffix, body, auth.identity);
       if (suffix === "/delete" && deleted.status === 200) {
         const payload = (await deleted.clone().json()) as { mailbox?: string };
@@ -406,6 +416,47 @@ function parseJson(body: ArrayBuffer): Record<string, unknown> {
     /* ignore */
   }
   return {};
+}
+
+function isProfilePath(path: string): boolean {
+  const slug = path.startsWith("/") ? path.slice(1) : path;
+  return !!normalizeUsername(slug);
+}
+
+async function relayLanding(request: Request, path: string, env: Env): Promise<Response> {
+  if (path.startsWith("/a/") || path.startsWith("/l/alan/") || path.startsWith("/l/group/")) {
+    const slug = path.split("/").filter(Boolean).pop() ?? "";
+    return landingPage({
+      title: "KODE daveti",
+      nick: "KODE",
+      kodeAdi: "",
+      scheme: `kode://a/${slug.toLowerCase()}`,
+      kind: "invite",
+    });
+  }
+  const username = profileUsernameFromPath(path);
+  if (!username) {
+    return landingPage({ title: "KODE", nick: "KODE", kodeAdi: "", scheme: "kode://", kind: "invite" });
+  }
+  const encoded = new TextEncoder().encode(JSON.stringify({ username }));
+  const previewBody = encoded.buffer.slice(encoded.byteOffset, encoded.byteOffset + encoded.byteLength) as ArrayBuffer;
+  const preview = await accountFetch(env, request, "/preview", previewBody, "");
+  const body = preview.ok ? ((await preview.json()) as { displayName?: string; username?: string; hidden?: boolean }) : null;
+  const nick = body?.displayName?.trim() || "KODE";
+  const kodeAdi = body?.hidden ? "" : (body?.username ?? username);
+  return landingPage({
+    title: nick,
+    nick,
+    kodeAdi,
+    scheme: `kode://u/${username}`,
+    kind: "profile",
+  });
+}
+
+function profileUsernameFromPath(path: string): string | null {
+  if (path.startsWith("/l/u/")) return normalizeUsername(decodeURIComponent(path.slice("/l/u/".length)));
+  if (path.startsWith("/l/meet/")) return null;
+  return normalizeUsername(decodeURIComponent(path.slice(1)));
 }
 
 async function accountFetch(env: Env, request: Request, suffix: string, body: ArrayBuffer, identity: string): Promise<Response> {

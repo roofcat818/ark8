@@ -6,6 +6,7 @@ public enum AccountUsername {
     public static let reserved: Set<String> = [
         "admin", "administrator", "kode", "support", "system", "root", "null", "undefined",
         "me", "official", "moderator", "help", "api", "www", "login", "register", "account",
+        "health", "a", "l", "v1",
     ]
 
     public static func normalize(_ raw: String) -> String? {

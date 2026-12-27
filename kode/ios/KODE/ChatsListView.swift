@@ -14,6 +14,8 @@ struct ChatsListView: View {
     @State private var selectedGroupID: String?
     @State private var chatQuery = ""
     @State private var unreadOnly = false
+    @State private var groupsOnly = false
+    @State private var showActivity = false
     @State private var showCreateGroup = false
     @State private var groupNameDraft = ""
 
@@ -34,9 +36,23 @@ struct ChatsListView: View {
                 chatList
             } detail: {
                 if let selectedGroupID {
-                    NavigationStack { GroupChatScreen(groupID: selectedGroupID) }
+                    NavigationStack {
+                        GroupChatScreen(groupID: selectedGroupID)
+                            .toolbar {
+                                ToolbarItem(placement: .topBarLeading) {
+                                    Button("Sohbetler") { self.selectedGroupID = nil }
+                                }
+                            }
+                    }
                 } else if let selectedContact {
-                    NavigationStack { ChatScreen(contact: selectedContact) }
+                    NavigationStack {
+                        ChatScreen(contact: selectedContact)
+                            .toolbar {
+                                ToolbarItem(placement: .topBarLeading) {
+                                    Button("Sohbetler") { self.selectedContact = nil }
+                                }
+                            }
+                    }
                 } else {
                     KODEEmptyState(
                         icon: "bubble.left.and.bubble.right",
@@ -56,10 +72,13 @@ struct ChatsListView: View {
 
     private var chatList: some View {
             List {
-                Button(unreadOnly ? "Tüm sohbetler" : "Okunmamış") { unreadOnly.toggle() }
-                    .font(KODEType.caption.weight(.semibold))
-                    .foregroundStyle(unreadOnly ? model.palette.onAccent : model.palette.text)
-                    .listRowBackground(unreadOnly ? model.palette.accent : model.palette.elevated)
+                HStack(spacing: 8) {
+                    chatChip("Tümü", selected: !unreadOnly && !groupsOnly) { unreadOnly = false; groupsOnly = false }
+                    chatChip("Okunmamış", selected: unreadOnly) { unreadOnly = true; groupsOnly = false }
+                    chatChip("Gruplar", selected: groupsOnly) { groupsOnly = true; unreadOnly = false }
+                }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
                 if !model.archivedContacts.isEmpty {
                     NavigationLink {
                         ArchivedChatsList()
@@ -107,18 +126,44 @@ struct ChatsListView: View {
             .background(model.palette.background)
             .navigationTitle("Sohbetler")
             .navigationBarTitleDisplayMode(.large)
-            .searchable(text: $chatQuery, prompt: "Sohbetlerde ara")
+            .searchable(text: $chatQuery, prompt: "KODE ADI ile ara")
             .refreshable { model.relay.ensureConnected() }
             .kodeScrollChrome()
+            .overlay(alignment: .bottomTrailing) {
+                Menu {
+                    Button("Yeni sohbet") { showContacts = true }
+                    Button("Yeni grup") { showCreateGroup = true }
+                    Button("Arkadaş ekle") { showContacts = true }
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.title2.weight(.bold))
+                        .foregroundStyle(model.palette.onAccent)
+                        .frame(width: 56, height: 56)
+                        .background(model.palette.accent)
+                        .clipShape(Circle())
+                        .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
+                }
+                .padding(.trailing, 18)
+                .padding(.bottom, 18)
+                .accessibilityLabel("Yeni")
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Button("Kişi ekle") { showContacts = true }
-                        Button("Grup oluştur") { showCreateGroup = true }
-                    } label: {
-                        Image(systemName: "plus")
+                    Button { showActivity = true } label: {
+                        ZStack(alignment: .topTrailing) {
+                            Image(systemName: "bell")
+                            if model.unreadActivityCount > 0 {
+                                Text(model.unreadActivityCount > 9 ? "9+" : "\(model.unreadActivityCount)")
+                                    .font(.system(size: 9, weight: .bold))
+                                    .foregroundStyle(model.palette.onAccent)
+                                    .padding(3)
+                                    .background(model.palette.accent)
+                                    .clipShape(Circle())
+                                    .offset(x: 8, y: -8)
+                            }
+                        }
                     }
-                    .accessibilityLabel("Yeni")
+                    .accessibilityLabel("Bildirimler")
                 }
                 ToolbarItem(placement: .topBarLeading) {
                     AccountAvatarButton()
@@ -141,6 +186,9 @@ struct ChatsListView: View {
             }
             .sheet(isPresented: $showPresence) {
                 PresencePickerSheet()
+            }
+            .sheet(isPresented: $showActivity) {
+                FeedActivityView()
             }
             .navigationDestination(isPresented: $showContacts) {
                 ContactsView()
@@ -188,6 +236,19 @@ struct ChatsListView: View {
             }
     }
 
+    private func chatChip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(KODEType.caption.weight(.semibold))
+                .foregroundStyle(selected ? model.palette.onAccent : model.palette.text)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(selected ? model.palette.accent : model.palette.elevated)
+                .clipShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
     private enum InboxItem: Identifiable {
         case contact(Contact)
         case group(KodeGroup)
@@ -201,7 +262,7 @@ struct ChatsListView: View {
 
     private var inboxItems: [InboxItem] {
         let q = chatQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        var items: [InboxItem] = filteredContacts.map { .contact($0) }
+        var items: [InboxItem] = groupsOnly ? [] : filteredContacts.map { .contact($0) }
         for group in model.groups {
             let thread = "g:\(group.id)"
             if unreadOnly && model.unreadCount(for: thread) == 0 { continue }

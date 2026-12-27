@@ -23,6 +23,8 @@ public enum PayloadKind: String, Codable, Sendable {
     case group
     case feed
     case alan
+    case friendRequest
+    case friendAccept
 }
 
 public struct InnerPayload: Codable, Equatable, Sendable {

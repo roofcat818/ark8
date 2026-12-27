@@ -58,6 +58,7 @@ final class KODECoreTests: XCTestCase {
         XCTAssertEqual(MeetCode.normalize("kode://meet/kizil-482-kurt"), "KIZIL-482-KURT")
         XCTAssertEqual(MeetCode.normalize("https://kode-relay.kode-relay.workers.dev/l/meet/KIZIL-482-KURT"), "KIZIL-482-KURT")
         XCTAssertEqual(AlanInvite.code(from: "https://kode-relay.kode-relay.workers.dev/l/alan/ABCD1234"), "ABCD1234")
+        XCTAssertEqual(AlanInvite.code(from: "https://k.example.workers.dev/a/ab12cd"), "AB12CD")
         XCTAssertTrue(MeetCode.isWellFormed("KIZIL-482-KURT"))
         XCTAssertEqual(MeetCode.slotToken(for: "kizil-482-kurt"), MeetCode.slotToken(for: "KIZIL-482-KURT"))
         XCTAssertTrue(OutboxRetry.shouldRetry(attempt: 3))
@@ -837,7 +838,9 @@ final class KODECoreTests: XCTestCase {
 
     func testRelayConfigAndStunOnlyIceFallback() {
         XCTAssertEqual(KodeRelayConfig.workerName, "kode-relay")
-        XCTAssertEqual(KodeRelayConfig.baseURL, "https://kode-relay.kode-relay.workers.dev")
+        XCTAssertEqual(KodeRelayConfig.baseURL, KodeRelayConfig.KODE_API_BASE)
+        XCTAssertEqual(KodeRelayConfig.linkBase, KodeRelayConfig.KODE_LINK_BASE)
+        XCTAssertTrue(KodeRelayConfig.isAcceptedLinkHost("kode-relay.kode-relay.workers.dev"))
         XCTAssertEqual(IceServers.stunOnly.first?.urls, ["stun:stun.cloudflare.com:3478"])
         let parsed = IceServers.parse([
             "iceServers": [
@@ -1007,7 +1010,8 @@ final class KODECoreTests: XCTestCase {
     func testAlanInviteLinksAndFeedTTL() {
         XCTAssertEqual(AlanInvite.code(from: "kode://alan/abcd1234"), "ABCD1234")
         XCTAssertTrue(AlanInvite.isWellFormed("ABCD1234"))
-        XCTAssertEqual(AlanInvite.link(for: "abcd1234"), "kode://alan/ABCD1234")
+        XCTAssertTrue(AlanInvite.isWellFormed("AB12CD"))
+        XCTAssertEqual(AlanInvite.link(for: "abcd1234"), "kode://a/ABCD1234")
         let created = Date(timeIntervalSince1970: 1_000)
         XCTAssertEqual(FeedTTL.expiry(kind: "story", createdAt: created).timeIntervalSince(created), 12 * 60 * 60)
         XCTAssertEqual(FeedTTL.expiry(kind: "post", createdAt: created).timeIntervalSince(created), 24 * 60 * 60)

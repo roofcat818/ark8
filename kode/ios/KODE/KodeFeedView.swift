@@ -148,7 +148,7 @@ struct KodeFeedView: View {
                             .foregroundStyle(model.palette.secondary)
                     }
                 }
-                ForEach(model.feedItems.filter { $0.kind == "story" && !$0.isExpired }) { story in
+                ForEach(model.feedItems.filter { $0.kind == "story" && !$0.isExpired && $0.authorID != model.kodeID }) { story in
                     Button {
                         model.markFeedViewed(story)
                         selected = story
@@ -234,9 +234,9 @@ struct KodeFeedView: View {
                         Text("\((model.feedItems.first(where: { $0.id == item.id })?.likeCount) ?? 0) beğeni")
                     }
                     Button {
-                        commentItem = item
+                        model.messageAuthor(about: item)
                     } label: {
-                        Label(item.comments.isEmpty ? "Yorum" : "\(item.comments.count)", systemImage: "bubble.right")
+                        Label("Mesaj gönder", systemImage: "paperplane")
                     }
                     Spacer()
                 }
@@ -335,43 +335,33 @@ struct NewPostView: View {
                     TextField("Ne paylaşmak istersin?", text: $caption, axis: .vertical)
                         .font(KODEType.body)
                         .foregroundStyle(model.palette.text)
-                        .lineLimit(4...10)
+                        .lineLimit(3...8)
+                        .padding(12)
+                        .background(model.palette.surface)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     if let photoJPEG, let image = UIImage(data: photoJPEG) {
-                        ZStack(alignment: .topTrailing) {
-                            Image(uiImage: image)
-                                .resizable()
-                                .scaledToFill()
-                                .scaleEffect(photoScale)
-                                .rotationEffect(.degrees(Double(photoRotation)))
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 220)
-                                .clipped()
-                                .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
-                                .gesture(MagnificationGesture().onChanged { photoScale = min(3, max(1, $0)) })
-                            Button {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(maxWidth: .infinity)
+                            .frame(maxHeight: 280)
+                            .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
+                        HStack(spacing: 8) {
+                            ForEach(["1:1", "4:5", "Orijinal"], id: \.self) { ratio in
+                                Button(ratio) { photoScale = 1 }
+                                    .font(KODEType.caption.weight(.semibold))
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(model.palette.elevated)
+                                    .clipShape(Capsule())
+                            }
+                            Spacer()
+                            Button("Kaldır") {
                                 self.photoJPEG = nil
                                 pickerItem = nil
-                            } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .font(.title2)
-                                    .foregroundStyle(.white, .black.opacity(0.55))
                             }
-                            .padding(8)
-                            .accessibilityLabel("Fotoğrafı kaldır")
-                            .buttonStyle(.plain)
+                            .font(KODEType.caption.weight(.semibold))
                         }
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 12) {
-                                Button("Döndür") { photoRotation = (photoRotation + 90) % 360 }
-                                Button("1:1") { photoScale = 1 }
-                                Button("4:5") { photoScale = 1.15 }
-                                Button("Sıfırla") {
-                                    photoRotation = 0
-                                    photoScale = 1
-                                }
-                            }
-                        }
-                        .font(KODEType.caption.weight(.semibold))
                         .foregroundStyle(model.palette.accent)
                     }
                     HStack(spacing: KODESpace.md) {

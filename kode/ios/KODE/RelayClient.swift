@@ -405,8 +405,7 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
             while let self, !Task.isCancelled, self.useHTTPS {
                 var ok = true
                 for box in self.watchedMailboxes() {
-                    let wait = box == self.inbox
-                    ok = await self.pollOnce(mailbox: box, wait: wait) && ok
+                    ok = await self.pollOnce(mailbox: box, wait: true) && ok
                 }
                 await MainActor.run { self.onPollCycle?() }
                 if !ok {

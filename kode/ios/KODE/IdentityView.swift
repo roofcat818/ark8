@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import KODECore
 
 struct IdentityView: View {
@@ -7,55 +8,12 @@ struct IdentityView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 18) {
-                    ProfileAvatarView(size: 96)
-                    if let image = QRRenderer.image(from: model.sessionInvitePayload) {
-                        Image(uiImage: image)
-                            .interpolation(.none)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 220, height: 220)
-                            .padding(16)
-                            .background(Color.white)
-                            .clipShape(RoundedRectangle(cornerRadius: 20))
-                    }
-                    Text(model.maskedKodeID)
-                        .font(.system(.title2, design: .monospaced).weight(.semibold))
-                        .onTapGesture { model.identityRevealed.toggle() }
-                    Text("Buluşma Parolası")
-                        .font(.caption)
-                        .foregroundStyle(model.palette.secondary)
-                    Text(model.sessionInviteCode.isEmpty ? "—" : model.sessionInviteCode)
-                        .font(.system(.title3, design: .monospaced).weight(.semibold))
-                    if !model.sessionInviteCode.isEmpty {
-                        ShareLink(item: model.meetShareLink) {
-                            Label("Buluşma bağlantısını paylaş", systemImage: "square.and.arrow.up")
-                        }
-                    }
-                    ShareLink(item: model.profileShareLink) {
-                        Label("Beni ekle bağlantısı", systemImage: "person.badge.plus")
-                    }
-                    Button("Yeni buluşma parolası") { model.startMeetCode() }
-                        .font(.caption)
-                        .onAppear {
-                            if model.sessionInviteCode.isEmpty { model.startMeetCode() }
-                        }
-                    Text(model.profile.displayName)
-                        .foregroundStyle(model.palette.secondary)
-                    Text(model.profile.presence.turkishLabel)
-                        .font(.footnote)
-                        .foregroundStyle(model.profile.presence.semanticColor)
-
-                    Text("Kod 10 dakika geçerlidir. Karşı taraf kodu girince veya QR’ı tarayınca kişi eklenir.")
-                        .font(.caption)
-                        .foregroundStyle(model.palette.secondary)
-                        .multilineTextAlignment(.center)
-                }
-                .padding(24)
+                KimligimCard()
+                    .padding(20)
             }
             .background(model.palette.background)
             .foregroundStyle(model.palette.text)
-            .navigationTitle(model.t("tab.identity"))
+            .navigationTitle("Kimliğim")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -63,5 +21,69 @@ struct IdentityView: View {
                 }
             }
         }
+    }
+}
+
+struct KimligimCard: View {
+    @EnvironmentObject var model: AppModel
+
+    private var kodeAdi: String {
+        UserDefaults.standard.string(forKey: "kode.username") ?? ""
+    }
+
+    var body: some View {
+        VStack(spacing: 16) {
+            KAvatar(name: model.profile.displayName.isEmpty ? "K" : model.profile.displayName, size: 84)
+            Text(model.profile.displayName.isEmpty ? "KODE" : model.profile.displayName)
+                .font(KODEType.title)
+            if !kodeAdi.isEmpty, !model.settings.hideUsername {
+                Text("@\(kodeAdi)")
+                    .font(KODEType.caption)
+                    .foregroundStyle(model.palette.secondary)
+            }
+            if let image = QRRenderer.branded(from: model.profileShareLink) {
+                Image(uiImage: image)
+                    .interpolation(.none)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 196, height: 196)
+                    .padding(16)
+                    .background(model.palette.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .stroke(model.palette.hairline, lineWidth: 1)
+                    )
+            }
+            HStack(spacing: 12) {
+                ShareLink(item: model.profileShareLink) {
+                    Text("Paylaş")
+                        .font(KODEType.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(model.palette.accent)
+                        .foregroundStyle(model.palette.onAccent)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                Button("Bağlantıyı kopyala") {
+                    UIPasteboard.general.string = model.profileShareLink
+                    model.toast = "Kopyalandı"
+                }
+                .font(KODEType.headline)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .background(model.palette.elevated)
+                .foregroundStyle(model.palette.text)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity)
+        .background(model.palette.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(model.palette.hairline, lineWidth: 1)
+        )
     }
 }

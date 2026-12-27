@@ -35,6 +35,8 @@ struct Contact: Identifiable, Codable, Equatable {
     var keyChanged: Bool = false
     var username: String = ""
     var hideUsername: Bool = false
+    var chatHidden: Bool = false
+    var friendship: String = "friends"
 
     var publicIdentity: IdentityPublic {
         IdentityPublic(agreement: agreementPub, signing: signingPub)
@@ -52,6 +54,7 @@ struct Contact: Identifiable, Codable, Equatable {
         case id, displayName, statusText, agreementPub, signingPub, verified, blockedUnknown, isDemo
         case localNickname, archived, blocked, avatarPreset, isInitiator, inboxToken
         case bio, presence, photoFile, avatarHidden, aboutHidden, nowPlaying, lastSeenAt, keyChanged
+        case username, hideUsername, chatHidden, friendship
     }
 
     init(
@@ -127,6 +130,10 @@ struct Contact: Identifiable, Codable, Equatable {
         nowPlaying = try c.decodeIfPresent(NowPlayingTrack.self, forKey: .nowPlaying)
         lastSeenAt = try c.decodeIfPresent(Date.self, forKey: .lastSeenAt)
         keyChanged = try c.decodeIfPresent(Bool.self, forKey: .keyChanged) ?? false
+        username = try c.decodeIfPresent(String.self, forKey: .username) ?? ""
+        hideUsername = try c.decodeIfPresent(Bool.self, forKey: .hideUsername) ?? false
+        chatHidden = try c.decodeIfPresent(Bool.self, forKey: .chatHidden) ?? false
+        friendship = try c.decodeIfPresent(String.self, forKey: .friendship) ?? "friends"
     }
 
     var displayedPresence: PresenceStatus {
@@ -271,6 +278,15 @@ enum ChatTimeline {
         return thread[index].createdAt.timeIntervalSince(thread[index - 1].createdAt) >= dividerGap
     }
 
+    static func isGrouped(in thread: [ChatMessage], at index: Int) -> Bool {
+        guard index > 0, thread.indices.contains(index) else { return false }
+        let current = thread[index]
+        let previous = thread[index - 1]
+        return current.outgoing == previous.outgoing
+            && current.kind == previous.kind
+            && current.createdAt.timeIntervalSince(previous.createdAt) < 90
+    }
+
     static func showsDeliveryTicks(in thread: [ChatMessage], at index: Int) -> Bool {
         guard thread.indices.contains(index) else { return false }
         let message = thread[index]
@@ -362,14 +378,7 @@ enum AppThemeKind: String, Codable, CaseIterable {
 
     var isLight: Bool { self == .paper }
 
-    var iconName: String {
-        switch self {
-        case .oled: return "AppIcon"
-        case .graphite: return "AppIconGraphite"
-        case .slate: return "AppIconSlate"
-        case .paper: return "AppIconPaper"
-        }
-    }
+    var iconName: String { "AppIcon" }
 }
 
 struct GIFItem: Codable, Identifiable, Equatable {

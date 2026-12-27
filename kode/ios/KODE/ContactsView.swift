@@ -9,17 +9,26 @@ struct ContactsView: View {
 
     var body: some View {
             List {
-                if model.contacts.isEmpty {
+                ForEach(model.contacts.filter { $0.friendship == "pendingIn" }) { contact in
+                    HStack {
+                        Text(contact.shownName)
+                        Spacer()
+                        Button("Kabul") { model.acceptFriend(contact) }
+                        Button("Reddet", role: .destructive) { model.declineFriend(contact) }
+                    }
+                    .listRowBackground(model.palette.surface)
+                }
+                if model.contacts.filter({ $0.friendship == "friends" }).isEmpty {
                     KODEEmptyState(
                         icon: "person.badge.plus",
                         title: "Henüz kişi yok",
-                        detail: "QR kodu okutun veya davet koduyla arkadaş ekleyin.",
-                        actionTitle: "Davet kodu",
+                        detail: "KODE ADI ile ara, bağlantıyı aç veya QR tara.",
+                        actionTitle: "Arkadaş ekle",
                         action: { showManual = true }
                     )
                     .listRowBackground(Color.clear)
                 }
-                ForEach(model.contacts) { contact in
+                ForEach(model.contacts.filter { $0.friendship == "friends" }) { contact in
                     NavigationLink {
                         ChatScreen(contact: contact)
                     } label: {
@@ -36,7 +45,7 @@ struct ContactsView: View {
                     }
                     .listRowBackground(model.palette.surface)
                     .swipeActions {
-                        Button("Sil", role: .destructive) {
+                        Button("Arkadaşlıktan çıkar", role: .destructive) {
                             model.removeContact(contact)
                         }
                     }
@@ -44,7 +53,7 @@ struct ContactsView: View {
                         Button("Mesaj") { model.pendingOpenChatID = contact.id; model.selectedTab = 0 }
                         Button("Ara") { model.startCall(with: contact) }
                         Button("Profili gör") { model.pendingOpenChatID = contact.id; model.selectedTab = 0 }
-                        Button(contact.hideUsername ? "Kullanıcı adını göster" : "Kullanıcı adını gizle") {
+                        Button(contact.hideUsername ? "KODE ADI’nı göster" : "KODE ADI’nı gizle") {
                             model.setHideUsername(contact, !contact.hideUsername)
                         }
                         Button(contact.blocked ? "Engeli kaldır" : "Engelle", role: .destructive) {
@@ -75,40 +84,24 @@ struct ContactsView: View {
             }
             .sheet(isPresented: $showManual) {
                 NavigationStack {
-                    Form {
-                        if let image = QRRenderer.image(from: model.sessionInvitePayload.isEmpty ? model.qrPayload : model.sessionInvitePayload) {
-                            Image(uiImage: image)
-                                .interpolation(.none)
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: 180, height: 180)
-                                .frame(maxWidth: .infinity)
-                        }
-                        Text("Karşı taraf bu buluşma QR kodunu tarasın.")
-                            .onAppear {
-                                if model.sessionInviteCode.isEmpty { model.startMeetCode() }
+                    ScrollView {
+                        VStack(spacing: 16) {
+                            KimligimCard()
+                            TextField("KODE ADI ile ara", text: $manualCode)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .padding(12)
+                                .background(model.palette.elevated)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            Button("Arkadaş ekle") {
+                                Task { await model.addFriend(username: manualCode) }
+                                showManual = false
                             }
-                            .font(.footnote)
-                            .foregroundStyle(model.palette.secondary)
-                        TextField("@kullanıcı", text: $manualCode)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                        Button("Kullanıcı adıyla ekle") {
-                            Task { await model.addFriend(username: manualCode) }
-                            showManual = false
+                            .buttonStyle(KODEPrimaryButtonStyle())
                         }
-                        TextField(model.t("contacts.add"), text: $manualCode)
-                            .textInputAutocapitalization(.characters)
-                            .autocorrectionDisabled()
-                        Button(model.t("invite.generate")) {
-                            model.addContactFromInvite(manualCode)
-                            showManual = false
-                        }
-                        Button("QR tara") {
-                            showManual = false
-                            showScanner = true
-                        }
+                        .padding(16)
                     }
+                    .background(model.palette.background)
                     .navigationTitle("Arkadaş ekle")
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Kapat") { showManual = false } } }
                 }

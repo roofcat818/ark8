@@ -71,7 +71,7 @@ describe("username accounts", () => {
     expect(await locked.json()).toEqual({ ok: false, c: "auth_failed" });
   });
 
-  it("deletes the account record so the username can be registered again", async () => {
+  it("holds a deleted username for 30 days before it can be registered again", async () => {
     const owner = await makeIdentity();
     const digest = await crypto.subtle.digest("SHA-256", owner.publicKey);
     const identity = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -85,7 +85,7 @@ describe("username accounts", () => {
     expect(deleted.status, await deleted.clone().text()).toBe(200);
     const login = await accountPost("/v1/account/login", { username, auth: "a".repeat(64) });
     expect(login.status).toBe(401);
-    expect((await accountPost("/v1/account/register", sample(username, identity))).status).toBe(200);
+    expect((await accountPost("/v1/account/register", sample(username, identity))).status).toBe(409);
   });
 
   it("hides a username after the owner turns discovery off", async () => {

@@ -35,6 +35,12 @@ struct KODEApp: App {
                     if ProcessInfo.processInfo.arguments.contains("-KODEScreenshotDemo") {
                         model.ensureDemoPeer()
                     }
+                    if ProcessInfo.processInfo.arguments.contains("-KODEAlanDemo") {
+                        model.ensureAlanScreenshotDemo()
+                    }
+                    if ProcessInfo.processInfo.arguments.contains("-KODEDestroyDemo") {
+                        model.ensureDestroyScreenshotDemo()
+                    }
                 }
                 .onOpenURL { url in
                     model.handleOpenURL(url)

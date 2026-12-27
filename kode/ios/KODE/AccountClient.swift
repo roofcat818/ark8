@@ -28,7 +28,27 @@ enum AccountClient {
             "displayName": displayName,
             "inbox": inbox,
         ]
-        return await post("/v1/account/register", body: body, signed: false)?["ok"] as? Bool == true
+        guard let base = URL(string: RelayConfig.baseURL),
+              let url = URL(string: "/v1/account/register", relativeTo: base)?.absoluteURL,
+              let payload = try? JSONSerialization.data(withJSONObject: body) else { return false }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("3", forHTTPHeaderField: "X-KODE-Client")
+        request.httpBody = payload
+        guard let (data, response) = try? await KODEHTTP.session.data(for: request) else {
+            lastError = "network"
+            return false
+        }
+        let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        lastError = json?["c"] as? String
+        return (response as? HTTPURLResponse)?.statusCode == 200 && json?["ok"] as? Bool == true
+    }
+
+    static var lastError: String?
+
+    static func available(username: String) async -> Bool? {
+        await post("/v1/account/available", body: ["username": username], signed: false)?["available"] as? Bool
     }
 
     static func login(username: String, authKey: Data) async -> [String: Any]? {

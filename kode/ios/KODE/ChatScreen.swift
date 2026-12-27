@@ -156,9 +156,6 @@ struct ChatScreen: View {
                 editingNickname = true
             }
         }
-        .sheet(isPresented: $showSafety) {
-            SafetyView(contact: liveContact)
-        }
         .overlay {
             if holding { waveformOverlay }
         }
@@ -293,7 +290,7 @@ struct ChatScreen: View {
 
     private var threadStack: some View {
         let thread = visibleThread
-        return LazyVStack(spacing: 10) {
+        return LazyVStack(spacing: 4) {
             ForEach(Array(thread.enumerated()), id: \.element.id) { index, message in
                 if ChatTimeline.showsDivider(in: thread, at: index) {
                     timeDivider(message.createdAt)
@@ -309,6 +306,7 @@ struct ChatScreen: View {
                     message,
                     showTicks: ChatTimeline.showsDeliveryTicks(in: thread, at: index)
                 )
+                .padding(.top, ChatTimeline.isGrouped(in: thread, at: index) ? 0 : 6)
                 .id(message.id)
                 .snappyAppear()
                 .gesture(replySwipe(message))
@@ -319,6 +317,21 @@ struct ChatScreen: View {
 
     private var visibleThread: [ChatMessage] {
         model.messages(for: contact.id)
+    }
+
+    @ViewBuilder
+    private func bubbleFill(_ message: ChatMessage) -> some View {
+        if searchHit(message) {
+            model.palette.accent.opacity(0.35)
+        } else if message.outgoing {
+            LinearGradient(
+                colors: [Color(hex: "22C55E"), Color(hex: "14B8A6")],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        } else {
+            model.palette.bubbleTheirs
+        }
     }
 
     private func searchHit(_ message: ChatMessage) -> Bool {
@@ -372,7 +385,6 @@ struct ChatScreen: View {
         if model.typingContactID == contact.id, model.settings.typingIndicator, model.typingState != .idle {
             return model.typingState.turkishLabel
         }
-        if liveContact.keyChanged { return "Anahtar değişti" }
         if liveContact.displayedPresence == .offline {
             if !model.settings.hideLastSeen, let seen = liveContact.lastSeenAt {
                 return "Son görülme \(Self.sentTime(seen))"
@@ -380,7 +392,7 @@ struct ChatScreen: View {
             return "Çevrimdışı"
         }
         if !liveContact.presenceLine.isEmpty { return liveContact.presenceLine }
-        return liveContact.verified ? "Parmak izi doğrulandı" : "Doğrulanmadı"
+        return liveContact.displayedPresence.pillLabel
     }
 
     private var header: some View {
@@ -420,7 +432,7 @@ struct ChatScreen: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-        .background(model.palette.surface)
+        .background(.ultraThinMaterial)
     }
 
     private var securityPill: some View {
@@ -430,8 +442,9 @@ struct ChatScreen: View {
             .multilineTextAlignment(.center)
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .background(model.palette.elevated.opacity(0.9))
+            .background(.ultraThinMaterial)
             .clipShape(Capsule())
+            .overlay(Capsule().stroke(model.palette.hairline, lineWidth: 1))
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity)
     }
@@ -539,8 +552,12 @@ struct ChatScreen: View {
                         .font(.system(size: model.settings.fontSize))
                         .foregroundStyle(message.outgoing ? model.palette.onAccent : model.palette.text)
                         .padding(12)
-                        .background(searchHit(message) ? model.palette.accent.opacity(0.35) : (message.outgoing ? model.palette.bubbleMine : model.palette.bubbleTheirs))
-                        .clipShape(RoundedRectangle(cornerRadius: model.settings.bubbleStyle == .rounded ? 18 : 8))
+                        .background(bubbleFill(message))
+                        .clipShape(KODEBubbleShape(outgoing: message.outgoing))
+                        .overlay(
+                            KODEBubbleShape(outgoing: message.outgoing)
+                                .stroke(message.outgoing ? Color.clear : model.palette.hairline, lineWidth: 1)
+                        )
                 }
                 if revealedTimeID == message.id || showTicks {
                     HStack(spacing: 6) {
@@ -659,8 +676,12 @@ struct ChatScreen: View {
                 .foregroundStyle(model.palette.text)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
-                .background(model.palette.elevated)
-                .clipShape(Capsule())
+                .background(.ultraThinMaterial)
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .stroke(model.palette.hairline, lineWidth: 1)
+                )
                 .padding(.horizontal, 12)
                     .onChange(of: draft) { _, value in
                         if !value.isEmpty {
@@ -1263,7 +1284,7 @@ struct ContactDetailSheet: View {
                             if !contact.username.isEmpty && !contact.hideUsername {
                                 Text("@\(contact.username)").font(.caption).foregroundStyle(model.palette.secondary)
                             }
-                            Text(contact.presenceLine.isEmpty ? contact.id : contact.presenceLine)
+                            Text(contact.presenceLine.isEmpty ? contact.displayedPresence.pillLabel : contact.presenceLine)
                                 .font(.caption)
                                 .foregroundStyle(model.palette.secondary)
                             if !contact.aboutHidden, !contact.bio.isEmpty {
@@ -1288,7 +1309,7 @@ struct ContactDetailSheet: View {
                         model.deleteChat(contact)
                         dismiss()
                     }
-                    Toggle("Bu kişiden kullanıcı adını gizle", isOn: Binding(
+                    Toggle("Bu kişiden KODE ADI’nı gizle", isOn: Binding(
                         get: { contact.hideUsername },
                         set: { model.setHideUsername(contact, $0) }
                     ))
@@ -1309,14 +1330,8 @@ struct ContactDetailSheet: View {
                         dismiss()
                         model.reportTarget = contact.shownName
                     }
-                    if let link = contact.username.isEmpty ? nil : "\(RelayConfig.baseURL)/l/u/\(contact.username)" {
+                    if let link = contact.username.isEmpty ? nil : "\(RelayConfig.linkBase)/\(contact.username)" {
                         ShareLink(item: link) { Text("Profil bağlantısı") }
-                    }
-                    Button("Güvenlik numarası doğrulama") {
-                        dismiss()
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                            showSafety = true
-                        }
                     }
                 }
             }

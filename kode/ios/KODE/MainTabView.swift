@@ -16,17 +16,19 @@ struct MainTabView: View {
                 .tabItem { Label("Alanlar", systemImage: "square.grid.2x2") }
                 .badge(model.alanUnreadTotal)
                 .tag(2)
-            CallsListView()
-                .tabItem { Label("Aramalar", systemImage: "phone") }
-                .tag(3)
             SettingsHubView(embedded: true)
                 .tabItem { Label("Profil", systemImage: "person") }
-                .tag(4)
+                .tag(3)
         }
-        .toolbarBackground(model.palette.surface, for: .tabBar)
+        .toolbarBackground(.ultraThinMaterial, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
         .tint(model.palette.accent)
         .background(model.palette.background.ignoresSafeArea())
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if model.callMinimized, let call = model.activeCall {
+                CallMinimizedBar(call: call)
+            }
+        }
         .background(TabReselectHook {
             model.scrollToTopTick += 1
         })

@@ -1,0 +1,13 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "k",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-03-10",
+  "workers_dev": true,
+  "services": [
+    {
+      "binding": "RELAY",
+      "service": "kode-relay"
+    }
+  ]
+}

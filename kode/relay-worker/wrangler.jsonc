@@ -32,7 +32,10 @@
     },
     {
       "tag": "v3-clean",
-      "new_sqlite_classes": ["RelayHubV3", "CallRosterV3", "AccountDirectory"],
+      "new_sqlite_classes": ["RelayHubV3", "CallRosterV3", "AccountDirectory"]
+    },
+    {
+      "tag": "v4-delete-legacy",
       "deleted_classes": ["RelayHub", "CallRoster"]
     }
   ],

@@ -1,16 +1,48 @@
 import Foundation
 
-/// Shared KODE relay endpoints. Change `baseURL` after the Worker is deployed.
+/// Shared KODE endpoints. API host and public link host are independent.
 public enum KodeRelayConfig {
     public static let workerName = "kode-relay"
     public static let workersDevSubdomain = "kode-relay"
+    /// Relay API origin. Change this when the workers.dev subdomain or relay host changes.
+    public static let KODE_API_BASE = "https://kode-relay.kode-relay.workers.dev"
+    /// Public share-link origin. At release this becomes the short `k` worker host.
+    public static let KODE_LINK_BASE = "https://kode-relay.kode-relay.workers.dev"
+    /// Hosts that already appeared in shared links and must keep parsing.
+    public static let KODE_LEGACY_LINK_HOSTS = [
+        "kode-relay.kode-relay.workers.dev",
+    ]
+
     public static var baseURL: String {
         let args = ProcessInfo.processInfo.arguments
         if let idx = args.firstIndex(of: "-KODERelayURL"), args.indices.contains(idx + 1), !args[idx + 1].isEmpty {
             return args[idx + 1]
         }
-        return "https://kode-relay.kode-relay.workers.dev"
+        return KODE_API_BASE
     }
+
+    public static var linkBase: String {
+        let args = ProcessInfo.processInfo.arguments
+        if let idx = args.firstIndex(of: "-KODELinkBase"), args.indices.contains(idx + 1), !args[idx + 1].isEmpty {
+            return args[idx + 1].trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        }
+        return KODE_LINK_BASE.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+    }
+
+    public static var acceptedLinkHosts: Set<String> {
+        var hosts = Set(KODE_LEGACY_LINK_HOSTS.map { $0.lowercased() })
+        if let host = URL(string: KODE_API_BASE)?.host?.lowercased() { hosts.insert(host) }
+        if let host = URL(string: KODE_LINK_BASE)?.host?.lowercased() { hosts.insert(host) }
+        if let host = URL(string: linkBase)?.host?.lowercased() { hosts.insert(host) }
+        if let host = URL(string: baseURL)?.host?.lowercased() { hosts.insert(host) }
+        return hosts
+    }
+
+    public static func isAcceptedLinkHost(_ host: String?) -> Bool {
+        guard let host, !host.isEmpty else { return false }
+        return acceptedLinkHosts.contains(host.lowercased())
+    }
+
     public static let websocketPath = "/v1/ws"
     public static let turnCredentialsPath = "/v1/turn-credentials"
     public static let cloudflareStun = "stun:stun.cloudflare.com:3478"

@@ -71,7 +71,7 @@
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>app.kode.messenger</string>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>kode</string>
@@ -92,6 +92,16 @@
 	</dict>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<true/>
+	<key>KODEBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>KODEAppGroup</key>
+	<string>$(KODE_APP_GROUP)</string>
+	<key>KODEBroadcastBundleID</key>
+	<string>$(KODE_BROADCAST_BUNDLE_ID)</string>
+	<key>KODEKeychainAccessGroup</key>
+	<string>$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>KODELinkHost</key>
+	<string>$(KODE_LINK_HOST)</string>
 	<key>UIUserInterfaceStyle</key>
 	<string>Automatic</string>
 	<key>CFBundleIcons</key>
@@ -102,27 +112,6 @@
 			<array>
 				<string>AppIcon</string>
 			</array>
-		</dict>
-		<key>CFBundleAlternateIcons</key>
-		<dict>
-			<key>AppIconGraphite</key>
-			<dict>
-				<key>CFBundleIconFiles</key>
-				<array>
-					<string>AppIconGraphite</string>
-				</array>
-				<key>UIPrerenderedIcon</key>
-				<false/>
-			</dict>
-			<key>AppIconPaper</key>
-			<dict>
-				<key>CFBundleIconFiles</key>
-				<array>
-					<string>AppIconPaper</string>
-				</array>
-				<key>UIPrerenderedIcon</key>
-				<false/>
-			</dict>
 		</dict>
 	</dict>
 </dict>

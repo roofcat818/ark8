@@ -22,15 +22,15 @@ struct KODEPalette {
         _ = theme
         _ = accentHex
         return KODEPalette(
-            background: Color(red: 0.04, green: 0.06, blue: 0.10),
-            surface: Color(red: 0.07, green: 0.10, blue: 0.15),
-            elevated: Color(red: 0.10, green: 0.14, blue: 0.20),
-            text: Color(red: 0.94, green: 0.96, blue: 0.98),
-            secondary: Color(red: 0.62, green: 0.68, blue: 0.76),
-            hairline: Color(red: 0.18, green: 0.24, blue: 0.32),
-            danger: Color(red: 0.95, green: 0.32, blue: 0.30),
+            background: Color(hex: "0B111C"),
+            surface: Color(hex: "131B29"),
+            elevated: Color(hex: "1A2436"),
+            text: Color(hex: "E6EDF7"),
+            secondary: Color(hex: "8A97AD"),
+            hairline: Color(hex: "243047"),
+            danger: Color(hex: "F87171"),
             bubbleMine: accent,
-            bubbleTheirs: Color(red: 0.12, green: 0.16, blue: 0.22),
+            bubbleTheirs: Color(hex: "131B29"),
             accent: accent,
             accentPressed: accentPressed,
             onAccent: onAccent

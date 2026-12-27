@@ -70,26 +70,26 @@ public enum AlanInvite {
 
     public static func isWellFormed(_ raw: String) -> Bool {
         let code = normalize(raw)
-        return code.count >= 8 && code.count <= 16
+        return code.count >= 6 && code.count <= 16
     }
 
     public static func link(for code: String) -> String {
-        "kode://alan/\(normalize(code))"
+        "kode://a/\(normalize(code))"
     }
 
     public static func httpsLink(for code: String, base: String) -> String {
-        "\(base.trimmingCharacters(in: CharacterSet(charactersIn: "/")))/l/alan/\(normalize(code))"
+        "\(base.trimmingCharacters(in: CharacterSet(charactersIn: "/")))/a/\(normalize(code).lowercased())"
     }
 
     public static func code(from url: String) -> String? {
         let trimmed = url.trimmingCharacters(in: .whitespacesAndNewlines)
         let lower = trimmed.lowercased()
-        if lower.hasPrefix("kode://alan/") {
-            let code = normalize(String(trimmed.dropFirst("kode://alan/".count)))
+        if lower.hasPrefix("kode://a/") || lower.hasPrefix("kode://alan/") || lower.hasPrefix("kode://group/") {
+            let code = normalize(String(trimmed.split(separator: "/").last ?? ""))
             return isWellFormed(code) ? code : nil
         }
-        if let marker = lower.range(of: "/l/alan/") {
-            let code = normalize(String(trimmed[marker.upperBound...]))
+        if let marker = lower.range(of: "/a/") ?? lower.range(of: "/l/alan/") ?? lower.range(of: "/l/group/") {
+            let code = normalize(String(trimmed[marker.upperBound...]).split(separator: "/").first.map(String.init) ?? "")
             return isWellFormed(code) ? code : nil
         }
         return isWellFormed(trimmed) ? normalize(trimmed) : nil

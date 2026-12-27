@@ -25,6 +25,33 @@ enum KODEType {
     static let micro = Font.system(.caption2).weight(.medium)
 }
 
+struct KODEBubbleShape: Shape {
+    var outgoing: Bool
+
+    func path(in rect: CGRect) -> Path {
+        let radius: CGFloat = 20
+        var path = Path(roundedRect: rect, cornerRadius: radius)
+        if outgoing {
+            path.addRect(CGRect(x: rect.maxX - radius, y: rect.minY, width: radius, height: radius))
+        } else {
+            path.addRect(CGRect(x: rect.minX, y: rect.minY, width: radius, height: radius))
+        }
+        return path
+    }
+}
+
+struct KODEAurora: View {
+    var body: some View {
+        LinearGradient(
+            colors: [Color(hex: "22C55E").opacity(0.16), Color(hex: "14B8A6").opacity(0.08), Color.clear],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+        .blur(radius: 28)
+        .allowsHitTesting(false)
+    }
+}
+
 struct KODEEmptyState: View {
     @EnvironmentObject var model: AppModel
     let icon: String
@@ -69,8 +96,39 @@ struct KODESectionHeader: View {
             .font(KODEType.micro.weight(.semibold))
             .foregroundStyle(model.palette.secondary)
             .textCase(.uppercase)
+            .tracking(0.6)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 4)
+    }
+}
+
+struct KODEGroupedCard<Content: View>: View {
+    @EnvironmentObject var model: AppModel
+    let title: String
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            KODESectionHeader(title: title)
+            VStack(spacing: 0) {
+                content
+            }
+            .background(model.palette.surface)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(model.palette.hairline, lineWidth: 1)
+            )
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 16)
+    }
+}
+
+struct KODEHairline: View {
+    @EnvironmentObject var model: AppModel
+    var body: some View {
+        Rectangle().fill(model.palette.hairline).frame(height: 1).padding(.leading, 16)
     }
 }
 
@@ -271,11 +329,14 @@ struct KAvatar: View {
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
-            Circle()
+            RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
                 .fill(model.palette.elevated)
                 .frame(width: size, height: size)
                 .overlay(Text(String(name.prefix(1)).uppercased()).font(KODEType.headline).foregroundStyle(model.palette.text))
-                .overlay(Circle().stroke(speaking ? model.palette.accent : Color.clear, lineWidth: speaking ? 3 : 0))
+                .overlay(
+                    RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
+                        .stroke(speaking ? model.palette.accent : model.palette.accent.opacity(0.35), lineWidth: speaking ? 3 : 1.5)
+                )
             if let online {
                 Circle()
                     .fill(online ? model.palette.accent : model.palette.secondary)

@@ -75,13 +75,8 @@ struct SettingsRootView: View {
             .sheet(isPresented: $showGuide) {
                 HowKODEWorksView { showGuide = false }
             }
-            .alert(model.t("settings.destroy"), isPresented: $confirmDestroy) {
-                Button(model.t("settings.destroy.action"), role: .destructive) {
-                    model.destroyAccount()
-                }
-                Button(model.t("settings.destroy.cancel"), role: .cancel) {}
-            } message: {
-                Text(model.t("settings.destroy.confirm"))
+            .sheet(isPresented: $confirmDestroy) {
+                DestroyAccountSheet()
             }
         }
     }
@@ -137,7 +132,7 @@ struct IdentityProfileSettings: View {
                 if let username = UserDefaults.standard.string(forKey: "kode.username") {
                     Text("@\(username)").foregroundStyle(model.palette.secondary)
                 }
-                Toggle("Kullanıcı adını gizle", isOn: Binding(
+                Toggle("KODE ADImı gizle", isOn: Binding(
                     get: { model.settings.hideUsername },
                     set: { value in
                         model.updateSettings { $0.hideUsername = value }
@@ -148,7 +143,7 @@ struct IdentityProfileSettings: View {
                     ShareLink(item: model.profileShareLink) {
                         Label("Profil bağlantısını paylaş", systemImage: "square.and.arrow.up")
                     }
-                    Text("@\(username) bağlantısı, gizleyince çalışmaz.")
+                    Text("KODE ADI gizlenince profil bağlantısında görünmez.")
                         .font(.caption)
                         .foregroundStyle(model.palette.secondary)
                 }

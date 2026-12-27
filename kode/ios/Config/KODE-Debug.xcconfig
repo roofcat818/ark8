@@ -1,0 +1,2 @@
+#include "KODE.xcconfig"
+APS_ENVIRONMENT = development

@@ -15,13 +15,13 @@ struct HowKODEWorksView: View {
         if english {
             return [
                 ("Zero signup, full privacy", "No phone number or email. Your keys stay only on this device. Every message expires within 24 hours and chats clear automatically — your contacts list stays intact."),
-                ("Meet password & QR", "Open a direct encrypted line with a single-use 10-minute password or QR code."),
+                ("Add a friend", "Add someone by KODENAME, invite link, or QR."),
                 ("Radio, view-once & destroy", "Push-to-talk radio, photos and videos that vanish after opening, screenshot alerts, and one-tap Destroy Account."),
             ]
         }
         return [
-            ("Kullanıcı adı ve parola", "Telefon veya e-posta yok. Parola cihazından çıkmaz. Mesajlar en fazla 24 saat durur."),
-            ("Arkadaş ekle", "@kullanıcı adı, buluşma parolası, QR veya bağlantıyla ekle."),
+            ("KODE ADI ve parola", "Telefon veya e-posta yok. Parola cihazından çıkmaz. Mesajlar en fazla 24 saat durur."),
+            ("Arkadaş ekle", "KODE ADI, bağlantı veya QR ile ekle."),
             ("Sohbet, hikâye ve arama", "Şifreli sohbet, hikâye, grup ve Alan. İstediğin an hesabını silebilirsin."),
         ]
     }
@@ -167,7 +167,7 @@ struct AccountOnboardingView: View {
                 Text("KODE")
                     .font(.system(size: 36, weight: .bold, design: .rounded))
                     .foregroundStyle(model.palette.accent)
-                Text("Kullanıcı adı ve parolayla gir. Parola cihazından çıkmaz.")
+                Text("KODE ADI ve parolayla gir. Parola cihazından çıkmaz.")
                     .font(.subheadline)
                     .foregroundStyle(model.palette.secondary)
                     .multilineTextAlignment(.center)
@@ -176,7 +176,7 @@ struct AccountOnboardingView: View {
                     Text("Kayıt").tag(1)
                 }
                 .pickerStyle(.segmented)
-                TextField("Kullanıcı adı", text: $username)
+                TextField("KODE ADI", text: $username)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .padding(12)
@@ -186,6 +186,14 @@ struct AccountOnboardingView: View {
                     .padding(12)
                     .background(model.palette.surface)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
+                if mode == 1 {
+                    passwordRule("En az 8 karakter", password.count >= 8)
+                    passwordRule("En az 1 harf", password.contains(where: \.isLetter))
+                    passwordRule("En az 1 rakam", password.contains(where: \.isNumber))
+                    Text("KODE ADI: 3–20 karakter, a–z, 0–9, _ ve .")
+                        .font(.caption)
+                        .foregroundStyle(model.palette.secondary)
+                }
                 if mode == 1 {
                     TextField("Nick", text: $nick)
                         .padding(12)
@@ -216,12 +224,25 @@ struct AccountOnboardingView: View {
                     }
                 }
                 .buttonStyle(KODEPrimaryButton())
-                .disabled(busy)
+                .disabled(busy || (mode == 1 && !passwordReady))
             }
             .padding(24)
         }
         .background(model.palette.background.ignoresSafeArea())
         .foregroundStyle(model.palette.text)
+    }
+
+    private var passwordReady: Bool {
+        password.count >= 8 && password.contains(where: \.isLetter) && password.contains(where: \.isNumber)
+    }
+
+    private func passwordRule(_ title: String, _ ok: Bool) -> some View {
+        HStack {
+            Image(systemName: ok ? "checkmark.circle.fill" : "circle")
+                .foregroundStyle(ok ? model.palette.accent : model.palette.secondary)
+            Text(title).font(.caption).foregroundStyle(model.palette.secondary)
+            Spacer()
+        }
     }
 }
 

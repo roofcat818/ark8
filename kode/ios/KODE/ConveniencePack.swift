@@ -344,7 +344,7 @@ struct KODESkeletonRows: View {
         VStack(spacing: 12) {
             ForEach(0..<count, id: \.self) { _ in
                 HStack(spacing: 12) {
-                    Circle().fill(model.palette.elevated).frame(width: 44, height: 44)
+                    RoundedRectangle(cornerRadius: 14, style: .continuous).fill(model.palette.elevated).frame(width: 44, height: 44)
                     VStack(alignment: .leading, spacing: 8) {
                         RoundedRectangle(cornerRadius: 4).fill(model.palette.elevated).frame(height: 12)
                         RoundedRectangle(cornerRadius: 4).fill(model.palette.surface).frame(width: 140, height: 10)

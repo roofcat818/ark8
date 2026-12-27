@@ -69,12 +69,6 @@ struct RootView: View {
                 }
             }
 
-            if model.callMinimized, let call = model.activeCall {
-                VStack {
-                    CallMinimizedBar(call: call)
-                    Spacer()
-                }
-            }
 
             if let banner = model.incomingBanner, model.activeChatID != banner.contactID {
                 VStack {

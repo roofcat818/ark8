@@ -22,13 +22,15 @@ struct SettingsHubView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @State private var showGuide = false
+    @State private var confirmDestroy = false
 
     var embedded = false
 
     var body: some View {
         NavigationStack {
-            List {
-                Section {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    KODEAurora().frame(height: 90)
                     NavigationLink {
                         IdentityProfileSettings()
                     } label: {
@@ -37,72 +39,87 @@ struct SettingsHubView: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(model.profile.displayName.isEmpty ? "KODE" : model.profile.displayName)
                                     .font(KODEType.headline)
+                                    .foregroundStyle(model.palette.text)
                                 Text(model.profile.presence.pillLabel)
                                     .font(KODEType.caption)
                                     .foregroundStyle(model.palette.secondary)
                             }
+                            Spacer()
+                            Image(systemName: "chevron.right").foregroundStyle(model.palette.secondary)
                         }
+                        .padding(14)
+                        .background(model.palette.surface)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(model.palette.hairline, lineWidth: 1))
+                        .padding(.horizontal, 16)
+                    }
+                    .padding(.bottom, 16)
+
+                    settingsCard("Hesap") {
+                        hubLink("Kimliğim", "person.crop.square") { IdentityView() }
+                        KODEHairline()
+                        Button {
+                            confirmDestroy = true
+                        } label: {
+                            HStack {
+                                Text("Hesabı imha et")
+                                    .foregroundStyle(model.palette.danger)
+                                Spacer()
+                            }
+                            .padding(14)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    settingsCard("Gizlilik ve Güvenlik") {
+                        hubLink("Gizlilik ve kilit", "lock.shield") { PrivacySettings() }
+                        KODEHairline()
+                        hubLink("Engellenenler", "hand.raised") { BlockedContactsSettings() }
+                        KODEHairline()
+                        hubLink("Davetler ve imha süresi", "timer") { DestructSettings() }
+                    }
+                    settingsCard("Sohbetler") {
+                        hubLink("Yazı boyutu ve balon", "textformat.size") { ChatSettings() }
+                        KODEHairline()
+                        hubLink("Medya ve bağlantılar", "photo") { MediaSettings() }
+                        KODEHairline()
+                        hubLink("Arşivlenen sohbetler", "archivebox") { ArchivedChatsView() }
+                    }
+                    settingsCard("Bildirimler ve Sesler") {
+                        hubLink("Bildirimler", "bell") { NotificationSettings() }
+                        KODEHairline()
+                        hubLink("Sesler ve titreşim", "waveform") { HapticSettings() }
+                    }
+                    settingsCard("Aramalar ve Telsiz") {
+                        hubLink("Arama ve telsiz", "phone") { CallRadioSettings() }
+                    }
+                    settingsCard("Bağlı hesaplar") {
+                        hubLink("Spotify ve müzik", "music.note") { NowPlayingSettings() }
+                    }
+                    settingsCard("Depolama ve Veri") {
+                        hubLink("Depolama", "internaldrive") { StorageSettingsView() }
+                    }
+                    settingsCard("Görünüm") {
+                        hubLink("Görünüm ve dil", "paintbrush") { AppearanceSettings() }
+                    }
+                    settingsCard("Hakkında") {
+                        hubLink("Sürüm ve lisanslar", "info.circle") { AboutSettingsView() }
+                        KODEHairline()
+                        Button { showGuide = true } label: { Label("Yardım", systemImage: "questionmark.circle") }
+                            .padding(14)
+                        KODEHairline()
+                        Button { model.showProblemReport = true } label: { Label("Sorun bildir", systemImage: "exclamationmark.bubble") }
+                            .padding(14)
                     }
                 }
-
-                Section("Hesap") {
-                    hubLink("QR kodum ve kimlik", "qrcode") { IdentityView() }
-                    hubLink("Güvenlik numarası", "checkmark.shield") { SafetyNumberList() }
-                    hubLink("Kimlik anahtarı", "key") { IdentityKeyView() }
-                }
-
-                Section("Gizlilik ve Güvenlik") {
-                    hubLink("Gizlilik ve kilit", "lock.shield") { PrivacySettings() }
-                    hubLink("Engellenenler", "hand.raised") { BlockedContactsSettings() }
-                    hubLink("Davetler ve imha süresi", "timer") { DestructSettings() }
-                }
-
-                Section("Sohbetler") {
-                    hubLink("Yazı boyutu ve balon", "textformat.size") { ChatSettings() }
-                    hubLink("Medya ve bağlantılar", "photo") { MediaSettings() }
-                    hubLink("Arşivlenen sohbetler", "archivebox") { ArchivedChatsView() }
-                }
-
-                Section("Bildirimler ve Sesler") {
-                    hubLink("Bildirimler", "bell") { NotificationSettings() }
-                    hubLink("Sesler ve titreşim", "waveform") { HapticSettings() }
-                }
-
-                Section("Aramalar ve Telsiz") {
-                    hubLink("Arama ve telsiz", "phone") { CallRadioSettings() }
-                }
-
-                Section("Bağlı hesaplar") {
-                    hubLink("Spotify ve müzik", "music.note") { NowPlayingSettings() }
-                }
-
-                Section("Depolama ve Veri") {
-                    hubLink("Depolama", "internaldrive") { StorageSettingsView() }
-                }
-
-                Section("Görünüm") {
-                    hubLink("Görünüm ve dil", "paintbrush") { AppearanceSettings() }
-                }
-
-                Section("Hakkında") {
-                    hubLink("Sürüm ve lisanslar", "info.circle") { AboutSettingsView() }
-                    Button {
-                        showGuide = true
-                    } label: {
-                        Label("Yardım", systemImage: "questionmark.circle")
-                    }
-                    Button {
-                        model.showProblemReport = true
-                    } label: {
-                        Label("Sorun bildir", systemImage: "exclamationmark.bubble")
-                    }
-                }
+                .padding(.bottom, embedded ? 24 : 12)
             }
-            .scrollContentBackground(.hidden)
-            .background(model.palette.background)
+            .background(model.palette.background.ignoresSafeArea())
             .navigationTitle("Ayarlar")
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarTitleDisplayMode(.large)
             .kodeScrollChrome()
+            .safeAreaInset(edge: .bottom) {
+                Color.clear.frame(height: embedded ? 12 : 0)
+            }
             .toolbar {
                 if !embedded {
                     ToolbarItem(placement: .cancellationAction) {
@@ -113,6 +130,15 @@ struct SettingsHubView: View {
             .sheet(isPresented: $showGuide) {
                 HowKODEWorksView { showGuide = false }
             }
+            .sheet(isPresented: $confirmDestroy) {
+                DestroyAccountSheet()
+            }
+        }
+    }
+
+    private func settingsCard<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        KODEGroupedCard(title: title) {
+            VStack(spacing: 0) { content() }
         }
     }
 
@@ -120,8 +146,99 @@ struct SettingsHubView: View {
         NavigationLink {
             destination()
         } label: {
-            Label(title, systemImage: icon)
+            HStack {
+                Label(title, systemImage: icon)
+                    .foregroundStyle(model.palette.text)
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.caption)
+                    .foregroundStyle(model.palette.secondary)
+            }
+            .padding(14)
         }
+    }
+}
+
+struct DestroyAccountSheet: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var typed = ""
+    @State private var busy = false
+    @State private var errorText = ""
+
+    private var ownKodeAdi: String {
+        UserDefaults.standard.string(forKey: "kode.username") ?? ""
+    }
+
+    private var matches: Bool {
+        typed.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == ownKodeAdi.lowercased() && !ownKodeAdi.isEmpty
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("Bu işlem geri alınamaz. Silinecekler:")
+                        .font(KODEType.headline)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("• Mesajlar")
+                        Text("• Arkadaşlar")
+                        Text("• Alan üyelikleri")
+                        Text("• Gönderiler ve hikâyeler")
+                        Text("• KODE ADI 30 gün rezerve kalır")
+                    }
+                    .font(KODEType.body)
+                    .foregroundStyle(model.palette.secondary)
+                    Text("Onaylamak için kendi KODE ADI’nı yaz, ardından Face ID veya cihaz parolası iste.")
+                        .font(KODEType.caption)
+                        .foregroundStyle(model.palette.secondary)
+                    TextField("KODE ADI", text: $typed)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .padding(12)
+                        .background(model.palette.elevated)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    if !errorText.isEmpty {
+                        Text(errorText)
+                            .font(KODEType.caption)
+                            .foregroundStyle(model.palette.danger)
+                    }
+                    Button(busy ? "Doğrulanıyor" : "Hesabı imha et") {
+                        Task { await confirm() }
+                    }
+                    .buttonStyle(KODEPrimaryButtonStyle())
+                    .disabled(!matches || busy)
+                    .opacity(matches ? 1 : 0.45)
+                }
+                .padding(20)
+            }
+            .background(model.palette.background)
+            .foregroundStyle(model.palette.text)
+            .navigationTitle("Hesabı imha et")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Vazgeç") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.large])
+    }
+
+    private func confirm() async {
+        guard matches else {
+            errorText = "KODE ADI eşleşmedi"
+            return
+        }
+        busy = true
+        let ok = await model.authenticateForDestroy()
+        busy = false
+        guard ok else {
+            errorText = "Face ID veya cihaz parolası doğrulanamadı"
+            return
+        }
+        dismiss()
+        model.destroyAccount()
     }
 }
 
