@@ -118,6 +118,7 @@ struct MediaSendPreview: View {
     @Environment(\.dismiss) private var dismiss
     @Binding var items: [PendingMedia]
     var preparing: Bool
+    var ghost: Bool = true
     var onSend: (Data?) -> Void
 
     @State private var scale: CGFloat = 1
@@ -138,7 +139,7 @@ struct MediaSendPreview: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: KODESpace.md) {
-                ghostBadge
+                if ghost { ghostBadge }
                 if preparing || items.isEmpty {
                     processing
                 } else if let item = items.first, item.video {
@@ -152,7 +153,7 @@ struct MediaSendPreview: View {
             }
             .padding(.bottom, KODESpace.md)
             .background(model.palette.background)
-            .navigationTitle("Tek seferlik fotoğraf")
+            .navigationTitle(ghost ? "Tek seferlik fotoğraf" : "Fotoğraf")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
         }

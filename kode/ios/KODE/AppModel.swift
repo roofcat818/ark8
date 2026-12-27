@@ -1949,6 +1949,21 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         persist()
     }
 
+    func playRoomVoice(_ message: ChatMessage) {
+        if let file = message.audioFile, vault.readBlob(file) != nil {
+            playVoice(message)
+            return
+        }
+        guard let card = MediaCard.parse(message.text) else { return }
+        Task {
+            guard let data = await loadMedia(card), let idx = messages.firstIndex(where: { $0.id == message.id }) else { return }
+            messages[idx].audioFile = vault.writeBlob(data, name: "voice-\(message.id).m4a")
+            messages[idx].kind = .voice
+            persist()
+            playVoice(messages[idx])
+        }
+    }
+
     func playVoice(_ message: ChatMessage) {
         if playingVoiceID == message.id {
             if voicePlaybackPlaying {

@@ -779,6 +779,20 @@ struct AlanRoomChatScreen: View {
     @State private var replyTo: ChatMessage?
     @FocusState private var composerFocused: Bool
     @State private var alanKeyboardTick = 0
+    @State private var showAttach = false
+    @State private var showDrawer = false
+    @State private var showGIF = false
+    @State private var showCamera = false
+    @State private var showGallery = false
+    @State private var pickerItems: [PhotosPickerItem] = []
+    @State private var pendingMedia: [PendingMedia] = []
+    @State private var showMediaPreview = false
+    @State private var preparingMedia = false
+    @State private var radioMode = false
+    @State private var holding = false
+    @State private var cancelArmed = false
+    @State private var lockedRecord = false
+    @State private var recordStartedAt: Date?
 
     var alan: KodeAlan? { model.alanlar.first(where: { $0.id == alanID }) }
     var room: KodeAlanRoom? { alan?.rooms.first(where: { $0.id == roomID }) }
@@ -806,6 +820,20 @@ struct AlanRoomChatScreen: View {
                         }
                         .padding(.horizontal, 16)
                         .padding(.vertical, 6)
+                    }
+                    if showDrawer {
+                        EmojiStickerDrawer { emoji in
+                            draft += emoji
+                            showDrawer = false
+                        }
+                    }
+                    if showGIF {
+                        GIFDrawer { gif in
+                            let url = gif.previewUrl.isEmpty ? gif.mp4Url : gif.previewUrl
+                            model.sendAlanRoomText(url, alan: alan, room: room, replyTo: replyTo?.id, gif: true)
+                            replyTo = nil
+                            showGIF = false
+                        }
                     }
                     composer(room: room, alan: alan)
                 }
@@ -854,6 +882,50 @@ struct AlanRoomChatScreen: View {
             }
             .sheet(isPresented: $showInfo) {
                 ThreadSettingsSheet(threadID: threadID, members: alan.members, retention: room.retention, shareHistory: room.shareHistory)
+            }
+            .sheet(isPresented: $showAttach) {
+                AlanAttachSheet(
+                    onGallery: {
+                        showAttach = false
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { showGallery = true }
+                    },
+                    onCamera: {
+                        showAttach = false
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { showCamera = true }
+                    },
+                    onGIF: {
+                        showAttach = false
+                        showGIF = true
+                        showDrawer = false
+                    }
+                )
+                .presentationDetents([.height(280)])
+                .presentationDragIndicator(.visible)
+                .presentationBackground(model.palette.background)
+            }
+            .photosPicker(isPresented: $showGallery, selection: $pickerItems, maxSelectionCount: 1, matching: .images)
+            .onChange(of: pickerItems) { _, items in
+                guard !items.isEmpty else { return }
+                preparingMedia = true
+                showMediaPreview = true
+                Task { await loadPicked(items) }
+            }
+            .sheet(isPresented: $showMediaPreview) {
+                MediaSendPreview(items: $pendingMedia, preparing: preparingMedia, ghost: false) { prepared in
+                    Task {
+                        guard let data = prepared ?? pendingMedia.first?.data else { return }
+                        await model.sendEncryptedMedia(data: data, name: "photo.jpg", video: false, contact: nil, threadID: threadID)
+                        pendingMedia = []
+                    }
+                }
+            }
+            .fullScreenCover(isPresented: $showCamera) {
+                CameraPicker(allowsEditing: false) { data in
+                    pendingMedia = [PendingMedia(data: data, name: "photo.jpg", video: false)]
+                    preparingMedia = false
+                    showMediaPreview = true
+                }
+                .ignoresSafeArea()
             }
         } else {
             KODEEmptyState(icon: "number", title: "Oda bulunamadı", detail: "Bu oda artık bu cihazda yok.")
@@ -1018,9 +1090,7 @@ struct AlanRoomChatScreen: View {
                             .foregroundStyle(model.palette.secondary)
                     }
                 }
-                Text(message.text)
-                    .font(.system(size: model.settings.fontSize))
-                    .foregroundStyle(model.palette.text)
+                roomBody(message)
             }
             Spacer(minLength: 12)
         }
@@ -1032,24 +1102,92 @@ struct AlanRoomChatScreen: View {
         }
     }
 
+    @ViewBuilder
+    private func roomBody(_ message: ChatMessage) -> some View {
+        if let card = MediaCard.parse(message.text), card.name.contains("voice") || card.name.hasSuffix(".m4a") {
+            RoomVoiceBubble(message: message)
+        } else if MediaCard.parse(message.text) != nil {
+            MediaBubble(message: message)
+        } else if GIFProxy.isWorkerProxy(message.text) || message.text.contains("giphy.com") || message.text.contains(".gif") || message.text.contains(".mp4") {
+            GIFBubble(url: GIFProxy.displayURL(message.text))
+        } else if JumboEmoji.isJumbo(message.text) {
+            Text(message.text).font(.system(size: 42))
+        } else {
+            Text(message.text)
+                .font(.system(size: model.settings.fontSize))
+                .foregroundStyle(model.palette.text)
+        }
+    }
+
     private func composer(room: KodeAlanRoom, alan: KodeAlan) -> some View {
-        HStack(spacing: 8) {
-            Button { composerFocused = true } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 18, weight: .semibold))
-                    .frame(width: 32, height: 32)
+        VStack(spacing: 8) {
+            if let replyTo {
+                HStack {
+                    Text(replyTo.text).font(.caption).lineLimit(1)
+                    Spacer()
+                    Button("Kapat") { self.replyTo = nil }
+                }
+                .padding(.horizontal, 4)
             }
-            TextField("#\(room.name) kanalına yaz…", text: $draft, axis: .vertical)
-                .focused($composerFocused)
-            Button {
-                model.sendAlanRoomText(draft, alan: alan, room: room, replyTo: replyTo?.id)
-                draft = ""
-                replyTo = nil
-            } label: {
-                Image(systemName: "paperplane.fill")
-                    .foregroundStyle(model.palette.accent)
+            if radioMode {
+                RadioComposer(
+                    holding: $holding,
+                    cancelArmed: $cancelArmed,
+                    locked: $lockedRecord,
+                    startedAt: $recordStartedAt,
+                    peerName: "#\(room.name)",
+                    onStart: {
+                        KODEHaptics.soft()
+                        if model.settings.radioChirp { model.haptics.chirp() }
+                        try? model.haptics.startRecording()
+                    },
+                    onFinish: { send in
+                        KODEHaptics.soft()
+                        if send, let recorded = model.haptics.stopRecording() {
+                            Task { await model.sendEncryptedMedia(data: recorded.data, name: "voice.m4a", video: false, contact: nil, threadID: threadID) }
+                        } else {
+                            model.haptics.cancelRecording()
+                        }
+                        lockedRecord = false
+                        holding = false
+                        recordStartedAt = nil
+                        radioMode = false
+                    }
+                )
+            } else {
+                HStack(spacing: 8) {
+                    Button { showAttach = true } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 18, weight: .semibold))
+                            .frame(width: 32, height: 32)
+                    }
+                    .accessibilityLabel("Ekle")
+                    Button { showDrawer.toggle(); showGIF = false } label: {
+                        Image(systemName: "face.smiling")
+                    }
+                    TextField("#\(room.name) kanalına yaz…", text: $draft, axis: .vertical)
+                        .focused($composerFocused)
+                    Button { showGIF.toggle(); showDrawer = false } label: {
+                        Text("GIF")
+                            .font(KODEType.micro.weight(.bold))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .overlay(Capsule().stroke(model.palette.hairline))
+                    }
+                    Button {
+                        if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            radioMode = true
+                        } else {
+                            model.sendAlanRoomText(draft, alan: alan, room: room, replyTo: replyTo?.id)
+                            draft = ""
+                            replyTo = nil
+                        }
+                    } label: {
+                        Image(systemName: draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "mic.fill" : "paperplane.fill")
+                            .foregroundStyle(model.palette.accent)
+                    }
+                }
             }
-            .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
         .foregroundStyle(model.palette.text)
         .padding(.horizontal, 12)
@@ -1064,10 +1202,90 @@ struct AlanRoomChatScreen: View {
         .padding(.vertical, 10)
     }
 
+    private func loadPicked(_ items: [PhotosPickerItem]) async {
+        var loaded: [PendingMedia] = []
+        for item in items {
+            if let data = try? await item.loadTransferable(type: Data.self), !data.isEmpty {
+                loaded.append(PendingMedia(data: data, name: "photo.jpg", video: false))
+            }
+        }
+        pendingMedia = loaded
+        preparingMedia = false
+        showMediaPreview = !loaded.isEmpty
+        pickerItems = []
+    }
+
     private static func time(_ date: Date) -> String {
         let formatter = DateFormatter()
         formatter.dateFormat = "HH:mm"
         return formatter.string(from: date)
+    }
+}
+
+struct AlanAttachSheet: View {
+    @EnvironmentObject var model: AppModel
+    var onGallery: () -> Void
+    var onCamera: () -> Void
+    var onGIF: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Ekle")
+                .font(KODEType.headline)
+                .foregroundStyle(model.palette.text)
+            attachRow("Fotoğraf / Galeri", "photo.on.rectangle", onGallery)
+            attachRow("Kamera", "camera", onCamera)
+            attachRow("GIF", "gift", onGIF)
+            Spacer(minLength: 0)
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(model.palette.background)
+    }
+
+    private func attachRow(_ title: String, _ icon: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .foregroundStyle(model.palette.accent)
+                    .frame(width: 28)
+                Text(title)
+                    .foregroundStyle(model.palette.text)
+                Spacer()
+            }
+            .padding(14)
+            .background(model.palette.surface)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(KODEPressButtonStyle())
+    }
+}
+
+struct RoomVoiceBubble: View {
+    @EnvironmentObject var model: AppModel
+    let message: ChatMessage
+
+    var body: some View {
+        let playing = model.playingVoiceID == message.id && model.voicePlaybackPlaying
+        Button {
+            model.playRoomVoice(message)
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: playing ? "pause.fill" : "play.fill")
+                    .foregroundStyle(model.palette.onAccent)
+                    .frame(width: 32, height: 32)
+                    .background(model.palette.accent)
+                    .clipShape(Circle())
+                Text("Sesli mesaj")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(model.palette.text)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(model.palette.elevated)
+            .clipShape(Capsule())
+        }
+        .buttonStyle(KODEPressButtonStyle())
     }
 }
 
