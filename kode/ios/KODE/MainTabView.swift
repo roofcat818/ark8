@@ -35,6 +35,7 @@ struct MainTabView: View {
             VStack(spacing: 0) {
                 if !model.hidesTabBar {
                     KODEPersistentTopBar()
+                    Color.clear.frame(height: 12)
                 }
                 if model.showsAlanHangoutBar, let call = model.activeCall {
                     AlanHangoutBar(title: call.contactName)
@@ -148,83 +149,107 @@ struct MainTabView: View {
 struct KODEPersistentTopBar: View {
     @EnvironmentObject var model: AppModel
 
-    /// iPhone SE logical width is 320. Keep the emblem and five icons on one row.
-    private var compact: Bool { UIScreen.main.bounds.width <= 375 }
-    private var iconSide: CGFloat { compact ? 28 : 32 }
-    private var iconSpacing: CGFloat { compact ? 4 : 8 }
+    /// iPhone SE is 320pt wide. Shrink hit targets before anything can overlap.
+    private var width: CGFloat { UIScreen.main.bounds.width }
+    private var compact: Bool { width <= 375 }
+    private var iconSide: CGFloat { width <= 320 ? 32 : (compact ? 36 : 38) }
+    private var iconSpacing: CGFloat { width <= 320 ? 2 : 4 }
+    private var barHeight: CGFloat { UIDevice.current.userInterfaceIdiom == .pad ? 64 : 56 }
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 12) {
             Button { model.showSettings = true } label: {
                 HStack(spacing: compact ? 6 : 8) {
-                    KODELogo(size: compact ? 22 : 28)
+                    KODELogo(size: compact ? 22 : 26)
                     ZStack {
                         Circle()
                             .stroke(model.profile.presence.semanticColor, lineWidth: 2)
-                            .frame(width: compact ? 28 : 34, height: compact ? 28 : 34)
+                            .frame(width: compact ? 28 : 32, height: compact ? 28 : 32)
                         Group {
                             if let image = model.profileImage() {
                                 Image(uiImage: image).resizable().scaledToFill()
                             } else {
-                                KAvatar(name: model.ownFeedAuthorName(), size: compact ? 22 : 28)
+                                KAvatar(name: model.ownFeedAuthorName(), size: compact ? 22 : 26)
                             }
                         }
-                        .frame(width: compact ? 22 : 28, height: compact ? 22 : 28)
+                        .frame(width: compact ? 22 : 26, height: compact ? 22 : 26)
                         .clipShape(Circle())
                         .compositingGroup()
                     }
                 }
-                .padding(.horizontal, compact ? 6 : 8)
-                .padding(.vertical, 5)
-                .background(model.palette.elevated)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                .background(Color(hex: "1A2436").opacity(0.92))
                 .clipShape(Capsule())
-                .overlay(Capsule().stroke(model.palette.hairline, lineWidth: 1))
+                .overlay(Capsule().stroke(Color(hex: "243047"), lineWidth: 1))
             }
             .buttonStyle(KODEPressButtonStyle())
             .accessibilityLabel("Ayarlar")
-            .layoutPriority(1)
-            Spacer(minLength: 4)
+            .fixedSize()
+            Spacer(minLength: 12)
             HStack(spacing: iconSpacing) {
                 FeedCreateTopButton(side: iconSide)
-                Button { model.showCallHistory = true } label: {
-                    ZStack(alignment: .topTrailing) {
-                        Image(systemName: "phone")
-                            .font(.system(size: compact ? 14 : 16, weight: .semibold))
-                            .foregroundStyle(model.palette.text)
-                            .frame(width: iconSide, height: iconSide)
-                        if model.missedCallCount > 0 {
-                            Text(model.missedCallCount > 9 ? "9+" : "\(model.missedCallCount)")
-                                .font(.system(size: 8, weight: .bold))
-                                .foregroundStyle(model.palette.onAccent)
-                                .padding(.horizontal, 3)
-                                .padding(.vertical, 1)
-                                .background(model.palette.danger)
-                                .clipShape(Capsule())
-                                .offset(x: 4, y: -2)
-                        }
-                    }
+                topIcon("phone", label: "Aramalar", badge: model.missedCallCount) {
+                    model.showCallHistory = true
                 }
-                .accessibilityLabel("Aramalar")
-                Button { model.selectedTab = 2; model.showFeedActivity = true } label: {
-                    ZStack(alignment: .topTrailing) {
-                        Image(systemName: "bell")
-                            .font(.system(size: compact ? 14 : 16, weight: .semibold))
-                            .foregroundStyle(model.palette.text)
-                            .frame(width: iconSide, height: iconSide)
-                        if model.unreadActivityCount > 0 {
-                            Circle().fill(model.palette.accent).frame(width: 7, height: 7)
-                        }
-                    }
+                topIcon("bell", label: "Bildirimler", badge: model.unreadActivityCount, dotOnly: true) {
+                    model.selectedTab = 2
+                    model.showFeedActivity = true
                 }
-                .accessibilityLabel("Bildirimler")
                 NowPlayingTopButton(side: iconSide)
                 SparkTopButton(side: iconSide)
             }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 4)
+            .background(Color(hex: "1A2436").opacity(0.92))
+            .clipShape(Capsule())
+            .overlay(Capsule().stroke(Color(hex: "243047"), lineWidth: 1))
         }
-        .padding(.horizontal, compact ? 10 : 16)
-        .padding(.top, UIDevice.current.userInterfaceIdiom == .pad ? 18 : 4)
-        .padding(.bottom, 4)
-        .background(model.palette.background)
+        .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity)
+        .frame(height: barHeight)
+        .background {
+            ZStack {
+                Rectangle().fill(.ultraThinMaterial)
+                Color(hex: "131B29").opacity(0.85)
+            }
+        }
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(Color(hex: "243047"))
+                .frame(height: 1)
+        }
+        .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
+    }
+
+    private func topIcon(_ systemName: String, label: String, badge: Int, dotOnly: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            ZStack(alignment: .topTrailing) {
+                Image(systemName: systemName)
+                    .font(.system(size: compact ? 15 : 16, weight: .semibold))
+                    .foregroundStyle(model.palette.text)
+                    .frame(width: iconSide, height: iconSide)
+                if badge > 0 {
+                    if dotOnly {
+                        Circle()
+                            .fill(model.palette.accent)
+                            .frame(width: 7, height: 7)
+                            .padding(3)
+                    } else {
+                        Text(badge > 9 ? "9+" : "\(badge)")
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 3)
+                            .padding(.vertical, 1)
+                            .background(model.palette.danger)
+                            .clipShape(Capsule())
+                            .padding(2)
+                    }
+                }
+            }
+            .frame(width: iconSide, height: iconSide)
+        }
+        .accessibilityLabel(label)
     }
 }
 
@@ -271,6 +296,7 @@ struct FeedCreateTopButton: View {
                     .scaleEffect(bounce && !quiet ? 1.18 : 1)
             }
             .frame(width: side, height: side)
+            .clipped()
         }
         .buttonStyle(KODEPressButtonStyle())
         .accessibilityLabel("Oluştur")
@@ -310,7 +336,7 @@ struct FeedCreateTopButton: View {
 
     private func particleOffset(_ index: Int) -> CGSize {
         let angle = Double(index) / 7 * .pi * 2 - .pi / 2
-        let radius: CGFloat = burst ? 16 : 4
+        let radius: CGFloat = burst ? 11 : 3
         return CGSize(width: CGFloat(cos(angle)) * radius, height: CGFloat(sin(angle)) * radius)
     }
 }

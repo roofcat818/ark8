@@ -771,15 +771,16 @@ struct SparkTopButton: View {
                     .frame(width: side, height: side)
                 if model.sparkCount > 0 {
                     Text(model.sparkCount > 99 ? "99+" : "\(model.sparkCount)")
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.system(size: 8, weight: .bold))
                         .foregroundStyle(model.palette.onAccent)
-                        .padding(.horizontal, 4)
+                        .padding(.horizontal, 3)
                         .padding(.vertical, 1)
                         .background(model.palette.accent)
                         .clipShape(Capsule())
-                        .offset(x: 6, y: -2)
+                        .padding(1)
                 }
             }
+            .frame(width: side, height: side)
         }
         .buttonStyle(KODEPressButtonStyle())
         .accessibilityLabel("Spark")
