@@ -972,7 +972,8 @@ struct StoryViewer: View {
                         } label: {
                             Text(emoji)
                                 .font(.system(size: 34))
-                                .scaleEffect(showEmojiTray ? 1 : 0.6)
+                                .scaleEffect(showEmojiTray ? 1.08 : 0.6)
+                                .animation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true), value: showEmojiTray)
                         }
                     }
                 }
@@ -1232,86 +1233,3 @@ struct FeedActivityView: View {
     }
 }
 
-struct FeedCommentSheet: View {
-    @EnvironmentObject var model: AppModel
-    @Environment(\.dismiss) private var dismiss
-    let item: KodeFeedItem
-    @State private var comment = ""
-    @FocusState private var focused: Bool
-
-    var live: KodeFeedItem { model.feedItems.first(where: { $0.id == item.id }) ?? item }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Capsule().fill(model.palette.hairline).frame(width: 36, height: 4).padding(.top, 8)
-            HStack {
-                Text("Yorumlar").font(KODEType.headline)
-                Spacer()
-                KCloseButton()
-            }
-            .padding(16)
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 14) {
-                    if live.comments.isEmpty {
-                        Text("İlk yorumu sen yaz.")
-                            .foregroundStyle(model.palette.secondary)
-                            .padding(.horizontal, 16)
-                    }
-                    ForEach(live.comments) { row in
-                        HStack(alignment: .top, spacing: 10) {
-                            Circle()
-                                .fill(model.palette.elevated)
-                                .frame(width: 34, height: 34)
-                                .overlay(Text(String(row.authorName.prefix(1))).font(.caption.weight(.bold)))
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack {
-                                    Text(row.authorName).font(.subheadline.weight(.semibold))
-                                    Text(row.createdAt, style: .time)
-                                        .font(.caption2)
-                                        .foregroundStyle(model.palette.secondary)
-                                }
-                                Text(row.text).font(.subheadline)
-                            }
-                        }
-                        .padding(.horizontal, 16)
-                        .contextMenu {
-                            Button("Kopyala") {
-                                UIPasteboard.general.string = row.text
-                                model.toast = "Kopyalandı"
-                            }
-                            if row.authorID == model.kodeID || live.authorID == model.kodeID {
-                                Button("Sil", role: .destructive) { model.deleteFeedComment(row, from: live) }
-                            }
-                        }
-                    }
-                }
-                .padding(.bottom, 12)
-            }
-            .kodeScrollChrome()
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            HStack(spacing: 8) {
-                TextField("Yorum yaz", text: $comment)
-                    .focused($focused)
-                    .padding(10)
-                    .background(model.palette.elevated)
-                    .clipShape(Capsule())
-                Button("Gönder") {
-                    model.commentFeed(live, text: comment)
-                    comment = ""
-                }
-                .disabled(comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }
-            .padding(12)
-            .background(model.palette.surface)
-        }
-        .background(model.palette.background.ignoresSafeArea())
-        .foregroundStyle(model.palette.text)
-        .task { await model.refreshFeedReactions(live) }
-        .onAppear {
-            model.enterConversationChrome("comments:\(item.id)")
-            focused = true
-        }
-        .onDisappear { model.leaveConversationChrome("comments:\(item.id)") }
-    }
-}

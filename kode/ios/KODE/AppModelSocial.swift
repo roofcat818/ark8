@@ -871,12 +871,6 @@ extension AppModel {
         }
     }
 
-    func deleteFeedComment(_ comment: KodeFeedComment, from item: KodeFeedItem) {
-        guard let idx = feedItems.firstIndex(where: { $0.id == item.id }) else { return }
-        feedItems[idx].comments.removeAll { $0.id == comment.id }
-        persist()
-    }
-
     func deleteFeedItem(_ item: KodeFeedItem) {
         feedItems.removeAll { $0.id == item.id }
         persist()
@@ -916,17 +910,6 @@ extension AppModel {
         }
         notifyFeedAuthor(item, kind: "spark", text: "hikâyene kıvılcım gönderdi")
         sendStoryCard(item, body: "Hikayene kıvılcım gönderdi", spark: true)
-    }
-
-    func commentFeed(_ item: KodeFeedItem, text: String) {
-        guard item.kind != "story" else { return }
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, let idx = feedItems.firstIndex(where: { $0.id == item.id }) else { return }
-        let row = KodeFeedComment(id: UUID().uuidString, authorID: kodeID, authorName: profile.displayName, text: trimmed, createdAt: Date())
-        feedItems[idx].comments.append(row)
-        persist()
-        Task { await putFeedReact(parent: item.id, text: "comment:\(trimmed)") }
-        notifyFeedAuthor(item, kind: "comment", text: "yorum yaptı: \(trimmed)")
     }
 
     func messageAuthor(about item: KodeFeedItem) {
