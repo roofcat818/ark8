@@ -186,6 +186,33 @@ describe("KODE worker relay contract", () => {
     expect(atob(body.envelopes[0]!.b).length).toBe(2097152);
   });
 
+  it("answers the JSON keepalive ping with pong", async () => {
+    const bob = await makeIdentity();
+    const b = await openWs(bob);
+    b.send(JSON.stringify({ t: "ping" }));
+    const pong = await waitFor(b, (m) => m.t === "pong");
+    expect(pong.t).toBe("pong");
+    b.close();
+  });
+
+  it("ignores a repeated identical websocket subscription", async () => {
+    const bob = await makeIdentity();
+    const b = await openWs(bob);
+    const box = mailbox();
+    send(b, { t: "sub", m: [box] });
+    await waitFor(b, (m) => m.t === "ok");
+    send(b, { t: "sub", m: [box] });
+    let extra = "silent";
+    try {
+      await waitFor(b, (m) => m.t === "ok", 250);
+      extra = "acked";
+    } catch {
+      extra = "silent";
+    }
+    expect(extra).toBe("silent");
+    b.close();
+  });
+
   it("rejects identity-bearing protocol fields", () => {
     expect(parseClientMessage(JSON.stringify({ t: "put", from: "KODE-AAAA-BBBB", to: "x" }))).toBeNull();
     expect(decodeBlob(b64(crypto.getRandomValues(new Uint8Array(12))))).toBeNull();

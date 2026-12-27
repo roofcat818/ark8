@@ -21,6 +21,8 @@ extension AppModel {
         feedItems = snap.feedItems.filter { !$0.isExpired }
         feedKeys = snap.feedKeys
         pendingInvites = snap.pendingInvites.filter { !$0.isExpired }
+        feedActivity = snap.feedActivity
+        messages.removeAll { $0.kind == .notice && $0.text.contains("beğendi") }
         ensureFeedKey()
         watchOwnInbox()
         reconcileSocialState()
@@ -500,16 +502,24 @@ extension AppModel {
         var likes = 0
         var comments: [KodeFeedComment] = []
         var viewers: [String] = []
+        var likers: [String] = []
         for id in ids {
             guard let blob = await relay.getFeed(id: id),
-                  let plain = try? FeedCrypto.open(blob, feedKey: key),
-                  let text = String(data: plain, encoding: .utf8) else { continue }
-            if text == "like" { likes += 1 }
-            if text == "view" { viewers.append(id) }
-            if text.hasPrefix("comment:") {
-                comments.append(KodeFeedComment(id: id, authorID: "", authorName: "Arkadaş", text: String(text.dropFirst(8)), createdAt: Date()))
+                  let plain = try? FeedCrypto.open(blob, feedKey: key) else { continue }
+            let wire = try? JSONDecoder().decode(FeedReactWire.self, from: plain)
+            let text = wire?.kind ?? String(data: plain, encoding: .utf8) ?? ""
+            let name = wire?.authorName ?? "Arkadaş"
+            if text == "like" {
+                likes += 1
+                likers.append(name)
+            }
+            if text == "view" { viewers.append(name) }
+            if text == "comment" || text.hasPrefix("comment:") {
+                let body = wire?.text ?? String(text.dropFirst(min(8, text.count)))
+                comments.append(KodeFeedComment(id: id, authorID: wire?.authorID ?? "", authorName: name, text: body, createdAt: Date()))
             }
         }
+        storyAudience[item.id] = StoryAudience(viewers: Array(Set(viewers)).sorted(), likers: Array(Set(likers)).sorted())
         guard let idx = feedItems.firstIndex(where: { $0.id == item.id }) else { return }
         if item.kind != "story" {
             feedItems[idx].comments = comments.isEmpty ? feedItems[idx].comments : comments
@@ -615,7 +625,11 @@ extension AppModel {
                 return true
             }
             if let notice = try? JSONDecoder().decode(FeedActivityNotice.self, from: payload.body) {
-                appendNotice(notice, from: contact)
+                if notice.kind == "like" {
+                    recordActivity(notice, from: contact)
+                } else {
+                    appendNotice(notice, from: contact)
+                }
                 return true
             }
             return true
@@ -980,6 +994,30 @@ extension AppModel {
         ))
     }
 
+    private func recordActivity(_ notice: FeedActivityNotice, from contact: Contact) {
+        let id = "like-\(notice.postID)-\(contact.id)"
+        if feedActivity.contains(where: { $0.id == id }) { return }
+        feedActivity.insert(
+            FeedActivityItem(
+                id: id,
+                postID: notice.postID,
+                kind: notice.kind,
+                actorID: contact.id,
+                actorName: contact.shownName,
+                text: notice.text,
+                createdAt: Date(),
+                read: false
+            ),
+            at: 0
+        )
+        persist()
+    }
+
+    func markActivityRead() {
+        for idx in feedActivity.indices { feedActivity[idx].read = true }
+        persist()
+    }
+
     private func appendNotice(_ notice: FeedActivityNotice, from contact: Contact) {
         let id = "notice-\(notice.postID)-\(notice.kind)-\(contact.id)"
         if messages.contains(where: { $0.id == id }) { return }
@@ -1095,7 +1133,13 @@ extension AppModel {
     private func putFeedReact(parent: String, text: String) async {
         guard let item = feedItems.first(where: { $0.id == parent }),
               let key = feedKeys[item.authorID] ?? (item.authorID == kodeID ? localFeedKey() : nil),
-              let sealed = try? FeedCrypto.seal(Data(text.utf8), feedKey: key) else { return }
+              let payload = try? JSONEncoder().encode(FeedReactWire(
+                kind: text.hasPrefix("comment:") ? "comment" : text,
+                authorID: kodeID,
+                authorName: profile.displayName.isEmpty ? kodeID : profile.displayName,
+                text: text.hasPrefix("comment:") ? String(text.dropFirst(8)) : nil
+              )),
+              let sealed = try? FeedCrypto.seal(payload, feedKey: key) else { return }
         let id = UUID().uuidString.replacingOccurrences(of: "-", with: "")
         _ = await relay.putFeed(id: id, kind: "react", blob: sealed, parent: parent)
     }

@@ -31,6 +31,9 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
     private var reconnectAttempt = 0
     private var offlineWork: DispatchWorkItem?
     private var connectGeneration = 0
+    private var subscribedKey = ""
+    private var pendingAcks: [(mailbox: String, id: String)] = []
+    private var ackFlush: DispatchWorkItem?
     var onPollCycle: (() -> Void)?
     var transportName: String { useHTTPS ? "https-poll" : (connected ? "websocket" : "connecting") }
 
@@ -89,10 +92,10 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
     func keepWarm() {
         ensureConnected()
         if connected && !useHTTPS {
-            send(["t": "ping"])
+            sendKeepalive()
             DeliveryMetrics.event("ws-warm")
         }
-        startPing(interval: 25)
+        startPing(interval: 45)
     }
 
     func disconnect() {
@@ -116,6 +119,7 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
             session = nil
         }
         connecting = false
+        subscribedKey = ""
     }
 
     func watchInbox(_ token: String) {
@@ -134,12 +138,17 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         return boxes
     }
 
-    private func resubscribe() {
+    private func resubscribe(force: Bool = false) {
         if useHTTPS {
             startInboxPoll()
-        } else if !watchedMailboxes().isEmpty {
-            send(["t": "sub", "m": watchedMailboxes()])
+            return
         }
+        let boxes = watchedMailboxes()
+        guard !boxes.isEmpty else { return }
+        let key = boxes.sorted().joined(separator: ",")
+        if !force, key == subscribedKey { return }
+        subscribedKey = key
+        send(["t": "sub", "m": boxes])
     }
 
     private func noteRegionBlock() {
@@ -197,11 +206,32 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
     }
 
     func ack(mailbox: String, id: String) {
-        if useHTTPS {
-            postJSON(path: "/v1/ack", body: ["mailbox": mailbox, "id": id]) { _, _ in }
+        pendingAcks.append((mailbox, id))
+        if pendingAcks.count >= 8 {
+            flushAcks()
             return
         }
-        send(["t": "ack", "m": mailbox, "id": id])
+        ackFlush?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.flushAcks() }
+        ackFlush = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
+    }
+
+    private func flushAcks() {
+        ackFlush?.cancel()
+        ackFlush = nil
+        let batch = pendingAcks
+        pendingAcks.removeAll()
+        guard !batch.isEmpty else { return }
+        if useHTTPS {
+            for item in batch {
+                postJSON(path: "/v1/ack", body: ["mailbox": item.mailbox, "id": item.id]) { _, _ in }
+            }
+            return
+        }
+        for item in batch {
+            send(["t": "ack", "m": item.mailbox, "id": item.id])
+        }
     }
 
     func putInvite(slot: String, blob: Data) {
@@ -548,7 +578,8 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
 
     private func scheduleReconnect() {
         reconnectWork?.cancel()
-        let delay = min(30.0, pow(2.0, Double(min(reconnectAttempt, 4))))
+        let base = min(30.0, pow(2.0, Double(min(reconnectAttempt, 4))))
+        let delay = base + Double.random(in: 0...0.4) * base
         reconnectAttempt += 1
         let work = DispatchWorkItem { [weak self] in
             guard let self, !self.lastURL.isEmpty, !self.regionBlocked else { return }
@@ -580,16 +611,23 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         }
     }
 
-    private func startPing(interval: TimeInterval = 25) {
+    private func startPing(interval: TimeInterval = 45) {
         pingTimer?.cancel()
         let timer = DispatchSource.makeTimerSource(queue: .main)
         timer.schedule(deadline: .now() + interval, repeating: interval)
         timer.setEventHandler { [weak self] in
             guard let self, !self.useHTTPS, self.task != nil else { return }
-            self.send(["t": "ping"])
+            self.sendKeepalive()
         }
         pingTimer = timer
         timer.resume()
+    }
+
+    private func sendKeepalive() {
+        task?.sendPing { [weak self] error in
+            guard error != nil else { return }
+            DispatchQueue.main.async { self?.noteFailure() }
+        }
     }
 
     private func listen() {
@@ -656,9 +694,8 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         pollTask = nil
         noteSuccess()
         DeliveryMetrics.event("ws-open")
-        if !watchedMailboxes().isEmpty {
-            send(["t": "sub", "m": watchedMailboxes()])
-        }
+        subscribedKey = ""
+        resubscribe(force: true)
         startPing()
     }
 

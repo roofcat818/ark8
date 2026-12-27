@@ -16,72 +16,25 @@ struct KODEPalette {
     var onAccent: Color
 
     static func make(theme: AppThemeKind, accentHex: String) -> KODEPalette {
-        let accent = Color(hex: accentHex)
-        let pressedHex = AccentChoice(rawValue: accentHex)?.pressedHex ?? accentHex
-        let accentPressed = Color(hex: pressedHex)
-        let onAccent = AccentChoice(rawValue: accentHex)?.prefersDarkLabel == true ? Color.black : Color.white
-        switch theme {
-        case .oled:
-            return KODEPalette(
-                background: .black,
-                surface: Color(white: 0.055),
-                elevated: Color(white: 0.10),
-                text: Color(white: 0.96),
-                secondary: Color(white: 0.60),
-                hairline: Color(white: 0.16),
-                danger: Color(red: 0.95, green: 0.28, blue: 0.28),
-                bubbleMine: accent,
-                bubbleTheirs: Color(white: 0.12),
-                accent: accent,
-                accentPressed: accentPressed,
-                onAccent: onAccent
-            )
-        case .graphite:
-            return KODEPalette(
-                background: Color(red: 0.12, green: 0.12, blue: 0.13),
-                surface: Color(red: 0.17, green: 0.17, blue: 0.18),
-                elevated: Color(red: 0.22, green: 0.22, blue: 0.23),
-                text: Color(white: 0.95),
-                secondary: Color(white: 0.64),
-                hairline: Color(white: 0.26),
-                danger: Color(red: 0.95, green: 0.32, blue: 0.30),
-                bubbleMine: accent,
-                bubbleTheirs: Color(red: 0.24, green: 0.24, blue: 0.26),
-                accent: accent,
-                accentPressed: accentPressed,
-                onAccent: onAccent
-            )
-        case .slate:
-            return KODEPalette(
-                background: Color(red: 0.10, green: 0.13, blue: 0.17),
-                surface: Color(red: 0.15, green: 0.18, blue: 0.23),
-                elevated: Color(red: 0.19, green: 0.23, blue: 0.29),
-                text: Color(red: 0.93, green: 0.94, blue: 0.96),
-                secondary: Color(red: 0.62, green: 0.67, blue: 0.74),
-                hairline: Color(red: 0.28, green: 0.33, blue: 0.40),
-                danger: Color(red: 0.93, green: 0.36, blue: 0.34),
-                bubbleMine: accent,
-                bubbleTheirs: Color(red: 0.18, green: 0.22, blue: 0.28),
-                accent: accent,
-                accentPressed: accentPressed,
-                onAccent: onAccent
-            )
-        case .paper:
-            return KODEPalette(
-                background: Color(red: 0.96, green: 0.94, blue: 0.90),
-                surface: Color(red: 0.99, green: 0.98, blue: 0.95),
-                elevated: .white,
-                text: Color(red: 0.12, green: 0.12, blue: 0.11),
-                secondary: Color(red: 0.38, green: 0.37, blue: 0.34),
-                hairline: Color(red: 0.82, green: 0.80, blue: 0.75),
-                danger: Color(red: 0.75, green: 0.18, blue: 0.16),
-                bubbleMine: accent,
-                bubbleTheirs: Color(red: 0.93, green: 0.91, blue: 0.86),
-                accent: accent,
-                accentPressed: accentPressed,
-                onAccent: onAccent
-            )
-        }
+        let accent = Color(hex: "22C55E")
+        let accentPressed = Color(hex: "16A34A")
+        let onAccent = Color.black
+        _ = theme
+        _ = accentHex
+        return KODEPalette(
+            background: Color(red: 0.04, green: 0.06, blue: 0.10),
+            surface: Color(red: 0.07, green: 0.10, blue: 0.15),
+            elevated: Color(red: 0.10, green: 0.14, blue: 0.20),
+            text: Color(red: 0.94, green: 0.96, blue: 0.98),
+            secondary: Color(red: 0.62, green: 0.68, blue: 0.76),
+            hairline: Color(red: 0.18, green: 0.24, blue: 0.32),
+            danger: Color(red: 0.95, green: 0.32, blue: 0.30),
+            bubbleMine: accent,
+            bubbleTheirs: Color(red: 0.12, green: 0.16, blue: 0.22),
+            accent: accent,
+            accentPressed: accentPressed,
+            onAccent: onAccent
+        )
     }
 }
 

@@ -18,11 +18,12 @@ import {
   MAX_SUBSCRIPTIONS_PER_SOCKET,
   MAX_WS_GLOBAL,
   MAX_WS_MESSAGE_BYTES,
+  MAX_ALAN_INVITES,
   MAX_WS_PER_IDENTITY,
   PEER_RE,
   ROOM_RE,
-  SWEEP_INTERVAL_MS,
   WS_MSG_PER_SEC,
+  WS_SUB_PER_10S,
   isHex,
 } from "./constants";
 import type { Env } from "./env";
@@ -49,6 +50,7 @@ interface SocketAttach {
   mailboxes: string[];
   room?: string;
   peer?: string;
+  subKey?: string;
 }
 
 interface CallAudioFrame {
@@ -85,14 +87,15 @@ export class RelayHub extends DurableObject<Env> {
   private readonly callSignalRooms = new Map<string, CallSignalRoom>();
   private readonly alanInvites = new Map<string, { blob: Uint8Array; expiresAt: number }>();
   private readonly wsMsgWindow = new SlidingWindow(WS_MSG_PER_SEC, 1000);
+  private readonly wsSubWindow = new SlidingWindow(WS_SUB_PER_10S, 10_000);
   private readonly callFrameWindow = new SlidingWindow(CALL_FRAMES_PER_SEC, 1000);
-  private keepAlive: ReturnType<typeof setInterval> | null = null;
   private readonly durable: DurableEnvelopeStore;
   private restored = false;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.durable = new DurableEnvelopeStore(storageDisk(ctx.storage));
+    this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('{"t":"ping"}', '{"t":"pong"}'));
   }
 
   private async restoreDurable(): Promise<void> {
@@ -108,6 +111,27 @@ export class RelayHub extends DurableObject<Env> {
       if (rec.expiresAt > now) this.alanInvites.set(key.slice(5), rec);
       else await this.ctx.storage.delete(key);
     }
+    const pairInvites = await this.ctx.storage.list<{ slot: string; blob: Uint8Array; storedAt: number; expiresAt: number }>({
+      prefix: "inv:",
+    });
+    for (const [key, rec] of pairInvites) {
+      const blob = asBytes(rec.blob);
+      if (blob && rec.expiresAt > now) this.store.restoreInvite({ ...rec, blob });
+      else await this.ctx.storage.delete(key);
+    }
+    const handshakes = await this.ctx.storage.list<{
+      slot: string;
+      hostCard: Uint8Array;
+      guestCard: Uint8Array | null;
+      storedAt: number;
+      expiresAt: number;
+    }>({ prefix: "hs:" });
+    for (const [key, rec] of handshakes) {
+      const hostCard = asBytes(rec.hostCard);
+      const guestCard = rec.guestCard ? asBytes(rec.guestCard) : null;
+      if (hostCard && rec.expiresAt > now) this.store.restoreHandshake({ ...rec, hostCard, guestCard });
+      else await this.ctx.storage.delete(key);
+    }
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -121,8 +145,11 @@ export class RelayHub extends DurableObject<Env> {
   }
 
   async alarm(): Promise<void> {
+    this.restored = false;
     await this.restoreDurable();
     this.sweepAll();
+    await this.dropExpiredPairing();
+    await this.scheduleSweep();
   }
 
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
@@ -134,7 +161,7 @@ export class RelayHub extends DurableObject<Env> {
       return;
     }
     if (!this.wsMsgWindow.allow(attach.identity)) {
-      this.send(ws, { t: "err", c: "rate_limited" });
+      ws.close(1008, "rate_limited");
       return;
     }
     if (typeof message !== "string") {
@@ -205,6 +232,10 @@ export class RelayHub extends DurableObject<Env> {
       const blob = typeof body?.b === "string" ? decodeBlob(body.b) : null;
       if (!isHex(slot, INVITE_SLOT_HEX_LEN) || !blob) return json(400, { ok: false, c: "bad_invite" });
       const stored = this.store.putInvite(slot, blob);
+      if (stored) {
+        const rec = this.store.inviteRecord(slot);
+        if (rec) await this.ctx.storage.put(`inv:${slot}`, rec);
+      }
       this.ensureAwake();
       return stored ? json(200, { ok: true }) : json(409, { ok: false, c: "invite_rejected" });
     }
@@ -213,6 +244,7 @@ export class RelayHub extends DurableObject<Env> {
       const slot = typeof body?.s === "string" ? body.s.toLowerCase() : "";
       if (!isHex(slot, INVITE_SLOT_HEX_LEN)) return json(400, { ok: false, c: "bad_invite" });
       const blob = this.store.takeInvite(slot);
+      await this.ctx.storage.delete(`inv:${slot}`);
       if (!blob) return json(404, { ok: false, c: "invite_missing" });
       return json(200, { ok: true, b: encodeBlob(blob) });
     }
@@ -221,6 +253,9 @@ export class RelayHub extends DurableObject<Env> {
       const slot = typeof body?.s === "string" ? body.s.toLowerCase() : "";
       const blob = typeof body?.b === "string" ? decodeBlob(body.b) : null;
       if (!isHex(slot, INVITE_SLOT_HEX_LEN) || !blob) return json(400, { ok: false, c: "bad_invite" });
+      if (!this.alanInvites.has(slot) && this.alanInvites.size >= MAX_ALAN_INVITES) {
+        return json(429, { ok: false, c: "invite_full" });
+      }
       const record = { blob, expiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000 };
       this.alanInvites.set(slot, record);
       await this.ctx.storage.put(`alan:${slot}`, record);
@@ -289,6 +324,10 @@ export class RelayHub extends DurableObject<Env> {
       const card = typeof body?.b === "string" ? decodeBlob(body.b) : null;
       if (!isHex(slot, MAILBOX_HEX_LEN) || !card) return json(400, { ok: false, c: "bad_handshake" });
       const stored = this.store.createHandshake(slot, card);
+      if (stored) {
+        const rec = this.store.handshakeRecord(slot);
+        if (rec) await this.ctx.storage.put(`hs:${slot}`, rec);
+      }
       this.ensureAwake();
       return stored ? json(200, { ok: true }) : json(409, { ok: false, c: "handshake_rejected" });
     }
@@ -299,6 +338,8 @@ export class RelayHub extends DurableObject<Env> {
       if (!isHex(slot, MAILBOX_HEX_LEN) || !card) return json(400, { ok: false, c: "bad_handshake" });
       const host = this.store.claimHandshake(slot, card);
       if (!host) return json(404, { ok: false, c: "handshake_missing" });
+      const rec = this.store.handshakeRecord(slot);
+      if (rec) await this.ctx.storage.put(`hs:${slot}`, rec);
       return json(200, { ok: true, b: encodeBlob(host) });
     }
     if (request.method === "POST" && path === "/v1/handshake/poll") {
@@ -307,6 +348,7 @@ export class RelayHub extends DurableObject<Env> {
       if (!isHex(slot, MAILBOX_HEX_LEN)) return json(400, { ok: false, c: "bad_handshake" });
       const guest = this.store.pollHandshake(slot);
       if (!guest) return json(200, { ok: true, pending: true });
+      await this.ctx.storage.delete(`hs:${slot}`);
       return json(200, { ok: true, b: encodeBlob(guest) });
     }
     if (request.method === "POST" && path === "/v1/inbox/purge") {
@@ -393,30 +435,7 @@ export class RelayHub extends DurableObject<Env> {
       case "ack":
         this.store.ack(msg.m, msg.id);
         void this.durable.remove(msg.m, msg.id);
-        this.send(ws, { t: "ok", id: msg.id });
         return;
-      case "inv.put": {
-        const blob = decodeBlob(msg.b);
-        if (!blob) {
-          this.send(ws, { t: "err", c: "bad_bucket" });
-          return;
-        }
-        if (!this.store.putInvite(msg.s, blob)) {
-          this.send(ws, { t: "err", c: "invite_rejected" });
-          return;
-        }
-        this.send(ws, { t: "inv.ok" });
-        return;
-      }
-      case "inv.take": {
-        const blob = this.store.takeInvite(msg.s);
-        if (!blob) {
-          this.send(ws, { t: "err", c: "invite_missing" });
-          return;
-        }
-        this.send(ws, { t: "inv.blob", b: encodeBlob(blob) });
-        return;
-      }
       case "call.sub":
         attach.room = msg.room;
         attach.peer = msg.peer;
@@ -438,15 +457,27 @@ export class RelayHub extends DurableObject<Env> {
   }
 
   private handleSub(ws: WebSocket, attach: SocketAttach, mailboxes: string[]): void {
+    if (!this.wsSubWindow.allow(attach.identity)) {
+      ws.close(1008, "sub_flood");
+      return;
+    }
+    const wanted = [...new Set(mailboxes)].sort();
+    const subKey = wanted.join(",");
+    if (attach.subKey === subKey) {
+      return;
+    }
+    const previous = new Set(attach.mailboxes);
     const next = new Set(attach.mailboxes);
-    for (const mailbox of mailboxes) {
+    for (const mailbox of wanted) {
       if (next.size >= MAX_SUBSCRIPTIONS_PER_SOCKET) break;
+      if (previous.has(mailbox)) continue;
       next.add(mailbox);
       for (const env of this.store.list(mailbox)) {
         this.send(ws, { t: "env", m: env.mailbox, id: env.id, b: encodeBlob(env.blob) });
       }
     }
     attach.mailboxes = [...next];
+    attach.subKey = [...next].sort().join(",");
     ws.serializeAttachment(attach);
     this.send(ws, { t: "ok" });
   }
@@ -873,26 +904,54 @@ export class RelayHub extends DurableObject<Env> {
     }
   }
 
-  private needsKeepAlive(): boolean {
-    return (
-      this.store.hasState() ||
-      this.callAudioRooms.size > 0 ||
-      this.callSignalRooms.size > 0 ||
-      this.callFrames.size > 0 ||
-      this.ctx.getWebSockets().length > 0
-    );
+  private nextExpiryAt(): number | null {
+    let next = this.store.nextExpiryAt();
+    const consider = (value: number) => {
+      if (next == null || value < next) next = value;
+    };
+    for (const rec of this.alanInvites.values()) consider(rec.expiresAt);
+    for (const rows of this.ephemeral.values()) {
+      for (const item of rows) consider(item.expiresAt);
+    }
+    for (const slot of this.callAudioRooms.values()) {
+      for (const frame of slot.frames) consider(frame.at + CALL_AUDIO_TTL_MS);
+    }
+    for (const slot of this.callSignalRooms.values()) {
+      for (const frame of slot.frames) consider(frame.at + CALL_SIGNAL_TTL_MS);
+    }
+    return next;
   }
 
   private ensureAwake(): void {
+    void this.scheduleSweep();
+  }
+
+  private async scheduleSweep(): Promise<void> {
     if (this.env.TEST_NO_KEEPALIVE === "1") return;
-    if (this.keepAlive) return;
-    this.keepAlive = setInterval(() => {
-      this.sweepAll();
-      if (!this.needsKeepAlive() && this.keepAlive) {
-        clearInterval(this.keepAlive);
-        this.keepAlive = null;
-      }
-    }, SWEEP_INTERVAL_MS);
+    const next = this.nextExpiryAt();
+    if (next == null) {
+      const existing = await this.ctx.storage.getAlarm();
+      if (existing != null) await this.ctx.storage.deleteAlarm();
+      return;
+    }
+    const existing = await this.ctx.storage.getAlarm();
+    const when = Math.max(next, Date.now() + 250);
+    if (existing == null || existing > when) {
+      await this.ctx.storage.setAlarm(when);
+    }
+  }
+
+  private async dropExpiredPairing(): Promise<void> {
+    const liveInvites = new Set(this.store.listInvites().map((rec) => rec.slot));
+    const storedInvites = await this.ctx.storage.list({ prefix: "inv:" });
+    for (const key of storedInvites.keys()) {
+      if (!liveInvites.has(key.slice(4))) await this.ctx.storage.delete(key);
+    }
+    const liveHands = new Set(this.store.listHandshakes().map((rec) => rec.slot));
+    const storedHands = await this.ctx.storage.list({ prefix: "hs:" });
+    for (const key of storedHands.keys()) {
+      if (!liveHands.has(key.slice(3))) await this.ctx.storage.delete(key);
+    }
   }
 
   private readAttach(ws: WebSocket): SocketAttach | null {
@@ -983,4 +1042,10 @@ async function readBinary(request: Request, maxBytes: number): Promise<Uint8Arra
   const buf = await request.arrayBuffer();
   if (buf.byteLength > maxBytes) return null;
   return new Uint8Array(buf);
+}
+
+function asBytes(value: unknown): Uint8Array | null {
+  if (value instanceof Uint8Array) return value.slice();
+  if (value instanceof ArrayBuffer) return new Uint8Array(value.slice(0));
+  return null;
 }

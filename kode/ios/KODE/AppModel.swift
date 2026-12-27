@@ -83,6 +83,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var decryptNotice: String?
     @Published var speakingIDs: Set<String> = []
     @Published var pendingInvites: [PendingInvite] = []
+    @Published var feedActivity: [FeedActivityItem] = []
+    @Published var storyAudience: [String: StoryAudience] = [:]
+    var unreadActivityCount: Int { feedActivity.filter { !$0.read }.count }
 
     let identity: IdentityStore
     let vault: SecureVault
@@ -399,7 +402,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             feedItems: feedItems,
             feedKeys: feedKeys,
             outbox: outbox,
-            pendingInvites: pendingInvites
+            pendingInvites: pendingInvites,
+            feedActivity: feedActivity
         )
         persistWork?.cancel()
         let work = DispatchWorkItem { [vault] in
@@ -425,7 +429,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             feedItems: feedItems,
             feedKeys: feedKeys,
             outbox: outbox,
-            pendingInvites: pendingInvites
+            pendingInvites: pendingInvites,
+            feedActivity: feedActivity
         )
         persistQueue.sync { vault.save(snapshot) }
     }

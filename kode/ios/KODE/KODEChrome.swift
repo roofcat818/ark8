@@ -68,7 +68,7 @@ struct CallChatButton: View {
                             .foregroundStyle(.white)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 2)
-                            .background(Color(hex: "C81E32"))
+                            .background(model.palette.accent)
                             .clipShape(Capsule())
                             .offset(x: 6, y: -4)
                     }
@@ -103,12 +103,12 @@ struct CallMinimizedBar: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
                 .frame(maxWidth: .infinity)
-                .background(Color(hex: "C81E32"))
+                .background(model.palette.accent)
             }
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Aramaya dön")
-        .background(Color(hex: "C81E32").ignoresSafeArea(edges: .top))
+        .background(model.palette.accent.ignoresSafeArea(edges: .top))
     }
 }
 

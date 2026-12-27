@@ -173,6 +173,29 @@ struct FeedActivityNotice: Codable, Equatable {
     var text: String
 }
 
+struct FeedActivityItem: Identifiable, Codable, Equatable {
+    var id: String
+    var postID: String
+    var kind: String
+    var actorID: String
+    var actorName: String
+    var text: String
+    var createdAt: Date
+    var read: Bool
+}
+
+struct FeedReactWire: Codable {
+    var kind: String
+    var authorID: String
+    var authorName: String
+    var text: String?
+}
+
+struct StoryAudience: Equatable {
+    var viewers: [String]
+    var likers: [String]
+}
+
 struct GroupWireMessage: Codable {
     var groupID: String
     var messageID: String

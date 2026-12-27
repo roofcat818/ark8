@@ -20,14 +20,14 @@ export interface StoredEnvelope {
   expiresAt: number;
 }
 
-interface InviteRecord {
+export interface InviteRecord {
   slot: string;
   blob: Uint8Array;
   storedAt: number;
   expiresAt: number;
 }
 
-interface HandshakeRecord {
+export interface HandshakeRecord {
   slot: string;
   hostCard: Uint8Array;
   guestCard: Uint8Array | null;
@@ -102,6 +102,25 @@ export class RamStore {
     return rec.blob.slice();
   }
 
+  restoreInvite(rec: InviteRecord): void {
+    if (rec.expiresAt <= this.clock.now()) return;
+    this.invites.set(rec.slot, {
+      slot: rec.slot,
+      blob: rec.blob.slice(),
+      storedAt: rec.storedAt,
+      expiresAt: rec.expiresAt,
+    });
+  }
+
+  inviteRecord(slot: string): InviteRecord | null {
+    const rec = this.invites.get(slot);
+    return rec ? { ...rec, blob: rec.blob.slice() } : null;
+  }
+
+  listInvites(): InviteRecord[] {
+    return [...this.invites.values()].map((rec) => ({ ...rec, blob: rec.blob.slice() }));
+  }
+
   createHandshake(slot: string, hostCard: Uint8Array): boolean {
     this.sweep();
     if (this.handshakes.has(slot)) return false;
@@ -131,6 +150,52 @@ export class RamStore {
     const guest = rec.guestCard.slice();
     this.handshakes.delete(slot);
     return guest;
+  }
+
+  restoreHandshake(rec: HandshakeRecord): void {
+    if (rec.expiresAt <= this.clock.now()) return;
+    this.handshakes.set(rec.slot, {
+      slot: rec.slot,
+      hostCard: rec.hostCard.slice(),
+      guestCard: rec.guestCard ? rec.guestCard.slice() : null,
+      storedAt: rec.storedAt,
+      expiresAt: rec.expiresAt,
+    });
+  }
+
+  handshakeRecord(slot: string): HandshakeRecord | null {
+    const rec = this.handshakes.get(slot);
+    if (!rec) return null;
+    return {
+      slot: rec.slot,
+      hostCard: rec.hostCard.slice(),
+      guestCard: rec.guestCard ? rec.guestCard.slice() : null,
+      storedAt: rec.storedAt,
+      expiresAt: rec.expiresAt,
+    };
+  }
+
+  listHandshakes(): HandshakeRecord[] {
+    return [...this.handshakes.values()].map((rec) => ({
+      slot: rec.slot,
+      hostCard: rec.hostCard.slice(),
+      guestCard: rec.guestCard ? rec.guestCard.slice() : null,
+      storedAt: rec.storedAt,
+      expiresAt: rec.expiresAt,
+    }));
+  }
+
+  nextExpiryAt(): number | null {
+    let next: number | null = null;
+    const consider = (value: number) => {
+      if (next == null || value < next) next = value;
+    };
+    for (const queue of this.queues.values()) {
+      for (const env of queue) consider(env.expiresAt);
+    }
+    for (const rec of this.invites.values()) consider(rec.expiresAt);
+    for (const rec of this.handshakes.values()) consider(rec.expiresAt);
+    return next;
   }
 
   purgeInbox(mailbox: string): number {

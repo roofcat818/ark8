@@ -8,6 +8,7 @@ struct KodeFeedView: View {
     @State private var showShareSheet = false
     @State private var showNewPost = false
     @State private var showStoryCreator = false
+    @State private var showActivity = false
 
     var body: some View {
         NavigationStack {
@@ -32,6 +33,28 @@ struct KodeFeedView: View {
             .background(model.palette.background)
             .navigationTitle("Akış")
             .kodeHeaderChrome { showShareSheet = true }
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showActivity = true } label: {
+                        ZStack(alignment: .topTrailing) {
+                            Image(systemName: "heart")
+                            if model.unreadActivityCount > 0 {
+                                Text(model.unreadActivityCount > 9 ? "9+" : "\(model.unreadActivityCount)")
+                                    .font(.system(size: 9, weight: .bold))
+                                    .foregroundStyle(model.palette.onAccent)
+                                    .padding(3)
+                                    .background(model.palette.accent)
+                                    .clipShape(Circle())
+                                    .offset(x: 8, y: -8)
+                            }
+                        }
+                    }
+                    .accessibilityLabel("Bildirimler")
+                }
+            }
+            .sheet(isPresented: $showActivity) {
+                FeedActivityView()
+            }
             .overlay(alignment: .bottomTrailing) {
                 Button { showShareSheet = true } label: {
                     Image(systemName: "plus")
@@ -601,6 +624,7 @@ struct StoryViewer: View {
     let item: KodeFeedItem
 
     var live: KodeFeedItem { model.feedItems.first(where: { $0.id == item.id }) ?? item }
+    @State private var showAudience = false
 
     var body: some View {
         ZStack {
@@ -636,15 +660,85 @@ struct StoryViewer: View {
                     }
                     Spacer()
                     if live.authorID == model.kodeID {
-                        Text("Görüntüleyenler bu cihazda")
-                            .font(.caption)
-                            .foregroundStyle(.white.opacity(0.7))
+                        Button("Kim baktı") { showAudience = true }
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.white)
                     }
                 }
                 .padding(20)
             }
         }
         .task { await model.refreshFeedReactions(live) }
+        .sheet(isPresented: $showAudience) {
+            StoryAudienceView(item: live)
+        }
+    }
+}
+
+struct StoryAudienceView: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    let item: KodeFeedItem
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("Beğenenler") {
+                    let likers = model.storyAudience[item.id]?.likers ?? []
+                    if likers.isEmpty { Text("Henüz beğeni yok").foregroundStyle(model.palette.secondary) }
+                    ForEach(likers, id: \.self) { Text($0) }
+                }
+                Section("Görenler") {
+                    let viewers = model.storyAudience[item.id]?.viewers ?? []
+                    if viewers.isEmpty { Text("Henüz görüntüleme yok").foregroundStyle(model.palette.secondary) }
+                    ForEach(viewers, id: \.self) { Text($0) }
+                }
+            }
+            .navigationTitle("Hikâye")
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Kapat") { dismiss() } } }
+        }
+    }
+}
+
+struct FeedActivityView: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+
+    var groups: [(String, [FeedActivityItem])] {
+        Dictionary(grouping: model.feedActivity, by: \.postID)
+            .map { ($0.key, $0.value) }
+            .sorted { ($0.1.first?.createdAt ?? .distantPast) > ($1.1.first?.createdAt ?? .distantPast) }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if groups.isEmpty {
+                    Text("Henüz bildirim yok")
+                        .foregroundStyle(model.palette.secondary)
+                }
+                ForEach(groups, id: \.0) { postID, rows in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(activityTitle(rows))
+                            .font(.subheadline)
+                        Text(model.feedItems.first(where: { $0.id == postID })?.kind == "story" ? "Hikâye" : "Gönderi")
+                            .font(.caption)
+                            .foregroundStyle(model.palette.secondary)
+                    }
+                    .padding(.vertical, 4)
+                }
+            }
+            .navigationTitle("Bildirimler")
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Kapat") { dismiss() } } }
+            .onAppear { model.markActivityRead() }
+        }
+    }
+
+    private func activityTitle(_ rows: [FeedActivityItem]) -> String {
+        let names = rows.map(\.actorName)
+        if names.count == 1 { return "\(names[0]) \(rows[0].text.contains("hikâye") ? "hikâyeni beğendi" : "gönderini beğendi")" }
+        if names.count == 2 { return "\(names[0]) ve \(names[1]) beğendi" }
+        return "\(names[0]), \(names[1]) ve \(names.count - 2) kişi beğendi"
     }
 }
 

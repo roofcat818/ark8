@@ -386,62 +386,15 @@ struct AppearanceSettings: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text(model.t("appearance.surface"))
-                    .font(.headline)
-                    .foregroundStyle(model.palette.text)
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                    ForEach(AppThemeKind.allCases, id: \.self) { theme in
-                        Button {
-                            model.updateSettings {
-                                $0.theme = theme
-                                $0.alternateIcon = theme.iconName
-                            }
-                        } label: {
-                            ThemePreviewCard(
-                                theme: theme,
-                                accentHex: model.settings.accentHex,
-                                selected: model.settings.theme == theme
-                            )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-
-                Text(model.t("appearance.accent"))
-                    .font(.headline)
-                    .foregroundStyle(model.palette.text)
-                ForEach(AccentChoice.allCases) { accent in
-                    Button {
-                        model.updateSettings { $0.accentHex = accent.rawValue }
-                    } label: {
-                        HStack {
-                            Circle().fill(Color(hex: accent.rawValue)).frame(width: 22, height: 22)
-                            Text(model.t("accent.\(accent == .crimson ? "crimson" : accent == .amber ? "amber" : accent == .titanium ? "titanium" : accent == .amethyst ? "amethyst" : "champagne")")).foregroundStyle(model.palette.text)
-                            Spacer()
-                            Text("#\(accent.rawValue)")
-                                .font(.caption.monospaced())
-                                .foregroundStyle(model.palette.secondary)
-                            if model.settings.accentHex == accent.rawValue {
-                                Image(systemName: "checkmark").foregroundStyle(model.palette.accent)
-                            }
-                        }
-                        .padding(12)
-                        .background(model.palette.surface)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                    }
-                    .buttonStyle(.plain)
-                }
-
                 Text(model.t("appearance.preview"))
                     .font(.headline)
                     .foregroundStyle(model.palette.text)
                 ThemePreviewCard(
-                    theme: model.settings.theme,
-                    accentHex: model.settings.accentHex,
+                    theme: .slate,
+                    accentHex: "22C55E",
                     selected: true
                 )
-
-                Text("Tema seçilince Gizli Mühür ikonu aynı palete geçer.")
+                Text("KODE tek tema kullanır: koyu lacivert zemin ve zümrüt yeşili vurgu.")
                     .font(.caption)
                     .foregroundStyle(model.palette.secondary)
             }

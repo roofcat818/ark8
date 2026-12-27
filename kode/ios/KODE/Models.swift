@@ -594,7 +594,7 @@ struct ProfileState: Codable, Equatable {
 
 struct KODESettings: Codable, Equatable {
     var theme: AppThemeKind = .graphite
-    var accentHex: String = "C81E32"
+    var accentHex: String = "22C55E"
     var language: String = "system"
     var biometricLock: Bool = false
     var pinLock: Bool = false
@@ -657,7 +657,7 @@ struct KODESettings: Codable, Equatable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         theme = try c.decodeIfPresent(AppThemeKind.self, forKey: .theme) ?? .graphite
-        accentHex = try c.decodeIfPresent(String.self, forKey: .accentHex) ?? "C81E32"
+        accentHex = "22C55E"
         language = try c.decodeIfPresent(String.self, forKey: .language) ?? "system"
         biometricLock = try c.decodeIfPresent(Bool.self, forKey: .biometricLock) ?? false
         pinLock = try c.decodeIfPresent(Bool.self, forKey: .pinLock) ?? false
