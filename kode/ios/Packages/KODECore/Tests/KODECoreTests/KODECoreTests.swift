@@ -657,6 +657,17 @@ final class KODECoreTests: XCTestCase {
         XCTAssertFalse(FriendshipRepair.senderNeedsRepair(friendship: "pendingIn", oldestUnackedSend: sent, now: sent.addingTimeInterval(40)))
         XCTAssertFalse(FriendshipRepair.canShowAccepted(persistedFriendship: "pendingOut"))
         XCTAssertTrue(FriendshipRepair.canShowAccepted(persistedFriendship: "friends"))
+        XCTAssertTrue(FriendshipRepair.shouldSendIntro(lastSent: nil))
+        let sentIntro = Date(timeIntervalSince1970: 2_000)
+        XCTAssertFalse(FriendshipRepair.shouldSendIntro(lastSent: sentIntro, now: sentIntro.addingTimeInterval(5)))
+        XCTAssertTrue(FriendshipRepair.shouldSendIntro(lastSent: sentIntro, now: sentIntro.addingTimeInterval(30)))
+        XCTAssertFalse(FriendshipRepair.shouldShowRepairBanner(introSent: false, keysUpdated: false, decryptStillFailing: true))
+        XCTAssertFalse(FriendshipRepair.shouldShowRepairBanner(introSent: true, keysUpdated: true, decryptStillFailing: true))
+        XCTAssertFalse(FriendshipRepair.shouldShowRepairBanner(introSent: true, keysUpdated: false, decryptStillFailing: false))
+        XCTAssertTrue(FriendshipRepair.shouldShowRepairBanner(introSent: true, keysUpdated: false, decryptStillFailing: true))
+        XCTAssertTrue(FriendshipRepair.shouldClearRepair(keysUpdated: true, decrypted: false))
+        XCTAssertTrue(FriendshipRepair.shouldClearRepair(keysUpdated: false, decrypted: true))
+        XCTAssertFalse(FriendshipRepair.shouldClearRepair(keysUpdated: false, decrypted: false))
     }
 
     func testFailedEnvelopeAcksOnceAndShowsBannerOncePerSender() {
@@ -1114,7 +1125,13 @@ final class KODECoreTests: XCTestCase {
     }
 
     func testSharedCallRingsOnceAndStopsOnEnd() {
-        XCTAssertTrue(SharedCallRing.shouldPresent(event: .ring, callID: "c1", seen: [], alreadyInCall: false, alreadyRinging: false))
+        XCTAssertTrue(SharedCallRing.ringsOnJoin(contactID: "g:crew"))
+        XCTAssertTrue(SharedCallRing.announcesJoin(contactID: "g:crew"))
+        XCTAssertFalse(SharedCallRing.ringsOnJoin(contactID: "a:alan:room"))
+        XCTAssertFalse(SharedCallRing.announcesJoin(contactID: "a:alan:room"))
+        XCTAssertFalse(SharedCallRing.ringsOnJoin(contactID: "peer-1"))
+        XCTAssertTrue(SharedCallRing.shouldPresent(event: .ring, callID: "c1", seen: [], alreadyInCall: false, alreadyRinging: false, contactID: "g:crew"))
+        XCTAssertFalse(SharedCallRing.shouldPresent(event: .ring, callID: "c1", seen: [], alreadyInCall: false, alreadyRinging: false, contactID: "a:alan:room"))
         XCTAssertFalse(SharedCallRing.shouldPresent(event: .ring, callID: "c1", seen: ["c1"], alreadyInCall: false, alreadyRinging: false))
         XCTAssertFalse(SharedCallRing.shouldPresent(event: .ring, callID: "c1", seen: [], alreadyInCall: true, alreadyRinging: false))
         XCTAssertFalse(SharedCallRing.shouldPresent(event: .ring, callID: "c1", seen: [], alreadyInCall: false, alreadyRinging: true))

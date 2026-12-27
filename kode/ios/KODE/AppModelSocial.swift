@@ -677,7 +677,7 @@ extension AppModel {
         }
     }
 
-    func startAlanRoomCall(alan: KodeAlan, room: KodeAlanRoom, announce: Bool = true, callID: String? = nil) {
+    func startAlanRoomCall(alan: KodeAlan, room: KodeAlanRoom, announce: Bool = false, callID: String? = nil) {
         startSharedSFUCall(
             title: "\(alan.name) · \(room.name)",
             roomSeed: "alan-\(alan.id)-\(room.id)",
@@ -1159,11 +1159,19 @@ extension AppModel {
                 if let obj = try? JSONSerialization.jsonObject(with: plain) as? [String: String], obj["from"] != kodeID {
                     let callID = obj["callId"] ?? obj["room"] ?? ""
                     if obj["kind"] == "call" {
-                        presentSharedCall(contactID: thread, title: obj["title"] ?? room.name, callID: callID)
+                        if SharedCallRing.ringsOnJoin(contactID: thread) {
+                            presentSharedCall(contactID: thread, title: obj["title"] ?? room.name, callID: callID)
+                        } else {
+                            noteSilentAlanVoiceJoin(alanID: alan.id, roomID: room.id)
+                        }
                         return true
                     }
                     if obj["kind"] == "call-end" {
-                        endSharedCallRing(callID: callID)
+                        if SharedCallRing.ringsOnJoin(contactID: thread) {
+                            endSharedCallRing(callID: callID)
+                        } else {
+                            noteSilentAlanVoiceJoin(alanID: alan.id, roomID: room.id)
+                        }
                         return true
                     }
                 }
@@ -1754,14 +1762,14 @@ extension AppModel {
 
     private func noteFeedRepair(authorID: String) {
         guard authorID != kodeID else { return }
-        friendRepairIDs.insert(authorID)
-        if let contact = contacts.first(where: { $0.id == authorID }) {
-            sendFriendIntro(to: contact)
-        }
-        let sender = FailedEnvelope.senderKey(contactID: authorID, mailbox: authorID)
-        if FailedEnvelope.shouldShowBanner(senderKey: sender, shownThisSession: decryptBannerSenders, alreadyFailed: false) {
-            decryptBannerSenders.insert(sender)
-            decryptNotice = FailedEnvelope.notice
+        beginSilentFriendshipHeal(contactID: authorID, mailbox: authorID)
+    }
+
+    func noteSilentAlanVoiceJoin(alanID: String, roomID: String) {
+        let room = alanRoomKey(alanID: alanID, roomID: roomID)
+        rosterSummaries[room] = nil
+        Task { @MainActor in
+            _ = await refreshRoomSummary(alanID: alanID, roomID: roomID)
         }
     }
 
@@ -1805,7 +1813,7 @@ extension AppModel {
             callKey = CallFrame.freshCallKey()
         }
         let recordID = callID ?? UUID().uuidString
-        if announce {
+        if announce, SharedCallRing.announcesJoin(contactID: contactID) {
             announceSharedCall(contactID: contactID, title: title, callID: recordID)
         }
         let record = CallRecord(
@@ -1888,28 +1896,20 @@ extension AppModel {
     private func announceSharedCall(contactID: String, title: String, callID: String) {
         let payload = ["kind": "call", "title": title, "room": callRoom, "from": kodeID, "callId": callID]
         guard let data = try? JSONSerialization.data(withJSONObject: payload) else { return }
+        guard SharedCallRing.announcesJoin(contactID: contactID) else { return }
         if contactID.hasPrefix("g:"), let group = groups.first(where: { "g:\($0.id)" == contactID }),
            let sealed = try? GroupCrypto.seal(data, groupKey: group.key) {
             relay.put(mailbox: group.mailbox, id: Hex.encode(Data((0..<16).map { _ in UInt8.random(in: 0...255) })), blob: sealed)
-        } else if let ids = CallChrome.alanRoomIDs(from: contactID), let alan = alanlar.first(where: { $0.id == ids.alanID }) {
-            let key = GroupCrypto.alanRoomKey(alanKey: alan.key, roomID: ids.roomID)
-            if let sealed = try? GroupCrypto.seal(data, groupKey: key) {
-                relay.put(mailbox: alanRoomMailbox(alan: alan, roomID: ids.roomID), id: Hex.encode(Data((0..<16).map { _ in UInt8.random(in: 0...255) })), blob: sealed)
-            }
         }
     }
 
     func announceSharedCallEnd(contactID: String, callID: String) {
         let payload = ["kind": "call-end", "callId": callID, "from": kodeID]
         guard let data = try? JSONSerialization.data(withJSONObject: payload) else { return }
+        guard SharedCallRing.announcesJoin(contactID: contactID) else { return }
         if contactID.hasPrefix("g:"), let group = groups.first(where: { "g:\($0.id)" == contactID }),
            let sealed = try? GroupCrypto.seal(data, groupKey: group.key) {
             relay.put(mailbox: group.mailbox, id: Hex.encode(Data((0..<16).map { _ in UInt8.random(in: 0...255) })), blob: sealed)
-        } else if let ids = CallChrome.alanRoomIDs(from: contactID), let alan = alanlar.first(where: { $0.id == ids.alanID }) {
-            let key = GroupCrypto.alanRoomKey(alanKey: alan.key, roomID: ids.roomID)
-            if let sealed = try? GroupCrypto.seal(data, groupKey: key) {
-                relay.put(mailbox: alanRoomMailbox(alan: alan, roomID: ids.roomID), id: Hex.encode(Data((0..<16).map { _ in UInt8.random(in: 0...255) })), blob: sealed)
-            }
         }
     }
 

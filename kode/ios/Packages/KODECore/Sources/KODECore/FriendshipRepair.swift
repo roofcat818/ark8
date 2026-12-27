@@ -3,6 +3,8 @@ import Foundation
 /// Recovers a one-sided friendship after one device loses its contact or keys.
 public enum FriendshipRepair {
     public static let ackTimeout: TimeInterval = 20
+    public static let introCooldown: TimeInterval = 30
+    public static let healBannerDelay: TimeInterval = 12
 
     public enum Incoming: Equatable, Sendable {
         case deliver
@@ -35,5 +37,28 @@ public enum FriendshipRepair {
     /// Acceptance is visible only after the contact row is stored.
     public static func canShowAccepted(persistedFriendship: String?) -> Bool {
         persistedFriendship == "friends"
+    }
+
+    public static func shouldSendIntro(
+        lastSent: Date?,
+        now: Date = Date(),
+        cooldown: TimeInterval = introCooldown
+    ) -> Bool {
+        guard let lastSent else { return true }
+        return now.timeIntervalSince(lastSent) >= cooldown
+    }
+
+    /// Banner stays hidden while a silent re-intro is in flight.
+    /// Surface it only after that retry still cannot decrypt and the peer's keys never arrived.
+    public static func shouldShowRepairBanner(
+        introSent: Bool,
+        keysUpdated: Bool,
+        decryptStillFailing: Bool
+    ) -> Bool {
+        introSent && decryptStillFailing && !keysUpdated
+    }
+
+    public static func shouldClearRepair(keysUpdated: Bool, decrypted: Bool) -> Bool {
+        keysUpdated || decrypted
     }
 }

@@ -1,7 +1,16 @@
 import Foundation
 
-/// Group and Alan call ringing: one ring per call, and a local stop on join, decline, or end.
+/// Group call ringing: one ring per call, and a local stop on join, decline, or end.
+/// Alan voice rooms are hangouts. Joining one never rings other members.
 public enum SharedCallRing {
+    public static func ringsOnJoin(contactID: String) -> Bool {
+        contactID.hasPrefix("g:")
+    }
+
+    public static func announcesJoin(contactID: String) -> Bool {
+        ringsOnJoin(contactID: contactID)
+    }
+
     public enum Event: String, Sendable {
         case ring
         case end
@@ -12,8 +21,10 @@ public enum SharedCallRing {
         callID: String,
         seen: Set<String>,
         alreadyInCall: Bool,
-        alreadyRinging: Bool
+        alreadyRinging: Bool,
+        contactID: String = "g:"
     ) -> Bool {
+        guard ringsOnJoin(contactID: contactID) else { return false }
         guard event == .ring, !callID.isEmpty else { return false }
         if seen.contains(callID) || alreadyInCall || alreadyRinging { return false }
         return true
