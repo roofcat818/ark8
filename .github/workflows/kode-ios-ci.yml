@@ -41,6 +41,18 @@ jobs:
       - name: Run relay tests
         run: npm test
 
+      - name: Install worker dependencies
+        working-directory: kode/relay-worker
+        run: npm ci || npm install
+
+      - name: Typecheck worker
+        working-directory: kode/relay-worker
+        run: npm run typecheck
+
+      - name: Run worker tests
+        working-directory: kode/relay-worker
+        run: npm test
+
   ios:
     name: iOS build and unit tests
     runs-on: macos-26-intel

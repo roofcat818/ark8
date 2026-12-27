@@ -1,0 +1,93 @@
+# KODE Cloudflare relay
+
+Zero-log, RAM-only, E2EE-opaque relay on Cloudflare Workers + Durable Objects (free plan). Message bytes stay in Durable Object RAM. SQLite-backed Durable Objects are declared only because the free plan requires `new_sqlite_classes`; this Worker never writes envelope, invite, handshake, or call media bytes to storage, KV, or logs.
+
+The existing Node relay in `kode/relay-server/` stays available as a fallback.
+
+## What clients use
+
+Same HTTPS routes as the Node relay:
+
+- `POST /v1/send`, `POST /v1/poll`, `POST /v1/ack`, `POST /v1/inbox/purge`
+- `POST /invite`, `POST /invite/take`
+- `POST /v1/handshake/create|claim|poll`
+- `POST/GET /v1/call-audio` (`kind=audio|video|video_off|hangup|decline`)
+- `POST/GET /v1/call-signal`
+- `POST /v1/call-frame`, `POST /v1/call-poll`
+- feeds / GIF / now-playing routes
+- `GET /health`
+
+New routes:
+
+- `GET /v1/ws` — hibernatable WebSocket for instant envelopes, presence, call signals, and call media
+- `POST /v1/turn-credentials` — short-lived Cloudflare Realtime TURN ICE servers
+
+Mutating routes and `/v1/ws` require the client's Ed25519 identity signature:
+
+```
+X-KODE-Key, X-KODE-Ts, X-KODE-Nonce, X-KODE-Sig
+```
+
+Canonical payload:
+
+```
+kode-relay-auth-v1
+METHOD
+/path?query
+timestamp_ms
+nonce
+sha256_hex(body)
+```
+
+Unsigned or invalid-identity requests are rejected in the Worker before any Durable Object is touched.
+
+## Abuse limits (free plan)
+
+- Per-IP and per-identity Workers Rate Limiting bindings, plus isolate token buckets
+- Per-identity call/TURN buckets
+- At most 2 WebSockets per identity
+- Strict hex/length/bucket/room validation
+- JSON bodies capped at 8 MB; call frames at 64 KB
+- Replay cache for auth nonces
+
+Cloudflare already absorbs volumetric DDoS at the edge. These limits keep a noisy client from burning the free 100k requests/day budget.
+
+## Deploy
+
+Do not commit secrets. Use a free Cloudflare account.
+
+1. Create a TURN key: Cloudflare dashboard → Realtime → TURN Server, or `npx cf realtime turn keys create --name kode`.
+2. Save the key id as `TURN_KEY_ID` and the secret as `TURN_KEY_API_TOKEN`.
+3. Create an API token with Workers edit + Account read. Export:
+
+```bash
+export CLOUDFLARE_API_TOKEN=...
+export CLOUDFLARE_ACCOUNT_ID=...
+```
+
+4. From this directory:
+
+```bash
+npm install
+npx wrangler secret put TURN_KEY_ID
+npx wrangler secret put TURN_KEY_API_TOKEN
+bash scripts/deploy.sh
+```
+
+`scripts/deploy.sh` runs `npx wrangler deploy` with those env vars. After deploy, set the Worker URL in:
+
+- `kode/ios/Packages/KODECore/Sources/KODECore/RelayConfig.swift` → `KodeRelayConfig.baseURL`
+- `kode/ios/KODE/RelayConfig.swift` → `RelayConfig.baseURL`
+
+Worker name in `wrangler.jsonc`: `kode-relay`  
+Deployed URL: `https://kode-relay.kode-relay.workers.dev`
+
+If `TURN_KEY_ID` or `TURN_KEY_API_TOKEN` is missing, `/v1/turn-credentials` returns STUN-only ICE servers (`stun:stun.cloudflare.com:3478`) instead of failing.
+
+## Tests
+
+```bash
+npm install
+npm test
+npm run typecheck
+```

@@ -1,0 +1,865 @@
+import { DurableObject } from "cloudflare:workers";
+import {
+  CALL_AUDIO_MAX_BYTES,
+  CALL_AUDIO_MAX_FRAMES,
+  CALL_AUDIO_TTL_MS,
+  CALL_AUDIO_WAIT_MS,
+  CALL_FRAME_MAX_B64,
+  CALL_FRAME_MAX_QUEUE,
+  CALL_FRAMES_PER_SEC,
+  CALL_SIGNAL_MAX_BYTES,
+  CALL_SIGNAL_MAX_FRAMES,
+  CALL_SIGNAL_TTL_MS,
+  CALL_SIGNAL_WAIT_MS,
+  ENVELOPE_ID_HEX_LEN,
+  INVITE_SLOT_HEX_LEN,
+  MAILBOX_HEX_LEN,
+  MAX_JSON_BYTES,
+  MAX_SUBSCRIPTIONS_PER_SOCKET,
+  MAX_WS_GLOBAL,
+  MAX_WS_MESSAGE_BYTES,
+  MAX_WS_PER_IDENTITY,
+  PEER_RE,
+  ROOM_RE,
+  SWEEP_INTERVAL_MS,
+  WS_MSG_PER_SEC,
+  isHex,
+} from "./constants";
+import type { Env } from "./env";
+import { SlidingWindow } from "./limits";
+import {
+  b64ToBytes,
+  bytesToB64,
+  decodeBlob,
+  encodeBlob,
+  parseClientMessage,
+  type ServerMessage,
+} from "./protocol";
+import { RamStore } from "./store";
+
+interface SocketAttach {
+  identity: string;
+  mailboxes: string[];
+  room?: string;
+  peer?: string;
+}
+
+interface CallAudioFrame {
+  sender: string;
+  seq: number;
+  kind: "audio" | "video" | "video_off" | "hangup" | "decline";
+  data: Uint8Array;
+  at: number;
+}
+
+interface CallSignalFrame {
+  sender: string;
+  seq: number;
+  data: Uint8Array;
+  at: number;
+}
+
+interface CallAudioRoom {
+  frames: CallAudioFrame[];
+  waiters: Set<{ peer: string; wake: () => void }>;
+}
+
+interface CallSignalRoom {
+  frames: CallSignalFrame[];
+  waiters: Set<{ peer: string; wake: () => void }>;
+}
+
+export class RelayHub extends DurableObject<Env> {
+  readonly store = new RamStore();
+  private readonly pollWaiters = new Map<string, Set<() => void>>();
+  private readonly callFrames = new Map<string, { frames: Array<{ from: string; b: string }>; waiters: Set<() => void> }>();
+  private readonly callAudioRooms = new Map<string, CallAudioRoom>();
+  private readonly callSignalRooms = new Map<string, CallSignalRoom>();
+  private readonly wsMsgWindow = new SlidingWindow(WS_MSG_PER_SEC, 1000);
+  private readonly callFrameWindow = new SlidingWindow(CALL_FRAMES_PER_SEC, 1000);
+  private keepAlive: ReturnType<typeof setInterval> | null = null;
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    this.ensureAwake();
+    const url = new URL(request.url);
+    if (request.headers.get("Upgrade")?.toLowerCase() === "websocket" && url.pathname === "/v1/ws") {
+      return this.acceptSocket(request);
+    }
+    return this.handleHttp(request, url);
+  }
+
+  async alarm(): Promise<void> {
+    // Alarms are unused: message state is RAM-only and a timer keeps the hub
+    // awake while queues, calls, or sockets exist.
+    this.sweepAll();
+  }
+
+  async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    this.ensureAwake();
+    const attach = this.readAttach(ws);
+    if (!attach) {
+      ws.close(1008, "no_auth");
+      return;
+    }
+    if (!this.wsMsgWindow.allow(attach.identity)) {
+      this.send(ws, { t: "err", c: "rate_limited" });
+      return;
+    }
+    if (typeof message !== "string") {
+      if (message.byteLength > MAX_WS_MESSAGE_BYTES) {
+        this.send(ws, { t: "err", c: "too_large" });
+        return;
+      }
+      this.onCallBinary(ws, attach, new Uint8Array(message));
+      return;
+    }
+    if (message.length > MAX_WS_MESSAGE_BYTES) {
+      this.send(ws, { t: "err", c: "too_large" });
+      return;
+    }
+    this.onSocketText(ws, attach, message);
+  }
+
+  async webSocketClose(ws: WebSocket): Promise<void> {
+    try {
+      ws.close();
+    } catch {
+      /* already closed */
+    }
+  }
+
+  async webSocketError(ws: WebSocket): Promise<void> {
+    try {
+      ws.close();
+    } catch {
+      /* ignore */
+    }
+  }
+
+  private acceptSocket(request: Request): Response {
+    const identity = request.headers.get("x-kode-identity") ?? "";
+    if (!/^[0-9a-f]{64}$/.test(identity)) {
+      return json(401, { ok: false, c: "unsigned" });
+    }
+    const live = this.ctx.getWebSockets();
+    if (live.length >= MAX_WS_GLOBAL) {
+      return json(429, { ok: false, c: "ws_full" });
+    }
+    const mine = live.filter((socket) => this.readAttach(socket)?.identity === identity);
+    if (mine.length >= MAX_WS_PER_IDENTITY) {
+      return json(429, { ok: false, c: "ws_identity_cap" });
+    }
+    const pair = new WebSocketPair();
+    const client = pair[0];
+    const server = pair[1];
+    this.ctx.acceptWebSocket(server);
+    server.serializeAttachment({ identity, mailboxes: [] } satisfies SocketAttach);
+    this.ensureAwake();
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  private async handleHttp(request: Request, url: URL): Promise<Response> {
+    const path = url.pathname;
+    if (request.method === "GET" && path === "/v1/debug/stats" && this.env.ALLOW_DEBUG_STATS === "1") {
+      return jsonBody(200, {
+        ...this.store.stats(),
+        sockets: this.ctx.getWebSockets().length,
+        diskWrites: this.store.diskWrites,
+      });
+    }
+    if (request.method === "POST" && path === "/invite") {
+      const body = await readJson(request);
+      const slot = typeof body?.s === "string" ? body.s.toLowerCase() : "";
+      const blob = typeof body?.b === "string" ? decodeBlob(body.b) : null;
+      if (!isHex(slot, INVITE_SLOT_HEX_LEN) || !blob) return json(400, { ok: false, c: "bad_invite" });
+      const stored = this.store.putInvite(slot, blob);
+      this.ensureAwake();
+      return stored ? json(200, { ok: true }) : json(409, { ok: false, c: "invite_rejected" });
+    }
+    if (request.method === "POST" && path === "/invite/take") {
+      const body = await readJson(request);
+      const slot = typeof body?.s === "string" ? body.s.toLowerCase() : "";
+      if (!isHex(slot, INVITE_SLOT_HEX_LEN)) return json(400, { ok: false, c: "bad_invite" });
+      const blob = this.store.takeInvite(slot);
+      if (!blob) return json(404, { ok: false, c: "invite_missing" });
+      return json(200, { ok: true, b: encodeBlob(blob) });
+    }
+    if (request.method === "POST" && path === "/v1/send") {
+      const body = await readJson(request);
+      const items = normalizeSend(body);
+      if (!items) return json(400, { ok: false, c: "bad_envelope" });
+      for (const item of items) {
+        const stored = this.store.putEnvelope(item.mailbox, item.id, item.blob);
+        if (!stored) return json(429, { ok: false, c: "queue_full" });
+        this.fanout(item.mailbox, item.id, item.blob);
+        this.wakePollers(item.mailbox);
+      }
+      this.ensureAwake();
+      return json(200, { ok: true });
+    }
+    if (request.method === "POST" && path === "/v1/poll") {
+      const body = await readJson(request);
+      const mailbox = typeof body?.mailbox === "string" ? body.mailbox.toLowerCase() : "";
+      const waitMs = clampWait(body?.waitMs);
+      if (!isHex(mailbox, MAILBOX_HEX_LEN)) return json(400, { ok: false, c: "bad_mailbox" });
+      const envelopes = await this.waitForMail(mailbox, waitMs);
+      return json(200, { ok: true, envelopes });
+    }
+    if (request.method === "POST" && path === "/v1/ack") {
+      const body = await readJson(request);
+      const mailbox = typeof body?.mailbox === "string" ? body.mailbox.toLowerCase() : "";
+      const ids = normalizeAckIDs(body);
+      if (!isHex(mailbox, MAILBOX_HEX_LEN) || !ids) return json(400, { ok: false, c: "bad_ack" });
+      for (const id of ids) this.store.ack(mailbox, id);
+      return json(200, { ok: true });
+    }
+    if (request.method === "POST" && path === "/v1/handshake/create") {
+      const body = await readJson(request);
+      const slot = typeof body?.slot === "string" ? body.slot.toLowerCase() : "";
+      const card = typeof body?.b === "string" ? decodeBlob(body.b) : null;
+      if (!isHex(slot, MAILBOX_HEX_LEN) || !card) return json(400, { ok: false, c: "bad_handshake" });
+      const stored = this.store.createHandshake(slot, card);
+      this.ensureAwake();
+      return stored ? json(200, { ok: true }) : json(409, { ok: false, c: "handshake_rejected" });
+    }
+    if (request.method === "POST" && path === "/v1/handshake/claim") {
+      const body = await readJson(request);
+      const slot = typeof body?.slot === "string" ? body.slot.toLowerCase() : "";
+      const card = typeof body?.b === "string" ? decodeBlob(body.b) : null;
+      if (!isHex(slot, MAILBOX_HEX_LEN) || !card) return json(400, { ok: false, c: "bad_handshake" });
+      const host = this.store.claimHandshake(slot, card);
+      if (!host) return json(404, { ok: false, c: "handshake_missing" });
+      return json(200, { ok: true, b: encodeBlob(host) });
+    }
+    if (request.method === "POST" && path === "/v1/handshake/poll") {
+      const body = await readJson(request);
+      const slot = typeof body?.slot === "string" ? body.slot.toLowerCase() : "";
+      if (!isHex(slot, MAILBOX_HEX_LEN)) return json(400, { ok: false, c: "bad_handshake" });
+      const guest = this.store.pollHandshake(slot);
+      if (!guest) return json(200, { ok: true, pending: true });
+      return json(200, { ok: true, b: encodeBlob(guest) });
+    }
+    if (request.method === "POST" && path === "/v1/inbox/purge") {
+      const body = await readJson(request);
+      const mailbox = typeof body?.mailbox === "string" ? body.mailbox.toLowerCase() : "";
+      if (!isHex(mailbox, MAILBOX_HEX_LEN)) return json(400, { ok: false, c: "bad_mailbox" });
+      this.store.purgeInbox(mailbox);
+      return json(200, { ok: true });
+    }
+    if (request.method === "POST" && path === "/v1/call-frame") {
+      const body = await readJson(request);
+      const room = typeof body?.room === "string" ? body.room : "";
+      const from = typeof body?.from === "string" ? body.from : "";
+      const blob = typeof body?.b === "string" ? body.b : "";
+      if (!ROOM_RE.test(room) || !PEER_RE.test(from) || !blob || blob.length > CALL_FRAME_MAX_B64) {
+        return json(400, { ok: false, c: "bad_frame" });
+      }
+      const slot = this.callFrames.get(room) ?? { frames: [], waiters: new Set<() => void>() };
+      slot.frames.push({ from, b: blob });
+      if (slot.frames.length > CALL_FRAME_MAX_QUEUE) slot.frames.splice(0, slot.frames.length - CALL_FRAME_MAX_QUEUE);
+      this.callFrames.set(room, slot);
+      for (const wake of slot.waiters) wake();
+      slot.waiters.clear();
+      this.ensureAwake();
+      return json(200, { ok: true });
+    }
+    if (request.method === "POST" && path === "/v1/call-poll") {
+      const body = await readJson(request);
+      const room = typeof body?.room === "string" ? body.room : "";
+      const peer = typeof body?.peer === "string" ? body.peer : "";
+      const waitMs = Math.min(1500, Math.max(0, Number(body?.waitMs ?? 800)));
+      if (!ROOM_RE.test(room) || !PEER_RE.test(peer)) return json(400, { ok: false, c: "bad_poll" });
+      const slot = this.callFrames.get(room) ?? { frames: [], waiters: new Set<() => void>() };
+      this.callFrames.set(room, slot);
+      const take = () => {
+        const mine = slot.frames.filter((frame) => frame.from !== peer);
+        slot.frames = slot.frames.filter((frame) => frame.from === peer);
+        return mine;
+      };
+      let frames = take();
+      if (!frames.length && waitMs > 0) {
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, waitMs);
+          slot.waiters.add(() => {
+            clearTimeout(timer);
+            resolve();
+          });
+        });
+        frames = take();
+      }
+      return jsonBody(200, { ok: true, frames });
+    }
+    if (request.method === "POST" && path === "/v1/call-audio") {
+      return this.handleCallAudioPost(request, url);
+    }
+    if (request.method === "GET" && path === "/v1/call-audio") {
+      return this.handleCallAudioGet(request, url);
+    }
+    if (request.method === "POST" && path === "/v1/call-signal") {
+      return this.handleCallSignalPost(request, url);
+    }
+    if (request.method === "GET" && path === "/v1/call-signal") {
+      return this.handleCallSignalGet(request, url);
+    }
+    return new Response(null, { status: 404, headers: { "cache-control": "no-store" } });
+  }
+
+  private onSocketText(ws: WebSocket, attach: SocketAttach, raw: string): void {
+    const msg = parseClientMessage(raw);
+    if (!msg) {
+      this.send(ws, { t: "err", c: "bad_msg" });
+      return;
+    }
+    switch (msg.t) {
+      case "ping":
+        this.send(ws, { t: "pong" });
+        return;
+      case "sub":
+        this.handleSub(ws, attach, msg.m);
+        return;
+      case "put":
+        this.handlePut(ws, msg.m, msg.id, msg.b);
+        return;
+      case "ack":
+        this.store.ack(msg.m, msg.id);
+        this.send(ws, { t: "ok" });
+        return;
+      case "inv.put": {
+        const blob = decodeBlob(msg.b);
+        if (!blob) {
+          this.send(ws, { t: "err", c: "bad_bucket" });
+          return;
+        }
+        if (!this.store.putInvite(msg.s, blob)) {
+          this.send(ws, { t: "err", c: "invite_rejected" });
+          return;
+        }
+        this.send(ws, { t: "inv.ok" });
+        return;
+      }
+      case "inv.take": {
+        const blob = this.store.takeInvite(msg.s);
+        if (!blob) {
+          this.send(ws, { t: "err", c: "invite_missing" });
+          return;
+        }
+        this.send(ws, { t: "inv.blob", b: encodeBlob(blob) });
+        return;
+      }
+      case "call.sub":
+        attach.room = msg.room;
+        attach.peer = msg.peer;
+        ws.serializeAttachment(attach);
+        this.send(ws, { t: "ok" });
+        return;
+      case "call.audio":
+        this.handleWsCallAudio(ws, attach, msg.room, msg.seq, msg.kind, msg.b);
+        return;
+      case "call.signal":
+        this.handleWsCallSignal(ws, attach, msg.room, msg.seq, msg.b);
+        return;
+      case "presence":
+        this.fanoutPresence(ws, attach, msg.state);
+        this.send(ws, { t: "ok" });
+        return;
+    }
+  }
+
+  private handleSub(ws: WebSocket, attach: SocketAttach, mailboxes: string[]): void {
+    const next = new Set(attach.mailboxes);
+    for (const mailbox of mailboxes) {
+      if (next.size >= MAX_SUBSCRIPTIONS_PER_SOCKET) break;
+      next.add(mailbox);
+      for (const env of this.store.list(mailbox)) {
+        this.send(ws, { t: "env", m: env.mailbox, id: env.id, b: encodeBlob(env.blob) });
+      }
+    }
+    attach.mailboxes = [...next];
+    ws.serializeAttachment(attach);
+    this.send(ws, { t: "ok" });
+  }
+
+  private handlePut(ws: WebSocket, mailbox: string, id: string, b64: string): void {
+    const blob = decodeBlob(b64);
+    if (!blob) {
+      this.send(ws, { t: "err", c: "bad_bucket" });
+      return;
+    }
+    const stored = this.store.putEnvelope(mailbox, id, blob);
+    if (!stored) {
+      this.send(ws, { t: "err", c: "queue_full" });
+      return;
+    }
+    this.fanout(mailbox, id, blob, ws);
+    this.wakePollers(mailbox);
+    this.send(ws, { t: "ok" });
+    this.ensureAwake();
+  }
+
+  private handleWsCallAudio(
+    ws: WebSocket,
+    attach: SocketAttach,
+    room: string,
+    seq: number,
+    kindRaw: string,
+    b64: string,
+  ): void {
+    if (!attach.peer || attach.room !== room) {
+      this.send(ws, { t: "err", c: "bad_call_audio" });
+      return;
+    }
+    if (!this.callFrameWindow.allow(attach.identity)) {
+      this.send(ws, { t: "err", c: "rate_limited" });
+      return;
+    }
+    const kind =
+      kindRaw === "hangup" || kindRaw === "decline" || kindRaw === "video" || kindRaw === "video_off"
+        ? kindRaw
+        : kindRaw === "audio"
+          ? "audio"
+          : null;
+    const data = b64ToBytes(b64);
+    if (!kind || !data || data.length > CALL_AUDIO_MAX_BYTES || ((kind === "audio" || kind === "video") && data.length === 0)) {
+      this.send(ws, { t: "err", c: "bad_call_audio" });
+      return;
+    }
+    this.pushCallAudio(room, attach.peer, seq, kind, data);
+    this.fanoutCall(ws, attach, {
+      t: "call.audio",
+      room,
+      seq,
+      kind,
+      b: bytesToB64(data),
+      from: attach.peer,
+    });
+    this.send(ws, { t: "ok" });
+  }
+
+  private handleWsCallSignal(ws: WebSocket, attach: SocketAttach, room: string, seq: number, b64: string): void {
+    if (!attach.peer || attach.room !== room) {
+      this.send(ws, { t: "err", c: "bad_call_signal" });
+      return;
+    }
+    const data = b64ToBytes(b64);
+    if (!data || data.length === 0 || data.length > CALL_SIGNAL_MAX_BYTES) {
+      this.send(ws, { t: "err", c: "bad_call_signal" });
+      return;
+    }
+    this.pushCallSignal(room, attach.peer, seq, data);
+    this.fanoutCall(ws, attach, {
+      t: "call.signal",
+      room,
+      seq,
+      b: bytesToB64(data),
+      from: attach.peer,
+    });
+    this.send(ws, { t: "ok" });
+  }
+
+  private onCallBinary(ws: WebSocket, attach: SocketAttach, data: Uint8Array): void {
+    if (!attach.room || !attach.peer) {
+      this.send(ws, { t: "err", c: "bad_frame" });
+      return;
+    }
+    if (!this.callFrameWindow.allow(attach.identity)) {
+      this.send(ws, { t: "err", c: "rate_limited" });
+      return;
+    }
+    for (const peer of this.ctx.getWebSockets()) {
+      if (peer === ws) continue;
+      const other = this.readAttach(peer);
+      if (other?.room === attach.room) {
+        try {
+          peer.send(data);
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+  }
+
+  private fanout(mailbox: string, id: string, blob: Uint8Array, except?: WebSocket): void {
+    const payload: ServerMessage = { t: "env", m: mailbox, id, b: encodeBlob(blob) };
+    for (const socket of this.ctx.getWebSockets()) {
+      if (socket === except) continue;
+      const attach = this.readAttach(socket);
+      if (attach?.mailboxes.includes(mailbox)) this.send(socket, payload);
+    }
+  }
+
+  private fanoutCall(except: WebSocket, attach: SocketAttach, payload: ServerMessage): void {
+    if (!attach.room) return;
+    for (const socket of this.ctx.getWebSockets()) {
+      if (socket === except) continue;
+      const other = this.readAttach(socket);
+      if (other?.room === attach.room && other.peer !== attach.peer) this.send(socket, payload);
+    }
+  }
+
+  private fanoutPresence(except: WebSocket, attach: SocketAttach, state: string): void {
+    for (const socket of this.ctx.getWebSockets()) {
+      if (socket === except) continue;
+      const other = this.readAttach(socket);
+      if (!other) continue;
+      const shared = other.mailboxes.some((box) => attach.mailboxes.includes(box));
+      if (shared) this.send(socket, { t: "presence", state });
+    }
+  }
+
+  private wakePollers(mailbox: string): void {
+    const waiters = this.pollWaiters.get(mailbox);
+    if (!waiters) return;
+    this.pollWaiters.delete(mailbox);
+    for (const wake of waiters) wake();
+  }
+
+  private waitForMail(mailbox: string, waitMs: number): Promise<Array<{ m: string; id: string; b: string }>> {
+    const drain = () =>
+      this.store.list(mailbox).map((env) => ({
+        m: env.mailbox,
+        id: env.id,
+        b: encodeBlob(env.blob),
+      }));
+    const ready = drain();
+    if (ready.length > 0 || waitMs <= 0) return Promise.resolve(ready);
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        const set = this.pollWaiters.get(mailbox);
+        set?.delete(finish);
+        if (set && set.size === 0) this.pollWaiters.delete(mailbox);
+        resolve(drain());
+      };
+      const timer = setTimeout(finish, waitMs);
+      let set = this.pollWaiters.get(mailbox);
+      if (!set) {
+        set = new Set();
+        this.pollWaiters.set(mailbox, set);
+      }
+      set.add(finish);
+    });
+  }
+
+  private callAudioRoom(room: string): CallAudioRoom {
+    const existing = this.callAudioRooms.get(room);
+    if (existing) return existing;
+    const created: CallAudioRoom = { frames: [], waiters: new Set() };
+    this.callAudioRooms.set(room, created);
+    return created;
+  }
+
+  private pruneCallAudio(slot: CallAudioRoom, now = Date.now()): void {
+    slot.frames = slot.frames.filter((frame) => now - frame.at <= CALL_AUDIO_TTL_MS);
+    if (slot.frames.length > CALL_AUDIO_MAX_FRAMES) {
+      slot.frames.splice(0, slot.frames.length - CALL_AUDIO_MAX_FRAMES);
+    }
+  }
+
+  private takeCallAudio(slot: CallAudioRoom, peer: string, after: number): CallAudioFrame[] {
+    this.pruneCallAudio(slot);
+    return slot.frames.filter((frame) => frame.sender !== peer && frame.seq > after);
+  }
+
+  private pushCallAudio(
+    room: string,
+    sender: string,
+    seq: number,
+    kind: CallAudioFrame["kind"],
+    data: Uint8Array,
+  ): void {
+    const slot = this.callAudioRoom(room);
+    this.pruneCallAudio(slot);
+    slot.frames.push({ sender, seq, kind, data, at: Date.now() });
+    this.pruneCallAudio(slot);
+    for (const waiter of [...slot.waiters]) {
+      if (waiter.peer !== sender) waiter.wake();
+    }
+    this.ensureAwake();
+  }
+
+  private async handleCallAudioPost(request: Request, url: URL): Promise<Response> {
+    const room = url.searchParams.get("room") ?? "";
+    const sender = url.searchParams.get("sender") ?? "";
+    const seqRaw = url.searchParams.get("seq");
+    const seq = seqRaw == null || seqRaw === "" ? Number.NaN : Number(seqRaw);
+    const kindRaw = (url.searchParams.get("kind") ?? "audio").toLowerCase();
+    const kind =
+      kindRaw === "hangup" || kindRaw === "decline" || kindRaw === "video" || kindRaw === "video_off"
+        ? kindRaw
+        : kindRaw === "audio"
+          ? "audio"
+          : null;
+    if (!ROOM_RE.test(room) || !PEER_RE.test(sender) || !Number.isInteger(seq) || seq < 0 || !kind) {
+      return json(400, { ok: false, c: "bad_call_audio" });
+    }
+    const body = await readBinary(request, CALL_AUDIO_MAX_BYTES);
+    if (!body || ((kind === "audio" || kind === "video") && body.length === 0)) {
+      return json(400, { ok: false, c: "bad_call_audio" });
+    }
+    this.pushCallAudio(room, sender, seq, kind, body);
+    for (const socket of this.ctx.getWebSockets()) {
+      const attach = this.readAttach(socket);
+      if (attach?.room === room && attach.peer !== sender) {
+        this.send(socket, { t: "call.audio", room, seq, kind, b: bytesToB64(body), from: sender });
+      }
+    }
+    return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
+  }
+
+  private async handleCallAudioGet(request: Request, url: URL): Promise<Response> {
+    const room = url.searchParams.get("room") ?? "";
+    const peer = url.searchParams.get("peer") ?? "";
+    const after = Number(url.searchParams.get("after") ?? "-1");
+    const waitMs = Math.min(CALL_AUDIO_WAIT_MS, Math.max(0, Number(url.searchParams.get("wait") ?? CALL_AUDIO_WAIT_MS)));
+    if (!ROOM_RE.test(room) || !PEER_RE.test(peer) || !Number.isFinite(after)) {
+      return json(400, { ok: false, c: "bad_call_audio" });
+    }
+    const slot = this.callAudioRoom(room);
+    let frames = this.takeCallAudio(slot, peer, after);
+    if (!frames.length && waitMs > 0) {
+      await new Promise<void>((resolve) => {
+        const waiter = {
+          peer,
+          wake: () => {
+            clearTimeout(timer);
+            slot.waiters.delete(waiter);
+            resolve();
+          },
+        };
+        const timer = setTimeout(() => {
+          slot.waiters.delete(waiter);
+          resolve();
+        }, waitMs);
+        slot.waiters.add(waiter);
+        request.signal.addEventListener("abort", () => waiter.wake());
+      });
+      frames = this.takeCallAudio(slot, peer, after);
+    }
+    return jsonBody(200, {
+      frames: frames.map((frame) => ({
+        seq: frame.seq,
+        kind: frame.kind,
+        dataBase64: bytesToB64(frame.data),
+      })),
+    });
+  }
+
+  private callSignalRoom(room: string): CallSignalRoom {
+    const existing = this.callSignalRooms.get(room);
+    if (existing) return existing;
+    const created: CallSignalRoom = { frames: [], waiters: new Set() };
+    this.callSignalRooms.set(room, created);
+    return created;
+  }
+
+  private pruneCallSignal(slot: CallSignalRoom, now = Date.now()): void {
+    slot.frames = slot.frames.filter((frame) => now - frame.at <= CALL_SIGNAL_TTL_MS);
+    if (slot.frames.length > CALL_SIGNAL_MAX_FRAMES) {
+      slot.frames.splice(0, slot.frames.length - CALL_SIGNAL_MAX_FRAMES);
+    }
+  }
+
+  private takeCallSignal(slot: CallSignalRoom, peer: string, after: number): CallSignalFrame[] {
+    this.pruneCallSignal(slot);
+    return slot.frames.filter((frame) => frame.sender !== peer && frame.seq > after);
+  }
+
+  private pushCallSignal(room: string, sender: string, seq: number, data: Uint8Array): void {
+    const slot = this.callSignalRoom(room);
+    this.pruneCallSignal(slot);
+    slot.frames.push({ sender, seq, data, at: Date.now() });
+    this.pruneCallSignal(slot);
+    for (const waiter of [...slot.waiters]) {
+      if (waiter.peer !== sender) waiter.wake();
+    }
+    this.ensureAwake();
+  }
+
+  private async handleCallSignalPost(request: Request, url: URL): Promise<Response> {
+    const room = url.searchParams.get("room") ?? "";
+    const sender = url.searchParams.get("sender") ?? "";
+    const seqRaw = url.searchParams.get("seq");
+    const seq = seqRaw == null || seqRaw === "" ? Number.NaN : Number(seqRaw);
+    if (!ROOM_RE.test(room) || !PEER_RE.test(sender) || !Number.isInteger(seq) || seq < 0) {
+      return json(400, { ok: false, c: "bad_call_signal" });
+    }
+    const body = await readBinary(request, CALL_SIGNAL_MAX_BYTES);
+    if (!body || body.length === 0) return json(400, { ok: false, c: "bad_call_signal" });
+    this.pushCallSignal(room, sender, seq, body);
+    for (const socket of this.ctx.getWebSockets()) {
+      const attach = this.readAttach(socket);
+      if (attach?.room === room && attach.peer !== sender) {
+        this.send(socket, { t: "call.signal", room, seq, b: bytesToB64(body), from: sender });
+      }
+    }
+    return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
+  }
+
+  private async handleCallSignalGet(request: Request, url: URL): Promise<Response> {
+    const room = url.searchParams.get("room") ?? "";
+    const peer = url.searchParams.get("peer") ?? "";
+    const after = Number(url.searchParams.get("after") ?? "-1");
+    const waitMs = Math.min(CALL_SIGNAL_WAIT_MS, Math.max(0, Number(url.searchParams.get("wait") ?? CALL_SIGNAL_WAIT_MS)));
+    if (!ROOM_RE.test(room) || !PEER_RE.test(peer) || !Number.isFinite(after)) {
+      return json(400, { ok: false, c: "bad_call_signal" });
+    }
+    const slot = this.callSignalRoom(room);
+    let frames = this.takeCallSignal(slot, peer, after);
+    if (!frames.length && waitMs > 0) {
+      await new Promise<void>((resolve) => {
+        const waiter = {
+          peer,
+          wake: () => {
+            clearTimeout(timer);
+            slot.waiters.delete(waiter);
+            resolve();
+          },
+        };
+        const timer = setTimeout(() => {
+          slot.waiters.delete(waiter);
+          resolve();
+        }, waitMs);
+        slot.waiters.add(waiter);
+        request.signal.addEventListener("abort", () => waiter.wake());
+      });
+      frames = this.takeCallSignal(slot, peer, after);
+    }
+    return jsonBody(200, {
+      frames: frames.map((frame) => ({
+        seq: frame.seq,
+        dataBase64: bytesToB64(frame.data),
+      })),
+    });
+  }
+
+  private sweepAll(): void {
+    this.store.sweep();
+    const now = Date.now();
+    for (const [room, slot] of this.callAudioRooms) {
+      this.pruneCallAudio(slot, now);
+      if (slot.frames.length === 0 && slot.waiters.size === 0) this.callAudioRooms.delete(room);
+    }
+    for (const [room, slot] of this.callSignalRooms) {
+      this.pruneCallSignal(slot, now);
+      if (slot.frames.length === 0 && slot.waiters.size === 0) this.callSignalRooms.delete(room);
+    }
+  }
+
+  private needsKeepAlive(): boolean {
+    return (
+      this.store.hasState() ||
+      this.callAudioRooms.size > 0 ||
+      this.callSignalRooms.size > 0 ||
+      this.callFrames.size > 0 ||
+      this.ctx.getWebSockets().length > 0
+    );
+  }
+
+  private ensureAwake(): void {
+    if (this.env.TEST_NO_KEEPALIVE === "1") return;
+    if (this.keepAlive) return;
+    this.keepAlive = setInterval(() => {
+      this.sweepAll();
+      if (!this.needsKeepAlive() && this.keepAlive) {
+        clearInterval(this.keepAlive);
+        this.keepAlive = null;
+      }
+    }, SWEEP_INTERVAL_MS);
+  }
+
+  private readAttach(ws: WebSocket): SocketAttach | null {
+    try {
+      const value = ws.deserializeAttachment() as SocketAttach | null;
+      if (!value || typeof value.identity !== "string") return null;
+      if (!Array.isArray(value.mailboxes)) value.mailboxes = [];
+      return value;
+    } catch {
+      return null;
+    }
+  }
+
+  private send(socket: WebSocket, msg: ServerMessage): void {
+    try {
+      socket.send(JSON.stringify(msg));
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+function json(status: number, body: Record<string, unknown>): Response {
+  return jsonBody(status, body);
+}
+
+function jsonBody(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json", "cache-control": "no-store" },
+  });
+}
+
+function clampWait(value: unknown): number {
+  const n = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return Math.min(15_000, Math.floor(n));
+}
+
+function normalizeAckIDs(body: Record<string, unknown> | null): string[] | null {
+  if (!body) return null;
+  const raw = Array.isArray(body.ids) ? body.ids : body.id != null ? [body.id] : [];
+  const ids: string[] = [];
+  for (const value of raw) {
+    if (typeof value !== "string") return null;
+    const id = value.toLowerCase();
+    if (!isHex(id, ENVELOPE_ID_HEX_LEN)) return null;
+    ids.push(id);
+  }
+  return ids.length > 0 ? ids : null;
+}
+
+function normalizeSend(
+  body: Record<string, unknown> | null,
+): Array<{ mailbox: string; id: string; blob: Uint8Array }> | null {
+  if (!body) return null;
+  const rawItems = Array.isArray(body.envelopes) ? body.envelopes : [body];
+  const items: Array<{ mailbox: string; id: string; blob: Uint8Array }> = [];
+  for (const raw of rawItems) {
+    if (!raw || typeof raw !== "object") return null;
+    const item = raw as Record<string, unknown>;
+    const mailbox =
+      typeof item.mailbox === "string"
+        ? item.mailbox.toLowerCase()
+        : typeof item.m === "string"
+          ? item.m.toLowerCase()
+          : "";
+    const id = typeof item.id === "string" ? item.id.toLowerCase() : "";
+    const blob = typeof item.b === "string" ? decodeBlob(item.b) : null;
+    if (!isHex(mailbox, MAILBOX_HEX_LEN) || !isHex(id, ENVELOPE_ID_HEX_LEN) || !blob) return null;
+    items.push({ mailbox, id, blob });
+  }
+  return items.length > 0 ? items : null;
+}
+
+async function readJson(request: Request): Promise<Record<string, unknown> | null> {
+  const buf = await readBinary(request, MAX_JSON_BYTES);
+  if (!buf) return null;
+  try {
+    const parsed = JSON.parse(new TextDecoder().decode(buf)) as unknown;
+    return parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function readBinary(request: Request, maxBytes: number): Promise<Uint8Array | null> {
+  const buf = await request.arrayBuffer();
+  if (buf.byteLength > maxBytes) return null;
+  return new Uint8Array(buf);
+}

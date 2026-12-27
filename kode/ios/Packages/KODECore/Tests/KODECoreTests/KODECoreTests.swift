@@ -799,4 +799,26 @@ final class KODECoreTests: XCTestCase {
         connected.peerRequestedFallback()
         XCTAssertEqual(connected.phase, .fallback)
     }
+
+    func testRelayConfigAndStunOnlyIceFallback() {
+        XCTAssertEqual(KodeRelayConfig.workerName, "kode-relay")
+        XCTAssertEqual(KodeRelayConfig.baseURL, "https://kode-relay.kode-relay.workers.dev")
+        XCTAssertEqual(IceServers.stunOnly.first?.urls, ["stun:stun.cloudflare.com:3478"])
+        let parsed = IceServers.parse([
+            "iceServers": [
+                ["urls": ["stun:stun.cloudflare.com:3478"]],
+                [
+                    "urls": [
+                        "turn:turn.cloudflare.com:3478?transport=udp",
+                        "turns:turn.cloudflare.com:443?transport=tcp",
+                    ],
+                    "username": "user",
+                    "credential": "pass",
+                ],
+            ],
+        ])
+        XCTAssertEqual(parsed.count, 2)
+        XCTAssertEqual(parsed[1].username, "user")
+        XCTAssertEqual(IceServers.parse([:]), IceServers.stunOnly)
+    }
 }

@@ -152,6 +152,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         Hardening.applyProcessWide()
         IdentitySchemaMigration.run()
         identity = IdentityStore()
+        RelayAuth.configure(privateKey: identity.identity.signingPrivate)
         vault = SecureVault()
         nowPlayingManager.model = self
         relay.delegate = self
@@ -196,7 +197,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         if onboarded { noteUserActivity() }
     }
 
-    static let liveRelayURL = "https://kode-relay.apps.grok.bot"
+    static let liveRelayURL = RelayConfig.baseURL
 
     var ownInbox: String {
         BlindMailbox.inboxTokenHex(agreementPublic: identity.publicIdentity.agreement)
@@ -1386,15 +1387,17 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 self?.webrtcLocalTrack = track
             }
         }
-        do {
-            try webrtc.start(polite: activeCall?.outgoing != true, preferSpeaker: callSpeaker)
-            webrtc.applyRoute(speaker: callSpeaker, bluetooth: callBluetooth)
-            if activeCall?.outgoing == true {
-                webrtc.createOffer()
+        Task { @MainActor in
+            let ice = await self.relay.fetchTurnCredentials()
+            do {
+                try self.webrtc.start(polite: self.activeCall?.outgoing != true, preferSpeaker: self.callSpeaker, iceServers: ice)
+                self.webrtc.applyRoute(speaker: self.callSpeaker, bluetooth: self.callBluetooth)
+                if self.activeCall?.outgoing == true {
+                    self.webrtc.createOffer()
+                }
+            } catch {
+                self.enterRelayFallback(notifyPeer: true)
             }
-        } catch {
-            enterRelayFallback(notifyPeer: true)
-            return
         }
         fallbackTimer = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(CallSignaling.iceTimeoutMs) * 1_000_000)
@@ -1586,6 +1589,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         typingContactID = nil
         onboarded = reinitialize ? false : true
         identity.regenerateAfterWipe()
+        RelayAuth.configure(privateKey: identity.identity.signingPrivate)
         vault.rotateKeyAfterWipe()
         persist()
         locked = false

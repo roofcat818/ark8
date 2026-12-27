@@ -4,7 +4,7 @@ import UIKit
 import WebRTC
 import KODECore
 
-/// Peer-to-peer audio/video using public STUN only. Relay media remains the fallback path.
+/// Peer-to-peer audio/video using STUN plus short-lived TURN. Relay media remains the fallback path.
 final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
     var onLocalSDP: ((RTCSessionDescription) -> Void)?
     var onIceCandidate: ((RTCIceCandidate) -> Void)?
@@ -37,7 +37,7 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
         didSet { audioTrack?.isEnabled = !muted }
     }
 
-    func start(polite: Bool, preferSpeaker: Bool) throws {
+    func start(polite: Bool, preferSpeaker: Bool, iceServers: [IceServerConfig] = []) throws {
         stop()
         self.polite = polite
         try KODEAudioSession.activate(mode: .voiceChat, preferSpeaker: preferSpeaker)
@@ -48,7 +48,16 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
         rtcAudio.isAudioEnabled = true
 
         let config = RTCConfiguration()
-        config.iceServers = CallSignaling.stunServers.map { RTCIceServer(urlStrings: [$0]) }
+        if iceServers.isEmpty {
+            config.iceServers = CallSignaling.stunServers.map { RTCIceServer(urlStrings: [$0]) }
+        } else {
+            config.iceServers = iceServers.map { server in
+                if let username = server.username, let credential = server.credential {
+                    return RTCIceServer(urlStrings: server.urls, username: username, credential: credential)
+                }
+                return RTCIceServer(urlStrings: server.urls)
+            }
+        }
         config.sdpSemantics = .unifiedPlan
         config.continualGatheringPolicy = .gatherContinually
         config.bundlePolicy = .maxBundle

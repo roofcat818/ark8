@@ -1,0 +1,47 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "kode-relay",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-03-10",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "RELAY_HUB",
+        "class_name": "RelayHub"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["RelayHub"]
+    }
+  ],
+  "ratelimits": [
+    {
+      "name": "IP_LIMITER",
+      "namespace_id": "8101",
+      "simple": { "limit": 240, "period": 60 }
+    },
+    {
+      "name": "IDENTITY_LIMITER",
+      "namespace_id": "8102",
+      "simple": { "limit": 180, "period": 60 }
+    },
+    {
+      "name": "CALL_LIMITER",
+      "namespace_id": "8103",
+      "simple": { "limit": 2400, "period": 60 }
+    },
+    {
+      "name": "TURN_LIMITER",
+      "namespace_id": "8104",
+      "simple": { "limit": 12, "period": 60 }
+    }
+  ],
+  "vars": {
+    "KODE_PUBLIC_BASE": "https://kode-relay.kode-relay.workers.dev"
+  }
+}

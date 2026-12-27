@@ -34,24 +34,22 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         disconnect()
         lastURL = urlString
         guard let endpoint = Self.normalized(urlString) else { return }
-        if endpoint.preferHTTPS {
-            startHTTPS(base: endpoint.httpBase)
-        } else {
-            useHTTPS = false
-            httpBase = endpoint.httpBase
-            let config = URLSessionConfiguration.ephemeral
-            config.urlCache = URLCache(memoryCapacity: 0, diskCapacity: 0)
-            config.requestCachePolicy = .reloadIgnoringLocalCacheData
-            config.httpCookieStorage = nil
-            session = URLSession(configuration: config, delegate: self, delegateQueue: .main)
-            task = session?.webSocketTask(with: endpoint.wsURL)
-            task?.resume()
-            listen()
-            // If the edge proxy swallows the upgrade, fall back quickly.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
-                guard let self, !self.connected, !self.useHTTPS else { return }
-                self.startHTTPS(base: endpoint.httpBase)
-            }
+        useHTTPS = false
+        httpBase = endpoint.httpBase
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = URLCache(memoryCapacity: 0, diskCapacity: 0)
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.httpCookieStorage = nil
+        session = URLSession(configuration: config, delegate: self, delegateQueue: .main)
+        var request = URLRequest(url: endpoint.wsURL)
+        RelayAuth.apply(to: &request)
+        task = session?.webSocketTask(with: request)
+        task?.resume()
+        listen()
+        // If the upgrade fails, fall back to HTTPS long-poll.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
+            guard let self, !self.connected, !self.useHTTPS else { return }
+            self.startHTTPS(base: endpoint.httpBase)
         }
     }
 
@@ -173,6 +171,7 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         guard let base = httpBase else { return }
         var request = URLRequest(url: base.appendingPathComponent("health"))
         request.httpMethod = "GET"
+        RelayAuth.apply(to: &request)
         KODEHTTP.session.dataTask(with: request) { [weak self] data, response, _ in
             guard let self else { return }
             let ok = (response as? HTTPURLResponse)?.statusCode == 200
@@ -209,10 +208,12 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.timeoutInterval = 60
-        request.httpBody = try? JSONSerialization.data(withJSONObject: [
+        let payload = (try? JSONSerialization.data(withJSONObject: [
             "mailbox": mailbox,
             "waitMs": pollWaitMs,
-        ])
+        ])) ?? Data()
+        request.httpBody = payload
+        RelayAuth.apply(to: &request, body: payload)
         do {
             let client = KODEHTTP.session
             let (data, response) = try await client.data(for: request)
@@ -270,8 +271,24 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         return true
     }
 
+    func fetchTurnCredentials() async -> [IceServerConfig] {
+        let fallback = IceServers.stunOnly
+        guard let base = httpBase ?? URL(string: RelayConfig.baseURL) else { return fallback }
+        var request = URLRequest(url: base.appendingPathComponent("v1/turn-credentials"))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 8
+        let body = Data("{}".utf8)
+        request.httpBody = body
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        RelayAuth.apply(to: &request, body: body)
+        guard let (data, response) = try? await KODEHTTP.session.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return fallback }
+        return IceServers.parse(json)
+    }
+
     func getJSON(path: String, query: [String: String] = [:]) async -> [String: Any]? {
-        let base = httpBase ?? URL(string: "https://kode-relay.apps.grok.bot")
+        let base = httpBase ?? URL(string: RelayConfig.baseURL)
         guard let base else { return nil }
         var components = URLComponents(url: URL(string: path, relativeTo: base)?.absoluteURL ?? base, resolvingAgainstBaseURL: false)
         if !query.isEmpty {
@@ -282,6 +299,7 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         request.httpMethod = "GET"
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.timeoutInterval = 20
+        RelayAuth.apply(to: &request)
         guard let (data, response) = try? await KODEHTTP.session.data(for: request),
               (response as? HTTPURLResponse)?.statusCode == 200
         else { return nil }
@@ -299,7 +317,9 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.timeoutInterval = 60
-        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        let payload = (try? JSONSerialization.data(withJSONObject: body)) ?? Data()
+        request.httpBody = payload
+        RelayAuth.apply(to: &request, body: payload)
         KODEHTTP.session.dataTask(with: request) { data, response, _ in
             let ok = (response as? HTTPURLResponse)?.statusCode == 200
             let json = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
@@ -365,6 +385,9 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         // A real 101 upgrade is required. Some proxies answer 200 with HTML and never open.
         connected = true
         delegate?.relayDidChange(connected: true)
+        if !inbox.isEmpty {
+            send(["t": "sub", "m": [inbox]])
+        }
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
@@ -384,13 +407,10 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         if text.hasPrefix("wss://") { text = "https://" + text.dropFirst(6) }
         if text.hasPrefix("ws://") { text = "http://" + text.dropFirst(5) }
         guard let http = URL(string: text), let host = http.host else { return nil }
-        let preferHTTPS = raw.lowercased().hasPrefix("https://")
-            || raw.lowercased().hasPrefix("http://")
-            || host.hasSuffix(".apps.grok.bot")
-            || raw.lowercased().hasPrefix("wss://") && host.hasSuffix(".apps.grok.bot")
         var wsComponents = URLComponents(url: http, resolvingAgainstBaseURL: false)
         wsComponents?.scheme = http.scheme == "http" ? "ws" : "wss"
+        wsComponents?.path = "/v1/ws"
         guard let ws = wsComponents?.url else { return nil }
-        return Endpoint(httpBase: http, wsURL: ws, preferHTTPS: preferHTTPS || host.hasSuffix(".apps.grok.bot"))
+        return Endpoint(httpBase: http, wsURL: ws, preferHTTPS: false)
     }
 }

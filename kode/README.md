@@ -8,7 +8,8 @@ KODE, kayıt gerektirmeyen, iz bırakmayan, neo-BBM esintili yerel bir iOS sohbe
 | --- | --- |
 | `kode/ios` | Yerel SwiftUI istemci (iOS 17+). Kimlik, oturum ve kasa cihazda kalır. |
 | `kode/ios/Packages/KODECore` | Platformdan bağımsız kripto, dolgu, kör posta kutusu, ratchet ve imha motoru. |
-| `kode/relay-server` | Sıfır log, yalnızca RAM, mühürlü gönderici rölesi. |
+| `kode/relay-server` | Sıfır log, yalnızca RAM, mühürlü gönderici rölesi (Node yedek). |
+| `kode/relay-worker` | Aynı sözleşme, Cloudflare Workers + Durable Objects + TURN. |
 
 ### Kimlik
 İlk açılışta cihaz Curve25519 + Ed25519 anahtar çifti üretir. Özel anahtarlar iOS Keychain’de `WhenUnlockedThisDeviceOnly` ile durur. Kısa kod `KODE-XXXX-XXXX` biçimindedir. Telefon, e-posta veya hesap yoktur.
@@ -73,9 +74,11 @@ swift test
 8. Organizer’da **Distribute App → App Store Connect → Upload**.
 9. App Store Connect’te uygulamayı oluşturun, derlemeyi TestFlight’a alın, iç testçileri ekleyin.
 
-Varsayılan röle adresi `https://kode-relay.apps.grok.bot` olarak uygulamaya gömülüdür; Ayarlar’da sunucu adresi veya demo anahtarı gösterilmez. Grok Build kenarı WebSocket yükseltmesini iletmediği için istemci HTTPS `POST /v1/send` ve `POST /v1/poll` kullanır; kayıtlı `wss://` adresi de otomatik olarak HTTPS’e düşer.
+iOS varsayılan röle adresi `kode/ios/Packages/KODECore/Sources/KODECore/RelayConfig.swift` içindeki `KodeRelayConfig.baseURL` sabitinden okunur (`https://kode-relay.kode-relay.workers.dev`). Ayarlar’da sunucu adresi veya demo anahtarı gösterilmez. iOS önce `wss://…/v1/ws` dener; yükseltme olmazsa HTTPS `POST /v1/send` ve `POST /v1/poll` yedekte kalır. Node röle `kode/relay-server` değişmeden durur. Android istemcisi bu turda Worker’a taşınmadı.
 
-Ses ve kamera aramaları önce ücretsiz STUN ile WebRTC üzerinden doğrudan bağlanır (`stun.l.google.com`, `stun1.l.google.com`, `stun.cloudflare.com`). TURN kullanılmaz. Offer/answer/ICE, mevcut arama anahtarıyla AES-GCM mühürlenir ve kimlik anahtarıyla imzalanır; DTLS parmak izi SDP ile birlikte bağlanır. Sinyal rölede yalnızca opak blob olarak `POST/GET /v1/call-signal` üzerinden durur. ICE yaklaşık 7 saniyede bağlanmazsa arama mevcut şifreli relay ses/JPEG yoluna düşer; arayüzde **Doğrudan bağlantı** veya **Relay üzerinden** görünür.
+Ses ve kamera aramaları her aramadan önce `POST /v1/turn-credentials` ile kısa ömürlü Cloudflare TURN (UDP/TCP/TLS 443) alır; `TURN_KEY_ID` / `TURN_KEY_API_TOKEN` yoksa uç `stun:stun.cloudflare.com:3478` döner. Offer/answer/ICE, mevcut arama anahtarıyla AES-GCM mühürlenir ve kimlik anahtarıyla imzalanır; DTLS parmak izi SDP ile birlikte bağlanır. Sinyal rölede yalnızca opak blob olarak `POST/GET /v1/call-signal` veya WebSocket üzerinden durur. ICE yaklaşık 7 saniyede bağlanmazsa arama mevcut şifreli relay ses/JPEG yoluna düşer; arayüzde **Doğrudan bağlantı** veya **Relay üzerinden** görünür.
+
+Worker dağıtımı: `kode/relay-worker/README.md`.
 
 ## Tema ve dil
 

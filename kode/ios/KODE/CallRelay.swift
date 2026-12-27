@@ -34,6 +34,8 @@ final class CallRelay: NSObject {
     private var relayBase = ""
     private var pollTask: Task<Void, Never>?
     private var signalPollTask: Task<Void, Never>?
+    private var wsTask: URLSessionWebSocketTask?
+    private var wsLive = false
     private var pendingPCM = Data()
     private let chunkBytes = 3840
     private let audioQueue = DispatchQueue(label: "app.kode.call-audio-post")
@@ -54,16 +56,75 @@ final class CallRelay: NSObject {
         lastSignalSeq = -1
         pendingPCM.removeAll()
         session = KODEHTTP.session
+        openCallSocket()
         pollTask = Task { [weak self] in
             while let self, !Task.isCancelled, !self.room.isEmpty {
+                if self.wsLive {
+                    try? await Task.sleep(nanoseconds: 400_000_000)
+                    continue
+                }
                 await self.pollAudio()
             }
         }
         signalPollTask = Task { [weak self] in
             while let self, !Task.isCancelled, !self.room.isEmpty {
+                if self.wsLive {
+                    try? await Task.sleep(nanoseconds: 400_000_000)
+                    continue
+                }
                 await self.pollSignal()
             }
         }
+    }
+
+    private func openCallSocket() {
+        guard let url = URL(string: relayBase.replacingOccurrences(of: "https://", with: "wss://").replacingOccurrences(of: "http://", with: "ws://") + "/v1/ws") else { return }
+        var request = URLRequest(url: url)
+        RelayAuth.apply(to: &request)
+        let task = (session ?? KODEHTTP.session).webSocketTask(with: request)
+        wsTask = task
+        task.resume()
+        sendWS(["t": "call.sub", "room": room, "peer": peer])
+        listenWS()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+            guard let self, !self.wsLive else { return }
+            self.wsTask?.cancel(with: .goingAway, reason: nil)
+            self.wsTask = nil
+        }
+    }
+
+    private func listenWS() {
+        wsTask?.receive { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .failure:
+                self.wsLive = false
+            case .success(let message):
+                self.wsLive = true
+                if case .string(let text) = message,
+                   let data = text.data(using: .utf8),
+                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let t = json["t"] as? String {
+                    if t == "call.audio" {
+                        let kind = json["kind"] as? String ?? "audio"
+                        if kind == "hangup" || kind == "decline" || kind == "video_off" {
+                            self.onControl?(kind)
+                        } else if let b64 = json["b"] as? String, let blob = Data(base64Encoded: b64) {
+                            if kind == "video" { self.openVideo(blob) } else { self.open(blob) }
+                        }
+                    } else if t == "call.signal", let b64 = json["b"] as? String, let blob = Data(base64Encoded: b64) {
+                        self.onSignal?(blob)
+                    }
+                }
+                self.listenWS()
+            }
+        }
+    }
+
+    private func sendWS(_ object: [String: Any]) {
+        guard let data = try? JSONSerialization.data(withJSONObject: object),
+              let text = String(data: data, encoding: .utf8) else { return }
+        wsTask?.send(.string(text)) { _ in }
     }
 
     func send(pcm: Data) {
@@ -92,12 +153,17 @@ final class CallRelay: NSObject {
             URLQueryItem(name: "sender", value: peer),
             URLQueryItem(name: "seq", value: String(seq)),
         ]
+        if wsLive {
+            sendWS(["t": "call.signal", "room": room, "seq": Int(seq), "b": blob.base64EncodedString()])
+            return
+        }
         guard let url = components?.url else { return }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
         request.httpBody = blob
         request.timeoutInterval = 8
+        RelayAuth.apply(to: &request, body: blob)
         audioQueue.async {
             (self.session ?? KODEHTTP.session).dataTask(with: request) { _, _, _ in }.resume()
         }
@@ -121,6 +187,9 @@ final class CallRelay: NSObject {
         pollTask = nil
         signalPollTask?.cancel()
         signalPollTask = nil
+        wsTask?.cancel(with: .goingAway, reason: nil)
+        wsTask = nil
+        wsLive = false
         session = nil
         secret.removeAll()
         room = ""
@@ -173,6 +242,11 @@ final class CallRelay: NSObject {
             URLQueryItem(name: "seq", value: String(usedSeq)),
             URLQueryItem(name: "kind", value: kind),
         ]
+        if wsLive {
+            sendWS(["t": "call.audio", "room": room, "seq": Int(usedSeq), "kind": kind, "b": body.base64EncodedString()])
+            completion?()
+            return
+        }
         guard let url = components?.url else {
             completion?()
             return
@@ -182,6 +256,7 @@ final class CallRelay: NSObject {
         request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
         request.httpBody = body
         request.timeoutInterval = 8
+        RelayAuth.apply(to: &request, body: body)
         let queue = kind == "video" ? videoQueue : audioQueue
         queue.async {
             (self.session ?? KODEHTTP.session).dataTask(with: request) { _, _, _ in
@@ -201,6 +276,7 @@ final class CallRelay: NSObject {
         guard let url = components?.url, let session else { return }
         var request = URLRequest(url: url)
         request.timeoutInterval = 15
+        RelayAuth.apply(to: &request)
         guard let (data, _) = try? await session.data(for: request),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let frames = json["frames"] as? [[String: Any]] else { return }
@@ -232,6 +308,7 @@ final class CallRelay: NSObject {
         guard let url = components?.url, let session else { return }
         var request = URLRequest(url: url)
         request.timeoutInterval = 15
+        RelayAuth.apply(to: &request)
         guard let (data, response) = try? await session.data(for: request),
               let http = response as? HTTPURLResponse, http.statusCode == 200,
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],

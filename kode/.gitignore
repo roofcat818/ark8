@@ -2,6 +2,9 @@
 relay-server/node_modules/
 relay-server/dist/
 relay-server/coverage/
+relay-worker/node_modules/
+relay-worker/dist/
+relay-worker/.wrangler/
 ios/.build/
 ios/Packages/KODECore/.build/
 ios/DerivedData/

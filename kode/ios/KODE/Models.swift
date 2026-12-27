@@ -618,7 +618,7 @@ struct KODESettings: Codable, Equatable {
     var callLogRule: CallLogDestructRule = .twentyFourHours
     var forceTURN: Bool = true
     var lowData: Bool = false
-    var relayURL: String = "https://kode-relay.apps.grok.bot"
+    var relayURL: String = RelayConfig.baseURL
     var demoMode: Bool = false
     var coverTraffic: Bool = false
     var nudgeEnabled: Bool = true
@@ -681,7 +681,7 @@ struct KODESettings: Codable, Equatable {
         callLogRule = try c.decodeIfPresent(CallLogDestructRule.self, forKey: .callLogRule) ?? .twentyFourHours
         forceTURN = try c.decodeIfPresent(Bool.self, forKey: .forceTURN) ?? true
         lowData = try c.decodeIfPresent(Bool.self, forKey: .lowData) ?? false
-        relayURL = try c.decodeIfPresent(String.self, forKey: .relayURL) ?? "https://kode-relay.apps.grok.bot"
+        relayURL = try c.decodeIfPresent(String.self, forKey: .relayURL) ?? RelayConfig.baseURL
         demoMode = try c.decodeIfPresent(Bool.self, forKey: .demoMode) ?? false
         coverTraffic = try c.decodeIfPresent(Bool.self, forKey: .coverTraffic) ?? false
         nudgeEnabled = try c.decodeIfPresent(Bool.self, forKey: .nudgeEnabled) ?? true
