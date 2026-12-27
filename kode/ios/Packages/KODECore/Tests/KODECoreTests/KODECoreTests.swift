@@ -1106,7 +1106,7 @@ final class KODECoreTests: XCTestCase {
         XCTAssertFalse(ViewOncePhoto.canOpen(outgoing: true, opened: false, hasMedia: true))
         XCTAssertFalse(ViewOncePhoto.canOpen(outgoing: false, opened: true, hasMedia: true))
         XCTAssertFalse(ViewOncePhoto.canOpen(outgoing: false, opened: false, hasMedia: false))
-        XCTAssertEqual(ViewOncePhoto.label(opened: false), "Fotoğraf · Tek görümlük")
+        XCTAssertEqual(ViewOncePhoto.label(opened: false), "Tek seferlik fotoğraf")
         XCTAssertEqual(ViewOncePhoto.label(opened: true), "Açıldı")
         let wire = ViewOncePhotoWire(mediaID: String(repeating: "a", count: 32), key: Data(repeating: 7, count: 32), caption: "selam")
         let encoded = try! JSONEncoder().encode(wire)

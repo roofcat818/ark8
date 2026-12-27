@@ -15,7 +15,7 @@ public struct ViewOncePhotoWire: Codable, Equatable, Sendable {
 }
 
 public enum ViewOncePhoto {
-    public static let bubbleLabel = "Fotoğraf · Tek görümlük"
+    public static let bubbleLabel = "Tek seferlik fotoğraf"
     public static let openedLabel = "Açıldı"
     public static let maxSide: Double = 1600
     public static let jpegQuality: Double = 0.7

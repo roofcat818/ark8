@@ -1743,6 +1743,48 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         return true
     }
 
+    func sendThreadViewOnce(imageData: Data, threadID: String) async {
+        guard let jpeg = MediaSanitizer.feedJPEG(
+            from: imageData,
+            maxSide: CGFloat(ViewOncePhoto.maxSide),
+            maxBytes: 900_000
+        ) else {
+            toast = "Fotoğraf hazırlanamadı"
+            return
+        }
+        let mediaKey = GroupCrypto.freshKey()
+        guard let sealed = try? GroupCrypto.seal(jpeg, groupKey: mediaKey) else {
+            toast = "Fotoğraf şifrelenemedi"
+            return
+        }
+        let mediaID = UUID().uuidString.replacingOccurrences(of: "-", with: "")
+        guard await relay.putFeed(id: mediaID, kind: "media", blob: sealed) else {
+            toast = "Fotoğraf yüklenemedi"
+            return
+        }
+        let wire = ViewOncePhotoWire(mediaID: mediaID, key: mediaKey, caption: "")
+        guard let body = try? JSONEncoder().encode(wire),
+              let text = String(data: body, encoding: .utf8) else {
+            toast = "Fotoğraf gönderilemedi"
+            return
+        }
+        if threadID.hasPrefix("g:"), let group = groups.first(where: { "g:\($0.id)" == threadID }) {
+            sendThreadPayload(threadID: threadID, mailbox: group.mailbox, key: group.key, retention: group.retention, text: text, replyTo: nil, kind: "viewOnce", groupID: group.id)
+        } else if let ids = CallChrome.alanRoomIDs(from: threadID), let alan = alanlar.first(where: { $0.id == ids.alanID }) {
+            let key = GroupCrypto.alanRoomKey(alanKey: alan.key, roomID: ids.roomID)
+            let retention = alan.rooms.first(where: { $0.id == ids.roomID })?.retention ?? .hours24
+            sendThreadPayload(threadID: threadID, mailbox: alanRoomMailbox(alan: alan, roomID: ids.roomID), key: key, retention: retention, text: text, replyTo: nil, kind: "viewOnce", alanID: alan.id, roomID: ids.roomID)
+        } else {
+            return
+        }
+        if let idx = messages.lastIndex(where: { $0.contactID == threadID && $0.outgoing && $0.text == text }) {
+            messages[idx].kind = .viewOncePhoto
+            messages[idx].text = ViewOncePhoto.bubbleLabel
+            messages[idx].mediaFile = vault.writeBlob(jpeg, name: "once-\(UUID().uuidString).jpg")
+            persist()
+        }
+    }
+
     func markVoiceListened(_ message: ChatMessage) {
         guard let idx = messages.firstIndex(where: { $0.id == message.id }) else { return }
         messages[idx].listened = true

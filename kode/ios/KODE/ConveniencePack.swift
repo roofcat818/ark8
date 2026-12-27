@@ -117,59 +117,204 @@ struct MediaSendPreview: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @Binding var items: [PendingMedia]
-    @State private var caption = ""
-    var onSend: (String) -> Void
+    var preparing: Bool
+    var onSend: (Data?) -> Void
+
+    @State private var scale: CGFloat = 1
+    @State private var offset: CGSize = .zero
+    @State private var dragStart: CGSize = .zero
+    @State private var overlay = ""
+    @State private var editingOverlay = false
+    @State private var textOffset: CGSize = .zero
+    @State private var textDragStart: CGSize = .zero
+    @State private var textScale: CGFloat = 1
+    @State private var textRotation: Angle = .zero
+    @State private var colorIndex = 0
+    @State private var viewport: CGSize = CGSize(width: 320, height: 420)
+    @State private var sending = false
+
+    private let colors: [Color] = [.white, Color(hex: "6EE7A8"), .black, Color(hex: "F9A8D4"), Color(hex: "67E8F9")]
 
     var body: some View {
         NavigationStack {
             VStack(spacing: KODESpace.md) {
-                if let item = items.first {
-                    preview(item)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .padding(.horizontal, KODESpace.md)
+                ghostBadge
+                if preparing || items.isEmpty {
+                    processing
+                } else if let item = items.first, item.video {
+                    previewVideo
+                    sendButton(data: item.data)
+                } else if let item = items.first, let image = UIImage(data: item.data) {
+                    editor(image)
+                    colorRow
+                    sendButton(data: burned(item.data))
                 }
-                HStack(spacing: 8) {
-                    Image(systemName: "1.circle.fill")
-                    Text("Tek görümlük")
-                        .font(KODEType.caption.weight(.semibold))
-                }
-                .foregroundStyle(model.palette.accent)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(model.palette.elevated)
-                .clipShape(Capsule())
-                TextField("Açıklama", text: $caption)
-                    .padding(12)
-                    .background(model.palette.elevated)
-                    .clipShape(RoundedRectangle(cornerRadius: KODERadius.sm, style: .continuous))
-                    .padding(.horizontal, KODESpace.md)
-                Button("Gönder") {
-                    onSend(caption)
-                    dismiss()
-                }
-                .buttonStyle(KODEPrimaryButtonStyle())
-                .padding(KODESpace.md)
-                .disabled(items.isEmpty)
             }
+            .padding(.bottom, KODESpace.md)
             .background(model.palette.background)
-            .navigationTitle("Önizleme")
+            .navigationTitle("Tek seferlik fotoğraf")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
         }
     }
 
-    @ViewBuilder
-    private func preview(_ item: PendingMedia) -> some View {
-        if !item.video, let image = UIImage(data: item.data) {
-            Image(uiImage: image)
-                .resizable()
-                .scaledToFit()
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        } else {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(model.palette.elevated)
-                .frame(width: 120, height: 120)
-                .overlay(Image(systemName: "video.fill").foregroundStyle(model.palette.accent))
+    private var ghostBadge: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "eye.slash.fill")
+            Text("Tek seferlik fotoğraf")
+                .font(KODEType.caption.weight(.semibold))
         }
+        .foregroundStyle(model.palette.accent)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .background(model.palette.accent.opacity(0.14))
+        .clipShape(Capsule())
+        .overlay(Capsule().stroke(model.palette.accent.opacity(0.4), lineWidth: 1))
+        .padding(.top, 8)
+    }
+
+    private var processing: some View {
+        VStack(spacing: 16) {
+            Spacer()
+            ProgressView()
+                .progressViewStyle(.circular)
+                .tint(model.palette.accent)
+                .scaleEffect(1.4)
+            Text("Fotoğraf hazırlanıyor")
+                .font(KODEType.headline)
+                .foregroundStyle(model.palette.text)
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(model.palette.elevated)
+                .frame(height: 180)
+                .overlay(
+                    LinearGradient(
+                        colors: [model.palette.elevated, model.palette.accent.opacity(0.18), model.palette.elevated],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                )
+                .padding(.horizontal, 28)
+            Spacer()
+        }
+    }
+
+    private var previewVideo: some View {
+        RoundedRectangle(cornerRadius: 16, style: .continuous)
+            .fill(model.palette.elevated)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay(Image(systemName: "video.fill").font(.largeTitle).foregroundStyle(model.palette.accent))
+            .padding(.horizontal, KODESpace.md)
+    }
+
+    private func editor(_ image: UIImage) -> some View {
+        GeometryReader { geo in
+            ZStack {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .scaleEffect(scale)
+                    .offset(offset)
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .clipped()
+                    .gesture(photoDrag.simultaneously(with: photoMagnify))
+                if editingOverlay || !overlay.isEmpty {
+                    Group {
+                        if editingOverlay {
+                            TextField("Yazı", text: $overlay, axis: .vertical)
+                        } else {
+                            Text(overlay)
+                        }
+                    }
+                    .font(.system(size: 28 * textScale, weight: .semibold))
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(colors[colorIndex])
+                    .shadow(color: .black.opacity(0.55), radius: 4)
+                    .padding(.horizontal, 20)
+                    .rotationEffect(textRotation)
+                    .offset(textOffset)
+                    .highPriorityGesture(textDrag.simultaneously(with: textMagnify).simultaneously(with: textRotate))
+                    .onTapGesture { editingOverlay = true }
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .onAppear { viewport = geo.size }
+            .onChange(of: geo.size) { _, size in viewport = size }
+        }
+        .padding(.horizontal, KODESpace.md)
+        .overlay(alignment: .topTrailing) {
+            Button(overlay.isEmpty ? "Yazı ekle" : "Yazıyı düzenle") { editingOverlay = true }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(model.palette.onAccent)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(model.palette.accent)
+                .clipShape(Capsule())
+                .padding(22)
+        }
+    }
+
+    private var colorRow: some View {
+        HStack(spacing: 12) {
+            ForEach(Array(colors.enumerated()), id: \.offset) { index, color in
+                Button { colorIndex = index } label: {
+                    Circle().fill(color).frame(width: 22, height: 22)
+                        .overlay(Circle().stroke(model.palette.accent.opacity(colorIndex == index ? 1 : 0.2), lineWidth: 2))
+                }
+            }
+        }
+    }
+
+    private func sendButton(data: Data?) -> some View {
+        Button(sending ? "Gönderiliyor" : "Gönder") {
+            sending = true
+            onSend(data)
+            dismiss()
+        }
+        .buttonStyle(KODEPrimaryButtonStyle())
+        .padding(.horizontal, KODESpace.md)
+        .disabled(data == nil || sending)
+    }
+
+    private func burned(_ data: Data) -> Data? {
+        MediaSanitizer.ghostJPEG(
+            from: data,
+            viewport: viewport,
+            scale: scale,
+            offset: offset,
+            overlay: overlay,
+            overlayColor: UIColor(colors[colorIndex]),
+            overlayOffset: textOffset,
+            overlayScale: textScale,
+            overlayRotation: CGFloat(textRotation.radians)
+        ) ?? data
+    }
+
+    private var photoDrag: some Gesture {
+        DragGesture()
+            .onChanged { offset = CGSize(width: dragStart.width + $0.translation.width, height: dragStart.height + $0.translation.height) }
+            .onEnded { _ in dragStart = offset }
+    }
+
+    private var photoMagnify: some Gesture {
+        MagnificationGesture().onChanged { scale = min(4, max(1, $0)) }
+    }
+
+    private var textDrag: some Gesture {
+        DragGesture()
+            .onChanged { value in
+                editingOverlay = false
+                textOffset = CGSize(width: textDragStart.width + value.translation.width, height: textDragStart.height + value.translation.height)
+            }
+            .onEnded { _ in textDragStart = textOffset }
+    }
+
+    private var textMagnify: some Gesture {
+        MagnificationGesture().onChanged { textScale = min(3, max(0.5, $0)) }
+    }
+
+    private var textRotate: some Gesture {
+        RotationGesture().onChanged { textRotation = $0 }
     }
 }
 

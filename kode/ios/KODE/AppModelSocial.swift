@@ -1304,6 +1304,41 @@ extension AppModel {
         return false
     }
 
+    private func ingestThreadViewOnce(
+        _ wire: ViewOncePhotoWire,
+        threadID: String,
+        retention: ConversationRetention,
+        members: [GroupMember],
+        messageID: String,
+        senderName: String,
+        senderID: String?,
+        createdAt: Double?
+    ) async {
+        guard let sealed = await relay.getFeed(id: wire.mediaID),
+              let jpeg = try? GroupCrypto.open(sealed, groupKey: wire.key) else { return }
+        guard !messages.contains(where: { $0.id == messageID }) else { return }
+        let created = Date(timeIntervalSince1970: createdAt ?? Date().timeIntervalSince1970)
+        let meta = GroupSenderMeta(senderID: senderID ?? "", senderName: senderName)
+        messages.append(ChatMessage(
+            id: messageID,
+            contactID: threadID,
+            kind: .viewOncePhoto,
+            text: ViewOncePhoto.bubbleLabel,
+            audioFile: nil,
+            mediaFile: vault.writeBlob(jpeg, name: "once-\(UUID().uuidString).jpg"),
+            outgoing: senderID == kodeID,
+            createdAt: created,
+            expiresAt: ConversationRetentionPolicy.expiry(createdAt: created, retention: retention, sharedThread: true),
+            status: .delivered,
+            replyTo: nil,
+            reaction: nil,
+            listened: true,
+            collapsed: false,
+            payloadJSON: (try? JSONEncoder().encode(meta)).flatMap { String(data: $0, encoding: .utf8) }
+        ))
+        persist()
+    }
+
     private func ingestSharedWire(
         threadID: String,
         retention: ConversationRetention,
@@ -1338,6 +1373,10 @@ extension AppModel {
             return
         }
         if messages.contains(where: { $0.id == messageID }) { return }
+        if kind == "viewOnce", let data = text.data(using: .utf8), let wire = try? JSONDecoder().decode(ViewOncePhotoWire.self, from: data) {
+            Task { await ingestThreadViewOnce(wire, threadID: threadID, retention: retention, members: members, messageID: messageID, senderName: senderName, senderID: senderID, createdAt: createdAt) }
+            return
+        }
         let stamp = createdAt ?? Date().timeIntervalSince1970
         let created = Date(timeIntervalSince1970: stamp)
         if let senderID, let signature, let pub = members.first(where: { $0.id == senderID })?.signingPub {

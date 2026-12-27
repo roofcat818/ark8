@@ -13,6 +13,7 @@ struct ChatScreen: View {
     @State private var pickerItems: [PhotosPickerItem] = []
     @State private var pendingMedia: [PendingMedia] = []
     @State private var showMediaPreview = false
+    @State private var preparingMedia = false
     @State private var forwardMessage: ChatMessage?
     @State private var unreadAnchor: String?
     @State private var searchIndex = 0
@@ -157,11 +158,14 @@ struct ChatScreen: View {
             model.saveDraft(value, threadID: contact.id)
         }
         .onChange(of: pickerItems) { _, items in
+            guard !items.isEmpty else { return }
+            preparingMedia = true
+            showMediaPreview = true
             Task { await loadPicked(items) }
         }
         .sheet(isPresented: $showMediaPreview) {
-            MediaSendPreview(items: $pendingMedia) { caption in
-                Task { await sendPendingMedia(caption: caption) }
+            MediaSendPreview(items: $pendingMedia, preparing: preparingMedia) { prepared in
+                Task { await sendPendingMedia(prepared: prepared) }
             }
         }
         .sheet(item: $forwardMessage) { message in
@@ -359,6 +363,7 @@ struct ChatScreen: View {
             loaded.append(PendingMedia(data: data, name: video ? "video.mp4" : "photo.jpg", video: video))
         }
         pendingMedia = loaded
+        preparingMedia = false
         showMediaPreview = !loaded.isEmpty
         if loaded.isEmpty, !items.isEmpty {
             model.toast = "Fotoğraf okunamadı"
@@ -372,15 +377,16 @@ struct ChatScreen: View {
         return nil
     }
 
-    private func sendPendingMedia(caption: String) async {
+    private func sendPendingMedia(prepared: Data?) async {
         for item in pendingMedia {
             if item.video {
                 await model.sendEncryptedMedia(data: item.data, name: item.name, video: true, contact: contact, threadID: nil)
             } else {
-                _ = await model.sendViewOnce(imageData: item.data, caption: caption, to: contact)
+                _ = await model.sendViewOnce(imageData: prepared ?? item.data, caption: "", to: contact)
             }
         }
         pendingMedia = []
+        preparingMedia = false
     }
 
     private func replySwipe(_ message: ChatMessage) -> some Gesture {

@@ -26,9 +26,7 @@ struct KodeFeedView: View {
                         KODEEmptyState(
                             icon: "rectangle.stack",
                             title: "Akış henüz boş",
-                            detail: "Yalnızca arkadaşların görür. İlk gönderini paylaş.",
-                            actionTitle: "Paylaş",
-                            action: { showShareSheet = true }
+                            detail: "Arkadaşlarınla ilk anını paylaşmak için sağ alttaki artıya dokun."
                         )
                     } else {
                         ForEach(posts) { item in
@@ -54,15 +52,24 @@ struct KodeFeedView: View {
             .overlay(alignment: .bottomTrailing) {
                 Button { showShareSheet = true } label: {
                     Image(systemName: "plus")
-                        .font(.title2.weight(.bold))
-                        .foregroundStyle(model.palette.onAccent)
-                        .frame(width: 56, height: 56)
-                        .background(model.palette.accent)
+                        .font(.system(size: 24, weight: .bold))
+                        .foregroundStyle(Color(hex: "0B111C"))
+                        .frame(width: 58, height: 58)
+                        .background(
+                            LinearGradient(
+                                colors: [Color(hex: "6EE7A8"), Color(hex: "22C55E"), Color(hex: "14B8A6")],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
                         .clipShape(Circle())
-                        .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
+                        .overlay(Circle().stroke(Color.white.opacity(0.28), lineWidth: 1))
+                        .shadow(color: Color(hex: "22C55E").opacity(0.55), radius: 14, y: 4)
+                        .shadow(color: .black.opacity(0.35), radius: 8, y: 6)
                 }
+                .buttonStyle(KODEPressButtonStyle())
                 .padding(.trailing, 18)
-                .padding(.bottom, 18)
+                .padding(.bottom, 22)
                 .accessibilityLabel("Paylaş")
             }
             .refreshable { await model.refreshFeed() }
@@ -84,8 +91,9 @@ struct KodeFeedView: View {
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { showStoryCreator = true }
                     }
                 )
-                .presentationDetents([.height(248)])
+                .presentationDetents([.height(280)])
                 .presentationDragIndicator(.visible)
+                .presentationBackground(model.palette.background)
             }
             .sheet(isPresented: $showNewPost) {
                 NewPostView()
@@ -283,8 +291,6 @@ struct FeedShareSheet: View {
             shareRow(title: FeedShareCopy.postOption, icon: "square.and.pencil", action: onPost)
             shareRow(title: FeedShareCopy.storyOption, icon: "circle.dashed", action: onStory)
             KCloseButton()
-                .font(KODEType.headline)
-                .foregroundStyle(model.palette.secondary)
                 .frame(maxWidth: .infinity)
                 .padding(.top, 4)
             Text(FeedShareCopy.friendsOnly)
@@ -311,7 +317,12 @@ struct FeedShareSheet: View {
             .padding(KODESpace.md)
             .background(model.palette.surface)
             .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous)
+                    .stroke(model.palette.accent.opacity(0.28), lineWidth: 1)
+            )
         }
+        .buttonStyle(KODEPressButtonStyle())
     }
 }
 

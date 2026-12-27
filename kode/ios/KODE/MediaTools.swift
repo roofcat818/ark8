@@ -110,6 +110,61 @@ enum MediaSanitizer {
         return stripEXIF(from: jpeg)
     }
 
+    /// Crops the framed photo and burns the draggable text overlay into the JPEG.
+    static func ghostJPEG(
+        from imageData: Data,
+        viewport: CGSize,
+        scale: CGFloat,
+        offset: CGSize,
+        overlay: String,
+        overlayColor: UIColor,
+        overlayOffset: CGSize,
+        overlayScale: CGFloat,
+        overlayRotation: CGFloat
+    ) -> Data? {
+        guard let image = UIImage(data: imageData), viewport.width > 1, viewport.height > 1 else { return nil }
+        let canvas = CGSize(width: 1080, height: 1440)
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        format.opaque = true
+        let rendered = UIGraphicsImageRenderer(size: canvas, format: format).image { _ in
+            UIColor.black.setFill()
+            UIRectFill(CGRect(origin: .zero, size: canvas))
+            let fill = max(canvas.width / image.size.width, canvas.height / image.size.height) * scale
+            let draw = CGSize(width: image.size.width * fill, height: image.size.height * fill)
+            let origin = CGPoint(
+                x: (canvas.width - draw.width) / 2 + offset.width * (canvas.width / viewport.width),
+                y: (canvas.height - draw.height) / 2 + offset.height * (canvas.height / viewport.height)
+            )
+            image.draw(in: CGRect(origin: origin, size: draw))
+            let text = overlay.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !text.isEmpty {
+                let paragraph = NSMutableParagraphStyle()
+                paragraph.alignment = .center
+                let font = UIFont.systemFont(ofSize: max(28, 34 * overlayScale), weight: .semibold)
+                let attrs: [NSAttributedString.Key: Any] = [
+                    .font: font,
+                    .foregroundColor: overlayColor,
+                    .paragraphStyle: paragraph,
+                ]
+                let ctx = UIGraphicsGetCurrentContext()
+                ctx?.saveGState()
+                ctx?.translateBy(
+                    x: canvas.width / 2 + overlayOffset.width * (canvas.width / viewport.width),
+                    y: canvas.height / 2 + overlayOffset.height * (canvas.height / viewport.height)
+                )
+                ctx?.rotate(by: overlayRotation)
+                (text as NSString).draw(
+                    in: CGRect(x: -canvas.width / 2 + 48, y: -70, width: canvas.width - 96, height: 180),
+                    withAttributes: attrs
+                )
+                ctx?.restoreGState()
+            }
+        }
+        guard let jpeg = rendered.jpegData(compressionQuality: 0.82) else { return nil }
+        return stripEXIF(from: jpeg)
+    }
+
     /// Burns story overlay text into the photo before E2EE upload.
     static func storyJPEG(from imageData: Data, overlay: String) -> Data? {
         guard let image = UIImage(data: imageData) else { return nil }

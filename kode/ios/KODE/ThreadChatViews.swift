@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import PhotosUI
 import KODECore
 
 enum MemberChrome {
@@ -34,6 +35,11 @@ struct ThreadChatScreen: View {
     @State private var showSearch = false
     @State private var recordingVoice = false
     @State private var keyboardScrollTick = 0
+    @State private var pickerItems: [PhotosPickerItem] = []
+    @State private var pendingMedia: [PendingMedia] = []
+    @State private var showMediaPreview = false
+    @State private var preparingMedia = false
+    @State private var revealID: String?
 
     private var visibleMessages: [ChatMessage] {
         let thread = model.messages(for: threadID)
@@ -232,7 +238,15 @@ struct ThreadChatScreen: View {
                         .background(model.palette.elevated)
                         .clipShape(RoundedRectangle(cornerRadius: 10))
                 }
-                if GIFProxy.isWorkerProxy(message.text) || message.text.contains("giphy.com") || message.text.contains(".gif") {
+                if message.kind == .viewOncePhoto {
+                    ViewOnceCard(message: message, revealed: revealID == message.id) {
+                        revealID = message.id
+                        model.openViewOnce(message)
+                    } onFinished: {
+                        if revealID == message.id { revealID = nil }
+                        model.consumeViewOnce(message)
+                    }
+                } else if GIFProxy.isWorkerProxy(message.text) || message.text.contains("giphy.com") || message.text.contains(".gif") {
                     GIFBubble(url: GIFProxy.displayURL(message.text))
                 } else if let code = ChatKodeLink.alanCode(in: message.text) {
                     AlanLinkInviteCard(message: message, code: code, persistStatus: false)
@@ -321,6 +335,9 @@ struct ThreadChatScreen: View {
                 }
             }
             HStack(spacing: 8) {
+                PhotosPicker(selection: $pickerItems, maxSelectionCount: 1, matching: .images) {
+                    Image(systemName: "plus")
+                }
                 Button { showDrawer.toggle(); showGIF = false } label: { Image(systemName: "face.smiling") }
                 Button { showGIF.toggle(); showDrawer = false } label: { Image(systemName: "gift") }
                 Button {
@@ -354,6 +371,37 @@ struct ThreadChatScreen: View {
             .padding(KODESpace.md)
         }
         .background(model.palette.surface)
+        .onChange(of: pickerItems) { _, items in
+            guard !items.isEmpty else { return }
+            preparingMedia = true
+            showMediaPreview = true
+            Task { await loadPicked(items) }
+        }
+        .sheet(isPresented: $showMediaPreview) {
+            MediaSendPreview(items: $pendingMedia, preparing: preparingMedia) { prepared in
+                Task { await sendPendingPhoto(prepared) }
+            }
+        }
+    }
+
+    private func loadPicked(_ items: [PhotosPickerItem]) async {
+        var loaded: [PendingMedia] = []
+        for item in items {
+            if let data = try? await item.loadTransferable(type: Data.self), !data.isEmpty {
+                loaded.append(PendingMedia(data: data, name: "photo.jpg", video: false))
+            }
+        }
+        pendingMedia = loaded
+        preparingMedia = false
+        showMediaPreview = !loaded.isEmpty
+        pickerItems = []
+    }
+
+    private func sendPendingPhoto(_ prepared: Data?) async {
+        guard let data = prepared ?? pendingMedia.first?.data else { return }
+        await model.sendThreadViewOnce(imageData: data, threadID: threadID)
+        pendingMedia = []
+        preparingMedia = false
     }
 }
 

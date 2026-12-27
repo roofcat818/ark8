@@ -778,7 +778,7 @@ enum ChatPreview {
         switch message.kind {
         case .voice, .destructedVoice: return "Sesli not"
         case .videoNote: return "Video not"
-        case .viewOncePhoto, .viewOnceVideo: return "Tek izlenmelik"
+        case .viewOncePhoto, .viewOnceVideo: return "Tek seferlik fotoğraf"
         case .feedVideo: return message.text.isEmpty ? "Video" : message.text
         case .invite: return message.text.localizedCaseInsensitiveContains("grup") ? "Grup daveti" : "Alan daveti"
         case .nudge: return "Titreşim"
