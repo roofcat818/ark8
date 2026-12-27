@@ -97,6 +97,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var sessionInviteCode: String = ""
     @Published var meetExpiresAt: Date?
     private var outbox: [OutboxItem] = []
+    private var decryptFailures: [String: Int] = [:]
     @Published var identityRevealed = false
     var isAuthenticating = false
     var recentlyUnlockedUntil = Date.distantPast
@@ -335,6 +336,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         settings.relayURL = Self.liveRelayURL
         settings.demoMode = false
         sessions = snap.sessions
+        outbox = snap.outbox
         onboarded = snap.onboarded
         restoreSocial(snap)
         if onboarded && !profile.setupComplete && profile.displayName.isEmpty == false {
@@ -385,7 +387,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             groups: groups,
             alanlar: alanlar,
             feedItems: feedItems,
-            feedKeys: feedKeys
+            feedKeys: feedKeys,
+            outbox: outbox
         )
         persistWork?.cancel()
         let work = DispatchWorkItem { [vault] in
@@ -409,7 +412,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             groups: groups,
             alanlar: alanlar,
             feedItems: feedItems,
-            feedKeys: feedKeys
+            feedKeys: feedKeys,
+            outbox: outbox
         )
         persistQueue.sync { vault.save(snapshot) }
     }
@@ -2307,18 +2311,35 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     @discardableResult
     func relayDidReceive(mailbox: String, id: String, blob: Data) -> Bool {
-        if ingestGroupBlob(mailbox: mailbox, blob: blob) { return true }
-        if ingestAlanRoomBlob(mailbox: mailbox, blob: blob) { return true }
+        if ingestGroupBlob(mailbox: mailbox, blob: blob) {
+            flushPersist()
+            return true
+        }
+        if ingestAlanRoomBlob(mailbox: mailbox, blob: blob) {
+            flushPersist()
+            return true
+        }
+        var sawContact = false
         for contact in contacts where !contact.blocked {
-            guard var state = sessions[contact.id] else { continue }
+            sawContact = true
+            var state = sessions[contact.id] ?? session(for: contact, initiator: contact.isInitiator)
             if let payload = try? SealedSender.open(blob: blob, state: &state) {
                 sessions[contact.id] = state
+                if let mid = payload.messageID, messages.contains(where: { $0.id == mid }) {
+                    flushPersist()
+                    return true
+                }
                 ingest(payload, from: contact)
                 if !Self.isEphemeral(payload) {
-                    persist()
+                    flushPersist()
                 }
                 return true
             }
+        }
+        if sawContact {
+            let fails = (decryptFailures[id] ?? 0) + 1
+            decryptFailures[id] = fails
+            if fails >= 3 { toast = "mesaj çözülemedi" }
         }
         return false
     }
@@ -2405,7 +2426,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                     if ephemeral {
                         self.relay.put(mailbox: packet.mailboxHex, id: packet.envelopeID, blob: packet.blob, ephemeral: true)
                     } else {
-                        self.enqueueOutbox(messageID: messageID, mailbox: packet.mailboxHex, envelopeID: packet.envelopeID, blob: packet.blob)
+                                        self.enqueueOutbox(messageID: messageID, mailbox: packet.mailboxHex, envelopeID: packet.envelopeID, blob: packet.blob)
+                        self.flushPersist()
                     }
                 }
             } else {
@@ -2937,6 +2959,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 self.purgeExpired()
                 self.relay.ensureConnected()
                 self.relay.keepWarm()
+                self.watchSocialMailboxes()
                 self.flushOutbox()
                 Task { _ = await self.relay.fetchTurnCredentials(); _ = await SFUClient.status() }
                 guard self.enteredBackground else { return }

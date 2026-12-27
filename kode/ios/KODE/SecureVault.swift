@@ -32,10 +32,11 @@ final class SecureVault {
         var alanlar: [KodeAlan] = []
         var feedItems: [KodeFeedItem] = []
         var feedKeys: [String: Data] = [:]
+        var outbox: [OutboxItem] = []
 
         enum CodingKeys: String, CodingKey {
             case contacts, messages, calls, profile, settings, sessions, onboarded
-            case groups, alanlar, feedItems, feedKeys
+            case groups, alanlar, feedItems, feedKeys, outbox
         }
 
         init(
@@ -49,7 +50,8 @@ final class SecureVault {
             groups: [KodeGroup] = [],
             alanlar: [KodeAlan] = [],
             feedItems: [KodeFeedItem] = [],
-            feedKeys: [String: Data] = [:]
+            feedKeys: [String: Data] = [:],
+            outbox: [OutboxItem] = []
         ) {
             self.contacts = contacts
             self.messages = messages
@@ -62,6 +64,7 @@ final class SecureVault {
             self.alanlar = alanlar
             self.feedItems = feedItems
             self.feedKeys = feedKeys
+            self.outbox = outbox
         }
 
         init(from decoder: Decoder) throws {
@@ -77,6 +80,7 @@ final class SecureVault {
             alanlar = try c.decodeIfPresent([KodeAlan].self, forKey: .alanlar) ?? []
             feedItems = try c.decodeIfPresent([KodeFeedItem].self, forKey: .feedItems) ?? []
             feedKeys = try c.decodeIfPresent([String: Data].self, forKey: .feedKeys) ?? [:]
+            outbox = try c.decodeIfPresent([OutboxItem].self, forKey: .outbox) ?? []
         }
     }
 

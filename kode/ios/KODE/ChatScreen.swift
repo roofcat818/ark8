@@ -10,6 +10,7 @@ struct ChatScreen: View {
     @State private var replyTo: ChatMessage?
     @State private var showDrawer = false
     @State private var pickerItem: PhotosPickerItem?
+    @State private var videoItem: PhotosPickerItem?
     @State private var holding = false
     @State private var cancelArmed = false
     @State private var lockedRecord = false
@@ -139,6 +140,13 @@ struct ChatScreen: View {
         }
         .sheet(isPresented: $showSafety) {
             SafetyView(contact: liveContact)
+        }
+        .onChange(of: videoItem) { _, item in
+            Task {
+                if let data = try? await item?.loadTransferable(type: Data.self) {
+                    await model.sendEncryptedMedia(data: data, name: "video.mp4", video: true, contact: contact, threadID: nil)
+                }
+            }
         }
         .onChange(of: pickerItem) { _, item in
             Task {
@@ -449,6 +457,13 @@ struct ChatScreen: View {
             HStack(spacing: 10) {
                 composerChip("face.smiling", filled: false) { showDrawer.toggle(); showGIF = false }
                 composerChip("gift", filled: false) { showGIF.toggle(); showDrawer = false }
+                PhotosPicker(selection: $videoItem, matching: .videos) {
+                    Image(systemName: "paperclip")
+                        .font(.system(size: 18, weight: .semibold))
+                        .frame(width: 40, height: 40)
+                        .background(.ultraThinMaterial)
+                        .clipShape(Circle())
+                }
                 PhotosPicker(selection: $pickerItem, matching: .images) {
                     Image(systemName: "camera.viewfinder")
                         .font(.system(size: 18, weight: .semibold))

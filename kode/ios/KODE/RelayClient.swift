@@ -26,6 +26,7 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
     private var pollWaitMs = 1_500
     private var pingTimer: DispatchSourceTimer?
     private var wsFailures = 0
+    private var pendingPuts: [String: (Bool) -> Void] = [:]
     var onPollCycle: (() -> Void)?
     var transportName: String { useHTTPS ? "https-poll" : (connected ? "websocket" : "connecting") }
 
@@ -146,20 +147,32 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         }
         var payload: [String: Any] = ["t": "put", "m": mailbox, "id": id, "b": blob.base64EncodedString()]
         if ephemeral { payload["e"] = true }
-        send(payload) { [weak self] sent in
+        let envelopeID = id.lowercased()
+        pendingPuts[envelopeID] = { [weak self] ok in
             guard let self else {
-                completion?(false)
+                completion?(ok)
                 return
             }
-            if sent {
+            if ok {
                 DeliveryMetrics.mark("send-ws", startedAt: started, detail: "ok")
                 completion?(true)
                 return
             }
-            self.postJSON(path: "/v1/send", body: body) { ok, _ in
-                DeliveryMetrics.mark("send-https-fallback", startedAt: started, detail: ok ? "ok" : "fail")
-                completion?(ok)
+            self.postJSON(path: "/v1/send", body: body) { fallback, _ in
+                DeliveryMetrics.mark("send-https-fallback", startedAt: started, detail: fallback ? "ok" : "fail")
+                completion?(fallback)
             }
+        }
+        send(payload) { [weak self] sent in
+            guard let self else { return }
+            if !sent {
+                let waiter = self.pendingPuts.removeValue(forKey: envelopeID)
+                waiter?(false)
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+            guard let self, let waiter = self.pendingPuts.removeValue(forKey: envelopeID) else { return }
+            waiter(false)
         }
     }
 
@@ -539,6 +552,18 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
                 self.useHTTPS = false
                 self.wsFailures = 0
                 self.delegate?.relayDidChange(connected: true)
+                if case .string(let text) = message,
+                   let data = text.data(using: .utf8),
+                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let t = json["t"] as? String {
+                    if t == "ok", let id = json["id"] as? String, let waiter = self.pendingPuts.removeValue(forKey: id.lowercased()) {
+                        waiter(true)
+                    } else if t == "err" {
+                        let waiters = self.pendingPuts
+                        self.pendingPuts.removeAll()
+                        waiters.values.forEach { $0(false) }
+                    }
+                }
                 if case .string(let text) = message,
                    let data = text.data(using: .utf8),
                    let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],

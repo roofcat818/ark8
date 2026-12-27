@@ -20,7 +20,7 @@ export type ClientMessage =
   | { t: "presence"; state: string };
 
 export type ServerMessage =
-  | { t: "ok" }
+  | { t: "ok"; id?: string }
   | { t: "env"; m: string; id: string; b: string }
   | { t: "inv.ok" }
   | { t: "inv.blob"; b: string }

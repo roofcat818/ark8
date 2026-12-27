@@ -35,6 +35,7 @@ import {
   parseClientMessage,
   type ServerMessage,
 } from "./protocol";
+import { DurableEnvelopeStore, storageDisk } from "./durable-envelopes";
 import { RamStore } from "./store";
 
 interface EphemeralEnvelope {
@@ -86,12 +87,25 @@ export class RelayHub extends DurableObject<Env> {
   private readonly wsMsgWindow = new SlidingWindow(WS_MSG_PER_SEC, 1000);
   private readonly callFrameWindow = new SlidingWindow(CALL_FRAMES_PER_SEC, 1000);
   private keepAlive: ReturnType<typeof setInterval> | null = null;
+  private readonly durable: DurableEnvelopeStore;
+  private restored = false;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    this.durable = new DurableEnvelopeStore(storageDisk(ctx.storage));
+  }
+
+  private async restoreDurable(): Promise<void> {
+    if (this.restored) return;
+    this.restored = true;
+    const rows = await this.durable.load();
+    for (const env of rows) {
+      this.store.putEnvelope(env.mailbox, env.id, env.blob);
+    }
   }
 
   async fetch(request: Request): Promise<Response> {
+    await this.restoreDurable();
     this.ensureAwake();
     const url = new URL(request.url);
     if (request.headers.get("Upgrade")?.toLowerCase() === "websocket" && url.pathname === "/v1/ws") {
@@ -101,12 +115,12 @@ export class RelayHub extends DurableObject<Env> {
   }
 
   async alarm(): Promise<void> {
-    // Alarms are unused: message state is RAM-only and a timer keeps the hub
-    // awake while queues, calls, or sockets exist.
+    await this.restoreDurable();
     this.sweepAll();
   }
 
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    await this.restoreDurable();
     this.ensureAwake();
     const attach = this.readAttach(ws);
     if (!attach) {
@@ -230,6 +244,7 @@ export class RelayHub extends DurableObject<Env> {
         }
         const stored = this.store.putEnvelope(item.mailbox, item.id, item.blob);
         if (!stored) return json(429, { ok: false, c: "queue_full" });
+        await this.durable.save(stored);
         this.fanout(item.mailbox, item.id, item.blob);
         this.wakePollers(item.mailbox);
       }
@@ -249,7 +264,10 @@ export class RelayHub extends DurableObject<Env> {
       const mailbox = typeof body?.mailbox === "string" ? body.mailbox.toLowerCase() : "";
       const ids = normalizeAckIDs(body);
       if (!isHex(mailbox, MAILBOX_HEX_LEN) || !ids) return json(400, { ok: false, c: "bad_ack" });
-      for (const id of ids) this.store.ack(mailbox, id);
+      for (const id of ids) {
+        this.store.ack(mailbox, id);
+        await this.durable.remove(mailbox, id);
+      }
       return json(200, { ok: true });
     }
     if (request.method === "POST" && path === "/v1/handshake/create") {
@@ -357,11 +375,12 @@ export class RelayHub extends DurableObject<Env> {
         this.handleSub(ws, attach, msg.m);
         return;
       case "put":
-        this.handlePut(ws, msg.m, msg.id, msg.b, msg.e === true);
+        void this.handlePut(ws, msg.m, msg.id, msg.b, msg.e === true);
         return;
       case "ack":
         this.store.ack(msg.m, msg.id);
-        this.send(ws, { t: "ok" });
+        void this.durable.remove(msg.m, msg.id);
+        this.send(ws, { t: "ok", id: msg.id });
         return;
       case "inv.put": {
         const blob = decodeBlob(msg.b);
@@ -419,7 +438,7 @@ export class RelayHub extends DurableObject<Env> {
     this.send(ws, { t: "ok" });
   }
 
-  private handlePut(ws: WebSocket, mailbox: string, id: string, b64: string, ephemeral = false): void {
+  private async handlePut(ws: WebSocket, mailbox: string, id: string, b64: string, ephemeral = false): Promise<void> {
     const blob = decodeBlob(b64);
     if (!blob) {
       this.send(ws, { t: "err", c: "bad_bucket" });
@@ -431,7 +450,7 @@ export class RelayHub extends DurableObject<Env> {
         this.fanout(mailbox, id, blob, ws);
         this.wakePollers(mailbox);
       }
-      this.send(ws, { t: "ok" });
+      this.send(ws, { t: "ok", id });
       return;
     }
     const stored = this.store.putEnvelope(mailbox, id, blob);
@@ -439,9 +458,10 @@ export class RelayHub extends DurableObject<Env> {
       this.send(ws, { t: "err", c: "queue_full" });
       return;
     }
+    await this.durable.save(stored);
     this.fanout(mailbox, id, blob, ws);
     this.wakePollers(mailbox);
-    this.send(ws, { t: "ok" });
+    this.send(ws, { t: "ok", id });
     this.ensureAwake();
   }
 

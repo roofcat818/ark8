@@ -30,6 +30,7 @@ struct ThreadChatScreen: View {
     @State private var scroll = ChatScrollState()
     @State private var search = ""
     @State private var showSearch = false
+    @State private var recordingVoice = false
 
     private var visibleMessages: [ChatMessage] {
         let thread = model.messages(for: threadID)
@@ -239,6 +240,18 @@ struct ThreadChatScreen: View {
             HStack(spacing: 8) {
                 Button { showDrawer.toggle(); showGIF = false } label: { Image(systemName: "face.smiling") }
                 Button { showGIF.toggle(); showDrawer = false } label: { Image(systemName: "gift") }
+                Button {
+                    if recordingVoice {
+                        let recorded = model.haptics.stopRecording()
+                        recordingVoice = false
+                        if let data = recorded?.data, !data.isEmpty {
+                            Task { await model.sendEncryptedMedia(data: data, name: "voice.m4a", video: false, contact: nil, threadID: threadID) }
+                        }
+                    } else {
+                        _ = try? model.haptics.startRecording()
+                        recordingVoice = true
+                    }
+                } label: { Image(systemName: recordingVoice ? "stop.circle" : "mic") }
                 TextField("Mesaj", text: $draft)
                     .padding(10)
                     .background(model.palette.elevated)

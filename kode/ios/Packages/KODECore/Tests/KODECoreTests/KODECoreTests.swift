@@ -1074,6 +1074,8 @@ final class KODECoreTests: XCTestCase {
         XCTAssertEqual(MentionParse.query(in: "selam @Ec"), "Ec")
         XCTAssertTrue(MediaSendLimits.allows(bytes: 10, video: true))
         XCTAssertFalse(MediaSendLimits.allows(bytes: 101 * 1024 * 1024, video: true))
+        XCTAssertTrue(DeliveryDedup.shouldStore(existingIDs: ["m1"], incomingID: "m2"))
+        XCTAssertFalse(DeliveryDedup.shouldStore(existingIDs: ["m1"], incomingID: "m1"))
     }
 
     func testFeedTTLLabels() {

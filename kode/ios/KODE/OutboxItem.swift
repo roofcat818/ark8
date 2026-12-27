@@ -1,6 +1,6 @@
 import Foundation
 
-struct OutboxItem {
+struct OutboxItem: Codable {
     var messageID: String?
     var mailbox: String
     var envelopeID: String

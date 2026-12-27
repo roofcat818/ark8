@@ -85,6 +85,12 @@ public enum MediaSendLimits {
     }
 }
 
+public enum DeliveryDedup {
+    public static func shouldStore(existingIDs: Set<String>, incomingID: String) -> Bool {
+        !existingIDs.contains(incomingID)
+    }
+}
+
 public enum MessageEditAuth {
     public static func canEdit(outgoing: Bool, senderID: String, localID: String) -> Bool {
         outgoing || senderID == localID
