@@ -175,15 +175,19 @@ struct GroupMembersSheet: View {
                             }
                         }
                     }
-                    Button("Gruptan ayrıl", role: .destructive) { model.leaveGroup(group) }
-                    if group.role(of: model.kodeID) == .admin {
-                        Button("Grubu sil", role: .destructive) { model.destroyGroup(group) }
-                    }
                     if group.role(of: model.kodeID) == .admin {
                         ForEach(model.contacts.filter { contact in !group.members.contains(where: { $0.id == contact.id }) }) { contact in
                             Button("Davet et: \(contact.shownName)") {
                                 model.inviteToGroup(contact, group: group)
                             }
+                        }
+                    }
+                    Section {
+                        Button("Gruptan ayrıl", role: .destructive) { model.leaveGroup(group) }
+                            .foregroundStyle(model.palette.danger)
+                        if group.role(of: model.kodeID) == .admin {
+                            Button("Grubu sil", role: .destructive) { model.destroyGroup(group) }
+                                .foregroundStyle(model.palette.danger)
                         }
                     }
                 }

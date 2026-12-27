@@ -273,17 +273,18 @@ struct ChatsListView: View {
             Spacer()
             let unread = model.unreadCount(for: thread)
             if unread > 0 {
-                Text("\(unread)")
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(model.palette.accent)
-                    .clipShape(Capsule())
+                Text(unread > 99 ? "99+" : "\(unread)")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(model.palette.accent)
             }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
+        .overlay(alignment: .leading) {
+            if model.unreadCount(for: thread) > 0 {
+                Rectangle().fill(model.palette.accent).frame(width: 3)
+            }
+        }
         return NavigationLink { GroupChatScreen(groupID: group.id) } label: { label }
     }
 
@@ -338,13 +339,9 @@ struct ChatsListView: View {
                 }
                 let unread = model.unreadCount(for: contact.id)
                 if unread > 0 {
-                    Text("\(unread)")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(model.palette.accent)
-                        .clipShape(Capsule())
+                    Text(unread > 99 ? "99+" : "\(unread)")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(model.palette.accent)
                 }
                 if contact.blocked {
                     Text("Engelli").font(.caption2).foregroundStyle(model.palette.danger)
@@ -352,6 +349,11 @@ struct ChatsListView: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
+            .overlay(alignment: .leading) {
+                if model.unreadCount(for: contact.id) > 0 {
+                    Rectangle().fill(model.palette.accent).frame(width: 3)
+                }
+            }
     }
 
     private func preview(for contact: Contact) -> String {

@@ -49,6 +49,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var callScreenOn = false
     @Published var pendingAlanSettingsID: String?
     @Published var pendingSettingsRoute: String?
+    @Published var remoteScreenShare = false
     @Published var remoteCallJPEG: Data?
     @Published var callPathStatus = ""
     @Published var remoteWebRTCVideo = false
@@ -64,6 +65,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var callMinimized = false
     @Published var chatLastRead: [String: Date] = [:]
     @Published var pinnedChatIDs: [String] = []
+    @Published var keptMessageIDs: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "kode.keptMessages") ?? [])
+    @Published var seenStoryIDs: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "kode.seenStories") ?? [])
     @Published var mutedUntil: [String: Date] = [:]
     @Published var chatSearch = ""
     @Published var chatDrafts: [String: String] = UserDefaults.standard.dictionary(forKey: "kode.drafts") as? [String: String] ?? [:]
@@ -338,9 +341,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     var profileShareLink: String {
         let user = UserDefaults.standard.string(forKey: "kode.username") ?? ""
-        let base = RelayConfig.linkBase
-        if !user.isEmpty {
-            return "\(base)/\(user)"
+        let base = KodeLinkConfig.KODE_LINK_BASE.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        if !user.isEmpty, !settings.hideUsername {
+            return KodeLink.profileURL(username: user)
         }
         return base
     }
@@ -1260,7 +1263,22 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func messages(for contactID: String) -> [ChatMessage] {
-        messages.filter { $0.contactID == contactID && !$0.isExpired() }.sorted { $0.createdAt < $1.createdAt }
+        messages.filter { $0.contactID == contactID && keepsMessage($0) }.sorted { $0.createdAt < $1.createdAt }
+    }
+
+    func keepsMessage(_ message: ChatMessage, now: Date = Date()) -> Bool {
+        keptMessageIDs.contains(message.id) || !message.isExpired(now: now)
+    }
+
+    func keepMessage(_ message: ChatMessage) {
+        keptMessageIDs.insert(message.id)
+        UserDefaults.standard.set(Array(keptMessageIDs), forKey: "kode.keptMessages")
+        toast = "Silinmeyecek"
+    }
+
+    func markStorySeen(_ id: String) {
+        seenStoryIDs.insert(id)
+        UserDefaults.standard.set(Array(seenStoryIDs), forKey: "kode.seenStories")
     }
 
     func sendGIF(_ gif: GIFItem, to contact: Contact) {
@@ -1917,23 +1935,18 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     static func username(fromShare raw: String) -> String? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         let lower = trimmed.lowercased()
-        if lower.hasPrefix("kode://u/") {
-            return AccountUsername.normalize(String(trimmed.dropFirst("kode://u/".count)))
+        if trimmed.contains("://") || trimmed.contains("/"), case .profile(let name) = KodeLink.parse(trimmed) {
+            return name
         }
-        if let url = URL(string: trimmed), let host = url.host, KodeRelayConfig.isAcceptedLinkHost(host) {
-            let parts = url.path.split(separator: "/").map(String.init)
-            if parts.count >= 3, parts[0] == "l", parts[1] == "u" {
-                return AccountUsername.normalize(parts[2])
+        let prefixes = ["kode://u/", "/l/u/"]
+        for prefix in prefixes {
+            if let range = lower.range(of: prefix) {
+                let name = String(lower[range.upperBound...]).split(separator: "/").first.map(String.init) ?? ""
+                return AccountUsername.normalize(name)
             }
-            if parts.count == 1 {
-                return AccountUsername.normalize(parts[0])
-            }
-        }
-        if lower.hasPrefix("/l/u/") {
-            return AccountUsername.normalize(String(lower.dropFirst("/l/u/".count)).split(separator: "/").first.map(String.init) ?? "")
         }
         if lower.hasPrefix("@") { return AccountUsername.normalize(String(lower.dropFirst())) }
-        return nil
+        return AccountUsername.normalize(trimmed)
     }
 
     var qrPayload: String {
@@ -2219,6 +2232,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 }
                 self.callScreenOn = false
                 self.webrtcLocalTrack = nil
+                if !self.usingSFU {
+                    self.sendWebRTCSignal(type: "screen", cameraOn: false)
+                }
                 self.noteCallVideoChanged()
             }
             return
@@ -2241,6 +2257,12 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 return
             }
             self.webrtc.setCameraEnabled(false)
+            self.webrtc.onBroadcastStopped = { [weak self] in
+                Task { @MainActor in
+                    guard let self, self.callScreenOn else { return }
+                    self.toggleCallScreenShare()
+                }
+            }
             self.webrtc.setScreenShareEnabled(true)
             self.callScreenOn = true
             self.callCameraOn = false
@@ -2779,6 +2801,12 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 if message.cameraOn != true {
                     remoteWebRTCVideo = false
                     webrtcRemoteTrack = nil
+                    remoteScreenShare = false
+                }
+            case "screen":
+                remoteScreenShare = message.cameraOn == true
+                if message.cameraOn != true {
+                    remoteWebRTCVideo = false
                 }
             case "fallback":
                 callSession.peerRequestedFallback()
@@ -2917,6 +2945,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         frameVoiceRosterTask?.cancel()
         frameVoiceRosterTask = nil
         callScreenOn = false
+        remoteScreenShare = false
         mediaEpoch = 1
         sfuRoster = nil
         groupRemoteVideoTracks = []
@@ -3950,12 +3979,12 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     func purgeExpired() {
         let now = Date()
-        let expiredMessages = messages.filter { $0.isExpired(now: now) }
+        let expiredMessages = messages.filter { !keepsMessage($0, now: now) }
         for msg in expiredMessages {
             if let file = msg.audioFile { vault.deleteBlob(file) }
             if let file = msg.mediaFile { vault.deleteBlob(file) }
         }
-        messages.removeAll { $0.isExpired(now: now) }
+        messages.removeAll { !keepsMessage($0, now: now) }
         if settings.callLogRule == .twentyFourHours {
             calls.removeAll { now >= $0.expiresAt }
         }

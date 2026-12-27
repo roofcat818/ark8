@@ -166,13 +166,14 @@ struct KodeFeedView: View {
                 }
                 ForEach(model.feedItems.filter { $0.kind == "story" && !$0.isExpired && $0.authorID != model.kodeID }) { story in
                     Button {
+                        model.markStorySeen(story.id)
                         model.markFeedViewed(story)
                         selected = story
                     } label: {
                         VStack(spacing: 6) {
                             ZStack {
                                 RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                    .stroke(model.palette.accent, lineWidth: 2)
+                                    .stroke(model.seenStoryIDs.contains(story.id) ? model.palette.hairline : Color(hex: "6EE7A8"), lineWidth: model.seenStoryIDs.contains(story.id) ? 1 : 2)
                                     .frame(width: 62, height: 62)
                                 if let data = story.imageJPEG, let image = UIImage(data: data) {
                                     Image(uiImage: image)
@@ -187,6 +188,11 @@ struct KodeFeedView: View {
                             Text(story.authorName)
                                 .font(KODEType.micro)
                                 .foregroundStyle(model.palette.secondary)
+                                .lineLimit(1)
+                                .frame(width: 68)
+                            Text(FeedTTLLabel.text(kind: story.kind, expiresAt: story.expiresAt))
+                                .font(KODEType.micro)
+                                .foregroundStyle(Color(hex: "F5B544"))
                                 .lineLimit(1)
                                 .frame(width: 68)
                         }
@@ -205,7 +211,7 @@ struct KodeFeedView: View {
                         Text(item.authorName).font(KODEType.headline).foregroundStyle(model.palette.text)
                         Text(FeedTTLLabel.text(kind: item.kind, expiresAt: item.expiresAt))
                             .font(KODEType.micro)
-                            .foregroundStyle(model.palette.secondary)
+                            .foregroundStyle(Color(hex: "F5B544"))
                     }
                     Spacer()
                     Menu {
@@ -997,7 +1003,12 @@ struct FeedActivityView: View {
     var groups: [(String, [FeedActivityItem])] {
         Dictionary(grouping: model.feedActivity, by: \.postID)
             .map { ($0.key, $0.value) }
-            .sorted { ($0.1.first?.createdAt ?? .distantPast) > ($1.1.first?.createdAt ?? .distantPast) }
+            .sorted { lhs, rhs in
+                let leftUnread = lhs.1.contains { !$0.read }
+                let rightUnread = rhs.1.contains { !$0.read }
+                if leftUnread != rightUnread { return leftUnread && !rightUnread }
+                return (lhs.1.first?.createdAt ?? .distantPast) > (rhs.1.first?.createdAt ?? .distantPast)
+            }
     }
 
     var body: some View {
@@ -1020,7 +1031,7 @@ struct FeedActivityView: View {
                                     model.selectedTab = 0
                                     dismiss()
                                 } label: {
-                                    KODEPersonRow(name: call.contactName, subtitle: "Cevapsız arama")
+                                    KODEPersonRow(name: call.contactName, subtitle: "Sohbete gider")
                                 }
                                 .buttonStyle(KODEPressButtonStyle())
                                 KODEHairline()
@@ -1032,6 +1043,7 @@ struct FeedActivityView: View {
                             ForEach(groups, id: \.0) { postID, rows in
                                 VStack(alignment: .leading, spacing: 8) {
                                     Button {
+                                        model.markActivityRead(postID: postID)
                                         if rows.first?.kind == "friend" {
                                             model.selectedTab = 1
                                             dismiss()
@@ -1044,8 +1056,10 @@ struct FeedActivityView: View {
                                     } label: {
                                         KODEPersonRow(
                                             name: rows.first?.actorName ?? "KODE",
-                                            subtitle: activityTitle(rows)
+                                            subtitle: "\(activityTitle(rows)) · \(activityDestination(rows))",
+                                            unread: rows.contains(where: { !$0.read }) ? 1 : 0
                                         )
+                                        .opacity(rows.allSatisfy(\.read) ? 0.55 : 1)
                                     }
                                     .buttonStyle(KODEPressButtonStyle())
                                     if rows.first?.kind == "friend", let contact = model.contacts.first(where: { $0.id == postID && $0.friendship == "pendingIn" }) {
@@ -1076,17 +1090,21 @@ struct FeedActivityView: View {
             .navigationTitle("Bildirimler")
             .kodeScrollChrome()
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Kapat") { dismiss() } } }
-            .onAppear { model.markActivityRead() }
         }
     }
 
     private func activityTitle(_ rows: [FeedActivityItem]) -> String {
         let names = rows.map(\.actorName)
+        if rows[0].kind == "friend" { return "Arkadaşlık isteği" }
         if rows[0].kind == "mention" { return "\(names[0]) senden bahsetti" }
         if rows[0].kind == "comment" { return rows[0].text }
         if names.count == 1 { return "\(names[0]) \(rows[0].text.contains("hikâye") ? "hikâyeni beğendi" : "gönderini beğendi")" }
         if names.count == 2 { return "\(names[0]) ve \(names[1]) beğendi" }
         return "\(names[0]), \(names[1]) ve \(names.count - 2) kişi beğendi"
+    }
+
+    private func activityDestination(_ rows: [FeedActivityItem]) -> String {
+        rows.first?.kind == "friend" ? "Kişilere gider" : "Akışa gider"
     }
 }
 

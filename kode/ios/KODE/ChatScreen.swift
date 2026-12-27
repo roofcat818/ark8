@@ -380,6 +380,12 @@ struct ChatScreen: View {
         }
     }
 
+    private func nearingExpiry(_ message: ChatMessage) -> Bool {
+        guard !model.keptMessageIDs.contains(message.id) else { return false }
+        let remain = message.expiresAt.timeIntervalSinceNow
+        return remain > 0 && remain <= 3 * 60 * 60
+    }
+
     private var liveContact: Contact {
         model.contacts.first(where: { $0.id == contact.id }) ?? contact
     }
@@ -418,14 +424,20 @@ struct ChatScreen: View {
             } label: {
                 HStack(spacing: 10) {
                     ContactAvatarView(contact: liveContact, size: 36, isAnimated: true, showsOnlineDot: true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(model.displayName(for: contact)).font(.headline).foregroundStyle(model.palette.text)
+                    HStack(spacing: 6) {
+                        Text(model.displayName(for: contact)).font(.headline).foregroundStyle(model.palette.text).lineLimit(1)
                         if model.typingContactID == contact.id, model.settings.typingIndicator, model.typingState != .idle {
-                            Text(model.typingState.turkishLabel)
-                                .font(.caption2)
+                            KODEPulseDot(active: true, size: 7)
+                            Text("yazıyor…")
+                                .font(.caption)
+                                .foregroundStyle(model.palette.accent)
+                                .lineLimit(1)
+                        } else {
+                            Text(headerStatus)
+                                .font(.caption)
                                 .foregroundStyle(model.palette.secondary)
+                                .lineLimit(1)
                         }
-                        NowPlayingLine(track: liveContact.aboutHidden ? nil : liveContact.nowPlaying)
                     }
                 }
             }
@@ -585,6 +597,14 @@ struct ChatScreen: View {
                 }
                 if message.payloadJSON?.contains("\"edited\":true") == true {
                     Text("düzenlendi").font(.caption2).foregroundStyle(model.palette.secondary)
+                }
+                if nearingExpiry(message) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "clock")
+                        Button("Silinmesin") { model.keepMessage(message) }
+                    }
+                    .font(.caption2)
+                    .foregroundStyle(Color(hex: "F5B544"))
                 }
                 if let reaction = message.reaction {
                     Text(reaction)
@@ -1334,7 +1354,7 @@ struct ContactDetailSheet: View {
                         dismiss()
                         model.reportTarget = contact.shownName
                     }
-                    if let link = contact.username.isEmpty ? nil : "\(RelayConfig.linkBase)/\(contact.username)" {
+                    if let link = contact.username.isEmpty ? nil : KodeLink.profileURL(username: contact.username) {
                         ShareLink(item: link) { Text("Profil bağlantısı") }
                     }
                 }

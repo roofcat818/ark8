@@ -198,33 +198,34 @@ struct KODEPersonRow: View {
     var online: Bool? = nil
 
     var body: some View {
-        HStack(spacing: 12) {
-            KAvatar(name: name, size: 44, online: online)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(name)
-                    .font(unread > 0 ? .body.weight(.semibold) : .body)
-                    .foregroundStyle(model.palette.text)
-                    .lineLimit(1)
-                if let subtitle, !subtitle.isEmpty {
-                    Text(subtitle)
-                        .font(.caption)
-                        .foregroundStyle(model.palette.secondary)
+        HStack(spacing: 0) {
+            Rectangle()
+                .fill(unread > 0 ? model.palette.accent : Color.clear)
+                .frame(width: 3)
+            HStack(spacing: 12) {
+                KAvatar(name: name, size: 44, online: online)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(name)
+                        .font(unread > 0 ? .body.weight(.semibold) : .body)
+                        .foregroundStyle(model.palette.text)
                         .lineLimit(1)
+                    if let subtitle, !subtitle.isEmpty {
+                        Text(subtitle)
+                            .font(.caption)
+                            .foregroundStyle(model.palette.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 8)
+                if unread > 0 {
+                    Text(unread > 99 ? "99+" : "\(unread)")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(model.palette.accent)
                 }
             }
-            Spacer(minLength: 8)
-            if unread > 0 {
-                Text(unread > 99 ? "99+" : "\(unread)")
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(model.palette.onAccent)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(model.palette.accent)
-                    .clipShape(Capsule())
-            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
         .contentShape(Rectangle())
     }
 }
@@ -440,12 +441,32 @@ struct KTopBar: View {
 
 enum KTopBarLeading { case back, close }
 
+struct KODEPulseDot: View {
+    @EnvironmentObject var model: AppModel
+    var active: Bool
+    var size: CGFloat = 8
+    @State private var pulse = false
+
+    var body: some View {
+        Circle()
+            .fill(active ? model.palette.accent : model.palette.secondary)
+            .frame(width: size, height: size)
+            .overlay(Circle().stroke(model.palette.background, lineWidth: 2))
+            .opacity(active && pulse ? 0.55 : 1)
+            .onAppear {
+                guard active else { return }
+                withAnimation(.easeInOut(duration: 1.6).repeatForever(autoreverses: true)) { pulse = true }
+            }
+    }
+}
+
 struct KAvatar: View {
     @EnvironmentObject var model: AppModel
     let name: String
     var size: CGFloat = 40
     var speaking = false
     var online: Bool? = nil
+    @State private var glow = false
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
@@ -455,13 +476,15 @@ struct KAvatar: View {
                 .overlay(Text(String(name.prefix(1)).uppercased()).font(KODEType.headline).foregroundStyle(model.palette.text))
                 .overlay(
                     RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
-                        .stroke(speaking ? model.palette.accent : model.palette.accent.opacity(0.35), lineWidth: speaking ? 3 : 1.5)
+                        .stroke(speaking ? model.palette.accent : model.palette.accent.opacity(0.35), lineWidth: speaking ? 2 : 1.5)
                 )
+                .shadow(color: speaking ? model.palette.accent.opacity(glow ? 0.55 : 0.28) : .clear, radius: speaking ? 12 : 0)
+                .onAppear {
+                    guard speaking else { return }
+                    withAnimation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true)) { glow = true }
+                }
             if let online {
-                Circle()
-                    .fill(online ? model.palette.accent : model.palette.secondary)
-                    .frame(width: max(8, size * 0.28), height: max(8, size * 0.28))
-                    .overlay(Circle().stroke(model.palette.background, lineWidth: 2))
+                KODEPulseDot(active: online, size: max(8, size * 0.28))
             }
         }
     }

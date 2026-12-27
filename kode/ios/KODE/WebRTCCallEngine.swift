@@ -153,11 +153,17 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
     }
 
     private let screenShare = CallScreenShare()
+    private let broadcastShare = BroadcastScreenShareReceiver()
+    var onBroadcastStopped: (() -> Void)?
 
     func setScreenShareEnabled(_ enabled: Bool) {
         if !enabled {
             screenShare.stop()
             screenShare.onFrame = nil
+            broadcastShare.onFrame = nil
+            broadcastShare.onStarted = nil
+            broadcastShare.onStopped = nil
+            broadcastShare.stop(requestExtensionStop: true)
             videoTrack?.isEnabled = false
             onLocalVideo?(nil)
             return
@@ -172,10 +178,20 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
             videoTrack = track
         }
         videoTrack?.isEnabled = true
-        screenShare.onFrame = { [weak self] frame in
+        let emit: (RTCVideoFrame) -> Void = { [weak self] frame in
             self?.videoSource?.capturer(RTCVideoCapturer(), didCapture: frame)
         }
+        #if targetEnvironment(simulator)
+        screenShare.onFrame = emit
         screenShare.start()
+        #else
+        broadcastShare.onFrame = emit
+        broadcastShare.onStopped = { [weak self] in
+            self?.onBroadcastStopped?()
+        }
+        broadcastShare.prepare()
+        BroadcastPicker.present(from: nil)
+        #endif
         onLocalVideo?(nil)
         if peer.signalingState == .stable {
             createOffer()
@@ -202,6 +218,10 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
     }
 
     func stop() {
+        screenShare.stop()
+        screenShare.onFrame = nil
+        broadcastShare.stop(requestExtensionStop: true)
+        broadcastShare.onFrame = nil
         capturer?.stopCapture()
         capturer = nil
         videoTrack = nil
@@ -332,5 +352,9 @@ final class WebRTCVideoRenderer: UIView {
         if let current = self.track { current.remove(videoView) }
         self.track = track
         track?.add(videoView)
+    }
+
+    func setFill(_ fill: Bool) {
+        videoView.videoContentMode = fill ? .scaleAspectFill : .scaleAspectFit
     }
 }

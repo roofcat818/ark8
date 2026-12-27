@@ -51,6 +51,11 @@ struct KODEApp: App {
                 .onOpenURL { url in
                     model.handleOpenURL(url)
                 }
+                .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+                    if let url = activity.webpageURL {
+                        model.handleOpenURL(url)
+                    }
+                }
                 .onChange(of: scenePhase) { _, phase in
                     if phase != .active, model.settings.hideAppSwitcher {
                         model.switcherShield = true

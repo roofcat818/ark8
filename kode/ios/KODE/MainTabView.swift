@@ -5,30 +5,27 @@ struct MainTabView: View {
     @EnvironmentObject var model: AppModel
 
     var body: some View {
-        TabView(selection: tabSelection) {
-            ChatsListView()
-                .tabItem { Label("Sohbetler", systemImage: "bubble.left.and.bubble.right.fill") }
-                .badge(model.chatsUnreadTotal)
-                .tag(0)
-            ContactsView()
-                .tabItem { Label("Kişiler", systemImage: "person.2.fill") }
-                .tag(1)
-            KodeFeedView()
-                .tabItem { Label("Akış", systemImage: "house.fill") }
-                .tag(2)
-            AlanlarView()
-                .tabItem { Label("Alanlar", systemImage: "square.grid.2x2.fill") }
-                .badge(model.alanUnreadTotal)
-                .tag(3)
-            SettingsHubView(embedded: true)
-                .tabItem { Label("Profil", systemImage: "person.fill") }
-                .tag(4)
+        ZStack {
+            tabPage(0) { ChatsListView() }
+            tabPage(1) { ContactsView() }
+            tabPage(2) { KodeFeedView() }
+            tabPage(3) { AlanlarView() }
+            tabPage(4) { SettingsHubView(embedded: true) }
         }
-        .toolbarBackground(model.palette.background, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
-        .toolbarBackground(.ultraThinMaterial, for: .tabBar)
-        .toolbarBackground(.visible, for: .tabBar)
-        .toolbar(.visible, for: .tabBar)
+        .animation(KODEMotion.fade, value: model.selectedTab)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            HStack {
+                tabButton(0, "Sohbetler", "bubble.left.and.bubble.right.fill", badge: model.chatsUnreadTotal)
+                tabButton(1, "Kişiler", "person.2.fill")
+                tabButton(2, "Akış", "house.fill")
+                tabButton(3, "Alanlar", "square.grid.2x2.fill", badge: model.alanUnreadTotal)
+                tabButton(4, "Profil", "person.fill")
+            }
+            .padding(.horizontal, 8)
+            .padding(.top, 8)
+            .padding(.bottom, 6)
+            .background(.ultraThinMaterial)
+        }
         .tint(model.palette.accent)
         .onAppear { KODETabChrome.apply() }
         .background(model.palette.background.ignoresSafeArea())
@@ -64,6 +61,42 @@ struct MainTabView: View {
                     .padding(.bottom, 58)
             }
         }
+    }
+
+    private func tabPage<Content: View>(_ index: Int, @ViewBuilder content: () -> Content) -> some View {
+        content()
+            .opacity(model.selectedTab == index ? 1 : 0)
+            .allowsHitTesting(model.selectedTab == index)
+            .accessibilityHidden(model.selectedTab != index)
+    }
+
+    private func tabButton(_ index: Int, _ title: String, _ icon: String, badge: Int = 0) -> some View {
+        Button {
+            if model.selectedTab == index {
+                model.scrollToTopTick += 1
+            }
+            model.selectedTab = index
+        } label: {
+            VStack(spacing: 3) {
+                ZStack(alignment: .topTrailing) {
+                    Image(systemName: icon)
+                        .font(.system(size: 18, weight: .semibold))
+                    if badge > 0 {
+                        Text(badge > 99 ? "99+" : "\(badge)")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(model.palette.onAccent)
+                            .padding(.horizontal, 4)
+                            .background(model.palette.accent)
+                            .clipShape(Capsule())
+                            .offset(x: 10, y: -6)
+                    }
+                }
+                Text(title).font(.caption2)
+            }
+            .foregroundStyle(model.selectedTab == index ? model.palette.accent : model.palette.secondary)
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.plain)
     }
 
     private var tabSelection: Binding<Int> {

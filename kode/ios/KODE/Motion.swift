@@ -14,7 +14,7 @@ struct SnappyAppear: ViewModifier {
     func body(content: Content) -> some View {
         content
             .opacity(shown ? 1 : 0)
-            .offset(y: shown ? 0 : 6)
+            .offset(y: shown ? 0 : 8)
             .onAppear {
                 withAnimation(KODEMotion.snap) { shown = true }
             }

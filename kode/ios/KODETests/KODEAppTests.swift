@@ -130,6 +130,22 @@ final class KODEAppTests: XCTestCase {
         XCTAssertLessThan(packed!.count, 700_000)
     }
 
+    func testScreenShareStartStopAndViewerGate() {
+        XCTAssertTrue(ScreenShareCallLogic.isOneToOne("contact-1"))
+        XCTAssertFalse(ScreenShareCallLogic.isOneToOne("g:group"))
+        XCTAssertFalse(ScreenShareCallLogic.showsViewer(localOn: false, remoteOn: false, contactID: "contact-1"))
+        XCTAssertTrue(ScreenShareCallLogic.showsViewer(localOn: true, remoteOn: false, contactID: "contact-1"))
+        XCTAssertTrue(ScreenShareCallLogic.showsViewer(localOn: false, remoteOn: true, contactID: "contact-1"))
+        XCTAssertFalse(ScreenShareCallLogic.showsViewer(localOn: true, remoteOn: true, contactID: "g:group"))
+        let scaled = ScreenShareIPC.scaledSize(width: 1179, height: 2556)
+        XCTAssertLessThanOrEqual(scaled.0, 1280)
+        XCTAssertLessThanOrEqual(scaled.1, 720)
+        XCTAssertEqual(scaled.0 % 2, 0)
+        XCTAssertEqual(scaled.1 % 2, 0)
+        XCTAssertEqual(ScreenShareIPC.broadcastExtensionID, "app.kode.messenger.R2LHCCP78B.broadcast")
+        XCTAssertEqual(KodeLink.parse(url: URL(string: "https://k.kode-relay.workers.dev/a/ABCD1234")!), .alan("ABCD1234"))
+    }
+
     func testDuressDecision() {
         let salt = PINHasher.randomSalt()
         let hash = PINHasher.hash(pin: "1357", salt: salt)

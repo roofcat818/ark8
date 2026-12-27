@@ -138,15 +138,24 @@ struct ContactsView: View {
                 KAvatar(name: contact.shownName, size: 40, online: contact.displayedPresence != .offline)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(contact.shownName).foregroundStyle(model.palette.text)
-                    Text(contact.presenceLine.isEmpty ? contact.displayedPresence.pillLabel : contact.presenceLine)
+                    Text(contact.displayedPresence == .offline ? "Çevrimdışı" : (contact.presenceLine.isEmpty ? contact.displayedPresence.pillLabel : contact.presenceLine))
                         .font(.caption)
                         .foregroundStyle(model.palette.secondary)
                         .lineLimit(1)
                 }
                 Spacer()
+                Button {
+                    model.startCall(with: contact)
+                } label: {
+                    Image(systemName: "phone")
+                        .foregroundStyle(contact.displayedPresence == .offline ? model.palette.secondary : model.palette.accent)
+                }
+                .disabled(contact.displayedPresence == .offline || contact.blocked)
+                .accessibilityLabel(contact.displayedPresence == .offline ? "Çevrimdışı" : "Ara")
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
+            .opacity(contact.displayedPresence == .offline ? 0.55 : 1)
         }
         .buttonStyle(KODEPressButtonStyle())
     }
@@ -209,9 +218,9 @@ struct ContactProfileSheet: View {
                     dismiss()
                 }
                 .buttonStyle(KODEPrimaryButtonStyle())
-                Button("Ara") { model.startCall(with: live) }
+                Button(live.displayedPresence == .offline ? "Ara · Çevrimdışı" : "Ara") { model.startCall(with: live) }
                     .disabled(live.displayedPresence == .offline || live.blocked)
-                Button("Görüntülü") {
+                Button(live.displayedPresence == .offline ? "Görüntülü · Çevrimdışı" : "Görüntülü") {
                     model.startCall(with: live)
                     model.toggleCallCamera()
                 }
@@ -222,7 +231,9 @@ struct ContactProfileSheet: View {
                 Button(live.blocked ? "Engeli kaldır" : "Engelle", role: .destructive) {
                     model.setBlocked(live, !live.blocked)
                 }
+                .foregroundStyle(model.palette.danger)
                 Button("Arkadaşlıktan çıkar", role: .destructive) { confirmRemove = true }
+                    .foregroundStyle(model.palette.danger)
                 Spacer()
             }
             .padding(24)

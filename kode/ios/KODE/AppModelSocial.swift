@@ -7,6 +7,15 @@ extension AppModel {
     func handleOpenURL(_ url: URL) {
         let raw = url.absoluteString
         if url.host == "spotify-callback" || raw.contains("spotify-callback") { return }
+        if let parsed = KodeLink.parse(url: url) {
+            switch parsed {
+            case .profile(let user):
+                Task { await addFriend(username: user) }
+            case .alan(let code):
+                joinAlan(code: code)
+            }
+            return
+        }
         if let user = AppModel.username(fromShare: raw) {
             Task { await addFriend(username: user) }
             return
@@ -98,11 +107,11 @@ extension AppModel {
     }
 
     func groupShareLink(_ group: KodeGroup) -> String {
-        "\(RelayConfig.linkBase)/a/\(group.inviteCode.lowercased())"
+        KodeLink.alanURL(slug: group.inviteCode)
     }
 
     func alanShareLink(_ alan: KodeAlan) -> String {
-        AlanInvite.httpsLink(for: alan.inviteCode, base: RelayConfig.linkBase)
+        KodeLink.alanURL(slug: alan.inviteCode)
     }
 
     func joinInviteSlug(_ raw: String) {
@@ -1434,6 +1443,13 @@ extension AppModel {
 
     func markActivityRead() {
         for idx in feedActivity.indices { feedActivity[idx].read = true }
+        persist()
+    }
+
+    func markActivityRead(postID: String) {
+        for idx in feedActivity.indices where feedActivity[idx].postID == postID {
+            feedActivity[idx].read = true
+        }
         persist()
     }
 

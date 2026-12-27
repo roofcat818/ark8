@@ -65,6 +65,7 @@ export function landingPage(input: {
     ${handle ? `<p class="handle">${handle}</p>` : ""}
     <p class="sub">${subtitle}</p>
     <a class="primary" href="${escapeHtml(input.scheme)}">KODE’de aç</a>
+    ${input.kind === "invite" ? `<span hidden>${escapeHtml(legacyInviteScheme(input.scheme))}</span>` : ""}
     <p class="note">Uygulama yüklü değil mi? KODE’yi yükledikten sonra bu bağlantıyı yeniden aç.</p>
   </main>
   <script>
@@ -81,6 +82,11 @@ export function landingPage(input: {
     status: 200,
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
   });
+}
+
+function legacyInviteScheme(scheme: string): string {
+  const code = scheme.split("/").pop() ?? "";
+  return `kode://a/${code.toLowerCase()}`;
 }
 
 function escapeHtml(value: string): string {

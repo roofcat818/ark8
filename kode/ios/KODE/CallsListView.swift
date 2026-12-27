@@ -182,8 +182,14 @@ struct VoiceCallView: View {
                         toggle("Ekle", false, "person.badge.plus") { showAddParticipant = true }
                     }
                     ZStack {
-                        toggle("Ekran Paylaş", model.callScreenOn, model.callScreenOn ? "rectangle.on.rectangle.fill" : "rectangle.on.rectangle") {
-                            model.toggleCallScreenShare()
+                        if ScreenShareCallLogic.isOneToOne(call.contactID) {
+                            toggle("Ekranı paylaş", model.callScreenOn, model.callScreenOn ? "rectangle.on.rectangle.fill" : "rectangle.on.rectangle") {
+                                model.toggleCallScreenShare()
+                            }
+                        } else {
+                            toggle("Ekran Paylaş", model.callScreenOn, model.callScreenOn ? "rectangle.on.rectangle.fill" : "rectangle.on.rectangle") {
+                                model.toggleCallScreenShare()
+                            }
                         }
                         if model.callScreenOn {
                             BroadcastPickerButton()
@@ -208,6 +214,11 @@ struct VoiceCallView: View {
             .padding(.bottom, 12)
             .frame(maxWidth: .infinity)
             .background(model.palette.background.opacity(videoActive ? 0.82 : 1))
+        }
+        .overlay {
+            if ScreenShareCallLogic.showsViewer(localOn: model.callScreenOn, remoteOn: model.remoteScreenShare, contactID: call.contactID) {
+                ScreenShareViewer(peerName: call.contactName)
+            }
         }
         .foregroundStyle(model.palette.text)
         .alert("Kamera izni gerekli", isPresented: $model.cameraDenied) {

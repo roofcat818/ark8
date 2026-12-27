@@ -43,10 +43,8 @@ struct SettingsHubView: View {
                         hubLink("Kimliğim", "qrcode", value: kodeAdi.isEmpty ? "" : "@\(kodeAdi)", tone: "64748B") { IdentityView() }
                         KODEHairline()
                         hubButton("Parolayı değiştir", "key", tone: "64748B") { showPassword = true }
-                        KODEHairline()
-                        hubButton("Hesabı imha et", "trash", tone: "F87171", danger: true) { confirmDestroy = true }
                     }
-                    settingsFooter("KODE ADI, parola ve kimlik kartın burada durur. İmha geri alınamaz.")
+                    settingsFooter("KODE ADI, parola ve kimlik kartın burada durur.")
 
                     settingsCard("Gizlilik") {
                         hubLink("Gizlilik ve kilit", "lock.shield", value: model.settings.biometricLock ? "Face ID" : "Kapalı", tone: "22C55E") { PrivacySettings() }
@@ -95,6 +93,11 @@ struct SettingsHubView: View {
                         hubButton("Sorun bildir", "exclamationmark.bubble", tone: "94A3B8") { model.showProblemReport = true }
                     }
                     settingsFooter("Bir şey ters giderse sorun bildirimi cihazından çıkar; mesaj içeriği eklenmez.")
+
+                    settingsCard("Tehlikeli bölge") {
+                        hubButton("Hesabı imha et", "trash", tone: "F87171", danger: true) { confirmDestroy = true }
+                    }
+                    settingsFooter("İmha geri alınamaz.")
 
                     Text("KODE · uçtan uca şifreli")
                         .font(KODEType.caption.weight(.semibold))

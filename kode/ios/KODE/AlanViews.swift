@@ -183,24 +183,20 @@ struct AlanlarView: View {
                 Text(alan.name)
                     .font(unread > 0 ? .body.weight(.bold) : .body)
                     .foregroundStyle(model.palette.text)
-                Text("\(alan.members.count) üye · \(alan.rooms.count) oda")
-                    .font(.caption)
-                    .foregroundStyle(model.palette.secondary)
-                if let voice = voicePresence[alan.id], voice > 0 {
-                    Text("Seste · \(voice) kişi")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(model.palette.accent)
+                HStack(spacing: 6) {
+                    Text("\(alan.rooms.count) oda · \(voicePresence[alan.id] ?? 0) kişi içeride")
+                        .font(.caption)
+                        .foregroundStyle(model.palette.secondary)
+                    if (voicePresence[alan.id] ?? 0) > 0 {
+                        KODEPulseDot(active: true, size: 7)
+                    }
                 }
             }
             Spacer()
             if unread > 0 {
                 Text(unread > 99 ? "99+" : "\(unread)")
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(Color.black)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(Color(hex: "22C55E"))
-                    .clipShape(Capsule())
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(model.palette.accent)
             }
         }
         .padding(.horizontal, 14)

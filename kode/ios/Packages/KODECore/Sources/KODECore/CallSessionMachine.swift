@@ -111,7 +111,7 @@ public struct CallSessionMachine: Equatable, Sendable {
             }
             seenSeq.insert(message.seq)
             return .apply(message)
-        case "camera", "fallback", "hangup":
+        case "camera", "screen", "fallback", "hangup":
             if !localReady && message.type != "hangup" {
                 pending.append(message)
                 return .buffered

@@ -7,10 +7,11 @@ public enum KodeRelayConfig {
     /// Relay API origin. Change this when the workers.dev subdomain or relay host changes.
     public static let KODE_API_BASE = "https://kode-relay.kode-relay.workers.dev"
     /// Public share-link origin. At release this becomes the short `k` worker host.
-    public static let KODE_LINK_BASE = "https://kode-relay.kode-relay.workers.dev"
+    public static let KODE_LINK_BASE = "https://k.kode-relay.workers.dev"
     /// Hosts that already appeared in shared links and must keep parsing.
     public static let KODE_LEGACY_LINK_HOSTS = [
         "kode-relay.kode-relay.workers.dev",
+        "k.kode-relay.workers.dev",
     ]
 
     public static var baseURL: String {

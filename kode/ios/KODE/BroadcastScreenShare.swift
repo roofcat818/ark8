@@ -1,0 +1,179 @@
+import CoreMedia
+import CoreVideo
+import Darwin
+import Foundation
+import ReplayKit
+import UIKit
+import WebRTC
+
+/// Receives system-wide broadcast frames from the upload extension and feeds WebRTC.
+final class BroadcastScreenShareReceiver {
+    var onFrame: ((RTCVideoFrame) -> Void)?
+    var onStarted: (() -> Void)?
+    var onStopped: (() -> Void)?
+    private(set) var running = false
+    private var mapped: UnsafeMutableRawPointer?
+    private var mappedSize = 0
+    private var fd: Int32 = -1
+    private var lastSeq: UInt32 = 0
+    private var poll: DispatchSourceTimer?
+    private var observing = false
+
+    func prepare() {
+        ScreenShareIPC.defaults()?.set(false, forKey: ScreenShareIPC.defaultsStopKey)
+        ScreenShareIPC.defaults()?.set(false, forKey: ScreenShareIPC.defaultsActiveKey)
+        openMap()
+        startObserving()
+        startPoll()
+        running = true
+    }
+
+    func stop(requestExtensionStop: Bool) {
+        if requestExtensionStop {
+            ScreenShareIPC.defaults()?.set(true, forKey: ScreenShareIPC.defaultsStopKey)
+            CFNotificationCenterPostNotification(
+                CFNotificationCenterGetDarwinNotifyCenter(),
+                CFNotificationName(ScreenShareIPC.darwinState),
+                nil,
+                nil,
+                true
+            )
+        }
+        running = false
+        poll?.cancel()
+        poll = nil
+        stopObserving()
+        closeMap()
+        ScreenShareIPC.defaults()?.set(false, forKey: ScreenShareIPC.defaultsActiveKey)
+    }
+
+    private func startPoll() {
+        poll?.cancel()
+        let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .userInitiated))
+        timer.schedule(deadline: .now(), repeating: 1.0 / Double(ScreenShareIPC.targetFPS))
+        timer.setEventHandler { [weak self] in self?.pull() }
+        timer.resume()
+        poll = timer
+    }
+
+    private func pull() {
+        guard running, let mapped else { return }
+        let header = ScreenShareFrameHeader.read(from: mapped)
+        guard header.magic == ScreenShareIPC.magic else { return }
+        if header.flags & ScreenShareIPC.flagStopped != 0 {
+            DispatchQueue.main.async { [weak self] in
+                self?.onStopped?()
+            }
+            return
+        }
+        guard header.seq != lastSeq, header.jpegLen > 0, header.jpegLen <= ScreenShareIPC.maxJPEGBytes else { return }
+        lastSeq = header.seq
+        let jpeg = Data(bytes: mapped.advanced(by: ScreenShareIPC.headerSize), count: Int(header.jpegLen))
+        guard let image = UIImage(data: jpeg), let cg = image.cgImage else { return }
+        guard let pixel = Self.pixelBuffer(from: cg) else { return }
+        let buffer = RTCCVPixelBuffer(pixelBuffer: pixel)
+        let frame = RTCVideoFrame(buffer: buffer, rotation: ._0, timeStampNs: Int64(header.timestampNs))
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.running else { return }
+            self.onStarted?()
+            self.onFrame?(frame)
+        }
+    }
+
+    private func openMap() {
+        closeMap()
+        guard let url = ScreenShareIPC.frameFileURL() else { return }
+        let path = url.path
+        if !FileManager.default.fileExists(atPath: path) {
+            FileManager.default.createFile(atPath: path, contents: Data(count: ScreenShareIPC.fileSize))
+        }
+        fd = open(path, O_RDWR)
+        guard fd >= 0 else { return }
+        ftruncate(fd, off_t(ScreenShareIPC.fileSize))
+        mappedSize = ScreenShareIPC.fileSize
+        let ptr = mmap(nil, mappedSize, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0)
+        mapped = (ptr == MAP_FAILED) ? nil : ptr
+    }
+
+    private func closeMap() {
+        if let mapped, mappedSize > 0 { munmap(mapped, mappedSize) }
+        mapped = nil
+        mappedSize = 0
+        if fd >= 0 { close(fd) }
+        fd = -1
+        lastSeq = 0
+    }
+
+    private func startObserving() {
+        guard !observing else { return }
+        observing = true
+        let callback: CFNotificationCallback = { _, observer, _, _, _ in
+            guard let observer else { return }
+            Unmanaged<BroadcastScreenShareReceiver>.fromOpaque(observer).takeUnretainedValue().pull()
+        }
+        let opaque = Unmanaged.passUnretained(self).toOpaque()
+        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), opaque, callback, ScreenShareIPC.darwinFrame, nil, .deliverImmediately)
+        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), opaque, callback, ScreenShareIPC.darwinState, nil, .deliverImmediately)
+    }
+
+    private func stopObserving() {
+        guard observing else { return }
+        observing = false
+        CFNotificationCenterRemoveEveryObserver(CFNotificationCenterGetDarwinNotifyCenter(), Unmanaged.passUnretained(self).toOpaque())
+    }
+
+    private static func pixelBuffer(from image: CGImage) -> CVPixelBuffer? {
+        let width = image.width
+        let height = image.height
+        var buffer: CVPixelBuffer?
+        let attrs: [CFString: Any] = [
+            kCVPixelBufferCGImageCompatibilityKey: true,
+            kCVPixelBufferCGBitmapContextCompatibilityKey: true,
+        ]
+        CVPixelBufferCreate(kCFAllocatorDefault, width, height, kCVPixelFormatType_32BGRA, attrs as CFDictionary, &buffer)
+        guard let buffer else { return nil }
+        CVPixelBufferLockBaseAddress(buffer, [])
+        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+        guard let ctx = CGContext(
+            data: CVPixelBufferGetBaseAddress(buffer),
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: CVPixelBufferGetBytesPerRow(buffer),
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+        ) else { return nil }
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return buffer
+    }
+}
+
+enum BroadcastPicker {
+    static func present(from view: UIView?) {
+        let picker = RPSystemBroadcastPickerView(frame: CGRect(x: 0, y: 0, width: 44, height: 44))
+        picker.preferredExtension = ScreenShareIPC.broadcastExtensionID
+        picker.showsMicrophoneButton = false
+        picker.isHidden = true
+        let host = view ?? UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .first(where: \.isKeyWindow)
+        host?.addSubview(picker)
+        if let button = picker.subviews.compactMap({ $0 as? UIButton }).first {
+            button.sendActions(for: .touchUpInside)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+            picker.removeFromSuperview()
+        }
+    }
+}
+
+enum ScreenShareCallLogic {
+    static func isOneToOne(_ contactID: String) -> Bool {
+        !contactID.hasPrefix("g:") && !contactID.hasPrefix("a:")
+    }
+
+    static func showsViewer(localOn: Bool, remoteOn: Bool, contactID: String) -> Bool {
+        isOneToOne(contactID) && (localOn || remoteOn)
+    }
+}
