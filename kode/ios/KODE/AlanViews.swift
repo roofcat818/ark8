@@ -610,6 +610,31 @@ struct AlanFriendInviteSheet: View {
     }
 
     var body: some View {
+        FriendInvitePicker(
+            title: "Arkadaş davet et",
+            remaining: remaining,
+            candidates: candidates,
+            selected: $selected,
+            onSend: {
+                let chosen = candidates.filter { selected.contains($0.id) }
+                model.inviteFriendsToAlan(chosen, alan: alan)
+                dismiss()
+            }
+        )
+    }
+
+}
+
+struct FriendInvitePicker: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    let title: String
+    let remaining: Int
+    let candidates: [Contact]
+    @Binding var selected: Set<String>
+    var onSend: () -> Void
+
+    var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
@@ -649,19 +674,15 @@ struct AlanFriendInviteSheet: View {
                 .padding(.vertical, 12)
             }
             .background(model.palette.background.ignoresSafeArea())
-            .navigationTitle("Arkadaş davet et")
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Kapat") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Gönder") {
-                        let chosen = candidates.filter { selected.contains($0.id) }
-                        model.inviteFriendsToAlan(chosen, alan: alan)
-                        dismiss()
+                ToolbarItem(placement: .topBarTrailing) {
+                    HStack(spacing: 12) {
+                        Button("Gönder", action: onSend)
+                            .disabled(selected.isEmpty)
+                        KCloseButton()
                     }
-                    .disabled(selected.isEmpty)
                 }
             }
         }

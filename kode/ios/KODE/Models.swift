@@ -43,11 +43,7 @@ struct Contact: Identifiable, Codable, Equatable {
     }
 
     var shownName: String {
-        let local = localNickname.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !local.isEmpty { return local }
-        let remote = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !remote.isEmpty && remote != id { return remote }
-        return id
+        ContactDisplayName.shown(nickname: localNickname, displayName: displayName, username: username, id: id)
     }
 
     enum CodingKeys: String, CodingKey {

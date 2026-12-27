@@ -11,6 +11,7 @@ struct GroupChatScreen: View {
     @State private var confirmClear = false
     @State private var confirmLeave = false
     @State private var confirmKick = false
+    @State private var showFriendInvite = false
 
     var group: KodeGroup? { model.groups.first(where: { $0.id == groupID }) }
 
@@ -89,6 +90,7 @@ struct GroupChatScreen: View {
                     Menu {
                         Button("Grup bilgisi") { showInfo = true }
                         Button("Üyeler") { showMembers = true }
+                        Button("Arkadaş davet et") { showFriendInvite = true }
                         if !group.inviteCode.isEmpty {
                             ShareLink(item: model.groupShareLink(group)) { Text("Davet linki") }
                         }
@@ -111,6 +113,7 @@ struct GroupChatScreen: View {
                 }
             }
             .sheet(isPresented: $showMembers) { GroupMembersSheet(groupID: groupID) }
+            .sheet(isPresented: $showFriendInvite) { GroupFriendInviteSheet(groupID: groupID) }
             .sheet(isPresented: $showInfo) { GroupMembersSheet(groupID: groupID) }
             .sheet(isPresented: $showMedia) { ChatMediaGallery(threadID: "g:\(group.id)") }
             .sheet(isPresented: $showSettings) {
@@ -210,7 +213,41 @@ struct GroupMembersSheet: View {
                     .padding()
                 }
             }
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Kapat") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
         }
+    }
+}
+
+struct GroupFriendInviteSheet: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    let groupID: String
+    @State private var selected: Set<String> = []
+
+    private var group: KodeGroup? { model.groups.first(where: { $0.id == groupID }) }
+
+    private var candidates: [Contact] {
+        let members = Set(group?.members.map(\.id) ?? [])
+        return model.contacts.filter { $0.friendship == "friends" && !$0.blocked && !members.contains($0.id) }
+    }
+
+    private var remaining: Int {
+        max(0, KodeLimits.groupMembersMax - (group?.members.count ?? 0))
+    }
+
+    var body: some View {
+        FriendInvitePicker(
+            title: "Arkadaş davet et",
+            remaining: remaining,
+            candidates: candidates,
+            selected: $selected,
+            onSend: {
+                guard let group else { return }
+                for contact in candidates where selected.contains(contact.id) {
+                    model.inviteToGroup(contact, group: group)
+                }
+                dismiss()
+            }
+        )
     }
 }

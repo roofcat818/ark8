@@ -132,6 +132,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var meetExpiresAt: Date?
     private var outbox: [OutboxItem] = []
     private var failedEnvelopeIDs: Set<String> = []
+    private var seenSharedCallIDs: Set<String> = []
     private var failedEnvelopeOrder: [String] = []
     var decryptBannerSenders: Set<String> = []
     @Published var friendRepairIDs: Set<String> = []
@@ -873,7 +874,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func displayName(for contact: Contact) -> String {
-        contacts.first(where: { $0.id == contact.id })?.shownName ?? contact.shownName
+        let live = contacts.first(where: { $0.id == contact.id }) ?? contact
+        return live.shownName
     }
 
     func applyProfileCard(_ card: ProfileCard?, from contact: Contact) {
@@ -2105,7 +2107,14 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func declineIncomingCall() {
-        guard let call = incomingCall, let contact = contacts.first(where: { $0.id == call.contactID }) else { return }
+        guard let call = incomingCall else { return }
+        if call.contactID.hasPrefix("g:") || call.contactID.hasPrefix("a:") {
+            haptics.stopCallTone()
+            incomingCall = nil
+            callPhase = ""
+            return
+        }
+        guard let contact = contacts.first(where: { $0.id == call.contactID }) else { return }
         haptics.stopCallTone()
         haptics.playCallTone("tone-ended", loop: false)
         sendCallSignal(type: "decline", callID: call.id, to: contact)
@@ -2196,7 +2205,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     func noteCallVideoChanged() {
         guard activeCall != nil else { return }
-        CallAudioController.shared.beginCall(video: callCameraOn || callScreenOn || remoteWebRTCVideo)
+        let shared = activeCall?.contactID.hasPrefix("g:") == true || activeCall?.contactID.hasPrefix("a:") == true
+        CallAudioController.shared.beginCall(video: callCameraOn || callScreenOn || remoteWebRTCVideo, shared: shared)
         restoreCallAudio()
     }
 
@@ -2345,6 +2355,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             sendCallSignal(type: "hangup", callID: record.id, to: contact)
             sendWebRTCSignal(type: "hangup")
             callRelay.sendControl("hangup")
+        }
+        if record.contactID.hasPrefix("g:") || record.contactID.hasPrefix("a:") {
+            announceSharedCallEnd(contactID: record.contactID, callID: record.id)
         }
         haptics.stopCallTone()
         haptics.playCallTone("tone-ended", loop: false)
@@ -2652,10 +2665,17 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
     }
 
-    func presentSharedCall(contactID: String, title: String) {
-        guard activeCall == nil, incomingCall == nil else { return }
+    func presentSharedCall(contactID: String, title: String, callID: String) {
+        guard SharedCallRing.shouldPresent(
+            event: .ring,
+            callID: callID,
+            seen: seenSharedCallIDs,
+            alreadyInCall: activeCall != nil,
+            alreadyRinging: incomingCall != nil
+        ) else { return }
+        seenSharedCallIDs.insert(callID)
         incomingCall = CallRecord(
-            id: UUID().uuidString,
+            id: callID,
             contactID: contactID,
             contactName: title,
             outgoing: false,
@@ -2665,17 +2685,30 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             relayed: false,
             expiresAt: AutoDestructEngine.expiry(createdAt: Date(), interval: .twentyFourHours)
         )
+        callPhase = "incoming"
+        if PresenceRules.shouldRingIncomingCall(local: profile.presence.kind) {
+            haptics.playCallTone("tone-ringtone", loop: true)
+            haptics.nudgeBurst()
+        }
+    }
+
+    func endSharedCallRing(callID: String) {
+        guard SharedCallRing.shouldStopRinging(event: .end, callID: callID, ringingCallID: incomingCall?.id) else { return }
+        haptics.stopCallTone()
+        incomingCall = nil
+        if callPhase == "incoming" { callPhase = "" }
     }
 
     func answerSharedCall() {
         guard let call = incomingCall else { return }
+        haptics.stopCallTone()
         incomingCall = nil
         if call.contactID.hasPrefix("g:"), let group = groups.first(where: { "g:\($0.id)" == call.contactID }) {
-            startGroupCall(group)
+            startGroupCall(group, announce: false, callID: call.id)
         } else if let ids = CallChrome.alanRoomIDs(from: call.contactID),
                   let alan = alanlar.first(where: { $0.id == ids.alanID }),
                   let room = alan.rooms.first(where: { $0.id == ids.roomID }) {
-            startAlanRoomCall(alan: alan, room: room)
+            startAlanRoomCall(alan: alan, room: room, announce: false, callID: call.id)
         }
     }
 
@@ -2895,7 +2928,13 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
         if callConnectedAt == nil {
             callConnectedAt = Date()
-            if settings.preferSpeaker { selectCallOutput(.speaker) }
+            haptics.stopCallTone()
+            let shared = activeCall?.contactID.hasPrefix("g:") == true || activeCall?.contactID.hasPrefix("a:") == true
+            if (shared || settings.preferSpeaker),
+               !CallAudioController.shared.userChoseOutput,
+               CallAudioController.shared.output != .headset {
+                selectCallOutput(.speaker)
+            }
             if settings.cameraDefaultOn, !callCameraOn { toggleCallCamera() }
         }
         startSpeakingLoop()
@@ -3030,7 +3069,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func beginCallAudio(callID: String, handle: String, outgoing: Bool) {
-        CallAudioController.shared.beginCall(video: callCameraOn)
+        let shared = activeCall?.contactID.hasPrefix("g:") == true || activeCall?.contactID.hasPrefix("a:") == true
+        CallAudioController.shared.beginCall(video: callCameraOn, shared: shared)
         if let uuid = UUID(uuidString: callID) {
             if outgoing {
                 callsBridge.startOutgoing(uuid: uuid, handle: handle)
@@ -3360,7 +3400,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     func sendFriendIntro(to contact: Contact) {
         var card = handshakeCard()
-        card.photoJPEG = nil
+        card.photoJPEG = profileThumbnail()
         let username = UserDefaults.standard.string(forKey: "kode.username") ?? ""
         guard let blob = try? IntroEnvelope.seal(FriendIntro(card: card, username: username), recipientAgreementPub: contact.agreementPub) else { return }
         let envelopeID = Hex.encode(Data((0..<16).map { _ in UInt8.random(in: 0...255) }))
@@ -3516,7 +3556,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
         var contact = Contact(
             id: payload.senderKodeID,
-            displayName: payload.senderKodeID,
+            displayName: "",
             statusText: "",
             agreementPub: payload.senderAgreementPub,
             signingPub: payload.senderSigningPub,
@@ -3847,6 +3887,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             return
         case .friendRequest:
             if let idx = contacts.firstIndex(where: { $0.id == contact.id }) {
+                if let username = String(data: payload.body, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                   !username.isEmpty {
+                    contacts[idx].username = username
+                }
                 if contacts[idx].friendship != "friends" {
                     contacts[idx].friendship = "pendingIn"
                     contacts[idx].chatHidden = true
@@ -3876,6 +3920,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             if FriendshipRepair.canShowAccepted(persistedFriendship: contacts.first(where: { $0.id == contact.id })?.friendship) {
                 toast = "\(contact.shownName) isteği kabul etti"
             }
+            broadcastProfile()
             return
         case .intro:
             applyProfileCard(nil, from: contact)

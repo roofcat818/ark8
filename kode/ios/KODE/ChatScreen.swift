@@ -13,7 +13,6 @@ struct ChatScreen: View {
     @State private var pickerItems: [PhotosPickerItem] = []
     @State private var pendingMedia: [PendingMedia] = []
     @State private var showMediaPreview = false
-    @State private var showGallery = false
     @State private var forwardMessage: ChatMessage?
     @State private var unreadAnchor: String?
     @State private var searchIndex = 0
@@ -164,9 +163,6 @@ struct ChatScreen: View {
             MediaSendPreview(items: $pendingMedia) { caption in
                 Task { await sendPendingMedia(caption: caption) }
             }
-        }
-        .sheet(isPresented: $showGallery) {
-            ChatMediaGallery(threadID: contact.id)
         }
         .sheet(item: $forwardMessage) { message in
             ForwardPicker(message: message)
@@ -425,11 +421,12 @@ struct ChatScreen: View {
                 HStack(spacing: 10) {
                     ContactAvatarView(contact: liveContact, size: 36, isAnimated: true, showsOnlineDot: true)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(model.displayName(for: contact))
+                        Text(model.displayName(for: liveContact))
                             .font(.headline)
                             .foregroundStyle(model.palette.text)
                             .lineLimit(1)
                             .truncationMode(.tail)
+                            .layoutPriority(1)
                         if model.typingContactID == contact.id, model.settings.typingIndicator, model.typingState != .idle {
                             HStack(spacing: 6) {
                                 KODEPulseDot(active: true, size: 7)
@@ -450,8 +447,6 @@ struct ChatScreen: View {
                 }
             }
             .buttonStyle(KODEPressButtonStyle())
-            Spacer()
-            KODEIconButton(systemName: "photo.on.rectangle") { showGallery = true }
             KODEIconButton(systemName: "phone") { model.startCall(with: contact) }
             KODEIconButton(systemName: "video") {
                 model.startCall(with: contact)

@@ -174,20 +174,8 @@ struct ContactAvatarView: View {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFill()
-                } else if contact.avatarHidden {
-                    ZStack {
-                        Circle().fill(model.palette.elevated)
-                        Text("K")
-                            .font(.system(size: size * 0.38, weight: .bold, design: .rounded))
-                            .foregroundStyle(model.palette.accent)
-                    }
                 } else {
-                    KODEMascotAvatar(
-                        style: KODEAvatarStyle.from(preset: contact.avatarPreset),
-                        size: size,
-                        accent: model.palette.accent,
-                        animated: isAnimated
-                    )
+                    KAvatar(name: contact.shownName, size: size)
                 }
             }
             .frame(width: size, height: size)

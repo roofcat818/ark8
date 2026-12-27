@@ -1076,6 +1076,41 @@ final class KODECoreTests: XCTestCase {
         XCTAssertFalse(SFUPullPlan.rotatesMediaKeyOnRosterChange(contactID: "a:alan:room"))
         XCTAssertFalse(SFUPullPlan.rotatesMediaKeyOnRosterChange(contactID: "g:group"))
         XCTAssertTrue(SFUPullPlan.rotatesMediaKeyOnRosterChange(contactID: "friend-1"))
+
+        var room = FakeSFURoom(room: "group")
+        room.join(identity: "aa", sessionId: "sess-a")
+        XCTAssertTrue(room.pulledKeys(for: "aa").isEmpty)
+        room.join(identity: "bb", sessionId: "sess-b")
+        XCTAssertEqual(room.pulledKeys(for: "aa"), ["sess-b|kode-audio"])
+        XCTAssertEqual(room.pulledKeys(for: "bb"), ["sess-a|kode-audio"])
+        room.join(identity: "cc", sessionId: "sess-c")
+        room.leave(identity: "cc")
+        XCTAssertEqual(room.closedKeys(for: "aa"), ["sess-c|kode-audio"])
+        XCTAssertEqual(room.pulledKeys(for: "aa"), ["sess-b|kode-audio"])
+        XCTAssertFalse(room.pulledKeys(for: "bb").contains("sess-c|kode-audio"))
+    }
+
+    func testContactDisplayNameFallsBackToKodeADI() {
+        XCTAssertEqual(ContactDisplayName.shown(nickname: "Can", displayName: "Noyan", username: "noyan", id: "abc"), "Can")
+        XCTAssertEqual(ContactDisplayName.shown(nickname: "", displayName: "Noyan", username: "noyan", id: "abc"), "Noyan")
+        XCTAssertEqual(ContactDisplayName.shown(nickname: "", displayName: "", username: "noyan", id: "abc"), "noyan")
+        XCTAssertEqual(ContactDisplayName.shown(nickname: "", displayName: "abc", username: "noyan", id: "abc"), "noyan")
+        XCTAssertEqual(ContactDisplayName.shown(nickname: "", displayName: "", username: "", id: "abc"), "KODE")
+    }
+
+    func testSharedCallRingsOnceAndStopsOnEnd() {
+        XCTAssertTrue(SharedCallRing.shouldPresent(event: .ring, callID: "c1", seen: [], alreadyInCall: false, alreadyRinging: false))
+        XCTAssertFalse(SharedCallRing.shouldPresent(event: .ring, callID: "c1", seen: ["c1"], alreadyInCall: false, alreadyRinging: false))
+        XCTAssertFalse(SharedCallRing.shouldPresent(event: .ring, callID: "c1", seen: [], alreadyInCall: true, alreadyRinging: false))
+        XCTAssertFalse(SharedCallRing.shouldPresent(event: .ring, callID: "c1", seen: [], alreadyInCall: false, alreadyRinging: true))
+        XCTAssertTrue(SharedCallRing.shouldStopRinging(event: .end, callID: "c1", ringingCallID: "c1"))
+        XCTAssertFalse(SharedCallRing.shouldStopRinging(event: .end, callID: "c2", ringingCallID: "c1"))
+        XCTAssertFalse(SharedCallRing.playsRingback(shared: true))
+        XCTAssertTrue(SharedCallRing.playsRingback(shared: false))
+        XCTAssertTrue(SharedCallRing.stopsToneOnConnect())
+        XCTAssertEqual(CallAudioRouteLogic.initialOutput(video: false, headsetAvailable: false, shared: true), .speaker)
+        XCTAssertEqual(CallAudioRouteLogic.initialOutput(video: false, headsetAvailable: false, shared: false), .receiver)
+        XCTAssertEqual(CallAudioRouteLogic.initialOutput(video: false, headsetAvailable: true, shared: true), .headset)
     }
 
     func testRosterRemoteTracksAndCameraSlots() {

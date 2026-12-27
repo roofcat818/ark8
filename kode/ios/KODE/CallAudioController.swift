@@ -19,6 +19,7 @@ final class CallAudioController {
     private var video = false
     private var callKitActive = false
     private var userPickedOutput = false
+    var userChoseOutput: Bool { userPickedOutput }
     private var observers: [NSObjectProtocol] = []
 
     init() {
@@ -29,12 +30,12 @@ final class CallAudioController {
         RTCAudioSession.sharedInstance().isAudioEnabled = !deafened
     }
 
-    func beginCall(video: Bool) {
+    func beginCall(video: Bool, shared: Bool = false) {
         self.video = video
         if callActive {
             configureSession(activate: !callKitActive)
             if !userPickedOutput {
-                output = CallAudioRouteLogic.initialOutput(video: video, headsetAvailable: headsetAvailable, pad: UIDevice.current.userInterfaceIdiom == .pad)
+                output = CallAudioRouteLogic.initialOutput(video: video, headsetAvailable: headsetAvailable, pad: UIDevice.current.userInterfaceIdiom == .pad, shared: shared)
             }
             applyOverride()
             enableAudio()
@@ -48,7 +49,7 @@ final class CallAudioController {
         rtc.useManualAudio = true
         rtc.isAudioEnabled = false
         refreshRoute(followSystem: false)
-        output = CallAudioRouteLogic.initialOutput(video: video, headsetAvailable: headsetAvailable, pad: UIDevice.current.userInterfaceIdiom == .pad)
+        output = CallAudioRouteLogic.initialOutput(video: video, headsetAvailable: headsetAvailable, pad: UIDevice.current.userInterfaceIdiom == .pad, shared: shared)
         configureSession(activate: !callKitActive)
         applyOverride()
         if !callKitActive {

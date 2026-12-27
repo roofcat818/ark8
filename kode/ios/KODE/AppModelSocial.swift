@@ -357,8 +357,8 @@ extension AppModel {
         }
     }
 
-    func startGroupCall(_ group: KodeGroup) {
-        startSharedSFUCall(title: group.name, roomSeed: "group-\(group.id)", contactID: "g:\(group.id)")
+    func startGroupCall(_ group: KodeGroup, announce: Bool = true, callID: String? = nil) {
+        startSharedSFUCall(title: group.name, roomSeed: "group-\(group.id)", contactID: "g:\(group.id)", announce: announce, callID: callID)
     }
 
     func createAlan(name: String) {
@@ -677,11 +677,13 @@ extension AppModel {
         }
     }
 
-    func startAlanRoomCall(alan: KodeAlan, room: KodeAlanRoom) {
+    func startAlanRoomCall(alan: KodeAlan, room: KodeAlanRoom, announce: Bool = true, callID: String? = nil) {
         startSharedSFUCall(
             title: "\(alan.name) · \(room.name)",
             roomSeed: "alan-\(alan.id)-\(room.id)",
-            contactID: CallChrome.alanRoomContactID(alanID: alan.id, roomID: room.id)
+            contactID: CallChrome.alanRoomContactID(alanID: alan.id, roomID: room.id),
+            announce: announce,
+            callID: callID
         )
     }
 
@@ -1094,9 +1096,16 @@ extension AppModel {
     func ingestGroupBlob(mailbox: String, blob: Data) -> Bool {
         guard let group = groups.first(where: { $0.mailbox == mailbox.lowercased() || $0.mailbox == mailbox }) else { return false }
         guard let plain = try? GroupCrypto.open(blob, groupKey: group.key) else { return false }
-        if let obj = try? JSONSerialization.jsonObject(with: plain) as? [String: String], obj["kind"] == "call", obj["from"] != kodeID {
-            presentSharedCall(contactID: "g:\(group.id)", title: obj["title"] ?? group.name)
-            return true
+        if let obj = try? JSONSerialization.jsonObject(with: plain) as? [String: String], obj["from"] != kodeID {
+            let callID = obj["callId"] ?? obj["room"] ?? ""
+            if obj["kind"] == "call" {
+                presentSharedCall(contactID: "g:\(group.id)", title: obj["title"] ?? group.name, callID: callID)
+                return true
+            }
+            if obj["kind"] == "call-end" {
+                endSharedCallRing(callID: callID)
+                return true
+            }
         }
         if let card = try? JSONDecoder().decode(GroupInviteCard.self, from: plain), card.group.id == group.id {
             if let idx = groups.firstIndex(where: { $0.id == card.group.id }) {
@@ -1147,8 +1156,16 @@ extension AppModel {
                 let roomKey = GroupCrypto.alanRoomKey(alanKey: alan.key, roomID: room.id)
                 guard let plain = try? GroupCrypto.open(blob, groupKey: roomKey) else { return false }
                 let thread = CallChrome.alanRoomContactID(alanID: alan.id, roomID: room.id)
-                if let obj = try? JSONSerialization.jsonObject(with: plain) as? [String: String], obj["kind"] == "call", obj["from"] != kodeID {
-                    return true
+                if let obj = try? JSONSerialization.jsonObject(with: plain) as? [String: String], obj["from"] != kodeID {
+                    let callID = obj["callId"] ?? obj["room"] ?? ""
+                    if obj["kind"] == "call" {
+                        presentSharedCall(contactID: thread, title: obj["title"] ?? room.name, callID: callID)
+                        return true
+                    }
+                    if obj["kind"] == "call-end" {
+                        endSharedCallRing(callID: callID)
+                        return true
+                    }
                 }
                 if let typing = try? JSONDecoder().decode(ThreadTypingWire.self, from: plain) {
                     noteThreadTyping(threadID: typing.threadID, senderID: typing.senderID, name: typing.senderName, state: TypingState(rawValue: typing.state) ?? .idle)
@@ -1762,7 +1779,7 @@ extension AppModel {
         _ = await relay.putFeed(id: id, kind: "react", blob: sealed, parent: parent)
     }
 
-    private func startSharedSFUCall(title: String, roomSeed: String, contactID: String) {
+    private func startSharedSFUCall(title: String, roomSeed: String, contactID: String, announce: Bool = true, callID: String? = nil) {
         AVAudioSession.sharedInstance().requestRecordPermission { [weak self] granted in
             Task { @MainActor in
                 guard let self else { return }
@@ -1771,12 +1788,12 @@ extension AppModel {
                     self.toast = "KODE şifreli arama için mikrofon izni gerekli"
                     return
                 }
-                self.beginSharedVoice(title: title, roomSeed: roomSeed, contactID: contactID)
+                self.beginSharedVoice(title: title, roomSeed: roomSeed, contactID: contactID, announce: announce, callID: callID)
             }
         }
     }
 
-    private func beginSharedVoice(title: String, roomSeed: String, contactID: String) {
+    private func beginSharedVoice(title: String, roomSeed: String, contactID: String, announce: Bool, callID: String?) {
         let room = String(SHA256.hash(data: Data(roomSeed.utf8)).map { String(format: "%02x", $0) }.joined().prefix(32))
         callRoom = room
         callContactID = contactID
@@ -1787,9 +1804,12 @@ extension AppModel {
         } else {
             callKey = CallFrame.freshCallKey()
         }
-        announceSharedCall(contactID: contactID, title: title)
+        let recordID = callID ?? UUID().uuidString
+        if announce {
+            announceSharedCall(contactID: contactID, title: title, callID: recordID)
+        }
         let record = CallRecord(
-            id: UUID().uuidString,
+            id: recordID,
             contactID: contactID,
             contactName: title,
             outgoing: true,
@@ -1865,8 +1885,22 @@ extension AppModel {
         }
     }
 
-    private func announceSharedCall(contactID: String, title: String) {
-        let payload = ["kind": "call", "title": title, "room": callRoom, "from": kodeID]
+    private func announceSharedCall(contactID: String, title: String, callID: String) {
+        let payload = ["kind": "call", "title": title, "room": callRoom, "from": kodeID, "callId": callID]
+        guard let data = try? JSONSerialization.data(withJSONObject: payload) else { return }
+        if contactID.hasPrefix("g:"), let group = groups.first(where: { "g:\($0.id)" == contactID }),
+           let sealed = try? GroupCrypto.seal(data, groupKey: group.key) {
+            relay.put(mailbox: group.mailbox, id: Hex.encode(Data((0..<16).map { _ in UInt8.random(in: 0...255) })), blob: sealed)
+        } else if let ids = CallChrome.alanRoomIDs(from: contactID), let alan = alanlar.first(where: { $0.id == ids.alanID }) {
+            let key = GroupCrypto.alanRoomKey(alanKey: alan.key, roomID: ids.roomID)
+            if let sealed = try? GroupCrypto.seal(data, groupKey: key) {
+                relay.put(mailbox: alanRoomMailbox(alan: alan, roomID: ids.roomID), id: Hex.encode(Data((0..<16).map { _ in UInt8.random(in: 0...255) })), blob: sealed)
+            }
+        }
+    }
+
+    func announceSharedCallEnd(contactID: String, callID: String) {
+        let payload = ["kind": "call-end", "callId": callID, "from": kodeID]
         guard let data = try? JSONSerialization.data(withJSONObject: payload) else { return }
         if contactID.hasPrefix("g:"), let group = groups.first(where: { "g:\($0.id)" == contactID }),
            let sealed = try? GroupCrypto.seal(data, groupKey: group.key) {

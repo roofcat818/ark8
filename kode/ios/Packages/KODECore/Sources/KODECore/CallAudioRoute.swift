@@ -56,14 +56,17 @@ public enum CallAudioRouteLogic {
 
     /// First route for a new call. Video prefers the loudspeaker unless a headset is already connected.
     public static func initialOutput(video: Bool, headsetAvailable: Bool) -> CallAudioOutput {
-        if headsetAvailable { return .headset }
-        if video { return .speaker }
-        return .receiver
+        initialOutput(video: video, headsetAvailable: headsetAvailable, shared: false)
     }
 
     public static func initialOutput(video: Bool, headsetAvailable: Bool, pad: Bool) -> CallAudioOutput {
+        initialOutput(video: video, headsetAvailable: headsetAvailable, pad: pad, shared: false)
+    }
+
+    /// Group calls and Alan voice start on the speaker. 1:1 voice stays on the earpiece.
+    public static func initialOutput(video: Bool, headsetAvailable: Bool, pad: Bool = false, shared: Bool) -> CallAudioOutput {
         if headsetAvailable { return .headset }
-        if pad { return .speaker }
-        return initialOutput(video: video, headsetAvailable: headsetAvailable)
+        if pad || video || shared { return .speaker }
+        return .receiver
     }
 }
