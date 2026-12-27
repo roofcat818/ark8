@@ -1,11 +1,18 @@
 export interface Env {
   RELAY_HUB: DurableObjectNamespace;
+  CALL_ROSTER: DurableObjectNamespace;
   IP_LIMITER?: RateLimit;
   IDENTITY_LIMITER?: RateLimit;
   CALL_LIMITER?: RateLimit;
   TURN_LIMITER?: RateLimit;
+  SFU_LIMITER?: RateLimit;
   TURN_KEY_ID?: string;
   TURN_KEY_API_TOKEN?: string;
+  SFU_APP_ID?: string;
+  SFU_APP_TOKEN?: string;
+  GIF_PROXY_SECRET?: string;
+  GIF_PROVIDER?: string;
+  KLIPY_API_KEY?: string;
   KODE_PUBLIC_BASE?: string;
   ALLOW_DEBUG_STATS?: string;
   TEST_NO_KEEPALIVE?: string;

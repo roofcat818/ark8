@@ -121,7 +121,7 @@ def main() -> None:
     add(test_frameworks, f"{{isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = ({package_product_test},); runOnlyForDeploymentPostprocessing = 0; }}")
 
     add(package_ref, "{isa = XCLocalSwiftPackageReference; relativePath = Packages/KODECore; }")
-    add(webrtc_ref, "{isa = XCRemoteSwiftPackageReference; repositoryURL = \"https://github.com/stasel/WebRTC.git\"; requirement = {kind = upToNextMajorVersion; minimumVersion = 125.0.0; }; }")
+    add(webrtc_ref, "{isa = XCRemoteSwiftPackageReference; repositoryURL = \"https://github.com/webrtc-sdk/Specs.git\"; requirement = {kind = exactVersion; version = 150.7871.10; }; }")
     add(package_product, "{isa = PBXBuildFile; productRef = " + uid("pkgref.KODECore") + "; }")
     add(webrtc_product, "{isa = PBXBuildFile; productRef = " + uid("pkgref.WebRTC") + "; }")
     add(package_product_test, "{isa = PBXBuildFile; productRef = " + uid("pkgref.KODECore.tests") + "; }")

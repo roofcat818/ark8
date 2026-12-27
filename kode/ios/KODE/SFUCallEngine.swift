@@ -1,0 +1,448 @@
+import AVFoundation
+import Foundation
+import UIKit
+import WebRTC
+import KODECore
+
+/// SFU call path. Media is frame-encrypted before it leaves the device; the SFU only forwards ciphertext.
+final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
+    var onConnected: (() -> Void)?
+    var onFailed: (() -> Void)?
+    var onRemoteVideo: ((RTCVideoTrack?) -> Void)?
+    var onLocalVideo: ((RTCVideoTrack?) -> Void)?
+    var onRoster: ((SFURosterSnapshot) -> Void)?
+
+    private static let factory: RTCPeerConnectionFactory = {
+        RTCInitializeSSL()
+        return RTCPeerConnectionFactory(
+            encoderFactory: RTCDefaultVideoEncoderFactory(),
+            decoderFactory: RTCDefaultVideoDecoderFactory()
+        )
+    }()
+
+    private var peer: RTCPeerConnection?
+    private var audioTrack: RTCAudioTrack?
+    private var videoTrack: RTCVideoTrack?
+    private var videoSource: RTCVideoSource?
+    private var capturer: RTCCameraVideoCapturer?
+    private let screenShare = CallScreenShare()
+    private var keyProvider: RTCFrameCryptorKeyProvider?
+    private var cryptors: [RTCFrameCryptor] = []
+    private var room = ""
+    private var sessionId = ""
+    private var localIdentity = ""
+    private var pulled = Set<String>()
+    private var rosterTask: Task<Void, Never>?
+    private var mutating = false
+    private(set) var cameraEnabled = false
+    private(set) var screenEnabled = false
+    private(set) var e2eeReady = false
+    var muted = false {
+        didSet { audioTrack?.isEnabled = !muted }
+    }
+
+    func start(
+        room: String,
+        identity: String,
+        mediaKey: Data,
+        iceServers: [IceServerConfig]
+    ) async throws {
+        stop()
+        self.room = room
+        self.localIdentity = identity
+        try KODEAudioSession.activate(mode: .voiceChat, preferSpeaker: false)
+        let rtcAudio = RTCAudioSession.sharedInstance()
+        rtcAudio.lockForConfiguration()
+        rtcAudio.useManualAudio = false
+        rtcAudio.isAudioEnabled = true
+        rtcAudio.unlockForConfiguration()
+
+        let config = RTCConfiguration()
+        config.iceServers = iceServers.map { server in
+            if let username = server.username, let credential = server.credential {
+                return RTCIceServer(urlStrings: server.urls, username: username, credential: credential)
+            }
+            return RTCIceServer(urlStrings: server.urls)
+        }
+        config.sdpSemantics = .unifiedPlan
+        config.continualGatheringPolicy = .gatherContinually
+        config.bundlePolicy = .maxBundle
+        config.rtcpMuxPolicy = .require
+        let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: ["DtlsSrtpKeyAgreement": kRTCMediaConstraintsValueTrue])
+        guard let peer = Self.factory.peerConnection(with: config, constraints: constraints, delegate: self) else {
+            throw NSError(domain: "KODECall", code: 20, userInfo: [NSLocalizedDescriptionKey: "SFU bağlantısı kurulamadı"])
+        }
+        self.peer = peer
+
+        let provider = RTCFrameCryptorKeyProvider(
+            ratchetSalt: CallMediaKey.ratchetSalt,
+            ratchetWindowSize: 0,
+            sharedKeyMode: true,
+            uncryptedMagicBytes: nil,
+            failureTolerance: -1,
+            keyRingSize: 16,
+            discardFrameWhenCryptorNotReady: true
+        )
+        provider.setSharedKey(mediaKey, with: 0)
+        keyProvider = provider
+
+        let audioConstraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+        let source = Self.factory.audioSource(with: audioConstraints)
+        let track = Self.factory.audioTrack(with: source, trackId: "kode-audio")
+        track.isEnabled = !muted
+        audioTrack = track
+        let audioInit = RTCRtpTransceiverInit()
+        audioInit.direction = .sendOnly
+        guard peer.addTransceiver(with: track, init: audioInit) != nil else {
+            throw NSError(domain: "KODECall", code: 21, userInfo: [NSLocalizedDescriptionKey: "Ses kanalı açılamadı"])
+        }
+
+        guard let joined = await SFUClient.join(room: room) else {
+            throw NSError(domain: "KODECall", code: 22, userInfo: [NSLocalizedDescriptionKey: "SFU odasına girilemedi"])
+        }
+        sessionId = joined.sessionId
+        onRoster?(joined.roster)
+
+        try await publishLocalTracks()
+        attachSenderCryptors()
+        guard e2eeReady else {
+            throw NSError(domain: "KODECall", code: 23, userInfo: [NSLocalizedDescriptionKey: "Kare şifreleme kurulamadı"])
+        }
+        startRosterLoop()
+    }
+
+    func rotateMediaKey(_ mediaKey: Data) {
+        keyProvider?.setSharedKey(mediaKey, with: 0)
+        cryptors.forEach { $0.keyIndex = 0 }
+    }
+
+    func setCameraEnabled(_ enabled: Bool) async -> Bool {
+        if enabled {
+            if screenEnabled { await setScreenShareEnabled(false) }
+            guard await SFUClient.setCamera(room: room, on: true, screenShare: false) else { return false }
+            startCamera()
+            cameraEnabled = true
+            try? await publishLocalTracks()
+            attachSenderCryptors()
+            return e2eeReady
+        }
+        capturer?.stopCapture()
+        videoTrack?.isEnabled = false
+        cameraEnabled = false
+        onLocalVideo?(nil)
+        _ = await SFUClient.setCamera(room: room, on: false, screenShare: screenEnabled)
+        return true
+    }
+
+    func setScreenShareEnabled(_ enabled: Bool) async -> Bool {
+        if enabled {
+            if cameraEnabled { _ = await setCameraEnabled(false) }
+            guard await SFUClient.setCamera(room: room, on: false, screenShare: true) else { return false }
+            startScreenTrack()
+            screenShare.start()
+            screenEnabled = true
+            try? await publishLocalTracks()
+            attachSenderCryptors()
+            return e2eeReady
+        }
+        screenShare.stop()
+        screenEnabled = false
+        if !cameraEnabled {
+            videoTrack?.isEnabled = false
+            onLocalVideo?(nil)
+        }
+        _ = await SFUClient.setCamera(room: room, on: cameraEnabled, screenShare: false)
+        return true
+    }
+
+    func applyRoute(speaker: Bool, bluetooth: Bool) {
+        try? KODEAudioSession.activate(mode: .voiceChat, preferSpeaker: speaker && !bluetooth)
+        if bluetooth {
+            try? AVAudioSession.sharedInstance().overrideOutputAudioPort(.none)
+        }
+    }
+
+    func stop() {
+        rosterTask?.cancel()
+        rosterTask = nil
+        capturer?.stopCapture()
+        capturer = nil
+        screenShare.stop()
+        screenShare.onFrame = nil
+        cryptors.forEach { $0.enabled = false }
+        cryptors.removeAll()
+        keyProvider = nil
+        videoTrack = nil
+        videoSource = nil
+        audioTrack = nil
+        cameraEnabled = false
+        screenEnabled = false
+        e2eeReady = false
+        pulled.removeAll()
+        onRemoteVideo?(nil)
+        onLocalVideo?(nil)
+        let closingRoom = room
+        let closingSession = sessionId
+        peer?.close()
+        peer = nil
+        RTCAudioSession.sharedInstance().isAudioEnabled = false
+        room = ""
+        sessionId = ""
+        if !closingRoom.isEmpty {
+            Task { await SFUClient.leave(room: closingRoom, sessionId: closingSession) }
+        }
+    }
+
+    private func publishLocalTracks() async throws {
+        guard let peer else { return }
+        let offer = try await createOffer(peer)
+        try await setLocal(peer, offer)
+        await waitForIceGathering(peer)
+        guard let local = peer.localDescription else {
+            throw NSError(domain: "KODECall", code: 24, userInfo: [NSLocalizedDescriptionKey: "Yerel SDP yok"])
+        }
+        var tracks: [[String: String]] = []
+        for transceiver in peer.transceivers {
+            guard let mid = transceiver.mid, let senderTrack = transceiver.sender.track else { continue }
+            let kind: String
+            if senderTrack.kind == kRTCMediaStreamTrackKindVideo {
+                kind = screenEnabled && !cameraEnabled ? "screen" : "video"
+            } else {
+                kind = "audio"
+            }
+            tracks.append(["mid": mid, "trackName": senderTrack.trackId, "kind": kind])
+        }
+        guard let response = await SFUClient.push(
+            room: room,
+            sessionId: sessionId,
+            sdp: local.sdp,
+            type: "offer",
+            tracks: tracks
+        ), let desc = response["sessionDescription"] as? [String: Any],
+           let sdp = desc["sdp"] as? String
+        else {
+            throw NSError(domain: "KODECall", code: 25, userInfo: [NSLocalizedDescriptionKey: "SFU yayın yanıtı alınamadı"])
+        }
+        try await setRemote(peer, RTCSessionDescription(type: .answer, sdp: sdp))
+    }
+
+    private func startRosterLoop() {
+        rosterTask?.cancel()
+        rosterTask = Task { [weak self] in
+            while let self, !Task.isCancelled {
+                if let snapshot = await SFUClient.roster(room: self.room) {
+                    await MainActor.run { self.onRoster?(snapshot) }
+                    await self.pullMissing(snapshot)
+                }
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+        }
+    }
+
+    private func pullMissing(_ snapshot: SFURosterSnapshot) async {
+        guard let peer, !sessionId.isEmpty else { return }
+        let wanted = snapshot.remoteTracks(excluding: localIdentity).filter { item in
+            !pulled.contains("\(item.sessionId)|\(item.track.trackName)")
+        }
+        guard !wanted.isEmpty else { return }
+        let tracks = wanted.map { ["sessionId": $0.sessionId, "trackName": $0.track.trackName] }
+        guard let response = await SFUClient.pull(room: room, sessionId: sessionId, tracks: tracks),
+              let desc = response["sessionDescription"] as? [String: Any],
+              let sdp = desc["sdp"] as? String
+        else { return }
+        do {
+            try await setRemote(peer, RTCSessionDescription(type: .offer, sdp: sdp))
+            let answer = try await createAnswer(peer)
+            try await setLocal(peer, answer)
+            await waitForIceGathering(peer)
+            guard let local = peer.localDescription else { return }
+            _ = await SFUClient.renegotiate(room: room, sessionId: sessionId, sdp: local.sdp)
+            wanted.forEach { pulled.insert("\($0.sessionId)|\($0.track.trackName)") }
+            attachReceiverCryptors()
+        } catch {
+            await MainActor.run { self.onFailed?() }
+        }
+    }
+
+    private func attachSenderCryptors() {
+        guard let peer, let keyProvider else {
+            e2eeReady = false
+            return
+        }
+        var attached = 0
+        for sender in peer.senders where sender.track != nil {
+            if cryptors.contains(where: { $0.participantId == "local-\(sender.senderId)" }) {
+                attached += 1
+                continue
+            }
+            guard let cryptor = RTCFrameCryptor(
+                factory: Self.factory,
+                rtpSender: sender,
+                participantId: "local-\(sender.senderId)",
+                algorithm: .aesGcm,
+                keyProvider: keyProvider
+            ) else { continue }
+            cryptor.enabled = true
+            cryptors.append(cryptor)
+            attached += 1
+        }
+        e2eeReady = attached > 0
+    }
+
+    private func attachReceiverCryptors() {
+        guard let peer, let keyProvider else { return }
+        for receiver in peer.receivers {
+            let pid = "remote-\(receiver.receiverId)"
+            if cryptors.contains(where: { $0.participantId == pid }) { continue }
+            guard let cryptor = RTCFrameCryptor(
+                factory: Self.factory,
+                rtpReceiver: receiver,
+                participantId: pid,
+                algorithm: .aesGcm,
+                keyProvider: keyProvider
+            ) else { continue }
+            cryptor.enabled = true
+            cryptors.append(cryptor)
+        }
+    }
+
+    private func startCamera() {
+        guard let peer else { return }
+        if videoTrack == nil {
+            let source = Self.factory.videoSource()
+            let capturer = RTCCameraVideoCapturer(delegate: source)
+            let track = Self.factory.videoTrack(with: source, trackId: "kode-video")
+            let videoInit = RTCRtpTransceiverInit()
+            videoInit.direction = .sendOnly
+            _ = peer.addTransceiver(with: track, init: videoInit)
+            videoSource = source
+            videoTrack = track
+            self.capturer = capturer
+            applyLowBandwidth(trackId: "kode-video")
+        }
+        videoTrack?.isEnabled = true
+        onLocalVideo?(videoTrack)
+        guard let device = RTCCameraVideoCapturer.captureDevices().first(where: { $0.position == .front })
+                ?? RTCCameraVideoCapturer.captureDevices().first else { return }
+        let formats = RTCCameraVideoCapturer.supportedFormats(for: device)
+        let format = formats.min(by: { lhs, rhs in
+            let lw = abs(Int(CMVideoFormatDescriptionGetDimensions(lhs.formatDescription).width) - KodeLimits.cameraWidthPx)
+            let rw = abs(Int(CMVideoFormatDescriptionGetDimensions(rhs.formatDescription).width) - KodeLimits.cameraWidthPx)
+            return lw < rw
+        }) ?? formats.last
+        guard let format else { return }
+        capturer?.startCapture(with: device, format: format, fps: KodeLimits.cameraFps)
+    }
+
+    private func startScreenTrack() {
+        guard let peer else { return }
+        if videoTrack == nil {
+            let source = Self.factory.videoSource()
+            let track = Self.factory.videoTrack(with: source, trackId: "kode-screen")
+            let videoInit = RTCRtpTransceiverInit()
+            videoInit.direction = .sendOnly
+            _ = peer.addTransceiver(with: track, init: videoInit)
+            videoSource = source
+            videoTrack = track
+            applyLowBandwidth(trackId: "kode-screen")
+        }
+        videoTrack?.isEnabled = true
+        onLocalVideo?(videoTrack)
+        screenShare.onFrame = { [weak self] frame in
+            self?.videoSource?.capturer(RTCVideoCapturer(), didCapture: frame)
+        }
+    }
+
+    private func applyLowBandwidth(trackId: String) {
+        guard let sender = peer?.senders.first(where: { $0.track?.trackId == trackId }) else { return }
+        let params = sender.parameters
+        if params.encodings.isEmpty {
+            let encoding = RTCRtpEncodingParameters()
+            encoding.isActive = true
+            encoding.maxFramerate = NSNumber(value: KodeLimits.cameraFps)
+            encoding.maxBitrateBps = NSNumber(value: 180_000)
+            params.encodings = [encoding]
+        } else {
+            for encoding in params.encodings {
+                encoding.maxFramerate = NSNumber(value: KodeLimits.cameraFps)
+                encoding.maxBitrateBps = NSNumber(value: 180_000)
+            }
+        }
+        sender.parameters = params
+    }
+
+    private func createOffer(_ peer: RTCPeerConnection) async throws -> RTCSessionDescription {
+        try await withCheckedThrowingContinuation { continuation in
+            let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+            peer.offer(for: constraints) { sdp, error in
+                if let sdp { continuation.resume(returning: sdp) }
+                else { continuation.resume(throwing: error ?? NSError(domain: "KODECall", code: 26)) }
+            }
+        }
+    }
+
+    private func createAnswer(_ peer: RTCPeerConnection) async throws -> RTCSessionDescription {
+        try await withCheckedThrowingContinuation { continuation in
+            let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+            peer.answer(for: constraints) { sdp, error in
+                if let sdp { continuation.resume(returning: sdp) }
+                else { continuation.resume(throwing: error ?? NSError(domain: "KODECall", code: 27)) }
+            }
+        }
+    }
+
+    private func setLocal(_ peer: RTCPeerConnection, _ sdp: RTCSessionDescription) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            peer.setLocalDescription(sdp) { error in
+                if let error { continuation.resume(throwing: error) }
+                else { continuation.resume() }
+            }
+        }
+    }
+
+    private func setRemote(_ peer: RTCPeerConnection, _ sdp: RTCSessionDescription) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            peer.setRemoteDescription(sdp) { error in
+                if let error { continuation.resume(throwing: error) }
+                else { continuation.resume() }
+            }
+        }
+    }
+
+    private func waitForIceGathering(_ peer: RTCPeerConnection) async {
+        for _ in 0..<20 {
+            if peer.iceGatheringState == .complete { return }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+    }
+
+    func peerConnection(_ peerConnection: RTCPeerConnection, didChange stateChanged: RTCSignalingState) {}
+    func peerConnection(_ peerConnection: RTCPeerConnection, didAdd stream: RTCMediaStream) {}
+    func peerConnection(_ peerConnection: RTCPeerConnection, didRemove stream: RTCMediaStream) {}
+    func peerConnectionShouldNegotiate(_ peerConnection: RTCPeerConnection) {}
+
+    func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceConnectionState) {
+        DispatchQueue.main.async {
+            switch newState {
+            case .connected, .completed:
+                self.onConnected?()
+            case .failed, .closed:
+                self.onFailed?()
+            default:
+                break
+            }
+        }
+    }
+
+    func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceGatheringState) {}
+    func peerConnection(_ peerConnection: RTCPeerConnection, didGenerate candidate: RTCIceCandidate) {}
+    func peerConnection(_ peerConnection: RTCPeerConnection, didRemove candidates: [RTCIceCandidate]) {}
+    func peerConnection(_ peerConnection: RTCPeerConnection, didOpen dataChannel: RTCDataChannel) {}
+
+    func peerConnection(_ peerConnection: RTCPeerConnection, didAdd rtpReceiver: RTCRtpReceiver, streams: [RTCMediaStream]) {
+        attachReceiverCryptors()
+        if let track = rtpReceiver.track as? RTCVideoTrack {
+            DispatchQueue.main.async { self.onRemoteVideo?(track) }
+        }
+    }
+}

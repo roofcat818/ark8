@@ -70,6 +70,15 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         }
     }
 
+    func keepWarm() {
+        ensureConnected()
+        if connected && !useHTTPS {
+            send(["t": "ping"])
+            DeliveryMetrics.event("ws-warm")
+        }
+        startPing(interval: 8)
+    }
+
     func disconnect() {
         reconnectWork?.cancel()
         reconnectWork = nil
@@ -413,10 +422,10 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         }
     }
 
-    private func startPing() {
+    private func startPing(interval: TimeInterval = 15) {
         pingTimer?.cancel()
         let timer = DispatchSource.makeTimerSource(queue: .main)
-        timer.schedule(deadline: .now() + 15, repeating: 15)
+        timer.schedule(deadline: .now() + interval, repeating: interval)
         timer.setEventHandler { [weak self] in
             guard let self, !self.useHTTPS else { return }
             self.send(["t": "ping"])

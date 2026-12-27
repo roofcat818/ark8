@@ -250,8 +250,8 @@ struct ChatScreen: View {
                     VoiceNoteBubble(message: message)
                 } else if message.kind == .videoNote {
                     VideoNoteBubble(message: message)
-                } else if message.kind == .text, message.text.contains("giphy.com") || message.text.contains(".gif") || message.text.contains(".mp4") {
-                    GIFBubble(url: message.text)
+                } else if message.kind == .text, GIFProxy.isWorkerProxy(message.text) || message.text.contains("giphy.com") || message.text.contains(".gif") || message.text.contains(".mp4") {
+                    GIFBubble(url: GIFProxy.displayURL(message.text))
                 } else if message.kind == .feedVideo, let card = message.feedCard {
                     FeedVideoCardView(card: card) { playingFeed = card }
                 } else if message.kind == .viewOncePhoto || message.kind == .viewOnceVideo {
@@ -842,7 +842,7 @@ struct GIFDrawer: View {
 struct GIFBubble: View {
     let url: String
     var body: some View {
-        AsyncImage(url: URL(string: url.replacingOccurrences(of: ".mp4", with: ".gif"))) { image in
+        AsyncImage(url: URL(string: GIFProxy.displayURL(url))) { image in
             image.resizable().scaledToFit()
         } placeholder: {
             ProgressView()
@@ -1020,6 +1020,7 @@ struct MessageActionBar: View {
     var onDismiss: () -> Void
 
     private let reactions = ["❤️", "😂", "👍", "🔥", "😮", "😢"]
+    @State private var showReactionPicker = false
 
     var body: some View {
         ZStack {
@@ -1032,6 +1033,13 @@ struct MessageActionBar: View {
                         Button(emoji) { onReact(emoji) }
                             .font(.title2)
                     }
+                    Button {
+                        showReactionPicker = true
+                    } label: {
+                        Image(systemName: "plus.circle.fill")
+                            .font(.title2)
+                    }
+                    .accessibilityLabel("Başka emoji")
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
@@ -1055,5 +1063,12 @@ struct MessageActionBar: View {
             }
         }
         .foregroundStyle(model.palette.text)
+        .sheet(isPresented: $showReactionPicker) {
+            EmojiStickerDrawer { emoji in
+                onReact(emoji)
+                showReactionPicker = false
+            }
+            .presentationDetents([.medium, .large])
+        }
     }
 }

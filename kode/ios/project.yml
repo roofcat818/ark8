@@ -14,8 +14,8 @@ packages:
   KODECore:
     path: Packages/KODECore
   WebRTC:
-    url: https://github.com/stasel/WebRTC.git
-    from: 125.0.0
+    url: https://github.com/webrtc-sdk/Specs.git
+    exactVersion: 150.7871.10
 targets:
   KODE:
     type: application

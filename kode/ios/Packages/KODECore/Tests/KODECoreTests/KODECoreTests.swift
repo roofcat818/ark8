@@ -885,4 +885,72 @@ final class KODECoreTests: XCTestCase {
         KODEDebug.deliveryTiming = false
         DeliveryMetrics.reset()
     }
+
+    func testSharedLimitsMatchProductCaps() {
+        XCTAssertEqual(KodeLimits.groupMembersMax, 8)
+        XCTAssertEqual(KodeLimits.voiceParticipantsMax, 8)
+        XCTAssertEqual(KodeLimits.simultaneousCamerasMax, 4)
+        XCTAssertEqual(KodeLimits.roomsPerAlanMax, 8)
+        XCTAssertEqual(KodeLimits.alanMembersMax, 50)
+        XCTAssertEqual(KodeLimits.cameraWidthPx, 320)
+        XCTAssertEqual(KodeLimits.cameraFps, 9)
+    }
+
+    func testCallMediaKeyRotatesAndStaysBoundToRoom() {
+        let callKey = CallFrame.freshCallKey()
+        let first = CallMediaKey.derive(callKey: callKey, room: "room-a", epoch: 1)
+        let again = CallMediaKey.derive(callKey: callKey, room: "room-a", epoch: 1)
+        let otherRoom = CallMediaKey.derive(callKey: callKey, room: "room-b", epoch: 1)
+        XCTAssertEqual(first, again)
+        XCTAssertEqual(first.count, 32)
+        XCTAssertNotEqual(first, otherRoom)
+        let rotated = CallMediaKey.rotate(callKey: callKey, room: "room-a", epoch: 1)
+        XCTAssertEqual(rotated.epoch, 2)
+        XCTAssertNotEqual(rotated.key, first)
+    }
+
+    func testSFUNeverSelectedWithoutFrameE2EE() {
+        XCTAssertEqual(CallTransportPolicy.choose(sfuAvailable: true, frameE2EEReady: true), .sfu)
+        XCTAssertEqual(CallTransportPolicy.choose(sfuAvailable: true, frameE2EEReady: false), .p2p)
+        XCTAssertEqual(CallTransportPolicy.choose(sfuAvailable: false, frameE2EEReady: true), .p2p)
+        XCTAssertEqual(CallTransportPolicy.choose(sfuAvailable: true, frameE2EEReady: true, preferSFU: false), .p2p)
+    }
+
+    func testRosterRemoteTracksAndCameraSlots() {
+        let snapshot = SFURosterSnapshot(
+            room: "room",
+            participants: [
+                SFURosterParticipant(identity: "aa", sessionId: "s1", cameraOn: true, screenShare: false, tracks: [
+                    SFURosterTrack(trackName: "audio", kind: "audio"),
+                    SFURosterTrack(trackName: "video", kind: "video"),
+                ]),
+                SFURosterParticipant(identity: "bb", sessionId: "s2", cameraOn: false, screenShare: true, tracks: [
+                    SFURosterTrack(trackName: "audio", kind: "audio"),
+                    SFURosterTrack(trackName: "screen", kind: "screen"),
+                ]),
+            ],
+            cameras: 2,
+            epoch: 3
+        )
+        let remote = snapshot.remoteTracks(excluding: "aa")
+        XCTAssertEqual(remote.count, 2)
+        XCTAssertEqual(remote.first?.sessionId, "s2")
+        XCTAssertTrue(snapshot.cameraSlotsFree)
+    }
+
+    func testEmojiSearchAndAnyEmojiReaction() {
+        XCTAssertTrue(EmojiSearch.search("kalp").contains("❤️"))
+        XCTAssertTrue(EmojiSearch.search("").contains("😀"))
+        XCTAssertTrue(EmojiSearch.isReaction("🔥"))
+        XCTAssertTrue(EmojiSearch.isReaction("🫶"))
+        XCTAssertFalse(EmojiSearch.isReaction("hello"))
+    }
+
+    func testGIFProxyHelpersKeepWorkerURLsIntact() {
+        let worker = "https://kode-relay.kode-relay.workers.dev/v1/gif?src=https%3A%2F%2Fmedia.giphy.com%2Fx.gif&exp=1&sig=ab"
+        XCTAssertTrue(GIFProxy.isWorkerProxy(worker))
+        XCTAssertEqual(GIFProxy.displayURL(worker), worker)
+        XCTAssertTrue(GIFProxy.isDirectProviderURL("https://media.giphy.com/media/x/giphy.gif"))
+        XCTAssertFalse(GIFProxy.isDirectProviderURL(worker))
+    }
 }

@@ -1,4 +1,5 @@
 import Foundation
+import KODECore
 
 enum EmojiCatalog {
     static let categories: [(String, [String])] = [
@@ -17,7 +18,9 @@ enum EmojiCatalog {
     static func search(_ query: String) -> [String] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if q.isEmpty { return all }
-        return all.filter { $0.contains(q) }
+        let named = Set(EmojiSearch.search(q))
+        let glyphs = all.filter { $0.contains(q) }
+        return Array(named.union(glyphs))
     }
 }
 

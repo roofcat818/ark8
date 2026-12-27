@@ -1,7 +1,14 @@
 import {
   CALL_AUDIO_MAX_BYTES,
   CALL_SIGNAL_MAX_BYTES,
+  GROUP_MEMBERS_MAX,
   MAX_JSON_BYTES,
+  ALAN_MEMBERS_MAX,
+  ROOMS_PER_ALAN_MAX,
+  ROOM_RE,
+  SFU_JSON_MAX_BYTES,
+  SIMULTANEOUS_CAMERAS_MAX,
+  VOICE_PARTICIPANTS_MAX,
 } from "./constants";
 import { verifyRequestAuth } from "./auth";
 import type { Env } from "./env";
@@ -25,20 +32,25 @@ import {
   youtubeEmbeddable,
   type FeedItem,
 } from "./feeds";
+import { proxyGifFile, rewriteGifItems, searchGifs, type GifItem } from "./gif";
 import { RelayHub } from "./hub";
 import { NonceCache, TokenBucket } from "./limits";
+import { CallRoster } from "./roster";
+import { sfuConfigured, sfuPublicError, sfuRequest } from "./sfu";
 import { statusPage } from "./status";
 import { mintTurnCredentials } from "./turn";
 
-export { RelayHub };
+export { RelayHub, CallRoster };
 
 const feedCache = new MemoryCache<FeedItem[]>();
-const gifCache = new MemoryCache<Array<{ id: string; previewUrl: string; mp4Url: string; title: string }>>();
+const gifCache = new MemoryCache<GifItem[]>();
 const resolveCache = new MemoryCache<{ channelId: string; title: string }>();
 const ipBuckets = new TokenBucket(8, 240);
 const identityBuckets = new TokenBucket(6, 180);
 const callBuckets = new TokenBucket(50, 400);
 const turnBuckets = new TokenBucket(0.3, 12);
+const sfuBuckets = new TokenBucket(4, 40);
+const gifBuckets = new TokenBucket(8, 60);
 const nonces = new NonceCache();
 
 const PUBLIC_GET = new Set([
@@ -46,10 +58,23 @@ const PUBLIC_GET = new Set([
   "/health",
   "/v1/feeds",
   "/v1/gifs",
+  "/v1/gif",
   "/v1/feeds/player",
   "/v1/feeds/resolve",
   "/v1/now-playing/lastfm",
   "/v1/now-playing/oembed",
+]);
+
+const SFU_PATHS = new Set([
+  "/v1/sfu/status",
+  "/v1/sfu/join",
+  "/v1/sfu/push",
+  "/v1/sfu/pull",
+  "/v1/sfu/renegotiate",
+  "/v1/sfu/close",
+  "/v1/sfu/leave",
+  "/v1/sfu/roster",
+  "/v1/sfu/camera",
 ]);
 
 const HUB_PATHS = new Set([
@@ -95,8 +120,9 @@ export default {
 
     const isWs = request.headers.get("Upgrade")?.toLowerCase() === "websocket" && path === "/v1/ws";
     const isTurn = request.method === "POST" && path === "/v1/turn-credentials";
+    const isSfu = request.method === "POST" && SFU_PATHS.has(path);
     const isHub = HUB_PATHS.has(path) || isWs;
-    if (!isHub && !isTurn) {
+    if (!isHub && !isTurn && !isSfu) {
       return new Response(null, { status: 404, headers: { "cache-control": "no-store" } });
     }
 
@@ -116,6 +142,11 @@ export default {
       if (!(await allowTurn(env, auth.identity, ipKey))) return json(429, { ok: false, c: "rate_limited" });
       const minted = await mintTurnCredentials(env);
       return jsonBody(200, { ok: true, iceServers: minted.iceServers, turn: minted.turn, ttl: 3600 });
+    }
+
+    if (isSfu) {
+      if (!(await allowSfu(env, auth.identity))) return json(429, { ok: false, c: "rate_limited" });
+      return handleSfu(request, path, body, env, auth.identity);
     }
 
     if (callPath) {
@@ -141,7 +172,13 @@ async function handlePublicGet(request: Request, url: URL, env: Env): Promise<Re
   const path = url.pathname;
   const publicBase = (env.KODE_PUBLIC_BASE ?? url.origin).replace(/\/$/, "");
   if (path === "/v1/feeds") return handleFeeds(url);
-  if (path === "/v1/gifs") return handleGifs(url);
+  if (path === "/v1/gifs") return handleGifs(url, env, publicBase);
+  if (path === "/v1/gif") {
+    if (!gifBuckets.take(`gif:${request.headers.get("cf-connecting-ip") ?? "local"}`)) {
+      return json(429, { ok: false, c: "rate_limited" });
+    }
+    return proxyGifFile(env, url);
+  }
   if (path === "/v1/feeds/player") return handleFeedPlayer(url, publicBase);
   if (path === "/v1/feeds/resolve") return handleFeedResolve(url);
   if (path === "/v1/now-playing/lastfm") return handleLastFm(url);
@@ -201,31 +238,173 @@ async function refreshFeeds(cacheKey: string, category: string, region: string, 
   return items.length ? items : (feedCache.peek(cacheKey) ?? []);
 }
 
-async function handleGifs(url: URL): Promise<Response> {
+async function handleGifs(url: URL, env: Env, publicBase: string): Promise<Response> {
   const query = (url.searchParams.get("q") ?? "").trim().slice(0, 80);
-  const cacheKey = query || "__trending__";
+  const cacheKey = `${(env.GIF_PROVIDER ?? "giphy").toLowerCase()}|${query || "__trending__"}`;
   const cached = gifCache.peek(cacheKey);
-  if (cached) return jsonBody(200, { ok: true, items: cached });
-  const endpoint = query
-    ? `https://api.giphy.com/v1/gifs/search?api_key=sXpGFDGZs0Dv1mmNFvYaGUvYwKX0PWIh&q=${encodeURIComponent(query)}&limit=24&rating=pg`
-    : "https://api.giphy.com/v1/gifs/trending?api_key=sXpGFDGZs0Dv1mmNFvYaGUvYwKX0PWIh&limit=24&rating=pg";
+  if (cached) return jsonBody(200, { ok: true, items: await rewriteGifItems(env, publicBase, cached) });
   try {
-    const upstream = await fetch(endpoint);
-    if (!upstream.ok) return jsonBody(200, { ok: true, items: [] });
-    const payload = (await upstream.json()) as {
-      data?: Array<{ id?: string; title?: string; images?: Record<string, { url?: string; mp4?: string }> }>;
-    };
-    const items = (payload.data ?? []).flatMap((gif) => {
-      const preview = gif.images?.fixed_height?.url ?? gif.images?.original?.url ?? "";
-      const mp4 = gif.images?.original_mp4?.mp4 ?? gif.images?.fixed_height?.mp4 ?? "";
-      if (!gif.id || (!preview && !mp4)) return [];
-      return [{ id: gif.id, previewUrl: preview, mp4Url: mp4, title: gif.title ?? "" }];
-    });
+    const items = await searchGifs(env, query);
     gifCache.set(cacheKey, items);
-    return jsonBody(200, { ok: true, items });
+    return jsonBody(200, { ok: true, items: await rewriteGifItems(env, publicBase, items) });
   } catch {
     return jsonBody(200, { ok: true, items: [] });
   }
+}
+
+async function handleSfu(
+  _request: Request,
+  path: string,
+  bodyBuf: ArrayBuffer,
+  env: Env,
+  identity: string,
+): Promise<Response> {
+  const limits = {
+    groupMembersMax: GROUP_MEMBERS_MAX,
+    voiceParticipantsMax: VOICE_PARTICIPANTS_MAX,
+    simultaneousCamerasMax: SIMULTANEOUS_CAMERAS_MAX,
+    roomsPerAlanMax: ROOMS_PER_ALAN_MAX,
+    alanMembersMax: ALAN_MEMBERS_MAX,
+  };
+  if (path === "/v1/sfu/status") {
+    return jsonBody(200, {
+      ok: true,
+      sfu: sfuConfigured(env),
+      e2eeRequired: true,
+      fallback: "p2p",
+      limits,
+    });
+  }
+  if (!sfuConfigured(env)) {
+    return json(503, { ok: false, c: "sfu_unavailable", fallback: "p2p" });
+  }
+  const body = parseJson(bodyBuf);
+  const room = typeof body.room === "string" ? body.room : "";
+  if (!ROOM_RE.test(room)) return json(400, { ok: false, c: "bad_room" });
+
+  if (path === "/v1/sfu/join") {
+    const created = await sfuRequest(env, "POST", "/sessions/new", undefined);
+    const createdOut = sfuPublicError(created.status, created.json);
+    if (createdOut.status !== 200) return jsonBody(createdOut.status, createdOut.body);
+    const sessionId = typeof created.json.sessionId === "string" ? created.json.sessionId : "";
+    if (!sessionId) return json(502, { ok: false, c: "sfu_error" });
+    const roster = await rosterFetch(env, room, identity, "/join", { room, sessionId });
+    if (roster.status !== 200) return roster;
+    const rosterJson = (await roster.json()) as Record<string, unknown>;
+    return jsonBody(200, { ok: true, sessionId, roster: rosterJson.roster, limits });
+  }
+
+  if (path === "/v1/sfu/leave") {
+    const sessionId = typeof body.sessionId === "string" ? body.sessionId : "";
+    if (sessionId) {
+      await sfuRequest(env, "PUT", `/sessions/${encodeURIComponent(sessionId)}/tracks/close`, {
+        tracks: [],
+        force: true,
+      });
+    }
+    return rosterFetch(env, room, identity, "/leave", { room });
+  }
+
+  if (path === "/v1/sfu/roster") {
+    return rosterFetch(env, room, identity, "/roster", { room });
+  }
+
+  if (path === "/v1/sfu/camera") {
+    return rosterFetch(env, room, identity, "/camera", {
+      room,
+      on: body.on === true,
+      screenShare: body.screenShare === true,
+    });
+  }
+
+  const sessionId = typeof body.sessionId === "string" ? body.sessionId : "";
+  if (!sessionId) return json(400, { ok: false, c: "bad_session" });
+  const owner = await rosterFetch(env, room, identity, "/owner", { room, sessionId });
+  if (owner.status !== 200) return owner;
+
+  if (path === "/v1/sfu/push") {
+    const tracks = Array.isArray(body.tracks) ? body.tracks : [];
+    const rosterTracks = tracks.flatMap((item) => {
+      if (!item || typeof item !== "object") return [];
+      const rec = item as Record<string, unknown>;
+      const trackName = typeof rec.trackName === "string" ? rec.trackName : "";
+      const kind = rec.kind === "video" || rec.kind === "screen" || rec.kind === "audio" ? rec.kind : "audio";
+      const mid = typeof rec.mid === "string" ? rec.mid : undefined;
+      return trackName ? [{ trackName, kind, mid }] : [];
+    });
+    const claimed = await rosterFetch(env, room, identity, "/tracks", { room, tracks: rosterTracks });
+    if (claimed.status !== 200) return claimed;
+    const pushed = await sfuRequest(env, "POST", `/sessions/${encodeURIComponent(sessionId)}/tracks/new`, {
+      sessionDescription: body.sessionDescription,
+      tracks: tracks.map((item) => {
+        const rec = (item ?? {}) as Record<string, unknown>;
+        return { location: "local", mid: rec.mid, trackName: rec.trackName };
+      }),
+    });
+    const out = sfuPublicError(pushed.status, pushed.json);
+    return jsonBody(out.status, out.body);
+  }
+
+  if (path === "/v1/sfu/pull") {
+    const tracks = Array.isArray(body.tracks) ? body.tracks : [];
+    const pulled = await sfuRequest(env, "POST", `/sessions/${encodeURIComponent(sessionId)}/tracks/new`, {
+      tracks: tracks.map((item) => {
+        const rec = (item ?? {}) as Record<string, unknown>;
+        return { location: "remote", sessionId: rec.sessionId, trackName: rec.trackName };
+      }),
+    });
+    const out = sfuPublicError(pulled.status, pulled.json);
+    return jsonBody(out.status, out.body);
+  }
+
+  if (path === "/v1/sfu/renegotiate") {
+    const negotiated = await sfuRequest(env, "PUT", `/sessions/${encodeURIComponent(sessionId)}/renegotiate`, {
+      sessionDescription: body.sessionDescription,
+    });
+    const out = sfuPublicError(negotiated.status, negotiated.json);
+    return jsonBody(out.status, out.body);
+  }
+
+  if (path === "/v1/sfu/close") {
+    const closed = await sfuRequest(env, "PUT", `/sessions/${encodeURIComponent(sessionId)}/tracks/close`, {
+      tracks: body.tracks ?? [],
+      sessionDescription: body.sessionDescription,
+      force: body.force === true,
+    });
+    const out = sfuPublicError(closed.status, closed.json);
+    return jsonBody(out.status, out.body);
+  }
+
+  return json(404, { ok: false, c: "not_found" });
+}
+
+async function rosterFetch(
+  env: Env,
+  room: string,
+  identity: string,
+  suffix: string,
+  payload: Record<string, unknown>,
+): Promise<Response> {
+  const stub = env.CALL_ROSTER.get(env.CALL_ROSTER.idFromName(room));
+  return stub.fetch(`https://roster${suffix}`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-kode-identity": identity,
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
+function parseJson(body: ArrayBuffer): Record<string, unknown> {
+  if (body.byteLength === 0) return {};
+  try {
+    const value = JSON.parse(new TextDecoder().decode(body)) as unknown;
+    if (value && typeof value === "object" && !Array.isArray(value)) return value as Record<string, unknown>;
+  } catch {
+    /* ignore */
+  }
+  return {};
 }
 
 function handleFeedPlayer(url: URL, origin: string): Response {
@@ -329,6 +508,7 @@ async function fetchLike(
 function bodyLimit(path: string, method: string): number {
   if (path === "/v1/call-audio" && method === "POST") return CALL_AUDIO_MAX_BYTES;
   if (path === "/v1/call-signal" && method === "POST") return CALL_SIGNAL_MAX_BYTES;
+  if (path.startsWith("/v1/sfu/")) return SFU_JSON_MAX_BYTES;
   return MAX_JSON_BYTES;
 }
 
@@ -374,6 +554,14 @@ async function allowTurn(env: Env, identity: string, ip: string): Promise<boolea
     if (!result.success) return false;
   }
   return turnBuckets.take(`turn:${identity}`) && turnBuckets.take(`turn-ip:${ip}`);
+}
+
+async function allowSfu(env: Env, identity: string): Promise<boolean> {
+  if (env.SFU_LIMITER) {
+    const result = await env.SFU_LIMITER.limit({ key: `sfu:${identity}` });
+    if (!result.success) return false;
+  }
+  return sfuBuckets.take(`sfu:${identity}`);
 }
 
 function json(status: number, body: Record<string, unknown>): Response {

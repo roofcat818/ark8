@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreMedia
 import Foundation
 import UIKit
 import WebRTC
@@ -226,10 +227,15 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
         }
         videoTrack?.isEnabled = true
         guard let device = RTCCameraVideoCapturer.captureDevices().first(where: { $0.position == .front })
-                ?? RTCCameraVideoCapturer.captureDevices().first,
-              let format = RTCCameraVideoCapturer.supportedFormats(for: device).last else { return }
-        let fps = format.videoSupportedFrameRateRanges.map(\.maxFrameRate).max() ?? 24
-        capturer?.startCapture(with: device, format: format, fps: Int(min(fps, 24)))
+                ?? RTCCameraVideoCapturer.captureDevices().first else { return }
+        let formats = RTCCameraVideoCapturer.supportedFormats(for: device)
+        let format = formats.min(by: { lhs, rhs in
+            let lw = abs(Int(CMVideoFormatDescriptionGetDimensions(lhs.formatDescription).width) - KodeLimits.cameraWidthPx)
+            let rw = abs(Int(CMVideoFormatDescriptionGetDimensions(rhs.formatDescription).width) - KodeLimits.cameraWidthPx)
+            return lw < rw
+        }) ?? formats.last
+        guard let format else { return }
+        capturer?.startCapture(with: device, format: format, fps: KodeLimits.cameraFps)
     }
 
     private func flushCandidates() {

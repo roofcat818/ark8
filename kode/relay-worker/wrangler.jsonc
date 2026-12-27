@@ -10,6 +10,10 @@
       {
         "name": "RELAY_HUB",
         "class_name": "RelayHub"
+      },
+      {
+        "name": "CALL_ROSTER",
+        "class_name": "CallRoster"
       }
     ]
   },
@@ -17,6 +21,10 @@
     {
       "tag": "v1",
       "new_sqlite_classes": ["RelayHub"]
+    },
+    {
+      "tag": "v2",
+      "new_sqlite_classes": ["CallRoster"]
     }
   ],
   "ratelimits": [
@@ -39,6 +47,11 @@
       "name": "TURN_LIMITER",
       "namespace_id": "8104",
       "simple": { "limit": 12, "period": 60 }
+    },
+    {
+      "name": "SFU_LIMITER",
+      "namespace_id": "8105",
+      "simple": { "limit": 240, "period": 60 }
     }
   ],
   "vars": {

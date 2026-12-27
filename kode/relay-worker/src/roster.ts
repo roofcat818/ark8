@@ -1,0 +1,247 @@
+import { DurableObject } from "cloudflare:workers";
+import {
+  SFU_SESSION_IDLE_MS,
+  SIMULTANEOUS_CAMERAS_MAX,
+  VOICE_PARTICIPANTS_MAX,
+} from "./constants";
+import type { Env } from "./env";
+
+export type TrackKind = "audio" | "video" | "screen";
+
+export interface RosterTrack {
+  trackName: string;
+  kind: TrackKind;
+  mid?: string;
+}
+
+export interface RosterParticipant {
+  identity: string;
+  sessionId: string;
+  joinedAt: number;
+  lastSeen: number;
+  cameraOn: boolean;
+  screenShare: boolean;
+  tracks: RosterTrack[];
+}
+
+export interface RosterSnapshot {
+  room: string;
+  participants: RosterParticipant[];
+  cameras: number;
+  epoch: number;
+}
+
+export class CallRosterState {
+  readonly participants = new Map<string, RosterParticipant>();
+  epoch = 1;
+
+  constructor(
+    readonly room: string,
+    private readonly now: () => number = () => Date.now(),
+  ) {}
+
+  sweep(): void {
+    const cutoff = this.now() - SFU_SESSION_IDLE_MS;
+    let changed = false;
+    for (const [identity, participant] of this.participants) {
+      if (participant.lastSeen < cutoff) {
+        this.participants.delete(identity);
+        changed = true;
+      }
+    }
+    if (changed) this.epoch += 1;
+  }
+
+  join(identity: string, sessionId: string): { ok: true; participant: RosterParticipant } | { ok: false; c: string } {
+    this.sweep();
+    const existing = this.participants.get(identity);
+    if (existing) {
+      existing.sessionId = sessionId;
+      existing.lastSeen = this.now();
+      return { ok: true, participant: existing };
+    }
+    if (this.participants.size >= VOICE_PARTICIPANTS_MAX) {
+      return { ok: false, c: "room_full" };
+    }
+    const participant: RosterParticipant = {
+      identity,
+      sessionId,
+      joinedAt: this.now(),
+      lastSeen: this.now(),
+      cameraOn: false,
+      screenShare: false,
+      tracks: [],
+    };
+    this.participants.set(identity, participant);
+    this.epoch += 1;
+    return { ok: true, participant };
+  }
+
+  leave(identity: string): boolean {
+    this.sweep();
+    const removed = this.participants.delete(identity);
+    if (removed) this.epoch += 1;
+    return removed;
+  }
+
+  touch(identity: string): RosterParticipant | null {
+    this.sweep();
+    const participant = this.participants.get(identity);
+    if (!participant) return null;
+    participant.lastSeen = this.now();
+    return participant;
+  }
+
+  sessionOwner(sessionId: string): RosterParticipant | null {
+    this.sweep();
+    for (const participant of this.participants.values()) {
+      if (participant.sessionId === sessionId) return participant;
+    }
+    return null;
+  }
+
+  setTracks(identity: string, tracks: RosterTrack[]): { ok: true } | { ok: false; c: string } {
+    const participant = this.touch(identity);
+    if (!participant) return { ok: false, c: "not_in_room" };
+    const wantsVideo = tracks.some((track) => track.kind === "video" || track.kind === "screen");
+    if (wantsVideo && !participant.cameraOn && !participant.screenShare) {
+      const cameras = this.cameraCount();
+      if (cameras >= SIMULTANEOUS_CAMERAS_MAX) return { ok: false, c: "camera_limit" };
+    }
+    participant.tracks = tracks;
+    participant.cameraOn = tracks.some((track) => track.kind === "video");
+    participant.screenShare = tracks.some((track) => track.kind === "screen");
+    return { ok: true };
+  }
+
+  setCamera(identity: string, on: boolean, screenShare: boolean): { ok: true } | { ok: false; c: string } {
+    const participant = this.touch(identity);
+    if (!participant) return { ok: false, c: "not_in_room" };
+    const currently = participant.cameraOn || participant.screenShare;
+    const next = on || screenShare;
+    if (next && !currently && this.cameraCount() >= SIMULTANEOUS_CAMERAS_MAX) {
+      return { ok: false, c: "camera_limit" };
+    }
+    participant.cameraOn = on;
+    participant.screenShare = screenShare;
+    if (!next) {
+      participant.tracks = participant.tracks.filter((track) => track.kind === "audio");
+    }
+    return { ok: true };
+  }
+
+  cameraCount(): number {
+    let count = 0;
+    for (const participant of this.participants.values()) {
+      if (participant.cameraOn || participant.screenShare) count += 1;
+    }
+    return count;
+  }
+
+  snapshot(): RosterSnapshot {
+    this.sweep();
+    return {
+      room: this.room,
+      participants: [...this.participants.values()].map((participant) => ({
+        ...participant,
+        tracks: participant.tracks.map((track) => ({ ...track })),
+      })),
+      cameras: this.cameraCount(),
+      epoch: this.epoch,
+    };
+  }
+}
+
+export class CallRoster extends DurableObject<Env> {
+  private state: CallRosterState | null = null;
+
+  private roster(room: string): CallRosterState {
+    if (!this.state || this.state.room !== room) {
+      this.state = new CallRosterState(room);
+    }
+    return this.state;
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    const identity = request.headers.get("x-kode-identity") ?? "";
+    if (!/^[0-9a-f]{64}$/.test(identity)) {
+      return json(401, { ok: false, c: "unsigned" });
+    }
+    const url = new URL(request.url);
+    const body = request.method === "GET" ? {} : await readJson(request);
+    const room = typeof body.room === "string" ? body.room : (url.searchParams.get("room") ?? "");
+    if (!room) return json(400, { ok: false, c: "bad_room" });
+    const roster = this.roster(room);
+    const path = url.pathname;
+
+    if (path.endsWith("/join")) {
+      const sessionId = typeof body.sessionId === "string" ? body.sessionId : "";
+      if (!sessionId) return json(400, { ok: false, c: "bad_session" });
+      const joined = roster.join(identity, sessionId);
+      if (!joined.ok) return json(409, { ok: false, c: joined.c });
+      return json(200, { ok: true, roster: roster.snapshot() });
+    }
+    if (path.endsWith("/leave")) {
+      roster.leave(identity);
+      return json(200, { ok: true, roster: roster.snapshot() });
+    }
+    if (path.endsWith("/roster")) {
+      roster.touch(identity);
+      return json(200, { ok: true, roster: roster.snapshot() });
+    }
+    if (path.endsWith("/tracks")) {
+      const tracks = parseTracks(body.tracks);
+      if (!tracks) return json(400, { ok: false, c: "bad_tracks" });
+      const updated = roster.setTracks(identity, tracks);
+      if (!updated.ok) return json(409, { ok: false, c: updated.c });
+      return json(200, { ok: true, roster: roster.snapshot() });
+    }
+    if (path.endsWith("/camera")) {
+      const on = body.on === true;
+      const screenShare = body.screenShare === true;
+      const updated = roster.setCamera(identity, on, screenShare);
+      if (!updated.ok) return json(409, { ok: false, c: updated.c });
+      return json(200, { ok: true, roster: roster.snapshot() });
+    }
+    if (path.endsWith("/owner")) {
+      const sessionId = typeof body.sessionId === "string" ? body.sessionId : "";
+      const owner = roster.sessionOwner(sessionId);
+      if (!owner || owner.identity !== identity) return json(403, { ok: false, c: "session_mismatch" });
+      roster.touch(identity);
+      return json(200, { ok: true });
+    }
+    return json(404, { ok: false, c: "not_found" });
+  }
+}
+
+function parseTracks(raw: unknown): RosterTrack[] | null {
+  if (!Array.isArray(raw) || raw.length > 4) return null;
+  const tracks: RosterTrack[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") return null;
+    const rec = item as Record<string, unknown>;
+    const trackName = typeof rec.trackName === "string" ? rec.trackName : "";
+    const kind = rec.kind === "audio" || rec.kind === "video" || rec.kind === "screen" ? rec.kind : null;
+    if (!trackName || trackName.length > 64 || !kind) return null;
+    const mid = typeof rec.mid === "string" ? rec.mid : undefined;
+    tracks.push({ trackName, kind, mid });
+  }
+  return tracks;
+}
+
+async function readJson(request: Request): Promise<Record<string, unknown>> {
+  try {
+    const value = (await request.json()) as unknown;
+    if (value && typeof value === "object" && !Array.isArray(value)) return value as Record<string, unknown>;
+  } catch {
+    /* ignore */
+  }
+  return {};
+}
+
+function json(status: number, body: Record<string, unknown>): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json", "cache-control": "no-store" },
+  });
+}

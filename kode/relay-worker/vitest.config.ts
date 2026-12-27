@@ -12,6 +12,7 @@ export default defineWorkersConfig({
           bindings: {
             ALLOW_DEBUG_STATS: "1",
             TEST_NO_KEEPALIVE: "1",
+            GIF_PROXY_SECRET: "gif-test-secret",
           },
         },
       },

@@ -21,6 +21,10 @@ New routes:
 
 - `GET /v1/ws` — hibernatable WebSocket for instant envelopes, presence, call signals, and call media
 - `POST /v1/turn-credentials` — short-lived Cloudflare Realtime TURN ICE servers
+- `POST /v1/sfu/status|join|push|pull|renegotiate|close|leave|roster|camera` — signed SFU proxy; Durable Object roster per room
+- `GET /v1/gif` — HMAC GIF file proxy (GIPHY/KLIPY CDN allowlist, size cap)
+
+SFU secrets: `SFU_APP_ID`, `SFU_APP_TOKEN`. Missing secrets return `sfu_unavailable` and clients keep the P2P path. Optional `GIF_PROVIDER=klipy` plus `KLIPY_API_KEY`.
 
 Mutating routes and `/v1/ws` require the client's Ed25519 identity signature:
 
@@ -71,6 +75,8 @@ export CLOUDFLARE_ACCOUNT_ID=...
 npm install
 npx wrangler secret put TURN_KEY_ID
 npx wrangler secret put TURN_KEY_API_TOKEN
+npx wrangler secret put SFU_APP_ID
+npx wrangler secret put SFU_APP_TOKEN
 bash scripts/deploy.sh
 ```
 

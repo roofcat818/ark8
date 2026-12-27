@@ -162,6 +162,9 @@ struct VoiceCallView: View {
                     toggle("Kamera", model.callCameraOn, model.callCameraOn ? "video.fill" : "video.slash") {
                         model.toggleCallCamera()
                     }
+                    toggle("Ekran", model.callScreenOn, model.callScreenOn ? "rectangle.on.rectangle.fill" : "rectangle.on.rectangle") {
+                        model.toggleCallScreenShare()
+                    }
                     speakerRouteButton
                 }
                 Button(model.t("call.hangup")) { model.endCall() }

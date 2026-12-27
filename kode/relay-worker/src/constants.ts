@@ -38,6 +38,19 @@ export const TURN_TTL_SEC = 3600;
 export const ROOM_RE = /^[A-Za-z0-9_-]{16,128}$/;
 export const PEER_RE = /^[A-Za-z0-9_-]{8,64}$/;
 
+/** Shared product limits. Keep in sync with KODECore `KodeLimits`. */
+export const GROUP_MEMBERS_MAX = 8;
+export const VOICE_PARTICIPANTS_MAX = 8;
+export const SIMULTANEOUS_CAMERAS_MAX = 4;
+export const ROOMS_PER_ALAN_MAX = 8;
+export const ALAN_MEMBERS_MAX = 50;
+
+export const SFU_JSON_MAX_BYTES = 256_000;
+export const SFU_SESSION_IDLE_MS = 45_000;
+export const GIF_MAX_BYTES = 6 * 1024 * 1024;
+export const GIF_PROXY_TTL_SEC = 60 * 60;
+export const SFU_API_BASE = "https://rtc.live.cloudflare.com/v1";
+
 export function isBucketSize(n: number): n is BucketSize {
   return (BUCKET_SIZES as readonly number[]).includes(n);
 }

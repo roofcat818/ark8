@@ -32,6 +32,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var callSpeaker = false
     @Published var callBluetooth = false
     @Published var callCameraOn = false
+    @Published var callScreenOn = false
     @Published var remoteCallJPEG: Data?
     @Published var callPathStatus = ""
     @Published var remoteWebRTCVideo = false
@@ -70,6 +71,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     let callRelay = CallRelay()
     let callCamera = CallCamera()
     let webrtc = WebRTCCallEngine()
+    let sfu = SFUCallEngine()
     let nowPlayingManager = NowPlayingManager()
     @Published var incomingCall: CallRecord?
     @Published var callPhase: String = ""
@@ -106,6 +108,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     private var webrtcRemoteTrack: RTCVideoTrack?
     private var webrtcLocalTrack: RTCVideoTrack?
     private var relayMediaStarted = false
+    private var usingSFU = false
+    private var mediaEpoch: UInt32 = 1
+    private var sfuRoster: SFURosterSnapshot?
+    private let cryptoQueue = DispatchQueue(label: "app.kode.crypto", qos: .userInitiated)
+    private var cryptoTail: Task<Void, Never>?
     private let persistQueue = DispatchQueue(label: "app.kode.persist", qos: .utility)
     private var persistWork: DispatchWorkItem?
     private var presenceTimer: Timer?
@@ -704,7 +711,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func sendGIF(_ gif: GIFItem, to contact: Contact) {
-        let url = gif.mp4Url.isEmpty ? gif.previewUrl : gif.mp4Url
+        let url = gif.previewUrl.isEmpty ? gif.mp4Url : gif.previewUrl
         sendText(url, to: contact, replyTo: nil)
     }
 
@@ -954,6 +961,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func react(_ message: ChatMessage, emoji: String) {
+        guard EmojiSearch.isReaction(emoji) else { return }
         guard let idx = messages.firstIndex(where: { $0.id == message.id }) else { return }
         messages[idx].reaction = emoji
         persist()
@@ -1201,6 +1209,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         callMuted = muted
         callEngine.muted = muted
         webrtc.muted = muted
+        sfu.muted = muted
     }
 
     func setCallSpeaker(_ speaker: Bool) {
@@ -1208,6 +1217,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         if speaker { callBluetooth = false }
         callEngine.applyRoute(speaker: callSpeaker, bluetooth: callBluetooth)
         webrtc.applyRoute(speaker: callSpeaker, bluetooth: callBluetooth)
+        sfu.applyRoute(speaker: callSpeaker, bluetooth: callBluetooth)
     }
 
     func setCallBluetooth(_ bluetooth: Bool) {
@@ -1215,6 +1225,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         if bluetooth { callSpeaker = false }
         callEngine.applyRoute(speaker: callSpeaker, bluetooth: callBluetooth)
         webrtc.applyRoute(speaker: callSpeaker, bluetooth: callBluetooth)
+        sfu.applyRoute(speaker: callSpeaker, bluetooth: callBluetooth)
     }
 
     func toggleCallCamera() {
@@ -1230,7 +1241,19 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                     self.toast = "Kamera izni gerekli"
                     return
                 }
-                if self.fallbackMachine.usesRelayMedia {
+                if self.usingSFU {
+                    if let roster = self.sfuRoster, !roster.cameraSlotsFree, !self.callCameraOn {
+                        self.toast = "Aynı anda en fazla 4 kamera açılabilir"
+                        return
+                    }
+                    let ok = await self.sfu.setCameraEnabled(true)
+                    if ok {
+                        self.callCameraOn = true
+                        self.callScreenOn = false
+                    } else {
+                        self.toast = "Kamera açılamadı"
+                    }
+                } else if self.fallbackMachine.usesRelayMedia {
                     do {
                         self.callCamera.onJPEG = { [weak self] jpeg in
                             self?.callRelay.sendVideo(jpeg)
@@ -1249,10 +1272,36 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
     }
 
+    func toggleCallScreenShare() {
+        if callScreenOn {
+            Task { @MainActor in
+                _ = await self.sfu.setScreenShareEnabled(false)
+                self.callScreenOn = false
+            }
+            return
+        }
+        Task { @MainActor in
+            if let roster = self.sfuRoster, !roster.cameraSlotsFree {
+                self.toast = "Aynı anda en fazla 4 kamera açılabilir"
+                return
+            }
+            let ok = await self.sfu.setScreenShareEnabled(true)
+            if ok {
+                self.callScreenOn = true
+                self.callCameraOn = false
+            } else {
+                self.toast = "Ekran paylaşımı başlatılamadı"
+            }
+        }
+    }
+
     private func stopCallCamera(notifyRemote: Bool = true) {
         let wasOn = callCameraOn
         callCamera.stop()
         webrtc.setCameraEnabled(false)
+        if usingSFU {
+            Task { _ = await sfu.setCameraEnabled(false) }
+        }
         callCameraOn = false
         webrtcLocalTrack = nil
         if wasOn && notifyRemote {
@@ -1341,7 +1390,94 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             }
         }
         callRelay.connect(relayURL: Self.liveRelayURL, room: callRoom, secret: callKey)
-        startWebRTC(with: contact)
+        startPreferredCallTransport(with: contact)
+    }
+
+    private func startPreferredCallTransport(with contact: Contact) {
+        Task { @MainActor in
+            let status = await SFUClient.status()
+            let mediaKey = CallMediaKey.derive(callKey: self.callKey, room: self.callRoom, epoch: self.mediaEpoch)
+            let choice = CallTransportPolicy.choose(
+                sfuAvailable: status.available,
+                frameE2EEReady: mediaKey.count == 32,
+                preferSFU: true
+            )
+            if choice == .sfu {
+                await self.startSFU(mediaKey: mediaKey)
+            } else {
+                self.startWebRTC(with: contact)
+            }
+        }
+    }
+
+    private func startSFU(mediaKey: Data) async {
+        usingSFU = true
+        callPathStatus = "SFU · uçtan uca şifreli"
+        let ice = await relay.fetchTurnCredentials()
+        let identityHex = SHA256.hash(data: identity.publicIdentity.signing).map { String(format: "%02x", $0) }.joined()
+        sfu.muted = callMuted
+        sfu.onConnected = { [weak self] in
+            Task { @MainActor in
+                self?.markCallMediaConnected()
+            }
+        }
+        sfu.onFailed = { [weak self] in
+            Task { @MainActor in
+                guard let self, self.usingSFU else { return }
+                self.usingSFU = false
+                self.sfu.stop()
+                if let contact = self.contacts.first(where: { $0.id == self.callContactID }) {
+                    self.startWebRTC(with: contact)
+                }
+            }
+        }
+        sfu.onRemoteVideo = { [weak self] track in
+            Task { @MainActor in
+                self?.webrtcRemoteTrack = track
+                self?.remoteWebRTCVideo = track != nil
+            }
+        }
+        sfu.onLocalVideo = { [weak self] track in
+            Task { @MainActor in
+                self?.webrtcLocalTrack = track
+            }
+        }
+        sfu.onRoster = { [weak self] snapshot in
+            Task { @MainActor in
+                guard let self else { return }
+                let previous = self.sfuRoster?.participants.count ?? 0
+                self.sfuRoster = snapshot
+                if snapshot.participants.count != previous, previous != 0 {
+                    self.rotateCallMediaKey()
+                }
+            }
+        }
+        do {
+            try await sfu.start(room: callRoom, identity: identityHex, mediaKey: mediaKey, iceServers: ice)
+            sfu.applyRoute(speaker: callSpeaker, bluetooth: callBluetooth)
+            if !sfu.e2eeReady {
+                throw NSError(domain: "KODECall", code: 30, userInfo: [NSLocalizedDescriptionKey: "E2EE yok"])
+            }
+        } catch {
+            usingSFU = false
+            sfu.stop()
+            if let contact = contacts.first(where: { $0.id == callContactID }) {
+                startWebRTC(with: contact)
+            }
+        }
+    }
+
+    private func rotateCallMediaKey() {
+        guard callKey.count == 32, !callRoom.isEmpty else { return }
+        let rotated = CallMediaKey.rotate(callKey: callKey, room: callRoom, epoch: mediaEpoch)
+        mediaEpoch = rotated.epoch
+        sfu.rotateMediaKey(rotated.key)
+        if let contact = contacts.first(where: { $0.id == callContactID }), let callID = activeCall?.id {
+            sendCallSignal(type: "media-key", callID: callID, to: contact, extra: [
+                "epoch": String(mediaEpoch),
+                "room": callRoom,
+            ])
+        }
     }
 
     private func retryMailboxSignal(type: String, callID: String, to contact: Contact, extra: [String: String]) {
@@ -1627,6 +1763,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         pendingCallSignalBlobs.removeAll()
         callPathStatus = ""
         webrtc.stop()
+        sfu.stop()
+        usingSFU = false
+        callScreenOn = false
+        mediaEpoch = 1
+        sfuRoster = nil
         webrtcRemoteTrack = nil
         webrtcLocalTrack = nil
         remoteWebRTCVideo = false
@@ -1893,8 +2034,6 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         messageID: String?,
         mailboxOverride: String? = nil
     ) {
-        let initiator = PairwiseRole.isInitiator(localID: kodeID, remoteID: contact.id)
-        guard var state = sessions[contact.id] ?? Optional(session(for: contact, initiator: initiator)) else { return }
         let payload = InnerPayload(
             kind: kind,
             senderKodeID: kodeID,
@@ -1905,15 +2044,31 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             messageID: messageID
         )
         let mailbox = mailboxOverride ?? contact.resolvedInbox
-        if let packet = try? SealedSender.seal(payload: payload, state: &state, mailboxHex: mailbox) {
-            sessions[contact.id] = state
-            if settings.demoMode {
-                markStatus(messageID, .sent)
-            } else {
-                enqueueOutbox(messageID: messageID, mailbox: packet.mailboxHex, envelopeID: packet.envelopeID, blob: packet.blob)
+        let contactID = contact.id
+        let demo = settings.demoMode
+        let started = Date()
+        let previous = cryptoTail
+        cryptoTail = Task { @MainActor in
+            await previous?.value
+            let initiator = PairwiseRole.isInitiator(localID: self.kodeID, remoteID: contact.id)
+            guard var working = self.sessions[contactID] ?? Optional(self.session(for: contact, initiator: initiator)) else { return }
+            let packet: SealedPacket? = await withCheckedContinuation { continuation in
+                self.cryptoQueue.async {
+                    let sealed = try? SealedSender.seal(payload: payload, state: &working, mailboxHex: mailbox)
+                    continuation.resume(returning: sealed)
+                }
             }
-        } else {
-            markStatus(messageID, .failed)
+            self.sessions[contactID] = working
+            if let packet {
+                if demo {
+                    self.markStatus(messageID, .sent)
+                } else {
+                    self.enqueueOutbox(messageID: messageID, mailbox: packet.mailboxHex, envelopeID: packet.envelopeID, blob: packet.blob)
+                }
+            } else {
+                self.markStatus(messageID, .failed)
+            }
+            DeliveryMetrics.mark("crypto-seal", startedAt: started, detail: kind.rawValue)
         }
     }
 
@@ -2205,6 +2360,12 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             if incomingCall?.id == callID { incomingCall = nil }
             if activeCall?.id == callID { activeCall = nil }
             callPhase = ""
+        case "media-key":
+            if let raw = json["epoch"], let epoch = UInt32(raw), callKey.count == 32 {
+                mediaEpoch = epoch
+                let key = CallMediaKey.derive(callKey: callKey, room: callRoom, epoch: epoch)
+                sfu.rotateMediaKey(key)
+            }
         default:
             break
         }
@@ -2386,7 +2547,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 self.noteUserActivity()
                 self.purgeExpired()
                 self.relay.ensureConnected()
+                self.relay.keepWarm()
                 self.flushOutbox()
+                Task { _ = await self.relay.fetchTurnCredentials(); _ = await SFUClient.status() }
                 guard self.enteredBackground else { return }
                 self.enteredBackground = false
                 if self.isAuthenticating || Date() < self.recentlyUnlockedUntil { return }
