@@ -983,10 +983,12 @@ final class KODECoreTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(verifier.count, 32)
         XCTAssertEqual(SpotifyPKCE.challenge(for: "abc"), SpotifyPKCE.challenge(for: "abc"))
         XCTAssertNotEqual(SpotifyPKCE.challenge(for: "abc"), SpotifyPKCE.challenge(for: "abd"))
-        XCTAssertFalse(KodeSpotifyConfig.isConfigured)
+        XCTAssertTrue(KodeSpotifyConfig.isConfigured)
+        XCTAssertEqual(KodeSpotifyConfig.clientID, "807311f222cc4ba99638ea3093dcd45d")
         XCTAssertEqual(SpotifyPlaybackParse.parse(status: 204, retryAfter: nil, json: nil), .idle)
         XCTAssertEqual(SpotifyPlaybackParse.parse(status: 401, retryAfter: nil, json: nil), .unauthorized)
         XCTAssertEqual(SpotifyPlaybackParse.parse(status: 429, retryAfter: "12", json: nil), .rateLimited(retryAfter: 12))
+        XCTAssertEqual(SpotifyPlaybackParse.parse(status: 403, retryAfter: nil, json: ["error": ["message": "User not registered in the Developer Dashboard"]]), .notAllowlisted)
         let json: [String: Any] = [
             "is_playing": true,
             "item": [
@@ -999,5 +1001,25 @@ final class KODECoreTests: XCTestCase {
             SpotifyPlaybackParse.parse(status: 200, retryAfter: nil, json: json),
             .playing(title: "Karma Police", artist: "Radiohead", url: "https://open.spotify.com/track/1")
         )
+    }
+
+    func testCameraCapAndOccupancyChrome() {
+        XCTAssertTrue(CallChrome.cameraEnabled(camerasOn: 3, localCameraOn: false))
+        XCTAssertFalse(CallChrome.cameraEnabled(camerasOn: 4, localCameraOn: false))
+        XCTAssertTrue(CallChrome.cameraEnabled(camerasOn: 4, localCameraOn: true))
+        XCTAssertEqual(CallChrome.cameraHint(camerasOn: 4, localCameraOn: false), "Şu anda 4 kamera açık")
+        XCTAssertNil(CallChrome.cameraHint(camerasOn: 2, localCameraOn: false))
+        XCTAssertEqual(CallChrome.cameraColumns(count: 1), 1)
+        XCTAssertEqual(CallChrome.cameraColumns(count: 3), 2)
+        XCTAssertNil(CallChrome.occupancyLabel(count: 0))
+        XCTAssertEqual(CallChrome.occupancyLabel(count: 2), "2 kişi içeride")
+        XCTAssertTrue(CallChrome.isGroupCall(contactID: "g:abc"))
+        XCTAssertFalse(CallChrome.isGroupCall(contactID: "KODE-AAAA-BBBB"))
+    }
+
+    func testFeedTTLLabels() {
+        let now = Date(timeIntervalSince1970: 1_000)
+        XCTAssertEqual(FeedTTLLabel.text(kind: "post", expiresAt: now.addingTimeInterval(3 * 3600), now: now), "3 sa sonra silinir")
+        XCTAssertEqual(FeedTTLLabel.text(kind: "story", expiresAt: now.addingTimeInterval(90), now: now), "1 dk sonra silinir")
     }
 }

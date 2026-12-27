@@ -84,6 +84,9 @@ final class NowPlayingManager: NSObject {
             SpotifyAuth.shared.disconnect()
             model?.toast = "Spotify oturumu sona erdi"
             return nil
+        case .notAllowlisted:
+            model?.toast = "Bu Spotify hesabı henüz KODE'ye ekli değil."
+            return nil
         case .rateLimited(let retry):
             spotifyBackoffUntil = Date().addingTimeInterval(retry)
             return model?.profile.nowPlaying

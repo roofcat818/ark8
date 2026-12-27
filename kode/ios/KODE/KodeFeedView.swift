@@ -55,6 +55,10 @@ struct KodeFeedView: View {
                                 .foregroundStyle(model.palette.secondary)
                                 .lineLimit(1)
                                 .frame(width: 68)
+                            Text(FeedTTLLabel.text(kind: "story", expiresAt: story.expiresAt))
+                                .font(.system(size: 10))
+                                .foregroundStyle(model.palette.secondary)
+                                .frame(width: 72)
                         }
                     }
                 }
@@ -95,7 +99,7 @@ struct KodeFeedView: View {
                 HStack {
                     Text(item.authorName).font(KODEType.headline)
                     Spacer()
-                    Text(item.kind == "story" ? "Hikâye" : "Gönderi")
+                    Text(FeedTTLLabel.text(kind: item.kind, expiresAt: item.expiresAt))
                         .font(KODEType.micro)
                         .foregroundStyle(model.palette.secondary)
                 }

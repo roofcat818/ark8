@@ -24,6 +24,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var alanlar: [KodeAlan] = []
     @Published var feedItems: [KodeFeedItem] = []
     @Published var regionBlocked = false
+    @Published var groupRemoteVideoTracks: [RTCVideoTrack] = []
+    var rosterSummaries: [String: (RosterSummary, Date)] = [:]
     var feedKeys: [String: Data] = [:]
     var pendingFeedNotices: [FeedNotice] = []
     @Published var showNowPlaying = false
@@ -115,7 +117,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     private var relayMediaStarted = false
     private var usingSFU = false
     private var mediaEpoch: UInt32 = 1
-    private var sfuRoster: SFURosterSnapshot?
+    @Published var sfuRoster: SFURosterSnapshot?
     private let cryptoQueue = DispatchQueue(label: "app.kode.crypto", qos: .userInitiated)
     private var cryptoTail: Task<Void, Never>?
     private let persistQueue = DispatchQueue(label: "app.kode.persist", qos: .utility)
@@ -1425,6 +1427,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 self?.remoteWebRTCVideo = track != nil
             }
         }
+        sfu.onRemoteVideos = { [weak self] tracks in
+            Task { @MainActor in
+                self?.groupRemoteVideoTracks = tracks
+            }
+        }
         sfu.onLocalVideo = { [weak self] track in
             Task { @MainActor in
                 self?.webrtcLocalTrack = track
@@ -1756,6 +1763,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         callScreenOn = false
         mediaEpoch = 1
         sfuRoster = nil
+        groupRemoteVideoTracks = []
         webrtcRemoteTrack = nil
         webrtcLocalTrack = nil
         remoteWebRTCVideo = false

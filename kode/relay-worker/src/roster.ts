@@ -189,6 +189,18 @@ export class CallRoster extends DurableObject<Env> {
       roster.touch(identity);
       return json(200, { ok: true, roster: roster.snapshot() });
     }
+    if (path.endsWith("/summary")) {
+      const snap = roster.snapshot();
+      return json(200, {
+        ok: true,
+        summary: {
+          room: snap.room,
+          count: snap.participants.length,
+          cameras: snap.cameras,
+          identities: snap.participants.map((participant) => participant.identity),
+        },
+      });
+    }
     if (path.endsWith("/tracks")) {
       const tracks = parseTracks(body.tracks);
       if (!tracks) return json(400, { ok: false, c: "bad_tracks" });

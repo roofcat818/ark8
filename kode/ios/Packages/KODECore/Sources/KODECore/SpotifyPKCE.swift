@@ -2,8 +2,8 @@ import Foundation
 import Crypto
 
 public enum KodeSpotifyConfig {
-    /// Owner fills this after registering the Spotify app. Empty hides Spotify in Settings.
-    public static let clientID = ""
+    /// Public PKCE client ID. No client secret is stored in the app.
+    public static let clientID = "807311f222cc4ba99638ea3093dcd45d"
     public static let redirectURI = "kode://spotify-callback"
     public static let scopes = "user-read-currently-playing user-read-playback-state"
     public static var isConfigured: Bool { !clientID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -47,12 +47,14 @@ public enum SpotifyPlaybackParse {
         case idle
         case unauthorized
         case rateLimited(retryAfter: TimeInterval)
+        case notAllowlisted
         case failed
     }
 
     public static func parse(status: Int, retryAfter: String?, json: [String: Any]?) -> Outcome {
         if status == 204 { return .idle }
         if status == 401 { return .unauthorized }
+        if status == 403 || isNotRegistered(json) { return .notAllowlisted }
         if status == 429 {
             let wait = TimeInterval(retryAfter ?? "") ?? 30
             return .rateLimited(retryAfter: max(5, wait))
@@ -65,5 +67,13 @@ public enum SpotifyPlaybackParse {
         let artists = (item["artists"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
         let url = ((item["external_urls"] as? [String: Any])?["spotify"] as? String) ?? ""
         return .playing(title: title, artist: artists.joined(separator: ", "), url: url)
+    }
+
+    public static func isNotRegistered(_ json: [String: Any]?) -> Bool {
+        let message = ((json?["error"] as? [String: Any])?["message"] as? String)
+            ?? (json?["error_description"] as? String)
+            ?? (json?["error"] as? String)
+            ?? ""
+        return message.lowercased().contains("not registered")
     }
 }

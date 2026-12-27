@@ -90,16 +90,7 @@ struct AlanDetailView: View {
                 }
                 Section("Odalar") {
                     ForEach(alan.rooms) { room in
-                        Button {
-                            model.startAlanRoomCall(alan: alan, room: room)
-                        } label: {
-                            HStack {
-                                Image(systemName: "waveform")
-                                Text(room.name)
-                                Spacer()
-                                Text("Katıl").font(.caption)
-                            }
-                        }
+                        AlanRoomRow(alan: alan, room: room)
                     }
                     if alan.rooms.count < KodeLimits.roomsPerAlanMax, alan.members.first(where: { $0.id == model.kodeID })?.role == .admin {
                         Button("Oda ekle") { showRoom = true }
@@ -126,6 +117,44 @@ struct AlanDetailView: View {
                 roomName = ""
             }
             Button("Vazgeç", role: .cancel) {}
+        }
+    }
+}
+
+struct AlanRoomRow: View {
+    @EnvironmentObject var model: AppModel
+    let alan: KodeAlan
+    let room: KodeAlanRoom
+    @State private var summary: RosterSummary?
+
+    var body: some View {
+        Button {
+            model.startAlanRoomCall(alan: alan, room: room)
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "waveform")
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(room.name)
+                    if let summary, let label = CallChrome.occupancyLabel(count: summary.count) {
+                        HStack(spacing: 4) {
+                            ForEach(summary.identities.prefix(4), id: \.self) { identity in
+                                Circle()
+                                    .fill(model.palette.elevated)
+                                    .frame(width: 18, height: 18)
+                                    .overlay(Text(String(identity.prefix(1)).uppercased()).font(.system(size: 9, weight: .semibold)))
+                            }
+                            Text(label)
+                                .font(.caption)
+                                .foregroundStyle(model.palette.secondary)
+                        }
+                    }
+                }
+                Spacer()
+                Text("Katıl").font(.caption)
+            }
+        }
+        .task {
+            summary = await model.refreshRoomSummary(alanID: alan.id, roomID: room.id)
         }
     }
 }

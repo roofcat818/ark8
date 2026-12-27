@@ -60,6 +60,7 @@ const SFU_PATHS = new Set([
   "/v1/sfu/close",
   "/v1/sfu/leave",
   "/v1/sfu/roster",
+  "/v1/sfu/summary",
   "/v1/sfu/camera",
 ]);
 
@@ -218,11 +219,15 @@ async function handleSfu(
       limits,
     });
   }
+  const body = parseJson(bodyBuf);
+  const room = typeof body.room === "string" ? body.room : "";
+  if (path === "/v1/sfu/summary") {
+    if (!ROOM_RE.test(room)) return json(400, { ok: false, c: "bad_room" });
+    return rosterFetch(env, room, identity, "/summary", { room });
+  }
   if (!sfuConfigured(env)) {
     return json(503, { ok: false, c: "sfu_unavailable", fallback: "p2p" });
   }
-  const body = parseJson(bodyBuf);
-  const room = typeof body.room === "string" ? body.room : "";
   if (!ROOM_RE.test(room)) return json(400, { ok: false, c: "bad_room" });
 
   if (path === "/v1/sfu/join") {

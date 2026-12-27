@@ -9,6 +9,7 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
     var onConnected: (() -> Void)?
     var onFailed: (() -> Void)?
     var onRemoteVideo: ((RTCVideoTrack?) -> Void)?
+    var onRemoteVideos: (([RTCVideoTrack]) -> Void)?
     var onLocalVideo: ((RTCVideoTrack?) -> Void)?
     var onRoster: ((SFURosterSnapshot) -> Void)?
 
@@ -32,6 +33,7 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
     private var sessionId = ""
     private var localIdentity = ""
     private var pulled = Set<String>()
+    private var remoteVideoTracks: [RTCVideoTrack] = []
     private var rosterTask: Task<Void, Never>?
     private var mutating = false
     private(set) var cameraEnabled = false
@@ -179,7 +181,9 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
         screenEnabled = false
         e2eeReady = false
         pulled.removeAll()
+        remoteVideoTracks.removeAll()
         onRemoteVideo?(nil)
+        onRemoteVideos?([])
         onLocalVideo?(nil)
         let closingRoom = room
         let closingSession = sessionId
@@ -442,7 +446,13 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
     func peerConnection(_ peerConnection: RTCPeerConnection, didAdd rtpReceiver: RTCRtpReceiver, streams: [RTCMediaStream]) {
         attachReceiverCryptors()
         if let track = rtpReceiver.track as? RTCVideoTrack {
-            DispatchQueue.main.async { self.onRemoteVideo?(track) }
+            DispatchQueue.main.async {
+                if !self.remoteVideoTracks.contains(where: { $0.trackId == track.trackId }) {
+                    self.remoteVideoTracks.append(track)
+                }
+                self.onRemoteVideo?(track)
+                self.onRemoteVideos?(self.remoteVideoTracks)
+            }
         }
     }
 }

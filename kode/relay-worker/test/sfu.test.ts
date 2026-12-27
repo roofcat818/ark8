@@ -94,6 +94,25 @@ describe("SFU proxy", () => {
   });
 });
 
+describe("roster summary", () => {
+  it("returns a lightweight occupancy summary without joining media", async () => {
+    const roster = new CallRosterState(ROOM);
+    expect(roster.snapshot().participants).toHaveLength(0);
+    roster.join("a".repeat(64), "sess-a");
+    roster.join("b".repeat(64), "sess-b");
+    const snap = roster.snapshot();
+    expect(snap.participants).toHaveLength(2);
+    expect(snap.cameras).toBe(0);
+
+    const idn = await makeIdentity();
+    const summary = await signedJson(idn, "/v1/sfu/summary", { room: ROOM });
+    expect(summary.status).toBe(200);
+    const body = (await summary.json()) as { summary: { count: number; cameras: number; identities: string[] } };
+    expect(body.summary.count).toBe(0);
+    expect(body.summary.identities).toEqual([]);
+  });
+});
+
 describe("call roster limits", () => {
   it("caps a room at 8 participants and 4 cameras including screen share", () => {
     const roster = new CallRosterState(ROOM);

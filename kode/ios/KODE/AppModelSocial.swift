@@ -178,6 +178,24 @@ extension AppModel {
         startSharedSFUCall(title: "\(alan.name) · \(room.name)", roomSeed: "alan-\(alan.id)-\(room.id)", contactID: "a:\(alan.id)")
     }
 
+    func alanRoomKey(alanID: String, roomID: String) -> String {
+        String(SHA256.hash(data: Data("alan-\(alanID)-\(roomID)".utf8)).map { String(format: "%02x", $0) }.joined().prefix(32))
+    }
+
+    var localCallIdentity: String {
+        SHA256.hash(data: identity.publicIdentity.signing).map { String(format: "%02x", $0) }.joined()
+    }
+
+    func refreshRoomSummary(alanID: String, roomID: String) async -> RosterSummary? {
+        let room = alanRoomKey(alanID: alanID, roomID: roomID)
+        if let cached = rosterSummaries[room], Date().timeIntervalSince(cached.1) < 4 {
+            return cached.0
+        }
+        guard let summary = await SFUClient.summary(room: room) else { return rosterSummaries[room]?.0 }
+        rosterSummaries[room] = (summary, Date())
+        return summary
+    }
+
     func publishFeed(caption: String, imageJPEG: Data?, story: Bool) async {
         let kind = story ? "story" : "post"
         let item = KodeFeedItem(

@@ -482,7 +482,7 @@ struct NowPlayingSettings: View {
             }
             if KodeSpotifyConfig.isConfigured {
                 if SpotifyAuth.shared.isLinked {
-                    Button("Spotify bağlantıyı kes") {
+                    Button("Bağlantıyı kes") {
                         SpotifyAuth.shared.disconnect()
                         model.updateSettings { $0.nowPlayingSource = "off" }
                         model.applyLocalNowPlaying(nil)

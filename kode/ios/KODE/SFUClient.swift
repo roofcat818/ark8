@@ -63,6 +63,17 @@ enum SFUClient {
         _ = await post(path: "/v1/sfu/leave", body: ["room": room, "sessionId": sessionId])
     }
 
+    static func summary(room: String) async -> RosterSummary? {
+        guard let json = await post(path: "/v1/sfu/summary", body: ["room": room]),
+              let raw = json["summary"] as? [String: Any] else { return nil }
+        return RosterSummary(
+            room: raw["room"] as? String ?? room,
+            count: raw["count"] as? Int ?? 0,
+            cameras: raw["cameras"] as? Int ?? 0,
+            identities: raw["identities"] as? [String] ?? []
+        )
+    }
+
     static func roster(room: String) async -> SFURosterSnapshot? {
         guard let json = await post(path: "/v1/sfu/roster", body: ["room": room]) else { return nil }
         return parseRoster(json["roster"], room: room)
