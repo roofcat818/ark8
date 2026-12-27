@@ -53,14 +53,18 @@ struct RootView: View {
 
             if model.onboarded, !model.relayConnected, !model.settings.demoMode {
                 VStack {
-                    Text("Bağlanıyor…")
-                        .font(KODEType.caption.weight(.semibold))
-                        .foregroundStyle(model.palette.text)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(model.palette.elevated)
-                        .clipShape(Capsule())
-                        .padding(.top, 54)
+                    Button {
+                        model.relay.ensureConnected()
+                    } label: {
+                        Text(model.relayGaveUp ? "Bağlantı yok · Yeniden dene" : "Bağlanıyor…")
+                            .font(KODEType.caption.weight(.semibold))
+                            .foregroundStyle(model.palette.text)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background(model.palette.elevated)
+                            .clipShape(Capsule())
+                    }
+                    .padding(.top, 54)
                     Spacer()
                 }
             }
@@ -143,6 +147,15 @@ struct RootView: View {
         .animation(KODEMotion.snap, value: model.locked)
         .animation(KODEMotion.dissolve, value: model.dissolving)
         .animation(KODEMotion.crisp, value: model.nudgeShake)
+        .sheet(isPresented: Binding(
+            get: { model.reportTarget != nil },
+            set: { if !$0 { model.reportTarget = nil } }
+        )) {
+            ReportSheet(title: "Bildir", subject: model.reportTarget ?? "")
+        }
+        .sheet(isPresented: $model.showProblemReport) {
+            ReportSheet(title: "Sorun bildir", subject: "Uygulama")
+        }
         .alert("Mikrofon izni gerekli", isPresented: $model.micDenied) {
             Button("Tamam", role: .cancel) {}
         } message: {
@@ -160,6 +173,40 @@ struct RootView: View {
             .toolbar(.hidden, for: .tabBar)
             .transition(.opacity.combined(with: .scale(scale: 0.98)))
         }
+    }
+}
+
+struct ReportSheet: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    let title: String
+    let subject: String
+    @State private var note = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Text(subject).foregroundStyle(model.palette.secondary)
+                TextField("Ne oldu?", text: $note, axis: .vertical)
+                    .lineLimit(4...8)
+            }
+            .navigationTitle(title)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Kapat") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Gönder") {
+                        let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !trimmed.isEmpty else { return }
+                        model.toast = "Bildirim alındı"
+                        dismiss()
+                    }
+                    .disabled(note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+        .presentationDetents([.medium])
     }
 }
 

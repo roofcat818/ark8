@@ -1306,8 +1306,8 @@ struct ContactDetailSheet: View {
                         model.startCall(with: contact)
                     }
                     Button("Bildir") {
-                        model.toast = "Bildirim alındı"
                         dismiss()
+                        model.reportTarget = contact.shownName
                     }
                     if let link = contact.username.isEmpty ? nil : "\(RelayConfig.baseURL)/l/u/\(contact.username)" {
                         ShareLink(item: link) { Text("Profil bağlantısı") }

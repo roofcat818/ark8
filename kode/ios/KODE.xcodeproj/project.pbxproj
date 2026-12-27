@@ -315,6 +315,15 @@
 				BuildIndependentTargetsInParallel = 1;
 				LastSwiftUpdateCheck = 1500;
 				LastUpgradeCheck = 1500;
+				TargetAttributes = {
+					788015C253EC9F9C5132A6AA = {
+						SystemCapabilities = {
+							com.apple.Push = {
+								enabled = 1;
+							};
+						};
+					};
+				};
 			};
 			buildConfigurationList = 6351CA98AB1CD103101D32B1;
 			compatibilityVersion = "Xcode 14.0";

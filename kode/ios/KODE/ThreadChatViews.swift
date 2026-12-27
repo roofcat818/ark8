@@ -111,9 +111,11 @@ struct ThreadChatScreen: View {
                 model.incomingBanner = nil
             }
             model.markChatRead(threadID)
+            if draft.isEmpty { draft = model.chatDrafts[threadID] ?? "" }
             model.requestHistoryIfNeeded(threadID: threadID, mailbox: mailbox, key: key)
         }
         .onDisappear {
+            model.saveDraft(draft, threadID: threadID)
             if model.activeChatID == threadID { model.activeChatID = nil }
         }
         .toolbar(.hidden, for: .tabBar)
@@ -205,6 +207,16 @@ struct ThreadChatScreen: View {
                 if message.payloadJSON?.contains("\"edited\":true") == true {
                     Text("düzenlendi").font(.caption2).foregroundStyle(model.palette.secondary)
                 }
+                if message.outgoing {
+                    if message.status == .failed {
+                        Button("Tekrar dene") { model.retryFailed(message) }
+                            .font(.caption2)
+                    } else {
+                        Text(message.status == .read ? "✓✓" : (message.status == .delivered || message.status == .sent ? "✓" : "…"))
+                            .font(.caption2)
+                            .foregroundStyle(model.palette.secondary)
+                    }
+                }
                 if let reaction = message.reaction {
                     Text(reaction)
                         .font(.caption)
@@ -225,6 +237,12 @@ struct ThreadChatScreen: View {
                 Button("Tepki") { actionMessage = message }
                 Button("Sil", role: .destructive) { model.deleteMessageLocal(message) }
             }
+            .gesture(DragGesture(minimumDistance: 28).onEnded { value in
+                if value.translation.width > 56 {
+                    replyTo = message
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                }
+            })
             if !message.outgoing { Spacer(minLength: 36) }
         }
     }
@@ -275,13 +293,13 @@ struct ThreadChatScreen: View {
                     .background(model.palette.elevated)
                     .clipShape(RoundedRectangle(cornerRadius: KODERadius.sm, style: .continuous))
                     .onChange(of: draft) { _, value in
-                        if let groupKey = Optional(key) {
-                            model.sendThreadActivity(value.isEmpty ? .idle : .typing, threadID: threadID, mailbox: mailbox, key: groupKey)
-                        }
+                        model.saveDraft(value, threadID: threadID)
+                        model.sendThreadActivity(value.isEmpty ? .idle : .typing, threadID: threadID, mailbox: mailbox, key: key)
                     }
                 Button("Gönder") {
                     onSend(draft, replyTo?.id, false)
                     draft = ""
+                    model.saveDraft("", threadID: threadID)
                     replyTo = nil
                 }
                 .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)

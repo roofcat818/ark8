@@ -92,7 +92,7 @@ struct SettingsHubView: View {
                         Label("Yardım", systemImage: "questionmark.circle")
                     }
                     Button {
-                        model.toast = "Sorun bildirimi alındı"
+                        model.showProblemReport = true
                     } label: {
                         Label("Sorun bildir", systemImage: "exclamationmark.bubble")
                     }

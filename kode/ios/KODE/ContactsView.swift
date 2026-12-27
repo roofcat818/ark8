@@ -50,6 +50,7 @@ struct ContactsView: View {
                         Button(contact.blocked ? "Engeli kaldır" : "Engelle", role: .destructive) {
                             model.setBlocked(contact, !contact.blocked)
                         }
+                        Button("Bildir") { model.reportTarget = contact.shownName }
                     }
                 }
             }

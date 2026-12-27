@@ -41,6 +41,10 @@ struct GroupCallView: View {
             .font(KODEType.caption)
             .foregroundStyle(model.palette.secondary)
             HStack {
+                Button { model.callMinimized = true } label: {
+                    Image(systemName: "chevron.down")
+                }
+                .accessibilityLabel("Aramayı küçült")
                 Text(call.contactName)
                     .font(KODEType.title)
                     .foregroundStyle(model.palette.text)
@@ -135,6 +139,9 @@ struct GroupCallView: View {
                 }
                 .disabled(!CallChrome.cameraEnabled(camerasOn: model.sfuRoster?.cameras ?? 0, localCameraOn: model.callCameraOn))
                 .opacity(CallChrome.cameraEnabled(camerasOn: model.sfuRoster?.cameras ?? 0, localCameraOn: model.callCameraOn) ? 1 : 0.45)
+                if model.callCameraOn {
+                    control("Çevir", false, "camera.rotate") { model.flipCallCamera() }
+                }
                 control("Ekran Paylaş", model.callScreenOn, "rectangle.on.rectangle") { model.toggleCallScreenShare() }
                 Menu {
                     Button("Hoparlör") { model.selectCallOutput(.speaker) }

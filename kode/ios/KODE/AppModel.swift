@@ -65,9 +65,12 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var feedLoading = false
     @Published var invite: InviteTicket?
     @Published var relayConnected = false
+    @Published var relayGaveUp = false
     @Published var nudgeShake = false
     @Published var nudgeShakeTrigger = 0
     @Published var toast: String?
+    @Published var reportTarget: String?
+    @Published var showProblemReport = false
     @Published var activeCall: CallRecord?
     @Published var composerMode: ComposerMode = .keyboard
     @Published var pinEntry = ""
@@ -2887,6 +2890,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     func relayDidChange(connected: Bool) {
         let was = relayConnected
         relayConnected = connected
+        relayGaveUp = !connected
         if connected && !was {
             watchOwnInbox()
             flushOutbox()
@@ -2995,6 +2999,18 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func retryFailed(_ message: ChatMessage) {
+        if message.status == .failed, message.contactID.hasPrefix("g:") || message.contactID.hasPrefix("a:") {
+            markStatus(message.id, .sending)
+            if message.contactID.hasPrefix("g:"), let group = groups.first(where: { "g:\($0.id)" == message.contactID }) {
+                sendThreadPayload(threadID: message.contactID, mailbox: group.mailbox, key: group.key, retention: group.retention, text: message.text, replyTo: message.replyTo, kind: "text", groupID: group.id, storeLocal: false)
+            } else if let ids = CallChrome.alanRoomIDs(from: message.contactID),
+                      let alan = alanlar.first(where: { $0.id == ids.alanID }) {
+                let key = GroupCrypto.alanRoomKey(alanKey: alan.key, roomID: ids.roomID)
+                let retention = alan.rooms.first(where: { $0.id == ids.roomID })?.retention ?? .hours24
+                sendThreadPayload(threadID: message.contactID, mailbox: alanRoomMailbox(alan: alan, roomID: ids.roomID), key: key, retention: retention, text: message.text, replyTo: message.replyTo, kind: "text", alanID: alan.id, roomID: ids.roomID, storeLocal: false)
+            }
+            return
+        }
         guard message.status == .failed, let contact = contacts.first(where: { $0.id == message.contactID }) else { return }
         markStatus(message.id, .sending)
         let kind: PayloadKind
