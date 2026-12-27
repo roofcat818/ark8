@@ -123,27 +123,23 @@ struct KODEPersistentTopBar: View {
 
     var body: some View {
         HStack {
-            Button { model.showIdentity = true } label: {
+            Button { model.showSettings = true } label: {
                 HStack(spacing: 8) {
+                    KODELogo(size: 28)
                     ZStack {
                         Circle()
-                            .stroke(model.profile.presence.semanticColor.opacity(0.9), lineWidth: 2)
-                            .frame(width: 36, height: 36)
-                            .shadow(color: model.profile.presence.semanticColor.opacity(0.7), radius: 6)
+                            .stroke(model.profile.presence.semanticColor, lineWidth: 2)
+                            .frame(width: 34, height: 34)
                         Group {
                             if let image = model.profileImage() {
                                 Image(uiImage: image).resizable().scaledToFill()
                             } else {
-                                KAvatar(name: model.profile.displayName.isEmpty ? "K" : model.profile.displayName, size: 30)
+                                KAvatar(name: model.ownFeedAuthorName(), size: 28)
                             }
                         }
-                        .frame(width: 30, height: 30)
+                        .frame(width: 28, height: 28)
                         .clipShape(Circle())
                     }
-                    Text(model.profile.presence.pillLabel)
-                        .font(KODEType.caption.weight(.semibold))
-                        .foregroundStyle(model.palette.text)
-                        .lineLimit(1)
                 }
                 .padding(.horizontal, 8)
                 .padding(.vertical, 5)
@@ -152,7 +148,7 @@ struct KODEPersistentTopBar: View {
                 .overlay(Capsule().stroke(model.palette.hairline, lineWidth: 1))
             }
             .buttonStyle(KODEPressButtonStyle())
-            .accessibilityLabel("Kimliğim")
+            .accessibilityLabel("Ayarlar")
             Spacer()
             Button { model.selectedTab = 2; model.showFeedActivity = true } label: {
                 ZStack(alignment: .topTrailing) {

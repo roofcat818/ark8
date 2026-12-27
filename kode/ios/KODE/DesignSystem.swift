@@ -52,16 +52,31 @@ struct KODEAurora: View {
     }
 }
 
+/// App-icon brand mark: navy rounded square with the emerald gradient K.
+struct KODELogo: View {
+    var size: CGFloat = 28
+
+    var body: some View {
+        Image("KODELogo")
+            .resizable()
+            .interpolation(.high)
+            .scaledToFit()
+            .frame(width: size, height: size)
+            .clipShape(RoundedRectangle(cornerRadius: size * 0.223, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: size * 0.223, style: .continuous)
+                    .stroke(Color(hex: "34D399").opacity(0.55), lineWidth: max(0.8, size * 0.035))
+            )
+            .shadow(color: Color(hex: "34D399").opacity(0.38), radius: size * 0.16, y: 0)
+            .accessibilityHidden(true)
+    }
+}
+
 struct KODEMark: View {
     var size: CGFloat = 28
 
     var body: some View {
-        Image("KodeMark")
-            .resizable()
-            .scaledToFill()
-            .frame(width: size, height: size)
-            .clipShape(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
-            .accessibilityHidden(true)
+        KODELogo(size: size)
     }
 }
 
@@ -71,7 +86,7 @@ struct KODEWordmark: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            KODEMark(size: markSize)
+            KODELogo(size: markSize)
             Text("KODE")
                 .font(.system(size: markSize * 0.62, weight: .bold, design: .rounded))
                 .foregroundStyle(model.palette.text)

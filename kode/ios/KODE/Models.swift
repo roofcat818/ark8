@@ -580,7 +580,9 @@ struct ProfileState: Codable, Equatable {
     var presenceNote: String = ""
     var presenceManual: Bool = false
     var presenceExpiresAt: Date? = nil
-    var bio: String = "Güvenlik için KODE"
+    var bio: String = ProfileNotes.slogan
+    var notes: [String] = [ProfileNotes.slogan, "", ""]
+    var selectedNoteIndex: Int = 0
     var avatarSymbol: String = "circle.hexagongrid.fill"
     var photoFile: String? = nil
     var presence: PresenceStatus = .online
@@ -591,7 +593,7 @@ struct ProfileState: Codable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case displayName, statusText, bio, avatarSymbol, photoFile, presence, avatarPreset, setupComplete, nowPlaying, lastSeenAt
-        case presenceNote, presenceManual, presenceExpiresAt
+        case presenceNote, presenceManual, presenceExpiresAt, notes, selectedNoteIndex
     }
 
     init() {}
@@ -604,7 +606,9 @@ struct ProfileState: Codable, Equatable {
         presenceManual = try c.decodeIfPresent(Bool.self, forKey: .presenceManual) ?? false
         presenceExpiresAt = try c.decodeIfPresent(Date.self, forKey: .presenceExpiresAt)
         let storedBio = try c.decodeIfPresent(String.self, forKey: .bio) ?? ""
-        bio = storedBio.isEmpty ? "Güvenlik için KODE" : storedBio
+        notes = ProfileNotes.sanitized(try c.decodeIfPresent([String].self, forKey: .notes) ?? [], bio: storedBio)
+        selectedNoteIndex = try c.decodeIfPresent(Int.self, forKey: .selectedNoteIndex) ?? 0
+        bio = ProfileNotes.shown(notes: notes, selected: selectedNoteIndex, bio: storedBio)
         avatarSymbol = try c.decodeIfPresent(String.self, forKey: .avatarSymbol) ?? "circle.hexagongrid.fill"
         photoFile = try c.decodeIfPresent(String.self, forKey: .photoFile)
         presence = try c.decodeIfPresent(PresenceStatus.self, forKey: .presence) ?? .online
@@ -617,7 +621,7 @@ struct ProfileState: Codable, Equatable {
     func sharedProfile(photoJPEG: Data?, shareAvatar: Bool, shareAbout: Bool, hideNowPlaying: Bool = false, hideLastSeen: Bool = false) -> SharedProfile {
         ProfilePrivacy.outgoing(
             displayName: displayName,
-            bio: bio.isEmpty ? "Güvenlik için KODE" : bio,
+            bio: ProfileNotes.shown(notes: notes, selected: selectedNoteIndex, bio: bio),
             presence: PresenceRules.visibleToOthers(presence.kind).rawValue,
             avatarStyle: avatarPreset.rawValue,
             photoJPEG: photoJPEG,

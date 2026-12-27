@@ -25,6 +25,11 @@ struct SettingsHubView: View {
     @State private var confirmDestroy = false
     @State private var showPassword = false
     @State private var route: String?
+    @State private var showPresence = false
+    @State private var editingName = false
+    @State private var nameDraft = ""
+    @State private var showNotePicker = false
+    @FocusState private var nameFocused: Bool
 
     var embedded = false
 
@@ -38,7 +43,7 @@ struct SettingsHubView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     profileHero
                     settingsCard("Hesap") {
-                        hubLink("Profil", "person.crop.square", value: model.profile.displayName.isEmpty ? "KODE" : model.profile.displayName, tone: "64748B") { IdentityProfileSettings() }
+                        hubLink("Profil", "person.crop.square", value: "", tone: "64748B") { IdentityProfileSettings() }
                         KODEHairline()
                         hubLink("Kimliğim", "qrcode", value: kodeAdi.isEmpty ? "" : "@\(kodeAdi)", tone: "64748B") { IdentityView() }
                         KODEHairline()
@@ -140,6 +145,16 @@ struct SettingsHubView: View {
             .sheet(isPresented: $showPassword) {
                 ChangePasswordSheet()
             }
+            .sheet(isPresented: $showPresence) {
+                PresencePickerSheet()
+            }
+            .sheet(isPresented: $showNotePicker) {
+                ProfileNotePickerSheet()
+            }
+            .task {
+                model.ensureProfileIdentity()
+                await model.refreshKodePoints()
+            }
         }
     }
 
@@ -150,31 +165,63 @@ struct SettingsHubView: View {
                 ProfileAvatarView(size: 84)
                     .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
             }
-            Text(model.profile.displayName.isEmpty ? "KODE" : model.profile.displayName)
-                .font(KODEType.title)
-                .foregroundStyle(model.palette.text)
-            if !kodeAdi.isEmpty, !model.settings.hideUsername {
-                Text("@\(kodeAdi)")
+            if editingName {
+                HStack(spacing: 8) {
+                    TextField("Nick", text: $nameDraft)
+                        .font(KODEType.title)
+                        .multilineTextAlignment(.center)
+                        .focused($nameFocused)
+                        .submitLabel(.done)
+                        .onSubmit { saveName() }
+                    Button("Kaydet") { saveName() }
+                        .font(KODEType.caption.weight(.semibold))
+                        .foregroundStyle(model.palette.accent)
+                }
+                .padding(.horizontal, 16)
+            } else {
+                Button {
+                    nameDraft = model.ownNickname
+                    editingName = true
+                    nameFocused = true
+                } label: {
+                    Text(model.ownNickname)
+                        .font(KODEType.title)
+                        .foregroundStyle(model.palette.text)
+                }
+                .buttonStyle(KODEPressButtonStyle())
+            }
+            Button { showNotePicker = true } label: {
+                Text(model.ownNote)
                     .font(KODEType.caption)
                     .foregroundStyle(model.palette.secondary)
+                    .multilineTextAlignment(.center)
             }
-            HStack(spacing: 6) {
-                PresenceDot(status: model.profile.presence, size: 8)
-                Text(model.profile.presence.pillLabel)
-                    .font(.caption.weight(.semibold))
+            .buttonStyle(KODEPressButtonStyle())
+            .accessibilityLabel("Not")
+            Button { showPresence = true } label: {
+                HStack(spacing: 6) {
+                    PresenceDot(status: model.profile.presence, size: 8)
+                    Text(model.profile.presence.pillLabel)
+                        .font(.caption.weight(.semibold))
+                }
+                .foregroundStyle(model.palette.accent)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(model.palette.accent.opacity(0.14))
+                .clipShape(Capsule())
             }
-            .foregroundStyle(model.palette.accent)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(model.palette.accent.opacity(0.14))
-            .clipShape(Capsule())
+            .buttonStyle(KODEPressButtonStyle())
+            .accessibilityLabel("Durum")
+            Text(FeedScore.badgeTitle(for: model.kodePoints))
+                .font(KODEType.caption.weight(.semibold))
+                .foregroundStyle(model.palette.secondary)
             OwnNowPlayingCard()
                 .padding(.horizontal, 16)
             Text("KODE · sürüm \(KODEVersion.short)")
                 .font(KODEType.caption.weight(.semibold))
                 .foregroundStyle(model.palette.secondary)
             Button { model.showIdentity = true } label: {
-                Text("Kimliğim")
+                Text(kodeAdi.isEmpty ? "Kimliğim" : "@\(kodeAdi)")
                     .font(KODEType.headline)
                     .foregroundStyle(model.palette.onAccent)
                     .padding(.horizontal, 18)
@@ -191,6 +238,12 @@ struct SettingsHubView: View {
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(model.palette.hairline, lineWidth: 1))
         .padding(.horizontal, 16)
         .padding(.bottom, 18)
+    }
+
+    private func saveName() {
+        model.saveOwnNickname(nameDraft)
+        editingName = false
+        nameFocused = false
     }
 
     @ViewBuilder
@@ -676,5 +729,51 @@ struct AboutSettingsView: View {
             Text(value).foregroundStyle(model.palette.secondary)
         }
         .padding(14)
+    }
+}
+
+struct ProfileNotePickerSheet: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var notes = ["", "", ""]
+    @State private var selected = 0
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(0..<ProfileNotes.limit, id: \.self) { index in
+                    HStack(spacing: 10) {
+                        Button {
+                            selected = index
+                        } label: {
+                            Image(systemName: selected == index ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(model.palette.accent)
+                        }
+                        TextField(index == 0 ? ProfileNotes.slogan : "Not \(index + 1)", text: $notes[index])
+                            .padding(10)
+                            .background(model.palette.elevated)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                }
+                Spacer()
+            }
+            .padding(16)
+            .background(model.palette.background.ignoresSafeArea())
+            .navigationTitle("Not")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    KCloseButton {
+                        model.saveOwnNotes(notes, selected: selected)
+                        dismiss()
+                    }
+                }
+            }
+            .onAppear {
+                notes = ProfileNotes.sanitized(model.profile.notes, bio: model.profile.bio)
+                selected = model.profile.selectedNoteIndex
+            }
+        }
+        .presentationDetents([.medium])
     }
 }

@@ -514,6 +514,9 @@ struct ChatScreen: View {
                     }
                     .buttonStyle(KODEPressButtonStyle())
                 }
+                if let quote = message.payloadJSON.flatMap({ FeedQuoteWire.unpack(Data($0.utf8)) }) {
+                    FeedQuoteCard(quote: quote)
+                }
                 if message.kind == .destructedVoice {
                     Text(model.t("chat.listened"))
                         .italic()
@@ -583,7 +586,7 @@ struct ChatScreen: View {
                             .clipShape(RoundedRectangle(cornerRadius: 18))
                         LinkPreviewCard(card: preview.preview)
                     }
-                } else if message.kind == .text, JumboEmoji.isJumbo(message.text) {
+                } else if message.kind == .text, message.payloadJSON.flatMap({ FeedQuoteWire.unpack(Data($0.utf8)) }) == nil, JumboEmoji.isJumbo(message.text) {
                     Text(message.text)
                         .font(.system(size: 46))
                         .padding(.horizontal, 2)
@@ -673,6 +676,15 @@ struct ChatScreen: View {
 
     private var composer: some View {
         VStack(spacing: 8) {
+            if let quote = model.pendingFeedQuote {
+                FeedQuoteCard(quote: quote)
+                    .overlay(alignment: .topTrailing) {
+                        Button { model.pendingFeedQuote = nil } label: {
+                            Image(systemName: "xmark.circle.fill")
+                        }
+                    }
+                    .padding(.horizontal)
+            }
             if let replyTo {
                 Button {
                     jumpID = replyTo.id
@@ -712,13 +724,13 @@ struct ChatScreen: View {
                             .overlay(Capsule().stroke(model.palette.hairline))
                     }
                     Button {
-                        if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, model.pendingFeedQuote == nil {
                             model.composerMode = .radio
                         } else {
                             sendDraft()
                         }
                     } label: {
-                        Image(systemName: draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "mic.fill" : "paperplane.fill")
+                        Image(systemName: draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && model.pendingFeedQuote == nil ? "mic.fill" : "paperplane.fill")
                             .foregroundStyle(model.palette.accent)
                     }
                 }
@@ -1510,5 +1522,41 @@ struct MessageActionBar: View {
             }
             .presentationDetents([.medium, .large])
         }
+    }
+}
+
+struct FeedQuoteCard: View {
+    @EnvironmentObject var model: AppModel
+    let quote: FeedQuoteWire
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if let b64 = quote.thumbB64, let data = Data(base64Encoded: b64), let image = UIImage(data: data) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 44, height: 44)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            } else {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(model.palette.elevated)
+                    .frame(width: 44, height: 44)
+                    .overlay(Image(systemName: quote.story ? "circle.dashed" : "rectangle.stack").foregroundStyle(model.palette.secondary))
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(quote.spark ? "Kıvılcım" : (quote.story ? "Hikâye" : "Gönderi"))
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(model.palette.accent)
+                Text(quote.caption.isEmpty ? (quote.story ? "Hikâye" : "Gönderi") : quote.caption)
+                    .font(.caption)
+                    .foregroundStyle(model.palette.text)
+                    .lineLimit(2)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(8)
+        .background(model.palette.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(model.palette.hairline, lineWidth: 1))
     }
 }

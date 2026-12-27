@@ -20,6 +20,7 @@ import {
   parseOembed,
 } from "./feeds";
 import { getFeedObject, listFeedByAuthor, listFeedChildren, putFeedObject, type FeedKind } from "./feedstore";
+import { addScore, readScore } from "./score";
 import { regionAllowed } from "./geo";
 import { proxyGifFile, rewriteGifItems, searchGifs, type GifItem } from "./gif";
 import { AccountDirectory } from "./accounts";
@@ -52,7 +53,7 @@ const PUBLIC_GET = new Set([
   "/v1/now-playing/oembed",
 ]);
 
-const FEED_PATHS = new Set(["/v1/feed/put", "/v1/feed/get", "/v1/feed/list"]);
+const FEED_PATHS = new Set(["/v1/feed/put", "/v1/feed/get", "/v1/feed/list", "/v1/score/add", "/v1/score/get"]);
 
 const SFU_PATHS = new Set([
   "/v1/sfu/status",
@@ -546,6 +547,20 @@ async function handleFeed(path: string, bodyBuf: ArrayBuffer, env: Env, identity
     const parent = typeof body.parent === "string" ? body.parent : "";
     const ids = await listFeedChildren(env, parent);
     return jsonBody(200, { ok: true, ids });
+  }
+  if (path === "/v1/score/add") {
+    const author = typeof body.author === "string" ? body.author.toLowerCase() : "";
+    const item = typeof body.item === "string" ? body.item : "";
+    const kind = typeof body.kind === "string" ? body.kind : "";
+    const stored = await addScore(env, identity, author, item, kind);
+    if (!stored.ok) return json(stored.status, { ok: false, c: stored.c });
+    return jsonBody(200, { ok: true, counted: stored.counted });
+  }
+  if (path === "/v1/score/get") {
+    const author = typeof body.author === "string" && body.author ? body.author.toLowerCase() : identity;
+    const score = await readScore(env, author);
+    if (!score.ok) return json(score.status, { ok: false, c: score.c });
+    return jsonBody(200, { ok: true, points: score.points, likes: score.likes, sparks: score.sparks });
   }
   return json(404, { ok: false, c: "not_found" });
 }

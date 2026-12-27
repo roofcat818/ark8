@@ -59,4 +59,48 @@ describe("KODE Feed ciphertext store", () => {
       expect(((await put.json()) as { c: string }).c).toBe("feed_unavailable");
     }
   });
+
+  it("lists reaction children and counts one score per actor per item", async () => {
+    const author = await makeIdentity();
+    const actor = await makeIdentity();
+    const parent = "parentitemid0001";
+    const child = "reactitemid000001";
+    const putParent = await signedJson(author, "/v1/feed/put", {
+      id: parent,
+      kind: "post",
+      b: "Y2lwaGVydGV4dA==",
+    });
+    if (putParent.status === 503) {
+      expect(((await putParent.json()) as { c: string }).c).toBe("feed_unavailable");
+      return;
+    }
+    expect(putParent.status).toBe(200);
+    const putChild = await signedJson(actor, "/v1/feed/put", {
+      id: child,
+      kind: "react",
+      parent,
+      b: "bGlrZQ==",
+    });
+    expect(putChild.status).toBe(200);
+    const listed = await signedJson(author, "/v1/feed/list", { parent });
+    expect(listed.status).toBe(200);
+    expect(((await listed.json()) as { ids: string[] }).ids).toContain(child);
+
+    const authorHex = await identityHex(author.publicKey);
+    const first = await signedJson(actor, "/v1/score/add", { author: authorHex, item: parent, kind: "like" });
+    expect(first.status).toBe(200);
+    expect(((await first.json()) as { counted: boolean }).counted).toBe(true);
+    const again = await signedJson(actor, "/v1/score/add", { author: authorHex, item: parent, kind: "like" });
+    expect(((await again.json()) as { counted: boolean }).counted).toBe(false);
+    const selfScore = await signedJson(author, "/v1/score/add", { author: authorHex, item: parent, kind: "like" });
+    expect(((await selfScore.json()) as { counted: boolean }).counted).toBe(false);
+    const score = await signedJson(author, "/v1/score/get", {});
+    expect(score.status).toBe(200);
+    expect(((await score.json()) as { points: number }).points).toBe(1);
+  });
 });
+
+async function identityHex(publicKey: Uint8Array): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", publicKey);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}

@@ -29,9 +29,7 @@ struct RootView: View {
                     .fill(.ultraThinMaterial)
                     .ignoresSafeArea()
                     .overlay(
-                        Text("KODE")
-                            .font(.system(size: 28, weight: .semibold, design: .rounded))
-                            .foregroundStyle(model.palette.accent)
+                        KODELogo(size: 56)
                     )
             }
 
@@ -97,7 +95,7 @@ struct RootView: View {
                     }
             }
 
-            if let notice = model.decryptNotice {
+            if let notice = model.decryptNotice, model.selectedTab != 2 {
                 VStack {
                     Button {
                         model.dismissDecryptNotice()

@@ -39,7 +39,30 @@ export async function putFeedObject(
       author,
     },
   });
+  if (parent && FEED_ID_RE.test(parent)) {
+    await env.FEED_BUCKET.put(feedParentKey(parent, id), new Uint8Array([1]), {
+      customMetadata: { expiresAt: String(expiresAt), parent, kind },
+    });
+  }
   return { ok: true };
+}
+
+export function feedParentKey(parent: string, id: string): string {
+  return `feedp/${parent}/${id}`;
+}
+
+async function listAll(
+  bucket: R2Bucket,
+  prefix: string,
+): Promise<R2Object[]> {
+  const objects: R2Object[] = [];
+  let cursor: string | undefined;
+  do {
+    const listed = await bucket.list({ prefix, cursor, limit: 200 });
+    objects.push(...listed.objects);
+    cursor = listed.truncated ? listed.cursor : undefined;
+  } while (cursor);
+  return objects;
 }
 
 export async function getFeedObject(
@@ -61,13 +84,14 @@ export async function getFeedObject(
 
 export async function listFeedByAuthor(env: Env, author: string): Promise<string[]> {
   if (!env.FEED_BUCKET || !/^[0-9a-f]{64}$/.test(author)) return [];
-  const listed = await env.FEED_BUCKET.list({ prefix: "feed/", limit: 200 });
+  const listed = await listAll(env.FEED_BUCKET, "feed/");
   const ids: string[] = [];
-  for (const item of listed.objects) {
-    if (item.customMetadata?.author !== author) continue;
-    const kind = item.customMetadata?.kind ?? "";
+  for (const item of listed) {
+    const meta = item.customMetadata ?? (await env.FEED_BUCKET.head(item.key))?.customMetadata;
+    if (meta?.author !== author) continue;
+    const kind = meta?.kind ?? "";
     if (kind !== "post" && kind !== "story") continue;
-    const expiresAt = Number(item.customMetadata?.expiresAt ?? "0");
+    const expiresAt = Number(meta?.expiresAt ?? "0");
     if (expiresAt <= Date.now()) {
       await env.FEED_BUCKET.delete(item.key);
       continue;
@@ -79,16 +103,27 @@ export async function listFeedByAuthor(env: Env, author: string): Promise<string
 
 export async function listFeedChildren(env: Env, parent: string): Promise<string[]> {
   if (!env.FEED_BUCKET || !FEED_ID_RE.test(parent)) return [];
-  const listed = await env.FEED_BUCKET.list({ prefix: "feed/", limit: 200 });
-  const ids: string[] = [];
-  for (const item of listed.objects) {
-    if (item.customMetadata?.parent !== parent) continue;
-    const expiresAt = Number(item.customMetadata?.expiresAt ?? "0");
+  const ids = new Set<string>();
+  const indexed = await listAll(env.FEED_BUCKET, `feedp/${parent}/`);
+  for (const item of indexed) {
+    const meta = item.customMetadata ?? (await env.FEED_BUCKET.head(item.key))?.customMetadata;
+    const expiresAt = Number(meta?.expiresAt ?? "0");
+    if (expiresAt > 0 && expiresAt <= Date.now()) {
+      await env.FEED_BUCKET.delete(item.key);
+      continue;
+    }
+    ids.add(item.key.slice(`feedp/${parent}/`.length));
+  }
+  const listed = await listAll(env.FEED_BUCKET, "feed/");
+  for (const item of listed) {
+    const meta = item.customMetadata ?? (await env.FEED_BUCKET.head(item.key))?.customMetadata;
+    if (meta?.parent !== parent) continue;
+    const expiresAt = Number(meta?.expiresAt ?? "0");
     if (expiresAt <= Date.now()) {
       await env.FEED_BUCKET.delete(item.key);
       continue;
     }
-    ids.push(item.key.replace(/^feed\//, ""));
+    ids.add(item.key.replace(/^feed\//, ""));
   }
-  return ids;
+  return [...ids];
 }

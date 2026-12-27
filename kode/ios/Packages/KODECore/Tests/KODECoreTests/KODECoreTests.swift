@@ -1121,7 +1121,7 @@ final class KODECoreTests: XCTestCase {
         XCTAssertEqual(ContactDisplayName.shown(nickname: "", displayName: "Noyan", username: "noyan", id: "abc"), "Noyan")
         XCTAssertEqual(ContactDisplayName.shown(nickname: "", displayName: "", username: "noyan", id: "abc"), "noyan")
         XCTAssertEqual(ContactDisplayName.shown(nickname: "", displayName: "abc", username: "noyan", id: "abc"), "noyan")
-        XCTAssertEqual(ContactDisplayName.shown(nickname: "", displayName: "", username: "", id: "abc"), "KODE")
+        XCTAssertEqual(ContactDisplayName.shown(nickname: "", displayName: "", username: "", id: "abc"), "Arkadaş")
     }
 
     func testSharedCallRingsOnceAndStopsOnEnd() {
@@ -1428,5 +1428,80 @@ final class KODECoreTests: XCTestCase {
         XCTAssertEqual(opened.username, "alice_1")
         XCTAssertEqual(opened.card.kodeID, alice.kodeID)
         XCTAssertThrowsError(try IntroEnvelope.open(blob, recipientAgreementPrivate: eve.agreementPrivate.rawRepresentation))
+    }
+
+    func testFeedScoreLevelsAndUniqueLikeAggregation() {
+        XCTAssertEqual(FeedScore.level(for: 0), 0)
+        XCTAssertEqual(FeedScore.level(for: 10), 1)
+        XCTAssertEqual(FeedScore.level(for: 49), 1)
+        XCTAssertEqual(FeedScore.level(for: 50), 2)
+        XCTAssertEqual(FeedScore.level(for: 150), 3)
+        XCTAssertEqual(FeedScore.level(for: 400), 4)
+        XCTAssertEqual(FeedScore.level(for: 1000), 5)
+        XCTAssertEqual(FeedScore.nextThreshold(after: 9), 10)
+        XCTAssertNil(FeedScore.nextThreshold(after: 1000))
+        XCTAssertTrue(FeedScore.awardsPoint(kind: "like"))
+        XCTAssertTrue(FeedScore.awardsPoint(kind: "spark"))
+        XCTAssertFalse(FeedScore.awardsPoint(kind: "view"))
+
+        let events = [
+            FeedReactionMath.Event(authorID: "a", authorName: "Ayşe", kind: "like"),
+            FeedReactionMath.Event(authorID: "a", authorName: "Ayşe", kind: "like"),
+            FeedReactionMath.Event(authorID: "b", authorName: "Can", kind: "like"),
+            FeedReactionMath.Event(authorID: "b", authorName: "Can", kind: "unlike"),
+            FeedReactionMath.Event(authorID: "c", authorName: "Ece", kind: "spark"),
+            FeedReactionMath.Event(authorID: "c", authorName: "Ece", kind: "spark"),
+            FeedReactionMath.Event(authorID: "d", authorName: "Deniz", kind: "view"),
+            FeedReactionMath.Event(authorID: "d", authorName: "Deniz", kind: "view"),
+            FeedReactionMath.Event(authorID: "me", authorName: "Ben", kind: "like"),
+        ]
+        let snap = FeedReactionMath.aggregate(events, selfID: "me")
+        XCTAssertEqual(snap.likeCount, 2)
+        XCTAssertEqual(snap.sparkCount, 1)
+        XCTAssertTrue(snap.likedBySelf)
+        XCTAssertEqual(snap.viewers, ["Deniz"])
+        XCTAssertEqual(snap.likers, ["Ayşe", "Ben"])
+
+        let quote = FeedQuoteWire(body: "bakar mısın", postID: "post-1", caption: "Akşam", story: false, thumbB64: "abc")
+        XCTAssertEqual(FeedQuoteWire.unpack(quote.pack()!)?.caption, "Akşam")
+        XCTAssertEqual(
+            FeedAuthorName.shown(
+                authorID: "KODE-DAF4-400B",
+                storedName: "KODE-DAF4-400B",
+                localID: "KODE-DAF4-400B",
+                localDisplayName: "Noyan",
+                localUsername: "noyan",
+                contactName: nil
+            ),
+            "Noyan"
+        )
+        XCTAssertEqual(
+            FeedAuthorName.shown(
+                authorID: "peer",
+                storedName: "KODE-1111-2222",
+                localID: "me",
+                localDisplayName: "Noyan",
+                localUsername: "noyan",
+                contactName: "Ayşe"
+            ),
+            "Ayşe"
+        )
+    }
+
+    func testProfileNicknameNeverFallsBackToKodeAndNotesStayBounded() {
+        XCTAssertTrue(ProfileNickname.needsFill(""))
+        XCTAssertTrue(ProfileNickname.needsFill("KODE"))
+        XCTAssertFalse(ProfileNickname.needsFill("Core"))
+        XCTAssertEqual(ProfileNickname.generated(username: "core", salt: 0), "Core")
+        XCTAssertEqual(ProfileNickname.generated(username: "core", salt: 1), "Coree")
+        XCTAssertTrue(ProfileNickname.generated(username: "core", salt: 2).hasPrefix("core_"))
+        XCTAssertEqual(ProfileNickname.shown("KODE", username: "core"), "Core")
+        XCTAssertEqual(ProfileNickname.shown("Noyan", username: "core"), "Noyan")
+        XCTAssertEqual(ProfileNotes.slogan, "Kayıt yok. Numara yok. İz yok.")
+        let notes = ProfileNotes.sanitized([], bio: "Güvenlik için KODE")
+        XCTAssertEqual(notes.count, 3)
+        XCTAssertEqual(notes[0], ProfileNotes.slogan)
+        XCTAssertEqual(ProfileNotes.shown(notes: ["Bir", "İki", "Üç"], selected: 1, bio: ""), "İki")
+        XCTAssertEqual(ProfileNotes.clamp(String(repeating: "a", count: 80)).count, 48)
     }
 }

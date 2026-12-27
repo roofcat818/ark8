@@ -335,6 +335,24 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         }
     }
 
+    func addScore(author: String, item: String, kind: String) async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            postJSON(path: "/v1/score/add", body: ["author": author, "item": item, "kind": kind]) { _, _ in
+                continuation.resume()
+            }
+        }
+    }
+
+    func fetchScore(author: String? = nil) async -> Int {
+        await withCheckedContinuation { continuation in
+            var body: [String: Any] = [:]
+            if let author { body["author"] = author }
+            postJSON(path: "/v1/score/get", body: body) { ok, json in
+                continuation.resume(returning: (ok ? json?["points"] as? Int : nil) ?? 0)
+            }
+        }
+    }
+
     func getFeed(id: String) async -> Data? {
         await withCheckedContinuation { continuation in
             postJSON(path: "/v1/feed/get", body: ["id": id]) { ok, json in

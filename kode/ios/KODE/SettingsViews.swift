@@ -19,7 +19,7 @@ struct SettingsRootView: View {
                                 PresenceDot(status: model.profile.presence, size: 14)
                             }
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(model.profile.displayName.isEmpty ? "KODE" : model.profile.displayName)
+                                Text(model.ownNickname)
                                     .font(KODEType.title)
                                     .foregroundStyle(model.palette.text)
                                 Text(model.profile.bio.isEmpty ? model.profile.presence.pillLabel : model.profile.bio)
@@ -83,8 +83,10 @@ struct SettingsRootView: View {
 
 struct IdentityProfileSettings: View {
     @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
     @State private var pickerItem: PhotosPickerItem?
     @State private var showCamera = false
+    @State private var nickDraft = ""
 
     var body: some View {
         ScrollView {
@@ -130,14 +132,15 @@ struct IdentityProfileSettings: View {
                                 Task { _ = await AccountClient.setDiscoverable(!value) }
                             }
                         ))
-                        TextField("Nick", text: Binding(
-                            get: { model.profile.displayName },
-                            set: { value in model.updateProfile { $0.displayName = value } }
-                        ))
-                        TextField("Hakkında", text: Binding(
-                            get: { model.profile.bio },
-                            set: { value in model.updateProfile { $0.bio = value } }
-                        ), axis: .vertical)
+                        TextField("Nick", text: $nickDraft)
+                            .submitLabel(.done)
+                            .onSubmit { model.saveOwnNickname(nickDraft) }
+                        Button("Kaydet") { model.saveOwnNickname(nickDraft) }
+                            .font(KODEType.caption.weight(.semibold))
+                            .foregroundStyle(model.palette.accent)
+                        Text(model.ownNote)
+                            .font(KODEType.caption)
+                            .foregroundStyle(model.palette.secondary)
                         Button("Kimliğim kartını aç") { model.showIdentity = true }
                     }
                     .padding(14)
@@ -151,6 +154,22 @@ struct IdentityProfileSettings: View {
         .background(model.palette.background.ignoresSafeArea())
         .navigationTitle("Profil")
         .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(true)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button { dismiss() } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(model.palette.text)
+                        .frame(width: 32, height: 32)
+                }
+                .accessibilityLabel("Geri")
+            }
+        }
+        .onAppear {
+            model.ensureProfileIdentity()
+            nickDraft = model.ownNickname
+        }
         .onChange(of: pickerItem) { _, item in
             Task {
                 if let data = try? await item?.loadTransferable(type: Data.self) {
@@ -160,6 +179,18 @@ struct IdentityProfileSettings: View {
         }
         .sheet(isPresented: $showCamera) {
             CameraPicker { data in model.setProfilePhoto(data) }
+        }
+        .background(SwipeBackEnabler())
+    }
+}
+
+private struct SwipeBackEnabler: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> UIViewController { UIViewController() }
+
+    func updateUIViewController(_ controller: UIViewController, context: Context) {
+        DispatchQueue.main.async {
+            controller.navigationController?.interactivePopGestureRecognizer?.isEnabled = true
+            controller.navigationController?.interactivePopGestureRecognizer?.delegate = nil
         }
     }
 }

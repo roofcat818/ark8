@@ -6,6 +6,7 @@ struct LockScreenView: View {
     var body: some View {
         VStack(spacing: 20) {
             Spacer()
+            KODELogo(size: 64)
             Image(systemName: "lock.fill")
                 .font(.system(size: 36))
                 .foregroundStyle(model.palette.accent)

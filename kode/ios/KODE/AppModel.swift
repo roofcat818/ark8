@@ -62,6 +62,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var showGIFDrawer = false
     @Published var activeChatID: String?
     @Published var pendingOpenChatID: String?
+    @Published var pendingFeedQuote: FeedQuoteWire?
+    @Published var kodePoints = 0
     @Published var pendingOpenGroupID: String?
     @Published var pendingOpenAlanID: String?
     @Published var pendingOpenRoomID: String?
@@ -312,6 +314,59 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         loadChatPrefs()
         loadFailedEnvelopeIDs()
         if onboarded { noteUserActivity() }
+        ensureProfileIdentity()
+    }
+
+    var ownUsername: String {
+        UserDefaults.standard.string(forKey: "kode.username") ?? ""
+    }
+
+    var ownNickname: String {
+        ProfileNickname.shown(profile.displayName, username: ownUsername)
+    }
+
+    var ownNote: String {
+        ProfileNotes.shown(notes: profile.notes, selected: profile.selectedNoteIndex, bio: profile.bio)
+    }
+
+    func ensureProfileIdentity() {
+        var changed = false
+        if ProfileNickname.needsFill(profile.displayName) {
+            let salt = Int.random(in: 0...2)
+            profile.displayName = ProfileNickname.generated(username: ownUsername, salt: salt)
+            changed = true
+        }
+        let notes = ProfileNotes.sanitized(profile.notes, bio: profile.bio)
+        if notes != profile.notes {
+            profile.notes = notes
+            changed = true
+        }
+        let shown = ProfileNotes.shown(notes: profile.notes, selected: profile.selectedNoteIndex, bio: profile.bio)
+        if profile.bio != shown {
+            profile.bio = shown
+            changed = true
+        }
+        if changed {
+            persist()
+            if onboarded { broadcastProfile() }
+        }
+    }
+
+    func saveOwnNickname(_ name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        profile.displayName = ProfileNickname.needsFill(trimmed)
+            ? ProfileNickname.generated(username: ownUsername, salt: Int.random(in: 0...2))
+            : trimmed
+        persist()
+        broadcastProfile()
+    }
+
+    func saveOwnNotes(_ notes: [String], selected: Int) {
+        profile.notes = ProfileNotes.sanitized(notes, bio: profile.bio)
+        profile.selectedNoteIndex = min(max(selected, 0), ProfileNotes.limit - 1)
+        profile.bio = ProfileNotes.shown(notes: profile.notes, selected: profile.selectedNoteIndex, bio: profile.bio)
+        persist()
+        broadcastProfile()
     }
 
     static let liveRelayURL = RelayConfig.baseURL
@@ -339,7 +394,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         )
         return HandshakeCard(
             kodeID: kodeID,
-            displayName: shared.displayName.isEmpty ? kodeID : shared.displayName,
+            displayName: ownNickname,
             avatarStyle: shared.avatarStyle ?? "anonim",
             agreementPub: identity.publicIdentity.agreement,
             signingPub: identity.publicIdentity.signing,
@@ -432,6 +487,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         if onboarded && !profile.setupComplete && profile.displayName.isEmpty == false {
             profile.setupComplete = true
         }
+        ensureProfileIdentity()
     }
 
     func saveHandshakeContact(_ card: HandshakeCard) {
@@ -557,7 +613,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 return false
             }
             UserDefaults.standard.set(normalized, forKey: "kode.username")
-            profile.displayName = displayName
+            profile.displayName = ProfileNickname.needsFill(displayName)
+                ? ProfileNickname.generated(username: normalized, salt: Int.random(in: 0...2))
+                : displayName.trimmingCharacters(in: .whitespacesAndNewlines)
             completeOnboarding()
             return true
         } catch {
@@ -606,6 +664,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             restore()
             onboarded = true
             profile.setupComplete = true
+            ensureProfileIdentity()
             watchOwnInbox()
             persist()
             return true
@@ -730,15 +789,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func completeOnboarding() {
-        let name = profile.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else {
-            toast = "Görünen ad gerekli"
-            return
+        if ProfileNickname.needsFill(profile.displayName) {
+            profile.displayName = ProfileNickname.generated(username: ownUsername, salt: Int.random(in: 0...2))
         }
-        profile.displayName = name
-        if profile.bio.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            profile.bio = "Güvenlik için KODE"
-        }
+        profile.notes = ProfileNotes.sanitized(profile.notes, bio: profile.bio)
+        profile.bio = ProfileNotes.shown(notes: profile.notes, selected: profile.selectedNoteIndex, bio: profile.bio)
         profile.presence = .online
         profile.statusText = profile.presence.turkishLabel
         profile.avatarSymbol = profile.avatarPreset.symbol
@@ -1435,6 +1490,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     func sendText(_ text: String, to contact: Contact, replyTo: String?) {
         destructListenedVoiceIfNeeded(contactID: contact.id, replyStarted: true)
+        if let quote = pendingFeedQuote, pendingOpenChatID == contact.id || activeChatID == contact.id {
+            sendFeedQuote(text, quote: quote, to: contact)
+            pendingFeedQuote = nil
+            return
+        }
         sendTextPlain(text, to: contact, replyTo: replyTo)
         if settings.linkPreviews, let url = LinkPreviewDraft.firstURL(in: text), !text.contains("\n\n") {
             Task { await self.attachLinkPreview(url: url, text: text, contact: contact, replyTo: replyTo) }
@@ -3892,6 +3952,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
         if payload.kind == .text, let envelope = LinkPreviewWire.unpack(payload.body) {
             text = envelope.text
+        }
+        if payload.kind == .text, let quote = FeedQuoteWire.unpack(payload.body) {
+            text = quote.body
         }
         var audio: String?
         var media: String?

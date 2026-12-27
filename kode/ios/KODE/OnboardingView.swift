@@ -87,6 +87,7 @@ struct OnboardingView: View {
     private var profileSetup: some View {
         ScrollView {
             VStack(spacing: 18) {
+                KODELogo(size: 72)
                 Text("KODE")
                     .font(.system(size: 36, weight: .bold, design: .rounded))
                     .foregroundStyle(model.palette.accent)
@@ -137,8 +138,8 @@ struct OnboardingView: View {
         .foregroundStyle(model.palette.text)
         .onAppear {
             model.profile.presence = .online
-            if model.profile.bio.isEmpty {
-                model.profile.bio = "Güvenlik için KODE"
+            if model.profile.bio.isEmpty || model.profile.bio == ProfileNotes.legacyBio {
+                model.profile.bio = ProfileNotes.slogan
             }
         }
         .onChange(of: pickerItem) { _, item in
@@ -169,6 +170,7 @@ struct AccountOnboardingView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
+                KODELogo(size: 72)
                 Text("KODE")
                     .font(.system(size: 36, weight: .bold, design: .rounded))
                     .foregroundStyle(model.palette.accent)

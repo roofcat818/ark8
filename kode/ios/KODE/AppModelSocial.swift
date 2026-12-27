@@ -769,7 +769,7 @@ extension AppModel {
         let item = KodeFeedItem(
             id: UUID().uuidString.replacingOccurrences(of: "-", with: ""),
             authorID: kodeID,
-            authorName: profile.displayName.isEmpty ? kodeID : profile.displayName,
+            authorName: ownFeedAuthorName(),
             kind: kind,
             caption: caption.trimmingCharacters(in: .whitespacesAndNewlines),
             imageJPEG: imageJPEG,
@@ -842,6 +842,10 @@ extension AppModel {
         for contact in mutualFeedFriends() {
             await pullFriendFeed(contact)
         }
+        for item in feedItems where !item.isExpired {
+            await refreshFeedReactions(item)
+        }
+        await refreshKodePoints()
         persist()
     }
 
@@ -880,13 +884,38 @@ extension AppModel {
     }
 
     func likeFeed(_ item: KodeFeedItem) {
+        guard item.kind != "story" else {
+            sparkStory(item)
+            return
+        }
         guard let idx = feedItems.firstIndex(where: { $0.id == item.id }) else { return }
         feedItems[idx].liked.toggle()
         haptics.softTick()
         persist()
         let liked = feedItems[idx].liked
-        Task { await putFeedReact(parent: item.id, text: liked ? "like" : "unlike") }
-        if liked { notifyFeedAuthor(item, kind: "like", text: item.kind == "story" ? "hikâyeni beğendi" : "gönderini beğendi") }
+        Task {
+            await putFeedReact(parent: item.id, text: liked ? "like" : "unlike")
+            await reportFeedScore(item: item, kind: liked ? "like" : "unlike")
+            await refreshFeedReactions(item)
+        }
+        if liked { notifyFeedAuthor(item, kind: "like", text: "gönderini beğendi") }
+    }
+
+    func sparkStory(_ item: KodeFeedItem) {
+        guard item.kind == "story", item.authorID != kodeID else { return }
+        guard let idx = feedItems.firstIndex(where: { $0.id == item.id }) else { return }
+        if feedItems[idx].liked { return }
+        feedItems[idx].liked = true
+        feedItems[idx].likeCount = (feedItems[idx].likeCount ?? 0) + 1
+        haptics.softTick()
+        persist()
+        Task {
+            await putFeedReact(parent: item.id, text: "spark")
+            await reportFeedScore(item: item, kind: "spark")
+            await refreshFeedReactions(item)
+        }
+        notifyFeedAuthor(item, kind: "spark", text: "hikâyene kıvılcım gönderdi")
+        sendStoryCard(item, body: "Hikayene kıvılcım gönderdi", spark: true)
     }
 
     func commentFeed(_ item: KodeFeedItem, text: String) {
@@ -905,56 +934,117 @@ extension AppModel {
             toast = "Yalnızca arkadaşlara mesaj gönderilebilir"
             return
         }
-        let quote = item.caption.isEmpty ? "Gönderi" : item.caption
-        sendText("↪ \(quote)", to: contact, replyTo: nil)
+        pendingFeedQuote = quoteWire(for: item, body: "", spark: false)
         pendingOpenChatID = contact.id
         selectedTab = 0
     }
 
+    func sendStoryEmoji(_ emoji: String, about item: KodeFeedItem) {
+        sendStoryCard(item, body: emoji, spark: false)
+    }
+
     func markFeedViewed(_ item: KodeFeedItem) {
-        guard item.kind == "story" else { return }
+        guard item.authorID != kodeID else { return }
         Task { await putFeedReact(parent: item.id, text: "view") }
     }
 
     func refreshFeedReactions(_ item: KodeFeedItem) async {
         let ids = await relay.listFeed(parent: item.id)
-        guard let key = feedKeys[item.authorID] ?? (item.authorID == kodeID ? localFeedKey() : nil) else { return }
-        var likes = 0
-        var selfLikes = 0
-        var selfUnlikes = 0
-        var comments: [KodeFeedComment] = []
-        var viewers: [String] = []
-        var likers: [String] = []
+        guard let key = feedKeys[item.authorID] ?? (item.authorID == kodeID ? localFeedKey() : nil) else {
+            if item.authorID != kodeID { noteFeedRepair(authorID: item.authorID) }
+            return
+        }
+        var events: [FeedReactionMath.Event] = []
         for id in ids {
             guard let blob = await relay.getFeed(id: id),
                   let plain = try? FeedCrypto.open(blob, feedKey: key) else { continue }
             let wire = try? JSONDecoder().decode(FeedReactWire.self, from: plain)
             let text = wire?.kind ?? String(data: plain, encoding: .utf8) ?? ""
-            let name = wire?.authorName ?? "Arkadaş"
-            if text == "like" {
-                likes += 1
-                likers.append(name)
-                if wire?.authorID == kodeID { selfLikes += 1 }
-            }
-            if text == "unlike", wire?.authorID == kodeID { selfUnlikes += 1 }
-            if text == "view" { viewers.append(name) }
-            if text == "comment" || text.hasPrefix("comment:") {
-                let body = wire?.text ?? String(text.dropFirst(min(8, text.count)))
-                comments.append(KodeFeedComment(id: id, authorID: wire?.authorID ?? "", authorName: name, text: body, createdAt: Date()))
-            }
+            let name = shownFeedName(authorID: wire?.authorID ?? "", stored: wire?.authorName ?? "Arkadaş")
+            events.append(FeedReactionMath.Event(authorID: wire?.authorID ?? name, authorName: name, kind: text.hasPrefix("comment") ? "comment" : text))
         }
-        storyAudience[item.id] = StoryAudience(viewers: Array(Set(viewers)).sorted(), likers: Array(Set(likers)).sorted())
+        let snap = FeedReactionMath.aggregate(events, selfID: kodeID)
+        storyAudience[item.id] = StoryAudience(
+            viewers: snap.viewers,
+            likers: item.kind == "story" ? snap.sparkerIDs.compactMap { id in events.last(where: { $0.authorID == id && $0.kind == "spark" })?.authorName } : snap.likers
+        )
         guard let idx = feedItems.firstIndex(where: { $0.id == item.id }) else { return }
-        if item.kind != "story" {
-            feedItems[idx].comments = comments.isEmpty ? feedItems[idx].comments : comments
+        if item.kind == "story" {
+            feedItems[idx].liked = snap.sparkedBySelf
+            feedItems[idx].likeCount = snap.sparkCount
+        } else {
+            if events.contains(where: { $0.authorID == kodeID && ($0.kind == "like" || $0.kind == "unlike") }) {
+                feedItems[idx].liked = snap.likedBySelf
+            }
+            feedItems[idx].likeCount = snap.likeCount
         }
-        if selfLikes + selfUnlikes > 0 {
-            feedItems[idx].liked = selfLikes > selfUnlikes
-        }
-        feedItems[idx].viewCount = item.kind == "story" ? viewers.count : 0
-        feedItems[idx].likeCount = likes
+        feedItems[idx].viewCount = snap.viewers.count
         persist()
-        _ = likes
+    }
+
+    func refreshKodePoints() async {
+        kodePoints = await relay.fetchScore()
+    }
+
+    func ownFeedAuthorName() -> String {
+        FeedAuthorName.shown(
+            authorID: kodeID,
+            storedName: profile.displayName,
+            localID: kodeID,
+            localDisplayName: profile.displayName,
+            localUsername: UserDefaults.standard.string(forKey: "kode.username") ?? "",
+            contactName: nil
+        )
+    }
+
+    func shownFeedName(authorID: String, stored: String) -> String {
+        let contact = contacts.first(where: { $0.id == authorID })
+        return FeedAuthorName.shown(
+            authorID: authorID,
+            storedName: stored,
+            localID: kodeID,
+            localDisplayName: profile.displayName,
+            localUsername: UserDefaults.standard.string(forKey: "kode.username") ?? "",
+            contactName: contact?.shownName
+        )
+    }
+
+    func feedAuthorImage(_ item: KodeFeedItem) -> UIImage? {
+        if item.authorID == kodeID { return profileImage() }
+        guard let contact = contacts.first(where: { $0.id == item.authorID }) else { return nil }
+        return contactImage(contact)
+    }
+
+    private func quoteWire(for item: KodeFeedItem, body: String, spark: Bool) -> FeedQuoteWire {
+        let thumb = item.imageJPEG.flatMap { MediaSanitizer.squareThumbnail(from: $0, side: 96) }?.base64EncodedString()
+        return FeedQuoteWire(
+            body: body,
+            postID: item.id,
+            caption: item.caption,
+            story: item.kind == "story",
+            spark: spark,
+            thumbB64: thumb
+        )
+    }
+
+    private func sendStoryCard(_ item: KodeFeedItem, body: String, spark: Bool) {
+        guard let contact = contacts.first(where: { $0.id == item.authorID && $0.friendship == "friends" }) else { return }
+        sendFeedQuote(body, quote: quoteWire(for: item, body: body, spark: spark), to: contact)
+    }
+
+    func sendFeedQuote(_ text: String, quote: FeedQuoteWire, to contact: Contact) {
+        var wire = quote
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        wire.body = trimmed.isEmpty ? (quote.spark ? "Hikayene kıvılcım gönderdi" : (quote.caption.isEmpty ? "Gönderi" : quote.caption)) : trimmed
+        guard let payload = wire.pack(), let json = String(data: payload, encoding: .utf8) else { return }
+        sendTextPlain(wire.body, to: contact, replyTo: nil, payloadJSON: json)
+    }
+
+    private func reportFeedScore(item: KodeFeedItem, kind: String) async {
+        guard item.authorID != kodeID,
+              contacts.contains(where: { $0.id == item.authorID && $0.friendship == "friends" && !$0.blocked }),
+              let author = relayIdentity(for: contacts.first(where: { $0.id == item.authorID })?.signingPub) else { return }
+        await relay.addScore(author: author, item: item.id, kind: kind)
     }
 
     private func notifyFeedAuthor(_ item: KodeFeedItem, kind: String, text: String) {
@@ -1779,7 +1869,7 @@ extension AppModel {
               let payload = try? JSONEncoder().encode(FeedReactWire(
                 kind: text.hasPrefix("comment:") ? "comment" : text,
                 authorID: kodeID,
-                authorName: profile.displayName.isEmpty ? kodeID : profile.displayName,
+                authorName: ownFeedAuthorName(),
                 text: text.hasPrefix("comment:") ? String(text.dropFirst(8)) : nil
               )),
               let sealed = try? FeedCrypto.seal(payload, feedKey: key) else { return }

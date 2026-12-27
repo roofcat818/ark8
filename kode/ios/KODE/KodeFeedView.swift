@@ -5,7 +5,6 @@ import KODECore
 struct KodeFeedView: View {
     @EnvironmentObject var model: AppModel
     @State private var selected: KodeFeedItem?
-    @State private var commentItem: KodeFeedItem?
     @State private var likesItem: KodeFeedItem?
     @State private var showShareSheet = false
     @State private var showNewPost = false
@@ -74,11 +73,6 @@ struct KodeFeedView: View {
                 FeedLikesSheet(item: item)
                     .presentationDetents([.medium, .large])
             }
-            .sheet(item: $commentItem) { item in
-                FeedCommentSheet(item: item)
-                    .presentationDetents([.medium, .large])
-                    .presentationDragIndicator(.visible)
-            }
             .sheet(isPresented: $showShareSheet) {
                 FeedShareSheet(
                     onPost: {
@@ -108,7 +102,7 @@ struct KodeFeedView: View {
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("kode.openFeed"))) { note in
             guard let id = note.object as? String,
                   let item = model.feedItems.first(where: { $0.id == id }) else { return }
-            if item.kind == "story" { selected = item } else { commentItem = item }
+            if item.kind == "story" { selected = item }
         }
     }
 
@@ -131,8 +125,10 @@ struct KodeFeedView: View {
                                     if let own = model.feedItems.first(where: { $0.kind == "story" && !$0.isExpired && $0.authorID == model.kodeID }),
                                        let data = own.imageJPEG, let image = UIImage(data: data) {
                                         Image(uiImage: image).resizable().scaledToFill().frame(width: 56, height: 56).clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                                    } else if let image = model.profileImage() {
+                                        Image(uiImage: image).resizable().scaledToFill().frame(width: 56, height: 56).clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                                     } else {
-                                        Text(String((model.profile.displayName.isEmpty ? "K" : model.profile.displayName).prefix(1))).font(.headline)
+                                        Text(String(model.ownFeedAuthorName().prefix(1))).font(.headline)
                                     }
                                 }
                             Button { showStoryCreator = true } label: {
@@ -189,9 +185,9 @@ struct KodeFeedView: View {
         KODECard {
             VStack(alignment: .leading, spacing: KODESpace.sm) {
                 HStack(spacing: 10) {
-                    KAvatar(name: item.authorName, size: 40)
+                    FeedAuthorAvatar(item: item, size: 40)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(item.authorName).font(KODEType.headline).foregroundStyle(model.palette.text)
+                        Text(model.shownFeedName(authorID: item.authorID, stored: item.authorName)).font(KODEType.headline).foregroundStyle(model.palette.text)
                         Text(FeedTTLLabel.text(kind: item.kind, expiresAt: item.expiresAt))
                             .font(KODEType.micro)
                             .foregroundStyle(Color(hex: "F5B544"))
@@ -235,11 +231,6 @@ struct KodeFeedView: View {
                     } label: {
                         Text("\((model.feedItems.first(where: { $0.id == item.id })?.likeCount) ?? 0) beğeni")
                     }
-                    Button {
-                        commentItem = item
-                    } label: {
-                        Label("Yorum", systemImage: "bubble.right")
-                    }
                     if item.authorID != model.kodeID {
                         Button {
                             model.messageAuthor(about: item)
@@ -251,22 +242,30 @@ struct KodeFeedView: View {
                 }
                 .font(KODEType.caption)
                 .foregroundStyle(item.liked ? model.palette.accent : model.palette.text)
-                ForEach(item.comments.suffix(2)) { row in
-                    Button {
-                        commentItem = item
-                    } label: {
-                        HStack(alignment: .top, spacing: 6) {
-                            Text(row.authorName).font(KODEType.caption.weight(.semibold))
-                            Text(row.text).font(KODEType.caption)
-                            Spacer(minLength: 0)
-                        }
-                        .foregroundStyle(model.palette.text)
-                    }
-                    .buttonStyle(KODEPressButtonStyle())
-                }
             }
         }
-        .onAppear { Task { await model.refreshFeedReactions(item) } }
+        .onAppear {
+            model.markFeedViewed(item)
+            Task { await model.refreshFeedReactions(item) }
+        }
+    }
+}
+
+struct FeedAuthorAvatar: View {
+    @EnvironmentObject var model: AppModel
+    let item: KodeFeedItem
+    var size: CGFloat = 40
+
+    var body: some View {
+        Group {
+            if let image = model.feedAuthorImage(item) {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                KAvatar(name: model.shownFeedName(authorID: item.authorID, stored: item.authorName), size: size)
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
     }
 }
 
@@ -340,7 +339,7 @@ struct NewPostView: View {
                     HStack(spacing: KODESpace.sm) {
                         ProfileAvatarView(size: 40)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(model.profile.displayName.isEmpty ? model.kodeID : model.profile.displayName)
+                            Text(model.ownFeedAuthorName())
                                 .font(KODEType.headline)
                                 .foregroundStyle(model.palette.text)
                             Text(FeedShareCopy.friendsOnly)
@@ -505,6 +504,8 @@ struct StoryCreatorView: View {
     @State private var textScale: CGFloat = 1
     @State private var textRotation: Angle = .zero
     @State private var textDragStart: CGSize = .zero
+    @State private var stickers: [StorySticker] = []
+    @State private var showStickers = false
     private var textColor: Color { colors[colorIndex] }
 
     private let fonts = ["AvenirNext-DemiBold", "Georgia-Bold", "Menlo-Bold", "Noteworthy-Bold", "HelveticaNeue-Medium"]
@@ -539,11 +540,20 @@ struct StoryCreatorView: View {
                     .foregroundStyle(textColor)
                     .shadow(color: .black.opacity(0.55), radius: 4)
                     .padding(.horizontal, 28)
-                    .scaleEffect(1)
+                    .contentShape(Rectangle())
                     .rotationEffect(textRotation)
                     .offset(textOffset)
-                    .gesture(textDrag.simultaneously(with: textMagnify).simultaneously(with: textRotate))
+                    .highPriorityGesture(textDrag.simultaneously(with: textMagnify).simultaneously(with: textRotate))
                     .onTapGesture { editingOverlay = true }
+                }
+                ForEach($stickers) { $sticker in
+                    Image(systemName: sticker.symbol)
+                        .font(.system(size: 42 * sticker.scale, weight: .bold))
+                        .foregroundStyle(model.palette.accent)
+                        .rotationEffect(sticker.rotation)
+                        .offset(sticker.offset)
+                        .contentShape(Rectangle())
+                        .highPriorityGesture(stickerGesture($sticker))
                 }
             } else {
                 VStack(spacing: KODESpace.md) {
@@ -588,6 +598,7 @@ struct StoryCreatorView: View {
                     Spacer()
                     if photoJPEG != nil {
                         tool("Aa") { editingOverlay = true }
+                        tool("star.fill") { showStickers = true }
                         tool(fillScreen ? "Sığdır" : "Doldur") { fillScreen.toggle() }
                         tool("rotate.right") { rotation += .degrees(90) }
                     }
@@ -595,20 +606,49 @@ struct StoryCreatorView: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 12)
                 Spacer()
-                if photoJPEG != nil {
-                    Button(action: shareStory) {
-                        Text(publishing ? "Yükleniyor" : "Hikayende paylaş")
-                            .font(.headline)
-                            .foregroundStyle(model.palette.onAccent)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 12)
-                            .background(model.palette.accent)
-                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    }
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 12)
-                }
+                    .allowsHitTesting(false)
             }
+            .allowsHitTesting(true)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if photoJPEG != nil, !editingOverlay {
+                Button(action: shareStory) {
+                    Text(publishing ? "Yükleniyor" : "Hikayende paylaş")
+                        .font(.headline)
+                        .foregroundStyle(model.palette.onAccent)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(model.palette.accent)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 12)
+                .background(Color.black.opacity(0.35))
+            }
+        }
+        .sheet(isPresented: $showStickers) {
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 64))], spacing: 16) {
+                    ForEach(KODEStickers.all, id: \.1) { item in
+                        Button {
+                            stickers.append(StorySticker(symbol: item.1))
+                            showStickers = false
+                        } label: {
+                            VStack {
+                                Image(systemName: item.1).font(.title)
+                                Text(item.0).font(.caption2)
+                            }
+                            .foregroundStyle(model.palette.text)
+                            .frame(width: 72, height: 72)
+                            .background(model.palette.elevated)
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }
+                    }
+                }
+                .padding(16)
+            }
+            .background(model.palette.background)
+            .presentationDetents([.medium])
         }
         .onChange(of: pickerItem) { _, item in
             Task {
@@ -712,7 +752,10 @@ struct StoryCreatorView: View {
 
     private var textDrag: some Gesture {
         DragGesture()
-            .onChanged { textOffset = CGSize(width: textDragStart.width + $0.translation.width, height: textDragStart.height + $0.translation.height) }
+            .onChanged { value in
+                editingOverlay = false
+                textOffset = CGSize(width: textDragStart.width + value.translation.width, height: textDragStart.height + value.translation.height)
+            }
             .onEnded { _ in textDragStart = textOffset }
     }
 
@@ -722,6 +765,14 @@ struct StoryCreatorView: View {
 
     private var textRotate: some Gesture {
         RotationGesture().onChanged { textRotation = $0 }
+    }
+
+    private func stickerGesture(_ sticker: Binding<StorySticker>) -> some Gesture {
+        DragGesture()
+            .onChanged { sticker.wrappedValue.offset = CGSize(width: sticker.wrappedValue.dragStart.width + $0.translation.width, height: sticker.wrappedValue.dragStart.height + $0.translation.height) }
+            .onEnded { _ in sticker.wrappedValue.dragStart = sticker.wrappedValue.offset }
+            .simultaneously(with: MagnificationGesture().onChanged { sticker.wrappedValue.scale = min(3, max(0.5, $0)) })
+            .simultaneously(with: RotationGesture().onChanged { sticker.wrappedValue.rotation = $0 })
     }
 
     private var dragGesture: some Gesture {
@@ -783,9 +834,29 @@ struct StoryCreatorView: View {
                 (text as NSString).draw(in: CGRect(x: -canvas.width / 2 + 80, y: -80, width: canvas.width - 160, height: 220), withAttributes: attrs)
                 ctx?.restoreGState()
             }
+            for sticker in stickers {
+                let ctx = UIGraphicsGetCurrentContext()
+                ctx?.saveGState()
+                ctx?.translateBy(x: canvas.width / 2 + sticker.offset.width * 2, y: canvas.height / 2 + sticker.offset.height * 2)
+                ctx?.rotate(by: CGFloat(sticker.rotation.radians))
+                let config = UIImage.SymbolConfiguration(pointSize: 84 * sticker.scale, weight: .bold)
+                if let image = UIImage(systemName: sticker.symbol, withConfiguration: config)?.withTintColor(UIColor(model.palette.accent), renderingMode: .alwaysOriginal) {
+                    image.draw(in: CGRect(x: -image.size.width / 2, y: -image.size.height / 2, width: image.size.width, height: image.size.height))
+                }
+                ctx?.restoreGState()
+            }
         }
         return rendered.jpegData(compressionQuality: 0.78)
     }
+}
+
+struct StorySticker: Identifiable {
+    var id = UUID()
+    var symbol: String
+    var offset: CGSize = .zero
+    var dragStart: CGSize = .zero
+    var scale: CGFloat = 1
+    var rotation: Angle = .zero
 }
 
 struct StoryViewer: View {
@@ -798,6 +869,8 @@ struct StoryViewer: View {
     @State private var dragDown: CGFloat = 0
     @State private var showAudience = false
     @State private var reply = ""
+    @State private var showEmojiTray = false
+    private let storyEmojis = ["😍", "🔥", "😂", "❤️"]
 
     private var stories: [KodeFeedItem] {
         model.feedItems.filter { $0.kind == "story" && !$0.isExpired }
@@ -836,9 +909,12 @@ struct StoryViewer: View {
                 }
                 .padding(.horizontal, 12)
                 HStack {
-                    Text(live?.authorName ?? "")
-                        .font(.headline)
-                        .foregroundStyle(.white)
+                    if let live {
+                        FeedAuthorAvatar(item: live, size: 28)
+                        Text(model.shownFeedName(authorID: live.authorID, stored: live.authorName))
+                            .font(.headline)
+                            .foregroundStyle(.white)
+                    }
                     Spacer()
                     Button { dismiss() } label: {
                         Image(systemName: "xmark").foregroundStyle(.white).frame(width: 36, height: 36)
@@ -853,40 +929,63 @@ struct StoryViewer: View {
                         .clipShape(Capsule())
                         .foregroundStyle(.white)
                         .onSubmit {
-                            guard let live, let contact = model.contacts.first(where: { $0.id == live.authorID }) else { return }
-                            model.sendText(reply, to: contact, replyTo: nil)
+                            guard let live else { return }
+                            model.sendStoryEmoji(reply, about: live)
                             reply = ""
                         }
-                    Button {
-                        if let live { model.likeFeed(live) }
-                    } label: {
-                        Image(systemName: live?.liked == true ? "heart.fill" : "heart")
-                            .font(.title2)
-                            .foregroundStyle(model.palette.accent)
+                    if live?.authorID != model.kodeID {
+                        Button {
+                            if let live { model.sparkStory(live) }
+                        } label: {
+                            Image(systemName: live?.liked == true ? "sparkle" : "sparkles")
+                                .font(.title2)
+                                .foregroundStyle(model.palette.accent)
+                        }
+                        .accessibilityLabel("Kıvılcım")
+                        Button { showEmojiTray.toggle() } label: {
+                            Image(systemName: "face.smiling")
+                                .font(.title2)
+                                .foregroundStyle(.white)
+                        }
+                        .accessibilityLabel("Emoji")
                     }
                     if live?.authorID == model.kodeID {
                         Button { showAudience = true } label: {
                             Image(systemName: "eye").foregroundStyle(.white)
                         }
-                    }
-                    Menu {
-                        Button("😍") { if let live { model.likeFeed(live) } }
-                        Button("🔥") { if let live { model.likeFeed(live) } }
-                        if live?.authorID == model.kodeID {
-                            Button("Görenler") { showAudience = true }
-                            Button("Sil", role: .destructive) {
-                                if let live { model.deleteFeedItem(live) }
-                                dismiss()
-                            }
+                        Button("Sil", role: .destructive) {
+                            if let live { model.deleteFeedItem(live) }
+                            dismiss()
                         }
-                    } label: {
-                        Image(systemName: "ellipsis").foregroundStyle(.white)
+                        .font(.caption.weight(.semibold))
                     }
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 18)
             }
+            if showEmojiTray, let live, live.authorID != model.kodeID {
+                HStack(spacing: 18) {
+                    ForEach(storyEmojis, id: \.self) { emoji in
+                        Button {
+                            model.sendStoryEmoji(emoji, about: live)
+                            showEmojiTray = false
+                        } label: {
+                            Text(emoji)
+                                .font(.system(size: 34))
+                                .scaleEffect(showEmojiTray ? 1 : 0.6)
+                        }
+                    }
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 12)
+                .background(.black.opacity(0.55))
+                .clipShape(Capsule())
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .padding(.bottom, 86)
+                .transition(.scale.combined(with: .opacity))
+            }
         }
+        .animation(KODEMotion.fade, value: showEmojiTray)
         .offset(y: dragDown)
         .gesture(
             DragGesture()
@@ -934,23 +1033,26 @@ struct StoryAudienceView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("Beğenenler") {
+                Section(item.kind == "story" ? "Kıvılcım" : "Beğenenler") {
                     let likers = model.storyAudience[item.id]?.likers ?? []
-                    if likers.isEmpty { Text("Henüz beğeni yok").foregroundStyle(model.palette.secondary) }
+                    if likers.isEmpty { Text(item.kind == "story" ? "Henüz kıvılcım yok" : "Henüz beğeni yok").foregroundStyle(model.palette.secondary).listRowBackground(model.palette.surface) }
                     ForEach(likers, id: \.self) { name in
-                        Label(name, systemImage: "heart.fill")
+                        Label(name, systemImage: item.kind == "story" ? "sparkles" : "heart.fill")
+                            .listRowBackground(model.palette.surface)
                     }
                 }
                 Section("Görenler") {
                     let viewers = model.storyAudience[item.id]?.viewers ?? []
-                    if viewers.isEmpty { Text("Henüz görüntüleme yok").foregroundStyle(model.palette.secondary) }
+                    if viewers.isEmpty { Text("Henüz görüntüleme yok").foregroundStyle(model.palette.secondary).listRowBackground(model.palette.surface) }
                     ForEach(viewers, id: \.self) { name in
                         Label(name, systemImage: "eye")
+                            .listRowBackground(model.palette.surface)
                     }
                 }
             }
             .scrollContentBackground(.hidden)
             .background(model.palette.background)
+            .listStyle(.insetGrouped)
             .task { await model.refreshFeedReactions(item) }
             .navigationTitle("Görüntüleyenler")
             .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
@@ -969,14 +1071,28 @@ struct FeedLikesSheet: View {
                 let likers = model.storyAudience[item.id]?.likers ?? []
                 if likers.isEmpty {
                     Text("Henüz beğeni yok").foregroundStyle(model.palette.secondary)
+                        .listRowBackground(model.palette.surface)
                 }
                 ForEach(likers, id: \.self) { name in
                     Label(name, systemImage: "heart.fill")
+                        .listRowBackground(model.palette.surface)
+                }
+                Section("Görenler") {
+                    let viewers = model.storyAudience[item.id]?.viewers ?? []
+                    if viewers.isEmpty {
+                        Text("Henüz görüntüleme yok").foregroundStyle(model.palette.secondary)
+                            .listRowBackground(model.palette.surface)
+                    }
+                    ForEach(viewers, id: \.self) { name in
+                        Label(name, systemImage: "eye")
+                            .listRowBackground(model.palette.surface)
+                    }
                 }
             }
             .scrollContentBackground(.hidden)
             .background(model.palette.background)
-            .navigationTitle("Beğeniler")
+            .listStyle(.insetGrouped)
+            .navigationTitle("Görüntüleyenler")
             .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
             .task { await model.refreshFeedReactions(item) }
         }
@@ -1103,7 +1219,8 @@ struct FeedActivityView: View {
         if rows[0].kind == "alanInvite" || rows[0].kind == "groupInvite" { return rows[0].text }
         if rows[0].kind == "mention" { return "\(names[0]) senden bahsetti" }
         if rows[0].kind == "comment" { return rows[0].text }
-        if names.count == 1 { return "\(names[0]) \(rows[0].text.contains("hikâye") ? "hikâyeni beğendi" : "gönderini beğendi")" }
+        if rows[0].kind == "spark" { return "\(names[0]) hikâyene kıvılcım gönderdi" }
+        if names.count == 1 { return "\(names[0]) \(rows[0].text.contains("hikâye") || rows[0].text.contains("kıvılcım") ? "hikâyene kıvılcım gönderdi" : "gönderini beğendi")" }
         if names.count == 2 { return "\(names[0]) ve \(names[1]) beğendi" }
         return "\(names[0]), \(names[1]) ve \(names.count - 2) kişi beğendi"
     }

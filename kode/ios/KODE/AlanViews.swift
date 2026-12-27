@@ -26,7 +26,7 @@ struct AlanlarView: View {
             NavigationStack {
                 VStack(spacing: 0) {
                     HStack {
-                        KODEMark(size: 28)
+                        KODELogo(size: 28)
                         Text("KODE")
                             .font(.headline)
                             .foregroundStyle(model.palette.text)

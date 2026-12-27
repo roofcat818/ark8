@@ -10,6 +10,6 @@ public enum ContactDisplayName {
         let handle = username.trimmingCharacters(in: .whitespacesAndNewlines)
         if !handle.isEmpty { return handle }
         if !remote.isEmpty { return remote }
-        return "KODE"
+        return "Arkadaş"
     }
 }
