@@ -54,7 +54,14 @@
       "simple": { "limit": 240, "period": 60 }
     }
   ],
+  "r2_buckets": [
+    {
+      "binding": "FEED_BUCKET",
+      "bucket_name": "kode-feed"
+    }
+  ],
   "vars": {
-    "KODE_PUBLIC_BASE": "https://kode-relay.kode-relay.workers.dev"
+    "KODE_PUBLIC_BASE": "https://kode-relay.kode-relay.workers.dev",
+    "ALLOWED_COUNTRIES": "TR"
   }
 }

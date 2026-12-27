@@ -953,4 +953,51 @@ final class KODECoreTests: XCTestCase {
         XCTAssertTrue(GIFProxy.isDirectProviderURL("https://media.giphy.com/media/x/giphy.gif"))
         XCTAssertFalse(GIFProxy.isDirectProviderURL(worker))
     }
+
+    func testGroupMailboxAndMemberCap() throws {
+        let key = GroupCrypto.freshKey()
+        let a = GroupCrypto.mailboxToken(groupKey: key, epochHour: 10)
+        let b = GroupCrypto.mailboxToken(groupKey: key, epochHour: 10)
+        XCTAssertEqual(a, b)
+        XCTAssertEqual(a.count, 64)
+        XCTAssertNotEqual(a, GroupCrypto.mailboxToken(groupKey: key, epochHour: 11))
+        let sealed = try GroupCrypto.seal(Data("merhaba grup".utf8), groupKey: key)
+        XCTAssertEqual(try GroupCrypto.open(sealed, groupKey: key), Data("merhaba grup".utf8))
+        XCTAssertTrue(GroupCrypto.canAddMember(currentCount: 7))
+        XCTAssertFalse(GroupCrypto.canAddMember(currentCount: 8))
+        XCTAssertEqual(GroupRole.admin.turkishLabel, "Yönetici")
+        XCTAssertEqual(GroupRole.member.turkishLabel, "Üye")
+    }
+
+    func testAlanInviteLinksAndFeedTTL() {
+        XCTAssertEqual(AlanInvite.code(from: "kode://alan/abcd1234"), "ABCD1234")
+        XCTAssertTrue(AlanInvite.isWellFormed("ABCD1234"))
+        XCTAssertEqual(AlanInvite.link(for: "abcd1234"), "kode://alan/ABCD1234")
+        let created = Date(timeIntervalSince1970: 1_000)
+        XCTAssertEqual(FeedTTL.expiry(kind: "story", createdAt: created).timeIntervalSince(created), 12 * 60 * 60)
+        XCTAssertEqual(FeedTTL.expiry(kind: "post", createdAt: created).timeIntervalSince(created), 24 * 60 * 60)
+    }
+
+    func testSpotifyPKCEAndPlaybackParsing() {
+        let verifier = SpotifyPKCE.verifier()
+        XCTAssertGreaterThanOrEqual(verifier.count, 32)
+        XCTAssertEqual(SpotifyPKCE.challenge(for: "abc"), SpotifyPKCE.challenge(for: "abc"))
+        XCTAssertNotEqual(SpotifyPKCE.challenge(for: "abc"), SpotifyPKCE.challenge(for: "abd"))
+        XCTAssertFalse(KodeSpotifyConfig.isConfigured)
+        XCTAssertEqual(SpotifyPlaybackParse.parse(status: 204, retryAfter: nil, json: nil), .idle)
+        XCTAssertEqual(SpotifyPlaybackParse.parse(status: 401, retryAfter: nil, json: nil), .unauthorized)
+        XCTAssertEqual(SpotifyPlaybackParse.parse(status: 429, retryAfter: "12", json: nil), .rateLimited(retryAfter: 12))
+        let json: [String: Any] = [
+            "is_playing": true,
+            "item": [
+                "name": "Karma Police",
+                "artists": [["name": "Radiohead"]],
+                "external_urls": ["spotify": "https://open.spotify.com/track/1"],
+            ],
+        ]
+        XCTAssertEqual(
+            SpotifyPlaybackParse.parse(status: 200, retryAfter: nil, json: json),
+            .playing(title: "Karma Police", artist: "Radiohead", url: "https://open.spotify.com/track/1")
+        )
+    }
 }

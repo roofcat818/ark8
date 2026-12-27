@@ -25,21 +25,11 @@ struct KODEHeaderChrome: ViewModifier {
                     .accessibilityLabel("KODE")
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button { model.showFeeds = true } label: {
-                        Image(systemName: "play.rectangle.fill")
-                    }
-                    .foregroundStyle(model.palette.accent)
-                    .accessibilityLabel(model.t("tab.feeds"))
                     Button { model.showNowPlaying = true } label: {
                         Image(systemName: "music.note")
                     }
                     .foregroundStyle(model.palette.accent)
                     .accessibilityLabel(model.t("settings.nowplaying"))
-                    Button { model.showSettings = true } label: {
-                        Image(systemName: "gearshape.fill")
-                    }
-                    .foregroundStyle(model.palette.accent)
-                    .accessibilityLabel(model.t("tab.settings"))
                 }
             }
     }
@@ -90,7 +80,7 @@ struct MiniPlayerOverlay: View {
                 .frame(width: 168, height: 96)
             HStack {
                 Button {
-                    model.showFeeds = true
+                    model.selectedTab = 2
                     model.miniPlayer = nil
                 } label: {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")

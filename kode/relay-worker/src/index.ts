@@ -12,26 +12,15 @@ import {
 } from "./constants";
 import { verifyRequestAuth } from "./auth";
 import type { Env } from "./env";
+import { MemoryCache } from "./cache";
 import {
-  channelIdFromInput,
-  channelsFor,
-  filterFeedShape,
-  handleFromInput,
   isAllowedMusicURL,
-  isYouTubeId,
-  MemoryCache,
-  mixFeeds,
-  normalizeRegion,
   oembedEndpoint,
-  parseDailymotion,
   parseLastFmNowPlaying,
   parseOembed,
-  parseResolvedChannel,
-  parseYouTubeFeed,
-  playerPage,
-  youtubeEmbeddable,
-  type FeedItem,
 } from "./feeds";
+import { getFeedObject, listFeedChildren, putFeedObject, type FeedKind } from "./feedstore";
+import { regionAllowed } from "./geo";
 import { proxyGifFile, rewriteGifItems, searchGifs, type GifItem } from "./gif";
 import { RelayHub } from "./hub";
 import { NonceCache, TokenBucket } from "./limits";
@@ -42,9 +31,7 @@ import { mintTurnCredentials } from "./turn";
 
 export { RelayHub, CallRoster };
 
-const feedCache = new MemoryCache<FeedItem[]>();
 const gifCache = new MemoryCache<GifItem[]>();
-const resolveCache = new MemoryCache<{ channelId: string; title: string }>();
 const ipBuckets = new TokenBucket(8, 240);
 const identityBuckets = new TokenBucket(6, 180);
 const callBuckets = new TokenBucket(50, 400);
@@ -56,14 +43,13 @@ const nonces = new NonceCache();
 const PUBLIC_GET = new Set([
   "/",
   "/health",
-  "/v1/feeds",
   "/v1/gifs",
   "/v1/gif",
-  "/v1/feeds/player",
-  "/v1/feeds/resolve",
   "/v1/now-playing/lastfm",
   "/v1/now-playing/oembed",
 ]);
+
+const FEED_PATHS = new Set(["/v1/feed/put", "/v1/feed/get", "/v1/feed/list"]);
 
 const SFU_PATHS = new Set([
   "/v1/sfu/status",
@@ -92,6 +78,8 @@ const HUB_PATHS = new Set([
   "/v1/call-audio",
   "/v1/call-signal",
   "/v1/debug/stats",
+  "/v1/alan/put",
+  "/v1/alan/take",
 ]);
 
 export default {
@@ -110,6 +98,10 @@ export default {
       return json(200, { ok: true });
     }
 
+    if (!regionAllowed(request, env)) {
+      return json(451, { ok: false, c: "region_not_allowed" });
+    }
+
     if (!(await allowIp(env, ipKey))) {
       return json(429, { ok: false, c: "rate_limited" });
     }
@@ -121,8 +113,9 @@ export default {
     const isWs = request.headers.get("Upgrade")?.toLowerCase() === "websocket" && path === "/v1/ws";
     const isTurn = request.method === "POST" && path === "/v1/turn-credentials";
     const isSfu = request.method === "POST" && SFU_PATHS.has(path);
+    const isFeed = request.method === "POST" && FEED_PATHS.has(path);
     const isHub = HUB_PATHS.has(path) || isWs;
-    if (!isHub && !isTurn && !isSfu) {
+    if (!isHub && !isTurn && !isSfu && !isFeed) {
       return new Response(null, { status: 404, headers: { "cache-control": "no-store" } });
     }
 
@@ -149,6 +142,11 @@ export default {
       return handleSfu(request, path, body, env, auth.identity);
     }
 
+    if (isFeed) {
+      if (!(await allowIdentity(env, auth.identity))) return json(429, { ok: false, c: "rate_limited" });
+      return handleFeed(path, body, env);
+    }
+
     if (callPath) {
       if (!(await allowCall(env, auth.identity))) return json(429, { ok: false, c: "rate_limited" });
     } else if (!(await allowIdentity(env, auth.identity))) {
@@ -171,7 +169,6 @@ export default {
 async function handlePublicGet(request: Request, url: URL, env: Env): Promise<Response> {
   const path = url.pathname;
   const publicBase = (env.KODE_PUBLIC_BASE ?? url.origin).replace(/\/$/, "");
-  if (path === "/v1/feeds") return handleFeeds(url);
   if (path === "/v1/gifs") return handleGifs(url, env, publicBase);
   if (path === "/v1/gif") {
     if (!gifBuckets.take(`gif:${request.headers.get("cf-connecting-ip") ?? "local"}`)) {
@@ -179,63 +176,9 @@ async function handlePublicGet(request: Request, url: URL, env: Env): Promise<Re
     }
     return proxyGifFile(env, url);
   }
-  if (path === "/v1/feeds/player") return handleFeedPlayer(url, publicBase);
-  if (path === "/v1/feeds/resolve") return handleFeedResolve(url);
   if (path === "/v1/now-playing/lastfm") return handleLastFm(url);
   if (path === "/v1/now-playing/oembed") return handleOembed(url);
   return new Response(null, { status: 404 });
-}
-
-async function handleFeeds(url: URL): Promise<Response> {
-  const category = (url.searchParams.get("category") ?? "all").toLowerCase();
-  const region = normalizeRegion(url.searchParams.get("region"));
-  const custom = (url.searchParams.get("channels") ?? "")
-    .split(",")
-    .map((value) => value.trim())
-    .filter(Boolean);
-  if (custom.length > 16) return json(400, { ok: false, c: "bad_channels" });
-  const channels = channelsFor(category, custom);
-  const cacheKey = `${category}|${region}|${channels.join(",")}`;
-  const stale = feedCache.peek(cacheKey);
-  if (stale) {
-    if (!feedCache.isFresh(cacheKey)) void refreshFeeds(cacheKey, category, region, channels);
-    return jsonBody(200, { ok: true, items: stale });
-  }
-  const items = await refreshFeeds(cacheKey, category, region, channels);
-  return jsonBody(200, { ok: true, items });
-}
-
-async function refreshFeeds(cacheKey: string, category: string, region: string, channels: string[]): Promise<FeedItem[]> {
-  const youtube: FeedItem[] = [];
-  for (const channel of channels.slice(0, 12)) {
-    try {
-      const upstream = await fetch(`https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(channel)}`, {
-        headers: { "user-agent": "KODERelay/2.0", accept: "*/*" },
-      });
-      if (!upstream.ok) continue;
-      youtube.push(...parseYouTubeFeed(await upstream.text(), category));
-    } catch {
-      /* skip */
-    }
-  }
-  const shaped = filterFeedShape(youtube, category);
-  const playable: FeedItem[] = [];
-  for (const item of shaped.slice(0, 12)) {
-    if (await youtubeEmbeddable(item.id, region, fetchLike)) playable.push(item);
-  }
-  let items = playable;
-  if (category !== "all") {
-    try {
-      const daily = await fetch(
-        "https://api.dailymotion.com/videos?fields=id,title,owner.screenname,thumbnail_url,created_time&limit=8",
-      );
-      if (daily.ok) items = mixFeeds([playable, parseDailymotion(await daily.text(), category)]);
-    } catch {
-      items = playable;
-    }
-  }
-  if (items.length) feedCache.set(cacheKey, items);
-  return items.length ? items : (feedCache.peek(cacheKey) ?? []);
 }
 
 async function handleGifs(url: URL, env: Env, publicBase: string): Promise<Response> {
@@ -407,44 +350,38 @@ function parseJson(body: ArrayBuffer): Record<string, unknown> {
   return {};
 }
 
-function handleFeedPlayer(url: URL, origin: string): Response {
-  const videoId = (url.searchParams.get("v") ?? "").trim();
-  if (!isYouTubeId(videoId)) return json(400, { ok: false, c: "bad_video" });
-  return new Response(playerPage(videoId, origin), {
-    status: 200,
-    headers: {
-      "content-type": "text/html; charset=utf-8",
-      "cache-control": "no-store",
-      "referrer-policy": "strict-origin-when-cross-origin",
-      "content-security-policy":
-        "default-src 'none'; frame-src https://www.youtube.com https://www.youtube-nocookie.com; style-src 'unsafe-inline'; img-src https://i.ytimg.com",
-    },
-  });
-}
-
-async function handleFeedResolve(url: URL): Promise<Response> {
-  const input = (url.searchParams.get("input") ?? "").trim().slice(0, 120);
-  if (!input) return json(400, { ok: false, c: "bad_input" });
-  const cached = resolveCache.get(input.toLowerCase());
-  if (cached) return jsonBody(200, { ok: true, ...cached });
-  const direct = channelIdFromInput(input);
-  if (direct) {
-    const resolved = { channelId: direct, title: direct };
-    resolveCache.set(input.toLowerCase(), resolved);
-    return jsonBody(200, { ok: true, ...resolved });
+async function handleFeed(path: string, bodyBuf: ArrayBuffer, env: Env): Promise<Response> {
+  const body = parseJson(bodyBuf);
+  if (path === "/v1/feed/put") {
+    const id = typeof body.id === "string" ? body.id : "";
+    const kind = body.kind === "story" || body.kind === "post" || body.kind === "react" ? (body.kind as FeedKind) : null;
+    const b64 = typeof body.b === "string" ? body.b : "";
+    const parent = typeof body.parent === "string" ? body.parent : undefined;
+    if (!kind || !b64) return json(400, { ok: false, c: "bad_feed" });
+    let bytes: Uint8Array;
+    try {
+      bytes = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
+    } catch {
+      return json(400, { ok: false, c: "bad_feed" });
+    }
+    const stored = await putFeedObject(env, id, kind, bytes, parent);
+    if (!stored.ok) return json(stored.status, { ok: false, c: stored.c });
+    return json(200, { ok: true });
   }
-  const handle = handleFromInput(input);
-  if (!handle) return json(400, { ok: false, c: "bad_input" });
-  try {
-    const upstream = await fetch(`https://www.youtube.com/@${encodeURIComponent(handle)}`);
-    if (!upstream.ok) return json(404, { ok: false, c: "channel_missing" });
-    const resolved = parseResolvedChannel(await upstream.text());
-    if (!resolved) return json(404, { ok: false, c: "channel_missing" });
-    resolveCache.set(input.toLowerCase(), resolved);
-    return jsonBody(200, { ok: true, ...resolved });
-  } catch {
-    return json(502, { ok: false, c: "resolve_failed" });
+  if (path === "/v1/feed/get") {
+    const id = typeof body.id === "string" ? body.id : "";
+    const got = await getFeedObject(env, id);
+    if (!got.ok) return json(got.status, { ok: false, c: got.c });
+    let binary = "";
+    for (const byte of got.bytes) binary += String.fromCharCode(byte);
+    return jsonBody(200, { ok: true, b: btoa(binary), kind: got.kind, expiresAt: got.expiresAt });
   }
+  if (path === "/v1/feed/list") {
+    const parent = typeof body.parent === "string" ? body.parent : "";
+    const ids = await listFeedChildren(env, parent);
+    return jsonBody(200, { ok: true, ids });
+  }
+  return json(404, { ok: false, c: "not_found" });
 }
 
 async function handleLastFm(url: URL): Promise<Response> {
@@ -491,18 +428,6 @@ async function handleOembed(url: URL): Promise<Response> {
   } catch {
     return json(502, { ok: false, c: "oembed_failed" });
   }
-}
-
-async function fetchLike(
-  url: string,
-  init?: { method?: string; body?: string; headers?: Record<string, string> },
-): Promise<{ ok: boolean; status: number; text: () => Promise<string> }> {
-  const response = await fetch(url, {
-    method: init?.method ?? "GET",
-    body: init?.body,
-    headers: init?.headers,
-  });
-  return { ok: response.ok, status: response.status, text: () => response.text() };
 }
 
 function bodyLimit(path: string, method: string): number {

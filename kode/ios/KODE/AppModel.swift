@@ -19,8 +19,13 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var contacts: [Contact] = []
     @Published var messages: [ChatMessage] = []
     @Published var calls: [CallRecord] = []
-    @Published var selectedTab = 2
-    @Published var showFeeds = false
+    @Published var selectedTab = 0
+    @Published var groups: [KodeGroup] = []
+    @Published var alanlar: [KodeAlan] = []
+    @Published var feedItems: [KodeFeedItem] = []
+    @Published var regionBlocked = false
+    var feedKeys: [String: Data] = [:]
+    var pendingFeedNotices: [FeedNotice] = []
     @Published var showNowPlaying = false
     @Published var showSettings = false
     @Published var showIdentity = false
@@ -118,7 +123,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     private var presenceTimer: Timer?
     private var heartbeatTimer: Timer?
     private var lastUserActivity = Date()
-    private var appIsActive = true
+    var appIsActive = true
 
     var palette: KODEPalette { KODEPalette.make(theme: settings.theme, accentHex: settings.accentHex) }
     var kodeID: String { identity.kodeID }
@@ -224,6 +229,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     func watchOwnInbox() {
         relay.watchInbox(ownInbox)
+        watchSocialMailboxes()
     }
 
     func handshakeCard() -> HandshakeCard {
@@ -293,6 +299,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         settings.demoMode = false
         sessions = snap.sessions
         onboarded = snap.onboarded
+        restoreSocial(snap)
         if onboarded && !profile.setupComplete && profile.displayName.isEmpty == false {
             profile.setupComplete = true
         }
@@ -337,7 +344,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             profile: profile,
             settings: settings,
             sessions: sessions,
-            onboarded: onboarded
+            onboarded: onboarded,
+            groups: groups,
+            alanlar: alanlar,
+            feedItems: feedItems,
+            feedKeys: feedKeys
         )
         persistWork?.cancel()
         let work = DispatchWorkItem { [vault] in
@@ -357,7 +368,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             profile: profile,
             settings: settings,
             sessions: sessions,
-            onboarded: onboarded
+            onboarded: onboarded,
+            groups: groups,
+            alanlar: alanlar,
+            feedItems: feedItems,
+            feedKeys: feedKeys
         )
         persistQueue.sync { vault.save(snapshot) }
     }
@@ -465,33 +480,6 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     func relayGet(path: String, query: [String: String] = [:]) async -> [String: Any]? {
         await relay.getJSON(path: path, query: query)
-    }
-
-    func fetchFeeds(category: String) async -> [FeedItemDTO] {
-        var query = ["category": category]
-        query["region"] = Locale.current.region?.identifier ?? "GLOBAL"
-        if !settings.feedChannels.isEmpty {
-            query["channels"] = settings.feedChannels.joined(separator: ",")
-        }
-        guard
-            let json = await relayGet(path: "/v1/feeds", query: query),
-            let raw = json["items"],
-            let data = try? JSONSerialization.data(withJSONObject: raw)
-        else { return [] }
-        return (try? JSONDecoder().decode([FeedItemDTO].self, from: data)) ?? []
-    }
-
-    func addFeedSource(_ input: String) async -> Bool {
-        guard let json = await relayGet(path: "/v1/feeds/resolve", query: ["input": input]),
-              let channelId = json["channelId"] as? String
-        else {
-            toast = t("feeds.add.failed")
-            return false
-        }
-        if !settings.feedChannels.contains(channelId) {
-            updateSettings { $0.feedChannels.append(channelId) }
-        }
-        return true
     }
 
     func resolveSongLink(_ raw: String) async -> NowPlayingTrack? {
@@ -1410,7 +1398,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
     }
 
-    private func startSFU(mediaKey: Data) async {
+    func startSFU(mediaKey: Data) async {
         usingSFU = true
         callPathStatus = "SFU · uçtan uca şifreli"
         let ice = await relay.fetchTurnCredentials()
@@ -1837,6 +1825,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         contacts = []
         messages = []
         calls = []
+        groups = []
+        alanlar = []
+        feedItems = []
+        feedKeys = [:]
         sessions = [:]
         profile = ProfileState()
         settings = KODESettings()
@@ -1971,6 +1963,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     @discardableResult
     func relayDidReceive(mailbox: String, id: String, blob: Data) -> Bool {
+        if ingestGroupBlob(mailbox: mailbox, blob: blob) { return true }
         for contact in contacts where !contact.blocked {
             guard var state = sessions[contact.id] else { continue }
             if let payload = try? SealedSender.open(blob: blob, state: &state) {
@@ -2026,7 +2019,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
     }
 
-    private func transmit(
+    func transmit(
         kind: PayloadKind,
         body: Data,
         to contact: Contact,
@@ -2127,7 +2120,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         transmit(kind: kind, body: body, to: contact, replyTo: message.replyTo, messageID: message.id)
     }
 
-    private func markStatus(_ messageID: String?, _ status: DeliveryStatus) {
+    func markStatus(_ messageID: String?, _ status: DeliveryStatus) {
         guard let messageID, let idx = messages.firstIndex(where: { $0.id == messageID }) else { return }
         messages[idx].status = status
         persist()
@@ -2154,6 +2147,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         var media: String?
         var duration: TimeInterval = 0
         var waveform: [Float] = []
+        if handleSocialPayload(payload, from: contact) { return }
         switch payload.kind {
         case .voice:
             kind = .voice
@@ -2389,7 +2383,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     func openIncomingBanner() {
         guard let banner = incomingBanner else { return }
         incomingBanner = nil
-        selectedTab = 2
+        selectedTab = 0
         activeChatID = banner.contactID
         pendingOpenChatID = banner.contactID
     }

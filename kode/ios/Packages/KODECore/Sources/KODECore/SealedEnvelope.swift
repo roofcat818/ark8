@@ -20,6 +20,9 @@ public enum PayloadKind: String, Codable, Sendable {
     case reaction
     case viewOnceOpened
     case feedVideo
+    case group
+    case feed
+    case alan
 }
 
 public struct InnerPayload: Codable, Equatable, Sendable {

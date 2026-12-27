@@ -17,7 +17,7 @@ import { SELF } from "cloudflare:test";
 
 describe("KODE worker relay contract", () => {
   it("serves a zero-log status page and health endpoint", async () => {
-    const home = await SELF.fetch("https://kode-relay.test/");
+    const home = await SELF.fetch("https://kode-relay.test/", { headers: { "cf-ipcountry": "TR" } });
     const health = await SELF.fetch("https://kode-relay.test/health");
     expect(home.status).toBe(200);
     expect(await home.text()).toMatch(/KODE/);

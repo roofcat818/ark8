@@ -14,7 +14,7 @@ Same HTTPS routes as the Node relay:
 - `POST/GET /v1/call-audio` (`kind=audio|video|video_off|hangup|decline`)
 - `POST/GET /v1/call-signal`
 - `POST /v1/call-frame`, `POST /v1/call-poll`
-- feeds / GIF / now-playing routes
+- GIF / now-playing routes
 - `GET /health`
 
 New routes:
@@ -23,6 +23,10 @@ New routes:
 - `POST /v1/turn-credentials` — short-lived Cloudflare Realtime TURN ICE servers
 - `POST /v1/sfu/status|join|push|pull|renegotiate|close|leave|roster|camera` — signed SFU proxy; Durable Object roster per room
 - `GET /v1/gif` — HMAC GIF file proxy (GIPHY/KLIPY CDN allowlist, size cap)
+- `POST /v1/feed/put|get|list` — signed R2 ciphertext store for KODE Feed (Worker never sees plaintext)
+- `POST /v1/alan/put|take` — RAM-only Alan invite cards, 24 h TTL
+
+`ALLOWED_COUNTRIES` defaults to `TR`. Empty means allow all. Non-matching `request.cf.country` gets HTTP 451 `region_not_allowed`, except `/health`. Create R2 bucket `kode-feed` and bind it as `FEED_BUCKET` before deploy.
 
 SFU secrets: `SFU_APP_ID`, `SFU_APP_TOKEN`. Missing secrets return `sfu_unavailable` and clients keep the P2P path. Optional `GIF_PROVIDER=klipy` plus `KLIPY_API_KEY`.
 

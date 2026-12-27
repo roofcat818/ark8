@@ -7,7 +7,7 @@ describe("KODE worker abuse controls", () => {
     const box = mailbox();
     const unsigned = await SELF.fetch("https://kode-relay.test/v1/send", {
       method: "POST",
-      headers: { "content-type": "application/json", "cf-connecting-ip": "198.51.100.9" },
+      headers: { "content-type": "application/json", "cf-connecting-ip": "198.51.100.9", "cf-ipcountry": "TR" },
       body: JSON.stringify({ mailbox: box, id: envelopeId(), b: b64(paddedBlob(4096)) }),
     });
     expect(unsigned.status).toBe(401);
@@ -63,6 +63,7 @@ describe("KODE worker abuse controls", () => {
     const headers = {
       ...(await signHeaders(idn, "GET", path, new ArrayBuffer(0))),
       Upgrade: "websocket",
+      "cf-ipcountry": "TR",
     };
     const overflow = await SELF.fetch(`https://kode-relay.test${path}`, { headers });
     expect(overflow.status).toBe(429);
@@ -84,7 +85,7 @@ describe("KODE worker abuse controls", () => {
     const idn = await makeIdentity();
     const unsigned = await SELF.fetch("https://kode-relay.test/v1/turn-credentials", {
       method: "POST",
-      headers: { "cf-connecting-ip": "198.51.100.10" },
+      headers: { "cf-connecting-ip": "198.51.100.10", "cf-ipcountry": "TR" },
     });
     expect(unsigned.status).toBe(401);
     const signed = await signedJson(idn, "/v1/turn-credentials", {});

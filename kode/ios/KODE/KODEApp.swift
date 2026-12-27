@@ -17,6 +17,9 @@ struct KODEApp: App {
                 .environment(\.colorScheme, model.settings.theme.isLight ? .light : .dark)
                 .id(model.settings.language)
                 .onAppear { model.applyInterfaceStyle() }
+                .onOpenURL { url in
+                    model.handleOpenURL(url)
+                }
         }
     }
 }

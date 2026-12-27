@@ -7,12 +7,11 @@ import KODECore
 final class NowPlayingManager: NSObject {
     weak var model: AppModel?
     private var timer: Timer?
+    private var spotifyBackoffUntil = Date.distantPast
+    private var idleSpotifyPolls = 0
 
     func start() {
-        timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in
-            Task { @MainActor in await self?.refresh() }
-        }
+        schedule(after: 1)
         Task { await refresh() }
     }
 
@@ -29,7 +28,7 @@ final class NowPlayingManager: NSObject {
         case "appleMusic":
             track = appleMusicTrack() ?? systemNowPlayingTrack()
         case "spotify":
-            track = systemNowPlayingTrack()
+            track = await spotifyTrack()
         case "manual":
             track = model.profile.nowPlaying
         default:
@@ -40,6 +39,7 @@ final class NowPlayingManager: NSObject {
         } else {
             model.broadcastProfile()
         }
+        schedule(after: nextInterval(source: source, track: track))
     }
 
     func shareManual(title: String, artist: String, url: String) {
@@ -51,6 +51,44 @@ final class NowPlayingManager: NSObject {
         guard let model else { return }
         if let resolved = await model.resolveSongLink(raw) {
             model.applyLocalNowPlaying(resolved)
+        }
+    }
+
+    private func schedule(after seconds: TimeInterval) {
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in
+            Task { @MainActor in await self?.refresh() }
+        }
+    }
+
+    private func nextInterval(source: String, track: NowPlayingTrack?) -> TimeInterval {
+        let background = model?.appIsActive == false
+        if source == "spotify" {
+            if background { return 90 }
+            if track == nil { return idleSpotifyPolls > 2 ? 45 : 20 }
+            return 15
+        }
+        return background ? 60 : 20
+    }
+
+    private func spotifyTrack() async -> NowPlayingTrack? {
+        guard Date() >= spotifyBackoffUntil else { return model?.profile.nowPlaying }
+        switch await SpotifyAuth.shared.currentlyPlaying() {
+        case .playing(let title, let artist, let url):
+            idleSpotifyPolls = 0
+            return NowPlayingTrack(title: title, artist: artist, source: "spotify", url: url)
+        case .idle:
+            idleSpotifyPolls += 1
+            return nil
+        case .unauthorized:
+            SpotifyAuth.shared.disconnect()
+            model?.toast = "Spotify oturumu sona erdi"
+            return nil
+        case .rateLimited(let retry):
+            spotifyBackoffUntil = Date().addingTimeInterval(retry)
+            return model?.profile.nowPlaying
+        case .failed:
+            return model?.profile.nowPlaying
         }
     }
 
@@ -72,6 +110,6 @@ final class NowPlayingManager: NSObject {
         let title = (info?[MPMediaItemPropertyTitle] as? String) ?? ""
         guard !title.isEmpty else { return appleMusicTrack() }
         let artist = (info?[MPMediaItemPropertyArtist] as? String) ?? ""
-        return NowPlayingTrack(title: title, artist: artist, source: "spotify", url: "")
+        return NowPlayingTrack(title: title, artist: artist, source: "appleMusic", url: "")
     }
 }

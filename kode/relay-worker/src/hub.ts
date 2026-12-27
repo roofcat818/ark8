@@ -75,6 +75,7 @@ export class RelayHub extends DurableObject<Env> {
   private readonly callFrames = new Map<string, { frames: Array<{ from: string; b: string }>; waiters: Set<() => void> }>();
   private readonly callAudioRooms = new Map<string, CallAudioRoom>();
   private readonly callSignalRooms = new Map<string, CallSignalRoom>();
+  private readonly alanInvites = new Map<string, { blob: Uint8Array; expiresAt: number }>();
   private readonly wsMsgWindow = new SlidingWindow(WS_MSG_PER_SEC, 1000);
   private readonly callFrameWindow = new SlidingWindow(CALL_FRAMES_PER_SEC, 1000);
   private keepAlive: ReturnType<typeof setInterval> | null = null;
@@ -187,6 +188,26 @@ export class RelayHub extends DurableObject<Env> {
       const blob = this.store.takeInvite(slot);
       if (!blob) return json(404, { ok: false, c: "invite_missing" });
       return json(200, { ok: true, b: encodeBlob(blob) });
+    }
+    if (request.method === "POST" && path === "/v1/alan/put") {
+      const body = await readJson(request);
+      const slot = typeof body?.s === "string" ? body.s.toLowerCase() : "";
+      const blob = typeof body?.b === "string" ? decodeBlob(body.b) : null;
+      if (!isHex(slot, INVITE_SLOT_HEX_LEN) || !blob) return json(400, { ok: false, c: "bad_invite" });
+      this.alanInvites.set(slot, { blob, expiresAt: Date.now() + 24 * 60 * 60 * 1000 });
+      this.ensureAwake();
+      return json(200, { ok: true });
+    }
+    if (request.method === "POST" && path === "/v1/alan/take") {
+      const body = await readJson(request);
+      const slot = typeof body?.s === "string" ? body.s.toLowerCase() : "";
+      if (!isHex(slot, INVITE_SLOT_HEX_LEN)) return json(400, { ok: false, c: "bad_invite" });
+      const hit = this.alanInvites.get(slot);
+      if (!hit || hit.expiresAt <= Date.now()) {
+        this.alanInvites.delete(slot);
+        return json(404, { ok: false, c: "invite_missing" });
+      }
+      return json(200, { ok: true, b: encodeBlob(hit.blob) });
     }
     if (request.method === "POST" && path === "/v1/send") {
       const body = await readJson(request);

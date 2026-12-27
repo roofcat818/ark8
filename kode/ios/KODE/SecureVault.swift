@@ -28,6 +28,56 @@ final class SecureVault {
         var settings: KODESettings
         var sessions: [String: RatchetState]
         var onboarded: Bool
+        var groups: [KodeGroup] = []
+        var alanlar: [KodeAlan] = []
+        var feedItems: [KodeFeedItem] = []
+        var feedKeys: [String: Data] = [:]
+
+        enum CodingKeys: String, CodingKey {
+            case contacts, messages, calls, profile, settings, sessions, onboarded
+            case groups, alanlar, feedItems, feedKeys
+        }
+
+        init(
+            contacts: [Contact],
+            messages: [ChatMessage],
+            calls: [CallRecord],
+            profile: ProfileState,
+            settings: KODESettings,
+            sessions: [String: RatchetState],
+            onboarded: Bool,
+            groups: [KodeGroup] = [],
+            alanlar: [KodeAlan] = [],
+            feedItems: [KodeFeedItem] = [],
+            feedKeys: [String: Data] = [:]
+        ) {
+            self.contacts = contacts
+            self.messages = messages
+            self.calls = calls
+            self.profile = profile
+            self.settings = settings
+            self.sessions = sessions
+            self.onboarded = onboarded
+            self.groups = groups
+            self.alanlar = alanlar
+            self.feedItems = feedItems
+            self.feedKeys = feedKeys
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            contacts = try c.decode([Contact].self, forKey: .contacts)
+            messages = try c.decode([ChatMessage].self, forKey: .messages)
+            calls = try c.decode([CallRecord].self, forKey: .calls)
+            profile = try c.decode(ProfileState.self, forKey: .profile)
+            settings = try c.decode(KODESettings.self, forKey: .settings)
+            sessions = try c.decode([String: RatchetState].self, forKey: .sessions)
+            onboarded = try c.decode(Bool.self, forKey: .onboarded)
+            groups = try c.decodeIfPresent([KodeGroup].self, forKey: .groups) ?? []
+            alanlar = try c.decodeIfPresent([KodeAlan].self, forKey: .alanlar) ?? []
+            feedItems = try c.decodeIfPresent([KodeFeedItem].self, forKey: .feedItems) ?? []
+            feedKeys = try c.decodeIfPresent([String: Data].self, forKey: .feedKeys) ?? [:]
+        }
     }
 
     func load() -> Snapshot? {

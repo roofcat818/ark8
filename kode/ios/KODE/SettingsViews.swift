@@ -21,6 +21,7 @@ struct SettingsRootView: View {
                 NavigationLink(model.t("settings.media")) { MediaSettings() }
                 NavigationLink(model.t("settings.notifications")) { NotificationSettings() }
                 NavigationLink(model.t("settings.appearance")) { AppearanceSettings() }
+                NavigationLink(model.t("settings.nowplaying")) { NowPlayingSettings() }
                 NavigationLink(model.t("settings.language")) { LanguageSettings() }
                 Button(model.settings.language == "en" ? "How KODE Works" : "KODE Nasıl Çalışır?") {
                     showGuide = true
@@ -474,20 +475,29 @@ struct NowPlayingSettings: View {
             )) {
                 Text(model.t("nowplaying.off")).tag("off")
                 Text(model.t("nowplaying.apple")).tag("appleMusic")
-                Text("Spotify").tag("spotify")
+                if KodeSpotifyConfig.isConfigured {
+                    Text("Spotify").tag("spotify")
+                }
                 Text(model.t("nowplaying.manual")).tag("manual")
             }
-            if model.settings.nowPlayingSource == "spotify" {
-                Button("Spotify'ı Aç & Paylaş") {
-                    if let clip = UIPasteboard.general.string, clip.contains("spotify.com") {
-                        Task { await model.nowPlayingManager.shareLink(clip) }
-                    } else if let url = URL(string: "spotify://") {
-                        UIApplication.shared.open(url)
+            if KodeSpotifyConfig.isConfigured {
+                if SpotifyAuth.shared.isLinked {
+                    Button("Spotify bağlantıyı kes") {
+                        SpotifyAuth.shared.disconnect()
+                        model.updateSettings { $0.nowPlayingSource = "off" }
+                        model.applyLocalNowPlaying(nil)
                     }
-                }
-                Button("Panodaki Spotify linkini al") {
-                    if let clip = UIPasteboard.general.string {
-                        Task { await model.nowPlayingManager.shareLink(clip) }
+                } else {
+                    Button("Spotify'ı bağla") {
+                        Task {
+                            do {
+                                try await SpotifyAuth.shared.connect()
+                                model.updateSettings { $0.nowPlayingSource = "spotify" }
+                                await model.nowPlayingManager.refresh()
+                            } catch {
+                                model.toast = "Spotify bağlanamadı"
+                            }
+                        }
                     }
                 }
             }

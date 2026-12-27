@@ -66,6 +66,7 @@ export async function signHeaders(
     "x-kode-nonce": nonce,
     "x-kode-sig": bytesToB64url(sig),
     "cf-connecting-ip": identity.ip,
+    "cf-ipcountry": "TR",
   };
 }
 
@@ -128,10 +129,11 @@ export async function openWs(identity: TestIdentity): Promise<WebSocket> {
   for (let attempt = 0; attempt < 4; attempt++) {
     try {
       const response = await SELF.fetch(`https://kode-relay.test${path}`, {
-        headers: {
-          ...(await signHeaders(identity, "GET", path, new ArrayBuffer(0))),
-          Upgrade: "websocket",
-        },
+      headers: {
+        ...(await signHeaders(identity, "GET", path, new ArrayBuffer(0))),
+        Upgrade: "websocket",
+        "cf-ipcountry": "TR",
+      },
       });
       const socket = response.webSocket;
       if (socket) {

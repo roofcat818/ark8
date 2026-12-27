@@ -1,6 +1,6 @@
 import { GIF_MAX_BYTES, GIF_PROXY_TTL_SEC } from "./constants";
 import type { Env } from "./env";
-import { MemoryCache } from "./feeds";
+import { MemoryCache } from "./cache";
 
 export interface GifItem {
   id: string;

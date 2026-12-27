@@ -5,6 +5,7 @@ protocol RelayClientDelegate: AnyObject {
     @discardableResult
     func relayDidReceive(mailbox: String, id: String, blob: Data) -> Bool
     func relayDidChange(connected: Bool)
+    func relayRegionBlocked()
 }
 
 final class RelayClient: NSObject, URLSessionWebSocketDelegate {
@@ -15,6 +16,8 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
     private var httpBase: URL?
     private var useHTTPS = false
     private var inbox = ""
+    private var extraMailboxes: [String] = []
+    private var regionBlocked = false
     private var pollTask: Task<Void, Never>?
     private var processedIDs: [String] = []
     private var reconnectWork: DispatchWorkItem?
@@ -60,13 +63,13 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
 
     func ensureConnected() {
         if connected && !useHTTPS { 
-            if !inbox.isEmpty { send(["t": "sub", "m": [inbox]]) }
+            if !watchedMailboxes().isEmpty { send(["t": "sub", "m": watchedMailboxes()]) }
             return
         }
+        if regionBlocked { return }
         if !lastURL.isEmpty {
-            let token = inbox
             connect(urlString: lastURL)
-            if !token.isEmpty { watchInbox(token) }
+            resubscribe()
         }
     }
 
@@ -97,11 +100,33 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
 
     func watchInbox(_ token: String) {
         inbox = token.lowercased()
+        resubscribe()
+    }
+
+    func watchMailboxes(_ tokens: [String]) {
+        extraMailboxes = tokens.map { $0.lowercased() }.filter { !$0.isEmpty && $0 != inbox }
+        resubscribe()
+    }
+
+    private func watchedMailboxes() -> [String] {
+        var boxes = extraMailboxes
+        if !inbox.isEmpty { boxes.insert(inbox, at: 0) }
+        return boxes
+    }
+
+    private func resubscribe() {
         if useHTTPS {
             startInboxPoll()
-        } else if !inbox.isEmpty {
-            send(["t": "sub", "m": [inbox]])
+        } else if !watchedMailboxes().isEmpty {
+            send(["t": "sub", "m": watchedMailboxes()])
         }
+    }
+
+    private func noteRegionBlock() {
+        regionBlocked = true
+        connected = false
+        delegate?.relayRegionBlocked()
+        delegate?.relayDidChange(connected: false)
     }
 
     func put(mailbox: String, id: String, blob: Data, completion: ((Bool) -> Void)? = nil) {
@@ -153,6 +178,42 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
 
     func takeInvite(slot: String) {
         send(["t": "inv.take", "s": slot])
+    }
+
+    func putAlanInvite(slot: String, blob: Data) {
+        postJSON(path: "/v1/alan/put", body: ["s": slot, "b": blob.base64EncodedString()]) { _, _ in }
+    }
+
+    func takeAlanInvite(slot: String, completion: @escaping (Data?) -> Void) {
+        postJSON(path: "/v1/alan/take", body: ["s": slot]) { ok, json in
+            guard ok, let b64 = json?["b"] as? String else {
+                completion(nil)
+                return
+            }
+            completion(Data(base64Encoded: b64))
+        }
+    }
+
+    func putFeed(id: String, kind: String, blob: Data, parent: String? = nil) async -> Bool {
+        await withCheckedContinuation { continuation in
+            var body: [String: Any] = ["id": id, "kind": kind, "b": blob.base64EncodedString()]
+            if let parent { body["parent"] = parent }
+            postJSON(path: "/v1/feed/put", body: body) { ok, _ in
+                continuation.resume(returning: ok)
+            }
+        }
+    }
+
+    func getFeed(id: String) async -> Data? {
+        await withCheckedContinuation { continuation in
+            postJSON(path: "/v1/feed/get", body: ["id": id]) { ok, json in
+                guard ok, let b64 = json?["b"] as? String else {
+                    continuation.resume(returning: nil)
+                    return
+                }
+                continuation.resume(returning: Data(base64Encoded: b64))
+            }
+        }
     }
 
     func createHandshake(slot: String, card: Data, completion: @escaping (Bool) -> Void) {
@@ -224,7 +285,12 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         RelayAuth.apply(to: &request)
         KODEHTTP.session.dataTask(with: request) { [weak self] data, response, _ in
             guard let self else { return }
-            let ok = (response as? HTTPURLResponse)?.statusCode == 200
+            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if code == 451 {
+                DispatchQueue.main.async { self.noteRegionBlock() }
+                return
+            }
+            let ok = code == 200
                 && (data.flatMap { String(data: $0, encoding: .utf8) }?.contains("\"ok\":true") ?? false)
             DispatchQueue.main.async {
                 if ok {
@@ -242,7 +308,11 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         pollTask?.cancel()
         pollTask = Task { [weak self] in
             while let self, !Task.isCancelled, self.useHTTPS {
-                let ok = await self.pollOnce(mailbox: self.inbox)
+                var ok = true
+                for box in self.watchedMailboxes() {
+                    let wait = box == self.inbox
+                    ok = await self.pollOnce(mailbox: box, wait: wait) && ok
+                }
                 await MainActor.run { self.onPollCycle?() }
                 if !ok {
                     let delay = min(3, max(1, self.consecutiveFailures))
@@ -252,7 +322,7 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         }
     }
 
-    private func pollOnce(mailbox: String) async -> Bool {
+    private func pollOnce(mailbox: String, wait: Bool = true) async -> Bool {
         guard let base = httpBase else { return false }
         var request = URLRequest(url: base.appendingPathComponent("v1/poll"))
         request.httpMethod = "POST"
@@ -260,7 +330,7 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         request.timeoutInterval = 60
         let payload = (try? JSONSerialization.data(withJSONObject: [
             "mailbox": mailbox,
-            "waitMs": pollWaitMs,
+            "waitMs": wait ? pollWaitMs : 0,
         ])) ?? Data()
         request.httpBody = payload
         RelayAuth.apply(to: &request, body: payload)
@@ -268,6 +338,10 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
             let client = KODEHTTP.session
             let (data, response) = try await client.data(for: request)
             let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if code == 451 {
+                await MainActor.run { self.noteRegionBlock() }
+                return false
+            }
             guard code == 200,
                   let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let envelopes = json["envelopes"] as? [[String: Any]] else {
@@ -366,9 +440,13 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.timeoutInterval = 20
         RelayAuth.apply(to: &request)
-        guard let (data, response) = try? await KODEHTTP.session.data(for: request),
-              (response as? HTTPURLResponse)?.statusCode == 200
-        else { return nil }
+        guard let (data, response) = try? await KODEHTTP.session.data(for: request) else { return nil }
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if code == 451 {
+            await MainActor.run { self.noteRegionBlock() }
+            return nil
+        }
+        guard code == 200 else { return nil }
         return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
     }
 
@@ -387,7 +465,15 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         request.httpBody = payload
         RelayAuth.apply(to: &request, body: payload)
         KODEHTTP.session.dataTask(with: request) { data, response, _ in
-            let ok = (response as? HTTPURLResponse)?.statusCode == 200
+            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if code == 451 {
+                DispatchQueue.main.async {
+                    self.noteRegionBlock()
+                    completion(false, ["c": "region_not_allowed"])
+                }
+                return
+            }
+            let ok = code == 200
             let json = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
             DispatchQueue.main.async { completion(ok, json) }
         }.resume()
@@ -485,8 +571,8 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         pollTask = nil
         delegate?.relayDidChange(connected: true)
         DeliveryMetrics.event("ws-open")
-        if !inbox.isEmpty {
-            send(["t": "sub", "m": [inbox]])
+        if !watchedMailboxes().isEmpty {
+            send(["t": "sub", "m": watchedMailboxes()])
         }
         startPing()
     }

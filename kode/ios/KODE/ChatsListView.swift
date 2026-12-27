@@ -11,6 +11,7 @@ struct ChatsListView: View {
     var body: some View {
         NavigationStack {
             List {
+                GroupsSection()
                 Section {
                     ForEach(model.activeContacts) { contact in
                         chatRow(contact)
@@ -29,6 +30,22 @@ struct ChatsListView: View {
             .navigationTitle(model.t("tab.chats"))
             .kodeHeaderChrome()
             .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink {
+                        ContactsView()
+                    } label: {
+                        Image(systemName: "person.badge.plus")
+                    }
+                    .accessibilityLabel("Kişiler")
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink {
+                        CallsListView()
+                    } label: {
+                        Image(systemName: "phone")
+                    }
+                    .accessibilityLabel("Aramalar")
+                }
                 ToolbarItem(placement: .topBarLeading) {
                     Menu {
                         ForEach(PresenceStatus.switcherCases, id: \.self) { status in
