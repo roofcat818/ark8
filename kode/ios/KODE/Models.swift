@@ -32,6 +32,7 @@ struct Contact: Identifiable, Codable, Equatable {
     var nowPlaying: NowPlayingTrack? = nil
     var lastSeenAt: Date? = nil
     var presenceNote: String = ""
+    var keyChanged: Bool = false
 
     var publicIdentity: IdentityPublic {
         IdentityPublic(agreement: agreementPub, signing: signingPub)
@@ -48,7 +49,7 @@ struct Contact: Identifiable, Codable, Equatable {
     enum CodingKeys: String, CodingKey {
         case id, displayName, statusText, agreementPub, signingPub, verified, blockedUnknown, isDemo
         case localNickname, archived, blocked, avatarPreset, isInitiator, inboxToken
-        case bio, presence, photoFile, avatarHidden, aboutHidden, nowPlaying, lastSeenAt
+        case bio, presence, photoFile, avatarHidden, aboutHidden, nowPlaying, lastSeenAt, keyChanged
     }
 
     init(
@@ -72,7 +73,8 @@ struct Contact: Identifiable, Codable, Equatable {
         avatarHidden: Bool = false,
         aboutHidden: Bool = false,
         nowPlaying: NowPlayingTrack? = nil,
-        lastSeenAt: Date? = nil
+        lastSeenAt: Date? = nil,
+        keyChanged: Bool = false
     ) {
         self.id = id
         self.displayName = displayName
@@ -95,6 +97,7 @@ struct Contact: Identifiable, Codable, Equatable {
         self.aboutHidden = aboutHidden
         self.nowPlaying = nowPlaying
         self.lastSeenAt = lastSeenAt
+        self.keyChanged = keyChanged
     }
 
     init(from decoder: Decoder) throws {
@@ -121,6 +124,7 @@ struct Contact: Identifiable, Codable, Equatable {
         aboutHidden = try c.decodeIfPresent(Bool.self, forKey: .aboutHidden) ?? false
         nowPlaying = try c.decodeIfPresent(NowPlayingTrack.self, forKey: .nowPlaying)
         lastSeenAt = try c.decodeIfPresent(Date.self, forKey: .lastSeenAt)
+        keyChanged = try c.decodeIfPresent(Bool.self, forKey: .keyChanged) ?? false
     }
 
     var displayedPresence: PresenceStatus {
@@ -576,7 +580,7 @@ struct ProfileState: Codable, Equatable {
         lastSeenAt = try c.decodeIfPresent(Date.self, forKey: .lastSeenAt)
     }
 
-    func sharedProfile(photoJPEG: Data?, shareAvatar: Bool, shareAbout: Bool, hideNowPlaying: Bool = false) -> SharedProfile {
+    func sharedProfile(photoJPEG: Data?, shareAvatar: Bool, shareAbout: Bool, hideNowPlaying: Bool = false, hideLastSeen: Bool = false) -> SharedProfile {
         ProfilePrivacy.outgoing(
             displayName: displayName,
             bio: bio.isEmpty ? "Güvenlik için KODE" : bio,
@@ -587,7 +591,7 @@ struct ProfileState: Codable, Equatable {
             shareAbout: shareAbout,
             nowPlaying: nowPlaying,
             hideNowPlaying: hideNowPlaying,
-            lastSeen: (lastSeenAt ?? Date()).timeIntervalSince1970
+            lastSeen: hideLastSeen ? nil : (lastSeenAt ?? Date()).timeIntervalSince1970
         )
     }
 }
@@ -602,6 +606,14 @@ struct KODESettings: Codable, Equatable {
     var hideAppSwitcher: Bool = true
     var screenshotAlerts: Bool = true
     var readReceipts: Bool = true
+    var hideLastSeen: Bool = false
+    var linkPreviews: Bool = true
+    var mediaAutoDownload: Bool = true
+    var radioAutoPlay: Bool = true
+    var notifyLikes: Bool = true
+    var notifyMentions: Bool = true
+    var cameraDefaultOn: Bool = false
+    var preferSpeaker: Bool = false
     var typingIndicator: Bool = true
     var shareAvatar: Bool = true
     var shareAbout: Bool = true
@@ -641,7 +653,8 @@ struct KODESettings: Codable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case theme, accentHex, language, biometricLock, pinLock, lockTimeout
-        case hideAppSwitcher, screenshotAlerts, readReceipts, typingIndicator
+        case hideAppSwitcher, screenshotAlerts, readReceipts, hideLastSeen, typingIndicator
+        case linkPreviews, mediaAutoDownload, radioAutoPlay, notifyLikes, notifyMentions, cameraDefaultOn, preferSpeaker
         case shareAvatar, shareAbout, hideNowPlaying, nowPlayingSource, lastFmUsername, spotifyClientID, feedChannels
         case blockUnknownInvites, defaultDestruct, voiceRule
         case callLogRule, forceTURN, lowData, relayURL, demoMode, coverTraffic
@@ -665,6 +678,14 @@ struct KODESettings: Codable, Equatable {
         hideAppSwitcher = try c.decodeIfPresent(Bool.self, forKey: .hideAppSwitcher) ?? true
         screenshotAlerts = try c.decodeIfPresent(Bool.self, forKey: .screenshotAlerts) ?? true
         readReceipts = try c.decodeIfPresent(Bool.self, forKey: .readReceipts) ?? true
+        hideLastSeen = try c.decodeIfPresent(Bool.self, forKey: .hideLastSeen) ?? false
+        linkPreviews = try c.decodeIfPresent(Bool.self, forKey: .linkPreviews) ?? true
+        mediaAutoDownload = try c.decodeIfPresent(Bool.self, forKey: .mediaAutoDownload) ?? true
+        radioAutoPlay = try c.decodeIfPresent(Bool.self, forKey: .radioAutoPlay) ?? true
+        notifyLikes = try c.decodeIfPresent(Bool.self, forKey: .notifyLikes) ?? true
+        notifyMentions = try c.decodeIfPresent(Bool.self, forKey: .notifyMentions) ?? true
+        cameraDefaultOn = try c.decodeIfPresent(Bool.self, forKey: .cameraDefaultOn) ?? false
+        preferSpeaker = try c.decodeIfPresent(Bool.self, forKey: .preferSpeaker) ?? false
         typingIndicator = try c.decodeIfPresent(Bool.self, forKey: .typingIndicator) ?? true
         shareAvatar = try c.decodeIfPresent(Bool.self, forKey: .shareAvatar) ?? true
         shareAbout = try c.decodeIfPresent(Bool.self, forKey: .shareAbout) ?? true

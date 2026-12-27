@@ -11,20 +11,50 @@ struct SettingsRootView: View {
     var body: some View {
         NavigationStack {
             List {
-                NavigationLink(model.t("settings.profile")) { IdentityProfileSettings() }
-                NavigationLink(model.t("tab.identity")) { IdentityView() }
-                NavigationLink(model.t("settings.privacy")) { PrivacySettings() }
-                NavigationLink(model.t("settings.destruct")) { DestructSettings() }
-                NavigationLink(model.t("settings.network")) { NetworkSettings() }
-                NavigationLink(model.t("settings.haptics")) { HapticSettings() }
-                NavigationLink(model.t("settings.chat")) { ChatSettings() }
-                NavigationLink(model.t("settings.media")) { MediaSettings() }
-                NavigationLink(model.t("settings.notifications")) { NotificationSettings() }
-                NavigationLink(model.t("settings.appearance")) { AppearanceSettings() }
-                NavigationLink(model.t("settings.nowplaying")) { NowPlayingSettings() }
-                NavigationLink(model.t("settings.language")) { LanguageSettings() }
-                Button(model.settings.language == "en" ? "How KODE Works" : "KODE Nasıl Çalışır?") {
-                    showGuide = true
+                Section {
+                    Button { model.showSettings = true } label: {
+                        HStack(spacing: 14) {
+                            ZStack(alignment: .bottomTrailing) {
+                                ProfileAvatarView(size: 64)
+                                PresenceDot(status: model.profile.presence, size: 14)
+                            }
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(model.profile.displayName.isEmpty ? "KODE" : model.profile.displayName)
+                                    .font(KODEType.title)
+                                    .foregroundStyle(model.palette.text)
+                                Text(model.profile.bio.isEmpty ? model.profile.presence.pillLabel : model.profile.bio)
+                                    .font(KODEType.caption)
+                                    .foregroundStyle(model.palette.secondary)
+                                    .lineLimit(1)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .foregroundStyle(model.palette.secondary)
+                        }
+                        .padding(.vertical, 6)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .listRowBackground(model.palette.surface)
+
+                Section("Hesap") {
+                    NavigationLink(model.t("settings.profile")) { IdentityProfileSettings() }
+                    NavigationLink(model.t("tab.identity")) { IdentityView() }
+                    NavigationLink(model.t("settings.privacy")) { PrivacySettings() }
+                    NavigationLink(model.t("settings.destruct")) { DestructSettings() }
+                }
+                Section("Uygulama") {
+                    NavigationLink(model.t("settings.network")) { NetworkSettings() }
+                    NavigationLink(model.t("settings.haptics")) { HapticSettings() }
+                    NavigationLink(model.t("settings.chat")) { ChatSettings() }
+                    NavigationLink(model.t("settings.media")) { MediaSettings() }
+                    NavigationLink(model.t("settings.notifications")) { NotificationSettings() }
+                    NavigationLink(model.t("settings.appearance")) { AppearanceSettings() }
+                    NavigationLink(model.t("settings.nowplaying")) { NowPlayingSettings() }
+                    NavigationLink(model.t("settings.language")) { LanguageSettings() }
+                    Button(model.settings.language == "en" ? "How KODE Works" : "KODE Nasıl Çalışır?") {
+                        showGuide = true
+                    }
                 }
 
                 Section {
@@ -40,6 +70,8 @@ struct SettingsRootView: View {
             .scrollContentBackground(.hidden)
             .background(model.palette.background)
             .navigationTitle("Profil")
+            .navigationBarTitleDisplayMode(.large)
+            .kodeScrollChrome()
             .sheet(isPresented: $showGuide) {
                 HowKODEWorksView { showGuide = false }
             }
@@ -208,6 +240,18 @@ struct PrivacySettings: View {
             Toggle("App Switcher gizleme", isOn: bind(\.hideAppSwitcher))
             Toggle("Ekran görüntüsü uyarısı", isOn: bind(\.screenshotAlerts))
             Toggle("Okundu bilgisi", isOn: bind(\.readReceipts))
+            Toggle("Son görülmeyi gizle", isOn: bind(\.hideLastSeen))
+            if !model.blockedContacts.isEmpty {
+                Section("Engellenenler") {
+                    ForEach(model.blockedContacts) { contact in
+                        HStack {
+                            Text(contact.shownName)
+                            Spacer()
+                            Button("Engeli kaldır") { model.setBlocked(contact, false) }
+                        }
+                    }
+                }
+            }
             Toggle("Yazıyor / Kaydediyor Göstergesi", isOn: bind(\.typingIndicator))
             Toggle("Profil Fotoğrafı / Avatarı Göster", isOn: bind(\.shareAvatar))
             Toggle("Hakkında ve Durumu Göster", isOn: bind(\.shareAbout))
@@ -237,6 +281,10 @@ struct DestructSettings: View {
             Picker("Varsayılan imha süresi", selection: bind(\.defaultDestruct)) {
                 ForEach(DestructInterval.allCases, id: \.self) { Text($0.turkishLabel).tag($0) }
             }
+            Text("Doğrudan sohbetlerde üst sınır 24 saattir.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            Toggle("Doğrulanmamış kişilerden davet alma", isOn: bind(\.blockUnknownInvites))
             Picker("Sesli Mesaj İmha Kuralı", selection: bind(\.voiceRule)) {
                 ForEach(VoiceDestructRule.allCases, id: \.self) { Text($0.turkishLabel).tag($0) }
             }
@@ -324,9 +372,9 @@ struct ChatSettings: View {
                 Text("Yuvarlak").tag(BubbleStyle.rounded)
                 Text("Sıkı").tag(BubbleStyle.compact)
             }
-            Slider(value: bind(\.fontSize), in: 13...22, step: 1) {
-                Text("Yazı boyutu")
-            }
+            Text("Yazı boyutu Görünüm ayarlarında.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
             Toggle("Enter ile gönder", isOn: bind(\.enterToSend))
             Toggle("Hassas alanlarda tahmini klavyeyi kapat", isOn: bind(\.disablePredictiveKeyboard))
         }
@@ -347,6 +395,8 @@ struct MediaSettings: View {
         Form {
             Toggle("Tek kullanımlık medya varsayılanı", isOn: bind(\.viewOnceDefault))
             Toggle("EXIF temizleme", isOn: bind(\.stripEXIF))
+            Toggle("Bağlantı önizlemesi", isOn: bind(\.linkPreviews))
+            Toggle("Medyayı otomatik indir", isOn: bind(\.mediaAutoDownload))
             LabeledContent("Depolama", value: ByteCountFormatter.string(fromByteCount: model.vault.cacheBytes(), countStyle: .file))
             Button("Önbelleği temizle") { model.clearCache() }
         }
@@ -368,6 +418,8 @@ struct NotificationSettings: View {
             Toggle("Önizlemeyi gizle — yalnızca “Yeni şifreli mesaj”", isOn: bind(\.hideNotificationPreview))
             Toggle("Sessiz saatler", isOn: bind(\.quietHours))
             Toggle("Arama bildirimleri", isOn: bind(\.callNotifications))
+            Toggle("Beğeni bildirimleri", isOn: bind(\.notifyLikes))
+            Toggle("Bahsetme bildirimleri", isOn: bind(\.notifyMentions))
         }
         .navigationTitle(model.t("settings.notifications"))
     }
@@ -386,6 +438,16 @@ struct AppearanceSettings: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                Text("Yazı boyutu")
+                    .font(.headline)
+                    .foregroundStyle(model.palette.text)
+                Slider(value: Binding(
+                    get: { model.settings.fontSize },
+                    set: { value in model.updateSettings { $0.fontSize = value } }
+                ), in: 13...22, step: 1)
+                Text("Örnek mesaj")
+                    .font(.system(size: model.settings.fontSize))
+                    .foregroundStyle(model.palette.text)
                 Text(model.t("appearance.preview"))
                     .font(.headline)
                     .foregroundStyle(model.palette.text)

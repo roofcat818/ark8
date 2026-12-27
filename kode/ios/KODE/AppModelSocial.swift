@@ -487,6 +487,8 @@ extension AppModel {
     }
 
     func refreshFeed() async {
+        feedLoading = feedItems.isEmpty
+        defer { feedLoading = false }
         feedItems.removeAll { $0.isExpired }
         for notice in pendingFeedNotices {
             await fetchFeedItem(notice)
@@ -794,8 +796,7 @@ extension AppModel {
             return
         }
         if kind == "delete" {
-            messages.removeAll { $0.id == text || $0.id == messageID }
-            persist()
+            tombstone(text.isEmpty ? messageID : text, contactID: threadID)
             return
         }
         if kind == "reaction", let targetID {
@@ -829,6 +830,18 @@ extension AppModel {
             collapsed: false,
             payloadJSON: (try? JSONEncoder().encode(meta)).flatMap { String(data: $0, encoding: .utf8) }
         ))
+        if settings.notifyMentions, MentionParse.mentioned(text: text, myName: profile.displayName) {
+            feedActivity.insert(FeedActivityItem(
+                id: UUID().uuidString,
+                postID: threadID,
+                kind: "mention",
+                actorID: senderID ?? "",
+                actorName: senderName,
+                text: "senden bahsetti",
+                createdAt: created,
+                read: false
+            ), at: 0)
+        }
         persist()
     }
 
@@ -1008,6 +1021,9 @@ extension AppModel {
     }
 
     private func receiveInvite(_ invite: PendingInvite, from contact: Contact) {
+        if settings.blockUnknownInvites && !contact.verified {
+            return
+        }
         if invite.isExpired { return }
         if pendingInvites.contains(where: { $0.id == invite.id }) { return }
         pendingInvites.insert(invite, at: 0)
@@ -1046,6 +1062,7 @@ extension AppModel {
     }
 
     private func recordActivity(_ notice: FeedActivityNotice, from contact: Contact) {
+        if notice.kind == "like", !settings.notifyLikes { return }
         let id = "like-\(notice.postID)-\(contact.id)"
         if feedActivity.contains(where: { $0.id == id }) { return }
         feedActivity.insert(

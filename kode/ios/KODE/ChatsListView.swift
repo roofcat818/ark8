@@ -8,7 +8,19 @@ struct ChatsListView: View {
     @State private var nicknameDraft = ""
     @State private var editingNickname = false
     @State private var showPresence = false
+    @State private var showContacts = false
     @State private var selectedContact: Contact?
+    @State private var selectedGroupID: String?
+    @State private var chatQuery = ""
+
+    private var filteredContacts: [Contact] {
+        let q = chatQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return model.activeContacts }
+        return model.activeContacts.filter { contact in
+            contact.shownName.localizedCaseInsensitiveContains(q)
+                || model.messages(for: contact.id).contains { $0.text.localizedCaseInsensitiveContains(q) }
+        }
+    }
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
@@ -16,13 +28,18 @@ struct ChatsListView: View {
             NavigationSplitView {
                 chatList
             } detail: {
-                if let selectedContact {
-                    ChatScreen(contact: selectedContact)
+                if let selectedGroupID {
+                    NavigationStack { GroupChatScreen(groupID: selectedGroupID) }
+                } else if let selectedContact {
+                    NavigationStack { ChatScreen(contact: selectedContact) }
                 } else {
-                    Text("Bir sohbet seçin")
-                        .foregroundStyle(model.palette.secondary)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(model.palette.background)
+                    KODEEmptyState(
+                        icon: "bubble.left.and.bubble.right",
+                        title: "Bir sohbet seçin",
+                        detail: "Soldaki listeden bir kişi veya grup açın."
+                    )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(model.palette.background)
                 }
             }
         } else {
@@ -34,9 +51,22 @@ struct ChatsListView: View {
 
     private var chatList: some View {
             List {
-                GroupsSection()
-                Section {
-                    ForEach(model.activeContacts) { contact in
+                GroupsSection(onSelect: sizeClass == .regular ? { group in
+                    selectedContact = nil
+                    selectedGroupID = group.id
+                } : nil)
+                Section("Sohbetler") {
+                    if model.activeContacts.isEmpty {
+                        KODEEmptyState(
+                            icon: "bubble.left.and.bubble.right",
+                            title: "Henüz sohbet yok",
+                            detail: "Bir kişiyi ekleyerek şifreli sohbet başlatın.",
+                            actionTitle: "Kişi ekle",
+                            action: { showContacts = true }
+                        )
+                        .listRowBackground(Color.clear)
+                    }
+                    ForEach(filteredContacts) { contact in
                         chatRow(contact)
                     }
                 }
@@ -51,8 +81,10 @@ struct ChatsListView: View {
             .scrollContentBackground(.hidden)
             .background(model.palette.background)
             .navigationTitle("Sohbetler")
+            .navigationBarTitleDisplayMode(.large)
+            .searchable(text: $chatQuery, prompt: "Sohbetlerde ara")
             .refreshable { model.relay.ensureConnected() }
-            .kodeHeaderChrome()
+            .kodeScrollChrome()
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink {
@@ -60,15 +92,10 @@ struct ChatsListView: View {
                     } label: {
                         Image(systemName: "person.badge.plus")
                     }
-                    .accessibilityLabel("Kişiler")
+                    .accessibilityLabel("Kişi ekle")
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink {
-                        CallsListView()
-                    } label: {
-                        Image(systemName: "phone")
-                    }
-                    .accessibilityLabel("Aramalar")
+                ToolbarItem(placement: .topBarLeading) {
+                    AccountAvatarButton()
                 }
                 ToolbarItem(placement: .topBarLeading) {
                     Button { showPresence = true } label: {
@@ -88,6 +115,9 @@ struct ChatsListView: View {
             }
             .sheet(isPresented: $showPresence) {
                 PresencePickerSheet()
+            }
+            .navigationDestination(isPresented: $showContacts) {
+                ContactsView()
             }
             .confirmationDialog("Sohbeti temizle", isPresented: $confirmClear, titleVisibility: .visible) {
                 Button("Sohbeti temizle", role: .destructive) {
@@ -127,7 +157,10 @@ struct ChatsListView: View {
     private func chatRow(_ contact: Contact) -> some View {
         Group {
             if sizeClass == .regular {
-                Button { selectedContact = contact } label: { chatRowLabel(contact) }
+                Button {
+                    selectedGroupID = nil
+                    selectedContact = contact
+                } label: { chatRowLabel(contact) }
                     .buttonStyle(.plain)
             } else {
                 NavigationLink {
@@ -205,7 +238,11 @@ struct ChatsListView: View {
     }
 
     private func preview(for contact: Contact) -> String {
+        if let draft = model.chatDrafts[contact.id], !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return "Taslak: \(draft)"
+        }
         if let last = model.messages(for: contact.id).last {
+            if last.payloadJSON?.contains("\"deleted\":true") == true { return "Bu mesaj silindi" }
             if last.kind == .feedVideo { return last.text }
             return last.text
         }

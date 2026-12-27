@@ -76,13 +76,7 @@ struct ThreadChatScreen: View {
                         ChatScroll.scrollToBottom(proxy)
                     }
                 }
-                .overlay(alignment: .bottomTrailing) {
-                    NewMessagesPill(count: scroll.pendingNew, visible: !scroll.follow) {
-                        scroll.pendingNew = 0
-                        ChatScroll.scrollToBottom(proxy)
-                    }
-                    .padding(.trailing, 14)
-                }
+                .kodeScrollChrome(unread: scroll.pendingNew)
             }
             if let line = model.typingPreview(for: threadID) {
                 Text(line)
@@ -189,7 +183,11 @@ struct ThreadChatScreen: View {
                 if GIFProxy.isWorkerProxy(message.text) || message.text.contains("giphy.com") || message.text.contains(".gif") {
                     GIFBubble(url: GIFProxy.displayURL(message.text))
                 } else {
-                    Text(message.text)
+                    MentionText(
+                        text: message.text,
+                        color: message.outgoing ? model.palette.onAccent : model.palette.text,
+                        accent: message.outgoing ? model.palette.onAccent : model.palette.accent
+                    )
                         .padding(12)
                         .background(message.outgoing ? model.palette.bubbleMine : model.palette.bubbleTheirs)
                         .foregroundStyle(message.outgoing ? model.palette.onAccent : model.palette.text)

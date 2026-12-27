@@ -23,6 +23,11 @@ import {
   PEER_RE,
   ROOM_RE,
   WS_MSG_PER_SEC,
+  WS_SOCKET_COOLDOWN_BURST,
+  WS_SOCKET_FLOOD_CLOSE_MS,
+  WS_SOCKET_FLOOD_COOLDOWN_MS,
+  WS_SOCKET_MSG_BURST,
+  WS_SOCKET_MSG_PER_SEC,
   WS_SUB_PER_10S,
   isHex,
 } from "./constants";
@@ -51,6 +56,14 @@ interface SocketAttach {
   room?: string;
   peer?: string;
   subKey?: string;
+  sid?: number;
+}
+
+interface SocketRate {
+  tokens: number;
+  updated: number;
+  floodSince: number | null;
+  lastDrop: number;
 }
 
 interface CallAudioFrame {
@@ -89,6 +102,9 @@ export class RelayHub extends DurableObject<Env> {
   private readonly wsMsgWindow = new SlidingWindow(WS_MSG_PER_SEC, 1000);
   private readonly wsSubWindow = new SlidingWindow(WS_SUB_PER_10S, 10_000);
   private readonly callFrameWindow = new SlidingWindow(CALL_FRAMES_PER_SEC, 1000);
+  private readonly socketRates = new Map<number, SocketRate>();
+  private readonly identityFloodUntil = new Map<string, number>();
+  private nextSocketId = 1;
   private readonly durable: DurableEnvelopeStore;
   private restored = false;
 
@@ -160,10 +176,6 @@ export class RelayHub extends DurableObject<Env> {
       ws.close(1008, "no_auth");
       return;
     }
-    if (!this.wsMsgWindow.allow(attach.identity)) {
-      ws.close(1008, "rate_limited");
-      return;
-    }
     if (typeof message !== "string") {
       if (message.byteLength > MAX_WS_MESSAGE_BYTES) {
         this.send(ws, { t: "err", c: "too_large" });
@@ -176,10 +188,18 @@ export class RelayHub extends DurableObject<Env> {
       this.send(ws, { t: "err", c: "too_large" });
       return;
     }
+    const parsed = parseClientMessage(message);
+    const callMedia = parsed?.t === "call.audio" || parsed?.t === "call.signal";
+    if (!callMedia && !this.allowSocketMessage(ws, attach)) return;
+    if (!callMedia && !this.wsMsgWindow.allow(attach.identity)) {
+      this.send(ws, { t: "err", c: "rate_limited" });
+      return;
+    }
     this.onSocketText(ws, attach, message);
   }
 
   async webSocketClose(ws: WebSocket): Promise<void> {
+    this.forgetSocket(ws);
     try {
       ws.close();
     } catch {
@@ -188,6 +208,7 @@ export class RelayHub extends DurableObject<Env> {
   }
 
   async webSocketError(ws: WebSocket): Promise<void> {
+    this.forgetSocket(ws);
     try {
       ws.close();
     } catch {
@@ -212,7 +233,9 @@ export class RelayHub extends DurableObject<Env> {
     const client = pair[0];
     const server = pair[1];
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ identity, mailboxes: [] } satisfies SocketAttach);
+    const sid = this.nextSocketId++;
+    server.serializeAttachment({ identity, mailboxes: [], sid } satisfies SocketAttach);
+    this.socketRates.set(sid, this.freshSocketRate(identity));
     this.ensureAwake();
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -484,13 +507,13 @@ export class RelayHub extends DurableObject<Env> {
   }
 
   private handleSub(ws: WebSocket, attach: SocketAttach, mailboxes: string[]): void {
-    if (!this.wsSubWindow.allow(attach.identity)) {
-      ws.close(1008, "sub_flood");
-      return;
-    }
     const wanted = [...new Set(mailboxes)].sort();
     const subKey = wanted.join(",");
     if (attach.subKey === subKey) {
+      return;
+    }
+    if (!this.wsSubWindow.allow(attach.identity)) {
+      ws.close(1008, "sub_flood");
       return;
     }
     const previous = new Set(attach.mailboxes);
@@ -507,6 +530,64 @@ export class RelayHub extends DurableObject<Env> {
     attach.subKey = [...next].sort().join(",");
     ws.serializeAttachment(attach);
     this.send(ws, { t: "ok" });
+  }
+
+  private allowSocketMessage(ws: WebSocket, attach: SocketAttach): boolean {
+    const sid = this.socketId(ws, attach);
+    const now = Date.now();
+    const rate = this.socketRates.get(sid) ?? this.freshSocketRate(attach.identity, now);
+    const elapsed = Math.max(0, now - rate.updated) / 1000;
+    const burst = this.socketBurst(attach.identity, now);
+    rate.tokens = Math.min(burst, rate.tokens + elapsed * WS_SOCKET_MSG_PER_SEC);
+    rate.updated = now;
+    if (rate.tokens >= 1) {
+      rate.tokens -= 1;
+      if (rate.floodSince != null && now - rate.lastDrop > 1_000) {
+        rate.floodSince = null;
+      }
+      this.socketRates.set(sid, rate);
+      return true;
+    }
+    rate.lastDrop = now;
+    if (rate.floodSince == null) rate.floodSince = now;
+    this.socketRates.set(sid, rate);
+    if (now - rate.floodSince >= WS_SOCKET_FLOOD_CLOSE_MS) {
+      this.identityFloodUntil.set(attach.identity, now + WS_SOCKET_FLOOD_COOLDOWN_MS);
+      this.forgetSocket(ws);
+      try {
+        ws.close(1000, "busy");
+      } catch {
+        /* already closed */
+      }
+    }
+    return false;
+  }
+
+  private freshSocketRate(identity: string, now = Date.now()): SocketRate {
+    return {
+      tokens: this.socketBurst(identity, now),
+      updated: now,
+      floodSince: null,
+      lastDrop: 0,
+    };
+  }
+
+  private socketBurst(identity: string, now = Date.now()): number {
+    return (this.identityFloodUntil.get(identity) ?? 0) > now ? WS_SOCKET_COOLDOWN_BURST : WS_SOCKET_MSG_BURST;
+  }
+
+  private socketId(ws: WebSocket, attach: SocketAttach): number {
+    if (typeof attach.sid === "number" && attach.sid > 0) return attach.sid;
+    const sid = this.nextSocketId++;
+    attach.sid = sid;
+    ws.serializeAttachment(attach);
+    this.socketRates.set(sid, this.freshSocketRate(attach.identity));
+    return sid;
+  }
+
+  private forgetSocket(ws: WebSocket): void {
+    const attach = this.readAttach(ws);
+    if (attach?.sid) this.socketRates.delete(attach.sid);
   }
 
   private async handlePut(ws: WebSocket, mailbox: string, id: string, b64: string, ephemeral = false): Promise<void> {

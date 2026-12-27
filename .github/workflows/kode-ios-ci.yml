@@ -14,13 +14,14 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: kode-ios-ci-${{ github.event.pull_request.number || github.ref }}
+  group: kode-ios-ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   relay:
     name: Relay tests
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: kode/relay-server
@@ -55,13 +56,20 @@ jobs:
 
   ios:
     name: iOS build and unit tests
-    runs-on: macos-26-intel
+    runs-on: macos-15
+    timeout-minutes: 90
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Show Xcode version
-        run: xcodebuild -version
+      - name: Select a stable Xcode
+        run: |
+          if [ -d /Applications/Xcode_26.3.app ]; then
+            sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+          elif [ -d /Applications/Xcode_26.2.app ]; then
+            sudo xcode-select -s /Applications/Xcode_26.2.app/Contents/Developer
+          fi
+          xcodebuild -version
 
       - name: Run KODECore Swift tests
         working-directory: kode/ios/Packages/KODECore

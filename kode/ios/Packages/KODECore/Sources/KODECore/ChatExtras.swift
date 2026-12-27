@@ -96,3 +96,84 @@ public enum MessageEditAuth {
         outgoing || senderID == localID
     }
 }
+
+public enum MessageControl {
+    public static let prefix = "kode-ctrl:"
+
+    public struct Body: Codable, Equatable, Sendable {
+        public var op: String
+        public var id: String
+        public var text: String?
+        public var emoji: String?
+
+        public init(op: String, id: String, text: String? = nil, emoji: String? = nil) {
+            self.op = op
+            self.id = id
+            self.text = text
+            self.emoji = emoji
+        }
+    }
+
+    public static func encode(_ body: Body) -> Data? {
+        guard let json = try? JSONEncoder().encode(body),
+              let text = String(data: json, encoding: .utf8) else { return nil }
+        return Data((prefix + text).utf8)
+    }
+
+    public static func decode(_ data: Data) -> Body? {
+        guard let text = String(data: data, encoding: .utf8), text.hasPrefix(prefix) else { return nil }
+        let json = Data(text.dropFirst(prefix.count).utf8)
+        return try? JSONDecoder().decode(Body.self, from: json)
+    }
+}
+
+public enum PrivacyShare {
+    /// WhatsApp-style reciprocity: hiding your own receipts or last seen also hides the other person's.
+    public static func canSeePeer(localEnabled: Bool) -> Bool { localEnabled }
+    public static func shouldPublish(localEnabled: Bool) -> Bool { localEnabled }
+}
+
+public enum RadioChrome {
+    public static func state(recording: Bool, listening: Bool, connecting: Bool) -> String {
+        if recording { return "Konuşuyor" }
+        if listening { return "Dinliyor" }
+        if connecting { return "Bağlanıyor" }
+        return "Kapalı"
+    }
+}
+
+public enum LinkPreviewWire {
+    public struct Card: Codable, Equatable, Sendable {
+        public var url: String
+        public var title: String
+        public var imageJPEG: Data?
+
+        public init(url: String, title: String, imageJPEG: Data? = nil) {
+            self.url = url
+            self.title = title
+            self.imageJPEG = imageJPEG
+        }
+    }
+
+    public struct Envelope: Codable, Equatable, Sendable {
+        public var text: String
+        public var preview: Card
+    }
+
+    public static func pack(text: String, preview: Card) -> Data? {
+        try? JSONEncoder().encode(Envelope(text: text, preview: preview))
+    }
+
+    public static func unpack(_ data: Data) -> Envelope? {
+        try? JSONDecoder().decode(Envelope.self, from: data)
+    }
+}
+
+public enum MediaCard {
+    public static func parse(_ text: String) -> (id: String, key: Data, name: String)? {
+        guard text.hasPrefix("kode-media:") else { return nil }
+        let parts = text.split(separator: ":", maxSplits: 3, omittingEmptySubsequences: false).map(String.init)
+        guard parts.count == 4, let key = Data(base64Encoded: parts[2]), key.count == 32 else { return nil }
+        return (parts[1], key, parts[3])
+    }
+}

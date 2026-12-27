@@ -23,6 +23,14 @@ struct CallsListView: View {
                 .padding()
 
                 List {
+                    if filtered.isEmpty {
+                        KODEEmptyState(
+                            icon: "phone",
+                            title: filter == 0 ? "Henüz arama yok" : "Cevapsız arama yok",
+                            detail: "Aramalar bir sohbetin içinden başlar."
+                        )
+                        .listRowBackground(Color.clear)
+                    }
                     ForEach(filtered) { call in
                         HStack(spacing: 12) {
                             if let contact = model.contacts.first(where: { $0.id == call.contactID }) {
@@ -54,10 +62,14 @@ struct CallsListView: View {
                 .scrollContentBackground(.hidden)
             }
             .background(model.palette.background)
-            .navigationTitle(model.t("tab.calls"))
-            .kodeHeaderChrome()
+            .navigationTitle("Aramalar")
+            .navigationBarTitleDisplayMode(.large)
+            .kodeScrollChrome()
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
+                    AccountAvatarButton()
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         confirmClear = true
                     } label: {

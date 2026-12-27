@@ -129,13 +129,13 @@ struct GroupCallView: View {
                     .foregroundStyle(model.palette.secondary)
             }
             HStack(spacing: 10) {
-                control("Sessiz", model.callMuted, "mic.slash") { model.setCallMuted(!model.callMuted) }
+                control("Mikrofon", model.callMuted, "mic.slash") { model.setCallMuted(!model.callMuted) }
                 control("Kamera", model.callCameraOn, model.callCameraOn ? "video.fill" : "video.slash") {
                     model.toggleCallCamera()
                 }
                 .disabled(!CallChrome.cameraEnabled(camerasOn: model.sfuRoster?.cameras ?? 0, localCameraOn: model.callCameraOn))
                 .opacity(CallChrome.cameraEnabled(camerasOn: model.sfuRoster?.cameras ?? 0, localCameraOn: model.callCameraOn) ? 1 : 0.45)
-                control("Ekran", model.callScreenOn, "rectangle.on.rectangle") { model.toggleCallScreenShare() }
+                control("Ekran Paylaş", model.callScreenOn, "rectangle.on.rectangle") { model.toggleCallScreenShare() }
                 Menu {
                     Button("Hoparlör") { model.selectCallOutput(.speaker) }
                     if UIDevice.current.userInterfaceIdiom != .pad {

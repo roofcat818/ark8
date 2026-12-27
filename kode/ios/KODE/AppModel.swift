@@ -61,6 +61,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var pinnedChatIDs: [String] = []
     @Published var mutedUntil: [String: Date] = [:]
     @Published var chatSearch = ""
+    @Published var chatDrafts: [String: String] = UserDefaults.standard.dictionary(forKey: "kode.drafts") as? [String: String] ?? [:]
+    @Published var feedLoading = false
     @Published var invite: InviteTicket?
     @Published var relayConnected = false
     @Published var nudgeShake = false
@@ -223,11 +225,15 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
         haptics.onPlaybackFinished = { [weak self] in
             Task { @MainActor in
-                self?.playingVoiceID = nil
-                self?.voicePlaybackPlaying = false
-                self?.voicePlaybackProgress = 0
-                if self?.activeCall != nil {
-                    self?.restoreCallAudio()
+                guard let self else { return }
+                let finished = self.playingVoiceID
+                self.playingVoiceID = nil
+                self.voicePlaybackPlaying = false
+                self.voicePlaybackProgress = 0
+                if self.activeCall != nil {
+                    self.restoreCallAudio()
+                } else if let finished {
+                    self.playNextUnplayedVoice(after: finished)
                 }
             }
         }
@@ -285,7 +291,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             photoJPEG: profileThumbnail(),
             shareAvatar: settings.shareAvatar,
             shareAbout: settings.shareAbout,
-            hideNowPlaying: settings.hideNowPlaying
+            hideNowPlaying: settings.hideNowPlaying,
+            hideLastSeen: settings.hideLastSeen
         )
         return HandshakeCard(
             kodeID: kodeID,
@@ -361,6 +368,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     func saveHandshakeContact(_ card: HandshakeCard) {
         let initiator = PairwiseRole.isInitiator(localID: kodeID, remoteID: card.kodeID)
         if let idx = contacts.firstIndex(where: { $0.id == card.kodeID }) {
+            if contacts[idx].agreementPub != card.agreementPub || contacts[idx].signingPub != card.signingPub {
+                contacts[idx].verified = false
+                contacts[idx].keyChanged = true
+            }
             contacts[idx].displayName = card.displayName
             contacts[idx].agreementPub = card.agreementPub
             contacts[idx].signingPub = card.signingPub
@@ -477,7 +488,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             photoJPEG: force ? profileThumbnail() : nil,
             shareAvatar: settings.shareAvatar,
             shareAbout: settings.shareAbout,
-            hideNowPlaying: settings.hideNowPlaying
+            hideNowPlaying: settings.hideNowPlaying,
+            hideLastSeen: settings.hideLastSeen
         )
         guard let data = try? JSONEncoder().encode(shared) else { return }
         for contact in contacts where !contact.blocked {
@@ -525,7 +537,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             }
             contact.statusText = contact.presenceLine
             contact.nowPlaying = shared.nowPlaying
-            if let stamp = shared.lastSeen {
+            if settings.hideLastSeen {
+                contact.lastSeenAt = nil
+            } else if let stamp = shared.lastSeen {
                 contact.lastSeenAt = Date(timeIntervalSince1970: stamp)
             } else {
                 contact.lastSeenAt = Date()
@@ -855,28 +869,51 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func attachLinkPreview(url: String, text: String, contact: Contact, replyTo: String?) async {
-        var title = url
-        if let page = URL(string: url), let (data, _) = try? await URLSession.shared.data(from: page),
-           let html = String(data: data, encoding: .utf8),
-           let start = html.range(of: "<title>"), let end = html.range(of: "</title>") {
-            title = String(html[start.upperBound..<end.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        let packed = text + "\n\n" + title
+        let card = await LinkPreviewFetcher.fetch(urlString: url) ?? LinkPreviewWire.Card(url: url, title: url)
+        let payload = LinkPreviewWire.pack(text: text, preview: card)
         await MainActor.run {
-            self.sendTextPlain(packed, to: contact, replyTo: replyTo)
+            self.sendTextPlain(text, to: contact, replyTo: replyTo, payloadJSON: payload.flatMap { String(data: $0, encoding: .utf8) })
         }
+    }
+
+    func saveDraft(_ text: String, threadID: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            chatDrafts.removeValue(forKey: threadID)
+        } else {
+            chatDrafts[threadID] = text
+        }
+        UserDefaults.standard.set(chatDrafts, forKey: "kode.drafts")
+    }
+
+    func forward(_ message: ChatMessage, to contact: Contact) {
+        let text = message.kind == .text ? message.text : message.text
+        sendText(text, to: contact, replyTo: nil)
+        haptics.softTick()
+    }
+
+    func markVerified(_ contact: Contact) {
+        guard let idx = contacts.firstIndex(where: { $0.id == contact.id }) else { return }
+        contacts[idx].verified = true
+        contacts[idx].keyChanged = false
+        persist()
+    }
+
+    func loadMedia(_ card: (id: String, key: Data, name: String)) async -> Data? {
+        guard let sealed = await relay.getFeed(id: card.id) else { return nil }
+        return try? GroupCrypto.open(sealed, groupKey: card.key)
     }
 
     func sendText(_ text: String, to contact: Contact, replyTo: String?) {
         destructListenedVoiceIfNeeded(contactID: contact.id, replyStarted: true)
-        if let url = LinkPreviewDraft.firstURL(in: text), !text.contains("\n\n") {
+        if settings.linkPreviews, let url = LinkPreviewDraft.firstURL(in: text), !text.contains("\n\n") {
             Task { await self.attachLinkPreview(url: url, text: text, contact: contact, replyTo: replyTo) }
             return
         }
         sendTextPlain(text, to: contact, replyTo: replyTo)
     }
 
-    func sendTextPlain(_ text: String, to contact: Contact, replyTo: String?) {
+    func sendTextPlain(_ text: String, to contact: Contact, replyTo: String?, payloadJSON: String? = nil) {
         let trimmed = MSNShortcuts.convert(text.trimmingCharacters(in: .whitespacesAndNewlines))
         guard !trimmed.isEmpty else { return }
         if contacts.first(where: { $0.id == contact.id })?.blocked == true {
@@ -898,14 +935,17 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             replyTo: replyTo,
             reaction: nil,
             listened: true,
-            collapsed: false
+            collapsed: false,
+            payloadJSON: payloadJSON
         )
         messages.append(message)
         persist()
         noteUserActivity()
         triggerEmojiEffect(in: trimmed)
+        haptics.softTick()
         let sendStarted = Date()
-        transmit(kind: .text, body: Data(trimmed.utf8), to: contact, replyTo: replyTo, messageID: message.id)
+        let body = payloadJSON.flatMap { Data($0.utf8) } ?? Data(trimmed.utf8)
+        transmit(kind: .text, body: body, to: contact, replyTo: replyTo, messageID: message.id)
         DeliveryMetrics.mark("ui-send-text", startedAt: sendStarted, detail: relay.transportName)
         sendActivity(.idle, to: contact)
         if contact.isDemo {
@@ -1142,6 +1182,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         messages[idx].reaction = emoji
         persist()
         guard let contact = contacts.first(where: { $0.id == message.contactID }) else { return }
+        haptics.softTick()
         let signal = ReactionSignal(messageID: message.id, emoji: emoji)
         if let data = try? JSONEncoder().encode(signal) {
             transmit(kind: .reaction, body: data, to: contact, replyTo: nil, messageID: nil)
@@ -1195,8 +1236,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         messages[idx].payloadJSON = "{\"edited\":true}"
         persist()
         if let contact = contacts.first(where: { $0.id == message.contactID }) {
-            let body = try? JSONSerialization.data(withJSONObject: ["id": message.id, "text": trimmed])
-            if let body { transmit(kind: .text, body: body, to: contact, replyTo: nil, messageID: nil) }
+            if let body = MessageControl.encode(.init(op: "edit", id: message.id, text: trimmed)) {
+                transmit(kind: .text, body: body, to: contact, replyTo: nil, messageID: nil)
+            }
         } else if message.contactID.hasPrefix("g:") || message.contactID.hasPrefix("a:") {
             reactOrEditThread(message, text: trimmed, kind: "edit")
         }
@@ -1209,11 +1251,40 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     func deleteMessageForEveryone(_ message: ChatMessage) {
         guard message.outgoing else { return }
         if let contact = contacts.first(where: { $0.id == message.contactID }) {
-            transmit(kind: .text, body: Data("kode-delete:\(message.id)".utf8), to: contact, replyTo: nil, messageID: nil)
+            if let body = MessageControl.encode(.init(op: "delete", id: message.id)) {
+                transmit(kind: .text, body: body, to: contact, replyTo: nil, messageID: nil)
+            }
         } else {
             reactOrEditThread(message, text: message.id, kind: "delete")
         }
-        deleteMessage(message)
+        tombstone(message.id, contactID: message.contactID)
+    }
+
+    private func applyControl(_ control: MessageControl.Body, contactID: String) {
+        switch control.op {
+        case "edit":
+            guard let text = control.text,
+                  let idx = messages.firstIndex(where: { $0.id == control.id && $0.contactID == contactID }) else { return }
+            messages[idx].text = text
+            messages[idx].payloadJSON = "{\"edited\":true}"
+            persist()
+        case "delete":
+            tombstone(control.id, contactID: contactID)
+        default:
+            break
+        }
+    }
+
+    func tombstone(_ id: String, contactID: String) {
+        guard let idx = messages.firstIndex(where: { $0.id == id && $0.contactID == contactID }) else { return }
+        if let file = messages[idx].audioFile { vault.deleteBlob(file) }
+        if let file = messages[idx].mediaFile { vault.deleteBlob(file) }
+        messages[idx].kind = .text
+        messages[idx].text = "Bu mesaj silindi"
+        messages[idx].audioFile = nil
+        messages[idx].mediaFile = nil
+        messages[idx].payloadJSON = "{\"deleted\":true}"
+        persist()
     }
 
     func deleteMessage(_ message: ChatMessage) {
@@ -1334,6 +1405,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func startCall(with contact: Contact) {
+        if contact.blocked {
+            toast = "Bu kişi engelli"
+            return
+        }
         if !settings.demoMode && !relayConnected {
             toast = "Çevrimdışısınız. Arama başlatılamadı."
             return
@@ -1669,8 +1744,25 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func markChatRead(_ threadID: String) {
+        let unread = messages(for: threadID).filter { !$0.outgoing && $0.status != .read }
         chatLastRead[threadID] = Date()
         refreshAppBadge()
+        guard PrivacyShare.shouldPublish(localEnabled: settings.readReceipts),
+              let contact = contacts.first(where: { $0.id == threadID }) else { return }
+        for message in unread {
+            if let body = MessageControl.encode(.init(op: "read", id: message.id)) {
+                transmit(kind: .receipt, body: body, to: contact, replyTo: nil, messageID: nil)
+            }
+        }
+    }
+
+    func playNextUnplayedVoice(after id: String) {
+        guard settings.radioAutoPlay else { return }
+        guard let current = messages.first(where: { $0.id == id }) else { return }
+        let next = messages(for: current.contactID).first {
+            $0.kind == .voice && !$0.outgoing && !$0.listened && $0.createdAt > current.createdAt
+        }
+        if let next { playVoice(next) }
     }
 
     func firstUnreadID(in threadID: String) -> String? {
@@ -2050,6 +2142,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
         if callConnectedAt == nil {
             callConnectedAt = Date()
+            if settings.preferSpeaker { selectCallOutput(.speaker) }
+            if settings.cameraDefaultOn, !callCameraOn { toggleCallCamera() }
         }
         startSpeakingLoop()
         mailboxSignalRetry?.cancel()
@@ -2615,13 +2709,17 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     private func ingest(_ payload: InnerPayload, from contact: Contact) {
         if payload.kind == .dummy { return }
+        if contacts.first(where: { $0.id == contact.id })?.blocked == true { return }
         let now = Date()
         var kind: MessageKind = .text
         var text = String(data: payload.body, encoding: .utf8) ?? ""
+        if payload.kind == .text, let control = MessageControl.decode(payload.body) {
+            applyControl(control, contactID: contact.id)
+            return
+        }
         if payload.kind == .text, text.hasPrefix("kode-delete:") {
             let id = String(text.dropFirst("kode-delete:".count))
-            messages.removeAll { $0.id == id && $0.contactID == contact.id }
-            persist()
+            tombstone(id, contactID: contact.id)
             return
         }
         if payload.kind == .text,
@@ -2632,6 +2730,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             messages[idx].payloadJSON = "{\"edited\":true}"
             persist()
             return
+        }
+        if payload.kind == .text, let envelope = LinkPreviewWire.unpack(payload.body) {
+            text = envelope.text
         }
         var audio: String?
         var media: String?
@@ -2712,6 +2813,14 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             presentIncoming(from: contact, preview: card.title)
             return
         case .receipt:
+            if let control = MessageControl.decode(payload.body), control.op == "read" {
+                if PrivacyShare.canSeePeer(localEnabled: settings.readReceipts),
+                   let idx = messages.firstIndex(where: { $0.id == control.id && $0.outgoing }) {
+                    messages[idx].status = .read
+                    persist()
+                }
+                return
+            }
             if let id = String(data: payload.body, encoding: .utf8),
                let idx = messages.firstIndex(where: { $0.id == id && $0.outgoing }) {
                 messages[idx].status = .delivered
@@ -2761,7 +2870,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 listened: false,
                 collapsed: false,
                 duration: duration,
-                waveform: waveform
+                waveform: waveform,
+                payloadJSON: payload.kind == .text ? String(data: payload.body, encoding: .utf8) : nil
             )
         )
         if settings.hideNotificationPreview {
@@ -2790,6 +2900,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
               let type = json["type"], let callID = json["callId"] else { return }
         switch type {
         case "ring":
+            if contact.blocked { return }
             if incomingCall?.id == callID || activeCall?.id == callID { return }
             let room = json["room"].flatMap { $0.isEmpty ? nil : $0 } ?? CallFrame.roomID(callID: callID)
             callRoom = room

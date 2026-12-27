@@ -96,6 +96,24 @@ final class KODECoreTests: XCTestCase {
         XCTAssertEqual(opened.kind, .text)
         XCTAssertEqual(opened.senderKodeID, alice.kodeID)
         XCTAssertEqual(opened.body, Data("gizli".utf8))
+
+        let control = MessageControl.encode(.init(op: "delete", id: "m9"))!
+        let controlPayload = InnerPayload(
+            kind: .text,
+            senderKodeID: alice.kodeID,
+            senderAgreementPub: alice.publicIdentity.agreement,
+            senderSigningPub: alice.publicIdentity.signing,
+            body: control
+        )
+        let controlPacket = try SealedSender.seal(
+            payload: controlPayload,
+            state: &aliceState,
+            mailboxHex: BlindMailbox.inboxTokenHex(agreementPublic: bob.publicIdentity.agreement)
+        )
+        XCTAssertNil(controlPacket.blob.range(of: Data("kode-ctrl".utf8)))
+        let openedControl = try SealedSender.open(blob: controlPacket.blob, state: &bobState)
+        XCTAssertEqual(MessageControl.decode(openedControl.body)?.op, "delete")
+        XCTAssertEqual(MessageControl.decode(openedControl.body)?.id, "m9")
     }
 
     func testForwardSecrecyMessageKeysDiffer() throws {
@@ -1076,6 +1094,22 @@ final class KODECoreTests: XCTestCase {
         XCTAssertFalse(MediaSendLimits.allows(bytes: 101 * 1024 * 1024, video: true))
         XCTAssertTrue(DeliveryDedup.shouldStore(existingIDs: ["m1"], incomingID: "m2"))
         XCTAssertFalse(DeliveryDedup.shouldStore(existingIDs: ["m1"], incomingID: "m1"))
+
+        let edit = MessageControl.Body(op: "edit", id: "m1", text: "yeni")
+        let encoded = MessageControl.encode(edit)
+        XCTAssertNotNil(encoded)
+        XCTAssertEqual(MessageControl.decode(encoded!), edit)
+        XCTAssertNil(MessageControl.decode(Data("merhaba".utf8)))
+        XCTAssertTrue(PrivacyShare.canSeePeer(localEnabled: true))
+        XCTAssertFalse(PrivacyShare.canSeePeer(localEnabled: false))
+        XCTAssertEqual(RadioChrome.state(recording: true, listening: false, connecting: false), "Konuşuyor")
+        XCTAssertEqual(RadioChrome.state(recording: false, listening: true, connecting: false), "Dinliyor")
+        XCTAssertEqual(RadioChrome.state(recording: false, listening: false, connecting: true), "Bağlanıyor")
+        XCTAssertEqual(RadioChrome.state(recording: false, listening: false, connecting: false), "Kapalı")
+        let preview = LinkPreviewWire.Card(url: "https://example.com", title: "Örnek")
+        let packed = LinkPreviewWire.pack(text: "bak https://example.com", preview: preview)
+        XCTAssertEqual(LinkPreviewWire.unpack(packed!)?.preview.title, "Örnek")
+        XCTAssertNil(MediaCard.parse("merhaba"))
     }
 
     func testFeedTTLLabels() {

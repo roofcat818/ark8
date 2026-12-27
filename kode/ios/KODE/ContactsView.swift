@@ -13,7 +13,9 @@ struct ContactsView: View {
                     KODEEmptyState(
                         icon: "person.badge.plus",
                         title: "Henüz kişi yok",
-                        detail: "QR kodu okutun veya buluşma parolasıyla arkadaş ekleyin."
+                        detail: "QR kodu okutun veya davet koduyla arkadaş ekleyin.",
+                        actionTitle: "Davet kodu",
+                        action: { showManual = true }
                     )
                     .listRowBackground(Color.clear)
                 }
@@ -42,8 +44,9 @@ struct ContactsView: View {
             }
             .scrollContentBackground(.hidden)
             .background(model.palette.background)
-            .navigationTitle(model.t("tab.contacts"))
-            .kodeHeaderChrome()
+            .navigationTitle("Kişiler")
+            .navigationBarTitleDisplayMode(.large)
+            .kodeScrollChrome()
             .toolbar {
                 ToolbarItemGroup(placement: .topBarLeading) {
                     Button { showScanner = true } label: { Image(systemName: "qrcode.viewfinder") }
@@ -61,6 +64,17 @@ struct ContactsView: View {
             .sheet(isPresented: $showManual) {
                 NavigationStack {
                     Form {
+                        if let image = QRRenderer.image(from: model.qrPayload) {
+                            Image(uiImage: image)
+                                .interpolation(.none)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 180, height: 180)
+                                .frame(maxWidth: .infinity)
+                        }
+                        Text("Karşı taraf bu QR kodu tarasın.")
+                            .font(.footnote)
+                            .foregroundStyle(model.palette.secondary)
                         TextField(model.t("contacts.add"), text: $manualCode)
                             .textInputAutocapitalization(.characters)
                             .autocorrectionDisabled()
@@ -68,8 +82,13 @@ struct ContactsView: View {
                             model.addContactFromInvite(manualCode)
                             showManual = false
                         }
+                        Button("QR tara") {
+                            showManual = false
+                            showScanner = true
+                        }
                     }
-                    .navigationTitle(model.t("contacts.add"))
+                    .navigationTitle("Arkadaş ekle")
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Kapat") { showManual = false } } }
                 }
             }
     }

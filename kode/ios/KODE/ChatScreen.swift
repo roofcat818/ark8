@@ -9,8 +9,14 @@ struct ChatScreen: View {
     @State private var draft = ""
     @State private var replyTo: ChatMessage?
     @State private var showDrawer = false
-    @State private var pickerItem: PhotosPickerItem?
-    @State private var videoItem: PhotosPickerItem?
+    @State private var pickerItems: [PhotosPickerItem] = []
+    @State private var pendingMedia: [PendingMedia] = []
+    @State private var showMediaPreview = false
+    @State private var showGallery = false
+    @State private var forwardMessage: ChatMessage?
+    @State private var unreadAnchor: String?
+    @State private var searchIndex = 0
+    @State private var jumpID: String?
     @State private var holding = false
     @State private var cancelArmed = false
     @State private var lockedRecord = false
@@ -39,22 +45,7 @@ struct ChatScreen: View {
             securityPill
             ScrollViewReader { proxy in
                 ScrollView {
-                    let thread = visibleThread
-                    LazyVStack(spacing: 10) {
-                        ForEach(Array(thread.enumerated()), id: \.element.id) { index, message in
-                            if ChatTimeline.showsDivider(in: thread, at: index) {
-                                timeDivider(message.createdAt)
-                            }
-                            bubble(
-                                message,
-                                showTicks: ChatTimeline.showsDeliveryTicks(in: thread, at: index)
-                            )
-                            .id(message.id)
-                            .snappyAppear()
-                            .gesture(replySwipe(message))
-                        }
-                        ChatBottomAnchor()
-                    }
+                    threadStack
                     .padding(12)
                     .background(GeometryReader { geo in
                         Color.clear.preference(key: ChatScrollOffsetKey.self, value: geo.frame(in: .named("chat-scroll")).maxY)
@@ -69,6 +60,10 @@ struct ChatScreen: View {
                 .onChange(of: model.messages.count) { old, new in
                     handleIncoming(proxy: proxy, grew: new > old)
                 }
+                .onChange(of: jumpID) { _, id in
+                    guard let id else { return }
+                    ChatScroll.scrollTo(proxy, id: id)
+                }
                 .onAppear {
                     if let anchor = ChatScrollPolicy.openingAnchor(firstUnreadID: model.firstUnreadID(in: contact.id), lastID: model.messages(for: contact.id).last?.id) {
                         ChatScroll.scrollTo(proxy, id: anchor == model.messages(for: contact.id).last?.id ? "chat-bottom-anchor" : anchor)
@@ -76,13 +71,7 @@ struct ChatScreen: View {
                         ChatScroll.scrollToBottom(proxy)
                     }
                 }
-                .overlay(alignment: .bottomTrailing) {
-                    NewMessagesPill(count: scroll.pendingNew, visible: !scroll.follow) {
-                        scroll.pendingNew = 0
-                        ChatScroll.scrollToBottom(proxy)
-                    }
-                    .padding(.trailing, 14)
-                }
+                .kodeScrollChrome(unread: scroll.pendingNew)
             }
             if showDrawer { EmojiStickerDrawer { emoji in
                 draft += emoji
@@ -110,18 +99,44 @@ struct ChatScreen: View {
         }
         .safeAreaInset(edge: .top) {
             if showSearch {
-                TextField("Sohbette ara", text: $model.chatSearch)
-                    .padding(8)
-                    .background(model.palette.elevated)
+                HStack {
+                    TextField("Sohbette ara", text: $model.chatSearch)
+                    Button("Sonraki") { jumpSearch() }
+                        .font(.caption.weight(.semibold))
+                }
+                .padding(8)
+                .background(model.palette.elevated)
             }
         }
         .onAppear {
             model.activeChatID = contact.id
+            unreadAnchor = model.firstUnreadID(in: contact.id)
             model.markChatRead(contact.id)
             model.composerMode = model.settings.defaultComposer
             model.noteUserActivity()
+            if draft.isEmpty { draft = model.chatDrafts[contact.id] ?? "" }
         }
-        .onDisappear { model.activeChatID = nil }
+        .onDisappear {
+            model.saveDraft(draft, threadID: contact.id)
+            model.activeChatID = nil
+        }
+        .onChange(of: draft) { _, value in
+            model.saveDraft(value, threadID: contact.id)
+        }
+        .onChange(of: pickerItems) { _, items in
+            Task { await loadPicked(items) }
+        }
+        .sheet(isPresented: $showMediaPreview) {
+            MediaSendPreview(items: $pendingMedia) { caption in
+                Task { await sendPendingMedia(caption: caption) }
+            }
+        }
+        .sheet(isPresented: $showGallery) {
+            ChatMediaGallery(threadID: contact.id)
+        }
+        .sheet(item: $forwardMessage) { message in
+            ForwardPicker(message: message)
+        }
         .confirmationDialog("Sohbeti temizle", isPresented: $confirmClear, titleVisibility: .visible) {
             Button("Sohbeti temizle", role: .destructive) { model.clearChat(contact) }
         }
@@ -142,20 +157,6 @@ struct ChatScreen: View {
         .sheet(isPresented: $showSafety) {
             SafetyView(contact: liveContact)
         }
-        .onChange(of: videoItem) { _, item in
-            Task {
-                if let data = try? await item?.loadTransferable(type: Data.self) {
-                    await model.sendEncryptedMedia(data: data, name: "video.mp4", video: true, contact: contact, threadID: nil)
-                }
-            }
-        }
-        .onChange(of: pickerItem) { _, item in
-            Task {
-                if let data = try? await item?.loadTransferable(type: Data.self) {
-                    model.sendViewOnce(imageData: data, to: contact)
-                }
-            }
-        }
         .overlay {
             if holding { waveformOverlay }
         }
@@ -169,6 +170,11 @@ struct ChatScreen: View {
                     },
                     onReply: {
                         replyTo = actionMessage
+                        self.actionMessage = nil
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    },
+                    onForward: {
+                        forwardMessage = actionMessage
                         self.actionMessage = nil
                     },
                     onCopy: {
@@ -283,11 +289,68 @@ struct ChatScreen: View {
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
+    private var threadStack: some View {
+        let thread = visibleThread
+        return LazyVStack(spacing: 10) {
+            ForEach(Array(thread.enumerated()), id: \.element.id) { index, message in
+                if ChatTimeline.showsDivider(in: thread, at: index) {
+                    timeDivider(message.createdAt)
+                }
+                if message.id == unreadAnchor {
+                    Text("Yeni mesajlar")
+                        .font(KODEType.micro.weight(.bold))
+                        .foregroundStyle(model.palette.accent)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 4)
+                }
+                bubble(
+                    message,
+                    showTicks: ChatTimeline.showsDeliveryTicks(in: thread, at: index)
+                )
+                .id(message.id)
+                .snappyAppear()
+                .gesture(replySwipe(message))
+            }
+            ChatBottomAnchor()
+        }
+    }
+
     private var visibleThread: [ChatMessage] {
-        let thread = model.messages(for: contact.id)
+        model.messages(for: contact.id)
+    }
+
+    private func searchHit(_ message: ChatMessage) -> Bool {
         let q = model.chatSearch.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard showSearch, !q.isEmpty else { return thread }
-        return thread.filter { $0.text.localizedCaseInsensitiveContains(q) }
+        return showSearch && !q.isEmpty && message.text.localizedCaseInsensitiveContains(q)
+    }
+
+    private func jumpSearch() {
+        let hits = visibleThread.filter { searchHit($0) }
+        guard !hits.isEmpty else { return }
+        searchIndex = (searchIndex + 1) % hits.count
+        jumpID = hits[searchIndex].id
+    }
+
+    private func loadPicked(_ items: [PhotosPickerItem]) async {
+        var loaded: [PendingMedia] = []
+        for item in items {
+            guard let data = try? await item.loadTransferable(type: Data.self) else { continue }
+            let video = item.supportedContentTypes.contains { $0.conforms(to: .movie) }
+            loaded.append(PendingMedia(data: data, name: video ? "video.mp4" : "photo.jpg", video: video))
+        }
+        pendingMedia = loaded
+        showMediaPreview = !loaded.isEmpty
+        pickerItems = []
+    }
+
+    private func sendPendingMedia(caption: String) async {
+        for item in pendingMedia {
+            await model.sendEncryptedMedia(data: item.data, name: item.name, video: item.video, contact: contact, threadID: nil)
+        }
+        if !caption.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            model.sendText(caption, to: contact, replyTo: replyTo?.id)
+        }
+        pendingMedia = []
     }
 
     private func replySwipe(_ message: ChatMessage) -> some Gesture {
@@ -307,7 +370,13 @@ struct ChatScreen: View {
         if model.typingContactID == contact.id, model.settings.typingIndicator, model.typingState != .idle {
             return model.typingState.turkishLabel
         }
-        if liveContact.displayedPresence == .offline { return "Çevrimdışı" }
+        if liveContact.keyChanged { return "Anahtar değişti" }
+        if liveContact.displayedPresence == .offline {
+            if !model.settings.hideLastSeen, let seen = liveContact.lastSeenAt {
+                return "Son görülme \(Self.sentTime(seen))"
+            }
+            return "Çevrimdışı"
+        }
         if !liveContact.presenceLine.isEmpty { return liveContact.presenceLine }
         return liveContact.verified ? "Parmak izi doğrulandı" : "Doğrulanmadı"
     }
@@ -340,6 +409,7 @@ struct ChatScreen: View {
             }
             .buttonStyle(.plain)
             Spacer()
+            KODEIconButton(systemName: "photo.on.rectangle") { showGallery = true }
             KODEIconButton(systemName: "phone") { model.startCall(with: contact) }
             KODEIconButton(systemName: "video") {
                 model.startCall(with: contact)
@@ -382,13 +452,18 @@ struct ChatScreen: View {
             if message.outgoing { Spacer(minLength: 48) }
             VStack(alignment: message.outgoing ? .trailing : .leading, spacing: 4) {
                 if let quote = model.quotedPreview(for: message) {
-                    Text(quote)
-                        .font(.caption)
-                        .foregroundStyle(model.palette.secondary)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(model.palette.elevated)
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                    Button {
+                        jumpID = message.replyTo
+                    } label: {
+                        Text(quote)
+                            .font(.caption)
+                            .foregroundStyle(model.palette.secondary)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(model.palette.elevated)
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                    }
+                    .buttonStyle(.plain)
                 }
                 if message.kind == .destructedVoice {
                     Text(model.t("chat.listened"))
@@ -432,6 +507,26 @@ struct ChatScreen: View {
                     inviteCard(message)
                 } else if message.kind == .notice {
                     noticeRow(message)
+                } else if message.payloadJSON?.contains("\"deleted\":true") == true {
+                    Text("Bu mesaj silindi")
+                        .italic()
+                        .foregroundStyle(model.palette.secondary)
+                        .padding(12)
+                        .background(model.palette.surface)
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                } else if let card = MediaCard.parse(message.text) {
+                    MediaBubble(message: message)
+                        .accessibilityLabel(card.name)
+                } else if let preview = message.payloadJSON.flatMap({ LinkPreviewWire.unpack(Data($0.utf8)) }) {
+                    VStack(alignment: message.outgoing ? .trailing : .leading, spacing: 6) {
+                        Text(preview.text)
+                            .font(.system(size: model.settings.fontSize))
+                            .foregroundStyle(message.outgoing ? model.palette.onAccent : model.palette.text)
+                            .padding(12)
+                            .background(message.outgoing ? model.palette.bubbleMine : model.palette.bubbleTheirs)
+                            .clipShape(RoundedRectangle(cornerRadius: 18))
+                        LinkPreviewCard(card: preview.preview)
+                    }
                 } else if message.kind == .text, JumboEmoji.isJumbo(message.text) {
                     Text(message.text)
                         .font(.system(size: 46))
@@ -442,7 +537,7 @@ struct ChatScreen: View {
                         .font(.system(size: model.settings.fontSize))
                         .foregroundStyle(message.outgoing ? model.palette.onAccent : model.palette.text)
                         .padding(12)
-                        .background(message.outgoing ? model.palette.bubbleMine : model.palette.bubbleTheirs)
+                        .background(searchHit(message) ? model.palette.accent.opacity(0.35) : (message.outgoing ? model.palette.bubbleMine : model.palette.bubbleTheirs))
                         .clipShape(RoundedRectangle(cornerRadius: model.settings.bubbleStyle == .rounded ? 18 : 8))
                 }
                 if revealedTimeID == message.id || showTicks {
@@ -473,6 +568,9 @@ struct ChatScreen: View {
                         .offset(y: -6)
                 }
             }
+            .simultaneousGesture(TapGesture(count: 2).onEnded {
+                model.react(message, emoji: "❤️")
+            })
             .simultaneousGesture(TapGesture().onEnded {
                 revealedTimeID = revealedTimeID == message.id ? nil : message.id
             })
@@ -489,19 +587,24 @@ struct ChatScreen: View {
     private var composer: some View {
         VStack(spacing: 8) {
             if let replyTo {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Yanıt").font(.caption2.weight(.semibold)).foregroundStyle(model.palette.accent)
-                        Text(replyTo.text).font(.caption).foregroundStyle(model.palette.secondary).lineLimit(2)
+                Button {
+                    jumpID = replyTo.id
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Yanıt").font(.caption2.weight(.semibold)).foregroundStyle(model.palette.accent)
+                            Text(replyTo.text).font(.caption).foregroundStyle(model.palette.secondary).lineLimit(2)
+                        }
+                        Spacer()
+                        Button("Kapat") { self.replyTo = nil }
                     }
-                    Spacer()
-                    Button("Kapat") { self.replyTo = nil }
                 }
+                .buttonStyle(.plain)
                 .padding(.horizontal)
             }
             if model.composerMode == .keyboard {
                 HStack(spacing: 8) {
-                    PhotosPicker(selection: $pickerItem, matching: .images) {
+                    PhotosPicker(selection: $pickerItems, maxSelectionCount: 8, matching: .any(of: [.images, .videos])) {
                         Image(systemName: "plus")
                             .font(.system(size: 18, weight: .semibold))
                             .frame(width: 36, height: 36)
@@ -550,21 +653,35 @@ struct ChatScreen: View {
                         }
                     }
             } else {
-                Text(holding ? (cancelArmed ? model.t("chat.cancel") : model.t("chat.slideCancel")) : model.t("chat.hold"))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 16)
-                    .background(holding ? model.palette.accent.opacity(0.35) : model.palette.elevated)
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
-                    .scaleEffect(holding ? 0.985 : 1)
-                    .animation(.easeOut(duration: 0.12), value: holding)
-                    .gesture(radioGesture)
-                    .padding(.horizontal, 12)
+                RadioComposer(
+                    holding: $holding,
+                    cancelArmed: $cancelArmed,
+                    locked: $lockedRecord,
+                    startedAt: $recordStartedAt,
+                    peerName: model.displayName(for: contact),
+                    onStart: {
+                        model.destructListenedVoiceIfNeeded(contactID: contact.id, replyStarted: true)
+                        model.sendActivity(.recordingAudio, to: contact)
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        if model.settings.radioChirp { model.haptics.chirp() }
+                        try? model.haptics.startRecording()
+                    },
+                    onFinish: { send in
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        if send, let recorded = model.haptics.stopRecording() {
+                            model.sendVoice(recorded.data, to: contact, duration: recorded.duration, waveform: recorded.samples, replyTo: replyTo?.id)
+                            replyTo = nil
+                        } else {
+                            model.haptics.cancelRecording()
+                            model.sendActivity(.idle, to: contact)
+                        }
+                        lockedRecord = false
+                        holding = false
+                        recordStartedAt = nil
+                    }
+                )
             }
             HStack(spacing: 10) {
-                PhotosPicker(selection: $videoItem, matching: .videos) {
-                    Image(systemName: "paperclip")
-                        .frame(width: 36, height: 36)
-                }
                 Button { model.sendNudge(to: contact) } label: {
                     Image(systemName: "iphone.radiowaves.left.and.right")
                         .frame(width: 36, height: 36)
@@ -693,7 +810,7 @@ struct ChatScreen: View {
         case .sending: return "◷"
         case .sent: return "✓"
         case .delivered: return "✓✓"
-        case .read: return "✓✓"
+        case .read: return model.settings.readReceipts ? "Okundu" : "✓✓"
         case .failed: return "!"
         }
     }
@@ -791,6 +908,12 @@ struct VoiceNoteBubble: View {
                 )
             }
             .frame(minWidth: 72, maxWidth: 132, minHeight: 28, maxHeight: 28)
+            if !message.outgoing && !message.listened {
+                Circle()
+                    .fill(model.palette.accent)
+                    .frame(width: 8, height: 8)
+                    .accessibilityLabel("Dinlenmedi")
+            }
             VStack(alignment: .trailing, spacing: 4) {
                 Text(VoiceNoteFormat.durationLabel(message.duration))
                     .font(.caption.monospacedDigit().weight(.semibold))
@@ -1175,9 +1298,25 @@ struct SafetyView: View {
 
     var body: some View {
         let hex = model.safetyNumber(for: contact)
+        let live = model.contacts.first(where: { $0.id == contact.id }) ?? contact
         VStack(spacing: 16) {
             Text("Güvenlik parmak izi")
                 .font(.headline)
+            if live.keyChanged {
+                Text("Bu kişinin anahtarı değişti. Kodu yeniden karşılaştırın.")
+                    .font(.footnote)
+                    .foregroundStyle(model.palette.danger)
+                    .multilineTextAlignment(.center)
+            }
+            if live.verified {
+                Text("Doğrulandı")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(model.palette.onAccent)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(model.palette.accent)
+                    .clipShape(Capsule())
+            }
             if let image = QRRenderer.image(from: hex) {
                 Image(uiImage: image).interpolation(.none).resizable().scaledToFit().frame(width: 180, height: 180)
             }
@@ -1187,6 +1326,9 @@ struct SafetyView: View {
             Text("Karşı taraftaki kodla karşılaştırın.")
                 .font(.footnote)
                 .foregroundStyle(model.palette.secondary)
+            Button("Doğrulandı") { model.markVerified(live) }
+                .buttonStyle(KODEPrimaryButtonStyle())
+                .padding(.horizontal, 32)
         }
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1200,6 +1342,7 @@ struct MessageActionBar: View {
     let message: ChatMessage
     var onReact: (String) -> Void
     var onReply: () -> Void
+    var onForward: (() -> Void)? = nil
     var onCopy: () -> Void
     var onDismiss: () -> Void
     var onEdit: (() -> Void)? = nil
@@ -1213,6 +1356,7 @@ struct MessageActionBar: View {
         message: ChatMessage,
         onReact: @escaping (String) -> Void,
         onReply: @escaping () -> Void,
+        onForward: (() -> Void)? = nil,
         onCopy: @escaping () -> Void,
         onDismiss: @escaping () -> Void,
         onEdit: (() -> Void)? = nil,
@@ -1222,6 +1366,7 @@ struct MessageActionBar: View {
         self.message = message
         self.onReact = onReact
         self.onReply = onReply
+        self.onForward = onForward
         self.onCopy = onCopy
         self.onDismiss = onDismiss
         self.onEdit = onEdit
@@ -1260,6 +1405,12 @@ struct MessageActionBar: View {
                     if message.kind == .text {
                         Divider()
                         Button("Kopyala", action: onCopy)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                    }
+                    if let onForward {
+                        Divider()
+                        Button("İlet", action: onForward)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
                     }

@@ -33,15 +33,19 @@ struct MainTabView: View {
         .sheet(isPresented: $model.showIdentity) {
             IdentityView()
         }
-        .overlay(alignment: .bottom) {
+        .sheet(isPresented: $model.showSettings) {
+            SettingsHubView()
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             if model.regionBlocked {
                 Text("KODE şu an yalnızca Türkiye'de kullanılabilir.")
                     .font(KODEType.caption.weight(.semibold))
+                    .foregroundStyle(model.palette.text)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
                     .background(model.palette.elevated)
                     .clipShape(Capsule())
-                    .padding(.bottom, 64)
+                    .padding(.bottom, 58)
             }
         }
     }

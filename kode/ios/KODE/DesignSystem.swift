@@ -29,12 +29,17 @@ struct KODEEmptyState: View {
     let icon: String
     let title: String
     let detail: String
+    var actionTitle: String? = nil
+    var action: (() -> Void)? = nil
 
     var body: some View {
         VStack(spacing: KODESpace.sm) {
             Image(systemName: icon)
                 .font(.system(size: 34, weight: .semibold))
                 .foregroundStyle(model.palette.accent)
+                .frame(width: 72, height: 72)
+                .background(model.palette.accent.opacity(0.12))
+                .clipShape(Circle())
             Text(title)
                 .font(KODEType.headline)
                 .foregroundStyle(model.palette.text)
@@ -42,9 +47,38 @@ struct KODEEmptyState: View {
                 .font(KODEType.caption)
                 .foregroundStyle(model.palette.secondary)
                 .multilineTextAlignment(.center)
+            if let actionTitle, let action {
+                Button(actionTitle, action: action)
+                    .buttonStyle(KODEPrimaryButtonStyle())
+                    .frame(maxWidth: 240)
+                    .padding(.top, 4)
+            }
         }
         .padding(KODESpace.lg)
         .frame(maxWidth: .infinity)
+    }
+}
+
+struct KODESectionHeader: View {
+    @EnvironmentObject var model: AppModel
+    let title: String
+
+    var body: some View {
+        Text(title)
+            .font(KODEType.micro.weight(.semibold))
+            .foregroundStyle(model.palette.secondary)
+            .textCase(.uppercase)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 4)
+    }
+}
+
+struct KODESheetClose: View {
+    @Environment(\.dismiss) private var dismiss
+    var title = "Kapat"
+
+    var body: some View {
+        Button(title) { dismiss() }
     }
 }
 

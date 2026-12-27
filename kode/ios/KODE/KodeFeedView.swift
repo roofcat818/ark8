@@ -19,11 +19,16 @@ struct KodeFeedView: View {
                         .id("feed-top")
                     stories
                     let posts = model.feedItems.filter { $0.kind != "story" && !$0.isExpired }
-                    if posts.isEmpty {
+                    KODESectionHeader(title: "Gönderiler")
+                    if model.feedLoading {
+                        KODESkeletonRows()
+                    } else if posts.isEmpty {
                         KODEEmptyState(
                             icon: "rectangle.stack",
                             title: "Akış henüz boş",
-                            detail: "Yalnızca arkadaşların görür. Hikâyeler 12 saat, gönderiler 24 saat sonra silinir."
+                            detail: "Yalnızca arkadaşların görür. İlk gönderini paylaş.",
+                            actionTitle: "Paylaş",
+                            action: { showShareSheet = true }
                         )
                     } else {
                         ForEach(posts) { item in
@@ -34,25 +39,20 @@ struct KodeFeedView: View {
                 .padding(KODESpace.md)
             }
             .modifier(KODEScrollTopReader(proxy: proxy, anchor: "feed-top"))
+            .kodeScrollChrome()
             }
             .background(model.palette.background)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button { model.showIdentity = true } label: {
-                        HStack(spacing: 6) {
-                            Text("K").font(.system(size: 16, weight: .black, design: .rounded))
-                            Text("KODE").font(KODEType.caption.weight(.bold))
-                        }
-                        .foregroundStyle(model.palette.accent)
-                    }
+                    AccountAvatarButton()
                 }
             }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showActivity = true } label: {
                         ZStack(alignment: .topTrailing) {
-                            Image(systemName: "heart")
+                            Image(systemName: "bell")
                             if model.unreadActivityCount > 0 {
                                 Text(model.unreadActivityCount > 9 ? "9+" : "\(model.unreadActivityCount)")
                                     .font(.system(size: 9, weight: .bold))
@@ -236,7 +236,7 @@ struct FeedShareSheet: View {
                 .foregroundStyle(model.palette.text)
             shareRow(title: FeedShareCopy.postOption, icon: "square.and.pencil", action: onPost)
             shareRow(title: FeedShareCopy.storyOption, icon: "circle.dashed", action: onStory)
-            Button("Vazgeç") { dismiss() }
+            Button("Kapat") { dismiss() }
                 .font(KODEType.headline)
                 .foregroundStyle(model.palette.secondary)
                 .frame(maxWidth: .infinity)
@@ -484,12 +484,16 @@ struct StoryCreatorView: View {
                 }
             } else {
                 VStack(spacing: KODESpace.md) {
+                    Image(systemName: "circle.dashed")
+                        .font(.system(size: 34, weight: .semibold))
+                        .foregroundStyle(model.palette.accent)
                     Text("Hikâye")
                         .font(KODEType.title)
                         .foregroundStyle(.white)
-                    Text(FeedShareCopy.friendsOnly)
+                    Text("Bir fotoğraf seç veya çek. Yalnızca arkadaşların görür.")
                         .font(KODEType.caption)
                         .foregroundStyle(.white.opacity(0.7))
+                        .multilineTextAlignment(.center)
                     HStack(spacing: KODESpace.lg) {
                         PhotosPicker(selection: $pickerItem, matching: .images) {
                             Label("Fotoğraf", systemImage: "photo")
@@ -501,6 +505,7 @@ struct StoryCreatorView: View {
                     .font(KODEType.headline)
                     .foregroundStyle(model.palette.accent)
                 }
+                .padding(.horizontal, 28)
             }
 
             VStack(spacing: 0) {
@@ -779,8 +784,12 @@ struct FeedActivityView: View {
         NavigationStack {
             List {
                 if groups.isEmpty {
-                    Text("Henüz bildirim yok")
-                        .foregroundStyle(model.palette.secondary)
+                    KODEEmptyState(
+                        icon: "bell",
+                        title: "Henüz bildirim yok",
+                        detail: "Beğeniler burada toplanır."
+                    )
+                    .listRowBackground(Color.clear)
                 }
                 ForEach(groups, id: \.0) { postID, rows in
                     Button {
@@ -813,6 +822,7 @@ struct FeedActivityView: View {
                 }
             }
             .navigationTitle("Bildirimler")
+            .kodeScrollChrome()
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Kapat") { dismiss() } } }
             .onAppear { model.markActivityRead() }
         }
@@ -820,6 +830,7 @@ struct FeedActivityView: View {
 
     private func activityTitle(_ rows: [FeedActivityItem]) -> String {
         let names = rows.map(\.actorName)
+        if rows[0].kind == "mention" { return "\(names[0]) senden bahsetti" }
         if names.count == 1 { return "\(names[0]) \(rows[0].text.contains("hikâye") ? "hikâyeni beğendi" : "gönderini beğendi")" }
         if names.count == 2 { return "\(names[0]) ve \(names[1]) beğendi" }
         return "\(names[0]), \(names[1]) ve \(names.count - 2) kişi beğendi"

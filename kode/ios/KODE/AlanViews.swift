@@ -7,41 +7,76 @@ struct AlanlarView: View {
     @State private var showJoin = false
     @State private var nameDraft = ""
     @State private var codeDraft = ""
+    @State private var selectedAlanID: String?
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
-        NavigationStack {
+        if sizeClass == .regular {
+            NavigationSplitView {
+                alanList
+            } detail: {
+                if let selectedAlanID {
+                    NavigationStack { AlanDetailView(alanID: selectedAlanID) }
+                } else {
+                    KODEEmptyState(
+                        icon: "square.grid.2x2",
+                        title: "Bir alan seçin",
+                        detail: "Odalar ve üyeler burada açılır."
+                    )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(model.palette.background)
+                }
+            }
+        } else {
+            NavigationStack {
+                alanList
+            }
+        }
+    }
+
+    private var alanList: some View {
             Group {
                 if model.alanlar.isEmpty {
                     KODEEmptyState(
                         icon: "square.grid.2x2",
                         title: "Henüz alan yok",
-                        detail: "Alan, odaları olan küçük bir topluluktur. En fazla 50 üye ve 8 oda."
+                        detail: "Odaları olan küçük bir topluluk kurun veya davet koduyla katılın.",
+                        actionTitle: "Alan oluştur",
+                        action: { showCreate = true }
                     )
                 } else {
                     List {
-                        ForEach(model.alanlar) { alan in
-                            NavigationLink {
-                                AlanDetailView(alanID: alan.id)
-                            } label: {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(alan.name).foregroundStyle(model.palette.text)
-                                    Text("\(alan.members.count) üye · \(alan.rooms.count) oda")
-                                        .font(.caption)
-                                        .foregroundStyle(model.palette.secondary)
+                        Section("Alanların") {
+                            ForEach(model.alanlar) { alan in
+                                if sizeClass == .regular {
+                                    Button { selectedAlanID = alan.id } label: { alanRow(alan) }
+                                        .buttonStyle(.plain)
+                                } else {
+                                    NavigationLink {
+                                        AlanDetailView(alanID: alan.id)
+                                    } label: {
+                                        alanRow(alan)
+                                    }
                                 }
                             }
-                            .listRowBackground(model.palette.surface)
                         }
                     }
                     .scrollContentBackground(.hidden)
+                    .kodeScrollChrome()
                 }
             }
             .background(model.palette.background)
             .navigationTitle("Alanlar")
-            .kodeHeaderChrome()
+            .navigationBarTitleDisplayMode(.large)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) { AccountAvatarButton() }
+            }
             .refreshable { model.watchSocialMailboxes() }
+            .onChange(of: model.pendingOpenAlanID) { _, id in
+                if sizeClass == .regular, let id { selectedAlanID = id }
+            }
             .navigationDestination(isPresented: Binding(
-                get: { model.pendingOpenAlanID != nil },
+                get: { sizeClass != .regular && model.pendingOpenAlanID != nil },
                 set: { if !$0 { model.pendingOpenAlanID = nil } }
             )) {
                 if let id = model.pendingOpenAlanID {
@@ -74,7 +109,24 @@ struct AlanlarView: View {
                 }
                 Button("Vazgeç", role: .cancel) {}
             }
+    }
+
+    private func alanRow(_ alan: KodeAlan) -> some View {
+        HStack(spacing: 12) {
+            Text(String(alan.name.prefix(1)).uppercased())
+                .font(KODEType.headline)
+                .foregroundStyle(model.palette.onAccent)
+                .frame(width: 44, height: 44)
+                .background(model.palette.accent)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(alan.name).foregroundStyle(model.palette.text)
+                Text("\(alan.members.count) üye · \(alan.rooms.count) oda")
+                    .font(.caption)
+                    .foregroundStyle(model.palette.secondary)
+            }
         }
+        .listRowBackground(model.palette.surface)
     }
 }
 
@@ -134,6 +186,7 @@ struct AlanDetailView: View {
         .scrollContentBackground(.hidden)
         .background(model.palette.background)
         .navigationTitle(alan?.name ?? "Alan")
+        .kodeScrollChrome()
         .navigationDestination(isPresented: Binding(
             get: {
                 guard let roomID = model.pendingOpenRoomID else { return false }
