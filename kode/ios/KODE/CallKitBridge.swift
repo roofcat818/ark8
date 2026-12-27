@@ -9,6 +9,8 @@ final class CallKitBridge: NSObject, CXProviderDelegate {
     private let controller = CXCallController()
     var onAnswer: ((UUID) -> Void)?
     var onEnd: ((UUID) -> Void)?
+    var onAudioActivate: ((AVAudioSession) -> Void)?
+    var onAudioDeactivate: ((AVAudioSession) -> Void)?
 
     override init() {
         let config = CXProviderConfiguration(localizedName: "KODE")
@@ -54,5 +56,13 @@ final class CallKitBridge: NSObject, CXProviderDelegate {
 
     func provider(_ provider: CXProvider, perform action: CXStartCallAction) {
         action.fulfill()
+    }
+
+    func provider(_ provider: CXProvider, didActivate audioSession: AVAudioSession) {
+        onAudioActivate?(audioSession)
+    }
+
+    func provider(_ provider: CXProvider, didDeactivate audioSession: AVAudioSession) {
+        onAudioDeactivate?(audioSession)
     }
 }

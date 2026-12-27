@@ -38,6 +38,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var callMuted = false
     @Published var callSpeaker = false
     @Published var callBluetooth = false
+    @Published var callAudioOutput: CallAudioOutput = .receiver
+    @Published var callHeadsetAvailable = false
     @Published var callCameraOn = false
     @Published var callScreenOn = false
     @Published var remoteCallJPEG: Data?
@@ -175,6 +177,25 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         vault = SecureVault()
         nowPlayingManager.model = self
         relay.delegate = self
+        callsBridge.onAudioActivate = { session in
+            Task { @MainActor in CallAudioController.shared.callKitDidActivate(session) }
+        }
+        callsBridge.onAudioDeactivate = { session in
+            Task { @MainActor in CallAudioController.shared.callKitDidDeactivate(session) }
+        }
+        CallAudioController.shared.onRouteChange = { [weak self] output, headset in
+            Task { @MainActor in
+                self?.callSpeaker = output == .speaker
+                self?.callBluetooth = headset
+                self?.callHeadsetAvailable = headset
+                self?.callAudioOutput = output
+            }
+        }
+        CallAudioController.shared.onAudioRestored = { [weak self] in
+            Task { @MainActor in
+                self?.restoreCallAudio()
+            }
+        }
         haptics.onPlaybackProgress = { [weak self] current, duration, playing in
             Task { @MainActor in
                 guard let self else { return }
@@ -187,6 +208,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 self?.playingVoiceID = nil
                 self?.voicePlaybackPlaying = false
                 self?.voicePlaybackProgress = 0
+                if self?.activeCall != nil {
+                    self?.restoreCallAudio()
+                }
             }
         }
         restore()
@@ -1203,19 +1227,35 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func setCallSpeaker(_ speaker: Bool) {
-        callSpeaker = speaker
-        if speaker { callBluetooth = false }
-        callEngine.applyRoute(speaker: callSpeaker, bluetooth: callBluetooth)
-        webrtc.applyRoute(speaker: callSpeaker, bluetooth: callBluetooth)
-        sfu.applyRoute(speaker: callSpeaker, bluetooth: callBluetooth)
+        selectCallOutput(speaker ? .speaker : (callHeadsetAvailable ? .headset : .receiver))
     }
 
     func setCallBluetooth(_ bluetooth: Bool) {
-        callBluetooth = bluetooth
-        if bluetooth { callSpeaker = false }
-        callEngine.applyRoute(speaker: callSpeaker, bluetooth: callBluetooth)
-        webrtc.applyRoute(speaker: callSpeaker, bluetooth: callBluetooth)
-        sfu.applyRoute(speaker: callSpeaker, bluetooth: callBluetooth)
+        selectCallOutput(bluetooth ? .headset : .receiver)
+    }
+
+    func selectCallOutput(_ output: CallAudioOutput) {
+        if output == .headset && !CallAudioController.shared.headsetAvailable {
+            toast = "Kulaklık bağlı değil"
+            return
+        }
+        CallAudioController.shared.select(output)
+        callAudioOutput = CallAudioController.shared.output
+        callSpeaker = callAudioOutput == .speaker
+        callBluetooth = callAudioOutput == .headset
+    }
+
+    func restoreCallAudio() {
+        CallAudioController.shared.ensureAlive()
+        webrtc.muted = callMuted
+        sfu.muted = callMuted
+        callEngine.muted = callMuted
+    }
+
+    func noteCallVideoChanged() {
+        guard activeCall != nil else { return }
+        CallAudioController.shared.beginCall(video: callCameraOn || callScreenOn || remoteWebRTCVideo)
+        restoreCallAudio()
     }
 
     func toggleCallCamera() {
@@ -1240,6 +1280,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                     if ok {
                         self.callCameraOn = true
                         self.callScreenOn = false
+                        self.noteCallVideoChanged()
                     } else {
                         self.toast = "Kamera açılamadı"
                     }
@@ -1250,6 +1291,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                         }
                         try self.callCamera.start()
                         self.callCameraOn = true
+                        self.noteCallVideoChanged()
                     } catch {
                         self.toast = "Kamera başlatılamadı"
                     }
@@ -1257,6 +1299,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                     self.webrtc.setCameraEnabled(true)
                     self.callCameraOn = true
                     self.sendWebRTCSignal(type: "camera", cameraOn: true)
+                    self.noteCallVideoChanged()
                 }
             }
         }
@@ -1267,6 +1310,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             Task { @MainActor in
                 _ = await self.sfu.setScreenShareEnabled(false)
                 self.callScreenOn = false
+                self.noteCallVideoChanged()
             }
             return
         }
@@ -1279,6 +1323,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             if ok {
                 self.callScreenOn = true
                 self.callCameraOn = false
+                self.noteCallVideoChanged()
             } else {
                 self.toast = "Ekran paylaşımı başlatılamadı"
             }
@@ -1294,6 +1339,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
         callCameraOn = false
         webrtcLocalTrack = nil
+        if notifyRemote { noteCallVideoChanged() }
         if wasOn && notifyRemote {
             if fallbackMachine.usesRelayMedia {
                 callRelay.sendControl("video_off")
@@ -1348,6 +1394,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         callMuted = false
         callSpeaker = false
         callBluetooth = KODEAudioSession.externalRouteActive()
+        beginCallAudio(callID: activeCall?.id ?? UUID().uuidString, handle: contact.shownName, outgoing: activeCall?.outgoing == true)
         callEngine.muted = false
         relay.setPollWait(200)
         callRelay.onFrame = { [weak self] pcm in
@@ -1425,6 +1472,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             Task { @MainActor in
                 self?.webrtcRemoteTrack = track
                 self?.remoteWebRTCVideo = track != nil
+                self?.noteCallVideoChanged()
             }
         }
         sfu.onRemoteVideos = { [weak self] tracks in
@@ -1450,6 +1498,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         do {
             try await sfu.start(room: callRoom, identity: identityHex, mediaKey: mediaKey, iceServers: ice)
             sfu.applyRoute(speaker: callSpeaker, bluetooth: callBluetooth)
+            restoreCallAudio()
             if !sfu.e2eeReady {
                 throw NSError(domain: "KODECall", code: 30, userInfo: [NSLocalizedDescriptionKey: "E2EE yok"])
             }
@@ -1467,6 +1516,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         let rotated = CallMediaKey.rotate(callKey: callKey, room: callRoom, epoch: mediaEpoch)
         mediaEpoch = rotated.epoch
         sfu.rotateMediaKey(rotated.key)
+        restoreCallAudio()
         if let contact = contacts.first(where: { $0.id == callContactID }), let callID = activeCall?.id {
             sendCallSignal(type: "media-key", callID: callID, to: contact, extra: [
                 "epoch": String(mediaEpoch),
@@ -1555,6 +1605,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 self?.webrtcRemoteTrack = track
                 self?.remoteWebRTCVideo = track != nil
                 if track == nil { self?.remoteCallJPEG = nil }
+                self?.noteCallVideoChanged()
             }
         }
         webrtc.onLocalVideo = { [weak self] track in
@@ -1574,6 +1625,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             do {
                 try self.webrtc.start(polite: self.activeCall?.outgoing != true, preferSpeaker: self.callSpeaker, iceServers: ice)
                 self.webrtc.applyRoute(speaker: self.callSpeaker, bluetooth: self.callBluetooth)
+                self.restoreCallAudio()
                 self.webrtcReady = true
                 let ready = self.callSession.markLocalReady()
                 self.applyCallDecisions(ready.map { .apply($0) }, contact: contact)
@@ -1718,6 +1770,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         webrtcRemoteTrack = nil
         webrtcLocalTrack = nil
         remoteWebRTCVideo = false
+        restoreCallAudio()
         startRelayMedia()
         if var record = activeCall {
             record.relayed = true
@@ -1734,6 +1787,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         do {
             try callEngine.start(preferSpeaker: callSpeaker)
             callEngine.applyRoute(speaker: callSpeaker, bluetooth: callBluetooth)
+            restoreCallAudio()
         } catch {
             toast = "Arama sesi başlatılamadı"
         }
@@ -1777,7 +1831,30 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         callContactID = nil
         callRoom = ""
         callMuted = false
+        callAudioOutput = .receiver
+        CallAudioController.shared.endCall()
+        if let id = activeCall?.id, let uuid = UUID(uuidString: id) {
+            callsBridge.end(uuid: uuid)
+        }
         relay.setPollWait(5_000)
+    }
+
+    func beginCallAudio(callID: String, handle: String, outgoing: Bool) {
+        CallAudioController.shared.beginCall(video: callCameraOn)
+        if let uuid = UUID(uuidString: callID) {
+            if outgoing {
+                callsBridge.startOutgoing(uuid: uuid, handle: handle)
+            } else {
+                callsBridge.reportIncoming(uuid: uuid, handle: handle)
+            }
+        }
+        // Sideloaded builds may never receive CallKit activation. Keep a short fallback.
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            if self.activeCall != nil {
+                CallAudioController.shared.ensureAlive()
+            }
+        }
     }
 
     func deleteCall(_ record: CallRecord) {

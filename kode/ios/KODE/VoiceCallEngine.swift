@@ -14,7 +14,8 @@ final class VoiceCallEngine {
 
     func start(preferSpeaker: Bool = false) throws {
         guard !running else { return }
-        try KODEAudioSession.activate(mode: .voiceChat, preferSpeaker: preferSpeaker)
+        _ = preferSpeaker
+        // CallAudioController already owns the session for the active call.
         let input = engine.inputNode
         let hardware = input.inputFormat(forBus: 0)
         guard hardware.sampleRate > 0, hardware.channelCount > 0 else {
@@ -113,10 +114,8 @@ final class VoiceCallEngine {
     }
 
     func applyRoute(speaker: Bool, bluetooth: Bool) {
-        try? KODEAudioSession.activate(mode: .voiceChat, preferSpeaker: speaker && !bluetooth)
-        if bluetooth {
-            try? AVAudioSession.sharedInstance().overrideOutputAudioPort(.none)
-        }
+        _ = speaker
+        _ = bluetooth
     }
 
     func stop() {

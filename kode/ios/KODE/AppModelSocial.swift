@@ -196,7 +196,8 @@ extension AppModel {
         return summary
     }
 
-    func publishFeed(caption: String, imageJPEG: Data?, story: Bool) async {
+    @discardableResult
+    func publishFeed(caption: String, imageJPEG: Data?, story: Bool) async -> Bool {
         let kind = story ? "story" : "post"
         let item = KodeFeedItem(
             id: UUID().uuidString.replacingOccurrences(of: "-", with: ""),
@@ -212,15 +213,16 @@ extension AppModel {
             viewCount: 0
         )
         guard let plain = try? JSONEncoder().encode(item),
-              let sealed = try? FeedCrypto.seal(plain, feedKey: localFeedKey()) else { return }
+              let sealed = try? FeedCrypto.seal(plain, feedKey: localFeedKey()) else { return false }
         let ok = await relay.putFeed(id: item.id, kind: kind, blob: sealed)
         if !ok {
             toast = "Gönderi yüklenemedi"
-            return
+            return false
         }
         feedItems.insert(item, at: 0)
         persist()
         shareFeedKeyAndNotice(item)
+        return true
     }
 
     func refreshFeed() async {
@@ -384,6 +386,7 @@ extension AppModel {
         )
         activeCall = record
         callPhase = "connecting"
+        beginCallAudio(callID: record.id, handle: title, outgoing: true)
         Task { @MainActor in
             let status = await SFUClient.status()
             let mediaKey = CallMediaKey.derive(callKey: self.callKey, room: self.callRoom, epoch: 1)

@@ -47,7 +47,7 @@
 		<false/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>KODE, kişilerinizi eklemek için QR kodunu tarar, video not kaydeder ve isteğe bağlı görüntülü arama yapar. Görüntü cihazınızda kalır.</string>
+	<string>KODE, kişilerinizi eklemek için QR kodunu tarar, video not kaydeder, Feed fotoğrafı çeker ve isteğe bağlı görüntülü arama yapar. Görüntü cihazınızda kalır.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>KODE, şifreli aramalarda doğrudan cihazlar arası bağlantı kurmak için yerel ağı kullanır.</string>
 	<key>NSMicrophoneUsageDescription</key>
@@ -55,7 +55,7 @@
 	<key>NSFaceIDUsageDescription</key>
 	<string>KODE, uygulamayı Face ID ile kilitlemek için biyometrik doğrulama ister.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>KODE, tek kullanımlık fotoğraf göndermek için seçtiğiniz görseli okur. Konum bilgisi gönderilmeden silinir.</string>
+	<string>KODE, sohbet ve Feed için seçtiğiniz görseli okur. Konum bilgisi gönderilmeden silinir.</string>
 	<key>NSAppleMusicUsageDescription</key>
 	<string>KODE, Müzik durumunu göstermek için Apple Music’te çalan parçayı okur. Bu bilgi yalnızca seçtiğiniz kişilere uçtan uca şifreli gider.</string>
 	<key>CFBundleURLTypes</key>

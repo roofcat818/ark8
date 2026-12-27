@@ -52,12 +52,7 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
         stop()
         self.room = room
         self.localIdentity = identity
-        try KODEAudioSession.activate(mode: .voiceChat, preferSpeaker: false)
-        let rtcAudio = RTCAudioSession.sharedInstance()
-        rtcAudio.lockForConfiguration()
-        rtcAudio.useManualAudio = false
-        rtcAudio.isAudioEnabled = true
-        rtcAudio.unlockForConfiguration()
+        // Session ownership stays with CallAudioController.
 
         let config = RTCConfiguration()
         config.iceServers = iceServers.map { server in
@@ -158,10 +153,8 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
     }
 
     func applyRoute(speaker: Bool, bluetooth: Bool) {
-        try? KODEAudioSession.activate(mode: .voiceChat, preferSpeaker: speaker && !bluetooth)
-        if bluetooth {
-            try? AVAudioSession.sharedInstance().overrideOutputAudioPort(.none)
-        }
+        _ = speaker
+        _ = bluetooth
     }
 
     func stop() {
@@ -189,7 +182,6 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
         let closingSession = sessionId
         peer?.close()
         peer = nil
-        RTCAudioSession.sharedInstance().isAudioEnabled = false
         room = ""
         sessionId = ""
         if !closingRoom.isEmpty {

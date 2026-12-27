@@ -116,7 +116,9 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
     }
 
     func startRecording() throws -> URL {
-        try KODEAudioSession.activate(mode: .spokenAudio, preferSpeaker: true)
+        if !CallAudioController.sessionHeld {
+            try KODEAudioSession.activate(mode: .spokenAudio, preferSpeaker: true)
+        }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("kode-\(UUID().uuidString).m4a")
         let settings: [String: Any] = [
             AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
@@ -173,7 +175,9 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
     }
 
     func play(data: Data, earpiece: Bool, rate: Float = 1) {
-        try? KODEAudioSession.activate(mode: earpiece ? .voiceChat : .spokenAudio, preferSpeaker: !earpiece)
+        if !CallAudioController.sessionHeld {
+            try? KODEAudioSession.activate(mode: earpiece ? .voiceChat : .spokenAudio, preferSpeaker: !earpiece)
+        }
         if earpiece {
             UIDevice.current.isProximityMonitoringEnabled = true
         }

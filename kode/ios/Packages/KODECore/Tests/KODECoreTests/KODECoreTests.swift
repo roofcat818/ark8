@@ -1022,4 +1022,38 @@ final class KODECoreTests: XCTestCase {
         XCTAssertEqual(FeedTTLLabel.text(kind: "post", expiresAt: now.addingTimeInterval(3 * 3600), now: now), "3 sa sonra silinir")
         XCTAssertEqual(FeedTTLLabel.text(kind: "story", expiresAt: now.addingTimeInterval(90), now: now), "1 dk sonra silinir")
     }
+
+    func testCallAudioRouteLogic() {
+        XCTAssertEqual(CallAudioRouteLogic.label(for: .speaker), "Hoparlör")
+        XCTAssertEqual(CallAudioRouteLogic.label(for: .receiver), "iPhone")
+        XCTAssertEqual(CallAudioRouteLogic.label(for: .headset), "Kulaklık")
+        XCTAssertTrue(CallAudioRouteLogic.wantsSpeakerOverride(requested: .speaker, headsetAvailable: false))
+        XCTAssertFalse(CallAudioRouteLogic.wantsSpeakerOverride(requested: .speaker, headsetAvailable: true))
+        XCTAssertEqual(CallAudioRouteLogic.resolvedOutput(requested: .speaker, headsetAvailable: true, currentIsSpeaker: false), .speaker)
+        XCTAssertEqual(CallAudioRouteLogic.afterRouteChange(headsetAvailable: true, outputIsSpeaker: false, previous: .receiver), .headset)
+        XCTAssertEqual(CallAudioRouteLogic.afterRouteChange(headsetAvailable: false, outputIsSpeaker: false, previous: .headset), .receiver)
+        XCTAssertTrue(CallAudioRouteLogic.shouldReactivateAfterInterruption(ended: true, callActive: true))
+        XCTAssertFalse(CallAudioRouteLogic.shouldReactivateAfterInterruption(ended: true, callActive: false))
+        XCTAssertEqual(CallAudioRouteLogic.categoryOptions(video: false), ["allowBluetoothHFP", "allowBluetoothA2DP"])
+        XCTAssertTrue(CallAudioRouteLogic.categoryOptions(video: true).contains("defaultToSpeaker"))
+        XCTAssertEqual(CallAudioRouteLogic.initialOutput(video: false, headsetAvailable: false), .receiver)
+        XCTAssertEqual(CallAudioRouteLogic.initialOutput(video: true, headsetAvailable: false), .speaker)
+        XCTAssertEqual(CallAudioRouteLogic.initialOutput(video: true, headsetAvailable: true), .headset)
+    }
+
+    func testFeedShareCopyAndStoryOverlay() {
+        XCTAssertEqual(FeedShareCopy.sheetTitle, "Paylaş")
+        XCTAssertEqual(FeedShareCopy.postOption, "Gönderi · 24 saat sonra silinir")
+        XCTAssertEqual(FeedShareCopy.storyOption, "Hikâye · 12 saat sonra silinir")
+        XCTAssertEqual(FeedShareCopy.friendsOnly, "Yalnızca arkadaşların görür")
+        XCTAssertEqual(FeedShareCopy.newPostTitle, "Yeni gönderi")
+        XCTAssertEqual(FeedShareCopy.storyTTL, "12 saat sonra silinir")
+        XCTAssertEqual(FeedShareCopy.postTTL, "24 saat sonra silinir")
+        XCTAssertTrue(FeedShareCopy.storyOption.contains("Hikâye"))
+        XCTAssertFalse(FeedShareCopy.storyOption.contains("Hikaye"))
+        let layout = StoryOverlayLayout.frame(imageWidth: 1000, imageHeight: 1600, textWidth: 400, textHeight: 80)
+        XCTAssertEqual(layout.width, 400)
+        XCTAssertEqual(layout.x, 300)
+        XCTAssertEqual(layout.y, 672)
+    }
 }

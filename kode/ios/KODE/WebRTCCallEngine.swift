@@ -47,12 +47,8 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
         pendingRemoteSDP = queuedSDP
         pendingRemote = queuedICE
         self.polite = polite
-        try KODEAudioSession.activate(mode: .voiceChat, preferSpeaker: preferSpeaker)
-        let rtcAudio = RTCAudioSession.sharedInstance()
-        rtcAudio.lockForConfiguration()
-        defer { rtcAudio.unlockForConfiguration() }
-        rtcAudio.useManualAudio = false
-        rtcAudio.isAudioEnabled = true
+        // Session ownership stays with CallAudioController. Do not reconfigure AVAudioSession here.
+        _ = preferSpeaker
 
         let config = RTCConfiguration()
         if iceServers.isEmpty {
@@ -171,10 +167,8 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
     }
 
     func applyRoute(speaker: Bool, bluetooth: Bool) {
-        try? KODEAudioSession.activate(mode: .voiceChat, preferSpeaker: speaker && !bluetooth)
-        if bluetooth {
-            try? AVAudioSession.sharedInstance().overrideOutputAudioPort(.none)
-        }
+        _ = speaker
+        _ = bluetooth
     }
 
     func stop() {
@@ -191,7 +185,6 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
         onRemoteVideo?(nil)
         peer?.close()
         peer = nil
-        RTCAudioSession.sharedInstance().isAudioEnabled = false
     }
 
     private func createAnswer() {

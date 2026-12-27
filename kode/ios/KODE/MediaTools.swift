@@ -5,6 +5,7 @@ import CoreImage
 import AVFoundation
 import KODECore
 
+
 enum QRRenderer {
     static func image(from string: String, scale: CGFloat = 8) -> UIImage? {
         let data = Data(string.utf8)
@@ -52,6 +53,54 @@ enum MediaSanitizer {
             ))
         }
         guard let jpeg = cropped.jpegData(compressionQuality: 0.62) else { return nil }
+        return stripEXIF(from: jpeg)
+    }
+
+    /// Burns story overlay text into the photo before E2EE upload.
+    static func storyJPEG(from imageData: Data, overlay: String) -> Data? {
+        guard let image = UIImage(data: imageData) else { return nil }
+        let trimmed = overlay.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rendered: UIImage
+        if trimmed.isEmpty {
+            rendered = image
+        } else {
+            let size = image.size
+            let format = UIGraphicsImageRendererFormat.default()
+            format.scale = image.scale
+            format.opaque = true
+            rendered = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+                image.draw(in: CGRect(origin: .zero, size: size))
+                let paragraph = NSMutableParagraphStyle()
+                paragraph.alignment = .center
+                let font = UIFont.systemFont(ofSize: max(28, size.width * 0.07), weight: .semibold)
+                let attrs: [NSAttributedString.Key: Any] = [
+                    .font: font,
+                    .foregroundColor: UIColor.white,
+                    .paragraphStyle: paragraph,
+                    .strokeColor: UIColor.black.withAlphaComponent(0.45),
+                    .strokeWidth: -2,
+                ]
+                let text = trimmed as NSString
+                let maxWidth = size.width * 0.86
+                let bound = text.boundingRect(
+                    with: CGSize(width: maxWidth, height: size.height * 0.5),
+                    options: [.usesLineFragmentOrigin, .usesFontLeading],
+                    attributes: attrs,
+                    context: nil
+                )
+                let layout = StoryOverlayLayout.frame(
+                    imageWidth: Double(size.width),
+                    imageHeight: Double(size.height),
+                    textWidth: Double(ceil(bound.width)),
+                    textHeight: Double(ceil(bound.height))
+                )
+                text.draw(
+                    in: CGRect(x: layout.x, y: layout.y, width: layout.width, height: layout.height),
+                    withAttributes: attrs
+                )
+            }
+        }
+        guard let jpeg = rendered.jpegData(compressionQuality: 0.86) else { return nil }
         return stripEXIF(from: jpeg)
     }
 }

@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 
 struct CameraPicker: UIViewControllerRepresentable {
+    var allowsEditing: Bool = true
     var onImage: (Data) -> Void
     @Environment(\.dismiss) private var dismiss
 
@@ -11,7 +12,7 @@ struct CameraPicker: UIViewControllerRepresentable {
         let picker = UIImagePickerController()
         picker.sourceType = UIImagePickerController.isSourceTypeAvailable(.camera) ? .camera : .photoLibrary
         picker.delegate = context.coordinator
-        picker.allowsEditing = true
+        picker.allowsEditing = allowsEditing
         return picker
     }
 

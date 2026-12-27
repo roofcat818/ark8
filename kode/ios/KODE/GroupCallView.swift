@@ -111,7 +111,19 @@ struct GroupCallView: View {
                 .disabled(!CallChrome.cameraEnabled(camerasOn: model.sfuRoster?.cameras ?? 0, localCameraOn: model.callCameraOn))
                 .opacity(CallChrome.cameraEnabled(camerasOn: model.sfuRoster?.cameras ?? 0, localCameraOn: model.callCameraOn) ? 1 : 0.45)
                 control("Ekran", model.callScreenOn, "rectangle.on.rectangle") { model.toggleCallScreenShare() }
-                control("Hoparlör", model.callSpeaker, "speaker.wave.2.fill") { model.setCallSpeaker(!model.callSpeaker) }
+                Menu {
+                    Button("Hoparlör") { model.selectCallOutput(.speaker) }
+                    Button("iPhone") { model.selectCallOutput(.receiver) }
+                    Button("Kulaklık") { model.selectCallOutput(.headset) }
+                } label: {
+                    VStack(spacing: 6) {
+                        Image(systemName: model.callAudioOutput == .speaker ? "speaker.wave.2.fill" : (model.callAudioOutput == .headset ? "headphones" : "iphone"))
+                            .frame(width: 48, height: 48)
+                            .background(model.palette.elevated)
+                            .clipShape(Circle())
+                        Text(CallAudioRouteLogic.label(for: model.callAudioOutput)).font(KODEType.micro)
+                    }
+                }
             }
             Button("Kapat") { model.endCall() }
                 .font(.headline)

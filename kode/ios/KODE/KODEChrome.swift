@@ -3,6 +3,7 @@ import KODECore
 
 struct KODEHeaderChrome: ViewModifier {
     @EnvironmentObject var model: AppModel
+    var onFeedShare: (() -> Void)? = nil
 
     func body(content: Content) -> some View {
         content
@@ -30,14 +31,21 @@ struct KODEHeaderChrome: ViewModifier {
                     }
                     .foregroundStyle(model.palette.accent)
                     .accessibilityLabel(model.t("settings.nowplaying"))
+                    if let onFeedShare {
+                        Button(action: onFeedShare) {
+                            Image(systemName: "plus")
+                        }
+                        .foregroundStyle(model.palette.accent)
+                        .accessibilityLabel("Paylaş")
+                    }
                 }
             }
     }
 }
 
 extension View {
-    func kodeHeaderChrome() -> some View {
-        modifier(KODEHeaderChrome())
+    func kodeHeaderChrome(onFeedShare: (() -> Void)? = nil) -> some View {
+        modifier(KODEHeaderChrome(onFeedShare: onFeedShare))
     }
 }
 

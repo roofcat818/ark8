@@ -165,7 +165,7 @@ struct VoiceCallView: View {
                     toggle("Ekran", model.callScreenOn, model.callScreenOn ? "rectangle.on.rectangle.fill" : "rectangle.on.rectangle") {
                         model.toggleCallScreenShare()
                     }
-                    speakerRouteButton
+                    callRouteMenu
                 }
                 Button(model.t("call.hangup")) { model.endCall() }
                     .buttonStyle(KODEPrimaryButton())
@@ -198,16 +198,21 @@ struct VoiceCallView: View {
         }
     }
 
-    private var speakerRouteButton: some View {
-        VStack {
-            AudioRoutePicker()
-                .frame(width: 52, height: 52)
-                .background(model.callSpeaker ? model.palette.accent.opacity(0.3) : model.palette.elevated)
-                .clipShape(Circle())
-            Text("Hoparlör / Ses Çıkışı").font(.caption2)
+    private var callRouteMenu: some View {
+        Menu {
+            Button("Hoparlör") { model.selectCallOutput(.speaker) }
+            Button("iPhone") { model.selectCallOutput(.receiver) }
+            Button("Kulaklık") { model.selectCallOutput(.headset) }
+        } label: {
+            VStack {
+                Image(systemName: model.callAudioOutput == .speaker ? "speaker.wave.2.fill" : (model.callAudioOutput == .headset ? "headphones" : "iphone"))
+                    .padding(16)
+                    .background(model.palette.elevated)
+                    .clipShape(Circle())
+                Text(CallAudioRouteLogic.label(for: model.callAudioOutput)).font(.caption2)
+            }
         }
-        .accessibilityLabel("Hoparlör / Ses Çıkışı")
-        .onTapGesture { model.setCallSpeaker(!model.callSpeaker) }
+        .accessibilityLabel("Ses çıkışı")
     }
 
     private static func clock(_ interval: TimeInterval) -> String {
