@@ -96,6 +96,16 @@ struct ForwardPicker: View {
     }
 }
 
+struct PickedPhoto: Transferable {
+    let data: Data
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(importedContentType: .image) { data in
+            PickedPhoto(data: data)
+        }
+    }
+}
+
 struct PendingMedia: Identifiable {
     let id = UUID()
     var data: Data
@@ -113,30 +123,26 @@ struct MediaSendPreview: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: KODESpace.md) {
+                if let item = items.first {
+                    preview(item)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .padding(.horizontal, KODESpace.md)
+                }
+                HStack(spacing: 8) {
+                    Image(systemName: "1.circle.fill")
+                    Text("Tek görümlük")
+                        .font(KODEType.caption.weight(.semibold))
+                }
+                .foregroundStyle(model.palette.accent)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(model.palette.elevated)
+                .clipShape(Capsule())
                 TextField("Açıklama", text: $caption)
                     .padding(12)
                     .background(model.palette.elevated)
                     .clipShape(RoundedRectangle(cornerRadius: KODERadius.sm, style: .continuous))
                     .padding(.horizontal, KODESpace.md)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 12) {
-                        ForEach(items) { item in
-                            ZStack(alignment: .topTrailing) {
-                                preview(item)
-                                Button {
-                                    items.removeAll { $0.id == item.id }
-                                } label: {
-                                    Image(systemName: "xmark.circle.fill")
-                                        .foregroundStyle(.white)
-                                        .padding(6)
-                                }
-                                .accessibilityLabel("Kaldır")
-                            }
-                        }
-                    }
-                    .padding(.horizontal, KODESpace.md)
-                }
-                Spacer()
                 Button("Gönder") {
                     onSend(caption)
                     dismiss()
@@ -156,9 +162,7 @@ struct MediaSendPreview: View {
         if !item.video, let image = UIImage(data: item.data) {
             Image(uiImage: image)
                 .resizable()
-                .scaledToFill()
-                .frame(width: 120, height: 120)
-                .clipped()
+                .scaledToFit()
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         } else {
             RoundedRectangle(cornerRadius: 12, style: .continuous)

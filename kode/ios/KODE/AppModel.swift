@@ -1623,34 +1623,57 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         return names.isEmpty ? nil : "yazıyor…"
     }
 
-    func sendViewOnce(imageData: Data, to contact: Contact) {
-        var payload = settings.stripEXIF ? MediaSanitizer.stripEXIF(from: imageData) : imageData
-        let now = Date()
-        let name = vault.writeBlob(payload, name: "once-\(UUID().uuidString).jpg")
-        messages.append(
-            ChatMessage(
-                id: UUID().uuidString,
-                contactID: contact.id,
-                kind: .viewOncePhoto,
-                text: "Tek kullanımlık fotoğraf",
-                audioFile: nil,
-                mediaFile: name,
-                outgoing: true,
-                createdAt: now,
-                expiresAt: AutoDestructEngine.expiry(createdAt: now, interval: settings.defaultDestruct),
-                status: .delivered,
-                replyTo: nil,
-                reaction: nil,
-                listened: false,
-                collapsed: false
-            )
-        )
-        transmit(kind: .viewOnce, body: payload, to: contact, replyTo: nil, messageID: messages.last?.id)
-        MemoryZeroize.wipe(&payload)
-        persist()
-        if contact.isDemo {
-            receiveDemo(kind: .viewOnce, body: imageData, from: contact)
+    func sendViewOnce(imageData: Data, caption: String = "", to contact: Contact) async -> Bool {
+        guard let jpeg = MediaSanitizer.feedJPEG(
+            from: imageData,
+            maxSide: CGFloat(ViewOncePhoto.maxSide),
+            maxBytes: 900_000
+        ) else {
+            toast = "Fotoğraf hazırlanamadı"
+            return false
         }
+        let mediaKey = GroupCrypto.freshKey()
+        guard let sealed = try? GroupCrypto.seal(jpeg, groupKey: mediaKey) else {
+            toast = "Fotoğraf şifrelenemedi"
+            return false
+        }
+        let mediaID = UUID().uuidString.replacingOccurrences(of: "-", with: "")
+        let uploaded = await relay.putFeed(id: mediaID, kind: "media", blob: sealed)
+        guard uploaded else {
+            toast = "Fotoğraf yüklenemedi"
+            return false
+        }
+        let wire = ViewOncePhotoWire(mediaID: mediaID, key: mediaKey, caption: caption.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard let body = try? JSONEncoder().encode(wire), ViewOncePhoto.pointerFitsEnvelope(body.count) else {
+            toast = "Fotoğraf gönderilemedi"
+            return false
+        }
+        let now = Date()
+        let name = vault.writeBlob(jpeg, name: "once-\(UUID().uuidString).jpg")
+        let message = ChatMessage(
+            id: UUID().uuidString,
+            contactID: contact.id,
+            kind: .viewOncePhoto,
+            text: ViewOncePhoto.bubbleLabel,
+            audioFile: nil,
+            mediaFile: name,
+            outgoing: true,
+            createdAt: now,
+            expiresAt: AutoDestructEngine.expiry(createdAt: now, interval: settings.defaultDestruct),
+            status: .sending,
+            replyTo: nil,
+            reaction: nil,
+            listened: false,
+            collapsed: false,
+            payloadJSON: wire.caption.isEmpty ? nil : wire.caption
+        )
+        messages.append(message)
+        persist()
+        transmit(kind: .viewOnce, body: body, to: contact, replyTo: nil, messageID: message.id)
+        if contact.isDemo {
+            receiveDemo(kind: .viewOnce, body: jpeg, from: contact)
+        }
+        return true
     }
 
     func markVoiceListened(_ message: ChatMessage) {
@@ -1857,8 +1880,41 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         voicePlaybackProgress = min(1, max(0, progress))
     }
 
+    private func ingestViewOncePhoto(_ wire: ViewOncePhotoWire, from contact: Contact, messageID: String?) async {
+        guard let sealed = await relay.getFeed(id: wire.mediaID),
+              let jpeg = try? GroupCrypto.open(sealed, groupKey: wire.key) else {
+            toast = "Fotoğraf alınamadı"
+            return
+        }
+        let now = Date()
+        let name = vault.writeBlob(jpeg, name: "once-\(UUID().uuidString).jpg")
+        let id = messageID ?? UUID().uuidString
+        guard !messages.contains(where: { $0.id == id }) else { return }
+        messages.append(
+            ChatMessage(
+                id: id,
+                contactID: contact.id,
+                kind: .viewOncePhoto,
+                text: ViewOncePhoto.bubbleLabel,
+                audioFile: nil,
+                mediaFile: name,
+                outgoing: false,
+                createdAt: now,
+                expiresAt: AutoDestructEngine.expiry(createdAt: now, interval: settings.defaultDestruct),
+                status: .delivered,
+                replyTo: nil,
+                reaction: nil,
+                listened: false,
+                collapsed: false,
+                payloadJSON: wire.caption.isEmpty ? nil : wire.caption
+            )
+        )
+        persist()
+        presentIncoming(from: contact, preview: ViewOncePhoto.bubbleLabel)
+    }
+
     func openViewOnce(_ message: ChatMessage) {
-        guard !message.outgoing else { return }
+        guard ViewOncePhoto.canOpen(outgoing: message.outgoing, opened: message.viewOnceOpened, hasMedia: message.mediaFile != nil) else { return }
         guard let idx = messages.firstIndex(where: { $0.id == message.id }) else { return }
         messages[idx].listened = true
         viewingViewOnceID = message.id
@@ -1881,7 +1937,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         messages[idx].mediaFile = nil
         messages[idx].viewOnceOpened = true
         messages[idx].listened = true
-        messages[idx].text = "İzlendi · İmha edildi"
+        messages[idx].text = ViewOncePhoto.openedLabel
         persist()
     }
 
@@ -3800,8 +3856,12 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             text = "Titreşim"
             triggerNudge()
         case .viewOnce:
+            if let wire = try? JSONDecoder().decode(ViewOncePhotoWire.self, from: payload.body) {
+                Task { await self.ingestViewOncePhoto(wire, from: contact, messageID: payload.messageID) }
+                return
+            }
             kind = .viewOncePhoto
-            text = "Tek kullanımlık fotoğraf"
+            text = ViewOncePhoto.bubbleLabel
             media = vault.writeBlob(payload.body, name: "once-\(UUID().uuidString).jpg")
         case .screenshotAlert:
             kind = .system

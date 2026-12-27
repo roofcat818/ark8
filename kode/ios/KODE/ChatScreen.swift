@@ -353,21 +353,32 @@ struct ChatScreen: View {
     private func loadPicked(_ items: [PhotosPickerItem]) async {
         var loaded: [PendingMedia] = []
         for item in items {
-            guard let data = try? await item.loadTransferable(type: Data.self) else { continue }
             let video = item.supportedContentTypes.contains { $0.conforms(to: .movie) }
+            let data = await pickedData(item)
+            guard let data, !data.isEmpty else { continue }
             loaded.append(PendingMedia(data: data, name: video ? "video.mp4" : "photo.jpg", video: video))
         }
         pendingMedia = loaded
         showMediaPreview = !loaded.isEmpty
+        if loaded.isEmpty, !items.isEmpty {
+            model.toast = "Fotoğraf okunamadı"
+        }
         pickerItems = []
+    }
+
+    private func pickedData(_ item: PhotosPickerItem) async -> Data? {
+        if let data = try? await item.loadTransferable(type: Data.self), !data.isEmpty { return data }
+        if let picked = try? await item.loadTransferable(type: PickedPhoto.self) { return picked.data }
+        return nil
     }
 
     private func sendPendingMedia(caption: String) async {
         for item in pendingMedia {
-            await model.sendEncryptedMedia(data: item.data, name: item.name, video: item.video, contact: contact, threadID: nil)
-        }
-        if !caption.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            model.sendText(caption, to: contact, replyTo: replyTo?.id)
+            if item.video {
+                await model.sendEncryptedMedia(data: item.data, name: item.name, video: true, contact: contact, threadID: nil)
+            } else {
+                _ = await model.sendViewOnce(imageData: item.data, caption: caption, to: contact)
+            }
         }
         pendingMedia = []
     }
@@ -1041,10 +1052,14 @@ struct ViewOnceCard: View {
                 consumed
             } else if message.outgoing {
                 waiting
-            } else if revealed {
-                ViewOnceViewer(message: message, onFinished: onFinished)
             } else {
                 sealed
+                    .fullScreenCover(isPresented: Binding(
+                        get: { revealed },
+                        set: { if !$0 { onFinished() } }
+                    )) {
+                        ViewOnceViewer(message: message, onFinished: onFinished)
+                    }
             }
         }
     }
@@ -1064,7 +1079,7 @@ struct ViewOnceCard: View {
                     .offset(x: 12, y: 12)
             }
             VStack(alignment: .leading, spacing: 3) {
-                Text(message.kind == .viewOnceVideo ? "Tek kullanımlık video" : "Tek kullanımlık fotoğraf")
+                Text(message.kind == .viewOnceVideo ? "Tek kullanımlık video" : ViewOncePhoto.bubbleLabel)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(model.palette.text)
                 Text("Açmak için dokun")
@@ -1089,7 +1104,7 @@ struct ViewOnceCard: View {
         HStack(spacing: 8) {
             Image(systemName: "checkmark.seal")
                 .foregroundStyle(model.palette.accent)
-            Text("Gönderildi · Açılması bekleniyor")
+            Text(ViewOncePhoto.bubbleLabel)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(model.palette.secondary)
         }
@@ -1103,7 +1118,7 @@ struct ViewOnceCard: View {
         HStack(spacing: 8) {
             Image(systemName: "checkmark.seal.fill")
                 .foregroundStyle(model.palette.accent)
-            Text("İzlendi · İmha edildi")
+            Text(ViewOncePhoto.openedLabel)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(model.palette.secondary)
         }
@@ -1141,8 +1156,8 @@ struct ViewOnceViewer: View {
                 countdown(remain: remain)
                     .padding(8)
             }
-            .frame(width: message.kind == .viewOnceVideo ? 220 : 196, height: message.kind == .viewOnceVideo ? 220 : 196)
-            .clipShape(message.kind == .viewOnceVideo ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: 18)))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.black)
             .onChange(of: remain <= 0) { _, done in
                 if done { onFinished() }
             }

@@ -1090,6 +1090,21 @@ final class KODECoreTests: XCTestCase {
         XCTAssertFalse(room.pulledKeys(for: "bb").contains("sess-c|kode-audio"))
     }
 
+    func testViewOncePhotoStateAndPointerSize() {
+        XCTAssertTrue(ViewOncePhoto.canOpen(outgoing: false, opened: false, hasMedia: true))
+        XCTAssertFalse(ViewOncePhoto.canOpen(outgoing: true, opened: false, hasMedia: true))
+        XCTAssertFalse(ViewOncePhoto.canOpen(outgoing: false, opened: true, hasMedia: true))
+        XCTAssertFalse(ViewOncePhoto.canOpen(outgoing: false, opened: false, hasMedia: false))
+        XCTAssertEqual(ViewOncePhoto.label(opened: false), "Fotoğraf · Tek görümlük")
+        XCTAssertEqual(ViewOncePhoto.label(opened: true), "Açıldı")
+        let wire = ViewOncePhotoWire(mediaID: String(repeating: "a", count: 32), key: Data(repeating: 7, count: 32), caption: "selam")
+        let encoded = try! JSONEncoder().encode(wire)
+        XCTAssertTrue(ViewOncePhoto.pointerFitsEnvelope(encoded.count))
+        XCTAssertFalse(ViewOncePhoto.pointerFitsEnvelope(70_000))
+        XCTAssertEqual(ViewOncePhoto.maxSide, 1600)
+        XCTAssertEqual(ViewOncePhoto.jpegQuality, 0.7)
+    }
+
     func testContactDisplayNameFallsBackToKodeADI() {
         XCTAssertEqual(ContactDisplayName.shown(nickname: "Can", displayName: "Noyan", username: "noyan", id: "abc"), "Can")
         XCTAssertEqual(ContactDisplayName.shown(nickname: "", displayName: "Noyan", username: "noyan", id: "abc"), "Noyan")
