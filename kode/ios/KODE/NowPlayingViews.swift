@@ -77,6 +77,7 @@ struct OwnNowPlayingCard: View {
 /// Top-bar music control. Reads the already published now-playing track; it does not fetch Spotify.
 struct NowPlayingTopButton: View {
     @EnvironmentObject var model: AppModel
+    var side: CGFloat = 32
     @State private var artwork: UIImage?
     @State private var spin = false
     @State private var pulse = false
@@ -95,7 +96,7 @@ struct NowPlayingTopButton: View {
                     Image(uiImage: artwork)
                         .resizable()
                         .scaledToFill()
-                        .frame(width: 28, height: 28)
+                        .frame(width: side - 4, height: side - 4)
                         .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                         .rotationEffect(.degrees(spin ? 360 : 0))
                         .scaleEffect(pulse ? 1.04 : 0.96)
@@ -103,11 +104,12 @@ struct NowPlayingTopButton: View {
                         .transition(.opacity)
                 } else {
                     Image(systemName: "music.note")
+                        .font(.system(size: side > 30 ? 16 : 14, weight: .semibold))
                         .foregroundStyle(model.palette.text)
-                        .frame(width: 32, height: 32)
+                        .frame(width: side, height: side)
                 }
             }
-            .frame(width: 32, height: 32)
+            .frame(width: side, height: side)
             .animation(.easeInOut(duration: 0.35), value: artwork)
         }
         .buttonStyle(KODEPressButtonStyle())

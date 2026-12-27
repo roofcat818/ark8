@@ -38,7 +38,6 @@ struct KimligimCard: View {
             Text(model.ownNickname)
                 .font(KODEType.title)
             SparkCountBadge(count: model.sparkCount)
-            PresenceEditor()
             Button("Ayarlar") { model.showSettings = true }
                 .buttonStyle(KODESecondaryButtonStyle())
             if !kodeAdi.isEmpty, !model.settings.hideUsername {

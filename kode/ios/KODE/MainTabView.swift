@@ -70,6 +70,9 @@ struct MainTabView: View {
         .fullScreenCover(isPresented: $model.showStoryCreator) {
             StoryCreatorView()
         }
+        .sheet(isPresented: $model.showCallHistory) {
+            CallsHistoryView()
+        }
         .sheet(isPresented: $model.showSpark) {
             SparkComingSoonSheet()
         }
@@ -145,28 +148,33 @@ struct MainTabView: View {
 struct KODEPersistentTopBar: View {
     @EnvironmentObject var model: AppModel
 
+    /// iPhone SE logical width is 320. Keep the emblem and five icons on one row.
+    private var compact: Bool { UIScreen.main.bounds.width <= 375 }
+    private var iconSide: CGFloat { compact ? 28 : 32 }
+    private var iconSpacing: CGFloat { compact ? 4 : 8 }
+
     var body: some View {
-        HStack {
+        HStack(spacing: 8) {
             Button { model.showSettings = true } label: {
-                HStack(spacing: 8) {
-                    KODELogo(size: 28)
+                HStack(spacing: compact ? 6 : 8) {
+                    KODELogo(size: compact ? 22 : 28)
                     ZStack {
                         Circle()
                             .stroke(model.profile.presence.semanticColor, lineWidth: 2)
-                            .frame(width: 34, height: 34)
+                            .frame(width: compact ? 28 : 34, height: compact ? 28 : 34)
                         Group {
                             if let image = model.profileImage() {
                                 Image(uiImage: image).resizable().scaledToFill()
                             } else {
-                                KAvatar(name: model.ownFeedAuthorName(), size: 28)
+                                KAvatar(name: model.ownFeedAuthorName(), size: compact ? 22 : 28)
                             }
                         }
-                        .frame(width: 28, height: 28)
+                        .frame(width: compact ? 22 : 28, height: compact ? 22 : 28)
                         .clipShape(Circle())
                         .compositingGroup()
                     }
                 }
-                .padding(.horizontal, 8)
+                .padding(.horizontal, compact ? 6 : 8)
                 .padding(.vertical, 5)
                 .background(model.palette.elevated)
                 .clipShape(Capsule())
@@ -174,25 +182,46 @@ struct KODEPersistentTopBar: View {
             }
             .buttonStyle(KODEPressButtonStyle())
             .accessibilityLabel("Ayarlar")
-            Spacer()
-            HStack(spacing: 10) {
-                FeedCreateTopButton()
+            .layoutPriority(1)
+            Spacer(minLength: 4)
+            HStack(spacing: iconSpacing) {
+                FeedCreateTopButton(side: iconSide)
+                Button { model.showCallHistory = true } label: {
+                    ZStack(alignment: .topTrailing) {
+                        Image(systemName: "phone")
+                            .font(.system(size: compact ? 14 : 16, weight: .semibold))
+                            .foregroundStyle(model.palette.text)
+                            .frame(width: iconSide, height: iconSide)
+                        if model.missedCallCount > 0 {
+                            Text(model.missedCallCount > 9 ? "9+" : "\(model.missedCallCount)")
+                                .font(.system(size: 8, weight: .bold))
+                                .foregroundStyle(model.palette.onAccent)
+                                .padding(.horizontal, 3)
+                                .padding(.vertical, 1)
+                                .background(model.palette.danger)
+                                .clipShape(Capsule())
+                                .offset(x: 4, y: -2)
+                        }
+                    }
+                }
+                .accessibilityLabel("Aramalar")
                 Button { model.selectedTab = 2; model.showFeedActivity = true } label: {
                     ZStack(alignment: .topTrailing) {
                         Image(systemName: "bell")
+                            .font(.system(size: compact ? 14 : 16, weight: .semibold))
                             .foregroundStyle(model.palette.text)
-                            .frame(width: 32, height: 32)
+                            .frame(width: iconSide, height: iconSide)
                         if model.unreadActivityCount > 0 {
-                            Circle().fill(model.palette.accent).frame(width: 8, height: 8)
+                            Circle().fill(model.palette.accent).frame(width: 7, height: 7)
                         }
                     }
                 }
                 .accessibilityLabel("Bildirimler")
-                NowPlayingTopButton()
-                SparkTopButton()
+                NowPlayingTopButton(side: iconSide)
+                SparkTopButton(side: iconSide)
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, compact ? 10 : 16)
         .padding(.top, UIDevice.current.userInterfaceIdiom == .pad ? 18 : 4)
         .padding(.bottom, 4)
         .background(model.palette.background)
@@ -202,6 +231,7 @@ struct KODEPersistentTopBar: View {
 struct FeedCreateTopButton: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var side: CGFloat = 32
     @State private var burst = false
     @State private var bounce = false
 
@@ -222,9 +252,9 @@ struct FeedCreateTopButton: View {
                     }
                 }
                 Image(systemName: "plus")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: side > 30 ? 16 : 14, weight: .semibold))
                     .foregroundStyle(onFeed ? Color(hex: "0B111C") : model.palette.text)
-                    .frame(width: 32, height: 32)
+                    .frame(width: side, height: side)
                     .background {
                         if onFeed {
                             Circle()
@@ -240,7 +270,7 @@ struct FeedCreateTopButton: View {
                     }
                     .scaleEffect(bounce && !quiet ? 1.18 : 1)
             }
-            .frame(width: 32, height: 32)
+            .frame(width: side, height: side)
         }
         .buttonStyle(KODEPressButtonStyle())
         .accessibilityLabel("Oluştur")

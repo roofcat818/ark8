@@ -24,30 +24,53 @@ struct ContactsView: View {
 
     private var online: [Contact] {
         friends.filter { $0.displayedPresence != .offline }
+            .sorted { $0.shownName.localizedCaseInsensitiveCompare($1.shownName) == .orderedAscending }
+    }
+
+    private var offline: [Contact] {
+        friends.filter { $0.displayedPresence == .offline }
+            .sorted { $0.shownName.localizedCaseInsensitiveCompare($1.shownName) == .orderedAscending }
     }
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    if !allFriends.isEmpty {
-                        KTextField(placeholder: "KODE ADI ile ara", text: $query)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .padding(.horizontal, 16)
-                            .padding(.bottom, 12)
+                VStack(alignment: .leading, spacing: 12) {
+                    KTextField(placeholder: "KODE ADI ile ara", text: $query)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .padding(.horizontal, 16)
+
+                    Button { showManual = true } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "person.badge.plus")
+                                .foregroundStyle(model.palette.accent)
+                                .frame(width: 36, height: 36)
+                                .background(model.palette.accent.opacity(0.16))
+                                .clipShape(Circle())
+                            Text("Arkadaş ekle")
+                                .font(KODEType.headline)
+                                .foregroundStyle(model.palette.text)
+                            Spacer()
+                        }
+                        .padding(14)
+                        .background(model.palette.surface)
+                        .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
                     }
+                    .buttonStyle(KODEPressButtonStyle())
+                    .padding(.horizontal, 16)
 
                     let pending = model.contacts.filter { $0.friendship == "pendingIn" }
                     if !pending.isEmpty {
-                        KODEGroupedCard(title: "Bekleyen istekler") {
+                        KODEGroupedCard(title: "Arkadaşlık istekleri") {
                             ForEach(pending) { contact in
-                                HStack {
-                                    KAvatar(name: contact.shownName, personID: contact.id, size: 36)
+                                HStack(spacing: 12) {
+                                    ContactAvatarView(contact: contact, size: 40, isAnimated: true, showsOnlineDot: true)
                                     Text(contact.shownName).foregroundStyle(model.palette.text)
                                     Spacer()
                                     Button("Kabul et") { model.acceptFriend(contact) }
                                         .font(.caption.weight(.semibold))
+                                        .foregroundStyle(model.palette.accent)
                                     Button("Reddet", role: .destructive) { model.declineFriend(contact) }
                                         .font(.caption.weight(.semibold))
                                 }
@@ -60,8 +83,8 @@ struct ContactsView: View {
                     if !outgoing.isEmpty {
                         KODEGroupedCard(title: "Gönderilen istekler") {
                             ForEach(outgoing) { contact in
-                                HStack {
-                                    KAvatar(name: contact.shownName, personID: contact.id, size: 36)
+                                HStack(spacing: 12) {
+                                    ContactAvatarView(contact: contact, size: 40, isAnimated: false, showsOnlineDot: false)
                                     Text(contact.shownName).foregroundStyle(model.palette.text)
                                     Spacer()
                                     Text("Bekliyor")
@@ -78,47 +101,36 @@ struct ContactsView: View {
 
                     if allFriends.isEmpty && pending.isEmpty && outgoing.isEmpty {
                         KODEEmptyState(
-                            icon: "bubble.left.and.bubble.right",
-                            title: "Henüz sohbet yok",
-                            detail: "Bir kişiyi ekleyerek veya grup kurarak şifreli sohbet başlatın.",
+                            icon: "person.2",
+                            title: "Henüz arkadaş yok",
+                            detail: "KODE ADI veya QR ile arkadaş ekleyin.",
                             actionTitle: "Arkadaş ekle",
                             action: { showManual = true }
                         )
-                        .padding(.top, 24)
-                    } else if !friends.isEmpty {
-                        KODEGroupedCard(title: "Çevrimiçi — \(online.count)") {
-                            if online.isEmpty {
-                                Text("Şu an çevrimiçi arkadaş yok.")
-                                    .font(KODEType.caption)
-                                    .foregroundStyle(model.palette.secondary)
-                                    .padding(14)
-                            }
-                            ForEach(online) { contact in
-                                personRow(contact)
-                                KODEHairline()
+                        .padding(.top, 12)
+                    } else {
+                        if !online.isEmpty {
+                            KODEGroupedCard(title: "Çevrimiçi — \(online.count)") {
+                                ForEach(online) { contact in
+                                    personRow(contact)
+                                    KODEHairline()
+                                }
                             }
                         }
-                        KODEGroupedCard(title: "Tümü — \(friends.count)") {
-                            ForEach(friends) { contact in
-                                personRow(contact)
-                                KODEHairline()
+                        if !offline.isEmpty {
+                            KODEGroupedCard(title: "Çevrimdışı — \(offline.count)") {
+                                ForEach(offline) { contact in
+                                    personRow(contact)
+                                    KODEHairline()
+                                }
                             }
                         }
                     }
                 }
                 .padding(.vertical, 12)
             }
-            .background(model.palette.background.ignoresSafeArea())
-            .navigationTitle("Kişiler")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { showManual = true } label: {
-                        Image(systemName: "person.badge.plus")
-                    }
-                    .accessibilityLabel("Arkadaş ekle")
-                }
-            }
+            .background(model.palette.background)
+            .kodeTabRoot()
             .sheet(item: $selected) { contact in
                 ContactProfileSheet(contact: contact)
             }
@@ -136,31 +148,46 @@ struct ContactsView: View {
     }
 
     private func personRow(_ contact: Contact) -> some View {
-        Button { selected = contact } label: {
-            HStack(spacing: 12) {
-                KAvatar(name: contact.shownName, personID: contact.id, size: 40, online: contact.displayedPresence != .offline)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(contact.shownName).foregroundStyle(model.palette.text)
-                    Text(contact.displayedPresence == .offline ? "Çevrimdışı" : contact.displayedPresence.pillLabel)
-                        .font(.caption)
-                        .foregroundStyle(model.palette.secondary)
-                        .lineLimit(1)
+        let offline = contact.displayedPresence == .offline
+        return HStack(spacing: 12) {
+            Button { selected = contact } label: {
+                HStack(spacing: 12) {
+                    ContactAvatarView(contact: contact, size: 44, isAnimated: true, showsOnlineDot: true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(contact.shownName)
+                            .foregroundStyle(model.palette.text)
+                        Text(statusLine(contact))
+                            .font(.caption)
+                            .foregroundStyle(offline ? model.palette.secondary : model.palette.accent)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
                 }
-                Spacer()
-                Button {
-                    model.startCall(with: contact)
-                } label: {
-                    Image(systemName: "phone")
-                        .foregroundStyle(contact.displayedPresence == .offline ? model.palette.secondary : model.palette.accent)
-                }
-                .disabled(contact.displayedPresence == .offline || contact.blocked)
-                .accessibilityLabel(contact.displayedPresence == .offline ? "Çevrimdışı" : "Ara")
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .opacity(contact.displayedPresence == .offline ? 0.55 : 1)
+            .buttonStyle(KODEPressButtonStyle())
+            Button("Ara") { model.startCall(with: contact) }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(offline || contact.blocked ? model.palette.secondary : model.palette.accent)
+                .disabled(offline || contact.blocked)
+            Button("Mesaj") {
+                model.unhideChat(for: contact.id)
+                model.pendingOpenChatID = contact.id
+                model.selectedTab = 0
+            }
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(model.palette.accent)
         }
-        .buttonStyle(KODEPressButtonStyle())
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .opacity(offline ? 0.72 : 1)
+    }
+
+    private func statusLine(_ contact: Contact) -> String {
+        if contact.displayedPresence == .offline {
+            return "Çevrimdışı"
+        }
+        if !contact.presenceNote.isEmpty { return contact.presenceNote }
+        return contact.displayedPresence.pillLabel
     }
 
 }
@@ -175,7 +202,6 @@ struct AddFriendSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
-                    KimligimCard()
                     TextField("KODE ADI ile ara", text: $manualCode)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()

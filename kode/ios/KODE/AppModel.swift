@@ -39,6 +39,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var showFeedCreateSheet = false
     @Published var showNewPost = false
     @Published var showStoryCreator = false
+    @Published var showCallHistory = false
     @Published var showSettings = false
     @Published var showIdentity = false
     @Published var showFeedActivity = false
@@ -1243,6 +1244,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         let pinned = pinnedChatIDs.compactMap { id in live.first(where: { $0.id == id }) }
         let rest = live.filter { !pinnedChatIDs.contains($0.id) }
         return pinned + rest
+    }
+
+    var missedCallCount: Int {
+        calls.filter(\.missed).count
     }
 
     var chatsUnreadTotal: Int {

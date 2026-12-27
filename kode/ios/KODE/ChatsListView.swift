@@ -8,7 +8,6 @@ struct ChatsListView: View {
     @State private var confirmDelete = false
     @State private var nicknameDraft = ""
     @State private var editingNickname = false
-    @State private var showPresence = false
     @State private var showContacts = false
     @State private var showAddFriend = false
     @State private var selectedContact: Contact?
@@ -36,24 +35,45 @@ struct ChatsListView: View {
     }
 
     private var chatList: some View {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack(spacing: 8) {
-                        KODEChip(title: "Tümü", selected: !unreadOnly && !groupsOnly) { unreadOnly = false; groupsOnly = false }
-                        KODEChip(title: "Okunmamış", selected: unreadOnly) { unreadOnly = true; groupsOnly = false }
-                        KODEChip(title: "Gruplar", selected: groupsOnly) { groupsOnly = true; unreadOnly = false }
-                        Spacer()
-                    }
+            VStack(alignment: .leading, spacing: 10) {
+                KTextField(placeholder: "Sohbetlerde ara", text: $chatQuery)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
                     .padding(.horizontal, 16)
-                    .padding(.bottom, 12)
+                    .padding(.top, 8)
+                HStack(spacing: 8) {
+                    KODEChip(title: "Tümü", selected: !unreadOnly && !groupsOnly) { unreadOnly = false; groupsOnly = false }
+                    KODEChip(title: "Okunmamış", selected: unreadOnly) { unreadOnly = true; groupsOnly = false }
+                    KODEChip(title: "Gruplar", selected: groupsOnly) { groupsOnly = true; unreadOnly = false }
+                    Spacer()
+                }
+                .padding(.horizontal, 16)
+                List {
                     if !model.archivedContacts.isEmpty {
-                        KODEGroupedCard(title: "Arşiv") {
-                            NavigationLink {
-                                ArchivedChatsList()
-                            } label: {
-                                KODEPersonRow(name: "Arşiv", subtitle: "\(model.archivedContacts.count) sohbet", unread: model.archivedUnreadTotal)
+                        NavigationLink {
+                            ArchivedChatsList()
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "archivebox")
+                                    .foregroundStyle(model.palette.accent)
+                                    .frame(width: 36, height: 36)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Arşivlenenler")
+                                        .foregroundStyle(model.palette.text)
+                                    Text("\(model.archivedContacts.count) sohbet")
+                                        .font(.caption)
+                                        .foregroundStyle(model.palette.secondary)
+                                }
+                                Spacer()
+                                if model.archivedUnreadTotal > 0 {
+                                    Text("\(model.archivedUnreadTotal)")
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(model.palette.accent)
+                                }
                             }
                         }
+                        .listRowBackground(model.palette.surface)
+                        .listRowInsets(EdgeInsets(top: 8, leading: 14, bottom: 8, trailing: 14))
                     }
                     if inboxItems.isEmpty {
                         KODEEmptyState(
@@ -63,34 +83,37 @@ struct ChatsListView: View {
                             actionTitle: "Arkadaş ekle",
                             action: { showAddFriend = true }
                         )
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
                     } else {
-                        KODEGroupedCard(title: "Sohbetler") {
-                            ForEach(inboxItems) { item in
-                                switch item {
-                                case .contact(let contact):
-                                    chatRow(contact)
-                                case .group(let group):
-                                    groupRow(group)
-                                }
-                                KODEHairline()
+                        ForEach(inboxItems) { item in
+                            switch item {
+                            case .contact(let contact):
+                                chatRow(contact)
+                                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                        Button("Arşivle") { model.setArchived(contact, true) }
+                                            .tint(model.palette.accent)
+                                    }
+                            case .group(let group):
+                                groupRow(group)
                             }
                         }
+                        .listRowBackground(model.palette.surface)
+                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
                     }
                 }
-                .padding(.vertical, 8)
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                .refreshable { model.relay.ensureConnected() }
             }
-            .background(model.palette.background.ignoresSafeArea())
-            .navigationTitle("Sohbetler")
-            .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $chatQuery, prompt: "KODE ADI ile ara")
-            .refreshable { model.relay.ensureConnected() }
+            .background(model.palette.background)
+            .kodeTabRoot()
             .task {
                 while !Task.isCancelled {
                     for group in model.groups { await model.refreshGroupVoice(group) }
                     try? await Task.sleep(nanoseconds: 5_000_000_000)
                 }
             }
-            .kodeScrollChrome()
             .overlay(alignment: .bottomTrailing) {
                 Menu {
                     Button("Yeni sohbet") { showContacts = true }
@@ -107,10 +130,6 @@ struct ChatsListView: View {
                 .padding(.trailing, 18)
                 .padding(.bottom, 96)
                 .accessibilityLabel("Yeni")
-            }
-            .toolbar(.hidden, for: .navigationBar)
-            .sheet(isPresented: $showPresence) {
-                PresencePickerSheet()
             }
             .sheet(isPresented: $showActivity) {
                 FeedActivityView()
@@ -336,21 +355,6 @@ struct ChatsListView: View {
         return ""
     }
 
-    private var pillPresence: PresenceStatus {
-        return model.profile.presence
-    }
-
-    private var pillColor: Color {
-        pillPresence.semanticColor
-    }
-
-    private func presenceButton(_ presence: PresenceStatus) -> some View {
-        Button {
-            model.setPresence(presence)
-        } label: {
-            Label(model.language.resolvedCode == "en" ? presence.englishLabel : presence.pillLabel, systemImage: presence.pillSymbol)
-        }
-    }
 }
 
 struct ArchivedChatsList: View {
@@ -383,6 +387,9 @@ struct ArchivedChatsList: View {
                                 .background(model.palette.accent)
                                 .clipShape(Capsule())
                         }
+                        Button("Çıkar") { model.setArchived(contact, false) }
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(model.palette.accent)
                     }
                 }
                 .listRowBackground(model.palette.surface)

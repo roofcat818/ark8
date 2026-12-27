@@ -36,10 +36,9 @@ struct KodeFeedView: View {
             .modifier(KODEScrollTopReader(proxy: proxy, anchor: "feed-top"))
             .kodeScrollChrome()
             }
-            .background(model.palette.background.ignoresSafeArea())
+            .background(model.palette.background)
             .kodeReadableWidth()
-            .navigationTitle("Akış")
-            .navigationBarTitleDisplayMode(.inline)
+            .kodeTabRoot()
             .onChange(of: model.showFeedActivity) { _, open in
                 if open { showActivity = true; model.showFeedActivity = false }
             }

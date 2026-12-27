@@ -3,6 +3,75 @@ import UIKit
 import WebRTC
 import KODECore
 
+struct CallsHistoryView: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    if model.calls.isEmpty {
+                        KODEEmptyState(
+                            icon: "phone",
+                            title: "Arama yok",
+                            detail: "Gelen, giden ve cevapsız aramalar burada durur."
+                        )
+                        .padding(.top, 32)
+                    } else {
+                        KODEGroupedCard(title: "Aramalar") {
+                            ForEach(model.calls) { call in
+                                callRow(call)
+                                KODEHairline()
+                            }
+                        }
+                    }
+                }
+                .padding(.vertical, 12)
+            }
+            .background(model.palette.background)
+            .navigationTitle("Aramalar")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    KCloseButton()
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationBackground(model.palette.background)
+    }
+
+    private func callRow(_ call: CallRecord) -> some View {
+        let contact = model.contacts.first(where: { $0.id == call.contactID })
+        let offline = contact?.displayedPresence == .offline
+        return HStack(spacing: 12) {
+            Image(systemName: call.missed ? "phone.down.fill" : (call.outgoing ? "phone.arrow.up.right" : "phone.arrow.down.left"))
+                .foregroundStyle(call.missed ? model.palette.danger : model.palette.accent)
+                .frame(width: 28)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(call.contactName)
+                    .foregroundStyle(model.palette.text)
+                Text(call.missed ? "Cevapsız" : (call.outgoing ? "Giden" : "Gelen"))
+                    .font(.caption)
+                    .foregroundStyle(call.missed ? model.palette.danger : model.palette.secondary)
+            }
+            Spacer()
+            Text(call.startedAt, style: .time)
+                .font(.caption2)
+                .foregroundStyle(model.palette.secondary)
+            if let contact {
+                Button("Ara") { model.startCall(with: contact) }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(offline ? model.palette.secondary : model.palette.accent)
+                    .disabled(offline || contact.blocked)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+    }
+}
+
 struct CallHistoryStrip: View {
     @EnvironmentObject var model: AppModel
     let threadID: String

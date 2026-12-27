@@ -762,12 +762,13 @@ struct SparkCountBadge: View {
 
 struct SparkTopButton: View {
     @EnvironmentObject var model: AppModel
+    var side: CGFloat = 32
 
     var body: some View {
         Button { model.showSpark = true } label: {
             ZStack(alignment: .topTrailing) {
-                SparkGlowMark(size: 28)
-                    .frame(width: 32, height: 32)
+                SparkGlowMark(size: side - 4)
+                    .frame(width: side, height: side)
                 if model.sparkCount > 0 {
                     Text(model.sparkCount > 99 ? "99+" : "\(model.sparkCount)")
                         .font(.system(size: 9, weight: .bold))

@@ -111,10 +111,11 @@ struct SettingsHubView: View {
                 }
                 .padding(.bottom, embedded ? 24 : 12)
             }
-            .background(model.palette.background.ignoresSafeArea())
+            .background(model.palette.background)
             .navigationTitle(embedded ? "Profil" : "Ayarlar")
             .navigationBarTitleDisplayMode(.inline)
             .kodeScrollChrome()
+            .modifier(EmbeddedTabRootChrome(embedded: embedded))
             .safeAreaInset(edge: .bottom) {
                 Color.clear.frame(height: embedded ? 12 : 0)
             }

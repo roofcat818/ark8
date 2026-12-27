@@ -83,25 +83,42 @@ struct AlanlarView: View {
     private var alanList: some View {
         Group {
             if model.alanlar.isEmpty {
-                KODEEmptyState(
-                    icon: "square.grid.2x2",
-                    title: "Henüz alan yok",
-                    detail: "Odaları olan küçük bir topluluk kurun veya davet bağlantısıyla katılın.",
-                    actionTitle: "Alan oluştur",
-                    action: { showCreate = true }
-                )
+                VStack(spacing: 12) {
+                    KODEEmptyState(
+                        icon: "square.grid.2x2",
+                        title: "Henüz alan yok",
+                        detail: "Odaları olan küçük bir topluluk kurun veya davet bağlantısıyla katılın.",
+                        actionTitle: "Alan oluştur",
+                        action: { showCreate = true }
+                    )
+                    Button("Bağlantı ile katıl") { showJoin = true }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(model.palette.accent)
+                }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(model.palette.background)
             } else {
                 ScrollView {
-                    KODEGroupedCard(title: "Alanların") {
-                        ForEach(model.alanlar) { alan in
-                            NavigationLink {
-                                AlanDetailView(alanID: alan.id)
-                            } label: {
-                                alanRow(alan)
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(spacing: 8) {
+                            Button("Alan oluştur") { showCreate = true }
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(model.palette.accent)
+                            Button("Bağlantı ile katıl") { showJoin = true }
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(model.palette.accent)
+                            Spacer()
+                        }
+                        .padding(.horizontal, 16)
+                        KODEGroupedCard(title: "Alanların") {
+                            ForEach(model.alanlar) { alan in
+                                NavigationLink {
+                                    AlanDetailView(alanID: alan.id)
+                                } label: {
+                                    alanRow(alan)
+                                }
+                                KODEHairline()
                             }
-                            KODEHairline()
                         }
                     }
                     .padding(.vertical, 8)
@@ -109,9 +126,8 @@ struct AlanlarView: View {
                 .kodeScrollChrome()
             }
         }
-        .background(model.palette.background.ignoresSafeArea())
-        .navigationTitle("Alanlar")
-        .navigationBarTitleDisplayMode(.inline)
+        .background(model.palette.background)
+        .kodeTabRoot()
         .onAppear { model.viewingAlanID = nil }
         .refreshable {
             model.watchSocialMailboxes()
@@ -124,16 +140,6 @@ struct AlanlarView: View {
         )) {
             if let id = model.pendingOpenAlanID {
                 AlanDetailView(alanID: id)
-            }
-        }
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Button("Alan oluştur") { showCreate = true }
-                    Button("Bağlantı ile katıl") { showJoin = true }
-                } label: {
-                    Image(systemName: "plus")
-                }
             }
         }
         .alert("Yeni alan", isPresented: $showCreate) {

@@ -42,6 +42,26 @@ extension View {
     func kodeHeaderChrome(onFeedShare: (() -> Void)? = nil) -> some View {
         modifier(KODEHeaderChrome(onFeedShare: onFeedShare))
     }
+
+    /// Root tab pages share the persistent top bar. Hide the navigation bar so
+    /// content does not jump when switching tabs or when lists load.
+    func kodeTabRoot() -> some View {
+        self
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+struct EmbeddedTabRootChrome: ViewModifier {
+    var embedded: Bool
+
+    func body(content: Content) -> some View {
+        if embedded {
+            content.kodeTabRoot()
+        } else {
+            content
+        }
+    }
 }
 
 struct CallChatButton: View {
