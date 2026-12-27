@@ -39,6 +39,12 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
     private(set) var cameraEnabled = false
     private(set) var screenEnabled = false
     private(set) var e2eeReady = false
+    private var speaking = Set<String>()
+    private var levelTask: Task<Void, Never>?
+
+    func isSpeaking(_ identity: String) -> Bool {
+        speaking.contains(identity)
+    }
     var muted = false {
         didSet { audioTrack?.isEnabled = !muted }
     }
@@ -106,6 +112,38 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
             throw NSError(domain: "KODECall", code: 23, userInfo: [NSLocalizedDescriptionKey: "Kare şifreleme kurulamadı"])
         }
         startRosterLoop()
+        startLevelLoop()
+    }
+
+    private func startLevelLoop() {
+        levelTask?.cancel()
+        levelTask = Task { [weak self] in
+            while let self, !Task.isCancelled {
+                await self.sampleLevels()
+                try? await Task.sleep(nanoseconds: 400_000_000)
+            }
+        }
+    }
+
+    private func sampleLevels() async {
+        guard let peer else { return }
+        let report = await withCheckedContinuation { (continuation: CheckedContinuation<RTCStatisticsReport?, Never>) in
+            peer.statistics { continuation.resume(returning: $0) }
+        }
+        guard let report else { return }
+        var next = Set<String>()
+        for stat in report.statistics.values {
+            let level = (stat.values["audioLevel"] as? NSNumber)?.doubleValue ?? 0
+            if level > 0.04 {
+                if stat.type == "media-source" || stat.type == "track" && (stat.values["kind"] as? String) == "audio" && stat.id.contains("local") {
+                    next.insert(localIdentity)
+                }
+                if stat.type == "inbound-rtp", (stat.values["kind"] as? String ?? "audio") == "audio" {
+                    next.insert("remote")
+                }
+            }
+        }
+        speaking = next
     }
 
     func rotateMediaKey(_ mediaKey: Data) {
@@ -160,6 +198,9 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
     func stop() {
         rosterTask?.cancel()
         rosterTask = nil
+        levelTask?.cancel()
+        levelTask = nil
+        speaking.removeAll()
         capturer?.stopCapture()
         capturer = nil
         screenShare.stop()
@@ -231,7 +272,7 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
                     await MainActor.run { self.onRoster?(snapshot) }
                     await self.pullMissing(snapshot)
                 }
-                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                try? await Task.sleep(nanoseconds: 4_000_000_000)
             }
         }
     }

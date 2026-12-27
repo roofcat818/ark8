@@ -208,6 +208,61 @@ struct ChatScreen: View {
         }
     }
 
+    private func inviteCard(_ message: ChatMessage) -> some View {
+        let invite = model.pendingInvites.first(where: { $0.id == message.id })
+        let pending = (message.payloadJSON ?? invite?.status ?? "pending") == "pending"
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(message.text)
+                .font(.headline)
+                .foregroundStyle(model.palette.text)
+            Text(invite?.kind == "alan" ? "Alan daveti" : "Grup daveti")
+                .font(.caption)
+                .foregroundStyle(model.palette.secondary)
+            if pending, message.outgoing == false, let invite {
+                HStack {
+                    Button("Katıl") { model.acceptInvite(invite) }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(model.palette.onAccent)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .background(model.palette.accent)
+                        .clipShape(Capsule())
+                    Button("Reddet") { model.declineInvite(invite) }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(model.palette.text)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .overlay(Capsule().stroke(model.palette.hairline))
+                }
+            } else {
+                Text(pending ? "Yanıt bekleniyor" : (message.payloadJSON == "accepted" ? "Katıldınız" : "Kapatıldı"))
+                    .font(.caption)
+                    .foregroundStyle(model.palette.secondary)
+            }
+        }
+        .padding(14)
+        .background(model.palette.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private func noticeRow(_ message: ChatMessage) -> some View {
+        HStack {
+            Text(message.text)
+                .font(.subheadline)
+                .foregroundStyle(model.palette.text)
+            Spacer()
+            Button("Yanıtla") {
+                draft = ""
+                composerFocused = true
+            }
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(model.palette.accent)
+        }
+        .padding(12)
+        .background(model.palette.elevated)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
     private var visibleThread: [ChatMessage] {
         let thread = model.messages(for: contact.id)
         let q = model.chatSearch.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -356,6 +411,10 @@ struct ChatScreen: View {
                         .background(model.palette.surface)
                         .clipShape(Capsule())
                         .frame(maxWidth: .infinity)
+                } else if message.kind == .invite {
+                    inviteCard(message)
+                } else if message.kind == .notice {
+                    noticeRow(message)
                 } else if message.kind == .text, JumboEmoji.isJumbo(message.text) {
                     Text(message.text)
                         .font(.system(size: 46))

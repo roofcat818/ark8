@@ -80,6 +80,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var voicePlaybackPlaying = false
     @Published var voicePlaybackRate: Float = 1
     @Published var presenceClock = Date()
+    @Published var decryptNotice: String?
+    @Published var speakingIDs: Set<String> = []
+    @Published var pendingInvites: [PendingInvite] = []
 
     let identity: IdentityStore
     let vault: SecureVault
@@ -236,7 +239,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         KODEDebug.deliveryTiming = true
         #endif
         relay.onPollCycle = { [weak self] in
-            Task { @MainActor in self?.flushOutbox() }
+            Task { @MainActor in
+                self?.flushOutbox()
+                self?.retryPendingInvites()
+            }
         }
         relay.connect(urlString: Self.liveRelayURL)
         watchOwnInbox()
@@ -392,7 +398,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             alanlar: alanlar,
             feedItems: feedItems,
             feedKeys: feedKeys,
-            outbox: outbox
+            outbox: outbox,
+            pendingInvites: pendingInvites
         )
         persistWork?.cancel()
         let work = DispatchWorkItem { [vault] in
@@ -417,7 +424,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             alanlar: alanlar,
             feedItems: feedItems,
             feedKeys: feedKeys,
-            outbox: outbox
+            outbox: outbox,
+            pendingInvites: pendingInvites
         )
         persistQueue.sync { vault.save(snapshot) }
     }
@@ -450,16 +458,24 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         broadcastProfile()
     }
 
-    func broadcastProfile() {
+    private var lastProfileBroadcast = Date.distantPast
+    private var lastBroadcastPresence: PresenceStatus?
+
+    func broadcastProfile(force: Bool = true) {
+        if !force, Date().timeIntervalSince(lastProfileBroadcast) < 90, lastBroadcastPresence == profile.presence {
+            return
+        }
+        lastProfileBroadcast = Date()
+        lastBroadcastPresence = profile.presence
         let shared = profile.sharedProfile(
-            photoJPEG: profileThumbnail(),
+            photoJPEG: force ? profileThumbnail() : nil,
             shareAvatar: settings.shareAvatar,
             shareAbout: settings.shareAbout,
             hideNowPlaying: settings.hideNowPlaying
         )
         guard let data = try? JSONEncoder().encode(shared) else { return }
         for contact in contacts where !contact.blocked {
-            transmit(kind: .profile, body: data, to: contact, replyTo: nil, messageID: nil)
+            transmit(kind: .profile, body: data, to: contact, replyTo: nil, messageID: nil, ephemeral: !force)
         }
     }
 
@@ -490,9 +506,6 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             if let jpeg = shared.photoJPEG, !jpeg.isEmpty {
                 if let old = contact.photoFile { vault.deleteBlob(old) }
                 contact.photoFile = vault.writeBlob(jpeg, name: "peer-\(contact.id).jpg")
-            } else if shared.photoJPEG == nil, shared.avatarStyle != nil {
-                if let old = contact.photoFile { vault.deleteBlob(old) }
-                contact.photoFile = nil
             }
         }
         if shared.aboutHidden {
@@ -652,7 +665,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     private func startPresenceLifecycle() {
         presenceTimer?.invalidate()
-        presenceTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
+        presenceTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refreshPresenceLifecycle() }
         }
         startHeartbeat()
@@ -661,18 +674,20 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     private func startHeartbeat() {
         heartbeatTimer?.invalidate()
-        heartbeatTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+        heartbeatTimer = Timer.scheduledTimer(withTimeInterval: 180, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self, self.appIsActive, self.onboarded else { return }
                 self.profile.lastSeenAt = Date()
-                self.broadcastProfile()
+                self.broadcastProfile(force: false)
             }
         }
     }
 
     private func refreshPresenceLifecycle() {
-        presenceClock = Date()
         guard onboarded else { return }
+        if Date().timeIntervalSince(presenceClock) >= 60 {
+            presenceClock = Date()
+        }
         if PresenceRules.manualExpired(expiresAt: profile.presenceExpiresAt, now: Date()) {
             profile.presenceManual = false
             profile.presenceExpiresAt = nil
@@ -1317,6 +1332,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             toast = "Çevrimdışısınız. Arama başlatılamadı."
             return
         }
+        if !settings.demoMode && contact.displayedPresence == .offline {
+            toast = "Kişi çevrimdışı. Arama başlatılamadı."
+            return
+        }
         AVAudioSession.sharedInstance().requestRecordPermission { [weak self] granted in
             Task { @MainActor in
                 guard let self else { return }
@@ -1457,6 +1476,26 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         webrtc.muted = callMuted
         sfu.muted = callMuted
         callEngine.muted = callMuted
+    }
+
+    func refreshSpeaking() {
+        var next = Set<String>()
+        if !callMuted, activeCall != nil {
+            next.insert(localCallIdentity)
+        }
+        if let roster = sfuRoster {
+            for person in roster.participants where person.tracks.contains(where: { $0.kind == "audio" }) {
+                if person.identity != localCallIdentity || !callMuted {
+                    // Audio level is sampled from the live WebRTC stats when available.
+                    if person.identity == localCallIdentity {
+                        if sfu.isSpeaking(localCallIdentity) || !callMuted { next.insert(person.identity) }
+                    } else if sfu.isSpeaking("remote") {
+                        next.insert(person.identity)
+                    }
+                }
+            }
+        }
+        if speakingIDs != next { speakingIDs = next }
     }
 
     func noteCallVideoChanged() {
@@ -1757,9 +1796,17 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 guard let self else { return }
                 let previous = self.sfuRoster?.participants.count ?? 0
                 self.sfuRoster = snapshot
+                let liveVideo = Set(snapshot.participants.filter { $0.cameraOn || $0.screenShare }.map(\.sessionId))
+                if liveVideo.isEmpty {
+                    self.groupRemoteVideoTracks = []
+                    self.remoteWebRTCVideo = false
+                    self.webrtcRemoteTrack = nil
+                    self.remoteCallJPEG = nil
+                }
                 if snapshot.participants.count != previous, previous != 0 {
                     self.rotateCallMediaKey()
                 }
+                self.refreshSpeaking()
             }
         }
         do {
@@ -2315,6 +2362,13 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     @discardableResult
     func relayDidReceive(mailbox: String, id: String, blob: Data) -> Bool {
+        if isKnownSocialMailbox(mailbox) {
+            if ingestGroupBlob(mailbox: mailbox, blob: blob) || ingestAlanRoomBlob(mailbox: mailbox, blob: blob) {
+                flushPersist()
+                return true
+            }
+            return noteDecryptFailure(id)
+        }
         if ingestGroupBlob(mailbox: mailbox, blob: blob) {
             flushPersist()
             return true
@@ -2341,11 +2395,35 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             }
         }
         if sawContact {
-            let fails = (decryptFailures[id] ?? 0) + 1
-            decryptFailures[id] = fails
-            if fails >= 3 { toast = "mesaj çözülemedi" }
+            return noteDecryptFailure(id)
         }
         return false
+    }
+
+    private func isKnownSocialMailbox(_ mailbox: String) -> Bool {
+        let key = mailbox.lowercased()
+        if groups.contains(where: { $0.mailbox.lowercased() == key }) { return true }
+        for alan in alanlar {
+            for room in alan.rooms where alanRoomMailbox(alan: alan, roomID: room.id).lowercased() == key {
+                return true
+            }
+        }
+        return false
+    }
+
+    private func noteDecryptFailure(_ id: String) -> Bool {
+        let fails = (decryptFailures[id] ?? 0) + 1
+        decryptFailures[id] = fails
+        if fails >= 3 {
+            decryptNotice = "Bir mesaj çözülemedi. Dokunarak kapatın."
+            decryptFailures[id] = nil
+            return true
+        }
+        return false
+    }
+
+    func dismissDecryptNotice() {
+        decryptNotice = nil
     }
 
     private func removeDestroyedContact(_ contact: Contact) {
@@ -2382,10 +2460,12 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func relayDidChange(connected: Bool) {
+        let was = relayConnected
         relayConnected = connected
-        if connected {
+        if connected && !was {
             watchOwnInbox()
             flushOutbox()
+            retryPendingInvites()
         }
     }
 

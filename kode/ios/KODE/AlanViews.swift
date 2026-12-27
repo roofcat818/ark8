@@ -95,6 +95,17 @@ struct AlanDetailView: View {
                         .foregroundStyle(model.palette.secondary)
                     Text("\(alan.members.count)/\(KodeLimits.alanMembersMax) üye")
                         .font(.caption)
+                    if alan.members.first(where: { $0.id == model.kodeID })?.role == .admin {
+                        ForEach(model.contacts.filter { contact in !alan.members.contains(where: { $0.id == contact.id }) }) { contact in
+                            Button("Davet et: \(contact.shownName)") {
+                                model.inviteToAlan(contact, alan: alan)
+                            }
+                        }
+                    }
+                    Button("Ayrıl", role: .destructive) { model.leaveAlan(alan) }
+                    if alan.members.first(where: { $0.id == model.kodeID })?.role == .admin {
+                        Button("Alanı sil", role: .destructive) { model.destroyAlan(alan) }
+                    }
                 }
                 Section("Odalar") {
                     ForEach(alan.rooms) { room in
@@ -110,6 +121,10 @@ struct AlanDetailView: View {
                             Text(member.displayName)
                             Spacer()
                             Text(member.role.turkishLabel).font(.caption).foregroundStyle(model.palette.secondary)
+                            if alan.members.first(where: { $0.id == model.kodeID })?.role == .admin, member.id != model.kodeID {
+                                Button("Çıkar") { model.kickAlanMember(member.id, alan: alan) }
+                                    .font(.caption)
+                            }
                         }
                     }
                 }
@@ -223,6 +238,11 @@ struct AlanRoomChatScreen: View {
                 ThreadSettingsSheet(threadID: threadID, members: alan.members, retention: room.retention, shareHistory: room.shareHistory)
             }
             .task { summary = await model.refreshRoomSummary(alanID: alan.id, roomID: room.id) }
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Temizle") { model.clearThread(threadID) }
+                }
+            }
         } else {
             KODEEmptyState(icon: "waveform", title: "Oda bulunamadı", detail: "Bu oda artık bu cihazda yok.")
         }

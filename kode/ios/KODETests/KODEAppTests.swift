@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 @testable import KODE
 import KODECore
 
@@ -113,6 +114,18 @@ final class KODEAppTests: XCTestCase {
                 userStartedReply: true
             )
         )
+    }
+
+    func testFeedJPEGShrinksBelowWorkerLimit() {
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 2400, height: 1800))
+        let image = renderer.image { ctx in
+            UIColor.orange.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 2400, height: 1800))
+        }
+        let raw = image.jpegData(compressionQuality: 0.95)!
+        let packed = MediaSanitizer.feedJPEG(from: raw)
+        XCTAssertNotNil(packed)
+        XCTAssertLessThan(packed!.count, 700_000)
     }
 
     func testDuressDecision() {

@@ -102,6 +102,12 @@ export class RelayHub extends DurableObject<Env> {
     for (const env of rows) {
       this.store.putEnvelope(env.mailbox, env.id, env.blob);
     }
+    const invites = await this.ctx.storage.list<{ blob: Uint8Array; expiresAt: number }>({ prefix: "alan:" });
+    const now = Date.now();
+    for (const [key, rec] of invites) {
+      if (rec.expiresAt > now) this.alanInvites.set(key.slice(5), rec);
+      else await this.ctx.storage.delete(key);
+    }
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -215,7 +221,9 @@ export class RelayHub extends DurableObject<Env> {
       const slot = typeof body?.s === "string" ? body.s.toLowerCase() : "";
       const blob = typeof body?.b === "string" ? decodeBlob(body.b) : null;
       if (!isHex(slot, INVITE_SLOT_HEX_LEN) || !blob) return json(400, { ok: false, c: "bad_invite" });
-      this.alanInvites.set(slot, { blob, expiresAt: Date.now() + 24 * 60 * 60 * 1000 });
+      const record = { blob, expiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000 };
+      this.alanInvites.set(slot, record);
+      await this.ctx.storage.put(`alan:${slot}`, record);
       this.ensureAwake();
       return json(200, { ok: true });
     }
@@ -223,9 +231,14 @@ export class RelayHub extends DurableObject<Env> {
       const body = await readJson(request);
       const slot = typeof body?.s === "string" ? body.s.toLowerCase() : "";
       if (!isHex(slot, INVITE_SLOT_HEX_LEN)) return json(400, { ok: false, c: "bad_invite" });
-      const hit = this.alanInvites.get(slot);
+      let hit = this.alanInvites.get(slot);
+      if (!hit) {
+        hit = await this.ctx.storage.get<{ blob: Uint8Array; expiresAt: number }>(`alan:${slot}`);
+        if (hit) this.alanInvites.set(slot, hit);
+      }
       if (!hit || hit.expiresAt <= Date.now()) {
         this.alanInvites.delete(slot);
+        await this.ctx.storage.delete(`alan:${slot}`);
         return json(404, { ok: false, c: "invite_missing" });
       }
       return json(200, { ok: true, b: encodeBlob(hit.blob) });
@@ -844,6 +857,12 @@ export class RelayHub extends DurableObject<Env> {
   private sweepAll(): void {
     this.store.sweep();
     const now = Date.now();
+    for (const [slot, rec] of this.alanInvites) {
+      if (rec.expiresAt <= now) {
+        this.alanInvites.delete(slot);
+        void this.ctx.storage.delete(`alan:${slot}`);
+      }
+    }
     for (const [room, slot] of this.callAudioRooms) {
       this.pruneCallAudio(slot, now);
       if (slot.frames.length === 0 && slot.waiters.size === 0) this.callAudioRooms.delete(room);

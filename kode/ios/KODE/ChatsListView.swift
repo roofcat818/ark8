@@ -177,7 +177,6 @@ struct ChatsListView: View {
     }
 
     private var pillPresence: PresenceStatus {
-        if !model.relayConnected { return .offline }
         return model.profile.presence
     }
 

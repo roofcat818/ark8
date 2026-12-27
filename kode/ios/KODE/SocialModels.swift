@@ -141,10 +141,36 @@ struct FeedKeyCard: Codable {
 
 struct GroupInviteCard: Codable {
     var group: KodeGroup
+    var inviteID: String? = nil
+    var expiresAt: Date? = nil
 }
 
 struct AlanInviteCard: Codable {
     var alan: KodeAlan
+    var inviteID: String? = nil
+    var expiresAt: Date? = nil
+}
+
+struct PendingInvite: Identifiable, Codable, Equatable {
+    var id: String
+    var kind: String
+    var title: String
+    var peerID: String
+    var peerName: String
+    var outgoing: Bool
+    var createdAt: Date
+    var expiresAt: Date
+    var group: KodeGroup?
+    var alan: KodeAlan?
+    var status: String
+
+    var isExpired: Bool { Date() >= expiresAt }
+}
+
+struct FeedActivityNotice: Codable, Equatable {
+    var postID: String
+    var kind: String
+    var text: String
 }
 
 struct GroupWireMessage: Codable {

@@ -56,6 +56,28 @@ enum MediaSanitizer {
         return stripEXIF(from: jpeg)
     }
 
+    /// Downscales and recompresses a feed photo so the sealed R2 object stays under the Worker limit.
+    static func feedJPEG(from imageData: Data, maxSide: CGFloat = 1280, maxBytes: Int = 650_000) -> Data? {
+        guard let image = UIImage(data: imageData) else { return nil }
+        let longest = max(image.size.width, image.size.height)
+        let scale = longest > maxSide ? maxSide / longest : 1
+        let size = CGSize(width: max(1, floor(image.size.width * scale)), height: max(1, floor(image.size.height * scale)))
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        format.opaque = true
+        let rendered = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: size))
+        }
+        var quality: CGFloat = 0.74
+        var jpeg = rendered.jpegData(compressionQuality: quality)
+        while let data = jpeg, data.count > maxBytes, quality > 0.38 {
+            quality -= 0.08
+            jpeg = rendered.jpegData(compressionQuality: quality)
+        }
+        guard let jpeg else { return nil }
+        return stripEXIF(from: jpeg)
+    }
+
     /// Burns story overlay text into the photo before E2EE upload.
     static func storyJPEG(from imageData: Data, overlay: String) -> Data? {
         guard let image = UIImage(data: imageData) else { return nil }

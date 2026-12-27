@@ -23,10 +23,14 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
     private var reconnectWork: DispatchWorkItem?
     private var lastURL = ""
     private var consecutiveFailures = 0
-    private var pollWaitMs = 1_500
+    private var pollWaitMs = 8_000
     private var pingTimer: DispatchSourceTimer?
     private var wsFailures = 0
     private var pendingPuts: [String: (Bool) -> Void] = [:]
+    private var connecting = false
+    private var reconnectAttempt = 0
+    private var offlineWork: DispatchWorkItem?
+    private var connectGeneration = 0
     var onPollCycle: (() -> Void)?
     var transportName: String { useHTTPS ? "https-poll" : (connected ? "websocket" : "connecting") }
 
@@ -38,15 +42,23 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
     }
 
     func connect(urlString: String) {
-        disconnect()
+        if lastURL == urlString, task != nil, connecting || (connected && !useHTTPS) {
+            resubscribe()
+            return
+        }
+        tearDownSocket(keepSession: false)
         lastURL = urlString
         guard let endpoint = Self.normalized(urlString) else { return }
+        connecting = true
         useHTTPS = false
         httpBase = endpoint.httpBase
+        connectGeneration += 1
+        let generation = connectGeneration
         let config = URLSessionConfiguration.ephemeral
         config.urlCache = URLCache(memoryCapacity: 0, diskCapacity: 0)
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
         config.httpCookieStorage = nil
+        config.waitsForConnectivity = true
         session = URLSession(configuration: config, delegate: self, delegateQueue: .main)
         var request = URLRequest(url: endpoint.wsURL)
         RelayAuth.apply(to: &request)
@@ -55,19 +67,19 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         listen()
         startPing()
         DeliveryMetrics.event("ws-connect", detail: endpoint.wsURL.absoluteString)
-        // Keep HTTPS poll as a backup if the upgrade is slow, but keep retrying WebSocket.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
-            guard let self, !self.connected else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+            guard let self, self.connectGeneration == generation, !self.connected || self.useHTTPS else { return }
             if let base = self.httpBase { self.startHTTPS(base: base, keepTryingSocket: true) }
         }
     }
 
     func ensureConnected() {
-        if connected && !useHTTPS { 
+        if regionBlocked { return }
+        if connected && !useHTTPS {
             if !watchedMailboxes().isEmpty { send(["t": "sub", "m": watchedMailboxes()]) }
             return
         }
-        if regionBlocked { return }
+        if connecting { return }
         if !lastURL.isEmpty {
             connect(urlString: lastURL)
             resubscribe()
@@ -80,23 +92,30 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
             send(["t": "ping"])
             DeliveryMetrics.event("ws-warm")
         }
-        startPing(interval: 8)
+        startPing(interval: 25)
     }
 
     func disconnect() {
-        reconnectWork?.cancel()
-        reconnectWork = nil
+        tearDownSocket(keepSession: false)
         pollTask?.cancel()
         pollTask = nil
+        useHTTPS = false
+        connecting = false
+        markOffline(immediate: true)
+    }
+
+    private func tearDownSocket(keepSession: Bool) {
+        reconnectWork?.cancel()
+        reconnectWork = nil
         pingTimer?.cancel()
         pingTimer = nil
         task?.cancel(with: .goingAway, reason: nil)
         task = nil
-        session?.invalidateAndCancel()
-        session = nil
-        connected = false
-        useHTTPS = false
-        delegate?.relayDidChange(connected: false)
+        if !keepSession {
+            session?.invalidateAndCancel()
+            session = nil
+        }
+        connecting = false
     }
 
     func watchInbox(_ token: String) {
@@ -125,6 +144,7 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
 
     private func noteRegionBlock() {
         regionBlocked = true
+        connecting = false
         connected = false
         delegate?.relayRegionBlocked()
         delegate?.relayDidChange(connected: false)
@@ -196,8 +216,10 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         send(["t": "inv.take", "s": slot])
     }
 
-    func putAlanInvite(slot: String, blob: Data) {
-        postJSON(path: "/v1/alan/put", body: ["s": slot, "b": blob.base64EncodedString()]) { _, _ in }
+    func putAlanInvite(slot: String, blob: Data, completion: ((Bool) -> Void)? = nil) {
+        postJSON(path: "/v1/alan/put", body: ["s": slot, "b": blob.base64EncodedString()]) { ok, _ in
+            completion?(ok)
+        }
     }
 
     func takeAlanInvite(slot: String, completion: @escaping (Data?) -> Void) {
@@ -210,12 +232,24 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         }
     }
 
+    func listFeed(parent: String) async -> [String] {
+        await withCheckedContinuation { continuation in
+            postJSON(path: "/v1/feed/list", body: ["parent": parent]) { ok, json in
+                continuation.resume(returning: (ok ? json?["ids"] as? [String] : nil) ?? [])
+            }
+        }
+    }
+
     func putFeed(id: String, kind: String, blob: Data, parent: String? = nil) async -> Bool {
+        await putFeedDetailed(id: id, kind: kind, blob: blob, parent: parent).ok
+    }
+
+    func putFeedDetailed(id: String, kind: String, blob: Data, parent: String? = nil) async -> (ok: Bool, code: String?) {
         await withCheckedContinuation { continuation in
             var body: [String: Any] = ["id": id, "kind": kind, "b": blob.base64EncodedString()]
             if let parent { body["parent"] = parent }
-            postJSON(path: "/v1/feed/put", body: body) { ok, _ in
-                continuation.resume(returning: ok)
+            postJSON(path: "/v1/feed/put", body: body) { ok, json in
+                continuation.resume(returning: (ok, json?["c"] as? String))
             }
         }
     }
@@ -401,6 +435,10 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
 
     private func noteSuccess() {
         consecutiveFailures = 0
+        reconnectAttempt = 0
+        connecting = false
+        offlineWork?.cancel()
+        offlineWork = nil
         if !connected {
             connected = true
             delegate?.relayDidChange(connected: true)
@@ -411,10 +449,22 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
 
     private func noteFailure() {
         consecutiveFailures += 1
-        if consecutiveFailures >= 3, connected {
-            connected = false
-            delegate?.relayDidChange(connected: false)
+        if consecutiveFailures >= 4 {
+            markOffline(immediate: false)
         }
+    }
+
+    private func markOffline(immediate: Bool) {
+        offlineWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.consecutiveFailures >= 4 || immediate else { return }
+            guard self.connected else { return }
+            self.connected = false
+            self.connecting = false
+            self.delegate?.relayDidChange(connected: false)
+        }
+        offlineWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + (immediate ? 0 : 8), execute: work)
     }
 
     private func rememberProcessed(_ id: String) -> Bool {
@@ -467,12 +517,13 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
     }
 
     private func postJSON(path: String, body: [String: Any], completion: @escaping (Bool, [String: Any]?) -> Void) {
-        guard let base = httpBase else {
+        let base = httpBase ?? URL(string: RelayConfig.baseURL)
+        guard let base else {
             completion(false, nil)
             return
         }
+        if httpBase == nil { httpBase = base }
         var request = URLRequest(url: base.appendingPathComponent(String(path.drop(while: { $0 == "/" }))))
-        // appendingPathComponent drops leading slash handling; build manually
         request.url = URL(string: path, relativeTo: base)?.absoluteURL
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -497,16 +548,21 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
 
     private func scheduleReconnect() {
         reconnectWork?.cancel()
+        let delay = min(30.0, pow(2.0, Double(min(reconnectAttempt, 4))))
+        reconnectAttempt += 1
         let work = DispatchWorkItem { [weak self] in
-            guard let self, !self.lastURL.isEmpty else { return }
+            guard let self, !self.lastURL.isEmpty, !self.regionBlocked else { return }
+            if self.connected && !self.useHTTPS { return }
             let token = self.inbox
+            self.connecting = false
+            self.task = nil
             self.connect(urlString: self.lastURL)
             if !token.isEmpty {
                 self.watchInbox(token)
             }
         }
         reconnectWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
     private func send(_ object: [String: Any], completion: ((Bool) -> Void)? = nil) {
@@ -524,12 +580,12 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         }
     }
 
-    private func startPing(interval: TimeInterval = 15) {
+    private func startPing(interval: TimeInterval = 25) {
         pingTimer?.cancel()
         let timer = DispatchSource.makeTimerSource(queue: .main)
         timer.schedule(deadline: .now() + interval, repeating: interval)
         timer.setEventHandler { [weak self] in
-            guard let self, !self.useHTTPS else { return }
+            guard let self, !self.useHTTPS, self.task != nil else { return }
             self.send(["t": "ping"])
         }
         pingTimer = timer
@@ -542,16 +598,18 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
             switch result {
             case .failure:
                 self.wsFailures += 1
-                self.connected = false
-                self.delegate?.relayDidChange(connected: false)
+                self.connecting = false
                 if let base = self.httpBase {
                     self.startHTTPS(base: base, keepTryingSocket: true)
+                } else {
+                    self.noteFailure()
                 }
             case .success(let message):
-                self.connected = true
+                self.noteSuccess()
                 self.useHTTPS = false
                 self.wsFailures = 0
-                self.delegate?.relayDidChange(connected: true)
+                self.pollTask?.cancel()
+                self.pollTask = nil
                 if case .string(let text) = message,
                    let data = text.data(using: .utf8),
                    let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -593,11 +651,10 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
 
     func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask, didOpenWithProtocol protocol: String?) {
         // A real 101 upgrade is required. Some proxies answer 200 with HTML and never open.
-        connected = true
         useHTTPS = false
         pollTask?.cancel()
         pollTask = nil
-        delegate?.relayDidChange(connected: true)
+        noteSuccess()
         DeliveryMetrics.event("ws-open")
         if !watchedMailboxes().isEmpty {
             send(["t": "sub", "m": watchedMailboxes()])
@@ -607,7 +664,7 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         if task is URLSessionWebSocketTask, let base = httpBase {
-            connected = false
+            connecting = false
             startHTTPS(base: base, keepTryingSocket: true)
         }
     }

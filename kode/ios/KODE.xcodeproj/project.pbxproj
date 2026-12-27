@@ -243,7 +243,7 @@
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SWIFT_EMIT_LOC_STRINGS = YES;
-				TARGETED_DEVICE_FAMILY = 1;
+				TARGETED_DEVICE_FAMILY = "1,2";
      ONLY_ACTIVE_ARCH = YES; }; name = Debug; };
 		9682063AC0CAB62434BD8AEB = {isa = XCBuildConfiguration; buildSettings = {
 				ARCHS = "$(ARCHS_STANDARD)";
@@ -267,7 +267,7 @@
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SWIFT_EMIT_LOC_STRINGS = YES;
-				TARGETED_DEVICE_FAMILY = 1;
+				TARGETED_DEVICE_FAMILY = "1,2";
      ONLY_ACTIVE_ARCH = NO; }; name = Release; };
 		3CC201F9AC800BDE2716E489 = {isa = XCConfigurationList; buildConfigurations = (479B83697E2DB78C9509FF26, 9682063AC0CAB62434BD8AEB); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 		C5774292F3CDDF3735D83028 = {isa = XCBuildConfiguration; buildSettings = {
@@ -283,7 +283,7 @@
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 1;
+				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/KODE.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/KODE";
      ONLY_ACTIVE_ARCH = YES; }; name = Debug; };
 		D7D1268773A416FE5DFB750C = {isa = XCBuildConfiguration; buildSettings = {
@@ -299,7 +299,7 @@
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 1;
+				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/KODE.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/KODE";
      ONLY_ACTIVE_ARCH = NO; }; name = Release; };
 		1570C4D0F100DFB5F1109AB7 = {isa = XCConfigurationList; buildConfigurations = (C5774292F3CDDF3735D83028, D7D1268773A416FE5DFB750C); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };

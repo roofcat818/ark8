@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import UIKit
 import WebRTC
 import KODECore
 
@@ -29,7 +30,7 @@ final class CallAudioController {
         if callActive {
             configureSession(activate: !callKitActive)
             if !userPickedOutput {
-                output = CallAudioRouteLogic.initialOutput(video: video, headsetAvailable: headsetAvailable)
+                output = CallAudioRouteLogic.initialOutput(video: video, headsetAvailable: headsetAvailable, pad: UIDevice.current.userInterfaceIdiom == .pad)
             }
             applyOverride()
             enableAudio()
@@ -43,7 +44,7 @@ final class CallAudioController {
         rtc.useManualAudio = true
         rtc.isAudioEnabled = false
         refreshRoute(followSystem: false)
-        output = CallAudioRouteLogic.initialOutput(video: video, headsetAvailable: headsetAvailable)
+        output = CallAudioRouteLogic.initialOutput(video: video, headsetAvailable: headsetAvailable, pad: UIDevice.current.userInterfaceIdiom == .pad)
         configureSession(activate: !callKitActive)
         applyOverride()
         if !callKitActive {

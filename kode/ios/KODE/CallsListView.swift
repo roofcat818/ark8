@@ -13,8 +13,7 @@ struct CallsListView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            VStack {
+        VStack {
                 Picker("Filtre", selection: $filter) {
                     Text(model.t("calls.all")).tag(0)
                     Text(model.t("calls.missed")).tag(1)
@@ -71,7 +70,6 @@ struct CallsListView: View {
                 Button(model.t("calls.clear"), role: .destructive) { model.clearCalls() }
                 Button(model.t("common.close"), role: .cancel) {}
             }
-        }
     }
 }
 
@@ -203,7 +201,9 @@ struct VoiceCallView: View {
     private var callRouteMenu: some View {
         Menu {
             Button("Hoparlör") { model.selectCallOutput(.speaker) }
-            Button("iPhone") { model.selectCallOutput(.receiver) }
+            if UIDevice.current.userInterfaceIdiom != .pad {
+                Button("iPhone") { model.selectCallOutput(.receiver) }
+            }
             Button("Kulaklık") { model.selectCallOutput(.headset) }
         } label: {
             VStack {
@@ -211,7 +211,7 @@ struct VoiceCallView: View {
                     .padding(12)
                     .background(model.palette.elevated)
                     .clipShape(Circle())
-                Text(CallAudioRouteLogic.label(for: model.callAudioOutput)).font(.caption2)
+                Text(CallAudioRouteLogic.label(for: model.callAudioOutput, pad: UIDevice.current.userInterfaceIdiom == .pad)).font(.caption2)
             }
         }
         .accessibilityLabel("Ses çıkışı")

@@ -6,7 +6,7 @@ enum DeliveryStatus: String, Codable {
 }
 
 enum MessageKind: String, Codable {
-    case text, voice, nudge, viewOncePhoto, viewOnceVideo, videoNote, feedVideo, system, destructedVoice
+    case text, voice, nudge, viewOncePhoto, viewOnceVideo, videoNote, feedVideo, system, destructedVoice, invite, notice
 }
 
 struct Contact: Identifiable, Codable, Equatable {

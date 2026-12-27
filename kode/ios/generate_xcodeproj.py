@@ -195,7 +195,7 @@ def main() -> None:
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SWIFT_EMIT_LOC_STRINGS = YES;
-				TARGETED_DEVICE_FAMILY = 1;
+				TARGETED_DEVICE_FAMILY = "1,2";
     """
     add(debug_tgt, f"{{isa = XCBuildConfiguration; buildSettings = {{{tgt_settings} ONLY_ACTIVE_ARCH = YES; }}; name = Debug; }}")
     add(release_tgt, f"{{isa = XCBuildConfiguration; buildSettings = {{{tgt_settings} ONLY_ACTIVE_ARCH = NO; }}; name = Release; }}")
@@ -214,7 +214,7 @@ def main() -> None:
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 1;
+				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/KODE.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/KODE";
     """
     add(debug_test, f"{{isa = XCBuildConfiguration; buildSettings = {{{test_settings} ONLY_ACTIVE_ARCH = YES; }}; name = Debug; }}")

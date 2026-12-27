@@ -1100,6 +1100,9 @@ final class KODECoreTests: XCTestCase {
         XCTAssertEqual(CallAudioRouteLogic.initialOutput(video: false, headsetAvailable: false), .receiver)
         XCTAssertEqual(CallAudioRouteLogic.initialOutput(video: true, headsetAvailable: false), .speaker)
         XCTAssertEqual(CallAudioRouteLogic.initialOutput(video: true, headsetAvailable: true), .headset)
+        XCTAssertEqual(CallAudioRouteLogic.initialOutput(video: false, headsetAvailable: false, pad: true), .speaker)
+        XCTAssertFalse(CallAudioRouteLogic.hasEarpiece(pad: true))
+        XCTAssertEqual(CallAudioRouteLogic.label(for: .receiver, pad: true), "Hoparlör")
     }
 
     func testFeedShareCopyAndStoryOverlay() {

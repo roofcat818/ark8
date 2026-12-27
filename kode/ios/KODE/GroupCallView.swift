@@ -61,11 +61,15 @@ struct GroupCallView: View {
         return Group {
             if cameras.isEmpty {
                 Color.clear.frame(height: 8)
+            } else if cameras.count == 1, let track = cameras.first {
+                WebRTCVideoView(track: track)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .ignoresSafeArea()
             } else {
                 LazyVGrid(columns: columns, spacing: 8) {
                     ForEach(Array(cameras.enumerated()), id: \.offset) { _, track in
                         WebRTCVideoView(track: track)
-                            .frame(minHeight: cameras.count == 1 ? 280 : 150)
+                            .frame(minHeight: 150)
                             .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
                     }
                 }
@@ -84,8 +88,18 @@ struct GroupCallView: View {
                         .frame(width: 48, height: 48)
                         .overlay(Text(String(person.identity.prefix(1)).uppercased()).font(.headline))
                         .overlay(
-                            Circle().stroke(model.callMuted && person.identity == model.localCallIdentity ? Color.clear : model.palette.accent, lineWidth: 2)
+                            Circle().stroke(model.speakingIDs.contains(person.identity) ? model.palette.accent : model.palette.hairline, lineWidth: model.speakingIDs.contains(person.identity) ? 4 : 2)
+                                .shadow(color: model.speakingIDs.contains(person.identity) ? model.palette.accent.opacity(0.8) : .clear, radius: 8)
                         )
+                        .overlay(alignment: .bottomTrailing) {
+                            if model.callMuted && person.identity == model.localCallIdentity {
+                                Image(systemName: "mic.slash.fill")
+                                    .font(.caption2)
+                                    .padding(4)
+                                    .background(model.palette.elevated)
+                                    .clipShape(Circle())
+                            }
+                        }
                     Text("Ses")
                         .font(KODEType.micro)
                         .foregroundStyle(model.palette.secondary)
@@ -113,7 +127,9 @@ struct GroupCallView: View {
                 control("Ekran", model.callScreenOn, "rectangle.on.rectangle") { model.toggleCallScreenShare() }
                 Menu {
                     Button("Hoparlör") { model.selectCallOutput(.speaker) }
-                    Button("iPhone") { model.selectCallOutput(.receiver) }
+                    if UIDevice.current.userInterfaceIdiom != .pad {
+                        Button("iPhone") { model.selectCallOutput(.receiver) }
+                    }
                     Button("Kulaklık") { model.selectCallOutput(.headset) }
                 } label: {
                     VStack(spacing: 6) {
@@ -121,7 +137,7 @@ struct GroupCallView: View {
                             .frame(width: 44, height: 44)
                             .background(model.palette.elevated)
                             .clipShape(Circle())
-                        Text(CallAudioRouteLogic.label(for: model.callAudioOutput)).font(KODEType.micro)
+                        Text(CallAudioRouteLogic.label(for: model.callAudioOutput, pad: UIDevice.current.userInterfaceIdiom == .pad)).font(KODEType.micro)
                     }
                 }
                 CallChatButton()

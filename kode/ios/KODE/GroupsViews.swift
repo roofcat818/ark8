@@ -92,6 +92,11 @@ struct GroupChatScreen: View {
             .sheet(isPresented: $showSettings) {
                 ThreadSettingsSheet(threadID: "g:\(group.id)", members: group.members, retention: group.retention, shareHistory: group.shareHistory)
             }
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Temizle") { model.clearThread("g:\(group.id)") }
+                }
+            }
         } else {
             KODEEmptyState(icon: "person.3", title: "Grup bulunamadı", detail: "Bu grup artık bu cihazda yok.")
         }
@@ -120,12 +125,20 @@ struct GroupMembersSheet: View {
                             Text(member.role.turkishLabel)
                                 .font(.caption)
                                 .foregroundStyle(model.palette.secondary)
+                            if group.role(of: model.kodeID) == .admin, member.id != model.kodeID {
+                                Button("Çıkar") { model.kickMember(member.id, from: group) }
+                                    .font(.caption)
+                            }
                         }
+                    }
+                    Button("Gruptan ayrıl", role: .destructive) { model.leaveGroup(group) }
+                    if group.role(of: model.kodeID) == .admin {
+                        Button("Grubu sil", role: .destructive) { model.destroyGroup(group) }
                     }
                     if group.role(of: model.kodeID) == .admin {
                         ForEach(model.contacts.filter { contact in !group.members.contains(where: { $0.id == contact.id }) }) { contact in
-                            Button("Ekle: \(contact.shownName)") {
-                                model.addMember(contact, to: group)
+                            Button("Davet et: \(contact.shownName)") {
+                                model.inviteToGroup(contact, group: group)
                             }
                         }
                     }

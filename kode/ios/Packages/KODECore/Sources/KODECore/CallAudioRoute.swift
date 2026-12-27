@@ -7,13 +7,15 @@ public enum CallAudioOutput: String, Equatable, Sendable {
 }
 
 public enum CallAudioRouteLogic {
-    public static func label(for output: CallAudioOutput) -> String {
+    public static func label(for output: CallAudioOutput, pad: Bool = false) -> String {
         switch output {
         case .speaker: return "Hoparlör"
-        case .receiver: return "iPhone"
+        case .receiver: return pad ? "Hoparlör" : "iPhone"
         case .headset: return "Kulaklık"
         }
     }
+
+    public static func hasEarpiece(pad: Bool) -> Bool { !pad }
 
     /// Speaker override is used only when the user asks for the loudspeaker and no headset owns the route.
     public static func wantsSpeakerOverride(requested: CallAudioOutput, headsetAvailable: Bool) -> Bool {
@@ -55,6 +57,13 @@ public enum CallAudioRouteLogic {
     /// First route for a new call. Video prefers the loudspeaker unless a headset is already connected.
     public static func initialOutput(video: Bool, headsetAvailable: Bool) -> CallAudioOutput {
         if headsetAvailable { return .headset }
-        return video ? .speaker : .receiver
+        if video { return .speaker }
+        return .receiver
+    }
+
+    public static func initialOutput(video: Bool, headsetAvailable: Bool, pad: Bool) -> CallAudioOutput {
+        if headsetAvailable { return .headset }
+        if pad { return .speaker }
+        return initialOutput(video: video, headsetAvailable: headsetAvailable)
     }
 }

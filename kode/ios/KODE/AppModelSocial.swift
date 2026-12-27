@@ -20,8 +20,10 @@ extension AppModel {
         alanlar = snap.alanlar
         feedItems = snap.feedItems.filter { !$0.isExpired }
         feedKeys = snap.feedKeys
+        pendingInvites = snap.pendingInvites.filter { !$0.isExpired }
         ensureFeedKey()
         watchOwnInbox()
+        reconcileSocialState()
     }
 
     func ensureFeedKey() {
@@ -68,6 +70,10 @@ extension AppModel {
     }
 
     func addMember(_ contact: Contact, to group: KodeGroup) {
+        inviteToGroup(contact, group: group)
+    }
+
+    func inviteToGroup(_ contact: Contact, group: KodeGroup) {
         guard let idx = groups.firstIndex(where: { $0.id == group.id }) else { return }
         guard groups[idx].role(of: kodeID) == .admin else {
             toast = "Yalnızca yönetici üye ekleyebilir"
@@ -77,12 +83,29 @@ extension AppModel {
             toast = "Grup en fazla 8 kişi olabilir"
             return
         }
-        groups[idx].members.append(GroupMember(id: contact.id, role: .member, displayName: contact.shownName, signingPub: contact.signingPub))
-        persist()
-        if let data = try? JSONEncoder().encode(GroupInviteCard(group: groups[idx])) {
-            transmit(kind: .group, body: data, to: contact, replyTo: nil, messageID: nil)
+        if groups[idx].members.contains(where: { $0.id == contact.id }) {
+            toast = "Bu kişi zaten grupta"
+            return
         }
-        watchSocialMailboxes()
+        let invite = PendingInvite(
+            id: UUID().uuidString,
+            kind: "group",
+            title: groups[idx].name,
+            peerID: contact.id,
+            peerName: contact.shownName,
+            outgoing: true,
+            createdAt: Date(),
+            expiresAt: Date().addingTimeInterval(7 * 24 * 3600),
+            group: groups[idx],
+            alan: nil,
+            status: "pending"
+        )
+        pendingInvites.removeAll { $0.kind == "group" && $0.peerID == contact.id && $0.group?.id == group.id && $0.status == "pending" }
+        pendingInvites.insert(invite, at: 0)
+        appendInviteMessage(invite, contactID: contact.id, outgoing: true)
+        sendInviteCard(invite, to: contact)
+        persist()
+        toast = "Davet gönderildi"
     }
 
     func sendGroupText(_ text: String, group: KodeGroup, replyTo: String? = nil, gif: Bool = false) {
@@ -199,6 +222,11 @@ extension AppModel {
             rooms: [KodeAlanRoom(id: UUID().uuidString, name: "Genel")],
             createdAt: Date()
         )
+        if let existing = alanlar.first(where: { $0.name == trimmed && $0.members.contains(where: { $0.id == kodeID && $0.role == .admin }) }) {
+            pendingOpenAlanID = existing.id
+            publishAlanInvite(existing)
+            return
+        }
         alanlar.insert(alan, at: 0)
         persist()
         publishAlanInvite(alan)
@@ -229,26 +257,105 @@ extension AppModel {
         relay.takeAlanInvite(slot: slot) { [weak self] blob in
             guard let self else { return }
             guard let blob, let card = try? JSONDecoder().decode(AlanInviteCard.self, from: blob) else {
-                self.toast = "Alan daveti bulunamadı"
+                self.toast = "Alan daveti bulunamadı. Kodu kontrol edip yeniden deneyin."
                 return
             }
-            var alan = card.alan
-            if alan.members.count >= KodeLimits.alanMembersMax {
-                self.toast = "Alan dolu"
+            if let expires = card.expiresAt, expires < Date() {
+                self.toast = "Davetin süresi dolmuş"
                 return
             }
-            if !alan.members.contains(where: { $0.id == self.kodeID }) {
-                alan.members.append(GroupMember(id: self.kodeID, role: .member, displayName: self.profile.displayName))
-            }
-            if let idx = self.alanlar.firstIndex(where: { $0.id == alan.id }) {
-                self.alanlar[idx] = alan
-            } else {
-                self.alanlar.insert(alan, at: 0)
-            }
-            self.persist()
-            self.watchSocialMailboxes()
-            self.toast = "Alana katıldınız"
+            self.acceptAlan(card.alan, announce: true)
         }
+    }
+
+    func inviteToAlan(_ contact: Contact, alan: KodeAlan) {
+        guard alan.members.first(where: { $0.id == kodeID })?.role == .admin else {
+            toast = "Yalnızca yönetici davet edebilir"
+            return
+        }
+        guard alan.members.count < KodeLimits.alanMembersMax else {
+            toast = "Alan dolu"
+            return
+        }
+        let invite = PendingInvite(
+            id: UUID().uuidString,
+            kind: "alan",
+            title: alan.name,
+            peerID: contact.id,
+            peerName: contact.shownName,
+            outgoing: true,
+            createdAt: Date(),
+            expiresAt: Date().addingTimeInterval(7 * 24 * 3600),
+            group: nil,
+            alan: alan,
+            status: "pending"
+        )
+        pendingInvites.removeAll { $0.kind == "alan" && $0.peerID == contact.id && $0.alan?.id == alan.id && $0.status == "pending" }
+        pendingInvites.insert(invite, at: 0)
+        appendInviteMessage(invite, contactID: contact.id, outgoing: true)
+        sendInviteCard(invite, to: contact)
+        publishAlanInvite(alan)
+        persist()
+        toast = "Davet gönderildi"
+    }
+
+    func acceptInvite(_ invite: PendingInvite) {
+        guard !invite.isExpired else {
+            toast = "Davetin süresi dolmuş"
+            updateInvite(invite.id, status: "expired")
+            return
+        }
+        if invite.kind == "group", var group = invite.group {
+            if !group.members.contains(where: { $0.id == kodeID }) {
+                group.members.append(GroupMember(id: kodeID, role: .member, displayName: profile.displayName.isEmpty ? kodeID : profile.displayName, signingPub: identity.publicIdentity.signing))
+            }
+            if let idx = groups.firstIndex(where: { $0.id == group.id }) {
+                groups[idx] = group
+            } else {
+                groups.insert(group, at: 0)
+            }
+            if let peer = contacts.first(where: { $0.id == invite.peerID }),
+               let data = try? JSONEncoder().encode(GroupInviteCard(group: group, inviteID: invite.id, expiresAt: invite.expiresAt)) {
+                transmit(kind: .group, body: data, to: peer, replyTo: nil, messageID: invite.id)
+            }
+            watchSocialMailboxes()
+            toast = "\(group.name) grubuna katıldınız"
+        } else if invite.kind == "alan", let alan = invite.alan {
+            acceptAlan(alan, announce: true)
+            if let peer = contacts.first(where: { $0.id == invite.peerID }),
+               let latest = alanlar.first(where: { $0.id == alan.id }),
+               let data = try? JSONEncoder().encode(AlanInviteCard(alan: latest, inviteID: invite.id, expiresAt: invite.expiresAt)) {
+                transmit(kind: .alan, body: data, to: peer, replyTo: nil, messageID: invite.id)
+            }
+        }
+        updateInvite(invite.id, status: "accepted")
+        persist()
+    }
+
+    func declineInvite(_ invite: PendingInvite) {
+        updateInvite(invite.id, status: "declined")
+        persist()
+    }
+
+    private func acceptAlan(_ incoming: KodeAlan, announce: Bool) {
+        var alan = incoming
+        if alan.members.count >= KodeLimits.alanMembersMax, !alan.members.contains(where: { $0.id == kodeID }) {
+            toast = "Alan dolu"
+            return
+        }
+        if !alan.members.contains(where: { $0.id == kodeID }) {
+            alan.members.append(GroupMember(id: kodeID, role: .member, displayName: profile.displayName.isEmpty ? kodeID : profile.displayName, signingPub: identity.publicIdentity.signing))
+        }
+        if let idx = alanlar.firstIndex(where: { $0.id == alan.id }) {
+            alanlar[idx] = alan
+        } else {
+            alanlar.insert(alan, at: 0)
+        }
+        persist()
+        watchSocialMailboxes()
+        publishAlanInvite(alan)
+        pendingOpenAlanID = alan.id
+        if announce { toast = "Alana katıldınız" }
     }
 
     func startAlanRoomCall(alan: KodeAlan, room: KodeAlanRoom) {
@@ -312,17 +419,46 @@ extension AppModel {
             comments: [],
             viewCount: 0
         )
-        guard let plain = try? JSONEncoder().encode(item),
-              let sealed = try? FeedCrypto.seal(plain, feedKey: localFeedKey()) else { return false }
-        let ok = await relay.putFeed(id: item.id, kind: kind, blob: sealed)
-        if !ok {
-            toast = "Gönderi yüklenemedi"
+        var prepared = item
+        if let imageJPEG {
+            guard let compressed = MediaSanitizer.feedJPEG(from: imageJPEG) else {
+                toast = "Fotoğraf hazırlanamadı"
+                return false
+            }
+            prepared.imageJPEG = compressed
+        }
+        guard let plain = try? JSONEncoder().encode(prepared),
+              let sealed = try? FeedCrypto.seal(plain, feedKey: localFeedKey()) else {
+            toast = "Gönderi şifrelenemedi"
             return false
         }
-        feedItems.insert(item, at: 0)
+        if sealed.count > 1_400_000 {
+            toast = "Fotoğraf çok büyük. Daha küçük bir görsel seçin."
+            return false
+        }
+        var result = await relay.putFeedDetailed(id: prepared.id, kind: kind, blob: sealed)
+        if !result.ok {
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            result = await relay.putFeedDetailed(id: prepared.id, kind: kind, blob: sealed)
+        }
+        if !result.ok {
+            toast = feedUploadError(result.code, story: story)
+            return false
+        }
+        feedItems.insert(prepared, at: 0)
         persist()
-        shareFeedKeyAndNotice(item)
+        shareFeedKeyAndNotice(prepared)
         return true
+    }
+
+    private func feedUploadError(_ code: String?, story: Bool) -> String {
+        switch code {
+        case "too_large": return "Fotoğraf sunucu sınırını aşıyor"
+        case "feed_unavailable": return "Akış şu an kullanılamıyor"
+        case "region_not_allowed": return "KODE şu an yalnızca Türkiye'de kullanılabilir."
+        case "rate_limited": return "Çok hızlı denendi. Biraz sonra yeniden deneyin."
+        default: return story ? "Hikâye yüklenemedi. Yeniden deneyin." : "Gönderi yüklenemedi. Yeniden deneyin."
+        }
     }
 
     func refreshFeed() async {
@@ -337,35 +473,100 @@ extension AppModel {
         guard let idx = feedItems.firstIndex(where: { $0.id == item.id }) else { return }
         feedItems[idx].liked.toggle()
         persist()
-        Task { await putFeedReact(parent: item.id, text: feedItems[idx].liked ? "like" : "unlike") }
+        let liked = feedItems[idx].liked
+        Task { await putFeedReact(parent: item.id, text: liked ? "like" : "unlike") }
+        if liked { notifyFeedAuthor(item, kind: "like", text: item.kind == "story" ? "hikâyeni beğendi" : "gönderini beğendi") }
     }
 
     func commentFeed(_ item: KodeFeedItem, text: String) {
+        guard item.kind != "story" else { return }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, let idx = feedItems.firstIndex(where: { $0.id == item.id }) else { return }
         let row = KodeFeedComment(id: UUID().uuidString, authorID: kodeID, authorName: profile.displayName, text: trimmed, createdAt: Date())
         feedItems[idx].comments.append(row)
         persist()
-        Task { await putFeedReact(parent: item.id, text: trimmed) }
+        Task { await putFeedReact(parent: item.id, text: "comment:\(trimmed)") }
+        notifyFeedAuthor(item, kind: "comment", text: "yorum yaptı: \(trimmed)")
     }
 
     func markFeedViewed(_ item: KodeFeedItem) {
+        guard item.kind == "story" else { return }
+        Task { await putFeedReact(parent: item.id, text: "view") }
+    }
+
+    func refreshFeedReactions(_ item: KodeFeedItem) async {
+        let ids = await relay.listFeed(parent: item.id)
+        guard let key = feedKeys[item.authorID] ?? (item.authorID == kodeID ? localFeedKey() : nil) else { return }
+        var likes = 0
+        var comments: [KodeFeedComment] = []
+        var viewers: [String] = []
+        for id in ids {
+            guard let blob = await relay.getFeed(id: id),
+                  let plain = try? FeedCrypto.open(blob, feedKey: key),
+                  let text = String(data: plain, encoding: .utf8) else { continue }
+            if text == "like" { likes += 1 }
+            if text == "view" { viewers.append(id) }
+            if text.hasPrefix("comment:") {
+                comments.append(KodeFeedComment(id: id, authorID: "", authorName: "Arkadaş", text: String(text.dropFirst(8)), createdAt: Date()))
+            }
+        }
         guard let idx = feedItems.firstIndex(where: { $0.id == item.id }) else { return }
-        feedItems[idx].viewCount += 1
+        if item.kind != "story" {
+            feedItems[idx].comments = comments.isEmpty ? feedItems[idx].comments : comments
+        }
+        feedItems[idx].viewCount = item.kind == "story" ? viewers.count : 0
+        persist()
+        _ = likes
+    }
+
+    private func notifyFeedAuthor(_ item: KodeFeedItem, kind: String, text: String) {
+        guard item.authorID != kodeID, let contact = contacts.first(where: { $0.id == item.authorID }) else { return }
+        let notice = FeedActivityNotice(postID: item.id, kind: kind, text: "\(profile.displayName) \(text)")
+        if let data = try? JSONEncoder().encode(notice) {
+            transmit(kind: .alan, body: data, to: contact, replyTo: nil, messageID: nil)
+        }
     }
 
     func handleSocialPayload(_ payload: InnerPayload, from contact: Contact) -> Bool {
         switch payload.kind {
         case .group:
+            if let obj = try? JSONSerialization.jsonObject(with: payload.body) as? [String: String] {
+                if let id = obj["destroy"] ?? obj["kick"] {
+                    groups.removeAll { $0.id == id }
+                    clearThread("g:\(id)")
+                    persist()
+                    watchSocialMailboxes()
+                    toast = obj["destroy"] != nil ? "Grup silindi" : "Gruptan çıkarıldınız"
+                    return true
+                }
+            }
             if let card = try? JSONDecoder().decode(GroupInviteCard.self, from: payload.body) {
+                if card.inviteID != nil, !card.group.members.contains(where: { $0.id == kodeID }) {
+                    receiveInvite(
+                        PendingInvite(
+                            id: card.inviteID ?? UUID().uuidString,
+                            kind: "group",
+                            title: card.group.name,
+                            peerID: contact.id,
+                            peerName: contact.shownName,
+                            outgoing: false,
+                            createdAt: Date(),
+                            expiresAt: card.expiresAt ?? Date().addingTimeInterval(7 * 24 * 3600),
+                            group: card.group,
+                            alan: nil,
+                            status: "pending"
+                        ),
+                        from: contact
+                    )
+                    return true
+                }
                 if let idx = groups.firstIndex(where: { $0.id == card.group.id }) {
                     groups[idx] = card.group
-                } else {
+                } else if card.group.members.contains(where: { $0.id == kodeID }) {
                     groups.insert(card.group, at: 0)
                 }
                 persist()
                 watchSocialMailboxes()
-                toast = "\(card.group.name) grubuna eklendiniz"
                 return true
             }
             return true
@@ -383,12 +584,38 @@ extension AppModel {
             return true
         case .alan:
             if let card = try? JSONDecoder().decode(AlanInviteCard.self, from: payload.body) {
-                if let idx = alanlar.firstIndex(where: { $0.id == card.alan.id }) {
-                    alanlar[idx] = card.alan
-                } else {
-                    alanlar.insert(card.alan, at: 0)
+                if card.inviteID != nil, !alanlar.contains(where: { $0.id == card.alan.id }) {
+                    receiveInvite(
+                        PendingInvite(
+                            id: card.inviteID ?? UUID().uuidString,
+                            kind: "alan",
+                            title: card.alan.name,
+                            peerID: contact.id,
+                            peerName: contact.shownName,
+                            outgoing: false,
+                            createdAt: Date(),
+                            expiresAt: card.expiresAt ?? Date().addingTimeInterval(7 * 24 * 3600),
+                            group: nil,
+                            alan: card.alan,
+                            status: "pending"
+                        ),
+                        from: contact
+                    )
+                    return true
                 }
-                persist()
+                if let idx = alanlar.firstIndex(where: { $0.id == card.alan.id }) {
+                    var merged = card.alan
+                    for member in alanlar[idx].members where !merged.members.contains(where: { $0.id == member.id }) {
+                        merged.members.append(member)
+                    }
+                    alanlar[idx] = merged
+                    persist()
+                    watchSocialMailboxes()
+                }
+                return true
+            }
+            if let notice = try? JSONDecoder().decode(FeedActivityNotice.self, from: payload.body) {
+                appendNotice(notice, from: contact)
                 return true
             }
             return true
@@ -675,8 +902,163 @@ extension AppModel {
     }
 
     private func publishAlanInvite(_ alan: KodeAlan) {
-        guard let blob = try? JSONEncoder().encode(AlanInviteCard(alan: alan)) else { return }
-        relay.putAlanInvite(slot: alanSlot(alan.inviteCode), blob: blob)
+        guard let blob = try? JSONEncoder().encode(AlanInviteCard(alan: alan, inviteID: nil, expiresAt: Date().addingTimeInterval(7 * 24 * 3600))) else { return }
+        relay.putAlanInvite(slot: alanSlot(alan.inviteCode), blob: blob) { [weak self] ok in
+            if !ok {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                    self?.relay.putAlanInvite(slot: self?.alanSlot(alan.inviteCode) ?? "", blob: blob)
+                }
+            }
+        }
+    }
+
+    func retryPendingInvites() {
+        pendingInvites.removeAll { $0.isExpired && $0.status == "pending" }
+        for invite in pendingInvites where invite.outgoing && invite.status == "pending" {
+            if let contact = contacts.first(where: { $0.id == invite.peerID }) {
+                sendInviteCard(invite, to: contact)
+            }
+        }
+        for alan in alanlar where alan.members.contains(where: { $0.id == kodeID && $0.role == .admin }) {
+            publishAlanInvite(alan)
+        }
+    }
+
+    func reconcileSocialState() {
+        groups.removeAll { $0.members.isEmpty || !$0.members.contains(where: { $0.id == kodeID }) }
+        alanlar.removeAll { $0.members.isEmpty || !$0.members.contains(where: { $0.id == kodeID }) }
+        pendingInvites.removeAll { $0.isExpired }
+        persist()
+        watchSocialMailboxes()
+    }
+
+    private func sendInviteCard(_ invite: PendingInvite, to contact: Contact) {
+        if invite.kind == "group", let group = invite.group,
+           let data = try? JSONEncoder().encode(GroupInviteCard(group: group, inviteID: invite.id, expiresAt: invite.expiresAt)) {
+            transmit(kind: .group, body: data, to: contact, replyTo: nil, messageID: invite.id)
+        } else if invite.kind == "alan", let alan = invite.alan,
+                  let data = try? JSONEncoder().encode(AlanInviteCard(alan: alan, inviteID: invite.id, expiresAt: invite.expiresAt)) {
+            transmit(kind: .alan, body: data, to: contact, replyTo: nil, messageID: invite.id)
+        }
+    }
+
+    private func receiveInvite(_ invite: PendingInvite, from contact: Contact) {
+        if invite.isExpired { return }
+        if pendingInvites.contains(where: { $0.id == invite.id }) { return }
+        pendingInvites.insert(invite, at: 0)
+        appendInviteMessage(invite, contactID: contact.id, outgoing: false)
+        persist()
+    }
+
+    private func updateInvite(_ id: String, status: String) {
+        if let idx = pendingInvites.firstIndex(where: { $0.id == id }) {
+            pendingInvites[idx].status = status
+        }
+        if let idx = messages.firstIndex(where: { $0.id == id }) {
+            messages[idx].payloadJSON = status
+        }
+    }
+
+    private func appendInviteMessage(_ invite: PendingInvite, contactID: String, outgoing: Bool) {
+        if messages.contains(where: { $0.id == invite.id }) { return }
+        messages.append(ChatMessage(
+            id: invite.id,
+            contactID: contactID,
+            kind: .invite,
+            text: invite.kind == "alan" ? "\(invite.title) Alan daveti" : "\(invite.title) grup daveti",
+            audioFile: nil,
+            mediaFile: nil,
+            outgoing: outgoing,
+            createdAt: invite.createdAt,
+            expiresAt: invite.expiresAt,
+            status: outgoing ? .sent : .delivered,
+            replyTo: nil,
+            reaction: nil,
+            listened: true,
+            collapsed: false,
+            payloadJSON: invite.status
+        ))
+    }
+
+    private func appendNotice(_ notice: FeedActivityNotice, from contact: Contact) {
+        let id = "notice-\(notice.postID)-\(notice.kind)-\(contact.id)"
+        if messages.contains(where: { $0.id == id }) { return }
+        messages.append(ChatMessage(
+            id: id,
+            contactID: contact.id,
+            kind: .notice,
+            text: notice.text,
+            audioFile: nil,
+            mediaFile: nil,
+            outgoing: false,
+            createdAt: Date(),
+            expiresAt: Date().addingTimeInterval(24 * 3600),
+            status: .delivered,
+            replyTo: nil,
+            reaction: nil,
+            listened: true,
+            collapsed: false,
+            payloadJSON: notice.postID
+        ))
+        persist()
+    }
+
+    func clearThread(_ threadID: String) {
+        for msg in messages where msg.contactID == threadID {
+            if let file = msg.audioFile { vault.deleteBlob(file) }
+            if let file = msg.mediaFile { vault.deleteBlob(file) }
+        }
+        messages.removeAll { $0.contactID == threadID }
+        persist()
+    }
+
+    func leaveGroup(_ group: KodeGroup) {
+        groups.removeAll { $0.id == group.id }
+        clearThread("g:\(group.id)")
+        watchSocialMailboxes()
+    }
+
+    func destroyGroup(_ group: KodeGroup) {
+        guard group.role(of: kodeID) == .admin else { return }
+        for member in group.members where member.id != kodeID {
+            if let contact = contacts.first(where: { $0.id == member.id }),
+               let data = try? JSONEncoder().encode(["destroy": group.id]) {
+                transmit(kind: .group, body: data, to: contact, replyTo: nil, messageID: nil)
+            }
+        }
+        leaveGroup(group)
+    }
+
+    func kickMember(_ memberID: String, from group: KodeGroup) {
+        guard group.role(of: kodeID) == .admin, memberID != kodeID else { return }
+        guard let idx = groups.firstIndex(where: { $0.id == group.id }) else { return }
+        groups[idx].members.removeAll { $0.id == memberID }
+        persist()
+        if let contact = contacts.first(where: { $0.id == memberID }),
+           let data = try? JSONEncoder().encode(["kick": group.id]) {
+            transmit(kind: .group, body: data, to: contact, replyTo: nil, messageID: nil)
+        }
+    }
+
+    func leaveAlan(_ alan: KodeAlan) {
+        alanlar.removeAll { $0.id == alan.id }
+        for room in alan.rooms {
+            clearThread(CallChrome.alanRoomContactID(alanID: alan.id, roomID: room.id))
+        }
+        watchSocialMailboxes()
+    }
+
+    func destroyAlan(_ alan: KodeAlan) {
+        guard alan.members.first(where: { $0.id == kodeID })?.role == .admin else { return }
+        leaveAlan(alan)
+    }
+
+    func kickAlanMember(_ memberID: String, alan: KodeAlan) {
+        guard alan.members.first(where: { $0.id == kodeID })?.role == .admin, memberID != kodeID else { return }
+        guard let idx = alanlar.firstIndex(where: { $0.id == alan.id }) else { return }
+        alanlar[idx].members.removeAll { $0.id == memberID }
+        persist()
+        publishAlanInvite(alanlar[idx])
     }
 
     private func alanSlot(_ code: String) -> String {
