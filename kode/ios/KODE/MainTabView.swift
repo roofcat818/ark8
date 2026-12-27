@@ -32,10 +32,15 @@ struct MainTabView: View {
         .onAppear { KODETabChrome.apply() }
         .background(model.palette.background.ignoresSafeArea())
         .safeAreaInset(edge: .top, spacing: 0) {
-            if model.showsAlanHangoutBar, let call = model.activeCall {
-                AlanHangoutBar(title: call.contactName)
-            } else if model.callMinimized, let call = model.activeCall, !model.isAlanHangout {
-                CallMinimizedBar(call: call)
+            VStack(spacing: 0) {
+                if !model.hidesTabBar {
+                    KODEPersistentTopBar()
+                }
+                if model.showsAlanHangoutBar, let call = model.activeCall {
+                    AlanHangoutBar(title: call.contactName)
+                } else if model.callMinimized, let call = model.activeCall, !model.isAlanHangout {
+                    CallMinimizedBar(call: call)
+                }
             }
         }
         .background(TabReselectHook {
@@ -110,6 +115,61 @@ struct MainTabView: View {
                 model.selectedTab = next
             }
         )
+    }
+}
+
+struct KODEPersistentTopBar: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        HStack {
+            Button { model.showIdentity = true } label: {
+                HStack(spacing: 8) {
+                    ZStack {
+                        Circle()
+                            .stroke(model.profile.presence.semanticColor.opacity(0.9), lineWidth: 2)
+                            .frame(width: 36, height: 36)
+                            .shadow(color: model.profile.presence.semanticColor.opacity(0.7), radius: 6)
+                        Group {
+                            if let image = model.profileImage() {
+                                Image(uiImage: image).resizable().scaledToFill()
+                            } else {
+                                KAvatar(name: model.profile.displayName.isEmpty ? "K" : model.profile.displayName, size: 30)
+                            }
+                        }
+                        .frame(width: 30, height: 30)
+                        .clipShape(Circle())
+                    }
+                    Text(model.profile.presence.pillLabel)
+                        .font(KODEType.caption.weight(.semibold))
+                        .foregroundStyle(model.palette.text)
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .background(model.palette.elevated)
+                .clipShape(Capsule())
+                .overlay(Capsule().stroke(model.palette.hairline, lineWidth: 1))
+            }
+            .buttonStyle(KODEPressButtonStyle())
+            .accessibilityLabel("Kimliğim")
+            Spacer()
+            Button { model.selectedTab = 2; model.showFeedActivity = true } label: {
+                ZStack(alignment: .topTrailing) {
+                    Image(systemName: "bell")
+                        .foregroundStyle(model.palette.text)
+                        .frame(width: 32, height: 32)
+                    if model.unreadActivityCount > 0 {
+                        Circle().fill(model.palette.accent).frame(width: 8, height: 8)
+                    }
+                }
+            }
+            .accessibilityLabel("Bildirimler")
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
+        .padding(.bottom, 4)
+        .background(model.palette.background)
     }
 }
 

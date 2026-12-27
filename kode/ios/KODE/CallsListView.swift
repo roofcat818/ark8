@@ -253,7 +253,7 @@ struct VoiceCallView: View {
                     }
                 }
                 .navigationTitle("Katılımcı ekle")
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Kapat") { showAddParticipant = false } } }
+                .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton { showAddParticipant = false } } }
             }
             .presentationDetents([.medium])
         }

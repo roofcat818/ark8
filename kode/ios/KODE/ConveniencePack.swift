@@ -91,7 +91,7 @@ struct ForwardPicker: View {
             .scrollContentBackground(.hidden)
             .background(model.palette.background)
             .navigationTitle("İlet")
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Kapat") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
         }
     }
 }
@@ -153,7 +153,7 @@ struct MediaSendPreview: View {
             }
             .background(model.palette.background)
             .navigationTitle("Önizleme")
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Kapat") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
         }
     }
 
@@ -209,7 +209,7 @@ struct ChatMediaGallery: View {
             }
             .background(model.palette.background)
             .navigationTitle("Sohbet medyası")
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Kapat") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
             .fullScreenCover(isPresented: Binding(get: { photo != nil }, set: { if !$0 { photo = nil } })) {
                 if let photo { PhotoViewer(image: photo) }
             }

@@ -111,11 +111,8 @@ struct AlanlarView: View {
         }
         .background(model.palette.background.ignoresSafeArea())
         .navigationTitle("Alanlar")
-        .navigationBarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(.inline)
         .onAppear { model.viewingAlanID = nil }
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) { AccountAvatarButton() }
-        }
         .refreshable {
             model.watchSocialMailboxes()
             await refreshAlanVoice()
@@ -293,14 +290,20 @@ struct AlanDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                VStack(spacing: 1) {
-                    Text(alan?.name ?? "Alan")
-                        .font(.headline)
-                        .foregroundStyle(model.palette.text)
-                    Text("Alanlar")
-                        .font(.caption2)
-                        .foregroundStyle(model.palette.secondary)
+                Button { showSettings = true } label: {
+                    HStack(spacing: 8) {
+                        if let alan {
+                            AlanIconView(alan: alan, size: 28)
+                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        }
+                        Text(alan?.name ?? "Alan")
+                            .font(.headline)
+                            .foregroundStyle(model.palette.text)
+                            .lineLimit(1)
+                    }
                 }
+                .buttonStyle(KODEPressButtonStyle())
+                .accessibilityLabel("Alan ayarları")
             }
         }
         .kodeScrollChrome()
@@ -349,7 +352,7 @@ struct AlanDetailView: View {
                 }
                 .padding(24)
                 .navigationTitle("Üye")
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Kapat") { selectedMember = nil } } }
+                .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton { selectedMember = nil } } }
             }
             .presentationDetents([.medium])
         }
@@ -1135,7 +1138,7 @@ struct AlanSettingsView: View {
             .navigationTitle("Alan ayarları")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Kapat") { dismiss() } }
+                ToolbarItem(placement: .topBarTrailing) { KCloseButton() }
                 if isAdmin {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Kaydet") {
@@ -1420,7 +1423,7 @@ struct AlanSettingsView: View {
             }
             .padding(24)
             .navigationTitle("Üye")
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Kapat") { selectedMember = nil } } }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton { selectedMember = nil } } }
         }
         .presentationDetents([.medium])
     }

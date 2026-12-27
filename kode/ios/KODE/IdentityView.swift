@@ -16,8 +16,8 @@ struct IdentityView: View {
             .navigationTitle("Kimliğim")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(model.t("common.close")) { model.showIdentity = false }
+                ToolbarItem(placement: .topBarTrailing) {
+                    KCloseButton { model.showIdentity = false }
                 }
             }
         }
@@ -33,9 +33,12 @@ struct KimligimCard: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            KAvatar(name: model.profile.displayName.isEmpty ? "K" : model.profile.displayName, size: 84)
+            ProfileAvatarView(size: 84)
             Text(model.profile.displayName.isEmpty ? "KODE" : model.profile.displayName)
                 .font(KODEType.title)
+            PresenceEditor()
+            Button("Ayarlar") { model.showSettings = true }
+                .buttonStyle(KODESecondaryButtonStyle())
             if !kodeAdi.isEmpty, !model.settings.hideUsername {
                 Text("@\(kodeAdi)")
                     .font(KODEType.caption)

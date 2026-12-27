@@ -234,8 +234,8 @@ struct ChatScreen: View {
                     .navigationTitle(card.title)
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button(model.t("common.close")) { playingFeed = nil }
+                        ToolbarItem(placement: .topBarTrailing) {
+                            KCloseButton { playingFeed = nil }
                         }
                     }
             }
@@ -1390,8 +1390,8 @@ struct ContactDetailSheet: View {
             .navigationTitle("Kişi Detayı")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Kapat") { dismiss() }
+                ToolbarItem(placement: .topBarTrailing) {
+                    KCloseButton()
                 }
             }
         }

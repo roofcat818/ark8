@@ -187,8 +187,8 @@ struct ReportSheet: View {
             }
             .navigationTitle(title)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Kapat") { dismiss() }
+                ToolbarItem(placement: .topBarTrailing) {
+                    KCloseButton()
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Gönder") {

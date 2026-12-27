@@ -25,47 +25,87 @@ struct PresenceDot: View {
     }
 }
 
-struct PresencePickerSheet: View {
+struct PresenceEditor: View {
     @EnvironmentObject var model: AppModel
-    @Environment(\.dismiss) private var dismiss
     @State private var note = ""
     @State private var duration: PresenceDuration = .untilChanged
 
     var body: some View {
-        NavigationStack {
-            List {
-                ForEach(PresenceStatus.switcherCases, id: \.self) { status in
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(PresenceStatus.switcherCases, id: \.self) { status in
+                Button {
+                    model.setPresence(status, note: note, duration: duration)
+                } label: {
+                    HStack(spacing: 12) {
+                        PresenceDot(status: status, size: 16)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(status.turkishLabel).foregroundStyle(model.palette.text)
+                            Text(status.explanation).font(.caption).foregroundStyle(model.palette.secondary)
+                        }
+                        Spacer()
+                        if model.profile.presence == status {
+                            Image(systemName: "checkmark").foregroundStyle(model.palette.accent)
+                        }
+                    }
+                    .padding(12)
+                    .background(model.palette.elevated)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .buttonStyle(KODEPressButtonStyle())
+            }
+            Text("Özel not")
+                .font(KODEType.caption.weight(.semibold))
+                .foregroundStyle(model.palette.secondary)
+            TextField("Maçtayım", text: $note)
+                .padding(12)
+                .background(model.palette.elevated)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .onChange(of: note) { _, value in
+                    note = PresenceRules.clampNote(value)
+                }
+            Text("Süre")
+                .font(KODEType.caption.weight(.semibold))
+                .foregroundStyle(model.palette.secondary)
+            VStack(spacing: 8) {
+                ForEach(PresenceDuration.allCases, id: \.self) { item in
                     Button {
-                        model.setPresence(status, note: note, duration: duration)
-                        dismiss()
+                        duration = item
+                        model.setPresence(model.profile.presence, note: note, duration: item)
                     } label: {
-                        HStack(spacing: 12) {
-                            PresenceDot(status: status, size: 16)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(status.turkishLabel).foregroundStyle(model.palette.text)
-                                Text(status.explanation).font(.caption).foregroundStyle(model.palette.secondary)
+                        HStack {
+                            Text(item.turkishLabel)
+                                .foregroundStyle(model.palette.text)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer()
+                            if duration == item {
+                                Image(systemName: "checkmark").foregroundStyle(model.palette.accent)
                             }
                         }
+                        .padding(12)
+                        .background(model.palette.elevated)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
-                }
-                Section("Özel not") {
-                    TextField("Maçtayım", text: $note)
-                        .onChange(of: note) { _, value in
-                            note = PresenceRules.clampNote(value)
-                        }
-                }
-                Section("Süre") {
-                    Picker("Süre", selection: $duration) {
-                        ForEach(PresenceDuration.allCases, id: \.self) { item in
-                            Text(item.turkishLabel).tag(item)
-                        }
-                    }
-                    .pickerStyle(.segmented)
+                    .buttonStyle(KODEPressButtonStyle())
                 }
             }
+        }
+        .onAppear { note = model.profile.presenceNote }
+    }
+}
+
+struct PresencePickerSheet: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                PresenceEditor()
+                    .padding(16)
+            }
+            .background(model.palette.background.ignoresSafeArea())
             .navigationTitle("Durum")
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Kapat") { dismiss() } } }
-            .onAppear { note = model.profile.presenceNote }
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
         }
     }
 }

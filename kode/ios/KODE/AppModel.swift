@@ -37,6 +37,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var showNowPlaying = false
     @Published var showSettings = false
     @Published var showIdentity = false
+    @Published var showFeedActivity = false
     @Published var miniPlayer: FeedVideoCard?
     @Published var incomingBanner: IncomingBanner?
     @Published var emojiFX: EmojiEffect?

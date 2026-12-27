@@ -786,8 +786,8 @@ struct NowPlayingSettings: View {
         .background(model.palette.background)
         .navigationTitle("Müzik")
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Kapat") { model.showNowPlaying = false }
+            ToolbarItem(placement: .topBarTrailing) {
+                KCloseButton { model.showNowPlaying = false }
             }
         }
     }

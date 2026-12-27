@@ -143,78 +143,89 @@ struct GroupMembersSheet: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
     let groupID: String
+    @State private var showFriendInvite = false
 
     var body: some View {
         NavigationStack {
-            List {
+            ScrollView {
                 if let group = model.groups.first(where: { $0.id == groupID }) {
-                    ForEach(group.members) { member in
-                        HStack {
-                            Circle()
-                                .fill(MemberChrome.color(for: member.id))
-                                .frame(width: 28, height: 28)
-                                .overlay(alignment: .bottomTrailing) {
-                                    PresenceDot(status: model.contacts.first(where: { $0.id == member.id })?.displayedPresence ?? .offline, size: 10)
+                    VStack(alignment: .leading, spacing: 16) {
+                        KODEGroupedCard(title: "Üyeler") {
+                            ForEach(group.members) { member in
+                                HStack(spacing: 12) {
+                                    KAvatar(name: member.displayName, size: 36)
+                                    Text(member.displayName)
+                                        .foregroundStyle(model.palette.text)
+                                        .lineLimit(1)
+                                    Spacer()
+                                    KODERolePill(text: member.role.turkishLabel)
+                                    if group.role(of: model.kodeID) == .admin, member.id != model.kodeID {
+                                        Button("Çıkar") { model.kickMember(member.id, from: group) }
+                                            .font(KODEType.caption.weight(.semibold))
+                                            .foregroundStyle(model.palette.danger)
+                                            .fixedSize()
+                                    }
                                 }
-                            Text(member.displayName)
-                            Spacer()
-                            Text(member.role.turkishLabel)
-                                .font(.caption)
-                                .foregroundStyle(model.palette.secondary)
-                            if group.role(of: model.kodeID) == .admin, member.id != model.kodeID {
-                                Button("Çıkar") { model.kickMember(member.id, from: group) }
-                                    .font(.caption)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 10)
+                                KODEHairline()
                             }
                         }
-                        .contextMenu {
-                            if let contact = model.contacts.first(where: { $0.id == member.id }) {
-                                Button("Mesaj") { model.pendingOpenChatID = contact.id; model.selectedTab = 0 }
-                            }
-                            if group.role(of: model.kodeID) == .admin, member.id != model.kodeID {
-                                Button(member.role == .admin ? "Yöneticiliği kaldır" : "Yönetici yap") {
-                                    model.setGroupAdmin(member.id, admin: member.role != .admin, in: group)
+                        KODEGroupedCard(title: "Bağlantı") {
+                            if group.role(of: model.kodeID) == .admin {
+                                Button { showFriendInvite = true } label: {
+                                    linkRow("Arkadaş davet et", "person.badge.plus")
                                 }
-                                Button("Çıkar", role: .destructive) { model.kickMember(member.id, from: group) }
+                                .buttonStyle(KODEPressButtonStyle())
+                                KODEHairline()
+                            }
+                            if group.inviteCode.isEmpty, group.role(of: model.kodeID) == .admin {
+                                Button { model.rotateGroupInvite(group) } label: {
+                                    linkRow("Davet bağlantısı oluştur", "link")
+                                }
+                                .buttonStyle(KODEPressButtonStyle())
+                            } else if !group.inviteCode.isEmpty {
+                                ShareLink(item: model.groupShareLink(group)) {
+                                    linkRow("Grup bağlantısını paylaş", "square.and.arrow.up")
+                                }
+                                if group.role(of: model.kodeID) == .admin {
+                                    KODEHairline()
+                                    Button { model.rotateGroupInvite(group) } label: {
+                                        linkRow("Bağlantıyı yenile", "arrow.clockwise")
+                                    }
+                                    .buttonStyle(KODEPressButtonStyle())
+                                }
                             }
                         }
-                    }
-                    if group.role(of: model.kodeID) == .admin {
-                        ForEach(model.contacts.filter { contact in !group.members.contains(where: { $0.id == contact.id }) }) { contact in
-                            Button("Davet et: \(contact.shownName)") {
-                                model.inviteToGroup(contact, group: group)
+                        VStack(spacing: 10) {
+                            Button("Gruptan ayrıl") { model.leaveGroup(group) }
+                                .buttonStyle(KODEDestructiveButtonStyle())
+                            if group.role(of: model.kodeID) == .admin {
+                                Button("Grubu sil") { model.destroyGroup(group) }
+                                    .buttonStyle(KODEDestructiveButtonStyle())
                             }
                         }
+                        .padding(.horizontal, 16)
                     }
-                    Section {
-                        Button("Gruptan ayrıl", role: .destructive) { model.leaveGroup(group) }
-                            .foregroundStyle(model.palette.danger)
-                        if group.role(of: model.kodeID) == .admin {
-                            Button("Grubu sil", role: .destructive) { model.destroyGroup(group) }
-                                .foregroundStyle(model.palette.danger)
-                        }
-                    }
+                    .padding(.vertical, 12)
                 }
             }
+            .background(model.palette.background.ignoresSafeArea())
             .navigationTitle("Üyeler")
-            .safeAreaInset(edge: .bottom) {
-                if let group = model.groups.first(where: { $0.id == groupID }) {
-                    VStack(spacing: 8) {
-                        if group.inviteCode.isEmpty, group.role(of: model.kodeID) == .admin {
-                            Button("Davet bağlantısı oluştur") { model.rotateGroupInvite(group) }
-                        } else if !group.inviteCode.isEmpty {
-                            ShareLink(item: model.groupShareLink(group)) {
-                                Label("Grup bağlantısını paylaş", systemImage: "square.and.arrow.up")
-                            }
-                        }
-                        if group.role(of: model.kodeID) == .admin, !group.inviteCode.isEmpty {
-                            Button("Bağlantıyı yenile / iptal et") { model.rotateGroupInvite(group) }
-                        }
-                    }
-                    .padding()
-                }
-            }
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
+            .sheet(isPresented: $showFriendInvite) { GroupFriendInviteSheet(groupID: groupID) }
         }
+    }
+
+    private func linkRow(_ title: String, _ icon: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).foregroundStyle(model.palette.accent).frame(width: 22)
+            Text(title).foregroundStyle(model.palette.text)
+            Spacer()
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
     }
 }
 

@@ -110,7 +110,7 @@ struct ContactsView: View {
             }
             .background(model.palette.background.ignoresSafeArea())
             .navigationTitle("Kişiler")
-            .navigationBarTitleDisplayMode(.large)
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showManual = true } label: {
@@ -195,7 +195,7 @@ struct AddFriendSheet: View {
             }
             .background(model.palette.background)
             .navigationTitle("Arkadaş ekle")
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Kapat") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
             .sheet(isPresented: $showScanner) {
                 QRScannerSheet { code in
                     model.addContactFromQR(code)
@@ -256,7 +256,7 @@ struct ContactProfileSheet: View {
             .background(model.palette.background)
             .foregroundStyle(model.palette.text)
             .navigationTitle("Profil")
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Kapat") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
             .confirmationDialog("Arkadaşlıktan çıkar", isPresented: $confirmRemove, titleVisibility: .visible) {
                 Button("Arkadaşlıktan çıkar", role: .destructive) {
                     model.removeContact(live)
@@ -280,7 +280,7 @@ struct QRScannerSheet: View {
                 .ignoresSafeArea()
             VStack {
                 HStack {
-                    Button("Kapat") { dismiss() }
+                    KCloseButton()
                         .font(.headline)
                         .foregroundStyle(.white)
                         .padding(.horizontal, 14)

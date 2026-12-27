@@ -45,30 +45,9 @@ struct KodeFeedView: View {
             .background(model.palette.background.ignoresSafeArea())
             .kodeReadableWidth()
             .navigationTitle("Akış")
-            .navigationBarTitleDisplayMode(.large)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    AccountAvatarButton()
-                }
-            }
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { showActivity = true } label: {
-                        ZStack(alignment: .topTrailing) {
-                            Image(systemName: "bell")
-                            if model.unreadActivityCount > 0 {
-                                Text(model.unreadActivityCount > 9 ? "9+" : "\(model.unreadActivityCount)")
-                                    .font(.system(size: 9, weight: .bold))
-                                    .foregroundStyle(model.palette.onAccent)
-                                    .padding(3)
-                                    .background(model.palette.accent)
-                                    .clipShape(Circle())
-                                    .offset(x: 8, y: -8)
-                            }
-                        }
-                    }
-                    .accessibilityLabel("Bildirimler")
-                }
+            .navigationBarTitleDisplayMode(.inline)
+            .onChange(of: model.showFeedActivity) { _, open in
+                if open { showActivity = true; model.showFeedActivity = false }
             }
             .sheet(isPresented: $showActivity) {
                 FeedActivityView()
@@ -304,7 +283,7 @@ struct FeedShareSheet: View {
                 .foregroundStyle(model.palette.text)
             shareRow(title: FeedShareCopy.postOption, icon: "square.and.pencil", action: onPost)
             shareRow(title: FeedShareCopy.storyOption, icon: "circle.dashed", action: onStory)
-            Button("Kapat") { dismiss() }
+            KCloseButton()
                 .font(KODEType.headline)
                 .foregroundStyle(model.palette.secondary)
                 .frame(maxWidth: .infinity)
@@ -445,7 +424,7 @@ struct NewPostView: View {
             .navigationTitle(FeedShareCopy.newPostTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                ToolbarItem(placement: .topBarTrailing) {
                     Button(FeedShareCopy.cancel) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
@@ -972,7 +951,7 @@ struct StoryAudienceView: View {
             }
             .task { await model.refreshFeedReactions(item) }
             .navigationTitle("Görüntüleyenler")
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Kapat") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
         }
     }
 }
@@ -994,7 +973,7 @@ struct FeedLikesSheet: View {
                 }
             }
             .navigationTitle("Beğeniler")
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Kapat") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
             .task { await model.refreshFeedReactions(item) }
         }
     }
@@ -1110,7 +1089,7 @@ struct FeedActivityView: View {
             .background(model.palette.background.ignoresSafeArea())
             .navigationTitle("Bildirimler")
             .kodeScrollChrome()
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Kapat") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
         }
     }
 
@@ -1147,7 +1126,7 @@ struct FeedCommentSheet: View {
             HStack {
                 Text("Yorumlar").font(KODEType.headline)
                 Spacer()
-                Button("Kapat") { dismiss() }
+                KCloseButton()
             }
             .padding(16)
             ScrollView {

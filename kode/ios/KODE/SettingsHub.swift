@@ -110,15 +110,15 @@ struct SettingsHubView: View {
             }
             .background(model.palette.background.ignoresSafeArea())
             .navigationTitle(embedded ? "Profil" : "Ayarlar")
-            .navigationBarTitleDisplayMode(.large)
+            .navigationBarTitleDisplayMode(.inline)
             .kodeScrollChrome()
             .safeAreaInset(edge: .bottom) {
                 Color.clear.frame(height: embedded ? 12 : 0)
             }
             .toolbar {
                 if !embedded {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Kapat") { dismiss() }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        KCloseButton()
                     }
                 }
             }
@@ -320,7 +320,7 @@ struct DestroyAccountSheet: View {
             .navigationTitle("Hesabı imha et")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                ToolbarItem(placement: .topBarTrailing) {
                     Button("Vazgeç") { dismiss() }
                 }
             }
@@ -397,7 +397,7 @@ struct ChangePasswordSheet: View {
             .background(model.palette.background)
             .foregroundStyle(model.palette.text)
             .navigationTitle("Parolayı değiştir")
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Kapat") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
         }
     }
 

@@ -412,7 +412,7 @@ struct ThreadSettingsSheet: View {
             }
             .navigationTitle("Oda ayarları")
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Kapat") { dismiss() } }
+                ToolbarItem(placement: .topBarTrailing) { KCloseButton() }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Kaydet") {
                         model.updateThreadRetention(threadID: threadID, retention: selected, shareHistory: share)

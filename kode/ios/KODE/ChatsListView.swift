@@ -81,7 +81,7 @@ struct ChatsListView: View {
             }
             .background(model.palette.background.ignoresSafeArea())
             .navigationTitle("Sohbetler")
-            .navigationBarTitleDisplayMode(.large)
+            .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $chatQuery, prompt: "KODE ADI ile ara")
             .refreshable { model.relay.ensureConnected() }
             .task {
