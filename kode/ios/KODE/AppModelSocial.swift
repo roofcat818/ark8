@@ -59,6 +59,12 @@ extension AppModel {
     func createGroup(name: String) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
+        if let existing = groups.first(where: {
+            $0.name == trimmed && $0.members.count == 1 && $0.members.first?.id == kodeID && Date().timeIntervalSince($0.createdAt) < 30
+        }) {
+            toast = "\(existing.name) zaten hazır"
+            return
+        }
         let group = KodeGroup(
             id: UUID().uuidString,
             name: trimmed,
@@ -309,6 +315,10 @@ extension AppModel {
         }
         if invite.kind == "group", var group = invite.group {
             if !group.members.contains(where: { $0.id == kodeID }) {
+                guard GroupCrypto.canAddMember(currentCount: group.members.count) else {
+                    toast = "Grup en fazla 8 kişi olabilir"
+                    return
+                }
                 group.members.append(GroupMember(id: kodeID, role: .member, displayName: profile.displayName.isEmpty ? kodeID : profile.displayName, signingPub: identity.publicIdentity.signing))
             }
             if let idx = groups.firstIndex(where: { $0.id == group.id }) {
@@ -337,6 +347,10 @@ extension AppModel {
     func declineInvite(_ invite: PendingInvite) {
         updateInvite(invite.id, status: "declined")
         persist()
+        if let contact = contacts.first(where: { $0.id == invite.peerID }),
+           let data = try? JSONEncoder().encode(["decline": invite.id, "kind": invite.kind]) {
+            transmit(kind: invite.kind == "alan" ? .alan : .group, body: data, to: contact, replyTo: nil, messageID: invite.id)
+        }
     }
 
     private func acceptAlan(_ incoming: KodeAlan, announce: Bool) {
@@ -438,10 +452,20 @@ extension AppModel {
             toast = "Fotoğraf çok büyük. Daha küçük bir görsel seçin."
             return false
         }
-        var result = await relay.putFeedDetailed(id: prepared.id, kind: kind, blob: sealed)
+        var upload = sealed
+        var result = await relay.putFeedDetailed(id: prepared.id, kind: kind, blob: upload)
+        if !result.ok, result.code == "too_large", let image = prepared.imageJPEG,
+           let smaller = MediaSanitizer.feedJPEG(from: image, maxSide: 960, maxBytes: 420_000) {
+            prepared.imageJPEG = smaller
+            if let plain2 = try? JSONEncoder().encode(prepared),
+               let sealed2 = try? FeedCrypto.seal(plain2, feedKey: localFeedKey()) {
+                upload = sealed2
+                result = await relay.putFeedDetailed(id: prepared.id, kind: kind, blob: upload)
+            }
+        }
         if !result.ok {
             try? await Task.sleep(nanoseconds: 700_000_000)
-            result = await relay.putFeedDetailed(id: prepared.id, kind: kind, blob: sealed)
+            result = await relay.putFeedDetailed(id: prepared.id, kind: kind, blob: upload)
         }
         if !result.ok {
             toast = feedUploadError(result.code, story: story)
@@ -500,6 +524,8 @@ extension AppModel {
         let ids = await relay.listFeed(parent: item.id)
         guard let key = feedKeys[item.authorID] ?? (item.authorID == kodeID ? localFeedKey() : nil) else { return }
         var likes = 0
+        var selfLikes = 0
+        var selfUnlikes = 0
         var comments: [KodeFeedComment] = []
         var viewers: [String] = []
         var likers: [String] = []
@@ -512,7 +538,9 @@ extension AppModel {
             if text == "like" {
                 likes += 1
                 likers.append(name)
+                if wire?.authorID == kodeID { selfLikes += 1 }
             }
+            if text == "unlike", wire?.authorID == kodeID { selfUnlikes += 1 }
             if text == "view" { viewers.append(name) }
             if text == "comment" || text.hasPrefix("comment:") {
                 let body = wire?.text ?? String(text.dropFirst(min(8, text.count)))
@@ -523,6 +551,9 @@ extension AppModel {
         guard let idx = feedItems.firstIndex(where: { $0.id == item.id }) else { return }
         if item.kind != "story" {
             feedItems[idx].comments = comments.isEmpty ? feedItems[idx].comments : comments
+        }
+        if selfLikes + selfUnlikes > 0 {
+            feedItems[idx].liked = selfLikes > selfUnlikes
         }
         feedItems[idx].viewCount = item.kind == "story" ? viewers.count : 0
         persist()
@@ -541,6 +572,12 @@ extension AppModel {
         switch payload.kind {
         case .group:
             if let obj = try? JSONSerialization.jsonObject(with: payload.body) as? [String: String] {
+                if let inviteID = obj["decline"] {
+                    updateInvite(inviteID, status: "declined")
+                    persist()
+                    toast = "Davet reddedildi"
+                    return true
+                }
                 if let id = obj["destroy"] ?? obj["kick"] {
                     groups.removeAll { $0.id == id }
                     clearThread("g:\(id)")
@@ -593,6 +630,21 @@ extension AppModel {
             }
             return true
         case .alan:
+            if let obj = try? JSONSerialization.jsonObject(with: payload.body) as? [String: String] {
+                if let inviteID = obj["decline"] {
+                    updateInvite(inviteID, status: "declined")
+                    persist()
+                    toast = "Davet reddedildi"
+                    return true
+                }
+                if let id = obj["destroy"] ?? obj["kick"] {
+                    if let alan = alanlar.first(where: { $0.id == id }) {
+                        leaveAlan(alan)
+                    }
+                    toast = obj["destroy"] != nil ? "Alan silindi" : "Alandan çıkarıldınız"
+                    return true
+                }
+            }
             if let card = try? JSONDecoder().decode(AlanInviteCard.self, from: payload.body) {
                 if card.inviteID != nil, !alanlar.contains(where: { $0.id == card.alan.id }) {
                     receiveInvite(
@@ -1076,6 +1128,13 @@ extension AppModel {
            let data = try? JSONEncoder().encode(["kick": group.id]) {
             transmit(kind: .group, body: data, to: contact, replyTo: nil, messageID: nil)
         }
+        let updated = groups[idx]
+        for member in updated.members where member.id != kodeID {
+            if let contact = contacts.first(where: { $0.id == member.id }),
+               let data = try? JSONEncoder().encode(GroupInviteCard(group: updated)) {
+                transmit(kind: .group, body: data, to: contact, replyTo: nil, messageID: nil)
+            }
+        }
     }
 
     func leaveAlan(_ alan: KodeAlan) {
@@ -1088,6 +1147,12 @@ extension AppModel {
 
     func destroyAlan(_ alan: KodeAlan) {
         guard alan.members.first(where: { $0.id == kodeID })?.role == .admin else { return }
+        for member in alan.members where member.id != kodeID {
+            if let contact = contacts.first(where: { $0.id == member.id }),
+               let data = try? JSONEncoder().encode(["destroy": alan.id]) {
+                transmit(kind: .alan, body: data, to: contact, replyTo: nil, messageID: nil)
+            }
+        }
         leaveAlan(alan)
     }
 
@@ -1097,6 +1162,17 @@ extension AppModel {
         alanlar[idx].members.removeAll { $0.id == memberID }
         persist()
         publishAlanInvite(alanlar[idx])
+        if let contact = contacts.first(where: { $0.id == memberID }),
+           let data = try? JSONEncoder().encode(["kick": alan.id]) {
+            transmit(kind: .alan, body: data, to: contact, replyTo: nil, messageID: nil)
+        }
+        let updated = alanlar[idx]
+        for member in updated.members where member.id != kodeID {
+            if let contact = contacts.first(where: { $0.id == member.id }),
+               let data = try? JSONEncoder().encode(AlanInviteCard(alan: updated)) {
+                transmit(kind: .alan, body: data, to: contact, replyTo: nil, messageID: nil)
+            }
+        }
     }
 
     private func alanSlot(_ code: String) -> String {

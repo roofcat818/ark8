@@ -88,8 +88,11 @@ struct GroupCallView: View {
                         .frame(width: 48, height: 48)
                         .overlay(Text(String(person.identity.prefix(1)).uppercased()).font(.headline))
                         .overlay(
-                            Circle().stroke(model.speakingIDs.contains(person.identity) ? model.palette.accent : model.palette.hairline, lineWidth: model.speakingIDs.contains(person.identity) ? 4 : 2)
-                                .shadow(color: model.speakingIDs.contains(person.identity) ? model.palette.accent.opacity(0.8) : .clear, radius: 8)
+                            Circle()
+                                .stroke(model.speakingIDs.contains(person.identity) ? model.palette.accent : model.palette.hairline, lineWidth: model.speakingIDs.contains(person.identity) ? 4 : 2)
+                                .shadow(color: model.speakingIDs.contains(person.identity) ? model.palette.accent.opacity(0.85) : .clear, radius: model.speakingIDs.contains(person.identity) ? 10 : 0)
+                                .scaleEffect(model.speakingIDs.contains(person.identity) ? 1.08 : 1)
+                                .animation(.easeInOut(duration: 0.28).repeatForever(autoreverses: true), value: model.speakingIDs.contains(person.identity))
                         )
                         .overlay(alignment: .bottomTrailing) {
                             if model.callMuted && person.identity == model.localCallIdentity {

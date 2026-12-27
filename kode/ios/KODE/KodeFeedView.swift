@@ -99,6 +99,11 @@ struct KodeFeedView: View {
             }
         }
         .task { await model.refreshFeed() }
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("kode.openFeed"))) { note in
+            guard let id = note.object as? String,
+                  let item = model.feedItems.first(where: { $0.id == id }) else { return }
+            selected = item
+        }
     }
 
     private var stories: some View {
@@ -207,6 +212,11 @@ struct FeedShareSheet: View {
                 .foregroundStyle(model.palette.text)
             shareRow(title: FeedShareCopy.postOption, icon: "square.and.pencil", action: onPost)
             shareRow(title: FeedShareCopy.storyOption, icon: "circle.dashed", action: onStory)
+            Button("Vazgeç") { dismiss() }
+                .font(KODEType.headline)
+                .foregroundStyle(model.palette.secondary)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 4)
             Text(FeedShareCopy.friendsOnly)
                 .font(KODEType.caption)
                 .foregroundStyle(model.palette.secondary)
@@ -244,6 +254,8 @@ struct NewPostView: View {
     @State private var showCamera = false
     @State private var publishing = false
     @State private var publishError: String?
+    @State private var photoRotation = 0
+    @State private var photoScale: CGFloat = 1
 
     private var canShare: Bool {
         !publishing && (!caption.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || photoJPEG != nil)
@@ -273,10 +285,13 @@ struct NewPostView: View {
                             Image(uiImage: image)
                                 .resizable()
                                 .scaledToFill()
+                                .scaleEffect(photoScale)
+                                .rotationEffect(.degrees(Double(photoRotation)))
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 220)
                                 .clipped()
                                 .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
+                                .gesture(MagnificationGesture().onChanged { photoScale = min(3, max(1, $0)) })
                             Button {
                                 self.photoJPEG = nil
                                 pickerItem = nil
@@ -288,6 +303,15 @@ struct NewPostView: View {
                             .padding(8)
                             .accessibilityLabel("Fotoğrafı kaldır")
                         }
+                        HStack {
+                            Button("Döndür") { photoRotation = (photoRotation + 90) % 360 }
+                            Button("Sıfırla") {
+                                photoRotation = 0
+                                photoScale = 1
+                            }
+                        }
+                        .font(KODEType.caption.weight(.semibold))
+                        .foregroundStyle(model.palette.accent)
                     }
                     HStack(spacing: KODESpace.md) {
                         PhotosPicker(selection: $pickerItem, matching: .images) {
@@ -360,7 +384,8 @@ struct NewPostView: View {
         publishing = true
         publishError = nil
         Task {
-            let ok = await model.publishFeed(caption: caption, imageJPEG: photoJPEG, story: false)
+            let rendered = renderedPostPhoto()
+            let ok = await model.publishFeed(caption: caption, imageJPEG: rendered, story: false)
             publishing = false
             if ok {
                 dismiss()
@@ -368,6 +393,22 @@ struct NewPostView: View {
                 publishError = model.toast ?? "Gönderi yüklenemedi. Yeniden deneyin."
             }
         }
+    }
+
+    private func renderedPostPhoto() -> Data? {
+        guard let photoJPEG, let image = UIImage(data: photoJPEG) else { return photoJPEG }
+        if photoRotation == 0, photoScale == 1 { return photoJPEG }
+        let radians = CGFloat(photoRotation) * .pi / 180
+        let rotated = abs(photoRotation % 180) == 90
+        let size = rotated ? CGSize(width: image.size.height, height: image.size.width) : image.size
+        let renderer = UIGraphicsImageRenderer(size: size)
+        let rendered = renderer.image { ctx in
+            ctx.cgContext.translateBy(x: size.width / 2, y: size.height / 2)
+            ctx.cgContext.rotate(by: radians)
+            ctx.cgContext.scaleBy(x: photoScale, y: photoScale)
+            image.draw(in: CGRect(x: -image.size.width / 2, y: -image.size.height / 2, width: image.size.width, height: image.size.height))
+        }
+        return MediaSanitizer.feedJPEG(from: rendered.jpegData(compressionQuality: 0.86) ?? photoJPEG) ?? photoJPEG
     }
 }
 
@@ -718,12 +759,31 @@ struct FeedActivityView: View {
                         .foregroundStyle(model.palette.secondary)
                 }
                 ForEach(groups, id: \.0) { postID, rows in
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(activityTitle(rows))
-                            .font(.subheadline)
-                        Text(model.feedItems.first(where: { $0.id == postID })?.kind == "story" ? "Hikâye" : "Gönderi")
-                            .font(.caption)
-                            .foregroundStyle(model.palette.secondary)
+                    Button {
+                        if let item = model.feedItems.first(where: { $0.id == postID }) {
+                            dismiss()
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                                NotificationCenter.default.post(name: Notification.Name("kode.openFeed"), object: item.id)
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 12) {
+                            Circle()
+                                .fill(model.palette.elevated)
+                                .frame(width: 40, height: 40)
+                                .overlay(Text(String((rows.first?.actorName ?? "?").prefix(1))).font(.headline))
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(activityTitle(rows))
+                                    .font(.subheadline)
+                                    .foregroundStyle(model.palette.text)
+                                Text(model.feedItems.first(where: { $0.id == postID })?.kind == "story" ? "Hikâye" : "Gönderi")
+                                    .font(.caption)
+                                    .foregroundStyle(model.palette.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "heart.fill")
+                                .foregroundStyle(model.palette.accent)
+                        }
                     }
                     .padding(.vertical, 4)
                 }

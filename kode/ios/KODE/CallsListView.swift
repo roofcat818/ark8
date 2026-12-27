@@ -80,7 +80,7 @@ struct VoiceCallView: View {
     var body: some View {
         let contact = model.contacts.first(where: { $0.id == call.contactID })
         let sas = SASEmoji.pair(from: contact.map { model.safetyNumber(for: $0) } ?? "A1B2")
-        let videoActive = model.callCameraOn || model.remoteWebRTCVideo || model.remoteCallJPEG != nil
+        let videoActive = model.callCameraOn || model.callScreenOn || model.remoteWebRTCVideo || model.remoteCallJPEG != nil
         ZStack {
             model.palette.background.ignoresSafeArea()
             if videoActive {
@@ -130,7 +130,7 @@ struct VoiceCallView: View {
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 168)
-            if model.callCameraOn {
+            if model.callCameraOn || model.callScreenOn {
                 VStack {
                     HStack {
                         Spacer()
@@ -141,7 +141,7 @@ struct VoiceCallView: View {
                                 CallCameraPreview(session: model.callCamera.session)
                             }
                         }
-                        .frame(width: 108, height: 152)
+                        .frame(width: model.callScreenOn && !model.callCameraOn ? 160 : 108, height: model.callScreenOn && !model.callCameraOn ? 220 : 152)
                         .clipShape(RoundedRectangle(cornerRadius: 16))
                         .overlay(RoundedRectangle(cornerRadius: 16).stroke(model.palette.hairline, lineWidth: 1))
                         .padding(.top, 12)

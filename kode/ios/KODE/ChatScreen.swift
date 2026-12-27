@@ -1073,7 +1073,7 @@ struct EmojiStickerDrawer: View {
             .font(.caption)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .background(category == title ? Color.accentColor.opacity(0.25) : Color.clear)
+            .background(category == title ? Color(hex: "22C55E").opacity(0.25) : Color.clear)
             .clipShape(Capsule())
     }
 

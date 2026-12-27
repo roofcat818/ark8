@@ -31,7 +31,7 @@ struct NewMessagesPill: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 7)
-                    .background(Color(hex: "C81E32"))
+                    .background(Color(hex: "22C55E"))
                     .clipShape(Capsule())
             }
             .padding(.bottom, 8)

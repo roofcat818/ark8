@@ -79,7 +79,7 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
     func ensureConnected() {
         if regionBlocked { return }
         if connected && !useHTTPS {
-            if !watchedMailboxes().isEmpty { send(["t": "sub", "m": watchedMailboxes()]) }
+            resubscribe()
             return
         }
         if connecting { return }
@@ -571,7 +571,12 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
                 return
             }
             let ok = code == 200
-            let json = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+            var json = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+            if code == 413 {
+                var body = json ?? [:]
+                if body["c"] == nil { body["c"] = "too_large" }
+                json = body
+            }
             DispatchQueue.main.async { completion(ok, json) }
         }.resume()
     }

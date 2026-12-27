@@ -436,6 +436,33 @@ export class RelayHub extends DurableObject<Env> {
         this.store.ack(msg.m, msg.id);
         void this.durable.remove(msg.m, msg.id);
         return;
+      case "inv.put": {
+        const blob = decodeBlob(msg.b);
+        if (!blob) {
+          this.send(ws, { t: "err", c: "bad_invite" });
+          return;
+        }
+        const stored = this.store.putInvite(msg.s, blob);
+        if (!stored) {
+          this.send(ws, { t: "err", c: "invite_rejected" });
+          return;
+        }
+        const rec = this.store.inviteRecord(msg.s);
+        if (rec) void this.ctx.storage.put(`inv:${msg.s}`, rec);
+        this.ensureAwake();
+        this.send(ws, { t: "inv.ok" });
+        return;
+      }
+      case "inv.take": {
+        const blob = this.store.takeInvite(msg.s);
+        void this.ctx.storage.delete(`inv:${msg.s}`);
+        if (!blob) {
+          this.send(ws, { t: "err", c: "invite_missing" });
+          return;
+        }
+        this.send(ws, { t: "inv.blob", b: encodeBlob(blob) });
+        return;
+      }
       case "call.sub":
         attach.room = msg.room;
         attach.peer = msg.peer;

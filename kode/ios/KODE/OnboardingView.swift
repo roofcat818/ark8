@@ -160,8 +160,8 @@ struct KODEPrimaryButton: ButtonStyle {
             .font(.headline)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 14)
-            .background(Color.accentColor.opacity(configuration.isPressed ? 0.75 : 1))
-            .foregroundStyle(.white)
+            .background(Color(hex: "22C55E").opacity(configuration.isPressed ? 0.75 : 1))
+            .foregroundStyle(.black)
             .clipShape(RoundedRectangle(cornerRadius: 14))
     }
 }

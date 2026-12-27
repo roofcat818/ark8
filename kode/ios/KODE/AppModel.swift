@@ -1483,20 +1483,29 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         callEngine.muted = callMuted
     }
 
+    private var speakingTask: Task<Void, Never>?
+
+    private func startSpeakingLoop() {
+        speakingTask?.cancel()
+        speakingTask = Task { [weak self] in
+            while let self, !Task.isCancelled, self.activeCall != nil {
+                self.refreshSpeaking()
+                try? await Task.sleep(nanoseconds: 350_000_000)
+            }
+        }
+    }
+
     func refreshSpeaking() {
         var next = Set<String>()
-        if !callMuted, activeCall != nil {
+        if !callMuted, sfu.isSpeaking(localCallIdentity) {
             next.insert(localCallIdentity)
         }
         if let roster = sfuRoster {
             for person in roster.participants where person.tracks.contains(where: { $0.kind == "audio" }) {
-                if person.identity != localCallIdentity || !callMuted {
-                    // Audio level is sampled from the live WebRTC stats when available.
-                    if person.identity == localCallIdentity {
-                        if sfu.isSpeaking(localCallIdentity) || !callMuted { next.insert(person.identity) }
-                    } else if sfu.isSpeaking("remote") {
-                        next.insert(person.identity)
-                    }
+                if person.identity == localCallIdentity {
+                    if !callMuted, sfu.isSpeaking(localCallIdentity) { next.insert(person.identity) }
+                } else if sfu.isSpeaking("remote") {
+                    next.insert(person.identity)
                 }
             }
         }
@@ -2041,6 +2050,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         if callConnectedAt == nil {
             callConnectedAt = Date()
         }
+        startSpeakingLoop()
         mailboxSignalRetry?.cancel()
     }
 
@@ -2145,6 +2155,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         callEngine.stop()
         stopCallCamera(notifyRemote: false)
         remoteCallJPEG = nil
+        speakingTask?.cancel()
+        speakingTask = nil
+        speakingIDs = []
         callSecret.removeAll()
         callKey.removeAll()
         callContactID = nil

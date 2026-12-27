@@ -8,9 +8,31 @@ struct ChatsListView: View {
     @State private var nicknameDraft = ""
     @State private var editingNickname = false
     @State private var showPresence = false
+    @State private var selectedContact: Contact?
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
-        NavigationStack {
+        if sizeClass == .regular {
+            NavigationSplitView {
+                chatList
+            } detail: {
+                if let selectedContact {
+                    ChatScreen(contact: selectedContact)
+                } else {
+                    Text("Bir sohbet seçin")
+                        .foregroundStyle(model.palette.secondary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(model.palette.background)
+                }
+            }
+        } else {
+            NavigationStack {
+                chatList
+            }
+        }
+    }
+
+    private var chatList: some View {
             List {
                 GroupsSection()
                 Section {
@@ -99,13 +121,58 @@ struct ChatsListView: View {
                     GroupChatScreen(groupID: id)
                 }
             }
-        }
     }
 
     private func chatRow(_ contact: Contact) -> some View {
-        NavigationLink {
-            ChatScreen(contact: contact)
-        } label: {
+        Group {
+            if sizeClass == .regular {
+                Button { selectedContact = contact } label: { chatRowLabel(contact) }
+                    .buttonStyle(.plain)
+            } else {
+                NavigationLink {
+                    ChatScreen(contact: contact)
+                } label: {
+                    chatRowLabel(contact)
+                }
+            }
+        }
+        .listRowBackground(model.palette.surface)
+        .swipeActions {
+            Button(model.pinnedChatIDs.contains(contact.id) ? "Sabiti kaldır" : "Sabitle") {
+                model.togglePin(contact.id)
+            }
+            Menu("Sessiz") {
+                Button("1 saat") { model.muteChat(contact.id, option: "1h") }
+                Button("8 saat") { model.muteChat(contact.id, option: "8h") }
+                Button("1 hafta") { model.muteChat(contact.id, option: "1w") }
+                Button("Her zaman") { model.muteChat(contact.id, option: "forever") }
+            }
+            Button("Sil", role: .destructive) {
+                pending = contact
+                confirmDelete = true
+            }
+            Button("Temizle") {
+                pending = contact
+                confirmClear = true
+            }
+            Button(contact.archived ? "Arşivden çıkar" : "Arşivle") {
+                model.setArchived(contact, !contact.archived)
+            }
+        }
+        .contextMenu {
+            Button("Sohbeti temizle") { pending = contact; confirmClear = true }
+            Button("Sohbeti sil", role: .destructive) { pending = contact; confirmDelete = true }
+            Button(contact.archived ? "Arşivden çıkar" : "Arşivle") { model.setArchived(contact, !contact.archived) }
+            Button("Takma ad ver") {
+                pending = contact
+                nicknameDraft = contact.localNickname ?? ""
+                editingNickname = true
+            }
+            Button(contact.blocked ? "Engeli kaldır" : "Engelle") { model.setBlocked(contact, !contact.blocked) }
+        }
+    }
+
+    private func chatRowLabel(_ contact: Contact) -> some View {
             HStack(spacing: 12) {
                 ContactAvatarView(contact: contact, size: 44, isAnimated: false, showsOnlineDot: true)
                 VStack(alignment: .leading, spacing: 4) {
@@ -127,45 +194,13 @@ struct ChatsListView: View {
                         .foregroundStyle(.white)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
-                        .background(Color(hex: "C81E32"))
+                        .background(model.palette.accent)
                         .clipShape(Capsule())
                 }
                 if contact.blocked {
                     Text("Engelli").font(.caption2).foregroundStyle(model.palette.danger)
                 }
             }
-        }
-        .listRowBackground(model.palette.surface)
-        .swipeActions {
-            Button(model.pinnedChatIDs.contains(contact.id) ? "Sabiti kaldır" : "Sabitle") {
-                model.togglePin(contact.id)
-            }
-            Menu("Sessiz") {
-                Button("1 saat") { model.muteChat(contact.id, option: "1h") }
-                Button("8 saat") { model.muteChat(contact.id, option: "8h") }
-                Button("1 hafta") { model.muteChat(contact.id, option: "1w") }
-                Button("Her zaman") { model.muteChat(contact.id, option: "forever") }
-            }
-            Button("Sil", role: .destructive) {
-                pending = contact
-                confirmDelete = true
-            }
-            Button(contact.archived ? "Arşivden çıkar" : "Arşivle") {
-                model.setArchived(contact, !contact.archived)
-            }
-            .tint(model.palette.accent)
-        }
-        .contextMenu {
-            Button("Sohbeti temizle") { pending = contact; confirmClear = true }
-            Button("Sohbeti sil", role: .destructive) { pending = contact; confirmDelete = true }
-            Button(contact.archived ? "Arşivden çıkar" : "Arşivle") { model.setArchived(contact, !contact.archived) }
-            Button("Takma ad ver") {
-                pending = contact
-                nicknameDraft = contact.localNickname
-                editingNickname = true
-            }
-            Button(contact.blocked ? "Engeli kaldır" : "Engelle") { model.setBlocked(contact, !contact.blocked) }
-        }
     }
 
     private func preview(for contact: Contact) -> String {

@@ -128,6 +128,19 @@ describe("KODE worker relay contract", () => {
     expect(((await third.json()) as { envelopes: unknown[] }).envelopes).toHaveLength(0);
   });
 
+  it("exchanges single-use invites over websocket", async () => {
+    const idn = await makeIdentity();
+    const ws = await openWs(idn);
+    const slot = inviteSlot();
+    const blob = paddedBlob(4096);
+    send(ws, { t: "inv.put", s: slot, b: b64(blob) });
+    await waitFor(ws, (m) => m.t === "inv.ok");
+    send(ws, { t: "inv.take", s: slot });
+    const taken = await waitFor(ws, (m) => m.t === "inv.blob");
+    expect(paddedBlobEquals(String(taken.b), blob)).toBe(true);
+    ws.close();
+  });
+
   it("exchanges single-use invites over HTTP", async () => {
     const idn = await makeIdentity();
     const slot = inviteSlot();
