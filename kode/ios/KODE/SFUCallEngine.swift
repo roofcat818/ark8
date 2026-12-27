@@ -123,7 +123,7 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
             attachSenderCryptors()
             return e2eeReady
         }
-        capturer?.stopCapture()
+        await capturer?.stopCapture()
         videoTrack?.isEnabled = false
         cameraEnabled = false
         onLocalVideo?(nil)
@@ -199,7 +199,8 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
         }
         var tracks: [[String: String]] = []
         for transceiver in peer.transceivers {
-            guard let mid = transceiver.mid, let senderTrack = transceiver.sender.track else { continue }
+            let mid = transceiver.mid
+            guard !mid.isEmpty, let senderTrack = transceiver.sender.track else { continue }
             let kind: String
             if senderTrack.kind == kRTCMediaStreamTrackKindVideo {
                 kind = screenEnabled && !cameraEnabled ? "screen" : "video"

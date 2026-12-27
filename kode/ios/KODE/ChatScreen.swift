@@ -170,6 +170,11 @@ struct ChatScreen: View {
                         replyTo = actionMessage
                         self.actionMessage = nil
                     },
+                    onCopy: {
+                        UIPasteboard.general.string = actionMessage.text
+                        self.actionMessage = nil
+                    },
+                    onDismiss: { self.actionMessage = nil },
                     onEdit: actionMessage.outgoing ? {
                         editing = actionMessage
                         draft = actionMessage.text
@@ -182,12 +187,7 @@ struct ChatScreen: View {
                     onDeleteAll: actionMessage.outgoing ? {
                         model.deleteMessageForEveryone(actionMessage)
                         self.actionMessage = nil
-                    } : nil,
-                    onCopy: {
-                        UIPasteboard.general.string = actionMessage.text
-                        self.actionMessage = nil
-                    },
-                    onDismiss: { self.actionMessage = nil }
+                    } : nil
                 )
             }
         }
@@ -1133,6 +1133,26 @@ struct MessageActionBar: View {
 
     private let reactions = ["❤️", "😂", "👍", "🔥", "😮", "😢"]
     @State private var showReactionPicker = false
+
+    init(
+        message: ChatMessage,
+        onReact: @escaping (String) -> Void,
+        onReply: @escaping () -> Void,
+        onCopy: @escaping () -> Void,
+        onDismiss: @escaping () -> Void,
+        onEdit: (() -> Void)? = nil,
+        onDeleteMe: (() -> Void)? = nil,
+        onDeleteAll: (() -> Void)? = nil
+    ) {
+        self.message = message
+        self.onReact = onReact
+        self.onReply = onReply
+        self.onCopy = onCopy
+        self.onDismiss = onDismiss
+        self.onEdit = onEdit
+        self.onDeleteMe = onDeleteMe
+        self.onDeleteAll = onDeleteAll
+    }
 
     var body: some View {
         ZStack {

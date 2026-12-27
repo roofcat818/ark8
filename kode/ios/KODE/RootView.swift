@@ -122,12 +122,14 @@ struct RootView: View {
                 }
             }
         )) { call in
-            if call.contactID.hasPrefix("g:") || call.contactID.hasPrefix("a:") {
-                GroupCallView(call: call)
-            } else {
-                VoiceCallView(call: call)
+            Group {
+                if call.contactID.hasPrefix("g:") || call.contactID.hasPrefix("a:") {
+                    GroupCallView(call: call)
+                } else {
+                    VoiceCallView(call: call)
+                }
             }
-                .transition(.opacity.combined(with: .scale(scale: 0.98)))
+            .transition(.opacity.combined(with: .scale(scale: 0.98)))
         }
     }
 }

@@ -137,6 +137,11 @@ struct ThreadChatScreen: View {
                         replyTo = actionMessage
                         self.actionMessage = nil
                     },
+                    onCopy: {
+                        UIPasteboard.general.string = actionMessage.text
+                        self.actionMessage = nil
+                    },
+                    onDismiss: { self.actionMessage = nil },
                     onEdit: actionMessage.outgoing ? {
                         draft = actionMessage.text
                         self.actionMessage = nil
@@ -148,12 +153,7 @@ struct ThreadChatScreen: View {
                     onDeleteAll: actionMessage.outgoing ? {
                         model.deleteMessageForEveryone(actionMessage)
                         self.actionMessage = nil
-                    } : nil,
-                    onCopy: {
-                        UIPasteboard.general.string = actionMessage.text
-                        self.actionMessage = nil
-                    },
-                    onDismiss: { self.actionMessage = nil }
+                    } : nil
                 )
             }
         }
