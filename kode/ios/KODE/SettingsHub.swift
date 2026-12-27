@@ -171,9 +171,7 @@ struct SettingsHubView: View {
                         .focused($nameFocused)
                         .submitLabel(.done)
                         .onSubmit { saveName() }
-                    Button("Kaydet") { saveName() }
-                        .font(KODEType.caption.weight(.semibold))
-                        .foregroundStyle(model.palette.accent)
+                    KODESaveButton(saved: nameDraft == model.ownNickname) { saveName() }
                 }
                 .padding(.horizontal, 16)
             } else {

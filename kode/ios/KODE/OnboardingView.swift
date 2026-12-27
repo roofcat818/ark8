@@ -100,26 +100,9 @@ struct OnboardingView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12))
 
                 ProfileAvatarView(size: 88)
-                HStack(spacing: 12) {
-                    ForEach(AvatarPreset.allCases) { preset in
-                        Button {
-                            model.profile.avatarPreset = preset
-                            model.profile.avatarSymbol = preset.symbol
-                        } label: {
-                            VStack(spacing: 6) {
-                                KODEMascotAvatar(
-                                    style: KODEAvatarStyle.from(preset: preset),
-                                    size: 54,
-                                    accent: model.palette.accent
-                                )
-                                Text(preset.turkishLabel).font(.caption2)
-                            }
-                            .padding(8)
-                            .background(model.profile.avatarPreset == preset ? model.palette.accent.opacity(0.25) : model.palette.elevated)
-                            .clipShape(RoundedRectangle(cornerRadius: 14))
-                        }
-                        .buttonStyle(KODEPressButtonStyle())
-                    }
+                AvatarPresetPicker { preset in
+                    model.profile.avatarPreset = preset
+                    model.profile.avatarSymbol = preset.symbol
                 }
                 HStack {
                     PhotosPicker(selection: $pickerItem, matching: .images) {
@@ -193,16 +176,9 @@ struct AccountOnboardingView: View {
                         if mode == 1 {
                             authField("Takma ad", text: $nick)
                             ProfileAvatarView(size: 72)
-                            HStack(spacing: 12) {
-                                ForEach(AvatarPreset.allCases) { preset in
-                                    Button {
-                                        model.profile.avatarPreset = preset
-                                        model.profile.avatarSymbol = preset.symbol
-                                    } label: {
-                                        KODEMascotAvatar(style: KODEAvatarStyle.from(preset: preset), size: 44, accent: model.palette.accent)
-                                    }
-                                    .buttonStyle(KODEPressButtonStyle())
-                                }
+                            AvatarPresetPicker { preset in
+                                model.profile.avatarPreset = preset
+                                model.profile.avatarSymbol = preset.symbol
                             }
                         }
                         authField("KODE ADI", text: $username)

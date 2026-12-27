@@ -1387,6 +1387,10 @@ extension AppModel {
             return
         }
         if messages.contains(where: { $0.id == messageID }) { return }
+        if kind == "avatar", let data = text.data(using: .utf8), let wire = try? JSONDecoder().decode(MemberAvatarWire.self, from: data) {
+            applyMemberAvatar(wire)
+            return
+        }
         if kind == "viewOnce", let data = text.data(using: .utf8), let wire = try? JSONDecoder().decode(ViewOncePhotoWire.self, from: data) {
             Task { await ingestThreadViewOnce(wire, threadID: threadID, retention: retention, members: members, messageID: messageID, senderName: senderName, senderID: senderID, createdAt: createdAt) }
             return

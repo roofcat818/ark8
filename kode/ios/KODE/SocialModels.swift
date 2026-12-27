@@ -243,6 +243,13 @@ struct FeedActivityItem: Identifiable, Codable, Equatable {
     var read: Bool
 }
 
+struct MemberAvatarWire: Codable {
+    var id: String
+    var preset: String
+    var frame: String?
+    var photoB64: String?
+}
+
 struct FeedReactWire: Codable {
     var kind: String
     var authorID: String

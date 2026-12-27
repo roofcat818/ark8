@@ -407,13 +407,7 @@ struct PhotoViewer: View {
                 })
             VStack {
                 HStack {
-                    Button { dismiss() } label: {
-                        Image(systemName: "xmark")
-                            .foregroundStyle(.white)
-                            .frame(width: 40, height: 40)
-                            .background(.black.opacity(0.5))
-                            .clipShape(Circle())
-                    }
+                    KCloseButton { dismiss() }
                     .accessibilityLabel("Kapat")
                     Spacer()
                     Button("Kaydet") {

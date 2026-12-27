@@ -65,6 +65,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var pendingOpenChatID: String?
     @Published var pendingFeedQuote: FeedQuoteWire?
     @Published var sparkCount = 0
+    var memberAvatarFiles: [String: String] = UserDefaults.standard.dictionary(forKey: "kode.memberAvatarFiles") as? [String: String] ?? [:]
+    var memberAvatarPreset: [String: String] = UserDefaults.standard.dictionary(forKey: "kode.memberAvatarPreset") as? [String: String] ?? [:]
+    var memberAvatarFrame: [String: String] = UserDefaults.standard.dictionary(forKey: "kode.memberAvatarFrame") as? [String: String] ?? [:]
     @Published var sparkCollectTick = 0
     @Published var pendingOpenGroupID: String?
     @Published var pendingOpenAlanID: String?
@@ -267,7 +270,56 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 return contactImage(contact)
             }
         }
+        if let personID, let cached = memberAvatarImage(personID) { return cached }
         return nil
+    }
+
+    func avatarPreset(personID: String? = nil, name: String = "", callIdentity: String? = nil) -> String {
+        if let resolved = resolvedPersonID(personID: personID, name: name, callIdentity: callIdentity) {
+            if resolved == kodeID { return profile.avatarPreset.rawValue }
+            if let contact = contacts.first(where: { $0.id == resolved }) { return contact.avatarPreset }
+            if let preset = memberAvatarPreset[resolved] { return preset }
+        }
+        return AvatarPreset.standart.rawValue
+    }
+
+    func avatarFrame(personID: String? = nil, name: String = "", callIdentity: String? = nil) -> String? {
+        if let resolved = resolvedPersonID(personID: personID, name: name, callIdentity: callIdentity) {
+            if resolved == kodeID { return profile.avatarPreset.frameID }
+            if let contact = contacts.first(where: { $0.id == resolved }) {
+                return contact.avatarFrame ?? (contact.avatarPreset == AvatarPreset.spark.rawValue ? "spark" : nil)
+            }
+            return memberAvatarFrame[resolved]
+        }
+        return nil
+    }
+
+    private func resolvedPersonID(personID: String?, name: String, callIdentity: String?) -> String? {
+        if let personID, !personID.isEmpty { return personID }
+        if let callIdentity {
+            if callIdentity == localCallIdentity { return kodeID }
+            if let contact = contacts.first(where: { callIdentityHex($0.signingPub) == callIdentity }) { return contact.id }
+            for group in groups {
+                if let member = group.members.first(where: { member in
+                    guard let pub = member.signingPub else { return false }
+                    return callIdentityHex(pub) == callIdentity
+                }) { return member.id }
+            }
+            for alan in alanlar {
+                if let member = alan.members.first(where: { member in
+                    guard let pub = member.signingPub else { return false }
+                    return callIdentityHex(pub) == callIdentity
+                }) { return member.id }
+            }
+        }
+        if name == profile.displayName || name == ownFeedAuthorName() || name == "Sen" { return kodeID }
+        if let contact = contacts.first(where: { $0.shownName == name || $0.displayName == name }) { return contact.id }
+        return nil
+    }
+
+    private func memberAvatarImage(_ personID: String) -> UIImage? {
+        guard let file = memberAvatarFiles[personID], let data = vault.readBlob(file) else { return nil }
+        return UIImage(data: data)
     }
 
     private func callIdentityHex(_ pub: Data) -> String {
@@ -876,6 +928,39 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         for contact in contacts where !contact.blocked {
             transmit(kind: .profile, body: data, to: contact, replyTo: nil, messageID: nil, ephemeral: !force)
         }
+        publishMemberAvatars()
+    }
+
+    func publishMemberAvatars() {
+        let card = MemberAvatarWire(
+            id: kodeID,
+            preset: profile.avatarPreset.rawValue,
+            frame: profile.avatarPreset.frameID,
+            photoB64: settings.shareAvatar ? profileThumbnail()?.base64EncodedString() : nil
+        )
+        guard let data = try? JSONEncoder().encode(card), let text = String(data: data, encoding: .utf8) else { return }
+        for group in groups {
+            sendThreadPayload(threadID: "g:\(group.id)", mailbox: group.mailbox, key: group.key, retention: group.retention, text: text, replyTo: nil, kind: "avatar", groupID: group.id, storeLocal: false)
+        }
+        for alan in alanlar {
+            for room in alan.rooms where room.kind != "voice" {
+                let key = GroupCrypto.alanRoomKey(alanKey: alan.key, roomID: room.id)
+                sendThreadPayload(threadID: CallChrome.alanRoomContactID(alanID: alan.id, roomID: room.id), mailbox: alanRoomMailbox(alan: alan, roomID: room.id), key: key, retention: room.retention, text: text, replyTo: nil, kind: "avatar", alanID: alan.id, roomID: room.id, storeLocal: false)
+            }
+        }
+    }
+
+    func applyMemberAvatar(_ wire: MemberAvatarWire) {
+        memberAvatarPreset[wire.id] = wire.preset
+        if let frame = wire.frame { memberAvatarFrame[wire.id] = frame } else { memberAvatarFrame.removeValue(forKey: wire.id) }
+        if let b64 = wire.photoB64, let data = Data(base64Encoded: b64), !data.isEmpty {
+            if let old = memberAvatarFiles[wire.id] { vault.deleteBlob(old) }
+            memberAvatarFiles[wire.id] = vault.writeBlob(data, name: "member-\(wire.id).jpg")
+        }
+        UserDefaults.standard.set(memberAvatarFiles, forKey: "kode.memberAvatarFiles")
+        UserDefaults.standard.set(memberAvatarPreset, forKey: "kode.memberAvatarPreset")
+        UserDefaults.standard.set(memberAvatarFrame, forKey: "kode.memberAvatarFrame")
+        objectWillChange.send()
     }
 
     func applySharedProfile(_ shared: SharedProfile, from contact: Contact) {
@@ -902,6 +987,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             if let style = shared.avatarStyle, !style.isEmpty {
                 contact.avatarPreset = style
             }
+            contact.avatarFrame = shared.avatarFrame ?? (contact.avatarPreset == AvatarPreset.spark.rawValue ? "spark" : nil)
             if let jpeg = shared.photoJPEG, !jpeg.isEmpty {
                 if let old = contact.photoFile { vault.deleteBlob(old) }
                 contact.photoFile = vault.writeBlob(jpeg, name: "peer-\(contact.id).jpg")

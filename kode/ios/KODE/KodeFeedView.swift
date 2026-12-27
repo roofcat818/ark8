@@ -589,9 +589,9 @@ struct StoryCreatorView: View {
                     Button { dismiss() } label: {
                         Image(systemName: "xmark")
                             .font(.headline.weight(.bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(Color(hex: "0B111C"))
                             .frame(width: 40, height: 40)
-                            .background(.black.opacity(0.55))
+                            .background(LinearGradient(colors: [Color(hex: "6EE7A8"), Color(hex: "22C55E")], startPoint: .topLeading, endPoint: .bottomTrailing))
                             .clipShape(Circle())
                     }
                     .accessibilityLabel("Kapat")
@@ -916,9 +916,7 @@ struct StoryViewer: View {
                             .foregroundStyle(.white)
                     }
                     Spacer()
-                    Button { dismiss() } label: {
-                        Image(systemName: "xmark").foregroundStyle(.white).frame(width: 36, height: 36)
-                    }
+                    KCloseButton { dismiss() }
                 }
                 .padding(.horizontal, 16)
                 Spacer()

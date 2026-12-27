@@ -468,7 +468,7 @@ struct ThreadSettingsSheet: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { KCloseButton() }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Kaydet") {
+                    KODESaveButton(saved: selected == retention && share == shareHistory) {
                         model.updateThreadRetention(threadID: threadID, retention: selected, shareHistory: share)
                         dismiss()
                     }

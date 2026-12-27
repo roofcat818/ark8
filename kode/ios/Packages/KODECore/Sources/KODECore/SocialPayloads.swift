@@ -5,6 +5,7 @@ public struct SharedProfile: Codable, Equatable, Sendable {
     public var bio: String?
     public var presence: String?
     public var avatarStyle: String?
+    public var avatarFrame: String?
     public var photoJPEG: Data?
     public var avatarHidden: Bool
     public var aboutHidden: Bool
@@ -16,6 +17,7 @@ public struct SharedProfile: Codable, Equatable, Sendable {
         bio: String? = nil,
         presence: String? = nil,
         avatarStyle: String? = nil,
+        avatarFrame: String? = nil,
         photoJPEG: Data? = nil,
         avatarHidden: Bool = false,
         aboutHidden: Bool = false,
@@ -26,6 +28,7 @@ public struct SharedProfile: Codable, Equatable, Sendable {
         self.bio = bio
         self.presence = presence
         self.avatarStyle = avatarStyle
+        self.avatarFrame = avatarFrame
         self.photoJPEG = photoJPEG
         self.avatarHidden = avatarHidden
         self.aboutHidden = aboutHidden
@@ -40,6 +43,7 @@ public enum ProfilePrivacy {
         bio: String,
         presence: String,
         avatarStyle: String,
+        avatarFrame: String? = nil,
         photoJPEG: Data?,
         shareAvatar: Bool,
         shareAbout: Bool,
@@ -53,6 +57,7 @@ public enum ProfilePrivacy {
             bio: shareAbout ? bio : nil,
             presence: shareAbout ? presence : nil,
             avatarStyle: shareAvatar ? avatarStyle : nil,
+            avatarFrame: shareAvatar ? avatarFrame : nil,
             photoJPEG: shareAvatar ? photoJPEG : nil,
             avatarHidden: !shareAvatar,
             aboutHidden: !shareAbout,

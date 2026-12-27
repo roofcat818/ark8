@@ -21,7 +21,8 @@ struct Contact: Identifiable, Codable, Equatable {
     var localNickname: String = ""
     var archived: Bool = false
     var blocked: Bool = false
-    var avatarPreset: String = "anonim"
+    var avatarPreset: String = "standart"
+    var avatarFrame: String? = nil
     var isInitiator: Bool = true
     var inboxToken: String = ""
     var bio: String = ""
@@ -48,7 +49,7 @@ struct Contact: Identifiable, Codable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case id, displayName, statusText, agreementPub, signingPub, verified, blockedUnknown, isDemo
-        case localNickname, archived, blocked, avatarPreset, isInitiator, inboxToken
+        case localNickname, archived, blocked, avatarPreset, avatarFrame, isInitiator, inboxToken
         case bio, presence, photoFile, avatarHidden, aboutHidden, nowPlaying, lastSeenAt, keyChanged
         case username, hideUsername, chatHidden, friendship
     }
@@ -89,6 +90,7 @@ struct Contact: Identifiable, Codable, Equatable {
         self.archived = archived
         self.blocked = blocked
         self.avatarPreset = avatarPreset
+        self.avatarFrame = avatarPreset == AvatarPreset.spark.rawValue ? "spark" : nil
         self.isInitiator = isInitiator
         self.inboxToken = inboxToken.isEmpty ? BlindMailbox.inboxTokenHex(agreementPublic: agreementPub) : inboxToken
         self.bio = bio
@@ -114,7 +116,8 @@ struct Contact: Identifiable, Codable, Equatable {
         localNickname = try c.decodeIfPresent(String.self, forKey: .localNickname) ?? ""
         archived = try c.decodeIfPresent(Bool.self, forKey: .archived) ?? false
         blocked = try c.decodeIfPresent(Bool.self, forKey: .blocked) ?? false
-        avatarPreset = try c.decodeIfPresent(String.self, forKey: .avatarPreset) ?? "anonim"
+        avatarPreset = try c.decodeIfPresent(String.self, forKey: .avatarPreset) ?? "standart"
+        avatarFrame = try c.decodeIfPresent(String.self, forKey: .avatarFrame)
         isInitiator = try c.decodeIfPresent(Bool.self, forKey: .isInitiator) ?? true
         let storedInbox = try c.decodeIfPresent(String.self, forKey: .inboxToken) ?? ""
         inboxToken = storedInbox.isEmpty ? BlindMailbox.inboxTokenHex(agreementPublic: agreementPub) : storedInbox
@@ -545,25 +548,37 @@ private extension Character {
     }
 }
 
+enum AvatarUnlock {
+    /// Testing threshold. The shipping unlock will be 50 Spark.
+    static let sparkThreshold = 1
+
+    static func sparkUnlocked(count: Int) -> Bool {
+        count >= sparkThreshold
+    }
+}
+
 enum AvatarPreset: String, Codable, CaseIterable, Identifiable {
-    case woman
-    case man
-    case anonim
+    case standart
+    case spark
 
     var id: String { rawValue }
     var turkishLabel: String {
         switch self {
-        case .woman: return "Kadın"
-        case .man: return "Erkek"
-        case .anonim: return "Anonim"
+        case .standart: return "Standart"
+        case .spark: return "Spark"
         }
     }
     var symbol: String {
         switch self {
-        case .woman: return "person.crop.circle"
-        case .man: return "person.crop.square"
-        case .anonim: return "circle.hexagongrid.fill"
+        case .standart: return "person.crop.circle"
+        case .spark: return "sparkle"
         }
+    }
+    var frameID: String? { self == .spark ? "spark" : nil }
+
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = raw == AvatarPreset.spark.rawValue ? .spark : .standart
     }
 }
 
@@ -583,10 +598,10 @@ struct ProfileState: Codable, Equatable {
     var bio: String = ProfileNotes.slogan
     var notes: [String] = [ProfileNotes.slogan, "", ""]
     var selectedNoteIndex: Int = 0
-    var avatarSymbol: String = "circle.hexagongrid.fill"
+    var avatarSymbol: String = "person.crop.circle"
     var photoFile: String? = nil
     var presence: PresenceStatus = .online
-    var avatarPreset: AvatarPreset = .anonim
+    var avatarPreset: AvatarPreset = .standart
     var setupComplete: Bool = false
     var nowPlaying: NowPlayingTrack? = nil
     var lastSeenAt: Date? = nil
@@ -609,10 +624,10 @@ struct ProfileState: Codable, Equatable {
         notes = ProfileNotes.sanitized(try c.decodeIfPresent([String].self, forKey: .notes) ?? [], bio: storedBio)
         selectedNoteIndex = try c.decodeIfPresent(Int.self, forKey: .selectedNoteIndex) ?? 0
         bio = ProfileNotes.shown(notes: notes, selected: selectedNoteIndex, bio: storedBio)
-        avatarSymbol = try c.decodeIfPresent(String.self, forKey: .avatarSymbol) ?? "circle.hexagongrid.fill"
+        avatarSymbol = try c.decodeIfPresent(String.self, forKey: .avatarSymbol) ?? "person.crop.circle"
         photoFile = try c.decodeIfPresent(String.self, forKey: .photoFile)
         presence = try c.decodeIfPresent(PresenceStatus.self, forKey: .presence) ?? .online
-        avatarPreset = try c.decodeIfPresent(AvatarPreset.self, forKey: .avatarPreset) ?? .anonim
+        avatarPreset = try c.decodeIfPresent(AvatarPreset.self, forKey: .avatarPreset) ?? .standart
         setupComplete = try c.decodeIfPresent(Bool.self, forKey: .setupComplete) ?? false
         nowPlaying = try c.decodeIfPresent(NowPlayingTrack.self, forKey: .nowPlaying)
         lastSeenAt = try c.decodeIfPresent(Date.self, forKey: .lastSeenAt)
@@ -624,6 +639,7 @@ struct ProfileState: Codable, Equatable {
             bio: ProfileNotes.shown(notes: notes, selected: selectedNoteIndex, bio: bio),
             presence: PresenceRules.visibleToOthers(presence.kind).rawValue,
             avatarStyle: avatarPreset.rawValue,
+            avatarFrame: avatarPreset.frameID,
             photoJPEG: photoJPEG,
             shareAvatar: shareAvatar,
             shareAbout: shareAbout,

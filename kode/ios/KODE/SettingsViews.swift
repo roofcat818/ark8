@@ -96,18 +96,12 @@ struct IdentityProfileSettings: View {
                 KODEGroupedCard(title: "Fotoğraf") {
                     VStack(spacing: 12) {
                         ProfileAvatarView(size: 96)
-                        HStack(spacing: 12) {
-                            ForEach(AvatarPreset.allCases) { preset in
-                                Button {
-                                    model.updateProfile {
-                                        $0.avatarPreset = preset
-                                        $0.avatarSymbol = preset.symbol
-                                    }
-                                } label: {
-                                    KODEMascotAvatar(style: KODEAvatarStyle.from(preset: preset), size: 44, accent: model.palette.accent)
-                                }
-                                .buttonStyle(KODEPressButtonStyle())
+                        AvatarPresetPicker { preset in
+                            model.updateProfile {
+                                $0.avatarPreset = preset
+                                $0.avatarSymbol = preset.symbol
                             }
+                            model.broadcastProfile()
                         }
                         PhotosPicker(selection: $pickerItem, matching: .images) { Text("Fotoğraf seç") }
                         Button("Kamera") { showCamera = true }
@@ -132,11 +126,10 @@ struct IdentityProfileSettings: View {
                             }
                         ))
                         TextField("Nick", text: $nickDraft)
+                            .onAppear { if nickDraft.isEmpty { nickDraft = model.ownNickname } }
                             .submitLabel(.done)
                             .onSubmit { model.saveOwnNickname(nickDraft) }
-                        Button("Kaydet") { model.saveOwnNickname(nickDraft) }
-                            .font(KODEType.caption.weight(.semibold))
-                            .foregroundStyle(model.palette.accent)
+                        KODESaveButton(saved: nickDraft == model.ownNickname) { model.saveOwnNickname(nickDraft) }
                         Text(model.ownNote)
                             .font(KODEType.caption)
                             .foregroundStyle(model.palette.secondary)

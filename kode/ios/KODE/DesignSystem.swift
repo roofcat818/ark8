@@ -266,11 +266,18 @@ struct KCloseButton: View {
         } label: {
             Image(systemName: "xmark")
                 .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(model.palette.text)
+                .foregroundStyle(Color(hex: "0B111C"))
                 .frame(width: 32, height: 32)
-                .background(model.palette.elevated)
+                .background(
+                    LinearGradient(
+                        colors: [Color(hex: "6EE7A8"), Color(hex: "22C55E")],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
                 .clipShape(Circle())
-                .overlay(Circle().stroke(model.palette.hairline, lineWidth: 1))
+                .overlay(Circle().stroke(Color.white.opacity(0.35), lineWidth: 1))
+                .shadow(color: Color(hex: "22C55E").opacity(0.45), radius: 6)
         }
         .buttonStyle(KODEPressButtonStyle())
         .accessibilityLabel("Kapat")
@@ -280,6 +287,23 @@ struct KCloseButton: View {
 struct KODESheetClose: View {
     var action: (() -> Void)? = nil
     var body: some View { KCloseButton(action: action) }
+}
+
+struct KODESaveButton: View {
+    @EnvironmentObject var model: AppModel
+    var saved: Bool
+    var action: () -> Void
+
+    var body: some View {
+        Button(saved ? "Kaydedildi ✓" : "Kaydet", action: action)
+            .font(KODEType.caption.weight(.semibold))
+            .foregroundStyle(saved ? model.palette.accent : model.palette.onAccent)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(saved ? model.palette.accent.opacity(0.16) : model.palette.accent)
+            .clipShape(Capsule())
+            .disabled(saved)
+    }
 }
 
 struct KODELoadingState: View {
@@ -539,10 +563,12 @@ struct KAvatar: View {
     var size: CGFloat = 40
     var speaking = false
     var online: Bool? = nil
+    var animated = false
     @State private var glow = false
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
+            AvatarFrameRing(frameID: model.avatarFrame(personID: personID, name: name, callIdentity: callIdentity), size: size, animated: animated && !model.settings.reduceMotion)
             RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
                 .fill(model.palette.elevated)
                 .frame(width: size, height: size)
@@ -551,8 +577,15 @@ struct KAvatar: View {
                         Image(uiImage: image)
                             .resizable()
                             .scaledToFill()
+                    } else if !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        KODEMascotAvatar(
+                            style: KODEAvatarStyle.from(preset: model.avatarPreset(personID: personID, name: name, callIdentity: callIdentity)),
+                            size: size,
+                            accent: model.palette.accent,
+                            animated: animated && !model.settings.reduceMotion
+                        )
                     } else {
-                        Text(String(name.prefix(1)).uppercased())
+                        Text("?")
                             .font(KODEType.headline)
                             .foregroundStyle(model.palette.text)
                     }

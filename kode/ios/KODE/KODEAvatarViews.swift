@@ -1,24 +1,15 @@
 import SwiftUI
 
 enum KODEAvatarStyle {
-    case feminine
-    case masculine
-    case anonim
+    case standart
+    case spark
 
     static func from(preset: String) -> KODEAvatarStyle {
-        switch preset {
-        case AvatarPreset.woman.rawValue, "kadın", "kadin": return .feminine
-        case AvatarPreset.man.rawValue, "erkek": return .masculine
-        default: return .anonim
-        }
+        preset == AvatarPreset.spark.rawValue || preset == "spark" ? .spark : .standart
     }
 
     static func from(preset: AvatarPreset) -> KODEAvatarStyle {
-        switch preset {
-        case .woman: return .feminine
-        case .man: return .masculine
-        case .anonim: return .anonim
-        }
+        preset == .spark ? .spark : .standart
     }
 }
 
@@ -29,125 +20,109 @@ struct KODEMascotAvatar: View {
     var animated: Bool = true
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: animated ? 1.0 / 30.0 : 10, paused: !animated)) { context in
+        TimelineView(.animation(minimumInterval: animated ? 1.0 / 24.0 : 10, paused: !animated)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
-            let breath = animated ? 1 + 0.025 * sin(t * 1.6) : 1
-            let blink = animated && blinkAmount(at: t) > 0.55
-            let glance = animated ? glanceOffset(at: t) : 0
+            let pulse = animated ? 0.5 + 0.5 * sin(t * 1.7) : 0.5
             ZStack {
                 Circle()
-                    .fill(Color(red: 0.07, green: 0.10, blue: 0.15))
-                mascot(blink: blink, glance: glance)
-                    .scaleEffect(breath)
+                    .fill(
+                        RadialGradient(
+                            colors: style == .spark
+                                ? [Color(hex: "FFF4C2"), Color(hex: "F5B544"), Color(hex: "7C3AED")]
+                                : [Color(hex: "6EE7A8"), Color(hex: "0F766E"), Color(hex: "0B111C")],
+                            center: .topLeading,
+                            startRadius: 2,
+                            endRadius: size
+                        )
+                    )
+                Circle()
+                    .stroke(Color.white.opacity(0.35 + 0.25 * pulse), lineWidth: max(1.2, size * 0.035))
+                    .padding(size * 0.08)
+                Image(systemName: style == .spark ? "sparkles" : "person.fill")
+                    .font(.system(size: size * 0.42, weight: .bold))
+                    .foregroundStyle(.white)
+                    .shadow(color: .white.opacity(0.55), radius: animated ? 6 : 2)
+                    .scaleEffect(animated ? 0.96 + 0.06 * pulse : 1)
+                if style == .spark {
+                    ForEach(0..<3, id: \.self) { index in
+                        Image(systemName: "sparkle")
+                            .font(.system(size: size * 0.12, weight: .bold))
+                            .foregroundStyle(Color(hex: "FFF4C2"))
+                            .offset(y: -size * 0.34)
+                            .rotationEffect(.degrees(Double(index) * 120 + (animated ? t * 40 : 0)))
+                    }
+                }
             }
             .frame(width: size, height: size)
             .clipShape(Circle())
         }
         .frame(width: size, height: size)
     }
+}
 
-    @ViewBuilder
-    private func mascot(blink: Bool, glance: CGFloat) -> some View {
-        switch style {
-        case .feminine:
-            feminine(blink: blink, glance: glance)
-        case .masculine:
-            masculine(blink: blink, glance: glance)
-        case .anonim:
-            anonim(blink: blink, glance: glance)
-        }
-    }
+struct AvatarFrameRing: View {
+    var frameID: String?
+    var size: CGFloat
+    var animated: Bool = true
 
-    private func feminine(blink: Bool, glance: CGFloat) -> some View {
-        ZStack {
-            Ellipse()
-                .fill(accent.opacity(0.22))
-                .frame(width: size * 0.78, height: size * 0.86)
-                .offset(y: size * 0.04)
-            Circle()
-                .fill(Color(red: 0.16, green: 0.12, blue: 0.13))
-                .frame(width: size * 0.62, height: size * 0.62)
-            HStack(spacing: size * 0.12) {
-                eye(blink: blink, glance: glance, lash: true)
-                eye(blink: blink, glance: glance, lash: true)
-            }
-            .offset(y: -size * 0.04)
-            Capsule()
-                .fill(accent.opacity(0.85))
-                .frame(width: size * 0.16, height: size * 0.035)
-                .offset(y: size * 0.14)
-            Image(systemName: "sparkle")
-                .font(.system(size: size * 0.12, weight: .bold))
-                .foregroundStyle(accent)
-                .offset(x: size * 0.24, y: -size * 0.24)
-        }
-    }
-
-    private func masculine(blink: Bool, glance: CGFloat) -> some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: size * 0.18, style: .continuous)
-                .fill(Color(red: 0.13, green: 0.13, blue: 0.15))
-                .frame(width: size * 0.66, height: size * 0.70)
-            Capsule()
-                .fill(accent.opacity(0.9))
-                .frame(width: size * 0.52, height: size * 0.08)
-                .offset(y: -size * 0.16)
-            HStack(spacing: size * 0.12) {
-                eye(blink: blink, glance: glance, lash: false)
-                eye(blink: blink, glance: glance, lash: false)
-            }
-            Capsule()
-                .fill(Color.white.opacity(0.55))
-                .frame(width: size * 0.14, height: size * 0.03)
-                .offset(y: size * 0.16)
-        }
-    }
-
-    private func anonim(blink: Bool, glance: CGFloat) -> some View {
-        ZStack {
-            Circle()
-                .stroke(accent.opacity(0.8), lineWidth: max(1.5, size * 0.04))
-                .frame(width: size * 0.62, height: size * 0.62)
-            HStack(spacing: size * 0.12) {
-                eye(blink: blink, glance: glance, lash: false)
-                eye(blink: blink, glance: glance, lash: false)
-            }
-        }
-    }
-
-    private func eye(blink: Bool, glance: CGFloat, lash: Bool) -> some View {
-        ZStack(alignment: .top) {
-            Capsule()
-                .fill(Color.white.opacity(0.95))
-                .frame(width: size * 0.13, height: blink ? size * 0.025 : size * 0.13)
-            if !blink {
+    var body: some View {
+        if frameID == "spark" {
+            TimelineView(.animation(minimumInterval: animated ? 1.0 / 20.0 : 10, paused: !animated)) { context in
+                let t = context.date.timeIntervalSinceReferenceDate
                 Circle()
-                    .fill(Color(red: 0.08, green: 0.08, blue: 0.09))
-                    .frame(width: size * 0.06, height: size * 0.06)
-                    .offset(x: glance * size * 0.025, y: size * 0.01)
+                    .stroke(
+                        AngularGradient(
+                            colors: [Color(hex: "FFF4C2"), Color(hex: "F5B544"), Color(hex: "F472B6"), Color(hex: "FFF4C2")],
+                            center: .center,
+                            angle: .degrees(animated ? t * 50 : 0)
+                        ),
+                        lineWidth: max(2.5, size * 0.08)
+                    )
+                    .frame(width: size + 8, height: size + 8)
+                    .shadow(color: Color(hex: "F5B544").opacity(0.7), radius: 6)
             }
-            if lash && !blink {
-                Capsule()
-                    .fill(accent)
-                    .frame(width: size * 0.14, height: size * 0.018)
-                    .offset(y: -size * 0.02)
+            .frame(width: size + 8, height: size + 8)
+        }
+    }
+}
+
+struct AvatarPresetPicker: View {
+    @EnvironmentObject var model: AppModel
+    var onPick: (AvatarPreset) -> Void
+
+    var body: some View {
+        HStack(spacing: 14) {
+            ForEach(AvatarPreset.allCases) { preset in
+                let locked = preset == .spark && !AvatarUnlock.sparkUnlocked(count: model.sparkCount)
+                Button {
+                    guard !locked else { return }
+                    onPick(preset)
+                } label: {
+                    VStack(spacing: 6) {
+                        ZStack {
+                            KODEMascotAvatar(style: KODEAvatarStyle.from(preset: preset), size: 58, accent: model.palette.accent, animated: !model.settings.reduceMotion)
+                            AvatarFrameRing(frameID: preset.frameID, size: 58, animated: !model.settings.reduceMotion)
+                            if locked {
+                                Circle().fill(Color.black.opacity(0.45)).frame(width: 58, height: 58)
+                                Image(systemName: "lock.fill")
+                                    .foregroundStyle(Color(hex: "F5B544"))
+                                    .shadow(color: Color(hex: "F5B544").opacity(0.8), radius: 6)
+                            }
+                        }
+                        Text(preset.turkishLabel).font(.caption2.weight(.semibold))
+                        if locked {
+                            Text("\(AvatarUnlock.sparkThreshold) Spark ile aç")
+                                .font(.caption2)
+                                .foregroundStyle(model.palette.secondary)
+                        }
+                    }
+                    .padding(8)
+                    .background(model.profile.avatarPreset == preset ? model.palette.accent.opacity(0.22) : model.palette.elevated)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+                .buttonStyle(KODEPressButtonStyle())
             }
         }
-        .frame(width: size * 0.16, height: size * 0.16)
-    }
-
-    private func blinkAmount(at t: TimeInterval) -> Double {
-        let cycle = t.truncatingRemainder(dividingBy: 3.4)
-        if cycle > 3.18 && cycle < 3.32 { return 1 }
-        return 0
-    }
-
-    private func glanceOffset(at t: TimeInterval) -> CGFloat {
-        let cycle = t.truncatingRemainder(dividingBy: 5.6)
-        if cycle < 1.6 { return 0 }
-        if cycle < 2.8 { return -1 }
-        if cycle < 4.2 { return 1 }
-        return 0
     }
 }
 
@@ -169,25 +144,13 @@ struct ContactAvatarView: View {
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
-            Group {
-                if let image = model.contactImage(contact) {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
-                } else {
-                    KAvatar(name: contact.shownName, size: size)
-                }
-            }
-            .frame(width: size, height: size)
-            .clipShape(Circle())
-            .overlay(Circle().stroke(model.palette.accent.opacity(0.55), lineWidth: 1.5))
-
+            KAvatar(name: contact.shownName, personID: contact.id, size: size, animated: isAnimated)
             if showsPresenceDot {
                 PresenceDot(status: shownPresence, size: max(10, size * 0.28))
                     .overlay(Circle().stroke(model.palette.background, lineWidth: 2))
                     .offset(x: 1, y: 1)
             }
         }
-        .frame(width: size, height: size)
+        .frame(width: size + 8, height: size + 8)
     }
 }

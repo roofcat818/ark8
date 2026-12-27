@@ -44,22 +44,7 @@ struct ProfileAvatarView: View {
     var size: CGFloat = 88
 
     var body: some View {
-        Group {
-            if let image = model.profileImage() {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-            } else {
-                KODEMascotAvatar(
-                    style: KODEAvatarStyle.from(preset: model.profile.avatarPreset),
-                    size: size,
-                    accent: model.palette.accent
-                )
-            }
-        }
-        .frame(width: size, height: size)
-        .clipShape(Circle())
-        .overlay(Circle().stroke(model.palette.accent.opacity(0.7), lineWidth: 2))
+        KAvatar(name: model.ownFeedAuthorName(), personID: model.kodeID, size: size, animated: true)
     }
 
     private var initials: String {

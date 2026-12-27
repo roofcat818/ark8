@@ -1329,6 +1329,7 @@ struct AlanSettingsView: View {
     @State private var pendingKick: GroupMember?
     @State private var confirmLeave = false
     @State private var confirmDelete = false
+    @State private var profileSaved = false
 
     private var alan: KodeAlan? { model.alanlar.first(where: { $0.id == alanID }) }
     private var isAdmin: Bool { alan?.members.first(where: { $0.id == model.kodeID })?.role == .admin }
@@ -1359,13 +1360,17 @@ struct AlanSettingsView: View {
                 ToolbarItem(placement: .topBarTrailing) { KCloseButton() }
                 if isAdmin {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Kaydet") {
+                        KODESaveButton(saved: profileSaved) {
                             model.updateAlanProfile(alanID: alanID, name: nameDraft, detail: detailDraft, iconJPEG: iconJPEG)
+                            profileSaved = true
                         }
                     }
                 }
             }
             .onAppear { load() }
+            .onChange(of: nameDraft) { _, _ in profileSaved = false }
+            .onChange(of: detailDraft) { _, _ in profileSaved = false }
+            .onChange(of: iconJPEG) { _, _ in profileSaved = false }
             .onChange(of: pickerItem) { _, item in
                 Task { await loadIcon(item) }
             }
@@ -1659,6 +1664,7 @@ struct AlanSettingsView: View {
         nameDraft = alan.name
         detailDraft = alan.detail
         iconJPEG = alan.iconJPEG
+        profileSaved = true
     }
 
     private func loadIcon(_ item: PhotosPickerItem?) async {
