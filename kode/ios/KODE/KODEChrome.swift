@@ -48,6 +48,7 @@ extension View {
     func kodeTabRoot() -> some View {
         self
             .toolbar(.hidden, for: .navigationBar)
+            .toolbarBackground(.hidden, for: .navigationBar)
             .navigationBarTitleDisplayMode(.inline)
     }
 }

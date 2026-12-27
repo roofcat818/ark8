@@ -109,7 +109,7 @@ struct SettingsHubView: View {
                         .padding(.top, 8)
                         .padding(.bottom, 28)
                 }
-                .padding(.bottom, embedded ? 24 : 12)
+                .padding(.bottom, embedded ? 88 : 12)
             }
             .background(model.palette.background)
             .navigationTitle(embedded ? "Profil" : "Ayarlar")

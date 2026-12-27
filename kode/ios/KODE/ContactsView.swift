@@ -128,6 +128,7 @@ struct ContactsView: View {
                     }
                 }
                 .padding(.vertical, 12)
+                .padding(.bottom, 76)
             }
             .background(model.palette.background)
             .kodeTabRoot()

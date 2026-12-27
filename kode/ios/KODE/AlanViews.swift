@@ -122,6 +122,7 @@ struct AlanlarView: View {
                         }
                     }
                     .padding(.vertical, 8)
+                    .padding(.bottom, 76)
                 }
                 .kodeScrollChrome()
             }

@@ -32,6 +32,7 @@ struct KodeFeedView: View {
                     }
                 }
                 .padding(KODESpace.md)
+                .padding(.bottom, 76)
             }
             .modifier(KODEScrollTopReader(proxy: proxy, anchor: "feed-top"))
             .kodeScrollChrome()

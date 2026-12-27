@@ -104,6 +104,7 @@ struct ChatsListView: View {
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
+                .contentMargins(.bottom, 88, for: .scrollContent)
                 .refreshable { model.relay.ensureConnected() }
             }
             .background(model.palette.background)

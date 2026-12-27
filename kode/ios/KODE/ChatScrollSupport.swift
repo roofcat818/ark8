@@ -150,7 +150,7 @@ struct KODEScrollButtons: View {
             }
         }
         .padding(.trailing, 14)
-        .padding(.bottom, 14)
+        .padding(.bottom, chat ? 14 : 78)
     }
 
     private func scrollButton(systemName: String, label: String, badge: Int = 0, action: @escaping () -> Void) -> some View {

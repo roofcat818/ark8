@@ -15,17 +15,30 @@ struct MainTabView: View {
         .animation(KODEMotion.fade, value: model.selectedTab)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !model.hidesTabBar {
-                HStack {
-                    tabButton(0, "Sohbetler", "bubble.left.and.bubble.right.fill", badge: model.chatsUnreadTotal)
-                    tabButton(1, "Kişiler", "person.2.fill")
-                    tabButton(2, "Akış", "house.fill")
-                    tabButton(3, "Alanlar", "square.grid.2x2.fill", badge: model.alanUnreadTotal)
-                    tabButton(4, "Profil", "person.fill")
+                VStack(spacing: 0) {
+                    KODEEdgeFade(edge: .bottom)
+                    HStack {
+                        tabButton(0, "Sohbetler", "bubble.left.and.bubble.right.fill", badge: model.chatsUnreadTotal)
+                        tabButton(1, "Kişiler", "person.2.fill")
+                        tabButton(2, "Akış", "house.fill")
+                        tabButton(3, "Alanlar", "square.grid.2x2.fill", badge: model.alanUnreadTotal)
+                        tabButton(4, "Profil", "person.fill")
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.top, 8)
+                    .padding(.bottom, 6)
+                    .background {
+                        ZStack {
+                            Rectangle().fill(.ultraThinMaterial)
+                            Color(hex: "131B29").opacity(0.85)
+                        }
+                    }
+                    .overlay(alignment: .top) {
+                        Rectangle()
+                            .fill(Color(hex: "243047"))
+                            .frame(height: 1)
+                    }
                 }
-                .padding(.horizontal, 8)
-                .padding(.top, 8)
-                .padding(.bottom, 6)
-                .background(.ultraThinMaterial)
             }
         }
         .tint(model.palette.accent)
@@ -35,7 +48,7 @@ struct MainTabView: View {
             VStack(spacing: 0) {
                 if !model.hidesTabBar {
                     KODEPersistentTopBar()
-                    Color.clear.frame(height: 12)
+                    KODEEdgeFade(edge: .top)
                 }
                 if model.showsAlanHangoutBar, let call = model.activeCall {
                     AlanHangoutBar(title: call.contactName)
@@ -219,7 +232,6 @@ struct KODEPersistentTopBar: View {
                 .fill(Color(hex: "243047"))
                 .frame(height: 1)
         }
-        .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
     }
 
     private func topIcon(_ systemName: String, label: String, badge: Int, dotOnly: Bool = false, action: @escaping () -> Void) -> some View {
@@ -338,6 +350,23 @@ struct FeedCreateTopButton: View {
         let angle = Double(index) / 7 * .pi * 2 - .pi / 2
         let radius: CGFloat = burst ? 11 : 3
         return CGSize(width: CGFloat(cos(angle)) * radius, height: CGFloat(sin(angle)) * radius)
+    }
+}
+
+struct KODEEdgeFade: View {
+    enum Edge { case top, bottom }
+    let edge: Edge
+
+    var body: some View {
+        LinearGradient(
+            colors: edge == .top
+                ? [Color(hex: "0B111C").opacity(0.92), Color(hex: "0B111C").opacity(0)]
+                : [Color(hex: "0B111C").opacity(0), Color(hex: "0B111C").opacity(0.92)],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        .frame(height: 12)
+        .allowsHitTesting(false)
     }
 }
 
