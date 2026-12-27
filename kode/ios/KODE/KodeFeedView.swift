@@ -949,6 +949,8 @@ struct StoryAudienceView: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(model.palette.background)
             .task { await model.refreshFeedReactions(item) }
             .navigationTitle("Görüntüleyenler")
             .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
@@ -972,6 +974,8 @@ struct FeedLikesSheet: View {
                     Label(name, systemImage: "heart.fill")
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(model.palette.background)
             .navigationTitle("Beğeniler")
             .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
             .task { await model.refreshFeedReactions(item) }

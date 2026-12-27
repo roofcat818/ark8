@@ -185,6 +185,8 @@ struct ReportSheet: View {
                 TextField("Ne oldu?", text: $note, axis: .vertical)
                     .lineLimit(4...8)
             }
+            .scrollContentBackground(.hidden)
+            .background(model.palette.background)
             .navigationTitle(title)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {

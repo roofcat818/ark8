@@ -410,6 +410,8 @@ struct ThreadSettingsSheet: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(model.palette.background)
             .navigationTitle("Oda ayarları")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { KCloseButton() }

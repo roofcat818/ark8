@@ -1387,6 +1387,8 @@ struct ContactDetailSheet: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(model.palette.background)
             .navigationTitle("Kişi Detayı")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

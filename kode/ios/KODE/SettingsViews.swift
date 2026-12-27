@@ -184,6 +184,8 @@ struct LanguageSettings: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(model.palette.background)
         .navigationTitle(model.t("settings.language"))
     }
 }
@@ -331,6 +333,8 @@ struct NetworkSettings: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(model.palette.background)
         .navigationTitle(model.t("settings.network"))
     }
 
