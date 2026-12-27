@@ -150,6 +150,18 @@ export class CallRosterState {
       epoch: this.epoch,
     };
   }
+
+  restore(snapshot: RosterSnapshot): void {
+    this.participants.clear();
+    this.epoch = snapshot.epoch || 1;
+    for (const participant of snapshot.participants ?? []) {
+      if (!participant?.identity || !participant.sessionId) continue;
+      this.participants.set(participant.identity, {
+        ...participant,
+        tracks: (participant.tracks ?? []).map((track) => ({ ...track })),
+      });
+    }
+  }
 }
 
 export class CallRosterV3 extends DurableObject<Env> {
@@ -162,6 +174,19 @@ export class CallRosterV3 extends DurableObject<Env> {
     return this.state;
   }
 
+  private async load(room: string): Promise<CallRosterState> {
+    if (this.state?.room === room) return this.state;
+    const roster = new CallRosterState(room);
+    const saved = await this.ctx.storage.get<RosterSnapshot>("roster");
+    if (saved?.room === room) roster.restore(saved);
+    this.state = roster;
+    return roster;
+  }
+
+  private async persist(roster: CallRosterState): Promise<void> {
+    await this.ctx.storage.put("roster", roster.snapshot());
+  }
+
   async fetch(request: Request): Promise<Response> {
     const identity = request.headers.get("x-kode-identity") ?? "";
     if (!/^[0-9a-f]{64}$/.test(identity)) {
@@ -171,7 +196,7 @@ export class CallRosterV3 extends DurableObject<Env> {
     const body = request.method === "GET" ? {} : await readJson(request);
     const room = typeof body.room === "string" ? body.room : (url.searchParams.get("room") ?? "");
     if (!room) return json(400, { ok: false, c: "bad_room" });
-    const roster = this.roster(room);
+    const roster = await this.load(room);
     const path = url.pathname;
 
     if (path.endsWith("/join")) {
@@ -179,18 +204,22 @@ export class CallRosterV3 extends DurableObject<Env> {
       if (!sessionId) return json(400, { ok: false, c: "bad_session" });
       const joined = roster.join(identity, sessionId);
       if (!joined.ok) return json(409, { ok: false, c: joined.c });
+      await this.persist(roster);
       return json(200, { ok: true, roster: roster.snapshot() });
     }
     if (path.endsWith("/leave")) {
       roster.leave(identity);
+      await this.persist(roster);
       return json(200, { ok: true, roster: roster.snapshot() });
     }
     if (path.endsWith("/roster")) {
       roster.touch(identity);
+      await this.persist(roster);
       return json(200, { ok: true, roster: roster.snapshot() });
     }
     if (path.endsWith("/summary")) {
       const snap = roster.snapshot();
+      await this.persist(roster);
       return json(200, {
         ok: true,
         summary: {
@@ -206,6 +235,7 @@ export class CallRosterV3 extends DurableObject<Env> {
       if (!tracks) return json(400, { ok: false, c: "bad_tracks" });
       const updated = roster.setTracks(identity, tracks);
       if (!updated.ok) return json(409, { ok: false, c: updated.c });
+      await this.persist(roster);
       return json(200, { ok: true, roster: roster.snapshot() });
     }
     if (path.endsWith("/camera")) {
@@ -213,6 +243,7 @@ export class CallRosterV3 extends DurableObject<Env> {
       const screenShare = body.screenShare === true;
       const updated = roster.setCamera(identity, on, screenShare);
       if (!updated.ok) return json(409, { ok: false, c: updated.c });
+      await this.persist(roster);
       return json(200, { ok: true, roster: roster.snapshot() });
     }
     if (path.endsWith("/owner")) {
@@ -220,6 +251,7 @@ export class CallRosterV3 extends DurableObject<Env> {
       const owner = roster.sessionOwner(sessionId);
       if (!owner || owner.identity !== identity) return json(403, { ok: false, c: "session_mismatch" });
       roster.touch(identity);
+      await this.persist(roster);
       return json(200, { ok: true });
     }
     return json(404, { ok: false, c: "not_found" });

@@ -51,11 +51,16 @@ enum SFUClient {
     }
 
     static func close(room: String, sessionId: String) async {
-        _ = await post(path: "/v1/sfu/close", body: [
+        _ = await closeTracks(room: room, sessionId: sessionId, tracks: [], force: true)
+    }
+
+    @discardableResult
+    static func closeTracks(room: String, sessionId: String, tracks: [[String: String]], force: Bool = false) async -> [String: Any]? {
+        await post(path: "/v1/sfu/close", body: [
             "room": room,
             "sessionId": sessionId,
-            "force": true,
-            "tracks": [],
+            "force": force,
+            "tracks": tracks,
         ])
     }
 

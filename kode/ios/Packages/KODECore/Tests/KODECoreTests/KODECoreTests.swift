@@ -1042,6 +1042,42 @@ final class KODECoreTests: XCTestCase {
         XCTAssertEqual(CallTransportPolicy.choose(sfuAvailable: true, frameE2EEReady: true, preferSFU: false), .p2p)
     }
 
+    func testLateJoinerPullsAndLeaveClosesTracks() {
+        let audioA = SFURosterTrack(trackName: "kode-audio", kind: "audio")
+        let audioB = SFURosterTrack(trackName: "kode-audio", kind: "audio")
+        let onlyA = SFURosterSnapshot(
+            room: "alan",
+            participants: [
+                SFURosterParticipant(identity: "aa", sessionId: "sess-a", cameraOn: false, screenShare: false, tracks: [audioA]),
+            ],
+            cameras: 0,
+            epoch: 1
+        )
+        XCTAssertTrue(SFUPullPlan.tracksToPull(snapshot: onlyA, localIdentity: "aa", alreadyPulled: []).isEmpty)
+
+        let both = SFURosterSnapshot(
+            room: "alan",
+            participants: [
+                SFURosterParticipant(identity: "aa", sessionId: "sess-a", cameraOn: false, screenShare: false, tracks: [audioA]),
+                SFURosterParticipant(identity: "bb", sessionId: "sess-b", cameraOn: false, screenShare: false, tracks: [audioB]),
+            ],
+            cameras: 0,
+            epoch: 2
+        )
+        let aPulls = SFUPullPlan.tracksToPull(snapshot: both, localIdentity: "aa", alreadyPulled: [])
+        let bPulls = SFUPullPlan.tracksToPull(snapshot: both, localIdentity: "bb", alreadyPulled: [])
+        XCTAssertEqual(aPulls, [SFUPullPlan.TrackRef(sessionId: "sess-b", trackName: "kode-audio")])
+        XCTAssertEqual(bPulls, [SFUPullPlan.TrackRef(sessionId: "sess-a", trackName: "kode-audio")])
+
+        let pulledByA: Set<String> = ["sess-b|kode-audio", "sess-c|kode-audio"]
+        let afterCLeaves = SFUPullPlan.tracksToClose(snapshot: both, localIdentity: "aa", alreadyPulled: pulledByA)
+        XCTAssertEqual(afterCLeaves, [SFUPullPlan.TrackRef(sessionId: "sess-c", trackName: "kode-audio")])
+        XCTAssertTrue(SFUPullPlan.tracksToPull(snapshot: both, localIdentity: "aa", alreadyPulled: ["sess-b|kode-audio"]).isEmpty)
+        XCTAssertFalse(SFUPullPlan.rotatesMediaKeyOnRosterChange(contactID: "a:alan:room"))
+        XCTAssertFalse(SFUPullPlan.rotatesMediaKeyOnRosterChange(contactID: "g:group"))
+        XCTAssertTrue(SFUPullPlan.rotatesMediaKeyOnRosterChange(contactID: "friend-1"))
+    }
+
     func testRosterRemoteTracksAndCameraSlots() {
         let snapshot = SFURosterSnapshot(
             room: "room",

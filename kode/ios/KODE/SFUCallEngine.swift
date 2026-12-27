@@ -33,6 +33,9 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
     private var sessionId = ""
     private var localIdentity = ""
     private var pulled = Set<String>()
+    private(set) var pushedTrackCount = 0
+    var pulledTrackCount: Int { pulled.count }
+    var sessionReady: Bool { !sessionId.isEmpty && peer != nil }
     private var remoteVideoTracks: [RTCVideoTrack] = []
     private var rosterTask: Task<Void, Never>?
     private var mutating = false
@@ -111,6 +114,7 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
         guard e2eeReady else {
             throw NSError(domain: "KODECall", code: 23, userInfo: [NSLocalizedDescriptionKey: "Kare şifreleme kurulamadı"])
         }
+        await pullMissing(joined.roster)
         startRosterLoop()
         startLevelLoop()
     }
@@ -215,6 +219,7 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
         screenEnabled = false
         e2eeReady = false
         pulled.removeAll()
+        pushedTrackCount = 0
         remoteVideoTracks.removeAll()
         onRemoteVideo?(nil)
         onRemoteVideos?([])
@@ -262,6 +267,7 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
             throw NSError(domain: "KODECall", code: 25, userInfo: [NSLocalizedDescriptionKey: "SFU yayın yanıtı alınamadı"])
         }
         try await setRemote(peer, RTCSessionDescription(type: .answer, sdp: sdp))
+        pushedTrackCount = tracks.count
     }
 
     private func startRosterLoop() {
@@ -279,11 +285,18 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
 
     private func pullMissing(_ snapshot: SFURosterSnapshot) async {
         guard let peer, !sessionId.isEmpty else { return }
-        let wanted = snapshot.remoteTracks(excluding: localIdentity).filter { item in
-            !pulled.contains("\(item.sessionId)|\(item.track.trackName)")
+        let departed = SFUPullPlan.tracksToClose(snapshot: snapshot, localIdentity: localIdentity, alreadyPulled: pulled)
+        if !departed.isEmpty {
+            _ = await SFUClient.closeTracks(
+                room: room,
+                sessionId: sessionId,
+                tracks: departed.map { ["sessionId": $0.sessionId, "trackName": $0.trackName] }
+            )
+            departed.forEach { pulled.remove($0.key) }
         }
+        let wanted = SFUPullPlan.tracksToPull(snapshot: snapshot, localIdentity: localIdentity, alreadyPulled: pulled)
         guard !wanted.isEmpty else { return }
-        let tracks = wanted.map { ["sessionId": $0.sessionId, "trackName": $0.track.trackName] }
+        let tracks = wanted.map { ["sessionId": $0.sessionId, "trackName": $0.trackName] }
         guard let response = await SFUClient.pull(room: room, sessionId: sessionId, tracks: tracks),
               let desc = response["sessionDescription"] as? [String: Any],
               let sdp = desc["sdp"] as? String
@@ -294,8 +307,9 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
             try await setLocal(peer, answer)
             await waitForIceGathering(peer)
             guard let local = peer.localDescription else { return }
-            _ = await SFUClient.renegotiate(room: room, sessionId: sessionId, sdp: local.sdp)
-            wanted.forEach { pulled.insert("\($0.sessionId)|\($0.track.trackName)") }
+            guard let negotiated = await SFUClient.renegotiate(room: room, sessionId: sessionId, sdp: local.sdp),
+                  negotiated["ok"] as? Bool != false else { return }
+            wanted.forEach { pulled.insert($0.key) }
             attachReceiverCryptors()
         } catch {
             await MainActor.run { self.onFailed?() }

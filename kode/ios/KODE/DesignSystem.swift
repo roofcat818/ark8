@@ -238,13 +238,31 @@ struct KODEScreenBackground: ViewModifier {
     }
 }
 
-struct KODESheetClose: View {
+struct KCloseButton: View {
+    @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
-    var title = "Kapat"
+    var action: (() -> Void)? = nil
 
     var body: some View {
-        Button(title) { dismiss() }
+        Button {
+            if let action { action() } else { dismiss() }
+        } label: {
+            Image(systemName: "xmark")
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(model.palette.text)
+                .frame(width: 32, height: 32)
+                .background(model.palette.elevated)
+                .clipShape(Circle())
+                .overlay(Circle().stroke(model.palette.hairline, lineWidth: 1))
+        }
+        .buttonStyle(KODEPressButtonStyle())
+        .accessibilityLabel("Kapat")
     }
+}
+
+struct KODESheetClose: View {
+    var action: (() -> Void)? = nil
+    var body: some View { KCloseButton(action: action) }
 }
 
 struct KODELoadingState: View {
@@ -300,6 +318,42 @@ struct KODESecondaryButtonStyle: ButtonStyle {
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .opacity(configuration.isPressed ? 0.92 : 1)
             .animation(.spring(response: 0.25, dampingFraction: 0.8), value: configuration.isPressed)
+    }
+}
+
+struct KODEDestructiveButtonStyle: ButtonStyle {
+    @EnvironmentObject var model: AppModel
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(KODEType.headline)
+            .foregroundStyle(model.palette.danger)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .padding(.vertical, 14)
+            .background(model.palette.surface.opacity(configuration.isPressed ? 0.82 : 1))
+            .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous)
+                    .stroke(model.palette.danger.opacity(0.45), lineWidth: 1)
+            )
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.8), value: configuration.isPressed)
+    }
+}
+
+struct KODERolePill: View {
+    @EnvironmentObject var model: AppModel
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(KODEType.micro.weight(.semibold))
+            .foregroundStyle(model.palette.secondary)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(model.palette.elevated)
+            .clipShape(Capsule())
+            .overlay(Capsule().stroke(model.palette.hairline, lineWidth: 1))
+            .fixedSize()
     }
 }
 
@@ -553,7 +607,7 @@ struct KSheet<Content: View>: View {
             content
                 .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Kapat") { dismiss() } } }
+                .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
         }
         .presentationDragIndicator(.visible)
     }

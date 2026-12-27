@@ -736,6 +736,20 @@ extension AppModel {
         SHA256.hash(data: identity.publicIdentity.signing).map { String(format: "%02x", $0) }.joined()
     }
 
+    var showsVoiceDebug: Bool {
+        #if DEBUG
+        return true
+        #else
+        return Bundle.main.appStoreReceiptURL?.lastPathComponent == "sandboxReceipt"
+        #endif
+    }
+
+    var voiceDebugLine: String {
+        let session = sfu.sessionReady ? "SFU ok" : "SFU yok"
+        let route = CallAudioController.shared.output.rawValue
+        return "\(session) · yayın \(sfu.pushedTrackCount) · çekilen \(sfu.pulledTrackCount) · \(route)"
+    }
+
     func refreshRoomSummary(alanID: String, roomID: String) async -> RosterSummary? {
         let room = alanRoomKey(alanID: alanID, roomID: roomID)
         if let demo = demoRoomOccupancy[room] { return demo }
@@ -1789,7 +1803,10 @@ extension AppModel {
         callMinimized = contactID.hasPrefix("a:")
         markChatRead(record.contactID)
         callPhase = "connecting"
+        callMuted = false
+        mediaEpoch = 1
         beginCallAudio(callID: record.id, handle: title, outgoing: true)
+        restoreCallAudio()
         Task { @MainActor in
             let status = await SFUClient.status()
             let mediaKey = CallMediaKey.derive(callKey: self.callKey, room: self.callRoom, epoch: 1)

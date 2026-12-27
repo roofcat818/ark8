@@ -215,6 +215,7 @@ struct AlanDetailView: View {
     @State private var selectedMember: GroupMember?
     @State private var pendingKick: GroupMember?
     @State private var summaries: [String: RosterSummary] = [:]
+    @State private var showVoiceDebug = false
     @State private var showSettings = false
     @State private var showFriendInvite = false
 
@@ -442,6 +443,9 @@ struct AlanDetailView: View {
             HStack {
                 Image(systemName: "speaker.wave.2.fill").foregroundStyle(model.palette.accent)
                 Text(room.name).foregroundStyle(model.palette.text)
+                    .onLongPressGesture {
+                        if model.showsVoiceDebug { showVoiceDebug.toggle() }
+                    }
                 Spacer()
                 if joined {
                     Button("Ayrıl") { model.endCall() }
@@ -465,6 +469,13 @@ struct AlanDetailView: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
+            if showVoiceDebug, joined {
+                Text(model.voiceDebugLine)
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(model.palette.secondary)
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 8)
+            }
             if let summary, !summary.identities.isEmpty {
                 ForEach(orderedVoiceMembers(summary.identities), id: \.self) { identity in
                     voiceMemberRow(identity: identity, alan: alan, joinedHere: joined)

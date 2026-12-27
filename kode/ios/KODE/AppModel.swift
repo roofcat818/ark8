@@ -170,7 +170,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     var usingFrameVoice = false
     var frameVoiceSession = ""
     var frameVoiceRosterTask: Task<Void, Never>?
-    private var mediaEpoch: UInt32 = 1
+    var mediaEpoch: UInt32 = 1
     @Published var sfuRoster: SFURosterSnapshot?
     private let cryptoQueue = DispatchQueue(label: "app.kode.crypto", qos: .userInitiated)
     private var cryptoTail: Task<Void, Never>?
@@ -2626,7 +2626,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                     self.webrtcRemoteTrack = nil
                     self.remoteCallJPEG = nil
                 }
-                if snapshot.participants.count != previous, previous != 0 {
+                if snapshot.participants.count != previous, previous != 0,
+                   SFUPullPlan.rotatesMediaKeyOnRosterChange(contactID: self.callContactID ?? "") {
                     self.rotateCallMediaKey()
                 }
                 self.refreshSpeaking()
