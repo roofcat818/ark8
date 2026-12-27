@@ -53,7 +53,7 @@ public enum CallSignaling {
     ]
     public static let iceTimeoutMs = 7_000
     public static let allowedTypes: Set<String> = [
-        "offer", "answer", "ice", "renegotiate", "renegotiate-answer", "camera", "fallback", "hangup",
+        "offer", "answer", "ice", "renegotiate", "renegotiate-answer", "camera", "screen", "fallback", "hangup",
     ]
 
     public static func extractFingerprint(from sdp: String) -> String? {

@@ -1309,7 +1309,7 @@ struct ContactDetailSheet: View {
                         dismiss()
                         model.reportTarget = contact.shownName
                     }
-                    if let link = contact.username.isEmpty ? nil : "\(RelayConfig.baseURL)/l/u/\(contact.username)" {
+                    if let link = contact.username.isEmpty ? nil : KodeLink.profileURL(username: contact.username) {
                         ShareLink(item: link) { Text("Profil bağlantısı") }
                     }
                     Button("Güvenlik numarası doğrulama") {

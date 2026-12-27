@@ -1,0 +1,11 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "k",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-03-10",
+  "workers_dev": true,
+  "vars": {
+    "KODE_RELAY_BASE": "https://kode-relay.kode-relay.workers.dev",
+    "KODE_LINK_BASE": "https://k.kode-relay.workers.dev"
+  }
+}

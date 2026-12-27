@@ -22,12 +22,17 @@ targets:
     platform: iOS
     sources:
       - path: KODE
+      - path: Shared
     dependencies:
       - package: KODECore
       - package: WebRTC
+      - target: KODEBroadcast
+        embed: true
+        codeSign: true
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.kode.messenger
+        PRODUCT_BUNDLE_IDENTIFIER: app.kode.messenger.R2LHCCP78B
+        DEVELOPMENT_TEAM: R2LHCCP78B
         PRODUCT_NAME: KODE
         INFOPLIST_FILE: KODE/Info.plist
         CODE_SIGN_ENTITLEMENTS: KODE/KODE.entitlements
@@ -48,6 +53,25 @@ targets:
           ONLY_ACTIVE_ARCH: NO
     info:
       path: KODE/Info.plist
+  KODEBroadcast:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: KODEBroadcast
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.kode.messenger.R2LHCCP78B.broadcast
+        PRODUCT_NAME: KODEBroadcast
+        INFOPLIST_FILE: KODEBroadcast/Info.plist
+        CODE_SIGN_ENTITLEMENTS: KODEBroadcast/KODEBroadcast.entitlements
+        GENERATE_INFOPLIST_FILE: false
+        DEVELOPMENT_TEAM: R2LHCCP78B
+        TARGETED_DEVICE_FAMILY: "1"
+        SDKROOT: iphoneos
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks"
   KODETests:
     type: bundle.unit-test
     platform: iOS
@@ -72,6 +96,7 @@ schemes:
     build:
       targets:
         KODE: all
+        KODEBroadcast: all
         KODETests: [test]
     test:
       targets:

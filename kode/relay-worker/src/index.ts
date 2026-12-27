@@ -115,6 +115,14 @@ export default {
       const html = `<!doctype html><meta name="viewport" content="width=device-width"><title>KODE</title><body style="font-family:sans-serif;background:#0b1220;color:#fff;padding:32px"><p>KODE’de açılıyor…</p><p><a style="color:#22C55E" href="${scheme}">Uygulamayı aç</a></p><script>location.replace(${JSON.stringify(scheme)})</script>`;
       return new Response(html, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
     }
+    if (request.method === "GET" && path.startsWith("/v1/public/alan/")) {
+      const code = decodeURIComponent(path.slice("/v1/public/alan/".length)).toUpperCase().replace(/[^A-Z0-9]/g, "");
+      if (code.length < 8 || code.length > 16) return json(400, { ok: false, c: "bad_invite" });
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(code));
+      const slot = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+      const hub = env.RELAY_HUB.get(env.RELAY_HUB.idFromName("hub"));
+      return hub.fetch(`https://hub/v1/alan/peek?s=${slot}`);
+    }
 
     if (!regionAllowed(request, env)) {
       return json(451, { ok: false, c: "region_not_allowed" });

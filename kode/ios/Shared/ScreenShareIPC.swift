@@ -1,0 +1,76 @@
+import Foundation
+
+/// App-group contract between KODE and the Broadcast Upload Extension.
+/// Frames stay on-device; the main app injects them into the existing WebRTC call.
+enum ScreenShareIPC {
+    static let appGroup = "group.app.kode.messenger.R2LHCCP78B"
+    static let broadcastExtensionID = "app.kode.messenger.R2LHCCP78B.broadcast"
+    static let frameFileName = "screenshare.frame"
+    static let magic: UInt32 = 0x4B4F_4445
+    static let headerSize = 64
+    static let maxJPEGBytes = 512 * 1024
+    static let fileSize = headerSize + maxJPEGBytes
+    static let maxWidth = 1280
+    static let maxHeight = 720
+    static let targetFPS = 15
+    static let flagRunning: UInt32 = 1
+    static let flagStopped: UInt32 = 2
+    static let darwinFrame = "app.kode.messenger.screenshare.frame" as CFString
+    static let darwinState = "app.kode.messenger.screenshare.state" as CFString
+    static let defaultsActiveKey = "kode.screenshare.active"
+    static let defaultsStopKey = "kode.screenshare.stop"
+
+    static func containerURL() -> URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)
+    }
+
+    static func frameFileURL() -> URL? {
+        containerURL()?.appendingPathComponent(frameFileName)
+    }
+
+    static func defaults() -> UserDefaults? {
+        UserDefaults(suiteName: appGroup)
+    }
+
+    static func scaledSize(width: Int, height: Int) -> (Int, Int) {
+        guard width > 0, height > 0 else { return (2, 2) }
+        let scale = min(1.0, min(Double(maxWidth) / Double(width), Double(maxHeight) / Double(height)))
+        var w = max(2, Int((Double(width) * scale).rounded()))
+        var h = max(2, Int((Double(height) * scale).rounded()))
+        if w % 2 != 0 { w -= 1 }
+        if h % 2 != 0 { h -= 1 }
+        return (w, h)
+    }
+}
+
+struct ScreenShareFrameHeader {
+    var magic: UInt32
+    var seq: UInt32
+    var width: UInt32
+    var height: UInt32
+    var jpegLen: UInt32
+    var flags: UInt32
+    var timestampNs: UInt64
+
+    static func read(from ptr: UnsafeRawPointer) -> ScreenShareFrameHeader {
+        ScreenShareFrameHeader(
+            magic: ptr.load(fromByteOffset: 0, as: UInt32.self),
+            seq: ptr.load(fromByteOffset: 4, as: UInt32.self),
+            width: ptr.load(fromByteOffset: 8, as: UInt32.self),
+            height: ptr.load(fromByteOffset: 12, as: UInt32.self),
+            jpegLen: ptr.load(fromByteOffset: 16, as: UInt32.self),
+            flags: ptr.load(fromByteOffset: 20, as: UInt32.self),
+            timestampNs: ptr.load(fromByteOffset: 24, as: UInt64.self)
+        )
+    }
+
+    func write(to ptr: UnsafeMutableRawPointer) {
+        ptr.storeBytes(of: magic, toByteOffset: 0, as: UInt32.self)
+        ptr.storeBytes(of: seq, toByteOffset: 4, as: UInt32.self)
+        ptr.storeBytes(of: width, toByteOffset: 8, as: UInt32.self)
+        ptr.storeBytes(of: height, toByteOffset: 12, as: UInt32.self)
+        ptr.storeBytes(of: jpegLen, toByteOffset: 16, as: UInt32.self)
+        ptr.storeBytes(of: flags, toByteOffset: 20, as: UInt32.self)
+        ptr.storeBytes(of: timestampNs, toByteOffset: 24, as: UInt64.self)
+    }
+}

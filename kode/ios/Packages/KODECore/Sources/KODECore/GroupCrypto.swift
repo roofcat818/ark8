@@ -92,6 +92,11 @@ public enum AlanInvite {
             let code = normalize(String(trimmed[marker.upperBound...]))
             return isWellFormed(code) ? code : nil
         }
+        if let marker = lower.range(of: "/a/") {
+            let slug = String(trimmed[marker.upperBound...]).split(separator: "/").first.map(String.init) ?? ""
+            let code = normalize(slug)
+            return isWellFormed(code) ? code : nil
+        }
         return isWellFormed(trimmed) ? normalize(trimmed) : nil
     }
 }

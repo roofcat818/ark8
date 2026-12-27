@@ -44,6 +44,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var callHeadsetAvailable = false
     @Published var callCameraOn = false
     @Published var callScreenOn = false
+    @Published var remoteScreenShare = false
     @Published var remoteCallJPEG: Data?
     @Published var callPathStatus = ""
     @Published var remoteWebRTCVideo = false
@@ -332,7 +333,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         let user = UserDefaults.standard.string(forKey: "kode.username") ?? ""
         let base = RelayConfig.baseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         if !user.isEmpty, !settings.hideUsername {
-            return "\(base)/l/u/\(user)"
+            return KodeLinkConfig.KODE_LINK_BASE.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/\(user)"
         }
         if sessionInviteCode.isEmpty { startMeetCode() }
         return "\(base)/l/meet/\(sessionInviteCode)"
@@ -1594,6 +1595,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     static func username(fromShare raw: String) -> String? {
         let lower = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if raw.contains("://") || raw.contains("/"), case .profile(let name) = KodeLink.parse(raw) {
+            return name
+        }
         let prefixes = ["kode://u/", "/l/u/"]
         for prefix in prefixes {
             if let range = lower.range(of: prefix) {
@@ -1881,6 +1885,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 }
                 self.callScreenOn = false
                 self.webrtcLocalTrack = nil
+                if !self.usingSFU {
+                    self.sendWebRTCSignal(type: "screen", cameraOn: false)
+                }
                 self.noteCallVideoChanged()
             }
             return
@@ -1903,6 +1910,12 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 return
             }
             self.webrtc.setCameraEnabled(false)
+            self.webrtc.onBroadcastStopped = { [weak self] in
+                Task { @MainActor in
+                    guard let self, self.callScreenOn else { return }
+                    self.toggleCallScreenShare()
+                }
+            }
             self.webrtc.setScreenShareEnabled(true)
             self.callScreenOn = true
             self.callCameraOn = false
@@ -2395,6 +2408,12 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 if message.cameraOn != true {
                     remoteWebRTCVideo = false
                     webrtcRemoteTrack = nil
+                    remoteScreenShare = false
+                }
+            case "screen":
+                remoteScreenShare = message.cameraOn == true
+                if message.cameraOn != true {
+                    remoteWebRTCVideo = false
                 }
             case "fallback":
                 callSession.peerRequestedFallback()
@@ -2524,6 +2543,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         sfu.stop()
         usingSFU = false
         callScreenOn = false
+        remoteScreenShare = false
         mediaEpoch = 1
         sfuRoster = nil
         groupRemoteVideoTracks = []

@@ -299,6 +299,17 @@ export class RelayHubV3 extends DurableObject<Env> {
       this.ensureAwake();
       return json(200, { ok: true });
     }
+    if (request.method === "GET" && path === "/v1/alan/peek") {
+      const slot = (url.searchParams.get("s") ?? "").toLowerCase();
+      if (!isHex(slot, INVITE_SLOT_HEX_LEN)) return json(400, { ok: false, c: "bad_invite" });
+      let hit = this.alanInvites.get(slot);
+      if (!hit) {
+        hit = await this.ctx.storage.get<{ blob: Uint8Array; expiresAt: number }>(`alan:${slot}`);
+        if (hit) this.alanInvites.set(slot, hit);
+      }
+      const exists = !!hit && hit.expiresAt > Date.now();
+      return json(200, { ok: true, exists });
+    }
     if (request.method === "POST" && path === "/v1/alan/take") {
       const body = await readJson(request);
       const slot = typeof body?.s === "string" ? body.s.toLowerCase() : "";
