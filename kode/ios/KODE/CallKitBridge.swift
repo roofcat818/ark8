@@ -2,9 +2,11 @@ import Foundation
 import CallKit
 import AVFoundation
 
-/// CallKit integration structure for E2EE voice calls.
+/// CallKit integration for E2EE voice calls.
 /// Media stays on-device; signaling travels inside sealed envelopes.
+/// CallKit's system UI cannot show a custom avatar; the in-app screen does.
 final class CallKitBridge: NSObject, CXProviderDelegate {
+    static let shared = CallKitBridge()
     private let provider: CXProvider
     private let controller = CXCallController()
     var onAnswer: ((UUID) -> Void)?
@@ -18,6 +20,7 @@ final class CallKitBridge: NSObject, CXProviderDelegate {
         config.maximumCallsPerCallGroup = 1
         config.supportedHandleTypes = [.generic]
         config.includesCallsInRecents = false
+        config.ringtoneSound = "kode-ringtone.caf"
         provider = CXProvider(configuration: config)
         super.init()
         provider.setDelegate(self, queue: nil)
@@ -40,6 +43,7 @@ final class CallKitBridge: NSObject, CXProviderDelegate {
     func end(uuid: UUID) {
         let action = CXEndCallAction(call: uuid)
         controller.request(CXTransaction(action: action)) { _ in }
+        provider.reportCall(with: uuid, endedAt: Date(), reason: .remoteEnded)
     }
 
     func providerDidReset(_ provider: CXProvider) {}

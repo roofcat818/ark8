@@ -21,6 +21,7 @@ import {
 } from "./feeds";
 import { getFeedObject, listFeedByAuthor, listFeedChildren, putFeedObject, type FeedKind } from "./feedstore";
 import { addScore, readScore } from "./score";
+import { apnsConfigured, isCallID, isIdentityHex, normalizeVoipToken, sendVoipPush } from "./apns";
 import { regionAllowed } from "./geo";
 import { proxyGifFile, rewriteGifItems, searchGifs, type GifItem } from "./gif";
 import { AccountDirectory } from "./accounts";
@@ -165,7 +166,8 @@ export default {
     const isFeed = request.method === "POST" && FEED_PATHS.has(path);
     const isHub = HUB_PATHS.has(path) || isWs;
     const isAccount = request.method === "POST" && (path === "/v1/account/lookup" || path === "/v1/account/password" || path === "/v1/account/delete" || path === "/v1/account/privacy");
-    if (!isHub && !isTurn && !isSfu && !isFeed && !isAccount) {
+    const isVoip = request.method === "POST" && (path === "/v1/voip/register" || path === "/v1/voip/wake");
+    if (!isHub && !isTurn && !isSfu && !isFeed && !isAccount && !isVoip) {
       return new Response(null, { status: 404, headers: { "cache-control": "no-store" } });
     }
 
@@ -195,6 +197,11 @@ export default {
     if (isFeed) {
       if (!(await allowIdentity(env, auth.identity))) return json(429, { ok: false, c: "rate_limited" });
       return handleFeed(path, body, env, auth.identity);
+    }
+
+    if (isVoip) {
+      if (!(await allowIdentity(env, auth.identity))) return json(429, { ok: false, c: "rate_limited" });
+      return handleVoip(path, body, env, auth.identity, request);
     }
 
     if (isAccount) {
@@ -434,6 +441,11 @@ async function rosterFetch(
   });
 }
 
+function jsonBytes(value: Record<string, unknown>): ArrayBuffer {
+  const encoded = new TextEncoder().encode(JSON.stringify(value));
+  return encoded.buffer.slice(encoded.byteOffset, encoded.byteOffset + encoded.byteLength) as ArrayBuffer;
+}
+
 function parseJson(body: ArrayBuffer): Record<string, unknown> {
   if (body.byteLength === 0) return {};
   try {
@@ -484,6 +496,37 @@ function profileUsernameFromPath(path: string): string | null {
   if (path.startsWith("/l/u/")) return normalizeUsername(decodeURIComponent(path.slice("/l/u/".length)));
   if (path.startsWith("/l/meet/")) return null;
   return normalizeUsername(decodeURIComponent(path.slice(1)));
+}
+
+async function handleVoip(
+  path: string,
+  bodyBuf: ArrayBuffer,
+  env: Env,
+  identity: string,
+  request: Request,
+): Promise<Response> {
+  const body = parseJson(bodyBuf);
+  if (path === "/v1/voip/register") {
+    const token = typeof body.token === "string" ? normalizeVoipToken(body.token) : null;
+    if (!token) return json(400, { ok: false, c: "bad_voip" });
+    const stored = await accountFetch(env, request, "/voip/put", jsonBytes({ token }), identity);
+    return stored;
+  }
+  const to = typeof body.to === "string" ? body.to.toLowerCase() : "";
+  const callId = typeof body.callId === "string" ? body.callId : "";
+  if (!isIdentityHex(to) || !isCallID(callId) || to === identity) {
+    return json(400, { ok: false, c: "bad_voip" });
+  }
+  if (!apnsConfigured(env)) {
+    return jsonBody(200, { ok: true, sent: false, c: "apns_unconfigured" });
+  }
+  const lookup = await accountFetch(env, request, "/voip/get", jsonBytes({ identity: to }), identity);
+  const found = (await lookup.json()) as { token?: string };
+  const token = typeof found.token === "string" ? found.token : "";
+  if (!token) return jsonBody(200, { ok: true, sent: false, c: "no_voip_token" });
+  const pushed = await sendVoipPush(env, token, { callId, kind: "ring" });
+  if (!pushed.ok) return jsonBody(200, { ok: true, sent: false, c: pushed.c });
+  return jsonBody(200, { ok: true, sent: true });
 }
 
 async function accountFetch(env: Env, request: Request, suffix: string, body: ArrayBuffer, identity: string): Promise<Response> {

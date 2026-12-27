@@ -18,10 +18,12 @@ final class CallScreenShare: NSObject {
         guard !running else { return }
         running = true
         startBroadcastPoll()
+        #if targetEnvironment(simulator)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
             guard let self, self.running, Date().timeIntervalSince(self.lastBroadcastAt) > 1.4 else { return }
             self.startInAppCapture()
         }
+        #endif
     }
 
     func stop() {

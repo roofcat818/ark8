@@ -167,7 +167,7 @@ struct VoiceCallView: View {
 
     var body: some View {
         let contact = model.contacts.first(where: { $0.id == call.contactID })
-        let videoActive = model.callCameraOn || model.callScreenOn || model.remoteWebRTCVideo || model.remoteCallJPEG != nil
+        let videoActive = model.callCameraOn || model.remoteWebRTCVideo || model.remoteCallJPEG != nil
         let groupCall = call.contactID.hasPrefix("g:")
         ZStack {
             model.palette.background.ignoresSafeArea()
@@ -243,24 +243,18 @@ struct VoiceCallView: View {
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 168)
-            if model.callCameraOn || model.callScreenOn {
+            if model.callCameraOn {
                 VStack {
                     HStack {
                         Spacer()
                         Group {
-                            if model.callScreenOn && !model.callCameraOn {
-                                Text("Ekranını paylaşıyorsun")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.white)
-                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                    .background(Color.black.opacity(0.72))
-                            } else if let track = model.activeLocalVideoTrack {
+                            if let track = model.activeLocalVideoTrack {
                                 WebRTCVideoView(track: track)
                             } else {
                                 CallCameraPreview(session: model.callCamera.session)
                             }
                         }
-                        .frame(width: model.callScreenOn && !model.callCameraOn ? 160 : 108, height: model.callScreenOn && !model.callCameraOn ? 220 : 152)
+                        .frame(width: 108, height: 152)
                         .clipShape(RoundedRectangle(cornerRadius: 16))
                         .overlay(RoundedRectangle(cornerRadius: 16).stroke(model.palette.hairline, lineWidth: 1))
                         .padding(.top, 12)
@@ -319,11 +313,6 @@ struct VoiceCallView: View {
             .padding(.bottom, 12)
             .frame(maxWidth: .infinity)
             .background(model.palette.background.opacity(videoActive ? 0.82 : 1))
-        }
-        .overlay {
-            if ScreenShareCallLogic.showsViewer(localOn: model.callScreenOn, remoteOn: model.remoteScreenShare, contactID: call.contactID) {
-                ScreenShareViewer(peerName: call.contactName)
-            }
         }
         .foregroundStyle(model.palette.text)
         .alert("Kamera izni gerekli", isPresented: $model.cameraDenied) {
@@ -423,13 +412,6 @@ struct VoiceCallView: View {
             Image(uiImage: image)
                 .resizable()
                 .scaledToFill()
-        } else if model.callScreenOn {
-            Text("Ekran paylaşılıyor · Durdur")
-                .font(.headline)
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color.black)
-                .onTapGesture { model.toggleCallScreenShare() }
         } else if let track = model.activeLocalVideoTrack {
             WebRTCVideoView(track: track)
         } else {

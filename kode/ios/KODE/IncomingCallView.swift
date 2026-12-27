@@ -1,0 +1,172 @@
+import SwiftUI
+
+struct IncomingCallView: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let call: CallRecord
+    @State private var pulse = false
+
+    private var contact: Contact? {
+        model.contacts.first(where: { $0.id == call.contactID })
+    }
+
+    private var sparkCaller: Bool {
+        model.avatarFrame(personID: call.contactID, name: call.contactName) == "spark"
+    }
+
+    private var quiet: Bool { reduceMotion || model.settings.reduceMotion }
+
+    var body: some View {
+        ZStack {
+            background
+            VStack(spacing: 22) {
+                Text(model.t("call.incoming"))
+                    .font(.headline)
+                    .foregroundStyle(.white.opacity(0.82))
+                    .padding(.top, 36)
+                Spacer()
+                avatarStage
+                Text(contact?.shownName ?? call.contactName)
+                    .font(.largeTitle.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 24)
+                Text("KODE şifreli arama")
+                    .font(.subheadline)
+                    .foregroundStyle(.white.opacity(0.7))
+                Spacer()
+                HStack(spacing: 48) {
+                    callButton(title: "Reddet", color: Color(hex: "EF4444"), icon: "phone.down.fill") {
+                        model.declineIncomingCall()
+                    }
+                    callButton(title: "Kabul", color: Color(hex: "22C55E"), icon: "phone.fill") {
+                        model.answerIncomingCall()
+                    }
+                }
+                .padding(.bottom, 48)
+            }
+        }
+        .ignoresSafeArea()
+        .onAppear {
+            guard !quiet else { return }
+            withAnimation(.easeOut(duration: 1.4).repeatForever(autoreverses: false)) {
+                pulse = true
+            }
+        }
+        .accessibilityIdentifier("call.incoming")
+    }
+
+    @ViewBuilder
+    private var background: some View {
+        if sparkCaller {
+            TimelineView(.animation(minimumInterval: quiet ? 10 : 1.0 / 24.0, paused: quiet)) { context in
+                let t = context.date.timeIntervalSinceReferenceDate
+                LinearGradient(
+                    colors: [
+                        Color(hex: "1A1208"),
+                        Color(hex: "3B2410"),
+                        Color(hex: "F5B544").opacity(0.55),
+                        Color(hex: "F472B6").opacity(0.35),
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                .hueRotation(.degrees(quiet ? 0 : t * 18))
+            }
+        } else {
+            LinearGradient(
+                colors: [Color(hex: "0B111C"), Color(hex: "132033"), Color(hex: "0B111C")],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
+    }
+
+    private var avatarStage: some View {
+        ZStack {
+            if !quiet {
+                ForEach(0..<3, id: \.self) { index in
+                    Circle()
+                        .stroke((sparkCaller ? Color(hex: "F5B544") : model.palette.accent).opacity(pulse ? 0 : 0.7), lineWidth: 3)
+                        .frame(width: pulse ? 168 + CGFloat(index) * 42 : 118, height: pulse ? 168 + CGFloat(index) * 42 : 118)
+                        .animation(
+                            .easeOut(duration: 1.4).repeatForever(autoreverses: false).delay(Double(index) * 0.28),
+                            value: pulse
+                        )
+                }
+            }
+            if sparkCaller {
+                ForEach(0..<8, id: \.self) { index in
+                    Image(systemName: "sparkle")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(Color(hex: "FFF4C2"))
+                        .offset(sparkOffset(index))
+                        .opacity(quiet ? 0.8 : (pulse ? 0.25 : 1))
+                }
+            }
+            KAvatar(
+                name: contact?.shownName ?? call.contactName,
+                personID: call.contactID,
+                size: 132,
+                animated: !quiet
+            )
+            .shadow(color: (sparkCaller ? Color(hex: "F5B544") : model.palette.accent).opacity(0.7), radius: 22)
+        }
+        .frame(width: 260, height: 260)
+    }
+
+    private func sparkOffset(_ index: Int) -> CGSize {
+        let angle = Double(index) / 8 * .pi * 2 - .pi / 2
+        let radius: CGFloat = pulse && !quiet ? 118 : 92
+        return CGSize(width: CGFloat(cos(angle)) * radius, height: CGFloat(sin(angle)) * radius)
+    }
+
+    private func callButton(title: String, color: Color, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 10) {
+                Image(systemName: icon)
+                    .font(.title)
+                    .foregroundStyle(.white)
+                    .frame(width: 74, height: 74)
+                    .background(color)
+                    .clipShape(Circle())
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+            }
+        }
+        .buttonStyle(KODEPressButtonStyle())
+        .accessibilityLabel(title)
+    }
+}
+
+struct ScreenShareStopPill: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        Button {
+            model.toggleCallScreenShare()
+        } label: {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: 8, height: 8)
+                Text("Durdur")
+                    .font(.caption.weight(.bold))
+                if let started = model.screenShareStartedAt {
+                    Text(started, style: .timer)
+                        .font(.caption.monospacedDigit().weight(.semibold))
+                }
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(Color.red)
+            .clipShape(Capsule())
+            .shadow(color: .black.opacity(0.28), radius: 8, y: 3)
+        }
+        .buttonStyle(KODEPressButtonStyle())
+        .accessibilityLabel("Ekran paylaşımını durdur")
+        .accessibilityIdentifier("screenshare.stop")
+    }
+}

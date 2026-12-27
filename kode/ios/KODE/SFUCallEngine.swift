@@ -27,6 +27,7 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
     private var videoSource: RTCVideoSource?
     private var capturer: RTCCameraVideoCapturer?
     private let screenShare = CallScreenShare()
+    private let broadcastShare = BroadcastScreenShareReceiver()
     private var keyProvider: RTCFrameCryptorKeyProvider?
     private var cryptors: [RTCFrameCryptor] = []
     private var room = ""
@@ -178,13 +179,13 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
             if cameraEnabled { _ = await setCameraEnabled(false) }
             guard await SFUClient.setCamera(room: room, on: false, screenShare: true) else { return false }
             startScreenTrack()
-            screenShare.start()
+            startScreenCapture()
             screenEnabled = true
             try? await publishLocalTracks()
             attachSenderCryptors()
             return e2eeReady
         }
-        screenShare.stop()
+        stopScreenCapture()
         screenEnabled = false
         if !cameraEnabled {
             videoTrack?.isEnabled = false
@@ -207,8 +208,9 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
         speaking.removeAll()
         capturer?.stopCapture()
         capturer = nil
-        screenShare.stop()
+        stopScreenCapture()
         screenShare.onFrame = nil
+        broadcastShare.onFrame = nil
         cryptors.forEach { $0.enabled = false }
         cryptors.removeAll()
         keyProvider = nil
@@ -400,10 +402,26 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
         }
         videoTrack?.isEnabled = true
         onLocalVideo?(nil)
-        screenShare.onFrame = { [weak self] frame in
+        let emit: (RTCVideoFrame) -> Void = { [weak self] frame in
             guard let source = self?.videoSource else { return }
             source.capturer(RTCVideoCapturer(), didCapture: frame)
         }
+        screenShare.onFrame = emit
+        broadcastShare.onFrame = emit
+    }
+
+    private func startScreenCapture() {
+        #if targetEnvironment(simulator)
+        screenShare.start()
+        #else
+        broadcastShare.prepare()
+        BroadcastPicker.present(from: nil)
+        #endif
+    }
+
+    private func stopScreenCapture() {
+        screenShare.stop()
+        broadcastShare.stop(requestExtensionStop: true)
     }
 
     private func applyLowBandwidth(trackId: String) {

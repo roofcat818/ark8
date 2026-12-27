@@ -41,17 +41,6 @@ struct ScreenShareViewer: View {
                 .padding(.top, 12)
                 Spacer()
                 HStack(alignment: .bottom) {
-                    if model.callScreenOn {
-                        Button("Paylaşımı durdur") {
-                            model.toggleCallScreenShare()
-                        }
-                        .font(.headline)
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 12)
-                        .background(Color.red)
-                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    }
                     Spacer()
                     selfPiP
                 }
@@ -62,8 +51,7 @@ struct ScreenShareViewer: View {
     }
 
     private var label: String {
-        if model.callScreenOn { return "Ekranını paylaşıyorsun" }
-        return "\(peerName) ekranını paylaşıyor"
+        "\(peerName) ekranını paylaşıyor"
     }
 
     @ViewBuilder
@@ -71,10 +59,6 @@ struct ScreenShareViewer: View {
         if model.remoteScreenShare, let track = model.activeRemoteVideoTrack {
             ScreenShareVideoView(track: track, fill: fill)
                 .ignoresSafeArea()
-        } else if model.callScreenOn {
-            Text("Sistem ekranı paylaşılıyor")
-                .font(.headline)
-                .foregroundStyle(.white)
         } else {
             Color.black
         }
@@ -86,11 +70,7 @@ struct ScreenShareViewer: View {
             if let track = model.activeLocalVideoTrack, model.callCameraOn {
                 WebRTCVideoView(track: track)
             } else {
-                Text("Sen")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color.white.opacity(0.12))
+                Color.clear
             }
         }
         .frame(width: 88, height: 124)

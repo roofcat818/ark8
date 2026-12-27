@@ -34,19 +34,24 @@ struct RootView: View {
             }
 
             if let incoming = model.incomingCall {
-                VStack(spacing: 16) {
-                    Text(model.t("call.incoming")).font(.headline)
-                    Text(incoming.contactName).font(.title2.weight(.semibold))
-                    HStack(spacing: 24) {
-                        Button(model.t("call.decline")) { model.declineIncomingCall() }
-                            .foregroundStyle(model.palette.danger)
-                        Button(model.t("call.answer")) { model.answerIncomingCall() }
-                            .foregroundStyle(model.palette.accent)
+                IncomingCallView(call: incoming)
+            }
+
+            if model.remoteScreenShare, let call = model.activeCall,
+               ScreenShareCallLogic.showsViewer(localOn: model.callScreenOn, remoteOn: true, contactID: call.contactID) {
+                ScreenShareViewer(peerName: call.contactName)
+            }
+
+            if model.callScreenOn {
+                VStack {
+                    HStack {
+                        Spacer()
+                        ScreenShareStopPill()
                     }
+                    .padding(.top, 54)
+                    .padding(.trailing, 16)
+                    Spacer()
                 }
-                .padding(24)
-                .background(model.palette.elevated)
-                .clipShape(RoundedRectangle(cornerRadius: 20))
             }
 
             if model.onboarded, !model.relayConnected, !model.settings.demoMode {

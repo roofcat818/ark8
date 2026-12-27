@@ -8,6 +8,7 @@ final class KODEAppDelegate: NSObject, UIApplicationDelegate {
             guard granted else { return }
             DispatchQueue.main.async { application.registerForRemoteNotifications() }
         }
+        VoIPPushRegistry.shared.start()
         return true
     }
 }

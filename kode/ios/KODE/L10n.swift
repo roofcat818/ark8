@@ -113,7 +113,7 @@ enum L10n {
         "common.save": "Kaydet", "common.close": "Kapat", "common.demo": "Demo",
         "status.online": "Çevrimiçi", "status.offline": "Çevrimdışı",
         "call.ringing": "Aranıyor...", "call.incoming": "Gelen arama",
-        "call.answer": "Yanıtla", "call.decline": "Reddet",
+        "call.answer": "Kabul", "call.decline": "Reddet",
         "call.offline": "Çevrimdışısınız. Arama başlatılamadı.",
         "privacy.panic": "Panik Silme — Acil Sıfırlama",
         "call.encrypted": "Uçtan uca şifreli ses", "call.hangup": "Kapat",

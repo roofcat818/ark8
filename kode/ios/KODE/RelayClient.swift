@@ -354,6 +354,22 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         }
     }
 
+    func registerVoIP(token: String) async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            postJSON(path: "/v1/voip/register", body: ["token": token]) { _, _ in
+                continuation.resume()
+            }
+        }
+    }
+
+    func wakeVoIP(to: String, callID: String) async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            postJSON(path: "/v1/voip/wake", body: ["to": to, "callId": callID]) { _, _ in
+                continuation.resume()
+            }
+        }
+    }
+
     func getFeed(id: String) async -> Data? {
         await withCheckedContinuation { continuation in
             postJSON(path: "/v1/feed/get", body: ["id": id]) { ok, json in

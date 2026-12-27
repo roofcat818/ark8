@@ -19,6 +19,10 @@ export interface Env {
   KODE_PUBLIC_BASE?: string;
   ALLOW_DEBUG_STATS?: string;
   TEST_NO_KEEPALIVE?: string;
+  APNS_KEY_ID?: string;
+  APNS_TEAM_ID?: string;
+  APNS_P8?: string;
+  APNS_HOST?: string;
 }
 
 export interface RateLimit {

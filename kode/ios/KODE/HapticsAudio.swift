@@ -76,7 +76,9 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
 
     func playCallTone(_ name: String, loop: Bool) {
         stopCallTone()
-        guard let url = Bundle.main.url(forResource: name, withExtension: "wav") else { return }
+        let url = Bundle.main.url(forResource: name, withExtension: "caf")
+            ?? Bundle.main.url(forResource: name, withExtension: "wav")
+        guard let url else { return }
         tonePlayer = try? AVAudioPlayer(contentsOf: url)
         tonePlayer?.numberOfLoops = loop ? -1 : 0
         toneLoop = loop

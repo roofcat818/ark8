@@ -69,6 +69,8 @@ export class AccountDirectory extends DurableObject<Env> {
     if (request.method === "POST" && url.pathname === "/exists") return this.exists(request);
     if (request.method === "POST" && url.pathname === "/available") return this.available(body);
     if (request.method === "POST" && url.pathname === "/preview") return this.preview(body);
+    if (request.method === "POST" && url.pathname === "/voip/put") return this.putVoip(body, request);
+    if (request.method === "POST" && url.pathname === "/voip/get") return this.getVoip(body);
     return json(404, { ok: false, c: "not_found" });
   }
 
@@ -224,8 +226,26 @@ export class AccountDirectory extends DurableObject<Env> {
     await this.ctx.storage.delete(`id:${identity}`);
     await this.ctx.storage.put(`held:${username}`, Date.now() + 30 * 24 * 3600 * 1000);
     await this.ctx.storage.delete(`fail:user:${username}`);
+    await this.ctx.storage.delete(`voip:${identity}`);
     const mailbox = typeof body.mailbox === "string" ? body.mailbox : record.inbox;
     return json(200, { ok: true, mailbox, username });
+  }
+
+  private async putVoip(body: Record<string, unknown>, request: Request): Promise<Response> {
+    const identity = (request.headers.get("x-kode-identity") ?? "").toLowerCase();
+    const token = typeof body.token === "string" ? body.token.toLowerCase() : "";
+    if (!/^[0-9a-f]{64}$/.test(identity) || !/^[0-9a-f]{64,200}$/.test(token)) {
+      return json(400, { ok: false, c: "bad_voip" });
+    }
+    await this.ctx.storage.put(`voip:${identity}`, token);
+    return json(200, { ok: true });
+  }
+
+  private async getVoip(body: Record<string, unknown>): Promise<Response> {
+    const identity = typeof body.identity === "string" ? body.identity.toLowerCase() : "";
+    if (!/^[0-9a-f]{64}$/.test(identity)) return json(400, { ok: false, c: "bad_voip" });
+    const token = (await this.ctx.storage.get<string>(`voip:${identity}`)) ?? "";
+    return json(200, { ok: true, token });
   }
 
   private async locked(key: string): Promise<boolean> {

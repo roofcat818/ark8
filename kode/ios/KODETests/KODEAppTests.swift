@@ -134,7 +134,7 @@ final class KODEAppTests: XCTestCase {
         XCTAssertTrue(ScreenShareCallLogic.isOneToOne("contact-1"))
         XCTAssertFalse(ScreenShareCallLogic.isOneToOne("g:group"))
         XCTAssertFalse(ScreenShareCallLogic.showsViewer(localOn: false, remoteOn: false, contactID: "contact-1"))
-        XCTAssertTrue(ScreenShareCallLogic.showsViewer(localOn: true, remoteOn: false, contactID: "contact-1"))
+        XCTAssertFalse(ScreenShareCallLogic.showsViewer(localOn: true, remoteOn: false, contactID: "contact-1"))
         XCTAssertTrue(ScreenShareCallLogic.showsViewer(localOn: false, remoteOn: true, contactID: "contact-1"))
         XCTAssertFalse(ScreenShareCallLogic.showsViewer(localOn: true, remoteOn: true, contactID: "g:group"))
         let scaled = ScreenShareIPC.scaledSize(width: 1179, height: 2556)

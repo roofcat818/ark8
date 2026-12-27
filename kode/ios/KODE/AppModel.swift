@@ -5,6 +5,7 @@ import LocalAuthentication
 import UserNotifications
 import UIKit
 import AVFoundation
+import ActivityKit
 import CryptoKit
 import KODECore
 import WebRTC
@@ -55,6 +56,12 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var callHeadsetAvailable = false
     @Published var callCameraOn = false
     @Published var callScreenOn = false
+    @Published var screenShareStartedAt: Date?
+    private var screenShareActivity: Activity<ScreenShareAttributes>?
+    private var screenShareWatch: Timer?
+    var pendingVoIPCallID: String?
+    var voipToken = ""
+    private var applyingCallKitEnd = false
     @Published var pendingAlanSettingsID: String?
     @Published var pendingSettingsRoute: String?
     @Published var remoteScreenShare = false
@@ -136,7 +143,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     let vault: SecureVault
     let haptics = HapticsAudio()
     let relay = RelayClient()
-    let callsBridge = CallKitBridge()
+    let callsBridge = CallKitBridge.shared
     let callEngine = VoiceCallEngine()
     let callRelay = CallRelay()
     let callCamera = CallCamera()
@@ -350,6 +357,34 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         callsBridge.onAudioDeactivate = { session in
             Task { @MainActor in CallAudioController.shared.callKitDidDeactivate(session) }
         }
+        callsBridge.onAnswer = { [weak self] _ in
+            Task { @MainActor in self?.answerIncomingCall() }
+        }
+        callsBridge.onEnd = { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                self.applyingCallKitEnd = true
+                if self.incomingCall != nil {
+                    self.declineIncomingCall()
+                } else if self.activeCall != nil {
+                    self.endCall()
+                }
+                self.applyingCallKitEnd = false
+            }
+        }
+        VoIPPushRegistry.shared.onToken = { [weak self] token in
+            Task { @MainActor in
+                self?.voipToken = token
+                self?.registerVoIPTokenIfNeeded()
+            }
+        }
+        VoIPPushRegistry.shared.onIncoming = { [weak self] _, callID in
+            Task { @MainActor in
+                self?.pendingVoIPCallID = callID
+                self?.relay.ensureConnected()
+            }
+        }
+        VoIPPushRegistry.shared.start()
         CallAudioController.shared.onRouteChange = { [weak self] output, headset in
             Task { @MainActor in
                 self?.callSpeaker = output == .speaker
@@ -2396,6 +2431,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             "room": callRoom,
             "callKey": callKey.base64EncodedString(),
         ])
+        wakeCalleeVoIP(contact: contact, callID: record.id)
         haptics.playCallTone("tone-ringback", loop: true)
         ringTimeout?.cancel()
         ringTimeout = Task { @MainActor [weak self] in
@@ -2453,6 +2489,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             haptics.stopCallTone()
             incomingCall = nil
             callPhase = ""
+            if !applyingCallKitEnd, let uuid = UUID(uuidString: call.id) { callsBridge.end(uuid: uuid) }
             return
         }
         guard let contact = contacts.first(where: { $0.id == call.contactID }) else { return }
@@ -2469,6 +2506,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         if settings.callLogRule == .twentyFourHours { calls.insert(missed, at: 0) }
         incomingCall = nil
         callPhase = ""
+        if !applyingCallKitEnd, let uuid = UUID(uuidString: call.id) { callsBridge.end(uuid: uuid) }
         persist()
     }
 
@@ -2594,6 +2632,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                     if ok {
                         self.callCameraOn = true
                         self.callScreenOn = false
+                        self.noteScreenShareSession()
                         self.noteCallVideoChanged()
                     } else {
                         self.toast = "Kamera açılamadı"
@@ -2628,6 +2667,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                     self.webrtc.setScreenShareEnabled(false)
                 }
                 self.callScreenOn = false
+                self.noteScreenShareSession()
                 self.webrtcLocalTrack = nil
                 if !self.usingSFU {
                     self.sendWebRTCSignal(type: "screen", cameraOn: false)
@@ -2647,6 +2687,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                     self.callScreenOn = true
                     self.callCameraOn = false
                     self.webrtcLocalTrack = nil
+                    self.noteScreenShareSession()
                     self.noteCallVideoChanged()
                 } else {
                     self.toast = "Ekran paylaşımı başlatılamadı"
@@ -2665,8 +2706,81 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             self.callCameraOn = false
             self.webrtcLocalTrack = nil
             self.sendWebRTCSignal(type: "screen", cameraOn: true)
+            self.noteScreenShareSession()
             self.noteCallVideoChanged()
         }
+    }
+
+    func noteScreenShareSession() {
+        if callScreenOn {
+            if screenShareStartedAt == nil { screenShareStartedAt = Date() }
+            startScreenShareActivity()
+            startScreenShareWatch()
+        } else {
+            screenShareStartedAt = nil
+            endScreenShareActivity()
+            stopScreenShareWatch()
+        }
+    }
+
+    private func startScreenShareWatch() {
+        screenShareWatch?.invalidate()
+        screenShareWatch = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.callScreenOn else { return }
+                if ScreenShareIPC.defaults()?.bool(forKey: ScreenShareIPC.defaultsStopKey) == true {
+                    self.toggleCallScreenShare()
+                }
+            }
+        }
+    }
+
+    private func stopScreenShareWatch() {
+        screenShareWatch?.invalidate()
+        screenShareWatch = nil
+    }
+
+    private func startScreenShareActivity() {
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        let state = ScreenShareAttributes.ContentState(
+            startedAt: screenShareStartedAt ?? Date(),
+            peerName: activeCall?.contactName ?? "KODE"
+        )
+        if let screenShareActivity {
+            Task { await screenShareActivity.update(ActivityContent(state: state, staleDate: nil)) }
+            return
+        }
+        let attributes = ScreenShareAttributes(callID: activeCall?.id ?? UUID().uuidString)
+        screenShareActivity = try? Activity.request(
+            attributes: attributes,
+            content: ActivityContent(state: state, staleDate: nil),
+            pushType: nil
+        )
+    }
+
+    private func endScreenShareActivity() {
+        let current = screenShareActivity
+        screenShareActivity = nil
+        Task {
+            await current?.end(nil, dismissalPolicy: .immediate)
+        }
+    }
+
+    func registerVoIPTokenIfNeeded() {
+        guard !voipToken.isEmpty else { return }
+        Task { await relay.registerVoIP(token: voipToken) }
+    }
+
+    private func wakeCalleeVoIP(contact: Contact, callID: String) {
+        guard let to = relayIdentity(for: contact.signingPub) else { return }
+        Task { await relay.wakeVoIP(to: to, callID: callID) }
+    }
+
+    private func reportIncomingCallIfNeeded(callID: String, name: String) {
+        if pendingVoIPCallID == callID { return }
+        guard UIApplication.shared.applicationState != .active else { return }
+        guard let uuid = UUID(uuidString: callID) else { return }
+        callsBridge.reportIncoming(uuid: uuid, handle: name)
     }
 
     private func stopCallCamera(notifyRemote: Bool = true) {
@@ -3029,9 +3143,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         )
         callPhase = "incoming"
         if PresenceRules.shouldRingIncomingCall(local: profile.presence.kind) {
-            haptics.playCallTone("tone-ringtone", loop: true)
+            haptics.playCallTone("kode-ringtone", loop: true)
             haptics.nudgeBurst()
         }
+        reportIncomingCallIfNeeded(callID: callID, name: title)
     }
 
     func endSharedCallRing(callID: String) {
@@ -3382,6 +3497,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         frameVoiceRosterTask?.cancel()
         frameVoiceRosterTask = nil
         callScreenOn = false
+        noteScreenShareSession()
         remoteScreenShare = false
         mediaEpoch = 1
         sfuRoster = nil
@@ -3404,7 +3520,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         callMuted = false
         callAudioOutput = .receiver
         CallAudioController.shared.endCall()
-        if let id = activeCall?.id, let uuid = UUID(uuidString: id) {
+        if !applyingCallKitEnd, let id = activeCall?.id, let uuid = UUID(uuidString: id) {
             callsBridge.end(uuid: uuid)
         }
         relay.setPollWait(5_000)
@@ -3968,6 +4084,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             flushOutbox()
             retryPendingInvites()
             syncCirclesFromServer()
+            registerVoIPTokenIfNeeded()
         }
     }
 
@@ -4428,8 +4545,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             callPhase = "incoming"
             relay.setPollWait(200)
             if PresenceRules.shouldRingIncomingCall(local: profile.presence.kind) {
-                haptics.playCallTone("tone-ringtone", loop: true)
+                haptics.playCallTone("kode-ringtone", loop: true)
                 haptics.nudgeBurst()
+                reportIncomingCallIfNeeded(callID: callID, name: contact.shownName)
             } else if let missed = incomingCall {
                 incomingCall = nil
                 callPhase = ""

@@ -174,6 +174,7 @@ enum ScreenShareCallLogic {
     }
 
     static func showsViewer(localOn: Bool, remoteOn: Bool, contactID: String) -> Bool {
-        isOneToOne(contactID) && (localOn || remoteOn)
+        _ = localOn
+        return isOneToOne(contactID) && remoteOn
     }
 }
