@@ -12,6 +12,7 @@ struct AlanlarView: View {
     @State private var selectedAlanID: String?
     @State private var selectedRoomID: String?
     @State private var showMembers = false
+    @State private var voicePresence: [String: Int] = [:]
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
@@ -125,7 +126,11 @@ struct AlanlarView: View {
         .toolbar {
             ToolbarItem(placement: .topBarLeading) { AccountAvatarButton() }
         }
-        .refreshable { model.watchSocialMailboxes() }
+        .refreshable {
+            model.watchSocialMailboxes()
+            await refreshAlanVoice()
+        }
+        .task { await refreshAlanVoice() }
         .onChange(of: model.pendingOpenAlanID) { _, id in
             if sizeClass == .regular, let id { selectedAlanID = id }
         }
@@ -165,6 +170,20 @@ struct AlanlarView: View {
         }
     }
 
+    private func refreshAlanVoice() async {
+        var next: [String: Int] = [:]
+        for alan in model.alanlar {
+            var count = 0
+            for room in alan.rooms where room.isVoice {
+                if let summary = await model.refreshRoomSummary(alanID: alan.id, roomID: room.id) {
+                    count += summary.count
+                }
+            }
+            if count > 0 { next[alan.id] = count }
+        }
+        voicePresence = next
+    }
+
     private func alanRow(_ alan: KodeAlan) -> some View {
         let unread = model.alanUnreadCount(alan)
         return HStack(spacing: 12) {
@@ -181,6 +200,11 @@ struct AlanlarView: View {
                 Text("\(alan.members.count) üye · \(alan.rooms.count) oda")
                     .font(.caption)
                     .foregroundStyle(model.palette.secondary)
+                if let voice = voicePresence[alan.id], voice > 0 {
+                    Text("Seste · \(voice) kişi")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(model.palette.accent)
+                }
             }
             Spacer()
             if unread > 0 {
@@ -302,6 +326,17 @@ struct AlanDetailView: View {
                     Text(model.memberActivity(for: member))
                         .font(.caption)
                         .foregroundStyle(model.palette.secondary)
+                    if let contact = model.contacts.first(where: { $0.id == member.id }) {
+                        Button("Mesaj gönder") {
+                            model.pendingOpenChatID = contact.id
+                            model.selectedTab = 0
+                            selectedMember = nil
+                        }
+                        .buttonStyle(KODEPrimaryButtonStyle())
+                    }
+                    if alan?.members.first(where: { $0.id == model.kodeID })?.role == .admin, member.id != model.kodeID {
+                        Button("Üyeyi çıkar", role: .destructive) { pendingKick = member }
+                    }
                 }
                 .padding(24)
                 .navigationTitle("Üye")

@@ -250,20 +250,33 @@ struct KodeFeedView: View {
                         Text("\((model.feedItems.first(where: { $0.id == item.id })?.likeCount) ?? 0) beğeni")
                     }
                     Button {
-                        model.messageAuthor(about: item)
+                        commentItem = item
                     } label: {
-                        Label("Mesaj gönder", systemImage: "paperplane")
+                        Label("Yorum", systemImage: "bubble.right")
+                    }
+                    if item.authorID != model.kodeID {
+                        Button {
+                            model.messageAuthor(about: item)
+                        } label: {
+                            Label("Mesaj gönder", systemImage: "paperplane")
+                        }
                     }
                     Spacer()
                 }
                 .font(KODEType.caption)
                 .foregroundStyle(item.liked ? model.palette.accent : model.palette.text)
                 ForEach(item.comments.suffix(2)) { row in
-                    HStack(alignment: .top, spacing: 6) {
-                        Text(row.authorName).font(KODEType.caption.weight(.semibold))
-                        Text(row.text).font(KODEType.caption)
+                    Button {
+                        commentItem = item
+                    } label: {
+                        HStack(alignment: .top, spacing: 6) {
+                            Text(row.authorName).font(KODEType.caption.weight(.semibold))
+                            Text(row.text).font(KODEType.caption)
+                            Spacer(minLength: 0)
+                        }
+                        .foregroundStyle(model.palette.text)
                     }
-                    .foregroundStyle(model.palette.text)
+                    .buttonStyle(KODEPressButtonStyle())
                 }
             }
         }
@@ -328,6 +341,7 @@ struct NewPostView: View {
     @State private var publishError: String?
     @State private var photoRotation = 0
     @State private var photoScale: CGFloat = 1
+    @FocusState private var captionFocused: Bool
 
     private var canShare: Bool {
         !publishing && (!caption.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || photoJPEG != nil)
@@ -351,6 +365,7 @@ struct NewPostView: View {
                     TextField("Ne paylaşmak istersin?", text: $caption, axis: .vertical)
                         .font(KODEType.body)
                         .foregroundStyle(model.palette.text)
+                        .focused($captionFocused)
                         .lineLimit(3...8)
                         .padding(12)
                         .background(model.palette.surface)
@@ -443,6 +458,7 @@ struct NewPostView: View {
                 }
                 .ignoresSafeArea()
             }
+            .onAppear { captionFocused = true }
         }
     }
 

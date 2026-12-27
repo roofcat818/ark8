@@ -661,7 +661,6 @@ struct KODESettings: Codable, Equatable {
     var quietHours: Bool = false
     var callNotifications: Bool = true
     var disablePredictiveKeyboard: Bool = true
-    var alternateIcon: String = "AppIcon"
     var boldText: Bool = false
     var chatBackground: String = "aurora"
     var bubbleDensity: String = "comfortable"
@@ -679,7 +678,7 @@ struct KODESettings: Codable, Equatable {
         case radioClickHaptic, radioChirp, defaultComposer, liveRadio, proximityEarpiece
         case bubbleStyle, fontSize, enterToSend, viewOnceDefault, stripEXIF
         case hideNotificationPreview, quietHours, callNotifications
-        case disablePredictiveKeyboard, alternateIcon, hideUsername
+        case disablePredictiveKeyboard, hideUsername
         case boldText, chatBackground, bubbleDensity, groupMessages, reduceMotion
     }
 
@@ -739,7 +738,6 @@ struct KODESettings: Codable, Equatable {
         quietHours = try c.decodeIfPresent(Bool.self, forKey: .quietHours) ?? false
         callNotifications = try c.decodeIfPresent(Bool.self, forKey: .callNotifications) ?? true
         disablePredictiveKeyboard = try c.decodeIfPresent(Bool.self, forKey: .disablePredictiveKeyboard) ?? true
-        alternateIcon = try c.decodeIfPresent(String.self, forKey: .alternateIcon) ?? "AppIcon"
         hideUsername = try c.decodeIfPresent(Bool.self, forKey: .hideUsername) ?? false
         boldText = try c.decodeIfPresent(Bool.self, forKey: .boldText) ?? false
         chatBackground = try c.decodeIfPresent(String.self, forKey: .chatBackground) ?? "aurora"

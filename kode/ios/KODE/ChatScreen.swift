@@ -6,6 +6,7 @@ import KODECore
 struct ChatScreen: View {
     @EnvironmentObject var model: AppModel
     let contact: Contact
+    var onLeave: (() -> Void)? = nil
     @State private var draft = ""
     @State private var replyTo: ChatMessage?
     @State private var showDrawer = false
@@ -399,7 +400,7 @@ struct ChatScreen: View {
     private var header: some View {
         HStack(spacing: 10) {
             Button {
-                dismiss()
+                if let onLeave { onLeave() } else { dismiss() }
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "chevron.left")

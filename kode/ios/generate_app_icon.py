@@ -24,24 +24,6 @@ VARIANTS = {
         "dot": (224, 30, 55),
         "file": "AppIcon.appiconset/AppIcon.png",
     },
-    "AppIconGraphite": {
-        "bg": (31, 31, 33),
-        "accent": (200, 30, 50),
-        "dot": (224, 30, 55),
-        "file": "AppIconGraphite.appiconset/AppIconGraphite.png",
-    },
-    "AppIconSlate": {
-        "bg": (26, 33, 43),
-        "accent": (168, 184, 204),
-        "dot": (196, 208, 222),
-        "file": "AppIconSlate.appiconset/AppIconSlate.png",
-    },
-    "AppIconPaper": {
-        "bg": (245, 240, 230),
-        "accent": (168, 22, 40),
-        "dot": (184, 28, 46),
-        "file": "AppIconPaper.appiconset/AppIconPaper.png",
-    },
 }
 
 

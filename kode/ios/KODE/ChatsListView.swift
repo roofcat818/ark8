@@ -61,12 +61,7 @@ struct ChatsListView: View {
                     }
                 } else if let selectedContact {
                     NavigationStack {
-                        ChatScreen(contact: selectedContact)
-                            .toolbar {
-                                ToolbarItem(placement: .topBarLeading) {
-                                    Button("Sohbetler") { self.selectedContact = nil }
-                                }
-                            }
+                        ChatScreen(contact: selectedContact, onLeave: { self.selectedContact = nil })
                     }
                 } else {
                     KODEEmptyState(

@@ -13,7 +13,6 @@ final class KODEAppTests: XCTestCase {
         XCTAssertEqual(AppThemeKind.allCases.count, 4)
         XCTAssertEqual(AccentChoice.allCases.count, 5)
         XCTAssertEqual(settings.language, "system")
-        XCTAssertEqual(settings.alternateIcon, "AppIcon")
         XCTAssertEqual(settings.relayURL, RelayConfig.baseURL)
         XCTAssertEqual(KodeRelayConfig.baseURL, KodeRelayConfig.KODE_API_BASE)
         XCTAssertEqual(KodeRelayConfig.linkBase, KodeRelayConfig.KODE_LINK_BASE)

@@ -211,6 +211,15 @@ struct AccountOnboardingView: View {
                     passwordRule("En az 1 harf", password.contains(where: \.isLetter))
                     passwordRule("En az 1 rakam", password.contains(where: \.isNumber))
                     passwordRule("Parolalar eşleşiyor", !confirm.isEmpty && confirm == password)
+                    if !password.isEmpty, password.allSatisfy(\.isNumber) {
+                        Text("Parola yalnızca rakamlardan oluşamaz. Bir harf ekleyin.")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(model.palette.danger)
+                    } else if !password.isEmpty, !passwordReady {
+                        Text(passwordHint)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(model.palette.danger)
+                    }
                     Text("KODE ADI: 3–20 karakter, a–z, 0–9, _ ve .")
                         .font(.caption)
                         .foregroundStyle(model.palette.secondary)
@@ -262,6 +271,14 @@ struct AccountOnboardingView: View {
 
     private var passwordReady: Bool {
         password.count >= 8 && password.contains(where: \.isLetter) && password.contains(where: \.isNumber) && confirm == password
+    }
+
+    private var passwordHint: String {
+        if password.count < 8 { return "Parola en az 8 karakter olmalı." }
+        if !password.contains(where: \.isLetter) { return "Parolada en az 1 harf olmalı." }
+        if !password.contains(where: \.isNumber) { return "Parolada en az 1 rakam olmalı." }
+        if confirm != password { return "Parolalar eşleşmiyor." }
+        return "Parola kuralları tamamlanmadı."
     }
 
     private func scheduleAvailability() {

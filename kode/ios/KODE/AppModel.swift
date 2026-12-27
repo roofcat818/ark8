@@ -267,7 +267,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         watchOwnInbox()
         if onboarded { watchOwnInbox() }
         refreshCoverTraffic()
-        settings.alternateIcon = "AppIcon"
+        resetLegacyAlternateIconIfNeeded()
         applyInterfaceStyle()
         if onboarded && !profile.setupComplete && !profile.displayName.isEmpty {
             profile.setupComplete = true
@@ -3122,7 +3122,6 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         composerMode = settings.defaultComposer
         persist()
         refreshCoverTraffic()
-        settings.alternateIcon = "AppIcon"
         applyInterfaceStyle()
         if !relayConnected {
             relay.connect(urlString: Self.liveRelayURL)
@@ -3136,8 +3135,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         toast = "Önbellek temizlendi"
     }
 
-    func applyIcon() {
-        settings.alternateIcon = "AppIcon"
+    /// Older builds could leave an alternate home-screen icon. Reset once to the single primary icon.
+    func resetLegacyAlternateIconIfNeeded() {
+        guard UIApplication.shared.supportsAlternateIcons else { return }
+        guard UIApplication.shared.alternateIconName != nil else { return }
+        UIApplication.shared.setAlternateIconName(nil, completionHandler: nil)
     }
 
     func applyInterfaceStyle() {
