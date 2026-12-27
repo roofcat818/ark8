@@ -258,6 +258,16 @@ describe("KODE relay v2 feeds", () => {
       const control = await fetch(`http://127.0.0.1:${port}/v1/call-audio?room=${room}&peer=${right}&after=1&wait=200`);
       const controlBody = (await control.json()) as { frames: Array<{ kind: string }> };
       assert.equal(controlBody.frames[0]?.kind, "hangup");
+
+      const videoOff = await fetch(`http://127.0.0.1:${port}/v1/call-audio?room=${room}&sender=${left}&seq=3&kind=video_off`, {
+        method: "POST",
+        headers: { "content-type": "application/octet-stream" },
+        body: Buffer.from("video_off"),
+      });
+      assert.equal(videoOff.status, 204);
+      const videoOffPoll = await fetch(`http://127.0.0.1:${port}/v1/call-audio?room=${room}&peer=${right}&after=2&wait=200`);
+      const videoOffBody = (await videoOffPoll.json()) as { frames: Array<{ kind: string }> };
+      assert.equal(videoOffBody.frames[0]?.kind, "video_off");
       assert.equal(relay.store.diskWrites, 0);
     } finally {
       await relay.close();

@@ -1,6 +1,21 @@
 import Foundation
 import KODECore
 
+enum KODEHTTP {
+    static let session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = URLCache(memoryCapacity: 0, diskCapacity: 0)
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.httpCookieStorage = nil
+        config.waitsForConnectivity = true
+        config.timeoutIntervalForRequest = 60
+        config.timeoutIntervalForResource = 90
+        config.httpMaximumConnectionsPerHost = 6
+        config.httpShouldUsePipelining = true
+        return URLSession(configuration: config)
+    }()
+}
+
 /// RAM-only encrypted call audio over HTTP/2 long-poll.
 /// Grok Build's public edge strips WebSocket upgrades, so POST/GET `/v1/call-audio` is the primary path.
 final class CallRelay: NSObject {
@@ -17,6 +32,11 @@ final class CallRelay: NSObject {
     private var pollTask: Task<Void, Never>?
     private var pendingPCM = Data()
     private let chunkBytes = 3840
+    private let audioQueue = DispatchQueue(label: "app.kode.call-audio-post")
+    private let videoQueue = DispatchQueue(label: "app.kode.call-video-post")
+    private var videoInFlight = false
+    private var latestVideo: Data?
+    private let seqLock = NSLock()
 
     func connect(relayURL: String, room: String, secret: Data) {
         disconnect()
@@ -27,13 +47,7 @@ final class CallRelay: NSObject {
         sequence = 0
         lastSeq = -1
         pendingPCM.removeAll()
-        let config = URLSessionConfiguration.ephemeral
-        config.urlCache = nil
-        config.httpCookieStorage = nil
-        config.waitsForConnectivity = true
-        config.timeoutIntervalForRequest = 15
-        config.httpMaximumConnectionsPerHost = 4
-        session = URLSession(configuration: config)
+        session = KODEHTTP.session
         pollTask = Task { [weak self] in
             while let self, !Task.isCancelled, !self.room.isEmpty {
                 await self.pollAudio()
@@ -57,7 +71,11 @@ final class CallRelay: NSObject {
 
     func sendVideo(_ jpeg: Data) {
         guard !secret.isEmpty, !jpeg.isEmpty else { return }
-        postSealed(jpeg, kind: "video")
+        videoQueue.async { [weak self] in
+            guard let self else { return }
+            self.latestVideo = jpeg
+            self.flushLatestVideo()
+        }
     }
 
     func disconnect() {
@@ -67,23 +85,51 @@ final class CallRelay: NSObject {
         }
         pollTask?.cancel()
         pollTask = nil
-        session?.finishTasksAndInvalidate()
         session = nil
         secret.removeAll()
         room = ""
         pendingPCM.removeAll()
+        videoQueue.async { [weak self] in
+            self?.latestVideo = nil
+            self?.videoInFlight = false
+        }
+    }
+
+    private func flushLatestVideo() {
+        guard !videoInFlight, let jpeg = latestVideo, !secret.isEmpty else { return }
+        latestVideo = nil
+        videoInFlight = true
+        let key = CallFrame.sharedKey(secret)
+        let seq = nextSequence()
+        guard let frame = CallFrame.seal(pcm: jpeg, sequence: seq, key: key) else {
+            videoInFlight = false
+            return
+        }
+        postRaw(frame, kind: "video", seq: seq) { [weak self] in
+            self?.videoQueue.async {
+                self?.videoInFlight = false
+                self?.flushLatestVideo()
+            }
+        }
     }
 
     private func postSealed(_ pcm: Data, kind: String) {
         let key = CallFrame.sharedKey(secret)
-        sequence &+= 1
-        guard let frame = CallFrame.seal(pcm: pcm, sequence: sequence, key: key) else { return }
-        postRaw(frame, kind: kind, seq: sequence)
+        let seq = nextSequence()
+        guard let frame = CallFrame.seal(pcm: pcm, sequence: seq, key: key) else { return }
+        postRaw(frame, kind: kind, seq: seq)
     }
 
-    private func postRaw(_ body: Data, kind: String, seq: UInt32? = nil) {
-        if seq == nil { sequence &+= 1 }
-        let usedSeq = seq ?? sequence
+    private func nextSequence() -> UInt32 {
+        seqLock.lock()
+        sequence &+= 1
+        let value = sequence
+        seqLock.unlock()
+        return value
+    }
+
+    private func postRaw(_ body: Data, kind: String, seq: UInt32? = nil, completion: (() -> Void)? = nil) {
+        let usedSeq = seq ?? nextSequence()
         var components = URLComponents(string: "\(relayBase)/v1/call-audio")
         components?.queryItems = [
             URLQueryItem(name: "room", value: room),
@@ -91,12 +137,21 @@ final class CallRelay: NSObject {
             URLQueryItem(name: "seq", value: String(usedSeq)),
             URLQueryItem(name: "kind", value: kind),
         ]
-        guard let url = components?.url else { return }
+        guard let url = components?.url else {
+            completion?()
+            return
+        }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
         request.httpBody = body
-        (session ?? URLSession.shared).dataTask(with: request).resume()
+        request.timeoutInterval = 8
+        let queue = kind == "video" ? videoQueue : audioQueue
+        queue.async {
+            (self.session ?? KODEHTTP.session).dataTask(with: request) { _, _, _ in
+                completion?()
+            }.resume()
+        }
     }
 
     private func pollAudio() async {
@@ -116,7 +171,7 @@ final class CallRelay: NSObject {
         for frame in frames {
             if let seq = frame["seq"] as? Int { lastSeq = max(lastSeq, seq) }
             let kind = frame["kind"] as? String ?? "audio"
-            if kind == "hangup" || kind == "decline" {
+            if kind == "hangup" || kind == "decline" || kind == "video_off" {
                 onControl?(kind)
                 continue
             }

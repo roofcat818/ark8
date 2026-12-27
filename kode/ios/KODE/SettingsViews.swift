@@ -13,7 +13,6 @@ struct SettingsRootView: View {
             List {
                 NavigationLink(model.t("settings.profile")) { IdentityProfileSettings() }
                 NavigationLink(model.t("tab.identity")) { IdentityView() }
-                NavigationLink(model.t("settings.nowplaying")) { NowPlayingSettings() }
                 NavigationLink(model.t("settings.privacy")) { PrivacySettings() }
                 NavigationLink(model.t("settings.destruct")) { DestructSettings() }
                 NavigationLink(model.t("settings.network")) { NetworkSettings() }

@@ -58,7 +58,6 @@ struct ChatScreen: View {
             }
             if showDrawer { EmojiStickerDrawer { emoji in
                 draft += emoji
-                model.triggerEmojiEffect(in: emoji)
                 showDrawer = false
             } }
             if showGIF { GIFDrawer { gif in

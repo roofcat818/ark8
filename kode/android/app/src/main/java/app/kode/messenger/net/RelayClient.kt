@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
@@ -13,12 +14,19 @@ import java.util.concurrent.TimeUnit
 
 data class RelayEnvelope(val id: String, val blob: ByteArray)
 
-class RelayClient(private val base: String = "https://kode-relay.apps.grok.bot") {
-    private val jsonType = "application/json; charset=utf-8".toMediaType()
-    private val client = OkHttpClient.Builder()
+object SharedHttp {
+    val client: OkHttpClient = OkHttpClient.Builder()
+        .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(70, TimeUnit.SECONDS)
+        .writeTimeout(20, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
         .build()
+}
+
+class RelayClient(private val base: String = "https://kode-relay.apps.grok.bot") {
+    private val jsonType = "application/json; charset=utf-8".toMediaType()
+    private val client = SharedHttp.client
 
     suspend fun health(): Boolean = withContext(Dispatchers.IO) {
         runCatching {

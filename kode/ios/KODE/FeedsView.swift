@@ -63,7 +63,7 @@ struct FeedsView: View {
                 } else {
                     TabView(selection: $page) {
                         ForEach(Array(items.enumerated()), id: \.offset) { index, item in
-                            feedPage(item)
+                            feedPage(item, index: index)
                                 .tag(index)
                         }
                     }
@@ -87,7 +87,11 @@ struct FeedsView: View {
         }
         .task { await reload() }
         .onChange(of: category) { _, _ in
+            FeedPlayback.stopAll()
             Task { await reload() }
+        }
+        .onDisappear {
+            FeedPlayback.stopAll()
         }
         .sheet(isPresented: $showAdd) { addSourceSheet }
         .sheet(item: $shareItem) { item in
@@ -99,6 +103,7 @@ struct FeedsView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Button(model.t("common.close")) {
+                    FeedPlayback.stopAll()
                     if let item = items[safe: page] {
                         model.miniPlayer = item.card
                     }
@@ -139,9 +144,9 @@ struct FeedsView: View {
         .background(Color.black.opacity(0.72))
     }
 
-    private func feedPage(_ item: FeedItemDTO) -> some View {
+    private func feedPage(_ item: FeedItemDTO, index: Int) -> some View {
         ZStack(alignment: .bottom) {
-            KodeVideoPlayerView(card: item.card, fillsScreen: false) {
+            KodeVideoPlayerView(card: item.card, fillsScreen: false, isActive: page == index) {
                 skipFailed()
             }
             .clipShape(RoundedRectangle(cornerRadius: 18))
@@ -169,6 +174,7 @@ struct FeedsView: View {
                         }
                     }
                     feedAction(icon: "pip.enter", label: "PiP", crimson: false) {
+                        FeedPlayback.stopAll()
                         model.miniPlayer = item.card
                         dismiss()
                     }

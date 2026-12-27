@@ -50,7 +50,7 @@ interface SocketState {
 interface CallAudioFrame {
   sender: string;
   seq: number;
-  kind: "audio" | "video" | "hangup" | "decline";
+  kind: "audio" | "video" | "video_off" | "hangup" | "decline";
   data: Buffer;
   at: number;
 }
@@ -725,7 +725,12 @@ export class RelayServer {
     const seqRaw = url.searchParams.get("seq");
     const seq = seqRaw == null || seqRaw === "" ? Number.NaN : Number(seqRaw);
     const kindRaw = (url.searchParams.get("kind") ?? "audio").toLowerCase();
-    const kind = kindRaw === "hangup" || kindRaw === "decline" || kindRaw === "video" ? kindRaw : kindRaw === "audio" ? "audio" : null;
+    const kind =
+      kindRaw === "hangup" || kindRaw === "decline" || kindRaw === "video" || kindRaw === "video_off"
+        ? kindRaw
+        : kindRaw === "audio"
+          ? "audio"
+          : null;
     if (!/^[A-Za-z0-9_-]{16,128}$/.test(room) || !/^[A-Za-z0-9_-]{8,64}$/.test(sender) || !Number.isInteger(seq) || seq < 0 || !kind) {
       json(res, 400, { ok: false, c: "bad_call_audio" });
       return;

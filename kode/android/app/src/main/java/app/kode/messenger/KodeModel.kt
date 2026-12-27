@@ -59,6 +59,7 @@ import java.util.UUID
     var archived: Boolean = false,
     var blocked: Boolean = false,
     var nowPlaying: NowPlayingTrack? = null,
+    var lastReadAt: Long = 0,
 ) {
     val shownName: String get() = displayName.ifBlank { id }
 }
@@ -129,6 +130,8 @@ import java.util.UUID
 )
 
 data class OutboxItem(val messageID: String?, val mailbox: String, val envelopeID: String, val blob: ByteArray, var attempts: Int = 0)
+
+data class GifItem(val id: String, val previewUrl: String, val mp4Url: String, val title: String)
 
 class KodeModel(private val app: Application) {
     companion object { var instance: KodeModel? = null }
@@ -222,6 +225,55 @@ class KodeModel(private val app: Application) {
         broadcastProfile()
     }
 
+    fun clearCalls() {
+        calls.clear()
+        persist()
+    }
+
+    fun dismissOverlays() {
+        showIdentity = false
+        showSettings = false
+        showFeeds = false
+        showNowPlaying = false
+        activeChat = null
+    }
+
+    fun selectTab(index: Int) {
+        dismissOverlays()
+        selectedTab = index
+    }
+
+    fun unreadCount(contact: ContactRec): Int =
+        messages.count { it.contactID == contact.id && !it.outgoing && it.createdAt > contact.lastReadAt }
+
+    fun markChatRead(contact: ContactRec) {
+        val idx = contacts.indexOfFirst { it.id == contact.id }
+        if (idx >= 0) contacts[idx] = contacts[idx].copy(lastReadAt = System.currentTimeMillis())
+        persist()
+    }
+
+    fun retryFailed(message: MessageRec) {
+        if (message.status != "failed") return
+        val contact = contacts.firstOrNull { it.id == message.contactID } ?: return
+        mark(message.id, "sending")
+        transmit(if (message.kind == "text") "text" else message.kind, message.text.toByteArray(), contact, message.replyTo, message.id)
+    }
+
+    suspend fun fetchGIFs(query: String): List<GifItem> {
+        val json = relay.get("/v1/gifs", if (query.isBlank()) emptyMap() else mapOf("q" to query)) ?: return emptyList()
+        val items = json.optJSONArray("items") ?: return emptyList()
+        return buildList {
+            for (i in 0 until items.length()) {
+                val item = items.getJSONObject(i)
+                add(GifItem(item.optString("id"), item.optString("previewUrl"), item.optString("mp4Url"), item.optString("title")))
+            }
+        }
+    }
+
+    fun sendGIF(gif: GifItem, contact: ContactRec) {
+        sendText(gif.mp4Url.ifBlank { gif.previewUrl }, contact)
+    }
+
     fun sendText(text: String, contact: ContactRec, replyTo: String? = null) {
         val trimmed = MsnShortcuts.convert(text.trim())
         if (trimmed.isEmpty() || contact.blocked) return
@@ -231,6 +283,7 @@ class KodeModel(private val app: Application) {
         persist()
         triggerEmoji(trimmed)
         transmit("text", trimmed.toByteArray(), contact, replyTo, message.id)
+        markChatRead(contact)
         transmit("typing", "idle".toByteArray(), contact, null, null)
     }
 
@@ -343,6 +396,7 @@ class KodeModel(private val app: Application) {
                 .toByteArray(),
             contact, null, null,
         )
+        playCallTone(true)
         ringJob?.cancel()
         ringJob = scope.launch {
             delay(30_000)
@@ -423,9 +477,11 @@ class KodeModel(private val app: Application) {
         callCameraOn = true
     }
 
-    private fun stopCallCamera() {
+    private fun stopCallCamera(notifyRemote: Boolean = true) {
+        val wasOn = callCameraOn
         callCamera.stop()
         callCameraOn = false
+        if (wasOn && notifyRemote) callRelay.sendControl("video_off")
     }
 
     private fun hangup(localOnly: Boolean, missed: Boolean) {
@@ -435,17 +491,25 @@ class KodeModel(private val app: Application) {
         val contact = contacts.firstOrNull { it.id == call?.contactID }
         if (!localOnly && call != null && contact != null) {
             transmit("callSignal", JSONObject().put("type", "hangup").put("callId", call.id).toString().toByteArray(), contact, null, null)
-            callRelay.sendControl("hangup")
+            runCatching { callRelay.sendControl("hangup") }
         }
+        stopCallAudio()
         if (call != null) {
             calls.add(0, call.copy(duration = System.currentTimeMillis() - call.startedAt, missed = missed || call.missed))
         }
-        stopCallAudio()
         activeCall = null
         incomingCall = null
         callPhase = ""
         pollWaitMs = 5000
+        playCallTone(false)
         persist()
+    }
+
+    private fun playCallTone(loop: Boolean) {
+        runCatching {
+            android.media.ToneGenerator(android.media.AudioManager.STREAM_VOICE_CALL, 70)
+                .startTone(android.media.ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, if (loop) 1200 else 280)
+        }
     }
 
     fun destroyAccount() {
@@ -536,7 +600,13 @@ class KodeModel(private val app: Application) {
             if (user.isBlank()) return@launch
             val json = relay.get("/v1/now-playing/lastfm", mapOf("user" to user)) ?: return@launch
             val title = json.optString("title")
-            if (title.isBlank()) return@launch
+            if (title.isBlank()) {
+                if (nowPlaying?.source == "lastfm") {
+                    nowPlaying = null
+                    broadcastProfile()
+                }
+                return@launch
+            }
             nowPlaying = NowPlayingTrack(title, json.optString("artist"), "lastfm", json.optString("url"))
             broadcastProfile()
         }
@@ -559,7 +629,7 @@ class KodeModel(private val app: Application) {
                 val ok = relay.health()
                 connected = ok
                 if (ok) {
-                    val envelopes = relay.poll(ownInbox(), pollWaitMs)
+                    val envelopes = runCatching { relay.poll(ownInbox(), pollWaitMs) }.getOrDefault(emptyList())
                     for (env in envelopes) {
                         ingestBlob(env.blob)
                         relay.ack(ownInbox(), env.id)
@@ -568,7 +638,7 @@ class KodeModel(private val app: Application) {
                     purgeExpired()
                     if (settings.nowPlayingSource == "lastfm") refreshLastFm()
                 } else {
-                    delay(1500)
+                    delay(800)
                 }
             }
         }
@@ -684,7 +754,7 @@ class KodeModel(private val app: Application) {
                 mark(item.messageID, "sent")
             } else if (OutboxRetry.shouldRetry(item.attempts)) {
                 outbox.add(item)
-                delay(OutboxRetry.delaySeconds(item.attempts) * 1000L)
+                delay(OutboxRetry.delayMilliseconds(item.attempts))
             } else {
                 mark(item.messageID, "failed")
             }
@@ -795,6 +865,7 @@ class KodeModel(private val app: Application) {
                 incomingCall = CallRec(callID, contact.id, contact.shownName, false, true, System.currentTimeMillis())
                 callPhase = "incoming"
                 pollWaitMs = 200
+                playCallTone(true)
             }
             "answer" -> {
                 json.optString("room").takeIf { it.isNotBlank() }?.let { callRoom = it }
@@ -838,6 +909,7 @@ class KodeModel(private val app: Application) {
         callRelay.onControl = { kind ->
             scope.launch {
                 if (kind == "decline" || kind == "hangup") hangup(localOnly = true, missed = kind == "decline")
+                if (kind == "video_off") remoteCallJPEG = null
             }
         }
         callRelay.connect("https://kode-relay.apps.grok.bot", callRoom, callKey)
@@ -849,7 +921,7 @@ class KodeModel(private val app: Application) {
     private fun stopCallAudio() {
         callRelay.disconnect()
         callEngine.stop()
-        stopCallCamera()
+        stopCallCamera(notifyRemote = false)
         remoteCallJPEG = null
         callSecret = ByteArray(0)
         callKey = ByteArray(0)

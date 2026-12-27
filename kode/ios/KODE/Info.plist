@@ -55,7 +55,7 @@
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>KODE, tek kullanımlık fotoğraf göndermek için seçtiğiniz görseli okur. Konum bilgisi gönderilmeden silinir.</string>
 	<key>NSAppleMusicUsageDescription</key>
-	<string>KODE, Şu An Dinliyorum durumunu göstermek için Apple Music’te çalan parçayı okur. Bu bilgi yalnızca seçtiğiniz kişilere uçtan uca şifreli gider.</string>
+	<string>KODE, Müzik durumunu göstermek için Apple Music’te çalan parçayı okur. Bu bilgi yalnızca seçtiğiniz kişilere uçtan uca şifreli gider.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

@@ -148,16 +148,19 @@ public enum PairwiseRole {
 }
 
 public enum OutboxRetry {
-    public static let maxAttempts = 5
+    public static let maxAttempts = 4
 
     public static func delaySeconds(afterAttempt attempt: Int) -> TimeInterval {
         switch attempt {
-        case 1: return 1
-        case 2: return 2
-        case 3: return 3
-        case 4: return 4
-        default: return 5
+        case 1: return 0.35
+        case 2: return 0.70
+        case 3: return 1.10
+        default: return 1.50
         }
+    }
+
+    public static func delayMilliseconds(afterAttempt attempt: Int) -> Int {
+        Int((delaySeconds(afterAttempt: attempt) * 1000).rounded())
     }
 
     public static func shouldRetry(attempt: Int) -> Bool {

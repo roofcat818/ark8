@@ -54,7 +54,7 @@ enum L10n {
     private static let tr: [String: String] = [
         "tab.chats": "Sohbetler", "tab.calls": "Aramalar", "tab.contacts": "Kişiler",
         "tab.identity": "Kimliğim", "tab.settings": "Ayarlar", "tab.feeds": "Akış",
-        "settings.nowplaying": "🎵 Şu An Dinliyorum",
+        "settings.nowplaying": "Müzik",
         "nowplaying.hide": "Dinlediğimi Gizle",
         "nowplaying.jump": "Şarkıya Zıpla",
         "nowplaying.open": "Şarkıyı aç",
@@ -128,7 +128,7 @@ enum L10n {
     private static let en: [String: String] = [
         "tab.chats": "Chats", "tab.calls": "Calls", "tab.contacts": "Contacts",
         "tab.identity": "My ID", "tab.settings": "Settings", "tab.feeds": "Feeds",
-        "settings.nowplaying": "🎵 Now Playing",
+        "settings.nowplaying": "Music",
         "nowplaying.hide": "Hide What I'm Playing",
         "nowplaying.jump": "Open Track",
         "nowplaying.open": "Open song",

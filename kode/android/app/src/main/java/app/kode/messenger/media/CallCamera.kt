@@ -16,6 +16,7 @@ import android.os.HandlerThread
 import android.view.Surface
 import android.view.TextureView
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.atomic.AtomicReference
 
 class CallCamera(private val context: Context) {
     var onJPEG: ((ByteArray) -> Unit)? = null
@@ -26,6 +27,7 @@ class CallCamera(private val context: Context) {
     private var handler: Handler? = null
     private var lastSent = 0L
     var preview: TextureView? = null
+    private val latestJPEG = AtomicReference<ByteArray?>(null)
 
     fun attachPreview(view: TextureView) {
         preview = view
@@ -51,9 +53,12 @@ class CallCamera(private val context: Context) {
                 val bytes = ByteArray(image.planes[0].buffer.remaining())
                 image.planes[0].buffer.get(bytes)
                 image.close()
-                if (now - lastSent < 160) return@setOnImageAvailableListener
+                if (now - lastSent < 110) return@setOnImageAvailableListener
                 lastSent = now
-                compact(bytes)?.let { onJPEG?.invoke(it) }
+                compact(bytes)?.let { jpeg ->
+                    latestJPEG.set(jpeg)
+                    latestJPEG.getAndSet(null)?.let { onJPEG?.invoke(it) }
+                }
             }, handler)
         }
         manager.openCamera(cameraId, object : CameraDevice.StateCallback() {
@@ -81,33 +86,41 @@ class CallCamera(private val context: Context) {
     }
 
     fun stop() {
-        runCatching { session?.close() }
-        runCatching { device?.close() }
-        reader?.close()
-        thread?.quitSafely()
+        onJPEG = null
+        latestJPEG.set(null)
+        val capture = session
+        val camera = device
+        val imageReader = reader
+        val worker = thread
         session = null
         device = null
         reader = null
         thread = null
         handler = null
+        Thread({
+            runCatching { capture?.close() }
+            runCatching { camera?.close() }
+            runCatching { imageReader?.close() }
+            worker?.quitSafely()
+        }, "kode-call-camera-stop").apply { isDaemon = true }.start()
     }
 
     private fun compact(jpeg: ByteArray): ByteArray? {
         val bitmap = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) ?: return jpeg.takeIf { it.size <= 48_000 }
-        val scale = 240f / maxOf(bitmap.width, bitmap.height).coerceAtLeast(1)
+        val scale = 320f / maxOf(bitmap.width, 1)
         val scaled = if (scale < 1f) {
-            Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt(), (bitmap.height * scale).toInt(), true)
+            Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1), (bitmap.height * scale).toInt().coerceAtLeast(1), true)
         } else bitmap
         val matrix = Matrix().apply { postScale(-1f, 1f, scaled.width / 2f, scaled.height / 2f) }
         val mirrored = Bitmap.createBitmap(scaled, 0, 0, scaled.width, scaled.height, matrix, true)
-        var quality = 42
+        var quality = 45
         var out: ByteArray
         do {
             val stream = ByteArrayOutputStream()
             mirrored.compress(Bitmap.CompressFormat.JPEG, quality, stream)
             out = stream.toByteArray()
-            quality -= 8
-        } while (out.size > 28_000 && quality >= 18)
+            quality -= 3
+        } while (out.size > 28_000 && quality >= 42)
         return out.takeIf { it.size <= 48_000 }
     }
 }

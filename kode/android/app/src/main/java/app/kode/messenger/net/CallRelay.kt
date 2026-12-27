@@ -3,26 +3,27 @@ package app.kode.messenger.net
 import android.util.Base64
 import app.kode.crypto.CallFrame
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
-import java.util.concurrent.TimeUnit
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 
 class CallRelay {
     var onFrame: ((ByteArray) -> Unit)? = null
     var onVideo: ((ByteArray) -> Unit)? = null
     var onControl: ((String) -> Unit)? = null
-    private val client = OkHttpClient.Builder()
-        .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
-        .writeTimeout(10, TimeUnit.SECONDS)
-        .retryOnConnectionFailure(true)
-        .build()
-    private var sequence = 0
+    private val client = SharedHttp.client
+    private val audioExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "kode-call-audio-post").apply { isDaemon = true }
+    }
+    private val videoExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "kode-call-video-post").apply { isDaemon = true }
+    }
+    private val sequence = AtomicInteger(0)
     private var lastSeq = -1
     private var secret = ByteArray(0)
     private var room = ""
@@ -32,6 +33,8 @@ class CallRelay {
     private var pollThread: Thread? = null
     private val pending = ArrayList<Byte>()
     private val chunkBytes = 3840
+    private val latestVideo = AtomicReference<ByteArray?>(null)
+    private val videoInFlight = AtomicBoolean(false)
 
     fun connect(relayURL: String, room: String, secret: ByteArray) {
         disconnect()
@@ -39,7 +42,7 @@ class CallRelay {
         this.room = room
         this.relayBase = relayURL.trimEnd('/')
         this.peer = CallFrame.roomToken().take(16)
-        sequence = 0
+        sequence.set(0)
         lastSeq = -1
         pending.clear()
         running = true
@@ -68,8 +71,8 @@ class CallRelay {
 
     fun sendVideo(jpeg: ByteArray) {
         if (secret.isEmpty() || jpeg.isEmpty()) return
-        sequence += 1
-        postRaw(CallFrame.seal(jpeg, sequence, CallFrame.sharedKey(secret)), "video", sequence)
+        latestVideo.set(jpeg)
+        flushLatestVideo()
     }
 
     fun disconnect() {
@@ -84,23 +87,46 @@ class CallRelay {
         pollThread = null
         secret = ByteArray(0)
         room = ""
+        latestVideo.set(null)
+        videoInFlight.set(false)
+    }
+
+    private fun flushLatestVideo() {
+        if (!videoInFlight.compareAndSet(false, true)) return
+        videoExecutor.execute {
+            try {
+                val jpeg = latestVideo.getAndSet(null) ?: return@execute
+                if (secret.isEmpty()) return@execute
+                val seq = sequence.incrementAndGet()
+                postRaw(CallFrame.seal(jpeg, seq, CallFrame.sharedKey(secret)), "video", seq, video = true)
+            } finally {
+                videoInFlight.set(false)
+                if (latestVideo.get() != null) flushLatestVideo()
+            }
+        }
     }
 
     private fun postSealed(pcm: ByteArray) {
-        sequence += 1
+        val seq = sequence.incrementAndGet()
         val key = CallFrame.sharedKey(secret)
-        postRaw(CallFrame.seal(pcm, sequence, key), "audio", sequence)
+        postRaw(CallFrame.seal(pcm, seq, key), "audio", seq)
     }
 
-    private fun postRaw(body: ByteArray, kind: String, seq: Int? = null) {
-        if (seq == null) sequence += 1
-        val usedSeq = seq ?: sequence
+    private fun postRaw(body: ByteArray, kind: String, seq: Int? = null, video: Boolean = false) {
+        val usedSeq = seq ?: sequence.incrementAndGet()
         val url = "$relayBase/v1/call-audio?room=$room&sender=$peer&seq=$usedSeq&kind=$kind"
         val request = Request.Builder()
             .url(url)
             .post(body.toRequestBody("application/octet-stream".toMediaType()))
             .build()
-        runCatching { client.newCall(request).execute().close() }
+        val call = client.newCall(request)
+        if (video) {
+            runCatching { call.execute().close() }
+        } else {
+            audioExecutor.execute {
+                runCatching { call.execute().close() }
+            }
+        }
     }
 
     private fun pollAudio() {
@@ -117,7 +143,7 @@ class CallRelay {
             val frame = frames.optJSONObject(i) ?: continue
             lastSeq = maxOf(lastSeq, frame.optInt("seq", lastSeq))
             val kind = frame.optString("kind", "audio")
-            if (kind == "hangup" || kind == "decline") {
+            if (kind == "hangup" || kind == "decline" || kind == "video_off") {
                 onControl?.invoke(kind)
                 continue
             }

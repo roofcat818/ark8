@@ -34,19 +34,16 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         disconnect()
         lastURL = urlString
         guard let endpoint = Self.normalized(urlString) else { return }
-        let config = URLSessionConfiguration.ephemeral
-        config.urlCache = URLCache(memoryCapacity: 0, diskCapacity: 0)
-        config.requestCachePolicy = .reloadIgnoringLocalCacheData
-        config.httpCookieStorage = nil
-        config.timeoutIntervalForRequest = 60
-        config.timeoutIntervalForResource = 90
-        session = URLSession(configuration: config, delegate: self, delegateQueue: .main)
-
         if endpoint.preferHTTPS {
             startHTTPS(base: endpoint.httpBase)
         } else {
             useHTTPS = false
             httpBase = endpoint.httpBase
+            let config = URLSessionConfiguration.ephemeral
+            config.urlCache = URLCache(memoryCapacity: 0, diskCapacity: 0)
+            config.requestCachePolicy = .reloadIgnoringLocalCacheData
+            config.httpCookieStorage = nil
+            session = URLSession(configuration: config, delegate: self, delegateQueue: .main)
             task = session?.webSocketTask(with: endpoint.wsURL)
             task?.resume()
             listen()
@@ -176,7 +173,7 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         guard let base = httpBase else { return }
         var request = URLRequest(url: base.appendingPathComponent("health"))
         request.httpMethod = "GET"
-        session?.dataTask(with: request) { [weak self] data, response, _ in
+        KODEHTTP.session.dataTask(with: request) { [weak self] data, response, _ in
             guard let self else { return }
             let ok = (response as? HTTPURLResponse)?.statusCode == 200
                 && (data.flatMap { String(data: $0, encoding: .utf8) }?.contains("\"ok\":true") ?? false)
@@ -217,7 +214,7 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
             "waitMs": pollWaitMs,
         ])
         do {
-            let client = session ?? URLSession.shared
+            let client = KODEHTTP.session
             let (data, response) = try await client.data(for: request)
             let code = (response as? HTTPURLResponse)?.statusCode ?? 0
             guard code == 200,
@@ -285,10 +282,7 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         request.httpMethod = "GET"
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.timeoutInterval = 20
-        let config = URLSessionConfiguration.ephemeral
-        config.httpCookieStorage = nil
-        config.urlCache = nil
-        guard let (data, response) = try? await URLSession(configuration: config).data(for: request),
+        guard let (data, response) = try? await KODEHTTP.session.data(for: request),
               (response as? HTTPURLResponse)?.statusCode == 200
         else { return nil }
         return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
@@ -306,7 +300,7 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.timeoutInterval = 60
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
-        session?.dataTask(with: request) { data, response, _ in
+        KODEHTTP.session.dataTask(with: request) { data, response, _ in
             let ok = (response as? HTTPURLResponse)?.statusCode == 200
             let json = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
             DispatchQueue.main.async { completion(ok, json) }

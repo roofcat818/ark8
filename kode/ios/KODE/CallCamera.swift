@@ -21,8 +21,10 @@ final class CallCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     }
 
     func stop() {
-        if session.isRunning { session.stopRunning() }
         onJPEG = nil
+        queue.async { [session] in
+            if session.isRunning { session.stopRunning() }
+        }
     }
 
     private func configure() throws {
@@ -53,7 +55,7 @@ final class CallCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         from connection: AVCaptureConnection
     ) {
         let now = Date()
-        guard now.timeIntervalSince(lastSent) >= 0.16 else { return }
+        guard now.timeIntervalSince(lastSent) >= 0.11 else { return }
         lastSent = now
         guard let image = Self.image(from: sampleBuffer),
               let jpeg = Self.compactJPEG(image) else { return }
@@ -69,15 +71,15 @@ final class CallCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     }
 
     private static func compactJPEG(_ image: UIImage) -> Data? {
-        let maxSide: CGFloat = 240
-        let scale = min(1, maxSide / max(image.size.width, image.size.height))
+        let maxWidth: CGFloat = 320
+        let scale = min(1, maxWidth / max(image.size.width, 1))
         let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
         let renderer = UIGraphicsImageRenderer(size: size)
         let scaled = renderer.image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
-        var quality: CGFloat = 0.42
+        var quality: CGFloat = 0.45
         var data = scaled.jpegData(compressionQuality: quality)
-        while let current = data, current.count > 28_000, quality > 0.18 {
-            quality -= 0.08
+        while let current = data, current.count > 28_000, quality > 0.42 {
+            quality -= 0.03
             data = scaled.jpegData(compressionQuality: quality)
         }
         guard let data, data.count <= 48_000 else { return nil }

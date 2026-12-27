@@ -29,7 +29,7 @@ final class NowPlayingManager: NSObject {
         case "appleMusic":
             track = appleMusicTrack() ?? systemNowPlayingTrack()
         case "spotify":
-            track = systemNowPlayingTrack() ?? model.profile.nowPlaying
+            track = systemNowPlayingTrack()
         case "manual":
             track = model.profile.nowPlaying
         default:
@@ -56,7 +56,8 @@ final class NowPlayingManager: NSObject {
 
     private func appleMusicTrack() -> NowPlayingTrack? {
         MPMediaLibrary.requestAuthorization { _ in }
-        guard let item = MPMusicPlayerController.systemMusicPlayer.nowPlayingItem else { return nil }
+        let player = MPMusicPlayerController.systemMusicPlayer
+        guard player.playbackState == .playing, let item = player.nowPlayingItem else { return nil }
         let title = item.title ?? ""
         guard !title.isEmpty else { return nil }
         let artist = item.artist ?? ""
@@ -66,6 +67,8 @@ final class NowPlayingManager: NSObject {
 
     private func systemNowPlayingTrack() -> NowPlayingTrack? {
         let info = MPNowPlayingInfoCenter.default().nowPlayingInfo
+        let rate = (info?[MPNowPlayingInfoPropertyPlaybackRate] as? NSNumber)?.doubleValue ?? 0
+        guard rate > 0 else { return appleMusicTrack() }
         let title = (info?[MPMediaItemPropertyTitle] as? String) ?? ""
         guard !title.isEmpty else { return appleMusicTrack() }
         let artist = (info?[MPMediaItemPropertyArtist] as? String) ?? ""

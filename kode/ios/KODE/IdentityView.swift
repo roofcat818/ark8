@@ -49,6 +49,11 @@ struct IdentityView: View {
             .foregroundStyle(model.palette.text)
             .navigationTitle(model.t("tab.identity"))
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(model.t("common.close")) { model.showIdentity = false }
+                }
+            }
         }
     }
 }

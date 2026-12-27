@@ -43,9 +43,12 @@ final class KODECoreTests: XCTestCase {
         XCTAssertEqual(MeetCode.normalize("kode://meet/kizil-482-kurt"), "KIZIL-482-KURT")
         XCTAssertTrue(MeetCode.isWellFormed("KIZIL-482-KURT"))
         XCTAssertEqual(MeetCode.slotToken(for: "kizil-482-kurt"), MeetCode.slotToken(for: "KIZIL-482-KURT"))
-        XCTAssertTrue(OutboxRetry.shouldRetry(attempt: 4))
-        XCTAssertFalse(OutboxRetry.shouldRetry(attempt: 5))
-        XCTAssertEqual(OutboxRetry.delaySeconds(afterAttempt: 1), 1)
+        XCTAssertTrue(OutboxRetry.shouldRetry(attempt: 3))
+        XCTAssertFalse(OutboxRetry.shouldRetry(attempt: 4))
+        XCTAssertEqual(OutboxRetry.delaySeconds(afterAttempt: 1), 0.35)
+        XCTAssertEqual(OutboxRetry.delayMilliseconds(afterAttempt: 2), 700)
+        XCTAssertEqual(OutboxRetry.delayMilliseconds(afterAttempt: 3), 1100)
+        XCTAssertEqual(OutboxRetry.delayMilliseconds(afterAttempt: 4), 1500)
     }
 
     func testPairwiseRatchetSealedSenderRoundTrip() throws {

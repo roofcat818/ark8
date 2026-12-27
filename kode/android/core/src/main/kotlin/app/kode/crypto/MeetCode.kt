@@ -36,13 +36,13 @@ object MeetCode {
 }
 
 object OutboxRetry {
-    const val maxAttempts = 5
-    fun delaySeconds(afterAttempt: Int): Int = when (afterAttempt) {
-        1 -> 1
-        2 -> 2
-        3 -> 3
-        4 -> 4
-        else -> 5
+    const val maxAttempts = 4
+    fun delayMilliseconds(afterAttempt: Int): Long = when (afterAttempt) {
+        1 -> 350L
+        2 -> 700L
+        3 -> 1100L
+        else -> 1500L
     }
+    fun delaySeconds(afterAttempt: Int): Double = delayMilliseconds(afterAttempt) / 1000.0
     fun shouldRetry(attempt: Int): Boolean = attempt < maxAttempts
 }

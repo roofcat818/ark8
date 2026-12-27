@@ -1211,9 +1211,13 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
     }
 
-    private func stopCallCamera() {
+    private func stopCallCamera(notifyRemote: Bool = true) {
+        let wasOn = callCameraOn
         callCamera.stop()
         callCameraOn = false
+        if wasOn && notifyRemote {
+            callRelay.sendControl("video_off")
+        }
     }
 
     private func endCall(localOnly: Bool, missed: Bool) {
@@ -1281,6 +1285,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 guard let self else { return }
                 if kind == "decline" || kind == "hangup" {
                     self.endCall(localOnly: true, missed: kind == "decline")
+                } else if kind == "video_off" {
+                    self.remoteCallJPEG = nil
                 }
             }
         }
@@ -1299,7 +1305,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     private func stopCallAudio() {
         callRelay.disconnect()
         callEngine.stop()
-        stopCallCamera()
+        stopCallCamera(notifyRemote: false)
         remoteCallJPEG = nil
         callSecret.removeAll()
         callKey.removeAll()
