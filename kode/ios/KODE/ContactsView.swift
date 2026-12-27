@@ -43,7 +43,7 @@ struct ContactsView: View {
                         KODEGroupedCard(title: "Bekleyen istekler") {
                             ForEach(pending) { contact in
                                 HStack {
-                                    KAvatar(name: contact.shownName, size: 36)
+                                    KAvatar(name: contact.shownName, personID: contact.id, size: 36)
                                     Text(contact.shownName).foregroundStyle(model.palette.text)
                                     Spacer()
                                     Button("Kabul et") { model.acceptFriend(contact) }
@@ -61,7 +61,7 @@ struct ContactsView: View {
                         KODEGroupedCard(title: "Gönderilen istekler") {
                             ForEach(outgoing) { contact in
                                 HStack {
-                                    KAvatar(name: contact.shownName, size: 36)
+                                    KAvatar(name: contact.shownName, personID: contact.id, size: 36)
                                     Text(contact.shownName).foregroundStyle(model.palette.text)
                                     Spacer()
                                     Text("Bekliyor")
@@ -138,7 +138,7 @@ struct ContactsView: View {
     private func personRow(_ contact: Contact) -> some View {
         Button { selected = contact } label: {
             HStack(spacing: 12) {
-                KAvatar(name: contact.shownName, size: 40, online: contact.displayedPresence != .offline)
+                KAvatar(name: contact.shownName, personID: contact.id, size: 40, online: contact.displayedPresence != .offline)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(contact.shownName).foregroundStyle(model.palette.text)
                     Text(contact.displayedPresence == .offline ? "Çevrimdışı" : contact.displayedPresence.pillLabel)
@@ -220,7 +220,7 @@ struct ContactProfileSheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 14) {
-                KAvatar(name: live.shownName, size: 72, online: live.displayedPresence != .offline)
+                KAvatar(name: live.shownName, personID: live.id, size: 72, online: live.displayedPresence != .offline)
                 Text(live.shownName).font(KODEType.title)
                 if !live.username.isEmpty, !live.hideUsername {
                     Text("@\(live.username)").foregroundStyle(model.palette.secondary)

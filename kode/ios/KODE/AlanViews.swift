@@ -332,7 +332,7 @@ struct AlanDetailView: View {
         .sheet(item: $selectedMember) { member in
             NavigationStack {
                 VStack(spacing: 12) {
-                    KAvatar(name: member.displayName, size: 72)
+                    KAvatar(name: member.displayName, personID: member.id, size: 72)
                     Text(member.displayName).font(.title3.weight(.semibold))
                     Text(member.role.turkishLabel).foregroundStyle(model.palette.secondary)
                     Text(model.memberActivity(for: member))
@@ -512,7 +512,7 @@ struct AlanDetailView: View {
         let name = participantHandle(identity, alan: alan)
         let isSelf = identity == model.localCallIdentity
         return HStack(spacing: 8) {
-            KAvatar(name: name, size: 22, speaking: model.speakingIDs.contains(identity))
+            KAvatar(name: name, callIdentity: identity, size: 22, speaking: model.speakingIDs.contains(identity))
             Text(name)
                 .font(.caption)
                 .foregroundStyle(model.palette.text)
@@ -556,7 +556,7 @@ struct AlanDetailView: View {
             selectedMember = member
         } label: {
             HStack(spacing: 10) {
-                KAvatar(name: member.displayName, size: 34, online: true)
+                KAvatar(name: member.displayName, personID: member.id, size: 34, online: true)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(member.displayName)
@@ -681,7 +681,7 @@ struct FriendInvitePicker: View {
                                     toggle(contact.id)
                                 } label: {
                                     HStack(spacing: 12) {
-                                        KAvatar(name: contact.shownName, size: 36)
+                                        KAvatar(name: contact.shownName, personID: contact.id, size: 36)
                                         Text(contact.shownName).foregroundStyle(model.palette.text)
                                         Spacer()
                                         Image(systemName: selected.contains(contact.id) ? "checkmark.circle.fill" : "circle")
@@ -750,7 +750,7 @@ struct AlanMemberColumn: View {
 
     private func memberLine(_ member: GroupMember) -> some View {
         HStack(spacing: 8) {
-            KAvatar(name: member.displayName, size: 28)
+            KAvatar(name: member.displayName, personID: member.id, size: 28)
             VStack(alignment: .leading, spacing: 2) {
                 Text(member.displayName)
                     .font(.caption.weight(.semibold))
@@ -812,7 +812,7 @@ struct AlanRoomChatScreen: View {
                 VStack(spacing: 0) {
                     if let line = model.typingPreview(for: threadID) {
                         HStack(spacing: 8) {
-                            KAvatar(name: "D", size: 18)
+                            KAvatar(name: model.typingPreview(for: threadID) ?? "D", size: 18)
                             Text(line)
                                 .font(KODEType.caption)
                                 .foregroundStyle(model.palette.secondary)
@@ -1072,7 +1072,7 @@ struct AlanRoomChatScreen: View {
             if collapsed {
                 Color.clear.frame(width: 36, height: 1)
             } else {
-                KAvatar(name: sender, size: 36)
+                KAvatar(name: sender, personID: message.outgoing ? model.kodeID : senderID(message), size: 36)
             }
             VStack(alignment: .leading, spacing: 4) {
                 if !collapsed {
@@ -1534,7 +1534,7 @@ struct AlanSettingsView: View {
                 ForEach(alan.members) { member in
                     Button { selectedMember = member } label: {
                         HStack(spacing: 10) {
-                            KAvatar(name: member.displayName, size: 34)
+                            KAvatar(name: member.displayName, personID: member.id, size: 34)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(member.displayName).foregroundStyle(model.palette.text)
                                 Text(member.role == .admin ? "Yönetici" : "Üye")
@@ -1617,7 +1617,7 @@ struct AlanSettingsView: View {
     private func memberSheet(_ member: GroupMember) -> some View {
         NavigationStack {
             VStack(spacing: 14) {
-                KAvatar(name: member.displayName, size: 72)
+                KAvatar(name: member.displayName, personID: member.id, size: 72)
                 Text(member.displayName).font(.title3.weight(.semibold))
                 Text(member.role == .admin ? "Yönetici" : "Üye")
                     .foregroundStyle(model.palette.secondary)

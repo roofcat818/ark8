@@ -231,6 +231,49 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         return UIImage(data: data)
     }
 
+    func avatarImage(personID: String? = nil, name: String = "", callIdentity: String? = nil) -> UIImage? {
+        if let callIdentity {
+            if callIdentity == localCallIdentity { return profileImage() }
+            if let contact = contacts.first(where: { callIdentityHex($0.signingPub) == callIdentity }) {
+                return contactImage(contact)
+            }
+            for group in groups {
+                if let member = group.members.first(where: { member in
+                    guard let pub = member.signingPub else { return false }
+                    return callIdentityHex(pub) == callIdentity
+                }) {
+                    return avatarImage(personID: member.id, name: member.displayName)
+                }
+            }
+            for alan in alanlar {
+                if let member = alan.members.first(where: { member in
+                    guard let pub = member.signingPub else { return false }
+                    return callIdentityHex(pub) == callIdentity
+                }) {
+                    return avatarImage(personID: member.id, name: member.displayName)
+                }
+            }
+        }
+        if personID == kodeID { return profileImage() }
+        if let personID, let contact = contacts.first(where: { $0.id == personID }) {
+            return contactImage(contact)
+        }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty {
+            if trimmed == profile.displayName || trimmed == ownFeedAuthorName() || trimmed == "Sen" {
+                return profileImage()
+            }
+            if let contact = contacts.first(where: { $0.shownName == trimmed || $0.displayName == trimmed }) {
+                return contactImage(contact)
+            }
+        }
+        return nil
+    }
+
+    private func callIdentityHex(_ pub: Data) -> String {
+        SHA256.hash(data: pub).map { String(format: "%02x", $0) }.joined()
+    }
+
     init() {
         Hardening.applyProcessWide()
         InstallBootstrap.run()

@@ -209,6 +209,7 @@ struct KODEChip: View {
 struct KODEPersonRow: View {
     @EnvironmentObject var model: AppModel
     let name: String
+    var personID: String? = nil
     var subtitle: String? = nil
     var unread: Int = 0
     var online: Bool? = nil
@@ -219,7 +220,7 @@ struct KODEPersonRow: View {
                 .fill(unread > 0 ? model.palette.accent : Color.clear)
                 .frame(width: 3)
             HStack(spacing: 12) {
-                KAvatar(name: name, size: 44, online: online)
+                KAvatar(name: name, personID: personID, size: 44, online: online)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(name)
                         .font(unread > 0 ? .body.weight(.semibold) : .body)
@@ -533,6 +534,8 @@ struct KODEPulseDot: View {
 struct KAvatar: View {
     @EnvironmentObject var model: AppModel
     let name: String
+    var personID: String? = nil
+    var callIdentity: String? = nil
     var size: CGFloat = 40
     var speaking = false
     var online: Bool? = nil
@@ -543,7 +546,18 @@ struct KAvatar: View {
             RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
                 .fill(model.palette.elevated)
                 .frame(width: size, height: size)
-                .overlay(Text(String(name.prefix(1)).uppercased()).font(KODEType.headline).foregroundStyle(model.palette.text))
+                .overlay {
+                    if let image = model.avatarImage(personID: personID, name: name, callIdentity: callIdentity) {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                    } else {
+                        Text(String(name.prefix(1)).uppercased())
+                            .font(KODEType.headline)
+                            .foregroundStyle(model.palette.text)
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: size * 0.32, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
                         .stroke(speaking ? model.palette.accent : model.palette.accent.opacity(0.35), lineWidth: speaking ? 2 : 1.5)

@@ -656,7 +656,7 @@ struct ProfileLinkCard: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            KAvatar(name: displayName.isEmpty ? username : displayName, size: 40)
+            KAvatar(name: displayName.isEmpty ? username : displayName, personID: existing?.id, size: 40)
             VStack(alignment: .leading, spacing: 2) {
                 Text(displayName.isEmpty ? "@\(username)" : displayName)
                     .font(KODEType.headline)

@@ -277,7 +277,7 @@ struct VoiceCallView: View {
             NavigationStack {
                 List(model.sfuRoster?.participants ?? [], id: \.identity) { person in
                     HStack(spacing: 12) {
-                        KAvatar(name: model.callDisplayName(for: person.identity), size: 36, speaking: model.speakingIDs.contains(person.identity))
+                        KAvatar(name: model.callDisplayName(for: person.identity), callIdentity: person.identity, size: 36, speaking: model.speakingIDs.contains(person.identity))
                         Text(model.callDisplayName(for: person.identity))
                         Spacer()
                         if person.cameraOn { Image(systemName: "video.fill").foregroundStyle(model.palette.accent) }
@@ -306,6 +306,7 @@ struct VoiceCallView: View {
                         ZStack(alignment: .bottomTrailing) {
                             KAvatar(
                                 name: model.callDisplayName(for: person.identity),
+                                callIdentity: person.identity,
                                 size: 84,
                                 speaking: model.speakingIDs.contains(person.identity)
                             )
@@ -374,6 +375,7 @@ struct VoiceCallView: View {
                 VStack(spacing: 4) {
                     KAvatar(
                         name: model.callDisplayName(for: person.identity),
+                        callIdentity: person.identity,
                         size: 44,
                         speaking: model.speakingIDs.contains(person.identity)
                     )

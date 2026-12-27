@@ -219,10 +219,7 @@ struct ThreadChatScreen: View {
         return HStack(alignment: .bottom, spacing: 8) {
             if message.outgoing { Spacer(minLength: 36) }
             if !message.outgoing {
-                Circle()
-                    .fill(color)
-                    .frame(width: 28, height: 28)
-                    .overlay(Text(String(sender.prefix(1))).font(.caption.weight(.bold)).foregroundStyle(.white))
+                KAvatar(name: sender, personID: meta?.senderID, size: 28)
             }
             VStack(alignment: message.outgoing ? .trailing : .leading, spacing: 4) {
                 if !message.outgoing {
@@ -410,10 +407,7 @@ struct MemberAvatarStack: View {
     var body: some View {
         HStack(spacing: -6) {
             ForEach(members.prefix(4)) { member in
-                Circle()
-                    .fill(MemberChrome.color(for: member.id))
-                    .frame(width: 22, height: 22)
-                    .overlay(Text(String(member.displayName.prefix(1))).font(.system(size: 10, weight: .bold)).foregroundStyle(.white))
+                KAvatar(name: member.displayName, personID: member.id, size: 22)
             }
         }
     }

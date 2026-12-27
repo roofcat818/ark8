@@ -130,14 +130,7 @@ struct KodeFeedView: View {
                                 .stroke(model.palette.hairline, lineWidth: 2)
                                 .frame(width: 62, height: 62)
                                 .overlay {
-                                    if let own = model.feedItems.first(where: { $0.kind == "story" && !$0.isExpired && $0.authorID == model.kodeID }),
-                                       let data = own.imageJPEG, let image = UIImage(data: data) {
-                                        Image(uiImage: image).resizable().scaledToFill().frame(width: 56, height: 56).clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                                    } else if let image = model.profileImage() {
-                                        Image(uiImage: image).resizable().scaledToFill().frame(width: 56, height: 56).clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                                    } else {
-                                        Text(String(model.ownFeedAuthorName().prefix(1))).font(.headline)
-                                    }
+                                    KAvatar(name: model.ownFeedAuthorName(), personID: model.kodeID, size: 56)
                                 }
                             Button { showStoryCreator = true } label: {
                                 Image(systemName: "plus.circle.fill")
@@ -162,15 +155,11 @@ struct KodeFeedView: View {
                                 RoundedRectangle(cornerRadius: 20, style: .continuous)
                                     .stroke(model.seenStoryIDs.contains(story.id) ? model.palette.hairline : Color(hex: "6EE7A8"), lineWidth: model.seenStoryIDs.contains(story.id) ? 1 : 2)
                                     .frame(width: 62, height: 62)
-                                if let data = story.imageJPEG, let image = UIImage(data: data) {
-                                    Image(uiImage: image)
-                                        .resizable()
-                                        .scaledToFill()
-                                        .frame(width: 56, height: 56)
-                                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                                } else {
-                                    Text(String(story.authorName.prefix(1))).font(.headline)
-                                }
+                                KAvatar(
+                                    name: model.shownFeedName(authorID: story.authorID, stored: story.authorName),
+                                    personID: story.authorID,
+                                    size: 56
+                                )
                             }
                             Text(story.authorName)
                                 .font(KODEType.micro)
@@ -269,7 +258,7 @@ struct FeedAuthorAvatar: View {
             if let image = model.feedAuthorImage(item) {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
-                KAvatar(name: model.shownFeedName(authorID: item.authorID, stored: item.authorName), size: size)
+                KAvatar(name: model.shownFeedName(authorID: item.authorID, stored: item.authorName), personID: item.authorID, size: size)
             }
         }
         .frame(width: size, height: size)
@@ -1177,6 +1166,7 @@ struct FeedActivityView: View {
                                     } label: {
                                         KODEPersonRow(
                                             name: rows.first?.actorName ?? "KODE",
+                                            personID: rows.first?.actorID,
                                             subtitle: "\(activityTitle(rows)) · \(activityDestination(rows))",
                                             unread: rows.contains(where: { !$0.read }) ? 1 : 0
                                         )
