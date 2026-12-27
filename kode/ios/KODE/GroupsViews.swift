@@ -1,60 +1,6 @@
 import SwiftUI
 import KODECore
 
-struct GroupsSection: View {
-    @EnvironmentObject var model: AppModel
-    var onSelect: ((KodeGroup) -> Void)? = nil
-    @State private var showCreate = false
-    @State private var nameDraft = ""
-
-    private func groupLabel(_ group: KodeGroup) -> some View {
-        HStack {
-            Image(systemName: "person.3.fill")
-                .foregroundStyle(model.palette.accent)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(group.name).foregroundStyle(model.palette.text)
-                Text(model.typingPreview(for: "g:\(group.id)") ?? "\(group.members.count)/\(KodeLimits.groupMembersMax) üye")
-                    .font(.caption)
-                    .foregroundStyle(model.palette.secondary)
-            }
-        }
-    }
-
-    var body: some View {
-        Section("Gruplar") {
-            if model.groups.isEmpty {
-                Text("Henüz grup yok. En fazla 8 kişilik şifreli grup kurabilirsiniz.")
-                    .font(KODEType.caption)
-                    .foregroundStyle(model.palette.secondary)
-            }
-            ForEach(model.groups) { group in
-                if let onSelect {
-                    Button { onSelect(group) } label: { groupLabel(group) }
-                        .buttonStyle(.plain)
-                        .listRowBackground(model.palette.surface)
-                } else {
-                    NavigationLink {
-                        GroupChatScreen(groupID: group.id)
-                    } label: {
-                        groupLabel(group)
-                    }
-                    .listRowBackground(model.palette.surface)
-                }
-            }
-            Button("Grup oluştur") { showCreate = true }
-                .listRowBackground(model.palette.surface)
-        }
-        .alert("Yeni grup", isPresented: $showCreate) {
-            TextField("Grup adı", text: $nameDraft)
-            Button("Oluştur") {
-                model.createGroup(name: nameDraft)
-                nameDraft = ""
-            }
-            Button("Vazgeç", role: .cancel) {}
-        }
-    }
-}
-
 struct GroupChatScreen: View {
     @EnvironmentObject var model: AppModel
     let groupID: String

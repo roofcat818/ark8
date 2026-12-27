@@ -1,4 +1,5 @@
 import SwiftUI
+import KODECore
 
 struct ChatsListView: View {
     @EnvironmentObject var model: AppModel
@@ -13,6 +14,8 @@ struct ChatsListView: View {
     @State private var selectedGroupID: String?
     @State private var chatQuery = ""
     @State private var unreadOnly = false
+    @State private var showCreateGroup = false
+    @State private var groupNameDraft = ""
 
     private var filteredContacts: [Contact] {
         let q = chatQuery.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -79,23 +82,24 @@ struct ChatsListView: View {
                     }
                     .listRowBackground(model.palette.surface)
                 }
-                GroupsSection(onSelect: sizeClass == .regular ? { group in
-                    selectedContact = nil
-                    selectedGroupID = group.id
-                } : nil)
                 Section("Sohbetler") {
-                    if model.activeContacts.isEmpty {
+                    if inboxItems.isEmpty {
                         KODEEmptyState(
                             icon: "bubble.left.and.bubble.right",
                             title: "Henüz sohbet yok",
-                            detail: "Bir kişiyi ekleyerek şifreli sohbet başlatın.",
+                            detail: "Bir kişiyi ekleyerek veya grup kurarak şifreli sohbet başlatın.",
                             actionTitle: "Kişi ekle",
                             action: { showContacts = true }
                         )
                         .listRowBackground(Color.clear)
                     }
-                    ForEach(filteredContacts) { contact in
-                        chatRow(contact)
+                    ForEach(inboxItems) { item in
+                        switch item {
+                        case .contact(let contact):
+                            chatRow(contact)
+                        case .group(let group):
+                            groupRow(group)
+                        }
                     }
                 }
             }
@@ -108,12 +112,13 @@ struct ChatsListView: View {
             .kodeScrollChrome()
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink {
-                        ContactsView()
+                    Menu {
+                        Button("Kişi ekle") { showContacts = true }
+                        Button("Grup oluştur") { showCreateGroup = true }
                     } label: {
-                        Image(systemName: "person.badge.plus")
+                        Image(systemName: "plus")
                     }
-                    .accessibilityLabel("Kişi ekle")
+                    .accessibilityLabel("Yeni")
                 }
                 ToolbarItem(placement: .topBarLeading) {
                     AccountAvatarButton()
@@ -150,6 +155,14 @@ struct ChatsListView: View {
                     if let pending { model.deleteChat(pending) }
                 }
             }
+            .alert("Yeni grup", isPresented: $showCreateGroup) {
+                TextField("Grup adı", text: $groupNameDraft)
+                Button("Oluştur") {
+                    model.createGroup(name: groupNameDraft)
+                    groupNameDraft = ""
+                }
+                Button("Vazgeç", role: .cancel) {}
+            }
             .alert("Takma ad ver", isPresented: $editingNickname) {
                 TextField("Takma ad", text: $nicknameDraft)
                 Button("Kaydet") {
@@ -173,6 +186,88 @@ struct ChatsListView: View {
                     GroupChatScreen(groupID: id)
                 }
             }
+    }
+
+    private enum InboxItem: Identifiable {
+        case contact(Contact)
+        case group(KodeGroup)
+        var id: String {
+            switch self {
+            case .contact(let contact): return contact.id
+            case .group(let group): return "g:\(group.id)"
+            }
+        }
+    }
+
+    private var inboxItems: [InboxItem] {
+        let q = chatQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        var items: [InboxItem] = filteredContacts.map { .contact($0) }
+        for group in model.groups {
+            let thread = "g:\(group.id)"
+            if unreadOnly && model.unreadCount(for: thread) == 0 { continue }
+            if !q.isEmpty && !group.name.localizedCaseInsensitiveContains(q) { continue }
+            items.append(.group(group))
+        }
+        return items.sorted { lastDate($0) > lastDate($1) }
+    }
+
+    private func lastDate(_ item: InboxItem) -> Date {
+        switch item {
+        case .contact(let contact):
+            return model.messages(for: contact.id).last?.createdAt ?? .distantPast
+        case .group(let group):
+            return model.messages(for: "g:\(group.id)").last?.createdAt ?? group.createdAt
+        }
+    }
+
+    private func groupRow(_ group: KodeGroup) -> some View {
+        let thread = "g:\(group.id)"
+        let label = HStack(spacing: 12) {
+            Image(systemName: "person.3.fill")
+                .foregroundStyle(model.palette.accent)
+                .frame(width: 44, height: 44)
+                .background(model.palette.elevated)
+                .clipShape(Circle())
+            VStack(alignment: .leading, spacing: 4) {
+                Text(group.name).foregroundStyle(model.palette.text)
+                Text(model.typingPreview(for: thread) ?? groupPreview(group))
+                    .font(.caption)
+                    .foregroundStyle(model.palette.secondary)
+                    .lineLimit(1)
+            }
+            Spacer()
+            let unread = model.unreadCount(for: thread)
+            if unread > 0 {
+                Text("\(unread)")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(model.palette.accent)
+                    .clipShape(Capsule())
+            }
+        }
+        return Group {
+            if sizeClass == .regular {
+                Button {
+                    selectedContact = nil
+                    selectedGroupID = group.id
+                } label: { label }
+                .buttonStyle(.plain)
+            } else {
+                NavigationLink { GroupChatScreen(groupID: group.id) } label: { label }
+            }
+        }
+        .listRowBackground(model.palette.surface)
+    }
+
+    private func groupPreview(_ group: KodeGroup) -> String {
+        let thread = "g:\(group.id)"
+        if let draft = model.chatDrafts[thread], !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return "Taslak: \(draft)"
+        }
+        if let last = model.messages(for: thread).last { return last.text }
+        return "\(group.members.count)/\(KodeLimits.groupMembersMax) üye"
     }
 
     private func chatRow(_ contact: Contact) -> some View {

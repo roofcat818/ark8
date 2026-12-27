@@ -93,6 +93,7 @@ extension AppModel {
         publishGroupInvite(created)
         publishCircle(created)
         watchSocialMailboxes()
+        pendingOpenGroupID = created.id
     }
 
     static func freshInviteCode() -> String {
