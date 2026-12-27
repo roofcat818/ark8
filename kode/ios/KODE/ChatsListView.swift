@@ -105,7 +105,7 @@ struct ChatsListView: View {
                         .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
                 }
                 .padding(.trailing, 18)
-                .padding(.bottom, 18)
+                .padding(.bottom, 96)
                 .accessibilityLabel("Yeni")
             }
             .toolbar {
