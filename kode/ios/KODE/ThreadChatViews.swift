@@ -260,9 +260,13 @@ struct ThreadChatScreen: View {
                     }
                 } else if ChatKodeLink.isRemoteMediaMessage(message.text) {
                     GIFBubble(url: GIFProxy.displayURL(message.text))
-                } else if let code = ChatKodeLink.alanCode(in: message.text) {
-                    AlanLinkInviteCard(message: message, code: code, persistStatus: false)
-                } else if let username = ChatKodeLink.profileUsername(in: message.text) {
+                } else if ChatRenderRules.isLegacyNudge(kind: message.kind.rawValue, text: message.text) {
+                    NudgeSystemLine(
+                        message: message,
+                        personID: message.outgoing ? model.kodeID : nil,
+                        name: sender
+                    )
+                } else if let username = ChatRenderRules.contactCardUsername(kind: message.kind.rawValue, payloadJSON: message.payloadJSON) {
                     ProfileLinkCard(username: username)
                 } else {
                     MentionText(

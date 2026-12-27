@@ -47,9 +47,11 @@ extension View {
     /// content does not jump when switching tabs or when lists load.
     func kodeTabRoot() -> some View {
         self
+            .navigationTitle("")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .navigationBar)
             .toolbarBackground(.hidden, for: .navigationBar)
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarHidden(true)
     }
 }
 

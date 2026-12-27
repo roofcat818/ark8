@@ -163,6 +163,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var friendRepairVisibleIDs: Set<String> = []
     private var lastFriendIntroAt: [String: Date] = [:]
     private var friendshipKeysUpdatedIDs: Set<String> = []
+    private var lastPeerTrafficAt: [String: Date] = [:]
     private var pendingHealBannerSenders: Set<String> = []
     private var unknownInbound: [(mailbox: String, id: String, blob: Data)] = []
     @Published var identityRevealed = false
@@ -918,8 +919,39 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
     }
 
+    var shouldShowDecryptNotice: Bool {
+        guard decryptNotice == FailedEnvelope.notice else { return decryptNotice != nil }
+        return friendRepairVisibleIDs.contains { friendshipNeedsRepair($0) }
+    }
+
     func friendshipNeedsRepair(_ contactID: String) -> Bool {
-        friendRepairVisibleIDs.contains(contactID)
+        guard friendRepairVisibleIDs.contains(contactID) else { return false }
+        return FriendshipRepair.shouldSurfaceRepair(
+            decryptStillFailing: friendRepairIDs.contains(contactID),
+            messagingWorks: messagingWorks(with: contactID)
+        )
+    }
+
+    private func messagingWorks(with contactID: String) -> Bool {
+        if let last = lastPeerTrafficAt[contactID], Date().timeIntervalSince(last) < 10 * 60 {
+            return true
+        }
+        let cutoff = Date().addingTimeInterval(-10 * 60)
+        if messages.contains(where: {
+            $0.contactID == contactID && $0.createdAt > cutoff && (!$0.outgoing || $0.status == .delivered || $0.status == .read)
+        }) {
+            return true
+        }
+        return activeCall?.contactID == contactID || incomingCall?.contactID == contactID
+    }
+
+    private func notePeerTraffic(_ contactID: String) {
+        lastPeerTrafficAt[contactID] = Date()
+        if messagingWorks(with: contactID) {
+            friendRepairIDs.remove(contactID)
+            friendRepairVisibleIDs.remove(contactID)
+            if decryptNotice == FailedEnvelope.notice { decryptNotice = nil }
+        }
     }
 
     func declineFriend(_ contact: Contact) {
@@ -3785,11 +3817,13 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             if let payload = try? SealedSender.open(blob: blob, state: &state) {
                 sessions[contact.id] = state
                 if let mid = payload.messageID, messages.contains(where: { $0.id == mid }) {
+                    notePeerTraffic(contact.id)
                     noteFriendshipHealed(contact.id, decrypted: true)
                     flushPersist()
                     return true
                 }
                 ingest(payload, from: contact)
+                notePeerTraffic(contact.id)
                 noteFriendshipHealed(contact.id, decrypted: true)
                 if !Self.isEphemeral(payload) {
                     flushPersist()
@@ -3839,6 +3873,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             if let payload = try? SealedSender.open(blob: item.blob, state: &state) {
                 sessions[contact.id] = state
                 ingest(payload, from: contact)
+                notePeerTraffic(contact.id)
                 noteFriendshipHealed(contact.id, decrypted: true)
                 flushPersist()
                 return true
@@ -3947,17 +3982,22 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         FailedEnvelope.remember(id, in: &failedEnvelopeIDs, order: &failedEnvelopeOrder)
         persistFailedEnvelopeIDs()
         relay.rememberFailed(id)
-        beginSilentFriendshipHeal(contactID: contactID, mailbox: mailbox)
+        let resolved = contactID ?? peerID(forMailbox: mailbox)
+        beginSilentFriendshipHeal(contactID: resolved, mailbox: mailbox)
         return FailedEnvelope.shouldAcknowledge(decryptFailed: true)
     }
 
+    private func peerID(forMailbox mailbox: String) -> String? {
+        let key = mailbox.lowercased()
+        return contacts.first(where: { $0.resolvedInbox.lowercased() == key })?.id
+    }
+
     func beginSilentFriendshipHeal(contactID: String?, mailbox: String) {
-        let sender = FailedEnvelope.senderKey(contactID: contactID, mailbox: mailbox)
+        let resolved = contactID ?? peerID(forMailbox: mailbox)
+        let sender = FailedEnvelope.senderKey(contactID: resolved, mailbox: mailbox)
         let targets: [Contact]
-        if let contactID, let contact = contacts.first(where: { $0.id == contactID }) {
+        if let resolved, let contact = contacts.first(where: { $0.id == resolved }) {
             targets = [contact]
-        } else if !isKnownSocialMailbox(mailbox) {
-            targets = contacts.filter { $0.friendship == "friends" || $0.friendship == "pendingOut" }
         } else {
             targets = []
         }
@@ -3982,11 +4022,13 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             guard let self else { return }
             self.pendingHealBannerSenders.remove(senderKey)
             let keysUpdated = contactIDs.contains { self.friendshipKeysUpdatedIDs.contains($0) }
-            let stillFailing = contactIDs.isEmpty || contactIDs.contains { self.friendRepairIDs.contains($0) }
+            let stillFailing = contactIDs.contains { self.friendRepairIDs.contains($0) }
+            let working = contactIDs.contains { self.messagingWorks(with: $0) }
             guard FriendshipRepair.shouldShowRepairBanner(
                 introSent: true,
                 keysUpdated: keysUpdated,
-                decryptStillFailing: stillFailing
+                decryptStillFailing: stillFailing,
+                messagingWorks: working
             ) else { return }
             if FailedEnvelope.shouldShowBanner(senderKey: senderKey, shownThisSession: self.decryptBannerSenders, alreadyFailed: false) {
                 self.decryptBannerSenders.insert(senderKey)
@@ -4236,6 +4278,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             guard message.status == .sent || message.status == .sending else { return }
             guard let contact = self.contacts.first(where: { $0.id == message.contactID }) else { return }
             guard FriendshipRepair.senderNeedsRepair(friendship: contact.friendship, oldestUnackedSend: message.createdAt) else { return }
+            guard !self.messagingWorks(with: contact.id) else { return }
             self.friendRepairIDs.insert(contact.id)
             self.sendFriendIntroIfNeeded(to: contact)
             self.scheduleHealBanner(
@@ -4389,6 +4432,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             if let id = String(data: payload.body, encoding: .utf8),
                let idx = messages.firstIndex(where: { $0.id == id && $0.outgoing }) {
                 messages[idx].status = .delivered
+                notePeerTraffic(contact.id)
                 noteFriendshipHealed(contact.id, decrypted: true)
             }
             return

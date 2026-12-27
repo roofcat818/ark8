@@ -565,7 +565,7 @@ struct ChatScreen: View {
                         if revealID == message.id { revealID = nil }
                         model.consumeViewOnce(message)
                     }
-                } else if message.kind == .nudge {
+                } else if ChatRenderRules.isLegacyNudge(kind: message.kind.rawValue, text: message.text) {
                     NudgeSystemLine(
                         message: message,
                         personID: message.outgoing ? model.kodeID : contact.id,
@@ -584,9 +584,7 @@ struct ChatScreen: View {
                     inviteCard(message)
                 } else if message.payloadJSON.flatMap({ FeedQuoteWire.unpack(Data($0.utf8)) }) != nil {
                     EmptyView()
-                } else if message.kind == .text, let code = ChatKodeLink.alanCode(in: message.text) {
-                    AlanLinkInviteCard(message: message, code: code)
-                } else if message.kind == .text, let username = ChatKodeLink.profileUsername(in: message.text) {
+                } else if let username = ChatRenderRules.contactCardUsername(kind: message.kind.rawValue, payloadJSON: message.payloadJSON) {
                     ProfileLinkCard(username: username)
                 } else if message.kind == .notice {
                     noticeRow(message)
@@ -756,6 +754,23 @@ struct ChatScreen: View {
                         .padding(.vertical, 4)
                         .overlay(Capsule().stroke(model.palette.hairline))
                 }
+                Button { sendDraft() } label: {
+                    Image(systemName: "paperplane.fill")
+                        .foregroundStyle(model.palette.accent)
+                }
+                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && model.pendingFeedQuote == nil)
+            }
+            .foregroundStyle(model.palette.text)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(.ultraThinMaterial)
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .stroke(model.palette.hairline, lineWidth: 1)
+            )
+            .padding(.horizontal, 12)
+            HStack(spacing: 10) {
                 WalkieHoldButton(
                     holding: $holding,
                     cancelArmed: $cancelArmed,
@@ -779,23 +794,16 @@ struct ChatScreen: View {
                         recordStartedAt = nil
                     }
                 )
+                Text("Bas-konuş")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(model.palette.secondary)
+                Spacer()
                 NudgeComposerButton(contact: contact)
-                Button { sendDraft() } label: {
-                    Image(systemName: "paperplane.fill")
-                        .foregroundStyle(model.palette.accent)
-                }
-                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && model.pendingFeedQuote == nil)
+                Text("Titreşim")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(model.palette.secondary)
             }
-            .foregroundStyle(model.palette.text)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .background(.ultraThinMaterial)
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .stroke(model.palette.hairline, lineWidth: 1)
-            )
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 16)
             .padding(.bottom, 8)
             .onChange(of: draft) { _, value in
                 if !value.isEmpty {

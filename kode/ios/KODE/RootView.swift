@@ -104,26 +104,6 @@ struct RootView: View {
                 NudgeBurstOverlay(burst: burst)
             }
 
-            if let notice = model.decryptNotice, model.selectedTab != 2 {
-                VStack {
-                    Button {
-                        model.dismissDecryptNotice()
-                    } label: {
-                        HStack {
-                            Text(notice)
-                            Image(systemName: "xmark")
-                        }
-                        .font(.footnote)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(model.palette.elevated)
-                        .clipShape(Capsule())
-                    }
-                    .padding(.top, 54)
-                    Spacer()
-                }
-            }
-
             if let toast = model.toast {
                 VStack {
                     Spacer()

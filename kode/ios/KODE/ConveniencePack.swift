@@ -865,16 +865,16 @@ struct WalkieHoldButton: View {
     var onFinish: (Bool) -> Void
 
     var body: some View {
-        Image(systemName: holding ? "radio.fill" : "radio")
-            .font(.system(size: 16, weight: .bold))
+        Image(systemName: holding ? "wave.3.right.circle.fill" : "wave.3.right.circle")
+            .font(.system(size: 18, weight: .bold))
             .foregroundStyle(holding ? model.palette.onAccent : model.palette.accent)
-            .frame(width: 40, height: 40)
+            .frame(width: 44, height: 44)
             .background(
                 Circle()
-                    .fill(holding ? model.palette.accent : model.palette.accent.opacity(0.16))
-                    .shadow(color: model.palette.accent.opacity(holding ? 0.7 : 0.28), radius: holding ? 10 : 4)
+                    .fill(holding ? model.palette.accent : model.palette.accent.opacity(0.18))
+                    .shadow(color: model.palette.accent.opacity(holding ? 0.75 : 0.35), radius: holding ? 12 : 6)
             )
-            .overlay(Circle().stroke(model.palette.accent.opacity(0.7), lineWidth: 1))
+            .overlay(Circle().stroke(model.palette.accent.opacity(0.85), lineWidth: 1.2))
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { value in
@@ -910,13 +910,14 @@ struct NudgeComposerButton: View {
             } label: {
                 ZStack {
                     Circle()
-                        .fill(decision.allowed ? model.palette.accent.opacity(0.18) : model.palette.elevated)
-                        .frame(width: 40, height: 40)
-                        .shadow(color: decision.allowed ? model.palette.accent.opacity(0.45) : .clear, radius: 8)
+                        .fill(decision.allowed ? model.palette.accent.opacity(0.2) : model.palette.elevated)
+                        .frame(width: 44, height: 44)
+                        .shadow(color: decision.allowed ? model.palette.accent.opacity(0.55) : .clear, radius: 10)
                     if decision.allowed {
                         Image(systemName: "iphone.radiowaves.left.and.right")
-                            .font(.system(size: 16, weight: .bold))
+                            .font(.system(size: 18, weight: .bold))
                             .foregroundStyle(model.palette.accent)
+                            .symbolEffect(.variableColor.iterative, isActive: !model.settings.reduceMotion)
                     } else {
                         Text(NudgePolicy.countdownLabel(decision.retryAfter))
                             .font(.caption.weight(.bold).monospacedDigit())

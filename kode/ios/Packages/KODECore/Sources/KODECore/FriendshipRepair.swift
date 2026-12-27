@@ -49,13 +49,19 @@ public enum FriendshipRepair {
     }
 
     /// Banner stays hidden while a silent re-intro is in flight.
-    /// Surface it only after that retry still cannot decrypt and the peer's keys never arrived.
+    /// Surface it only when decrypt still fails and the chat is not actually working.
     public static func shouldShowRepairBanner(
         introSent: Bool,
         keysUpdated: Bool,
-        decryptStillFailing: Bool
+        decryptStillFailing: Bool,
+        messagingWorks: Bool = false
     ) -> Bool {
-        introSent && decryptStillFailing && !keysUpdated
+        introSent && decryptStillFailing && !keysUpdated && !messagingWorks
+    }
+
+    /// A working chat never shows the repair banner, even if an older envelope failed.
+    public static func shouldSurfaceRepair(decryptStillFailing: Bool, messagingWorks: Bool) -> Bool {
+        decryptStillFailing && !messagingWorks
     }
 
     public static func shouldClearRepair(keysUpdated: Bool, decrypted: Bool) -> Bool {

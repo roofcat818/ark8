@@ -40,7 +40,7 @@ struct ChatsListView: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .padding(.horizontal, 16)
-                    .padding(.top, 8)
+                    .padding(.top, 4)
                 HStack(spacing: 8) {
                     KODEChip(title: "Tümü", selected: !unreadOnly && !groupsOnly) { unreadOnly = false; groupsOnly = false }
                     KODEChip(title: "Okunmamış", selected: unreadOnly) { unreadOnly = true; groupsOnly = false }
@@ -104,8 +104,8 @@ struct ChatsListView: View {
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
+                .contentMargins(.top, 0, for: .scrollContent)
                 .contentMargins(.bottom, 88, for: .scrollContent)
-                .refreshable { model.relay.ensureConnected() }
             }
             .background(model.palette.background)
             .kodeTabRoot()
@@ -280,8 +280,15 @@ struct ChatsListView: View {
         if let draft = model.chatDrafts[thread], !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return "Taslak: \(draft)"
         }
-        if let last = model.messages(for: thread).last { return ChatPreview.label(for: last) }
-        return "\(group.members.count)/\(KodeLimits.groupMembersMax) üye"
+        if let last = model.messages(for: thread).last {
+            let label = ChatPreview.label(for: last)
+            if label == "Bağlantı" {
+                let text = last.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                return text.isEmpty ? "\(group.members.count) üye" : text
+            }
+            return label.isEmpty ? "\(group.members.count) üye" : label
+        }
+        return "\(group.members.count) üye"
     }
 
     private func chatRow(_ contact: Contact) -> some View {

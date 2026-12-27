@@ -112,7 +112,7 @@ struct SettingsHubView: View {
                 .padding(.bottom, embedded ? 88 : 12)
             }
             .background(model.palette.background)
-            .navigationTitle(embedded ? "Profil" : "Ayarlar")
+            .navigationTitle(embedded ? "" : "Ayarlar")
             .navigationBarTitleDisplayMode(.inline)
             .kodeScrollChrome()
             .modifier(EmbeddedTabRootChrome(embedded: embedded))

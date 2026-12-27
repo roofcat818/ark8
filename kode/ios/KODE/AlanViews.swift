@@ -91,25 +91,20 @@ struct AlanlarView: View {
                         actionTitle: "Alan oluştur",
                         action: { showCreate = true }
                     )
-                    Button("Bağlantı ile katıl") { showJoin = true }
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(model.palette.accent)
+                    alanActionButton("Bağlantı ile katıl", icon: "link") { showJoin = true }
+                        .padding(.horizontal, 24)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(model.palette.background)
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
-                        HStack(spacing: 8) {
-                            Button("Alan oluştur") { showCreate = true }
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(model.palette.accent)
-                            Button("Bağlantı ile katıl") { showJoin = true }
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(model.palette.accent)
-                            Spacer()
+                        HStack(spacing: 10) {
+                            alanActionButton("Alan oluştur", icon: "plus.circle.fill") { showCreate = true }
+                            alanActionButton("Bağlantı ile katıl", icon: "link") { showJoin = true }
                         }
                         .padding(.horizontal, 16)
+                        .padding(.top, 4)
                         KODEGroupedCard(title: "Alanların") {
                             ForEach(model.alanlar) { alan in
                                 NavigationLink {
@@ -121,7 +116,7 @@ struct AlanlarView: View {
                             }
                         }
                     }
-                    .padding(.vertical, 8)
+                    .padding(.top, 4)
                     .padding(.bottom, 76)
                 }
                 .kodeScrollChrome()
@@ -173,6 +168,26 @@ struct AlanlarView: View {
             if count > 0 { next[alan.id] = count }
         }
         voicePresence = next
+    }
+
+    private func alanActionButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: icon)
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+            }
+            .foregroundStyle(model.palette.text)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 12)
+            .background(model.palette.surface)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(model.palette.hairline, lineWidth: 1)
+            )
+        }
+        .buttonStyle(KODEPressButtonStyle())
     }
 
     private func alanRow(_ alan: KodeAlan) -> some View {

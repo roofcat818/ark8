@@ -16,7 +16,6 @@ struct MainTabView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !model.hidesTabBar {
                 VStack(spacing: 0) {
-                    KODEEdgeFade(edge: .bottom)
                     HStack {
                         tabButton(0, "Sohbetler", "bubble.left.and.bubble.right.fill", badge: model.chatsUnreadTotal)
                         tabButton(1, "Kişiler", "person.2.fill")
@@ -48,7 +47,6 @@ struct MainTabView: View {
             VStack(spacing: 0) {
                 if !model.hidesTabBar {
                     KODEPersistentTopBar()
-                    KODEEdgeFade(edge: .top)
                 }
                 if model.showsAlanHangoutBar, let call = model.activeCall {
                     AlanHangoutBar(title: call.contactName)

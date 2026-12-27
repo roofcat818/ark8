@@ -936,7 +936,7 @@ struct NudgeSystemLine: View {
                 .font(.caption.weight(.bold))
                 .foregroundStyle(model.palette.accent)
                 .symbolEffect(.variableColor.iterative, isActive: !model.settings.reduceMotion)
-            Text(message.outgoing ? "Titreşim gönderdin" : message.text)
+            Text(nudgeCaption)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(model.palette.text)
         }
@@ -951,6 +951,13 @@ struct NudgeSystemLine: View {
             Capsule().stroke(model.palette.accent.opacity(0.7), lineWidth: 1)
         )
         .frame(maxWidth: .infinity)
+    }
+
+    private var nudgeCaption: String {
+        if message.outgoing { return "Titreşim gönderdin" }
+        let trimmed = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty || trimmed == "Titreşim" { return "\(name) titreşim gönderdi" }
+        return trimmed
     }
 }
 
