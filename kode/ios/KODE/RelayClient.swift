@@ -321,14 +321,15 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         }
     }
 
-    func putFeed(id: String, kind: String, blob: Data, parent: String? = nil) async -> Bool {
-        await putFeedDetailed(id: id, kind: kind, blob: blob, parent: parent).ok
+    func putFeed(id: String, kind: String, blob: Data, parent: String? = nil, reactKind: String? = nil) async -> Bool {
+        await putFeedDetailed(id: id, kind: kind, blob: blob, parent: parent, reactKind: reactKind).ok
     }
 
-    func putFeedDetailed(id: String, kind: String, blob: Data, parent: String? = nil) async -> (ok: Bool, code: String?) {
+    func putFeedDetailed(id: String, kind: String, blob: Data, parent: String? = nil, reactKind: String? = nil) async -> (ok: Bool, code: String?) {
         await withCheckedContinuation { continuation in
             var body: [String: Any] = ["id": id, "kind": kind, "b": blob.base64EncodedString()]
             if let parent { body["parent"] = parent }
+            if let reactKind { body["reactKind"] = reactKind }
             postJSON(path: "/v1/feed/put", body: body) { ok, json in
                 continuation.resume(returning: (ok, json?["c"] as? String))
             }

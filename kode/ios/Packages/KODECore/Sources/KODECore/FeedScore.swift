@@ -11,6 +11,28 @@ public enum FeedScore {
     }
 }
 
+/// One Spark per person per item. Self-sparks and repeats are rejected. Likes count as Sparks.
+public enum SparkRules {
+    public enum Decision: Equatable, Sendable {
+        case accepted
+        case selfSpark
+        case duplicate
+        case ignored
+    }
+
+    public static func isSparkKind(_ kind: String) -> Bool {
+        kind == "like" || kind == "spark"
+    }
+
+    public static func decide(actor: String, author: String, kind: String, alreadySparked: Bool) -> Decision {
+        guard isSparkKind(kind) else { return .ignored }
+        if actor.isEmpty || author.isEmpty { return .ignored }
+        if actor == author { return .selfSpark }
+        if alreadySparked { return .duplicate }
+        return .accepted
+    }
+}
+
 public enum FeedReactionMath {
     public struct Event: Equatable, Sendable {
         public var authorID: String
@@ -38,37 +60,34 @@ public enum FeedReactionMath {
         public var likerIDs: [String]
     }
 
-    /// Last like/unlike/spark from each person wins. Views stay unique.
+    /// Likes and Sparks are the same signal. The first valid Spark from a person stays; unlike does not undo it.
     public static func aggregate(_ events: [Event], selfID: String) -> Snapshot {
-        var likeState: [String: Event] = [:]
         var sparkState: [String: Event] = [:]
         var viewers: [String: String] = [:]
         for event in events {
             let id = event.authorID.isEmpty ? event.authorName : event.authorID
             guard !id.isEmpty else { continue }
             switch event.kind {
-            case "like", "unlike":
-                likeState[id] = event
-            case "spark":
-                sparkState[id] = event
+            case "like", "spark":
+                if sparkState[id] == nil { sparkState[id] = event }
             case "view":
                 viewers[id] = event.authorName
             default:
                 break
             }
         }
-        let likers = likeState.values.filter { $0.kind == "like" }
         let sparkers = Array(sparkState.values)
+        let sparked = sparkState[selfID] != nil
         return Snapshot(
-            likeCount: likers.count,
+            likeCount: sparkers.count,
             sparkCount: sparkers.count,
-            likedBySelf: likeState[selfID]?.kind == "like",
-            sparkedBySelf: sparkState[selfID] != nil,
-            likers: likers.map(\.authorName).sorted(),
+            likedBySelf: sparked,
+            sparkedBySelf: sparked,
+            likers: sparkers.map(\.authorName).sorted(),
             sparkerIDs: sparkers.map(\.authorID).sorted(),
             viewerIDs: viewers.keys.sorted(),
             viewers: viewers.values.sorted(),
-            likerIDs: likers.map(\.authorID).sorted()
+            likerIDs: sparkers.map(\.authorID).sorted()
         )
     }
 }

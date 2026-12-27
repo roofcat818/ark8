@@ -1479,11 +1479,16 @@ final class KODECoreTests: XCTestCase {
             FeedReactionMath.Event(authorID: "me", authorName: "Ben", kind: "like"),
         ]
         let snap = FeedReactionMath.aggregate(events, selfID: "me")
-        XCTAssertEqual(snap.likeCount, 2)
-        XCTAssertEqual(snap.sparkCount, 1)
+        XCTAssertEqual(snap.likeCount, 4)
+        XCTAssertEqual(snap.sparkCount, 4)
         XCTAssertTrue(snap.likedBySelf)
+        XCTAssertTrue(snap.sparkedBySelf)
         XCTAssertEqual(snap.viewers, ["Deniz"])
-        XCTAssertEqual(snap.likers, ["Ayşe", "Ben"])
+        XCTAssertEqual(snap.likers, ["Ayşe", "Ben", "Can", "Ece"])
+        XCTAssertEqual(SparkRules.decide(actor: "me", author: "me", kind: "spark", alreadySparked: false), .selfSpark)
+        XCTAssertEqual(SparkRules.decide(actor: "a", author: "me", kind: "spark", alreadySparked: true), .duplicate)
+        XCTAssertEqual(SparkRules.decide(actor: "a", author: "me", kind: "like", alreadySparked: false), .accepted)
+        XCTAssertEqual(SparkRules.decide(actor: "a", author: "me", kind: "unlike", alreadySparked: true), .ignored)
 
         let quote = FeedQuoteWire(body: "bakar mısın", postID: "post-1", caption: "Akşam", story: false, thumbB64: "abc")
         XCTAssertEqual(FeedQuoteWire.unpack(quote.pack()!)?.caption, "Akşam")

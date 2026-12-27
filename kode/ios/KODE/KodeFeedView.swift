@@ -161,17 +161,10 @@ struct KodeFeedView: View {
                 if !item.caption.isEmpty {
                     Text(item.caption).font(KODEType.body).foregroundStyle(model.palette.text)
                 }
-                HStack(spacing: 18) {
-                    Button {
-                        model.likeFeed(item)
-                    } label: {
-                        Label(item.liked ? "Beğenildi" : "Beğen", systemImage: item.liked ? "heart.fill" : "heart")
-                    }
-                    Button {
+                HStack(spacing: 14) {
+                    FeedSparkControl(item: model.feedItems.first(where: { $0.id == item.id }) ?? item) {
                         likesItem = item
                         Task { await model.refreshFeedReactions(item) }
-                    } label: {
-                        Text("\((model.feedItems.first(where: { $0.id == item.id })?.likeCount) ?? 0) beğeni")
                     }
                     if item.authorID != model.kodeID {
                         Button {
@@ -183,7 +176,7 @@ struct KodeFeedView: View {
                     Spacer()
                 }
                 .font(KODEType.caption)
-                .foregroundStyle(item.liked ? model.palette.accent : model.palette.text)
+                .foregroundStyle(model.palette.text)
             }
         }
         .onAppear {
@@ -880,11 +873,19 @@ struct StoryViewer: View {
                         Button {
                             if let live { model.sparkStory(live) }
                         } label: {
-                            Image(systemName: live?.liked == true ? "sparkle" : "sparkles")
-                                .font(.title2)
-                                .foregroundStyle(model.palette.accent)
+                            HStack(spacing: 6) {
+                                SparkGlowMark(size: 26)
+                                Text(live?.liked == true ? "Spark’landı" : "Spark")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.white)
+                            }
                         }
-                        .accessibilityLabel("Spark")
+                        .disabled(live?.liked == true)
+                        .accessibilityLabel(live?.liked == true ? "Spark’landı" : "Spark")
+                    } else if let live {
+                        FeedSparkCount(count: live.likeCount ?? 0, prominent: true)
+                    }
+                    if live?.authorID != model.kodeID {
                         Button { showEmojiTray.toggle() } label: {
                             Image(systemName: "face.smiling")
                                 .font(.title2)
@@ -977,18 +978,7 @@ struct StoryAudienceView: View {
     var body: some View {
         NavigationStack {
             List {
-                if item.kind == "story" {
-                    sparkSection
-                } else {
-                    Section("Beğenenler") {
-                        let likers = model.storyAudience[item.id]?.likers ?? []
-                        if likers.isEmpty { Text("Henüz beğeni yok").foregroundStyle(model.palette.secondary).listRowBackground(model.palette.surface) }
-                        ForEach(likers, id: \.self) { name in
-                            Label(name, systemImage: "heart.fill")
-                                .listRowBackground(model.palette.surface)
-                        }
-                    }
-                }
+                sparkSection
                 Section("Görenler") {
                     let people = model.storyAudience[item.id]?.viewerPeople ?? []
                     let sparkIDs = Set((model.storyAudience[item.id]?.sparkers ?? []).map(\.id))
@@ -1068,6 +1058,63 @@ struct StoryAudienceView: View {
     }
 }
 
+struct FeedSparkCount: View {
+    @EnvironmentObject var model: AppModel
+    let count: Int
+    var prominent = false
+
+    var body: some View {
+        HStack(spacing: 6) {
+            SparkGlowMark(size: prominent ? 22 : 18)
+                .opacity(count == 0 ? 0.35 : 1)
+            if count == 0 {
+                Text("Henüz Spark yok")
+                    .font(.caption)
+                    .foregroundStyle(model.palette.secondary)
+            } else {
+                Text("\(count)")
+                    .font(prominent ? .headline.monospacedDigit() : .caption.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(model.palette.accent)
+                    .shadow(color: model.palette.accent.opacity(0.55), radius: 6)
+            }
+        }
+    }
+}
+
+struct FeedSparkControl: View {
+    @EnvironmentObject var model: AppModel
+    let item: KodeFeedItem
+    var onCount: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if item.authorID == model.kodeID {
+                Button(action: onCount) {
+                    FeedSparkCount(count: item.likeCount ?? 0, prominent: true)
+                }
+                .buttonStyle(KODEPressButtonStyle())
+            } else {
+                Button {
+                    model.sparkFeed(item)
+                } label: {
+                    HStack(spacing: 6) {
+                        SparkGlowMark(size: 22)
+                        Text(item.liked ? "Spark’landı" : "Spark")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .foregroundStyle(item.liked ? model.palette.accent : model.palette.text)
+                }
+                .disabled(item.liked)
+                .buttonStyle(KODEPressButtonStyle())
+                Button(action: onCount) {
+                    FeedSparkCount(count: item.likeCount ?? 0)
+                }
+                .buttonStyle(KODEPressButtonStyle())
+            }
+        }
+    }
+}
+
 struct FeedLikesSheet: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
@@ -1076,13 +1123,13 @@ struct FeedLikesSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                let likers = model.storyAudience[item.id]?.likers ?? []
-                if likers.isEmpty {
-                    Text("Henüz beğeni yok").foregroundStyle(model.palette.secondary)
+                let sparkers = model.storyAudience[item.id]?.sparkers ?? []
+                if sparkers.isEmpty {
+                    Text("Henüz Spark yok").foregroundStyle(model.palette.secondary)
                         .listRowBackground(model.palette.surface)
                 }
-                ForEach(likers, id: \.self) { name in
-                    Label(name, systemImage: "heart.fill")
+                ForEach(sparkers) { person in
+                    Label(person.name, systemImage: "sparkle")
                         .listRowBackground(model.palette.surface)
                 }
                 Section("Görenler") {
@@ -1100,7 +1147,7 @@ struct FeedLikesSheet: View {
             .scrollContentBackground(.hidden)
             .background(model.palette.background)
             .listStyle(.insetGrouped)
-            .navigationTitle("Görüntüleyenler")
+            .navigationTitle("Spark")
             .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
             .task { await model.refreshFeedReactions(item) }
         }

@@ -87,16 +87,38 @@ describe("KODE Feed ciphertext store", () => {
     expect(((await listed.json()) as { ids: string[] }).ids).toContain(child);
 
     const authorHex = await identityHex(author.publicKey);
-    const first = await signedJson(actor, "/v1/score/add", { author: authorHex, item: parent, kind: "like" });
+    const first = await signedJson(actor, "/v1/score/add", { author: authorHex, item: parent, kind: "spark" });
     expect(first.status).toBe(200);
     expect(((await first.json()) as { counted: boolean }).counted).toBe(true);
-    const again = await signedJson(actor, "/v1/score/add", { author: authorHex, item: parent, kind: "like" });
-    expect(((await again.json()) as { counted: boolean }).counted).toBe(false);
-    const selfScore = await signedJson(author, "/v1/score/add", { author: authorHex, item: parent, kind: "like" });
-    expect(((await selfScore.json()) as { counted: boolean }).counted).toBe(false);
+    const again = await signedJson(actor, "/v1/score/add", { author: authorHex, item: parent, kind: "spark" });
+    expect(again.status).toBe(409);
+    expect(((await again.json()) as { c: string }).c).toBe("duplicate_spark");
+    const selfScore = await signedJson(author, "/v1/score/add", { author: authorHex, item: parent, kind: "spark" });
+    expect(selfScore.status).toBe(403);
+    expect(((await selfScore.json()) as { c: string }).c).toBe("self_spark");
+    const undo = await signedJson(actor, "/v1/score/add", { author: authorHex, item: parent, kind: "unlike" });
+    expect(undo.status).toBe(400);
+    const reactAgain = await signedJson(actor, "/v1/feed/put", {
+      id: "reactdup1234567890",
+      kind: "react",
+      parent,
+      reactKind: "spark",
+      b: "bGlrZQ==",
+    });
+    expect(reactAgain.status).toBe(409);
+    const selfReact = await signedJson(author, "/v1/feed/put", {
+      id: "reactself123456789",
+      kind: "react",
+      parent,
+      reactKind: "spark",
+      b: "bGlrZQ==",
+    });
+    expect(selfReact.status).toBe(403);
     const score = await signedJson(author, "/v1/score/get", {});
     expect(score.status).toBe(200);
-    expect(((await score.json()) as { points: number }).points).toBe(1);
+    const body = (await score.json()) as { points: number; sparks: number };
+    expect(body.points).toBe(1);
+    expect(body.sparks).toBe(1);
   });
 });
 

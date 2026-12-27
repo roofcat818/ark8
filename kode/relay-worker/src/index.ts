@@ -528,6 +528,18 @@ async function handleFeed(path: string, bodyBuf: ArrayBuffer, env: Env, identity
     } catch {
       return json(400, { ok: false, c: "bad_feed" });
     }
+    if (kind === "react") {
+      const reactKind = typeof body.reactKind === "string" ? body.reactKind : "";
+      if (reactKind === "like" || reactKind === "spark" || reactKind === "unlike") {
+        if (!parent) return json(400, { ok: false, c: "bad_feed" });
+        const parentObject = await getFeedObject(env, parent);
+        if (!parentObject.ok) return json(parentObject.status, { ok: false, c: parentObject.c });
+        const parentHead = env.FEED_BUCKET ? await env.FEED_BUCKET.head(`feed/${parent}`) : null;
+        const author = parentHead?.customMetadata?.author ?? "";
+        const scored = await addScore(env, identity, author, parent, reactKind === "unlike" ? "unlike" : "spark");
+        if (!scored.ok) return json(scored.status, { ok: false, c: scored.c });
+      }
+    }
     const stored = await putFeedObject(env, id, kind, bytes, parent, identity);
     if (!stored.ok) return json(stored.status, { ok: false, c: stored.c });
     return json(200, { ok: true });

@@ -878,38 +878,34 @@ extension AppModel {
     }
 
     func likeFeed(_ item: KodeFeedItem) {
-        guard item.kind != "story" else {
-            sparkStory(item)
-            return
-        }
-        guard let idx = feedItems.firstIndex(where: { $0.id == item.id }) else { return }
-        feedItems[idx].liked.toggle()
-        haptics.softTick()
-        persist()
-        let liked = feedItems[idx].liked
-        Task {
-            await putFeedReact(parent: item.id, text: liked ? "like" : "unlike")
-            await reportFeedScore(item: item, kind: liked ? "like" : "unlike")
-            await refreshFeedReactions(item)
-        }
-        if liked { notifyFeedAuthor(item, kind: "like", text: "gönderini beğendi") }
+        sparkFeed(item)
     }
 
     func sparkStory(_ item: KodeFeedItem) {
-        guard item.kind == "story", item.authorID != kodeID else { return }
+        sparkFeed(item)
+    }
+
+    func sparkFeed(_ item: KodeFeedItem) {
+        guard item.authorID != kodeID else { return }
         guard let idx = feedItems.firstIndex(where: { $0.id == item.id }) else { return }
         if feedItems[idx].liked { return }
         feedItems[idx].liked = true
         feedItems[idx].likeCount = (feedItems[idx].likeCount ?? 0) + 1
         haptics.softTick()
+        playSparkCollect(messageID: "spark-\(item.id)", credit: false)
         persist()
         Task {
             await putFeedReact(parent: item.id, text: "spark")
             await reportFeedScore(item: item, kind: "spark")
             await refreshFeedReactions(item)
+            await refreshSparkCount()
         }
-        notifyFeedAuthor(item, kind: "spark", text: "hikâyene Spark gönderdi")
-        sendStoryCard(item, body: "Hikayene Spark gönderdi", spark: true)
+        if item.kind == "story" {
+            notifyFeedAuthor(item, kind: "spark", text: "hikâyene Spark gönderdi")
+            sendStoryCard(item, body: "Hikayene Spark gönderdi", spark: true)
+        } else {
+            notifyFeedAuthor(item, kind: "spark", text: "gönderine Spark gönderdi")
+        }
     }
 
     func messageAuthor(about item: KodeFeedItem) {
@@ -962,19 +958,12 @@ extension AppModel {
         storyAudience[item.id] = StoryAudience(
             viewers: snap.viewers,
             likers: item.kind == "story" ? sparkers.map(\.name) : snap.likers,
-            sparkers: item.kind == "story" ? sparkers : [],
+            sparkers: sparkers,
             viewerPeople: viewerPeople
         )
         guard let idx = feedItems.firstIndex(where: { $0.id == item.id }) else { return }
-        if item.kind == "story" {
-            feedItems[idx].liked = snap.sparkedBySelf
-            feedItems[idx].likeCount = snap.sparkCount
-        } else {
-            if events.contains(where: { $0.authorID == kodeID && ($0.kind == "like" || $0.kind == "unlike") }) {
-                feedItems[idx].liked = snap.likedBySelf
-            }
-            feedItems[idx].likeCount = snap.likeCount
-        }
+        feedItems[idx].liked = snap.sparkedBySelf || feedItems[idx].liked
+        feedItems[idx].likeCount = snap.sparkCount
         feedItems[idx].viewCount = snap.viewers.count
         persist()
     }
@@ -1947,7 +1936,8 @@ extension AppModel {
               )),
               let sealed = try? FeedCrypto.seal(payload, feedKey: key) else { return }
         let id = UUID().uuidString.replacingOccurrences(of: "-", with: "")
-        _ = await relay.putFeed(id: id, kind: "react", blob: sealed, parent: parent)
+        let reactKind = text.hasPrefix("comment") ? nil : text
+        _ = await relay.putFeed(id: id, kind: "react", blob: sealed, parent: parent, reactKind: reactKind)
     }
 
     private func startSharedSFUCall(title: String, roomSeed: String, contactID: String, announce: Bool = true, callID: String? = nil) {
