@@ -1,0 +1,248 @@
+import { DurableObject } from "cloudflare:workers";
+import type { Env } from "./env";
+
+const USERNAME_RE = /^[a-z0-9_.]{3,20}$/;
+const RESERVED = new Set([
+  "admin",
+  "administrator",
+  "kode",
+  "support",
+  "system",
+  "root",
+  "null",
+  "undefined",
+  "me",
+  "official",
+  "moderator",
+  "help",
+  "api",
+  "www",
+  "login",
+  "register",
+  "account",
+]);
+
+const LOCK_AFTER = 5;
+const LOCK_MS = 15 * 60 * 1000;
+const WINDOW_MS = 15 * 60 * 1000;
+
+interface AccountRecord {
+  username: string;
+  identity: string;
+  salt: string;
+  authHash: string;
+  blob: string;
+  agreementPub: string;
+  signingPub: string;
+  displayName: string;
+  inbox: string;
+  updatedAt: number;
+  discoverable?: boolean;
+}
+
+interface Counter {
+  fails: number;
+  windowStart: number;
+  lockedUntil: number;
+}
+
+export function normalizeUsername(raw: string): string | null {
+  const username = raw.trim().toLowerCase();
+  if (!USERNAME_RE.test(username) || RESERVED.has(username)) return null;
+  return username;
+}
+
+export class AccountDirectory extends DurableObject<Env> {
+  async fetch(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    const body = await readJson(request);
+    if (request.method === "POST" && url.pathname === "/register") return this.register(body);
+    if (request.method === "POST" && url.pathname === "/login") return this.login(body, request);
+    if (request.method === "POST" && url.pathname === "/lookup") return this.lookup(body);
+    if (request.method === "POST" && url.pathname === "/password") return this.changePassword(body, request);
+    if (request.method === "POST" && url.pathname === "/delete") return this.deleteAccount(body, request);
+    if (request.method === "POST" && url.pathname === "/privacy") return this.privacy(body, request);
+    if (request.method === "POST" && url.pathname === "/exists") return this.exists(request);
+    return json(404, { ok: false, c: "not_found" });
+  }
+
+  private async register(body: Record<string, unknown>): Promise<Response> {
+    const username = typeof body.username === "string" ? normalizeUsername(body.username) : null;
+    const auth = typeof body.auth === "string" ? body.auth : "";
+    const blob = typeof body.blob === "string" ? body.blob : "";
+    const identity = typeof body.identity === "string" ? body.identity.toLowerCase() : "";
+    const agreementPub = typeof body.agreementPub === "string" ? body.agreementPub : "";
+    const signingPub = typeof body.signingPub === "string" ? body.signingPub : "";
+    const displayName = typeof body.displayName === "string" ? body.displayName.slice(0, 40) : "";
+    const inbox = typeof body.inbox === "string" ? body.inbox.toLowerCase() : "";
+    if (!username || auth.length < 32 || blob.length < 32 || !/^[0-9a-f]{64}$/.test(identity) || !agreementPub || !signingPub) {
+      return json(400, { ok: false, c: "bad_account" });
+    }
+    const existing = await this.ctx.storage.get<AccountRecord>(`user:${username}`);
+    if (existing) return json(409, { ok: false, c: "account_unavailable" });
+    const taken = await this.ctx.storage.get<string>(`id:${identity}`);
+    if (taken) return json(409, { ok: false, c: "account_unavailable" });
+    const salt = bytesToHex(crypto.getRandomValues(new Uint8Array(16)));
+    const record: AccountRecord = {
+      username,
+      identity,
+      salt,
+      authHash: await hashAuth(salt, auth),
+      blob,
+      agreementPub,
+      signingPub,
+      displayName,
+      inbox,
+      updatedAt: Date.now(),
+    };
+    await this.ctx.storage.put(`user:${username}`, record);
+    await this.ctx.storage.put(`id:${identity}`, username);
+    return json(200, { ok: true, username });
+  }
+
+  private async login(body: Record<string, unknown>, request: Request): Promise<Response> {
+    const username = typeof body.username === "string" ? normalizeUsername(body.username) : null;
+    const auth = typeof body.auth === "string" ? body.auth : "";
+    const ip = request.headers.get("cf-connecting-ip") ?? "local";
+    if (!username || auth.length < 32) return json(401, { ok: false, c: "auth_failed" });
+    if (await this.locked(`user:${username}`) || await this.locked(`ip:${ip}`)) {
+      return json(429, { ok: false, c: "auth_failed" });
+    }
+    const record = await this.ctx.storage.get<AccountRecord>(`user:${username}`);
+    const salt = record?.salt ?? "00".repeat(16);
+    const expected = record?.authHash ?? "00".repeat(32);
+    const actual = await hashAuth(salt, auth);
+    if (!record || !timingSafeEqual(actual, expected)) {
+      await this.noteFail(`user:${username}`);
+      await this.noteFail(`ip:${ip}`);
+      return json(401, { ok: false, c: "auth_failed" });
+    }
+    await this.ctx.storage.delete(`fail:user:${username}`);
+    return json(200, {
+      ok: true,
+      username: record.username,
+      blob: record.blob,
+      identity: record.identity,
+      agreementPub: record.agreementPub,
+      signingPub: record.signingPub,
+      displayName: record.displayName,
+      inbox: record.inbox,
+    });
+  }
+
+  private async lookup(body: Record<string, unknown>): Promise<Response> {
+    const username = typeof body.username === "string" ? normalizeUsername(body.username) : null;
+    if (!username) return json(404, { ok: false, c: "not_found" });
+    const record = await this.ctx.storage.get<AccountRecord>(`user:${username}`);
+    if (!record || record.discoverable === false) return json(404, { ok: false, c: "not_found" });
+    return json(200, {
+      ok: true,
+      username: record.username,
+      identity: record.identity,
+      agreementPub: record.agreementPub,
+      signingPub: record.signingPub,
+      displayName: record.displayName,
+      inbox: record.inbox,
+    });
+  }
+
+  private async exists(request: Request): Promise<Response> {
+    const identity = (request.headers.get("x-kode-identity") ?? "").toLowerCase();
+    if (!/^[0-9a-f]{64}$/.test(identity)) return json(400, { ok: false, c: "bad_identity" });
+    const username = await this.ctx.storage.get<string>(`id:${identity}`);
+    return json(200, { ok: true, exists: !!username });
+  }
+
+  private async privacy(body: Record<string, unknown>, request: Request): Promise<Response> {
+    const identity = (request.headers.get("x-kode-identity") ?? "").toLowerCase();
+    const username = await this.ctx.storage.get<string>(`id:${identity}`);
+    if (!username) return json(404, { ok: false, c: "not_found" });
+    const record = await this.ctx.storage.get<AccountRecord>(`user:${username}`);
+    if (!record || record.identity !== identity) return json(404, { ok: false, c: "not_found" });
+    record.discoverable = body.discoverable !== false;
+    record.updatedAt = Date.now();
+    await this.ctx.storage.put(`user:${username}`, record);
+    return json(200, { ok: true, discoverable: record.discoverable });
+  }
+
+  private async changePassword(body: Record<string, unknown>, request: Request): Promise<Response> {
+    const identity = (request.headers.get("x-kode-identity") ?? "").toLowerCase();
+    const auth = typeof body.auth === "string" ? body.auth : "";
+    const blob = typeof body.blob === "string" ? body.blob : "";
+    const username = await this.ctx.storage.get<string>(`id:${identity}`);
+    if (!username || auth.length < 32 || blob.length < 32) return json(401, { ok: false, c: "auth_failed" });
+    const record = await this.ctx.storage.get<AccountRecord>(`user:${username}`);
+    if (!record || record.identity !== identity) return json(401, { ok: false, c: "auth_failed" });
+    const salt = bytesToHex(crypto.getRandomValues(new Uint8Array(16)));
+    record.salt = salt;
+    record.authHash = await hashAuth(salt, auth);
+    record.blob = blob;
+    record.updatedAt = Date.now();
+    await this.ctx.storage.put(`user:${username}`, record);
+    return json(200, { ok: true });
+  }
+
+  private async deleteAccount(body: Record<string, unknown>, request: Request): Promise<Response> {
+    const identity = (request.headers.get("x-kode-identity") ?? "").toLowerCase();
+    const username = await this.ctx.storage.get<string>(`id:${identity}`);
+    if (!username) return json(404, { ok: false, c: "not_found" });
+    const record = await this.ctx.storage.get<AccountRecord>(`user:${username}`);
+    if (!record || record.identity !== identity) return json(404, { ok: false, c: "not_found" });
+    await this.ctx.storage.delete(`user:${username}`);
+    await this.ctx.storage.delete(`id:${identity}`);
+    await this.ctx.storage.delete(`fail:user:${username}`);
+    const mailbox = typeof body.mailbox === "string" ? body.mailbox : record.inbox;
+    return json(200, { ok: true, mailbox, username });
+  }
+
+  private async locked(key: string): Promise<boolean> {
+    const counter = await this.ctx.storage.get<Counter>(`fail:${key}`);
+    return !!counter && counter.lockedUntil > Date.now();
+  }
+
+  private async noteFail(key: string): Promise<void> {
+    const now = Date.now();
+    const current = (await this.ctx.storage.get<Counter>(`fail:${key}`)) ?? { fails: 0, windowStart: now, lockedUntil: 0 };
+    if (now - current.windowStart > WINDOW_MS) {
+      current.fails = 0;
+      current.windowStart = now;
+    }
+    current.fails += 1;
+    if (current.fails >= LOCK_AFTER) current.lockedUntil = now + LOCK_MS;
+    await this.ctx.storage.put(`fail:${key}`, current);
+  }
+}
+
+async function hashAuth(salt: string, auth: string): Promise<string> {
+  const data = new TextEncoder().encode(`${salt}:${auth}`);
+  const digest = await crypto.subtle.digest("SHA-256", data);
+  return bytesToHex(new Uint8Array(digest));
+}
+
+function timingSafeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+function bytesToHex(bytes: Uint8Array): string {
+  return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function readJson(request: Request): Promise<Record<string, unknown>> {
+  try {
+    const value = (await request.json()) as unknown;
+    if (value && typeof value === "object" && !Array.isArray(value)) return value as Record<string, unknown>;
+  } catch {
+    /* ignore */
+  }
+  return {};
+}
+
+function json(status: number, body: Record<string, unknown>): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json", "cache-control": "no-store" },
+  });
+}

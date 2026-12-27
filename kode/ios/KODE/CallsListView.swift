@@ -64,6 +64,7 @@ struct CallsListView: View {
             .background(model.palette.background)
             .navigationTitle("Aramalar")
             .navigationBarTitleDisplayMode(.large)
+            .refreshable { model.relay.ensureConnected() }
             .kodeScrollChrome()
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -90,6 +91,7 @@ struct CallsListView: View {
 struct VoiceCallView: View {
     @EnvironmentObject var model: AppModel
     let call: CallRecord
+    @State private var showAddParticipant = false
 
     var body: some View {
         let contact = model.contacts.first(where: { $0.id == call.contactID })
@@ -97,12 +99,29 @@ struct VoiceCallView: View {
         let videoActive = model.callCameraOn || model.callScreenOn || model.remoteWebRTCVideo || model.remoteCallJPEG != nil
         ZStack {
             model.palette.background.ignoresSafeArea()
-            if videoActive {
+            if model.groupRemoteVideoTracks.count > 1 {
+                cameraGrid
+                    .padding(.top, 72)
+            } else if videoActive {
                 remoteVideoLayer
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
             }
             VStack(spacing: 16) {
+                HStack {
+                    Button {
+                        model.callMinimized = true
+                    } label: {
+                        Image(systemName: "chevron.down")
+                            .font(.headline)
+                            .foregroundStyle(model.palette.text)
+                            .frame(width: 40, height: 40)
+                            .background(model.palette.elevated)
+                            .clipShape(Circle())
+                    }
+                    .accessibilityLabel("Aramayı küçült")
+                    Spacer()
+                }
                 Spacer(minLength: 12)
                 if !videoActive {
                     Image(systemName: "lock.shield.fill")
@@ -111,6 +130,9 @@ struct VoiceCallView: View {
                 }
                 Text(call.contactName).font(.largeTitle.weight(.semibold))
                     .shadow(color: videoActive ? .black.opacity(0.55) : .clear, radius: 8)
+                if call.contactID.hasPrefix("g:") || call.contactID.hasPrefix("a:") {
+                    sharedCallRoster
+                }
                 Text(model.callPhase == "ringing" ? model.t("call.ringing") : model.t("call.encrypted"))
                     .foregroundStyle(model.palette.secondary)
                 if (model.callPhase == "active" || model.callPhase == "connecting"), !model.callPathStatus.isEmpty {
@@ -149,7 +171,13 @@ struct VoiceCallView: View {
                     HStack {
                         Spacer()
                         Group {
-                            if let track = model.activeLocalVideoTrack {
+                            if model.callScreenOn && !model.callCameraOn {
+                                Text("Ekranını paylaşıyorsun")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.white)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                    .background(Color.black.opacity(0.72))
+                            } else if let track = model.activeLocalVideoTrack {
                                 WebRTCVideoView(track: track)
                             } else {
                                 CallCameraPreview(session: model.callCamera.session)
@@ -169,20 +197,31 @@ struct VoiceCallView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 14) {
                 HStack(spacing: 12) {
-                    toggle("Sessiz", model.callMuted || model.callEngine.muted, "mic.slash") {
+                    toggle("Mikrofon", model.callMuted || model.callEngine.muted, "mic.slash") {
                         model.setCallMuted(!model.callMuted)
                     }
                     toggle("Kamera", model.callCameraOn, model.callCameraOn ? "video.fill" : "video.slash") {
                         model.toggleCallCamera()
                     }
-                    toggle("Ekran", model.callScreenOn, model.callScreenOn ? "rectangle.on.rectangle.fill" : "rectangle.on.rectangle") {
+                    if model.callCameraOn {
+                        toggle("Çevir", false, "camera.rotate") { model.flipCallCamera() }
+                    }
+                    if call.contactID.hasPrefix("g:") || call.contactID.hasPrefix("a:") {
+                        toggle("Ekle", false, "person.badge.plus") { showAddParticipant = true }
+                    }
+                    toggle("Ekran Paylaş", model.callScreenOn, model.callScreenOn ? "rectangle.on.rectangle.fill" : "rectangle.on.rectangle") {
                         model.toggleCallScreenShare()
                     }
                     callRouteMenu
                     CallChatButton()
                 }
-                Button(model.t("call.hangup")) { model.endCall() }
-                    .buttonStyle(KODEPrimaryButton())
+                Button("Kapat") { model.endCall() }
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 14)
+                    .background(Color.red)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .padding(.horizontal, 40)
                     .accessibilityIdentifier("call.hangup")
             }
@@ -195,6 +234,31 @@ struct VoiceCallView: View {
         .alert("Kamera izni gerekli", isPresented: $model.cameraDenied) {
             Button("Tamam", role: .cancel) {}
         }
+        .sheet(isPresented: $showAddParticipant) {
+            NavigationStack {
+                List(model.contacts.filter { $0.displayedPresence != .offline && !$0.blocked }) { contact in
+                    Button(contact.shownName) {
+                        model.inviteContactToActiveCall(contact)
+                        showAddParticipant = false
+                    }
+                }
+                .navigationTitle("Katılımcı ekle")
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Kapat") { showAddParticipant = false } } }
+            }
+            .presentationDetents([.medium])
+        }
+    }
+
+    private var cameraGrid: some View {
+        let tracks = Array(model.groupRemoteVideoTracks.prefix(4))
+        return LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+            ForEach(Array(tracks.enumerated()), id: \.offset) { _, track in
+                WebRTCVideoView(track: track)
+                    .frame(minHeight: 160)
+                    .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
+            }
+        }
+        .padding(.horizontal, 16)
     }
 
     @ViewBuilder
@@ -205,10 +269,34 @@ struct VoiceCallView: View {
             Image(uiImage: image)
                 .resizable()
                 .scaledToFill()
+        } else if model.callScreenOn {
+            Text("Ekranını paylaşıyorsun")
+                .font(.headline)
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color.black)
         } else if let track = model.activeLocalVideoTrack {
             WebRTCVideoView(track: track)
         } else {
             CallCameraPreview(session: model.callCamera.session)
+        }
+    }
+
+    private var sharedCallRoster: some View {
+        let people = model.sfuRoster?.participants ?? []
+        return HStack(spacing: 12) {
+            ForEach(people, id: \.identity) { person in
+                VStack(spacing: 4) {
+                    KAvatar(
+                        name: model.callDisplayName(for: person.identity),
+                        size: 44,
+                        speaking: model.speakingIDs.contains(person.identity)
+                    )
+                    Text(model.callDisplayName(for: person.identity))
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                }
+            }
         }
     }
 

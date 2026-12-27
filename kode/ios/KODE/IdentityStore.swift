@@ -22,6 +22,11 @@ final class IdentityStore {
         Self.persist(identity)
     }
 
+    func replace(_ next: LocalIdentity) {
+        identity = next
+        Self.persist(next)
+    }
+
     private static func persist(_ identity: LocalIdentity) {
         KeychainStore.set(identity.agreementPrivate.rawRepresentation, account: "id.agreement")
         KeychainStore.set(identity.signingPrivate.rawRepresentation, account: "id.signing")

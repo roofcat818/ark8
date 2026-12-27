@@ -5,6 +5,8 @@ import KODECore
 struct KodeFeedView: View {
     @EnvironmentObject var model: AppModel
     @State private var selected: KodeFeedItem?
+    @State private var commentItem: KodeFeedItem?
+    @State private var likesItem: KodeFeedItem?
     @State private var showShareSheet = false
     @State private var showNewPost = false
     @State private var showStoryCreator = false
@@ -42,6 +44,7 @@ struct KodeFeedView: View {
             .kodeScrollChrome()
             }
             .background(model.palette.background)
+            .kodeReadableWidth()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -86,11 +89,16 @@ struct KodeFeedView: View {
             }
             .refreshable { await model.refreshFeed() }
             .fullScreenCover(item: $selected) { item in
-                if item.kind == "story" {
-                    StoryViewer(item: item)
-                } else {
-                    FeedDetailSheet(item: item)
-                }
+                StoryViewer(startID: item.id)
+            }
+            .sheet(item: $likesItem) { item in
+                FeedLikesSheet(item: item)
+                    .presentationDetents([.medium, .large])
+            }
+            .sheet(item: $commentItem) { item in
+                FeedCommentSheet(item: item)
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
             }
             .sheet(isPresented: $showShareSheet) {
                 FeedShareSheet(
@@ -117,7 +125,7 @@ struct KodeFeedView: View {
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("kode.openFeed"))) { note in
             guard let id = note.object as? String,
                   let item = model.feedItems.first(where: { $0.id == id }) else { return }
-            selected = item
+            if item.kind == "story" { selected = item } else { commentItem = item }
         }
     }
 
@@ -187,8 +195,19 @@ struct KodeFeedView: View {
                             .foregroundStyle(model.palette.secondary)
                     }
                     Spacer()
-                    Image(systemName: "ellipsis")
-                        .foregroundStyle(model.palette.secondary)
+                    Menu {
+                        if item.authorID == model.kodeID {
+                            Button("Sil", role: .destructive) { model.deleteFeedItem(item) }
+                        }
+                        Button("Link kopyala") {
+                            UIPasteboard.general.string = "kode://feed/\(item.id)"
+                            model.toast = "Kopyalandı"
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .foregroundStyle(model.palette.secondary)
+                            .frame(width: 32, height: 32)
+                    }
                 }
                 if let data = item.imageJPEG, let image = UIImage(data: data) {
                     Image(uiImage: image)
@@ -209,7 +228,13 @@ struct KodeFeedView: View {
                         Label(item.liked ? "Beğenildi" : "Beğen", systemImage: item.liked ? "heart.fill" : "heart")
                     }
                     Button {
-                        selected = item
+                        likesItem = item
+                        Task { await model.refreshFeedReactions(item) }
+                    } label: {
+                        Text("\((model.feedItems.first(where: { $0.id == item.id })?.likeCount) ?? 0) beğeni")
+                    }
+                    Button {
+                        commentItem = item
                     } label: {
                         Label(item.comments.isEmpty ? "Yorum" : "\(item.comments.count)", systemImage: "bubble.right")
                     }
@@ -217,6 +242,13 @@ struct KodeFeedView: View {
                 }
                 .font(KODEType.caption)
                 .foregroundStyle(item.liked ? model.palette.accent : model.palette.text)
+                ForEach(item.comments.suffix(2)) { row in
+                    HStack(alignment: .top, spacing: 6) {
+                        Text(row.authorName).font(KODEType.caption.weight(.semibold))
+                        Text(row.text).font(KODEType.caption)
+                    }
+                    .foregroundStyle(model.palette.text)
+                }
             }
         }
         .onAppear { Task { await model.refreshFeedReactions(item) } }
@@ -326,12 +358,17 @@ struct NewPostView: View {
                             }
                             .padding(8)
                             .accessibilityLabel("Fotoğrafı kaldır")
+                            .buttonStyle(.plain)
                         }
-                        HStack {
-                            Button("Döndür") { photoRotation = (photoRotation + 90) % 360 }
-                            Button("Sıfırla") {
-                                photoRotation = 0
-                                photoScale = 1
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 12) {
+                                Button("Döndür") { photoRotation = (photoRotation + 90) % 360 }
+                                Button("1:1") { photoScale = 1 }
+                                Button("4:5") { photoScale = 1.15 }
+                                Button("Sıfırla") {
+                                    photoRotation = 0
+                                    photoScale = 1
+                                }
                             }
                         }
                         .font(KODEType.caption.weight(.semibold))
@@ -453,6 +490,10 @@ struct StoryCreatorView: View {
     @State private var fontName = "AvenirNext-DemiBold"
     @State private var colorIndex = 0
     @State private var textSize: CGFloat = 28
+    @State private var textOffset: CGSize = .zero
+    @State private var textScale: CGFloat = 1
+    @State private var textRotation: Angle = .zero
+    @State private var textDragStart: CGSize = .zero
     private var textColor: Color { colors[colorIndex] }
 
     private let fonts = ["AvenirNext-DemiBold", "Georgia-Bold", "Menlo-Bold", "Noteworthy-Bold", "HelveticaNeue-Medium"]
@@ -475,12 +516,23 @@ struct StoryCreatorView: View {
                 }
                 .ignoresSafeArea()
                 if editingOverlay || !overlay.isEmpty {
-                    TextField("Yazı", text: $overlay, axis: .vertical)
-                        .font(.custom(fontName, size: textSize))
-                        .multilineTextAlignment(.center)
-                        .foregroundStyle(textColor)
-                        .shadow(color: .black.opacity(0.55), radius: 4)
-                        .padding(.horizontal, 28)
+                    Group {
+                        if editingOverlay {
+                            TextField("Yazı", text: $overlay, axis: .vertical)
+                        } else {
+                            Text(overlay)
+                        }
+                    }
+                    .font(.custom(fontName, size: textSize * textScale))
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(textColor)
+                    .shadow(color: .black.opacity(0.55), radius: 4)
+                    .padding(.horizontal, 28)
+                    .scaleEffect(1)
+                    .rotationEffect(textRotation)
+                    .offset(textOffset)
+                    .gesture(textDrag.simultaneously(with: textMagnify).simultaneously(with: textRotate))
+                    .onTapGesture { editingOverlay = true }
                 }
             } else {
                 VStack(spacing: KODESpace.md) {
@@ -509,6 +561,9 @@ struct StoryCreatorView: View {
             }
 
             VStack(spacing: 0) {
+                if photoJPEG != nil, editingOverlay {
+                    storyTools
+                }
                 HStack {
                     Button { dismiss() } label: {
                         Image(systemName: "xmark")
@@ -530,7 +585,17 @@ struct StoryCreatorView: View {
                 .padding(.top, 12)
                 Spacer()
                 if photoJPEG != nil {
-                    editorChrome
+                    Button(action: shareStory) {
+                        Text(publishing ? "Yükleniyor" : "Hikayende paylaş")
+                            .font(.headline)
+                            .foregroundStyle(model.palette.onAccent)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(model.palette.accent)
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 12)
                 }
             }
         }
@@ -551,31 +616,36 @@ struct StoryCreatorView: View {
         }
     }
 
-    private var editorChrome: some View {
-        VStack(spacing: 10) {
-            if editingOverlay {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack {
-                        ForEach(fonts, id: \.self) { name in
-                            Button(name.split(separator: "-").first.map(String.init) ?? name) { fontName = name }
-                                .font(.custom(name, size: 14))
-                                .foregroundStyle(fontName == name ? model.palette.accent : .white)
-                        }
+    private var storyTools: some View {
+        VStack(spacing: 8) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack {
+                    ForEach(fonts, id: \.self) { name in
+                        Button(name.split(separator: "-").first.map(String.init) ?? name) { fontName = name }
+                            .font(.custom(name, size: 14))
+                            .foregroundStyle(fontName == name ? model.palette.accent : .white)
                     }
-                    .padding(.horizontal, 16)
-                }
-                HStack(spacing: 12) {
-                    ForEach(Array(colors.enumerated()), id: \.offset) { index, color in
-                        Button { colorIndex = index } label: {
-                            Circle().fill(color).frame(width: 26, height: 26)
-                                .overlay(Circle().stroke(.white.opacity(colorIndex == index ? 1 : 0.2), lineWidth: 2))
-                        }
-                    }
-                    Slider(value: $textSize, in: 18...48)
-                        .tint(model.palette.accent)
                 }
                 .padding(.horizontal, 16)
             }
+            HStack(spacing: 12) {
+                ForEach(Array(colors.enumerated()), id: \.offset) { index, color in
+                    Button { colorIndex = index } label: {
+                        Circle().fill(color).frame(width: 22, height: 22)
+                            .overlay(Circle().stroke(.white.opacity(colorIndex == index ? 1 : 0.2), lineWidth: 2))
+                    }
+                }
+                Slider(value: $textSize, in: 18...48)
+                    .tint(model.palette.accent)
+            }
+            .padding(.horizontal, 16)
+        }
+        .padding(.vertical, 8)
+        .background(.black.opacity(0.55))
+    }
+
+    private var editorChrome: some View {
+        VStack(spacing: 10) {
             if publishing {
                 HStack {
                     ProgressView().tint(.white)
@@ -629,6 +699,20 @@ struct StoryCreatorView: View {
         }
     }
 
+    private var textDrag: some Gesture {
+        DragGesture()
+            .onChanged { textOffset = CGSize(width: textDragStart.width + $0.translation.width, height: textDragStart.height + $0.translation.height) }
+            .onEnded { _ in textDragStart = textOffset }
+    }
+
+    private var textMagnify: some Gesture {
+        MagnificationGesture().onChanged { textScale = min(3, max(0.5, $0)) }
+    }
+
+    private var textRotate: some Gesture {
+        RotationGesture().onChanged { textRotation = $0 }
+    }
+
     private var dragGesture: some Gesture {
         DragGesture().onChanged { offset = $0.translation }
     }
@@ -677,11 +761,16 @@ struct StoryCreatorView: View {
                 let paragraph = NSMutableParagraphStyle()
                 paragraph.alignment = .center
                 let attrs: [NSAttributedString.Key: Any] = [
-                    .font: UIFont(name: fontName, size: textSize * 2) ?? UIFont.boldSystemFont(ofSize: textSize * 2),
+                    .font: UIFont(name: fontName, size: textSize * textScale * 2) ?? UIFont.boldSystemFont(ofSize: textSize * textScale * 2),
                     .foregroundColor: UIColor(textColor),
                     .paragraphStyle: paragraph,
                 ]
-                (text as NSString).draw(in: CGRect(x: 80, y: canvas.height * 0.42, width: canvas.width - 160, height: 280), withAttributes: attrs)
+                let ctx = UIGraphicsGetCurrentContext()
+                ctx?.saveGState()
+                ctx?.translateBy(x: canvas.width / 2 + textOffset.width * 2, y: canvas.height * 0.48 + textOffset.height * 2)
+                ctx?.rotate(by: CGFloat(textRotation.radians))
+                (text as NSString).draw(in: CGRect(x: -canvas.width / 2 + 80, y: -80, width: canvas.width - 160, height: 220), withAttributes: attrs)
+                ctx?.restoreGState()
             }
         }
         return rendered.jpegData(compressionQuality: 0.78)
@@ -691,56 +780,137 @@ struct StoryCreatorView: View {
 struct StoryViewer: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
-    let item: KodeFeedItem
-
-    var live: KodeFeedItem { model.feedItems.first(where: { $0.id == item.id }) ?? item }
+    let startID: String
+    @State private var index = 0
+    @State private var progress: CGFloat = 0
+    @State private var paused = false
+    @State private var dragDown: CGFloat = 0
     @State private var showAudience = false
+    @State private var reply = ""
+
+    private var stories: [KodeFeedItem] {
+        model.feedItems.filter { $0.kind == "story" && !$0.isExpired }
+    }
+
+    private var live: KodeFeedItem? {
+        guard stories.indices.contains(index) else { return stories.first }
+        return stories[index]
+    }
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            if let data = live.imageJPEG, let image = UIImage(data: data) {
+            if let live, let data = live.imageJPEG, let image = UIImage(data: data) {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFit()
-                    .ignoresSafeArea()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            VStack {
+            HStack(spacing: 0) {
+                Color.clear.contentShape(Rectangle()).onTapGesture { step(-1) }
+                Color.clear.contentShape(Rectangle()).onTapGesture { step(1) }
+            }
+            .padding(.top, 80)
+            .padding(.bottom, 90)
+            VStack(spacing: 10) {
+                HStack(spacing: 4) {
+                    ForEach(stories.indices, id: \.self) { i in
+                        GeometryReader { geo in
+                            Capsule().fill(Color.white.opacity(0.28))
+                            Capsule().fill(Color.white)
+                                .frame(width: geo.size.width * (i < index ? 1 : (i == index ? progress : 0)))
+                        }
+                        .frame(height: 3)
+                    }
+                }
+                .padding(.horizontal, 12)
                 HStack {
-                    Text(live.authorName).font(.headline).foregroundStyle(.white)
+                    Text(live?.authorName ?? "")
+                        .font(.headline)
+                        .foregroundStyle(.white)
                     Spacer()
                     Button { dismiss() } label: {
-                        Image(systemName: "xmark")
-                            .font(.headline.weight(.bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 40, height: 40)
-                            .background(.black.opacity(0.55))
-                            .clipShape(Circle())
+                        Image(systemName: "xmark").foregroundStyle(.white).frame(width: 36, height: 36)
                     }
-                    .accessibilityLabel("Kapat")
                 }
-                .padding()
+                .padding(.horizontal, 16)
                 Spacer()
-                HStack {
+                HStack(spacing: 12) {
+                    TextField("Yanıtla", text: $reply)
+                        .padding(10)
+                        .background(.white.opacity(0.14))
+                        .clipShape(Capsule())
+                        .foregroundStyle(.white)
+                        .onSubmit {
+                            guard let live, let contact = model.contacts.first(where: { $0.id == live.authorID }) else { return }
+                            model.sendText(reply, to: contact, replyTo: nil)
+                            reply = ""
+                        }
                     Button {
-                        model.likeFeed(live)
+                        if let live { model.likeFeed(live) }
                     } label: {
-                        Label(live.liked ? "Beğenildi" : "Beğen", systemImage: live.liked ? "heart.fill" : "heart")
+                        Image(systemName: live?.liked == true ? "heart.fill" : "heart")
+                            .font(.title2)
                             .foregroundStyle(model.palette.accent)
                     }
-                    Spacer()
-                    if live.authorID == model.kodeID {
-                        Button("Kim baktı") { showAudience = true }
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.white)
+                    if live?.authorID == model.kodeID {
+                        Button { showAudience = true } label: {
+                            Image(systemName: "eye").foregroundStyle(.white)
+                        }
+                    }
+                    Menu {
+                        Button("😍") { if let live { model.likeFeed(live) } }
+                        Button("🔥") { if let live { model.likeFeed(live) } }
+                        if live?.authorID == model.kodeID {
+                            Button("Görenler") { showAudience = true }
+                            Button("Sil", role: .destructive) {
+                                if let live { model.deleteFeedItem(live) }
+                                dismiss()
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis").foregroundStyle(.white)
                     }
                 }
-                .padding(20)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 18)
             }
         }
-        .task { await model.refreshFeedReactions(live) }
+        .offset(y: dragDown)
+        .gesture(
+            DragGesture()
+                .onChanged { if $0.translation.height > 0 { dragDown = $0.translation.height } }
+                .onEnded { if $0.translation.height > 120 { dismiss() } else { dragDown = 0 } }
+        )
+        .onLongPressGesture(minimumDuration: 0.15, pressing: { paused = $0 }, perform: {})
+        .onAppear {
+            index = stories.firstIndex(where: { $0.id == startID }) ?? 0
+            if let live { model.markFeedViewed(live) }
+        }
+        .task(id: index) {
+            progress = 0
+            if let live {
+                model.markFeedViewed(live)
+                await model.refreshFeedReactions(live)
+            }
+            while progress < 1, !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 50_000_000)
+                if !paused { progress += 0.01 }
+            }
+            if progress >= 1 { step(1) }
+        }
         .sheet(isPresented: $showAudience) {
-            StoryAudienceView(item: live)
+            if let live { StoryAudienceView(item: live) }
+        }
+    }
+
+    private func step(_ delta: Int) {
+        let next = index + delta
+        if stories.indices.contains(next) {
+            index = next
+            progress = 0
+        } else if delta > 0 {
+            dismiss()
         }
     }
 }
@@ -756,16 +926,44 @@ struct StoryAudienceView: View {
                 Section("Beğenenler") {
                     let likers = model.storyAudience[item.id]?.likers ?? []
                     if likers.isEmpty { Text("Henüz beğeni yok").foregroundStyle(model.palette.secondary) }
-                    ForEach(likers, id: \.self) { Text($0) }
+                    ForEach(likers, id: \.self) { name in
+                        Label(name, systemImage: "heart.fill")
+                    }
                 }
                 Section("Görenler") {
                     let viewers = model.storyAudience[item.id]?.viewers ?? []
                     if viewers.isEmpty { Text("Henüz görüntüleme yok").foregroundStyle(model.palette.secondary) }
-                    ForEach(viewers, id: \.self) { Text($0) }
+                    ForEach(viewers, id: \.self) { name in
+                        Label(name, systemImage: "eye")
+                    }
                 }
             }
-            .navigationTitle("Hikâye")
+            .task { await model.refreshFeedReactions(item) }
+            .navigationTitle("Görüntüleyenler")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Kapat") { dismiss() } } }
+        }
+    }
+}
+
+struct FeedLikesSheet: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    let item: KodeFeedItem
+
+    var body: some View {
+        NavigationStack {
+            List {
+                let likers = model.storyAudience[item.id]?.likers ?? []
+                if likers.isEmpty {
+                    Text("Henüz beğeni yok").foregroundStyle(model.palette.secondary)
+                }
+                ForEach(likers, id: \.self) { name in
+                    Label(name, systemImage: "heart.fill")
+                }
+            }
+            .navigationTitle("Beğeniler")
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Kapat") { dismiss() } } }
+            .task { await model.refreshFeedReactions(item) }
         }
     }
 }
@@ -819,6 +1017,12 @@ struct FeedActivityView: View {
                         }
                     }
                     .padding(.vertical, 4)
+                    .contextMenu {
+                        Button("Okundu yap") { model.markActivityRead() }
+                        Button("Sil", role: .destructive) {
+                            model.feedActivity.removeAll { $0.postID == postID }
+                        }
+                    }
                 }
             }
             .navigationTitle("Bildirimler")
@@ -831,40 +1035,87 @@ struct FeedActivityView: View {
     private func activityTitle(_ rows: [FeedActivityItem]) -> String {
         let names = rows.map(\.actorName)
         if rows[0].kind == "mention" { return "\(names[0]) senden bahsetti" }
+        if rows[0].kind == "comment" { return rows[0].text }
         if names.count == 1 { return "\(names[0]) \(rows[0].text.contains("hikâye") ? "hikâyeni beğendi" : "gönderini beğendi")" }
         if names.count == 2 { return "\(names[0]) ve \(names[1]) beğendi" }
         return "\(names[0]), \(names[1]) ve \(names.count - 2) kişi beğendi"
     }
 }
 
-struct FeedDetailSheet: View {
+struct FeedCommentSheet: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
     let item: KodeFeedItem
     @State private var comment = ""
+    @FocusState private var focused: Bool
 
     var live: KodeFeedItem { model.feedItems.first(where: { $0.id == item.id }) ?? item }
 
     var body: some View {
-        NavigationStack {
-            List {
-                Text(live.caption)
-                ForEach(live.comments) { row in
-                    VStack(alignment: .leading) {
-                        Text(row.authorName).font(.caption.weight(.semibold))
-                        Text(row.text)
-                    }
-                }
-                HStack {
-                    TextField("Yorum yaz", text: $comment)
-                    Button("Gönder") {
-                        model.commentFeed(live, text: comment)
-                        comment = ""
-                    }
-                }
+        VStack(spacing: 0) {
+            Capsule().fill(model.palette.hairline).frame(width: 36, height: 4).padding(.top, 8)
+            HStack {
+                Text("Yorumlar").font(KODEType.headline)
+                Spacer()
+                Button("Kapat") { dismiss() }
             }
-            .navigationTitle("Gönderi")
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Kapat") { dismiss() } } }
+            .padding(16)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 14) {
+                    if live.comments.isEmpty {
+                        Text("İlk yorumu sen yaz.")
+                            .foregroundStyle(model.palette.secondary)
+                            .padding(.horizontal, 16)
+                    }
+                    ForEach(live.comments) { row in
+                        HStack(alignment: .top, spacing: 10) {
+                            Circle()
+                                .fill(model.palette.elevated)
+                                .frame(width: 34, height: 34)
+                                .overlay(Text(String(row.authorName.prefix(1))).font(.caption.weight(.bold)))
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack {
+                                    Text(row.authorName).font(.subheadline.weight(.semibold))
+                                    Text(row.createdAt, style: .time)
+                                        .font(.caption2)
+                                        .foregroundStyle(model.palette.secondary)
+                                }
+                                Text(row.text).font(.subheadline)
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                        .contextMenu {
+                            Button("Kopyala") {
+                                UIPasteboard.general.string = row.text
+                                model.toast = "Kopyalandı"
+                            }
+                            if row.authorID == model.kodeID || live.authorID == model.kodeID {
+                                Button("Sil", role: .destructive) { model.deleteFeedComment(row, from: live) }
+                            }
+                        }
+                    }
+                }
+                .padding(.bottom, 12)
+            }
+            .kodeScrollChrome()
+            HStack(spacing: 8) {
+                TextField("Yorum yaz", text: $comment)
+                    .focused($focused)
+                    .padding(10)
+                    .background(model.palette.elevated)
+                    .clipShape(Capsule())
+                Button("Gönder") {
+                    model.commentFeed(live, text: comment)
+                    comment = ""
+                }
+                .disabled(comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            .padding(12)
+            .background(model.palette.surface)
         }
+        .background(model.palette.background.ignoresSafeArea())
+        .foregroundStyle(model.palette.text)
+        .task { await model.refreshFeedReactions(live) }
+        .onAppear { focused = true }
     }
 }

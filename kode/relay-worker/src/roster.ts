@@ -152,7 +152,7 @@ export class CallRosterState {
   }
 }
 
-export class CallRoster extends DurableObject<Env> {
+export class CallRosterV3 extends DurableObject<Env> {
   private state: CallRosterState | null = null;
 
   private roster(room: string): CallRosterState {

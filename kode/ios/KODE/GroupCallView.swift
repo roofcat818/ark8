@@ -90,7 +90,7 @@ struct GroupCallView: View {
                     Circle()
                         .fill(model.palette.elevated)
                         .frame(width: 108, height: 108)
-                        .overlay(Text(person.identity == model.localCallIdentity ? "Sen" : String(person.identity.prefix(1)).uppercased()).font(KODEType.headline))
+                        .overlay(Text(String(model.callDisplayName(for: person.identity).prefix(1)).uppercased()).font(KODEType.headline))
                         .overlay(
                             Circle()
                                 .stroke(speaking ? model.palette.accent : model.palette.hairline, lineWidth: speaking ? 4 : 2)
@@ -106,7 +106,7 @@ struct GroupCallView: View {
                             }
                         }
                     HStack(spacing: 6) {
-                        Text(person.identity == model.localCallIdentity ? "Sen" : String(person.identity.prefix(8)))
+                        Text(model.callDisplayName(for: person.identity))
                             .font(KODEType.headline)
                             .foregroundStyle(model.palette.text)
                         if speaking {

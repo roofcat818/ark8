@@ -36,7 +36,7 @@ struct KODEMascotAvatar: View {
             let glance = animated ? glanceOffset(at: t) : 0
             ZStack {
                 Circle()
-                    .fill(Color(red: 0.07, green: 0.07, blue: 0.08))
+                    .fill(Color(red: 0.07, green: 0.10, blue: 0.15))
                 mascot(blink: blink, glance: glance)
                     .scaleEffect(breath)
             }

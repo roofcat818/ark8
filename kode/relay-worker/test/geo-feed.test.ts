@@ -43,7 +43,7 @@ describe("KODE Feed ciphertext store", () => {
   it("rejects unsigned feed writes and reports missing R2 clearly", async () => {
     const unsigned = await SELF.fetch("https://kode-relay.test/v1/feed/put", {
       method: "POST",
-      headers: { "content-type": "application/json", "cf-ipcountry": "TR", "cf-connecting-ip": "198.51.100.40" },
+      headers: { "content-type": "application/json", "cf-ipcountry": "TR", "cf-connecting-ip": "198.51.100.40", "x-kode-client": "3" },
       body: JSON.stringify({ id: "abcdefghijklmnop", kind: "post", b: "YQ==" }),
     });
     expect(unsigned.status).toBe(401);

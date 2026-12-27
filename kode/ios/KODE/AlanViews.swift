@@ -44,6 +44,8 @@ struct AlanlarView: View {
                         actionTitle: "Alan oluştur",
                         action: { showCreate = true }
                     )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(model.palette.background)
                 } else {
                     List {
                         Section("Alanların") {
@@ -143,9 +145,15 @@ struct AlanDetailView: View {
             if let alan {
                 Section("Davet") {
                     Text(alan.inviteCode).font(.headline.monospaced())
-                    Text(AlanInvite.link(for: alan.inviteCode))
+                    Text(model.alanShareLink(alan))
                         .font(.caption)
                         .foregroundStyle(model.palette.secondary)
+                    ShareLink(item: model.alanShareLink(alan)) {
+                        Label("Davet bağlantısını paylaş", systemImage: "square.and.arrow.up")
+                    }
+                    if alan.members.first(where: { $0.id == model.kodeID })?.role == .admin {
+                        Button("Bağlantıyı yenile / iptal et") { model.rotateAlanInvite(alan) }
+                    }
                     Text("\(alan.members.count)/\(KodeLimits.alanMembersMax) üye")
                         .font(.caption)
                     if alan.members.first(where: { $0.id == model.kodeID })?.role == .admin {
@@ -243,6 +251,11 @@ struct AlanRoomRow: View {
             Spacer()
             EmptyView()
         }
+        .contextMenu {
+            ShareLink(item: model.alanShareLink(alan)) { Text("Davet linki") }
+            Button("Sessize al") { model.muteChat(CallChrome.alanRoomContactID(alanID: alan.id, roomID: room.id), option: "forever") }
+            Button("Ayrıl", role: .destructive) { model.leaveAlan(alan) }
+        }
         .task {
             summary = await model.refreshRoomSummary(alanID: alan.id, roomID: room.id)
         }
@@ -291,10 +304,24 @@ struct AlanRoomChatScreen: View {
             .sheet(isPresented: $showSettings) {
                 ThreadSettingsSheet(threadID: threadID, members: alan.members, retention: room.retention, shareHistory: room.shareHistory)
             }
-            .task { summary = await model.refreshRoomSummary(alanID: alan.id, roomID: room.id) }
+            .task {
+                while !Task.isCancelled {
+                    summary = await model.refreshRoomSummary(alanID: alan.id, roomID: room.id)
+                    try? await Task.sleep(nanoseconds: 4_000_000_000)
+                }
+            }
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Temizle") { model.clearThread(threadID) }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        ShareLink(item: model.alanShareLink(alan)) { Text("Davet linki") }
+                        Button("Ayarlar") { showSettings = true }
+                        Button("Sessize al") { model.muteChat(threadID, option: "forever") }
+                        Button("Sohbeti temizle", role: .destructive) { model.clearThread(threadID) }
+                        Button("Ayrıl", role: .destructive) { model.leaveAlan(alan) }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .accessibilityLabel("Oda seçenekleri")
                 }
             }
         } else {

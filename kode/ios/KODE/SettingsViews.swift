@@ -134,7 +134,25 @@ struct IdentityProfileSettings: View {
             }
 
             Section {
-                TextField(model.t("profile.name"), text: Binding(
+                if let username = UserDefaults.standard.string(forKey: "kode.username") {
+                    Text("@\(username)").foregroundStyle(model.palette.secondary)
+                }
+                Toggle("Kullanıcı adını gizle", isOn: Binding(
+                    get: { model.settings.hideUsername },
+                    set: { value in
+                        model.updateSettings { $0.hideUsername = value }
+                        Task { _ = await AccountClient.setDiscoverable(!value) }
+                    }
+                ))
+                if let username = UserDefaults.standard.string(forKey: "kode.username"), !model.settings.hideUsername {
+                    ShareLink(item: model.profileShareLink) {
+                        Label("Profil bağlantısını paylaş", systemImage: "square.and.arrow.up")
+                    }
+                    Text("@\(username) bağlantısı, gizleyince çalışmaz.")
+                        .font(.caption)
+                        .foregroundStyle(model.palette.secondary)
+                }
+                TextField("Nick", text: Binding(
                     get: { model.profile.displayName },
                     set: { value in model.updateProfile { $0.displayName = value } }
                 ))
@@ -459,6 +477,8 @@ struct AppearanceSettings: View {
                 Text("KODE tek tema kullanır: koyu lacivert zemin ve zümrüt yeşili vurgu.")
                     .font(.caption)
                     .foregroundStyle(model.palette.secondary)
+                NavigationLink("Dil") { LanguageSettings() }
+                    .font(.headline)
             }
             .padding(16)
         }
@@ -531,5 +551,10 @@ struct NowPlayingSettings: View {
             }
         }
         .navigationTitle(model.t("settings.nowplaying"))
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Kapat") { model.showNowPlaying = false }
+            }
+        }
     }
 }

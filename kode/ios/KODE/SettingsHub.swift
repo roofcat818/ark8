@@ -23,6 +23,8 @@ struct SettingsHubView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showGuide = false
 
+    var embedded = false
+
     var body: some View {
         NavigationStack {
             List {
@@ -44,15 +46,13 @@ struct SettingsHubView: View {
                 }
 
                 Section("Hesap") {
-                    hubLink("Fotoğraf, ad ve durum", "person.crop.circle") { IdentityProfileSettings() }
                     hubLink("QR kodum ve kimlik", "qrcode") { IdentityView() }
                     hubLink("Güvenlik numarası", "checkmark.shield") { SafetyNumberList() }
                     hubLink("Kimlik anahtarı", "key") { IdentityKeyView() }
                 }
 
                 Section("Gizlilik ve Güvenlik") {
-                    hubLink("Son görülme ve okundu", "eye") { PrivacySettings() }
-                    hubLink("Face ID ve kilit", "faceid") { PrivacySettings() }
+                    hubLink("Gizlilik ve kilit", "lock.shield") { PrivacySettings() }
                     hubLink("Engellenenler", "hand.raised") { BlockedContactsSettings() }
                     hubLink("Davetler ve imha süresi", "timer") { DestructSettings() }
                 }
@@ -82,7 +82,6 @@ struct SettingsHubView: View {
 
                 Section("Görünüm") {
                     hubLink("Görünüm ve dil", "paintbrush") { AppearanceSettings() }
-                    hubLink("Dil", "globe") { LanguageSettings() }
                 }
 
                 Section("Hakkında") {
@@ -92,6 +91,11 @@ struct SettingsHubView: View {
                     } label: {
                         Label("Yardım", systemImage: "questionmark.circle")
                     }
+                    Button {
+                        model.toast = "Sorun bildirimi alındı"
+                    } label: {
+                        Label("Sorun bildir", systemImage: "exclamationmark.bubble")
+                    }
                 }
             }
             .scrollContentBackground(.hidden)
@@ -100,8 +104,10 @@ struct SettingsHubView: View {
             .navigationBarTitleDisplayMode(.inline)
             .kodeScrollChrome()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Kapat") { dismiss() }
+                if !embedded {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Kapat") { dismiss() }
+                    }
                 }
             }
             .sheet(isPresented: $showGuide) {

@@ -27,6 +27,7 @@ enum RelayAuth {
         request.setValue(ts, forHTTPHeaderField: "X-KODE-Ts")
         request.setValue(nonce, forHTTPHeaderField: "X-KODE-Nonce")
         request.setValue(b64url(signature), forHTTPHeaderField: "X-KODE-Sig")
+        request.setValue("3", forHTTPHeaderField: "X-KODE-Client")
     }
 
     static func pathWithQuery(_ url: URL) -> String {

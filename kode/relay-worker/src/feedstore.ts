@@ -22,6 +22,7 @@ export async function putFeedObject(
   kind: FeedKind,
   bytes: Uint8Array,
   parent?: string,
+  author = "",
 ): Promise<{ ok: true } | { ok: false; status: number; c: string }> {
   if (!env.FEED_BUCKET) return { ok: false, status: 503, c: "feed_unavailable" };
   if (!FEED_ID_RE.test(id)) return { ok: false, status: 400, c: "bad_feed_id" };
@@ -35,6 +36,7 @@ export async function putFeedObject(
       kind,
       expiresAt: String(expiresAt),
       parent: parent ?? "",
+      author,
     },
   });
   return { ok: true };

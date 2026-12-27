@@ -1,11 +1,12 @@
 import SwiftUI
+import UIKit
 
 enum KODESpace {
-    static let xs: CGFloat = 6
-    static let sm: CGFloat = 10
-    static let md: CGFloat = 16
-    static let lg: CGFloat = 24
-    static let xl: CGFloat = 32
+    static let xs: CGFloat = 4
+    static let sm: CGFloat = 8
+    static let md: CGFloat = 12
+    static let lg: CGFloat = 16
+    static let xl: CGFloat = 24
 }
 
 enum KODERadius {
@@ -183,6 +184,202 @@ struct KODEScrollTopReader: ViewModifier {
             }
         }
     }
+}
+
+enum KButtonKind { case primary, secondary, destructive }
+
+struct KButton: View {
+    @EnvironmentObject var model: AppModel
+    let title: String
+    var kind: KButtonKind = .primary
+    var busy = false
+    var disabled = false
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: KODESpace.sm) {
+                if busy { ProgressView().tint(kind == .primary ? model.palette.onAccent : model.palette.text) }
+                Text(title).font(KODEType.headline)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 14)
+            .foregroundStyle(foreground)
+            .background(background)
+            .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
+        }
+        .disabled(disabled || busy)
+        .opacity(disabled ? 0.45 : 1)
+        .buttonStyle(.plain)
+    }
+
+    private var foreground: Color {
+        switch kind {
+        case .primary: return model.palette.onAccent
+        case .secondary: return model.palette.text
+        case .destructive: return .white
+        }
+    }
+
+    private var background: Color {
+        switch kind {
+        case .primary: return model.palette.accent
+        case .secondary: return model.palette.elevated
+        case .destructive: return model.palette.danger
+        }
+    }
+}
+
+struct KTopBar: View {
+    @EnvironmentObject var model: AppModel
+    let title: String
+    var subtitle: String? = nil
+    var leading: KTopBarLeading = .back
+    var onLeading: () -> Void
+
+    var body: some View {
+        HStack(spacing: KODESpace.md) {
+            Button(action: onLeading) {
+                Image(systemName: leading == .back ? "chevron.left" : "xmark")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(model.palette.text)
+                    .frame(width: 36, height: 36)
+            }
+            .accessibilityLabel(leading == .back ? "Geri" : "Kapat")
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(KODEType.headline).foregroundStyle(model.palette.text).lineLimit(1)
+                if let subtitle {
+                    Text(subtitle).font(KODEType.micro).foregroundStyle(model.palette.secondary).lineLimit(1)
+                }
+            }
+            Spacer()
+        }
+        .padding(.horizontal, KODESpace.lg)
+        .padding(.vertical, KODESpace.sm)
+        .background(model.palette.surface)
+    }
+}
+
+enum KTopBarLeading { case back, close }
+
+struct KAvatar: View {
+    @EnvironmentObject var model: AppModel
+    let name: String
+    var size: CGFloat = 40
+    var speaking = false
+    var online: Bool? = nil
+
+    var body: some View {
+        ZStack(alignment: .bottomTrailing) {
+            Circle()
+                .fill(model.palette.elevated)
+                .frame(width: size, height: size)
+                .overlay(Text(String(name.prefix(1)).uppercased()).font(KODEType.headline).foregroundStyle(model.palette.text))
+                .overlay(Circle().stroke(speaking ? model.palette.accent : Color.clear, lineWidth: speaking ? 3 : 0))
+            if let online {
+                Circle()
+                    .fill(online ? model.palette.accent : model.palette.secondary)
+                    .frame(width: max(8, size * 0.28), height: max(8, size * 0.28))
+                    .overlay(Circle().stroke(model.palette.background, lineWidth: 2))
+            }
+        }
+    }
+}
+
+struct KListRow<Trailing: View>: View {
+    @EnvironmentObject var model: AppModel
+    let title: String
+    var subtitle: String? = nil
+    @ViewBuilder var trailing: Trailing
+
+    var body: some View {
+        HStack(spacing: KODESpace.md) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(KODEType.body).foregroundStyle(model.palette.text).lineLimit(1)
+                if let subtitle {
+                    Text(subtitle).font(KODEType.caption).foregroundStyle(model.palette.secondary).lineLimit(1)
+                }
+            }
+            Spacer()
+            trailing
+        }
+        .padding(.vertical, KODESpace.xs)
+    }
+}
+
+struct KEmptyState: View {
+    let icon: String
+    let title: String
+    let detail: String
+    var actionTitle: String? = nil
+    var action: (() -> Void)? = nil
+
+    var body: some View {
+        KODEEmptyState(icon: icon, title: title, detail: detail, actionTitle: actionTitle, action: action)
+    }
+}
+
+struct KTextField: View {
+    @EnvironmentObject var model: AppModel
+    let placeholder: String
+    @Binding var text: String
+
+    var body: some View {
+        TextField(placeholder, text: $text)
+            .font(KODEType.body)
+            .foregroundStyle(model.palette.text)
+            .padding(KODESpace.md)
+            .background(model.palette.surface)
+            .clipShape(RoundedRectangle(cornerRadius: KODERadius.sm, style: .continuous))
+    }
+}
+
+struct KBadge: View {
+    let text: String
+    var body: some View { KODEBadge(text: text) }
+}
+
+struct KSheet<Content: View>: View {
+    let title: String
+    @ViewBuilder var content: Content
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            content
+                .navigationTitle(title)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Kapat") { dismiss() } } }
+        }
+        .presentationDragIndicator(.visible)
+    }
+}
+
+struct KODEReadableWidth: ViewModifier {
+    func body(content: Content) -> some View {
+        content.frame(maxWidth: 720).frame(maxWidth: .infinity)
+    }
+}
+
+struct KODESwipeBack: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> UIViewController { Controller() }
+    func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
+
+    final class Controller: UIViewController, UIGestureRecognizerDelegate {
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            navigationController?.interactivePopGestureRecognizer?.isEnabled = true
+            navigationController?.interactivePopGestureRecognizer?.delegate = self
+        }
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            (navigationController?.viewControllers.count ?? 0) > 1
+        }
+    }
+}
+
+extension View {
+    func kodeReadableWidth() -> some View { modifier(KODEReadableWidth()) }
 }
 
 struct KODECard<Content: View>: View {

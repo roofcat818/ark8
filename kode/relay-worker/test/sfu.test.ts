@@ -56,7 +56,7 @@ describe("SFU proxy", () => {
     const { SELF } = await import("cloudflare:test");
     const unsigned = await SELF.fetch("https://kode-relay.test/v1/sfu/join", {
       method: "POST",
-      headers: { "content-type": "application/json", "cf-connecting-ip": "198.51.100.20", "cf-ipcountry": "TR" },
+      headers: { "content-type": "application/json", "cf-connecting-ip": "198.51.100.20", "cf-ipcountry": "TR", "x-kode-client": "3" },
       body: JSON.stringify({ room: ROOM }),
     });
     expect(unsigned.status).toBe(401);

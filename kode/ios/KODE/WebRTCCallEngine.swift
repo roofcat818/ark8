@@ -152,6 +152,36 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
         }
     }
 
+    private let screenShare = CallScreenShare()
+
+    func setScreenShareEnabled(_ enabled: Bool) {
+        if !enabled {
+            screenShare.stop()
+            screenShare.onFrame = nil
+            videoTrack?.isEnabled = false
+            onLocalVideo?(nil)
+            return
+        }
+        setCameraEnabled(false)
+        guard let peer else { return }
+        if videoTrack == nil {
+            let source = Self.factory.videoSource()
+            let track = Self.factory.videoTrack(with: source, trackId: "kode-screen")
+            peer.add(track, streamIds: ["kode"])
+            videoSource = source
+            videoTrack = track
+        }
+        videoTrack?.isEnabled = true
+        screenShare.onFrame = { [weak self] frame in
+            self?.videoSource?.capturer(RTCVideoCapturer(), didCapture: frame)
+        }
+        screenShare.start()
+        onLocalVideo?(nil)
+        if peer.signalingState == .stable {
+            createOffer()
+        }
+    }
+
     func setCameraEnabled(_ enabled: Bool) {
         cameraEnabled = enabled
         if enabled {

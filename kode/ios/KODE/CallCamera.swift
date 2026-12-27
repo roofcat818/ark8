@@ -12,6 +12,26 @@ final class CallCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     private let queue = DispatchQueue(label: "app.kode.call-camera")
     private var lastSent = Date.distantPast
     private var configured = false
+    private var front = true
+
+    func flip() {
+        front.toggle()
+        queue.async { [weak self] in
+            guard let self else { return }
+            self.session.beginConfiguration()
+            for input in self.session.inputs { self.session.removeInput(input) }
+            let position: AVCaptureDevice.Position = self.front ? .front : .back
+            if let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: position),
+               let input = try? AVCaptureDeviceInput(device: device),
+               self.session.canAddInput(input) {
+                self.session.addInput(input)
+            }
+            if let connection = self.output.connection(with: .video), connection.isVideoMirroringSupported {
+                connection.isVideoMirrored = self.front
+            }
+            self.session.commitConfiguration()
+        }
+    }
 
     func start() throws {
         if !configured { try configure() }

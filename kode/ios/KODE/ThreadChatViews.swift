@@ -76,7 +76,7 @@ struct ThreadChatScreen: View {
                         ChatScroll.scrollToBottom(proxy)
                     }
                 }
-                .kodeScrollChrome(unread: scroll.pendingNew)
+                .kodeScrollChrome(unread: scroll.pendingNew, chat: true, awayFromLatest: scroll.pendingNew > 0)
             }
             if let line = model.typingPreview(for: threadID) {
                 Text(line)
@@ -104,10 +104,19 @@ struct ThreadChatScreen: View {
         .background(model.palette.background)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+        .background(KODESwipeBack())
         .onAppear {
+            model.activeChatID = threadID
+            if model.incomingBanner?.contactID == threadID || threadID.hasPrefix("g:") || threadID.hasPrefix("a:") {
+                model.incomingBanner = nil
+            }
             model.markChatRead(threadID)
             model.requestHistoryIfNeeded(threadID: threadID, mailbox: mailbox, key: key)
         }
+        .onDisappear {
+            if model.activeChatID == threadID { model.activeChatID = nil }
+        }
+        .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { showSearch.toggle() } label: { Image(systemName: "magnifyingglass") }
@@ -206,6 +215,16 @@ struct ThreadChatScreen: View {
                 }
             }
             .onLongPressGesture { actionMessage = message }
+            .simultaneousGesture(TapGesture(count: 2).onEnded { model.reactThread(message, emoji: "❤️") })
+            .contextMenu {
+                Button("Yanıtla") { replyTo = message }
+                Button("Kopyala") {
+                    UIPasteboard.general.string = message.text
+                    model.toast = "Kopyalandı"
+                }
+                Button("Tepki") { actionMessage = message }
+                Button("Sil", role: .destructive) { model.deleteMessageLocal(message) }
+            }
             if !message.outgoing { Spacer(minLength: 36) }
         }
     }

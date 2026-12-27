@@ -27,6 +27,14 @@ struct IdentityView: View {
                         .foregroundStyle(model.palette.secondary)
                     Text(model.sessionInviteCode.isEmpty ? "—" : model.sessionInviteCode)
                         .font(.system(.title3, design: .monospaced).weight(.semibold))
+                    if !model.sessionInviteCode.isEmpty {
+                        ShareLink(item: model.meetShareLink) {
+                            Label("Buluşma bağlantısını paylaş", systemImage: "square.and.arrow.up")
+                        }
+                    }
+                    ShareLink(item: model.profileShareLink) {
+                        Label("Beni ekle bağlantısı", systemImage: "person.badge.plus")
+                    }
                     Button("Yeni buluşma parolası") { model.startMeetCode() }
                         .font(.caption)
                         .onAppear {

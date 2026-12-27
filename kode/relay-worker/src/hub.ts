@@ -50,6 +50,14 @@ interface EphemeralEnvelope {
   expiresAt: number;
 }
 
+interface CircleRecord {
+  id: string;
+  kind: "group" | "alan";
+  owner: string;
+  members: string[];
+  slots: string[];
+}
+
 interface SocketAttach {
   identity: string;
   mailboxes: string[];
@@ -91,7 +99,7 @@ interface CallSignalRoom {
   waiters: Set<{ peer: string; wake: () => void }>;
 }
 
-export class RelayHub extends DurableObject<Env> {
+export class RelayHubV3 extends DurableObject<Env> {
   readonly store = new RamStore();
   private readonly pollWaiters = new Map<string, Set<() => void>>();
   private readonly ephemeral = new Map<string, EphemeralEnvelope[]>();
@@ -99,6 +107,8 @@ export class RelayHub extends DurableObject<Env> {
   private readonly callAudioRooms = new Map<string, CallAudioRoom>();
   private readonly callSignalRooms = new Map<string, CallSignalRoom>();
   private readonly alanInvites = new Map<string, { blob: Uint8Array; expiresAt: number }>();
+  private readonly handshakeWaiters = new Map<string, Set<() => void>>();
+  private readonly circles = new Map<string, CircleRecord>();
   private readonly wsMsgWindow = new SlidingWindow(WS_MSG_PER_SEC, 1000);
   private readonly wsSubWindow = new SlidingWindow(WS_SUB_PER_10S, 10_000);
   private readonly callFrameWindow = new SlidingWindow(CALL_FRAMES_PER_SEC, 1000);
@@ -127,6 +137,8 @@ export class RelayHub extends DurableObject<Env> {
       if (rec.expiresAt > now) this.alanInvites.set(key.slice(5), rec);
       else await this.ctx.storage.delete(key);
     }
+    const circles = await this.ctx.storage.list<CircleRecord>({ prefix: "cir:" });
+    for (const [key, rec] of circles) this.circles.set(key.slice(4), rec);
     const pairInvites = await this.ctx.storage.list<{ slot: string; blob: Uint8Array; storedAt: number; expiresAt: number }>({
       prefix: "inv:",
     });
@@ -164,6 +176,7 @@ export class RelayHub extends DurableObject<Env> {
     this.restored = false;
     await this.restoreDurable();
     this.sweepAll();
+    await this.sweepOrphans();
     await this.dropExpiredPairing();
     await this.scheduleSweep();
   }
@@ -237,6 +250,7 @@ export class RelayHub extends DurableObject<Env> {
     server.serializeAttachment({ identity, mailboxes: [], sid } satisfies SocketAttach);
     this.socketRates.set(sid, this.freshSocketRate(identity));
     this.ensureAwake();
+    void this.sweepOrphans();
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -301,6 +315,25 @@ export class RelayHub extends DurableObject<Env> {
       }
       return json(200, { ok: true, b: encodeBlob(hit.blob) });
     }
+    if (request.method === "POST" && path === "/v1/circle/put") {
+      return this.putCircle(request);
+    }
+    if (request.method === "POST" && path === "/v1/circle/sync") {
+      return this.syncCircles(request);
+    }
+    if (request.method === "POST" && path === "/v1/circle/cascade") {
+      const identity = (request.headers.get("x-kode-identity") ?? "").toLowerCase();
+      await this.cascadeIdentity(identity);
+      return json(200, { ok: true });
+    }
+    if (request.method === "POST" && path === "/v1/alan/drop") {
+      const body = await readJson(request);
+      const slot = typeof body?.s === "string" ? body.s.toLowerCase() : "";
+      if (!isHex(slot, INVITE_SLOT_HEX_LEN)) return json(400, { ok: false, c: "bad_invite" });
+      this.alanInvites.delete(slot);
+      await this.ctx.storage.delete(`alan:${slot}`);
+      return json(200, { ok: true });
+    }
     if (request.method === "POST" && path === "/v1/send") {
       const body = await readJson(request);
       const items = normalizeSend(body);
@@ -363,13 +396,19 @@ export class RelayHub extends DurableObject<Env> {
       if (!host) return json(404, { ok: false, c: "handshake_missing" });
       const rec = this.store.handshakeRecord(slot);
       if (rec) await this.ctx.storage.put(`hs:${slot}`, rec);
+      this.wakeHandshake(slot);
       return json(200, { ok: true, b: encodeBlob(host) });
     }
     if (request.method === "POST" && path === "/v1/handshake/poll") {
       const body = await readJson(request);
       const slot = typeof body?.slot === "string" ? body.slot.toLowerCase() : "";
       if (!isHex(slot, MAILBOX_HEX_LEN)) return json(400, { ok: false, c: "bad_handshake" });
-      const guest = this.store.pollHandshake(slot);
+      const waitMs = Math.max(0, Math.min(25_000, typeof body?.waitMs === "number" ? body.waitMs : 0));
+      let guest = this.store.pollHandshake(slot);
+      if (!guest && waitMs > 0) {
+        await this.waitHandshake(slot, waitMs);
+        guest = this.store.pollHandshake(slot);
+      }
       if (!guest) return json(200, { ok: true, pending: true });
       await this.ctx.storage.delete(`hs:${slot}`);
       return json(200, { ok: true, b: encodeBlob(guest) });
@@ -747,6 +786,33 @@ export class RelayHub extends DurableObject<Env> {
     return false;
   }
 
+  private wakeHandshake(slot: string): void {
+    const waiters = this.handshakeWaiters.get(slot);
+    if (!waiters) return;
+    this.handshakeWaiters.delete(slot);
+    for (const wake of waiters) wake();
+  }
+
+  private waitHandshake(slot: string, waitMs: number): Promise<void> {
+    if (this.store.handshakeRecord(slot)?.guestCard || waitMs <= 0) return Promise.resolve();
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        const set = this.handshakeWaiters.get(slot);
+        set?.delete(finish);
+        if (set && set.size === 0) this.handshakeWaiters.delete(slot);
+        resolve();
+      };
+      const timer = setTimeout(finish, waitMs);
+      const set = this.handshakeWaiters.get(slot) ?? new Set();
+      set.add(finish);
+      this.handshakeWaiters.set(slot, set);
+    });
+  }
+
   private wakePollers(mailbox: string): void {
     const waiters = this.pollWaiters.get(mailbox);
     if (!waiters) return;
@@ -1070,6 +1136,107 @@ export class RelayHub extends DurableObject<Env> {
       return value;
     } catch {
       return null;
+    }
+  }
+
+  private async putCircle(request: Request): Promise<Response> {
+    const identity = (request.headers.get("x-kode-identity") ?? "").toLowerCase();
+    const body = await readJson(request);
+    const id = typeof body?.id === "string" ? body.id : "";
+    const kind = body?.kind === "alan" ? "alan" : body?.kind === "group" ? "group" : "";
+    const owner = typeof body?.owner === "string" ? body.owner.toLowerCase() : "";
+    const members = Array.isArray(body?.members) ? body.members.filter((item): item is string => typeof item === "string").map((item) => item.toLowerCase()) : [];
+    const slots = Array.isArray(body?.slots) ? body.slots.filter((item): item is string => typeof item === "string").map((item) => item.toLowerCase()) : [];
+    if (!id || !kind || !/^[0-9a-f]{64}$/.test(owner) || !members.includes(identity)) {
+      return json(400, { ok: false, c: "bad_circle" });
+    }
+    const existing = this.circles.get(id);
+    if (existing && existing.owner !== identity && !existing.members.includes(identity)) {
+      return json(403, { ok: false, c: "forbidden" });
+    }
+    const record: CircleRecord = { id, kind, owner: existing?.owner ?? owner, members: [...new Set(members)], slots };
+    this.circles.set(id, record);
+    await this.ctx.storage.put(`cir:${id}`, record);
+    return json(200, { ok: true });
+  }
+
+  private async syncCircles(request: Request): Promise<Response> {
+    const identity = (request.headers.get("x-kode-identity") ?? "").toLowerCase();
+    await this.sweepOrphans();
+    const mine = [...this.circles.values()].filter((circle) => circle.members.includes(identity));
+    const goneRaw = await this.ctx.storage.get<Array<{ id: string; kind: string }>>(`gone:${identity}`);
+    await this.ctx.storage.delete(`gone:${identity}`);
+    return json(200, { ok: true, circles: mine.map((circle) => ({ id: circle.id, kind: circle.kind, owner: circle.owner })), gone: goneRaw ?? [] });
+  }
+
+  private async cascadeIdentity(identity: string): Promise<void> {
+    if (!/^[0-9a-f]{64}$/.test(identity)) return;
+    for (const circle of [...this.circles.values()]) {
+      if (circle.owner === identity) {
+        await this.deleteCircle(circle, circle.kind === "alan" ? "alan_deleted" : "group_deleted");
+      } else if (circle.members.includes(identity)) {
+        circle.members = circle.members.filter((member) => member !== identity);
+        this.circles.set(circle.id, circle);
+        await this.ctx.storage.put(`cir:${circle.id}`, circle);
+        this.pushCircle(circle.members, { t: "circle", event: "member_removed", id: circle.id, kind: circle.kind, member: identity });
+      }
+    }
+  }
+
+  private async sweepOrphans(): Promise<void> {
+    try {
+      for (const circle of [...this.circles.values()]) {
+        if (await this.accountExists(circle.owner)) continue;
+        await this.deleteCircle(circle, circle.kind === "alan" ? "alan_deleted" : "group_deleted");
+      }
+    } catch {
+      /* account directory may be resetting */
+    }
+  }
+
+  private async deleteCircle(circle: CircleRecord, event: string): Promise<void> {
+    this.circles.delete(circle.id);
+    await this.ctx.storage.delete(`cir:${circle.id}`);
+    for (const slot of circle.slots) {
+      this.alanInvites.delete(slot);
+      await this.ctx.storage.delete(`alan:${slot}`);
+    }
+    for (const member of circle.members) {
+      const prev = (await this.ctx.storage.get<Array<{ id: string; kind: string }>>(`gone:${member}`)) ?? [];
+      prev.push({ id: circle.id, kind: circle.kind });
+      await this.ctx.storage.put(`gone:${member}`, prev);
+    }
+    this.pushCircle(circle.members, { t: "circle", event, id: circle.id, kind: circle.kind });
+  }
+
+  private pushCircleMessage(members: string[], payload: ServerMessage): void {
+    const wanted = new Set(members);
+    for (const socket of this.ctx.getWebSockets()) {
+      const identity = this.readAttach(socket)?.identity;
+      if (identity && wanted.has(identity)) this.send(socket, payload);
+    }
+  }
+
+  private pushCircle(members: string[], payload: Record<string, string>): void {
+    const wanted = new Set(members);
+    for (const socket of this.ctx.getWebSockets()) {
+      const identity = this.readAttach(socket)?.identity;
+      if (identity && wanted.has(identity)) this.send(socket, payload as unknown as ServerMessage);
+    }
+  }
+
+  private async accountExists(identity: string): Promise<boolean> {
+    const stub = this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName("accounts"));
+    try {
+      const response = await stub.fetch("https://accounts/exists", {
+        method: "POST",
+        headers: { "x-kode-identity": identity },
+      });
+      if (!response.ok) return true;
+      const body = (await response.json()) as { exists?: boolean };
+      return body.exists !== false;
+    } catch {
+      return true;
     }
   }
 

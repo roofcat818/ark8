@@ -6,6 +6,7 @@ protocol RelayClientDelegate: AnyObject {
     func relayDidReceive(mailbox: String, id: String, blob: Data) -> Bool
     func relayDidChange(connected: Bool)
     func relayRegionBlocked()
+    func relayDidCircle(event: String, id: String, kind: String, member: String?)
 }
 
 final class RelayClient: NSObject, URLSessionWebSocketDelegate {
@@ -70,7 +71,7 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         listen()
         startPing()
         DeliveryMetrics.event("ws-connect", detail: endpoint.wsURL.absoluteString)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 12) { [weak self] in
             guard let self, self.connectGeneration == generation, !self.connected || self.useHTTPS else { return }
             if let base = self.httpBase { self.startHTTPS(base: base, keepTryingSocket: true) }
         }
@@ -252,6 +253,20 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         }
     }
 
+    func putCircle(id: String, kind: String, owner: String, members: [String], slots: [String]) {
+        postJSON(path: "/v1/circle/put", body: ["id": id, "kind": kind, "owner": owner, "members": members, "slots": slots]) { _, _ in }
+    }
+
+    func syncCircles(completion: @escaping ([String: Any]?) -> Void) {
+        postJSON(path: "/v1/circle/sync", body: [:]) { ok, json in
+            completion(ok ? json : nil)
+        }
+    }
+
+    func dropAlanInvite(slot: String) {
+        postJSON(path: "/v1/alan/drop", body: ["s": slot]) { _, _ in }
+    }
+
     func takeAlanInvite(slot: String, completion: @escaping (Data?) -> Void) {
         postJSON(path: "/v1/alan/take", body: ["s": slot]) { ok, json in
             guard ok, let b64 = json?["b"] as? String else {
@@ -312,8 +327,8 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         }
     }
 
-    func pollHandshake(slot: String, completion: @escaping (Data?) -> Void) {
-        postJSON(path: "/v1/handshake/poll", body: ["slot": slot]) { ok, json in
+    func pollHandshake(slot: String, waitMs: Int = 20_000, completion: @escaping (Data?) -> Void) {
+        postJSON(path: "/v1/handshake/poll", body: ["slot": slot, "waitMs": waitMs]) { ok, json in
             guard ok, let b64 = json?["b"] as? String, let blob = Data(base64Encoded: b64) else {
                 completion(nil)
                 return
@@ -664,6 +679,16 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
                         self.pendingPuts.removeAll()
                         waiters.values.forEach { $0(false) }
                     }
+                }
+                if case .string(let text) = message,
+                   let data = text.data(using: .utf8),
+                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let t = json["t"] as? String,
+                   t == "circle",
+                   let event = json["event"] as? String,
+                   let id = json["id"] as? String,
+                   let kind = json["kind"] as? String {
+                    self.delegate?.relayDidCircle(event: event, id: id, kind: kind, member: json["member"] as? String)
                 }
                 if case .string(let text) = message,
                    let data = text.data(using: .utf8),

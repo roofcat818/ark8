@@ -4,8 +4,21 @@ import KODECore
 
 extension AppModel {
     func handleOpenURL(_ url: URL) {
-        if url.host == "spotify-callback" || url.absoluteString.contains("spotify-callback") { return }
-        if let code = AlanInvite.code(from: url.absoluteString) {
+        let raw = url.absoluteString
+        if url.host == "spotify-callback" || raw.contains("spotify-callback") { return }
+        if let user = AppModel.username(fromShare: raw) {
+            Task { await addFriend(username: user) }
+            return
+        }
+        if MeetCode.isWellFormed(raw) || raw.lowercased().contains("meet/") {
+            claimMeetCode(raw)
+            return
+        }
+        if raw.lowercased().contains("group/") || raw.lowercased().hasPrefix("kode://group/") {
+            joinGroup(link: raw)
+            return
+        }
+        if let code = AlanInvite.code(from: raw) {
             joinAlan(code: code)
         }
     }
@@ -44,6 +57,7 @@ extension AppModel {
     func watchSocialMailboxes() {
         var boxes = groups.map(\.mailbox)
         for alan in alanlar {
+            boxes.append(alanMembershipMailbox(alan))
             for room in alan.rooms {
                 boxes.append(alanRoomMailbox(alan: alan, roomID: room.id))
             }
@@ -71,9 +85,94 @@ extension AppModel {
             members: [GroupMember(id: kodeID, role: .admin, displayName: profile.displayName.isEmpty ? kodeID : profile.displayName, signingPub: identity.publicIdentity.signing)],
             createdAt: Date()
         )
-        groups.insert(group, at: 0)
+        var created = group
+        created.inviteCode = Self.freshInviteCode()
+        created.inviteExpiresAt = Date().addingTimeInterval(7 * 24 * 3600)
+        groups.insert(created, at: 0)
         persist()
+        publishGroupInvite(created)
+        publishCircle(created)
         watchSocialMailboxes()
+    }
+
+    static func freshInviteCode() -> String {
+        String((0..<8).map { _ in "ABCDEFGHJKLMNPQRSTUVWXYZ23456789".randomElement()! })
+    }
+
+    func groupShareLink(_ group: KodeGroup) -> String {
+        let base = RelayConfig.baseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        return "\(base)/l/group/\(group.inviteCode)"
+    }
+
+    func alanShareLink(_ alan: KodeAlan) -> String {
+        AlanInvite.httpsLink(for: alan.inviteCode, base: RelayConfig.baseURL)
+    }
+
+    func publishGroupInvite(_ group: KodeGroup) {
+        guard !group.inviteCode.isEmpty,
+              let plain = try? JSONEncoder().encode(GroupInviteCard(group: group, inviteID: nil, expiresAt: group.inviteExpiresAt)),
+              let blob = try? PacketPadding.pad(plain) else { return }
+        relay.putAlanInvite(slot: alanSlot("group-\(group.inviteCode)"), blob: blob)
+    }
+
+    func rotateGroupInvite(_ group: KodeGroup) {
+        guard let idx = groups.firstIndex(where: { $0.id == group.id }), groups[idx].role(of: kodeID) == .admin else { return }
+        if !groups[idx].inviteCode.isEmpty {
+            relay.dropAlanInvite(slot: alanSlot("group-\(groups[idx].inviteCode)"))
+        }
+        groups[idx].inviteCode = Self.freshInviteCode()
+        groups[idx].inviteExpiresAt = Date().addingTimeInterval(7 * 24 * 3600)
+        publishGroupInvite(groups[idx])
+        persist()
+        toast = "Grup davet bağlantısı yenilendi"
+    }
+
+    func rotateAlanInvite(_ alan: KodeAlan) {
+        guard let idx = alanlar.firstIndex(where: { $0.id == alan.id }),
+              alanlar[idx].members.first(where: { $0.id == kodeID })?.role == .admin else { return }
+        relay.dropAlanInvite(slot: alanSlot(alanlar[idx].inviteCode))
+        alanlar[idx].inviteCode = Self.freshInviteCode()
+        publishAlanInvite(alanlar[idx])
+        persist()
+        toast = "Alan davet bağlantısı yenilendi"
+    }
+
+    func joinGroup(link: String) {
+        let code = link.uppercased().split(separator: "/").last.map(String.init)?.filter { $0.isLetter || $0.isNumber } ?? ""
+        guard code.count >= 8 else {
+            toast = "Grup daveti geçersiz"
+            return
+        }
+        relay.takeAlanInvite(slot: alanSlot("group-\(code)")) { [weak self] blob in
+            guard let self else { return }
+            guard let blob,
+                  let plain = try? PacketPadding.unpad(blob),
+                  let card = try? JSONDecoder().decode(GroupInviteCard.self, from: plain) else {
+                self.toast = "Grup daveti bulunamadı veya iptal edildi"
+                return
+            }
+            if let expires = card.expiresAt, expires < Date() {
+                self.toast = "Davetin süresi dolmuş"
+                return
+            }
+            var group = card.group
+            guard GroupCrypto.canAddMember(currentCount: group.members.count) || group.members.contains(where: { $0.id == self.kodeID }) else {
+                self.toast = "Grup en fazla 8 kişi olabilir"
+                return
+            }
+            if !group.members.contains(where: { $0.id == self.kodeID }) {
+                group.members.append(GroupMember(id: self.kodeID, role: .member, displayName: self.profile.displayName.isEmpty ? self.kodeID : self.profile.displayName, signingPub: self.identity.publicIdentity.signing))
+            }
+            if let idx = self.groups.firstIndex(where: { $0.id == group.id }) {
+                self.groups[idx] = group
+            } else {
+                self.groups.insert(group, at: 0)
+            }
+            self.watchSocialMailboxes()
+            self.broadcastGroupMembership(group)
+            self.persist()
+            self.toast = "\(group.name) grubuna katıldınız"
+        }
     }
 
     func addMember(_ contact: Contact, to group: KodeGroup) {
@@ -237,6 +336,7 @@ extension AppModel {
         alanlar.insert(alan, at: 0)
         persist()
         publishAlanInvite(alan)
+        publishCircle(alan)
         watchSocialMailboxes()
     }
 
@@ -263,7 +363,9 @@ extension AppModel {
         let slot = alanSlot(normalized)
         relay.takeAlanInvite(slot: slot) { [weak self] blob in
             guard let self else { return }
-            guard let blob, let card = try? JSONDecoder().decode(AlanInviteCard.self, from: blob) else {
+            guard let blob,
+                  let plain = try? PacketPadding.unpad(blob),
+                  let card = try? JSONDecoder().decode(AlanInviteCard.self, from: plain) else {
                 self.toast = "Alan daveti bulunamadı. Kodu kontrol edip yeniden deneyin."
                 return
             }
@@ -330,6 +432,8 @@ extension AppModel {
                 transmit(kind: .group, body: data, to: peer, replyTo: nil, messageID: invite.id)
             }
             watchSocialMailboxes()
+            broadcastGroupMembership(group)
+            publishCircle(group)
             toast = "\(group.name) grubuna katıldınız"
         } else if invite.kind == "alan", let alan = invite.alan {
             acceptAlan(alan, announce: true)
@@ -337,6 +441,9 @@ extension AppModel {
                let latest = alanlar.first(where: { $0.id == alan.id }),
                let data = try? JSONEncoder().encode(AlanInviteCard(alan: latest, inviteID: invite.id, expiresAt: invite.expiresAt)) {
                 transmit(kind: .alan, body: data, to: peer, replyTo: nil, messageID: invite.id)
+            }
+            if let latest = alanlar.first(where: { $0.id == alan.id }) {
+                broadcastAlanMembership(latest)
             }
         }
         updateInvite(invite.id, status: "accepted")
@@ -369,8 +476,38 @@ extension AppModel {
         persist()
         watchSocialMailboxes()
         publishAlanInvite(alan)
+        publishCircle(alan)
+        broadcastAlanMembership(alan)
         pendingOpenAlanID = alan.id
         if announce { toast = "Alana katıldınız" }
+    }
+
+    func alanMembershipMailbox(_ alan: KodeAlan) -> String {
+        GroupCrypto.mailboxToken(groupKey: alan.key)
+    }
+
+    func broadcastAlanMembership(_ alan: KodeAlan) {
+        guard let blob = try? JSONEncoder().encode(AlanInviteCard(alan: alan, inviteID: nil, expiresAt: Date().addingTimeInterval(7 * 24 * 3600))),
+              let sealed = try? GroupCrypto.seal(blob, groupKey: alan.key) else { return }
+        relay.put(mailbox: alanMembershipMailbox(alan), id: Hex.encode(Data((0..<16).map { _ in UInt8.random(in: 0...255) })), blob: sealed)
+        for member in alan.members where member.id != kodeID {
+            if let contact = contacts.first(where: { $0.id == member.id }),
+               let data = try? JSONEncoder().encode(AlanInviteCard(alan: alan, inviteID: nil, expiresAt: nil)) {
+                transmit(kind: .alan, body: data, to: contact, replyTo: nil, messageID: nil)
+            }
+        }
+    }
+
+    func broadcastGroupMembership(_ group: KodeGroup) {
+        guard let blob = try? JSONEncoder().encode(GroupInviteCard(group: group, inviteID: nil, expiresAt: Date().addingTimeInterval(7 * 24 * 3600))),
+              let sealed = try? GroupCrypto.seal(blob, groupKey: group.key) else { return }
+        relay.put(mailbox: group.mailbox, id: Hex.encode(Data((0..<16).map { _ in UInt8.random(in: 0...255) })), blob: sealed)
+        for member in group.members where member.id != kodeID {
+            if let contact = contacts.first(where: { $0.id == member.id }),
+               let data = try? JSONEncoder().encode(GroupInviteCard(group: group, inviteID: nil, expiresAt: nil)) {
+                transmit(kind: .group, body: data, to: contact, replyTo: nil, messageID: nil)
+            }
+        }
     }
 
     func startAlanRoomCall(alan: KodeAlan, room: KodeAlanRoom) {
@@ -402,6 +539,30 @@ extension AppModel {
 
     func alanRoomKey(alanID: String, roomID: String) -> String {
         String(SHA256.hash(data: Data("alan-\(alanID)-\(roomID)".utf8)).map { String(format: "%02x", $0) }.joined().prefix(32))
+    }
+
+    func callDisplayName(for identity: String) -> String {
+        if identity == localCallIdentity { return "Sen" }
+        for group in groups {
+            if let member = group.members.first(where: { member in
+                guard let pub = member.signingPub else { return false }
+                return SHA256.hash(data: pub).map { String(format: "%02x", $0) }.joined() == identity
+            }) {
+                return member.displayName
+            }
+        }
+        for alan in alanlar {
+            if let member = alan.members.first(where: { member in
+                guard let pub = member.signingPub else { return false }
+                return SHA256.hash(data: pub).map { String(format: "%02x", $0) }.joined() == identity
+            }) {
+                return member.displayName
+            }
+        }
+        if let contact = contacts.first(where: { SHA256.hash(data: $0.signingPub).map { String(format: "%02x", $0) }.joined() == identity }) {
+            return contact.shownName
+        }
+        return "Katılımcı"
     }
 
     var localCallIdentity: String {
@@ -496,9 +657,22 @@ extension AppModel {
         persist()
     }
 
+    func deleteFeedComment(_ comment: KodeFeedComment, from item: KodeFeedItem) {
+        guard let idx = feedItems.firstIndex(where: { $0.id == item.id }) else { return }
+        feedItems[idx].comments.removeAll { $0.id == comment.id }
+        persist()
+    }
+
+    func deleteFeedItem(_ item: KodeFeedItem) {
+        feedItems.removeAll { $0.id == item.id }
+        persist()
+        toast = "Silindi"
+    }
+
     func likeFeed(_ item: KodeFeedItem) {
         guard let idx = feedItems.firstIndex(where: { $0.id == item.id }) else { return }
         feedItems[idx].liked.toggle()
+        haptics.softTick()
         persist()
         let liked = feedItems[idx].liked
         Task { await putFeedReact(parent: item.id, text: liked ? "like" : "unlike") }
@@ -557,6 +731,7 @@ extension AppModel {
             feedItems[idx].liked = selfLikes > selfUnlikes
         }
         feedItems[idx].viewCount = item.kind == "story" ? viewers.count : 0
+        feedItems[idx].likeCount = likes
         persist()
         _ = likes
     }
@@ -678,10 +853,9 @@ extension AppModel {
                 return true
             }
             if let notice = try? JSONDecoder().decode(FeedActivityNotice.self, from: payload.body) {
-                if notice.kind == "like" {
-                    recordActivity(notice, from: contact)
-                } else {
-                    appendNotice(notice, from: contact)
+                recordActivity(notice, from: contact)
+                if notice.kind == "comment", let item = feedItems.first(where: { $0.id == notice.postID }) {
+                    Task { await refreshFeedReactions(item) }
                 }
                 return true
             }
@@ -694,6 +868,17 @@ extension AppModel {
     func ingestGroupBlob(mailbox: String, blob: Data) -> Bool {
         guard let group = groups.first(where: { $0.mailbox == mailbox.lowercased() || $0.mailbox == mailbox }) else { return false }
         guard let plain = try? GroupCrypto.open(blob, groupKey: group.key) else { return false }
+        if let obj = try? JSONSerialization.jsonObject(with: plain) as? [String: String], obj["kind"] == "call", obj["from"] != kodeID {
+            presentSharedCall(contactID: "g:\(group.id)", title: obj["title"] ?? group.name)
+            return true
+        }
+        if let card = try? JSONDecoder().decode(GroupInviteCard.self, from: plain), card.group.id == group.id {
+            if let idx = groups.firstIndex(where: { $0.id == card.group.id }) {
+                groups[idx] = card.group
+                persist()
+            }
+            return true
+        }
         if let typing = try? JSONDecoder().decode(ThreadTypingWire.self, from: plain) {
             noteThreadTyping(threadID: typing.threadID, senderID: typing.senderID, name: typing.senderName, state: TypingState(rawValue: typing.state) ?? .idle)
             return true
@@ -736,6 +921,10 @@ extension AppModel {
                 let roomKey = GroupCrypto.alanRoomKey(alanKey: alan.key, roomID: room.id)
                 guard let plain = try? GroupCrypto.open(blob, groupKey: roomKey) else { return false }
                 let thread = CallChrome.alanRoomContactID(alanID: alan.id, roomID: room.id)
+                if let obj = try? JSONSerialization.jsonObject(with: plain) as? [String: String], obj["kind"] == "call", obj["from"] != kodeID {
+                    presentSharedCall(contactID: thread, title: obj["title"] ?? room.name)
+                    return true
+                }
                 if let typing = try? JSONDecoder().decode(ThreadTypingWire.self, from: plain) {
                     noteThreadTyping(threadID: typing.threadID, senderID: typing.senderID, name: typing.senderName, state: TypingState(rawValue: typing.state) ?? .idle)
                     return true
@@ -807,9 +996,10 @@ extension AppModel {
             return
         }
         if messages.contains(where: { $0.id == messageID }) { return }
-        let created = createdAt.map { Date(timeIntervalSince1970: $0) } ?? Date()
+        let stamp = createdAt ?? Date().timeIntervalSince1970
+        let created = Date(timeIntervalSince1970: stamp)
         if let senderID, let signature, let pub = members.first(where: { $0.id == senderID })?.signingPub {
-            let item = SignedHistoryItem(messageID: messageID, senderID: senderID, senderName: senderName, text: text, createdAt: created.timeIntervalSince1970, replyTo: replyTo, kind: kind ?? "text", signature: signature)
+            let item = SignedHistoryItem(messageID: messageID, senderID: senderID, senderName: senderName, text: text, createdAt: stamp, replyTo: replyTo, kind: kind ?? "text", signature: signature)
             guard RoomHistoryAuth.verifyMessage(item, senderPublicKey: pub) else { return }
         }
         let meta = GroupSenderMeta(senderID: senderID ?? "", senderName: senderName)
@@ -980,7 +1170,8 @@ extension AppModel {
     }
 
     private func publishAlanInvite(_ alan: KodeAlan) {
-        guard let blob = try? JSONEncoder().encode(AlanInviteCard(alan: alan, inviteID: nil, expiresAt: Date().addingTimeInterval(7 * 24 * 3600))) else { return }
+        guard let plain = try? JSONEncoder().encode(AlanInviteCard(alan: alan, inviteID: nil, expiresAt: Date().addingTimeInterval(7 * 24 * 3600))),
+              let blob = try? PacketPadding.pad(plain) else { return }
         relay.putAlanInvite(slot: alanSlot(alan.inviteCode), blob: blob) { [weak self] ok in
             if !ok {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
@@ -1008,6 +1199,55 @@ extension AppModel {
         pendingInvites.removeAll { $0.isExpired }
         persist()
         watchSocialMailboxes()
+        syncCirclesFromServer()
+    }
+
+    func relayIdentity(for signingPub: Data?) -> String? {
+        guard let signingPub else { return nil }
+        return SHA256.hash(data: signingPub).map { String(format: "%02x", $0) }.joined()
+    }
+
+    var ownRelayIdentity: String {
+        SHA256.hash(data: identity.publicIdentity.signing).map { String(format: "%02x", $0) }.joined()
+    }
+
+    func publishCircle(_ group: KodeGroup) {
+        let ownerMember = group.members.first(where: { $0.role == .admin }) ?? group.members.first
+        guard let owner = relayIdentity(for: ownerMember?.signingPub) else { return }
+        let members = group.members.compactMap { relayIdentity(for: $0.signingPub) }
+        let slot = group.inviteCode.isEmpty ? [] : [alanSlot("group-\(group.inviteCode)")]
+        relay.putCircle(id: group.id, kind: "group", owner: owner, members: members, slots: slot)
+    }
+
+    func publishCircle(_ alan: KodeAlan) {
+        let ownerMember = alan.members.first(where: { $0.role == .admin }) ?? alan.members.first
+        guard let owner = relayIdentity(for: ownerMember?.signingPub) else { return }
+        let members = alan.members.compactMap { relayIdentity(for: $0.signingPub) }
+        relay.putCircle(id: alan.id, kind: "alan", owner: owner, members: members, slots: [alanSlot(alan.inviteCode)])
+    }
+
+    func syncCirclesFromServer() {
+        relay.syncCircles { [weak self] json in
+            guard let self, let json else { return }
+            let gone = json["gone"] as? [[String: String]] ?? []
+            for item in gone {
+                guard let id = item["id"], let kind = item["kind"] else { continue }
+                self.relayDidCircle(event: kind == "alan" ? "alan_deleted" : "group_deleted", id: id, kind: kind, member: nil)
+            }
+            for group in self.groups { self.publishCircle(group) }
+            for alan in self.alanlar { self.publishCircle(alan) }
+        }
+    }
+
+    func dropCircleMember(kind: String, id: String, identity: String) {
+        if kind == "group", let idx = groups.firstIndex(where: { $0.id == id }) {
+            groups[idx].members.removeAll { relayIdentity(for: $0.signingPub) == identity }
+            persist()
+        }
+        if kind == "alan", let idx = alanlar.firstIndex(where: { $0.id == id }) {
+            alanlar[idx].members.removeAll { relayIdentity(for: $0.signingPub) == identity }
+            persist()
+        }
     }
 
     private func sendInviteCard(_ invite: PendingInvite, to contact: Contact) {
@@ -1063,7 +1303,7 @@ extension AppModel {
 
     private func recordActivity(_ notice: FeedActivityNotice, from contact: Contact) {
         if notice.kind == "like", !settings.notifyLikes { return }
-        let id = "like-\(notice.postID)-\(contact.id)"
+        let id = "\(notice.kind)-\(notice.postID)-\(contact.id)-\(notice.text)"
         if feedActivity.contains(where: { $0.id == id }) { return }
         feedActivity.insert(
             FeedActivityItem(
@@ -1133,6 +1373,14 @@ extension AppModel {
             }
         }
         leaveGroup(group)
+    }
+
+    func setGroupAdmin(_ memberID: String, admin: Bool, in group: KodeGroup) {
+        guard group.role(of: kodeID) == .admin, let idx = groups.firstIndex(where: { $0.id == group.id }) else { return }
+        guard let memberIdx = groups[idx].members.firstIndex(where: { $0.id == memberID }) else { return }
+        groups[idx].members[memberIdx].role = admin ? .admin : .member
+        persist()
+        broadcastGroupMembership(groups[idx])
     }
 
     func kickMember(_ memberID: String, from group: KodeGroup) {
@@ -1239,7 +1487,15 @@ extension AppModel {
     private func startSharedSFUCall(title: String, roomSeed: String, contactID: String) {
         let room = String(SHA256.hash(data: Data(roomSeed.utf8)).map { String(format: "%02x", $0) }.joined().prefix(32))
         callRoom = room
-        callKey = CallFrame.freshCallKey()
+        callContactID = contactID
+        if contactID.hasPrefix("g:"), let group = groups.first(where: { "g:\($0.id)" == contactID }) {
+            callKey = group.key
+        } else if let ids = CallChrome.alanRoomIDs(from: contactID), let alan = alanlar.first(where: { $0.id == ids.alanID }) {
+            callKey = GroupCrypto.alanRoomKey(alanKey: alan.key, roomID: ids.roomID)
+        } else {
+            callKey = CallFrame.freshCallKey()
+        }
+        announceSharedCall(contactID: contactID, title: title)
         let record = CallRecord(
             id: UUID().uuidString,
             contactID: contactID,
@@ -1266,5 +1522,36 @@ extension AppModel {
             }
             await self.startSFU(mediaKey: mediaKey)
         }
+    }
+
+    private func announceSharedCall(contactID: String, title: String) {
+        let payload = ["kind": "call", "title": title, "room": callRoom, "from": kodeID]
+        guard let data = try? JSONSerialization.data(withJSONObject: payload) else { return }
+        if contactID.hasPrefix("g:"), let group = groups.first(where: { "g:\($0.id)" == contactID }),
+           let sealed = try? GroupCrypto.seal(data, groupKey: group.key) {
+            relay.put(mailbox: group.mailbox, id: Hex.encode(Data((0..<16).map { _ in UInt8.random(in: 0...255) })), blob: sealed)
+        } else if let ids = CallChrome.alanRoomIDs(from: contactID), let alan = alanlar.first(where: { $0.id == ids.alanID }) {
+            let key = GroupCrypto.alanRoomKey(alanKey: alan.key, roomID: ids.roomID)
+            if let sealed = try? GroupCrypto.seal(data, groupKey: key) {
+                relay.put(mailbox: alanRoomMailbox(alan: alan, roomID: ids.roomID), id: Hex.encode(Data((0..<16).map { _ in UInt8.random(in: 0...255) })), blob: sealed)
+            }
+        }
+    }
+
+    func ingestAlanMembership(mailbox: String, blob: Data) -> Bool {
+        guard let alan = alanlar.first(where: { alanMembershipMailbox($0).lowercased() == mailbox.lowercased() }) else { return false }
+        guard let plain = try? GroupCrypto.open(blob, groupKey: alan.key),
+              let card = try? JSONDecoder().decode(AlanInviteCard.self, from: plain),
+              card.alan.id == alan.id else { return false }
+        if let idx = alanlar.firstIndex(where: { $0.id == alan.id }) {
+            var merged = card.alan
+            for member in alanlar[idx].members where !merged.members.contains(where: { $0.id == member.id }) {
+                merged.members.append(member)
+            }
+            alanlar[idx] = merged
+            persist()
+            watchSocialMailboxes()
+        }
+        return true
     }
 }

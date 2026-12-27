@@ -12,11 +12,13 @@ struct ChatsListView: View {
     @State private var selectedContact: Contact?
     @State private var selectedGroupID: String?
     @State private var chatQuery = ""
+    @State private var unreadOnly = false
 
     private var filteredContacts: [Contact] {
         let q = chatQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return model.activeContacts }
-        return model.activeContacts.filter { contact in
+        let base = unreadOnly ? model.activeContacts.filter { model.unreadCount(for: $0.id) > 0 } : model.activeContacts
+        guard !q.isEmpty else { return base }
+        return base.filter { contact in
             contact.shownName.localizedCaseInsensitiveContains(q)
                 || model.messages(for: contact.id).contains { $0.text.localizedCaseInsensitiveContains(q) }
         }
@@ -51,6 +53,32 @@ struct ChatsListView: View {
 
     private var chatList: some View {
             List {
+                Button(unreadOnly ? "Tüm sohbetler" : "Okunmamış") { unreadOnly.toggle() }
+                    .font(KODEType.caption.weight(.semibold))
+                    .foregroundStyle(unreadOnly ? model.palette.onAccent : model.palette.text)
+                    .listRowBackground(unreadOnly ? model.palette.accent : model.palette.elevated)
+                if !model.archivedContacts.isEmpty {
+                    NavigationLink {
+                        ArchivedChatsList()
+                    } label: {
+                        HStack {
+                            Image(systemName: "archivebox")
+                            Text("Arşiv")
+                            Spacer()
+                            let unread = model.archivedUnreadTotal
+                            if unread > 0 {
+                                Text("\(unread)")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(model.palette.accent)
+                                    .clipShape(Capsule())
+                            }
+                        }
+                    }
+                    .listRowBackground(model.palette.surface)
+                }
                 GroupsSection(onSelect: sizeClass == .regular ? { group in
                     selectedContact = nil
                     selectedGroupID = group.id
@@ -68,13 +96,6 @@ struct ChatsListView: View {
                     }
                     ForEach(filteredContacts) { contact in
                         chatRow(contact)
-                    }
-                }
-                if !model.archivedContacts.isEmpty {
-                    Section("Arşivlenenler") {
-                        ForEach(model.archivedContacts) { contact in
-                            chatRow(contact)
-                        }
                     }
                 }
             }
@@ -171,38 +192,43 @@ struct ChatsListView: View {
             }
         }
         .listRowBackground(model.palette.surface)
-        .swipeActions {
-            Button(model.pinnedChatIDs.contains(contact.id) ? "Sabiti kaldır" : "Sabitle") {
-                model.togglePin(contact.id)
-            }
-            Menu("Sessiz") {
-                Button("1 saat") { model.muteChat(contact.id, option: "1h") }
-                Button("8 saat") { model.muteChat(contact.id, option: "8h") }
-                Button("1 hafta") { model.muteChat(contact.id, option: "1w") }
-                Button("Her zaman") { model.muteChat(contact.id, option: "forever") }
-            }
+        .swipeActions(edge: .trailing) {
             Button("Sil", role: .destructive) {
                 pending = contact
                 confirmDelete = true
             }
-            Button("Temizle") {
-                pending = contact
-                confirmClear = true
-            }
-            Button(contact.archived ? "Arşivden çıkar" : "Arşivle") {
+            Button(contact.archived ? "Çıkar" : "Arşiv") {
                 model.setArchived(contact, !contact.archived)
+            }
+            .tint(model.palette.secondary)
+        }
+        .swipeActions(edge: .leading) {
+            Button(model.unreadCount(for: contact.id) > 0 ? "Okundu" : "Okunmadı") {
+                if model.unreadCount(for: contact.id) > 0 { model.markChatRead(contact.id) }
+                else { model.markChatUnread(contact.id) }
+            }
+            .tint(model.palette.accent)
+            Button(model.isChatMuted(contact.id) ? "Sesi aç" : "Sessiz") {
+                if model.isChatMuted(contact.id) { model.muteChat(contact.id, option: "off") }
+                else { model.muteChat(contact.id, option: "forever") }
             }
         }
         .contextMenu {
-            Button("Sohbeti temizle") { pending = contact; confirmClear = true }
-            Button("Sohbeti sil", role: .destructive) { pending = contact; confirmDelete = true }
-            Button(contact.archived ? "Arşivden çıkar" : "Arşivle") { model.setArchived(contact, !contact.archived) }
-            Button("Takma ad ver") {
-                pending = contact
-                nicknameDraft = contact.localNickname ?? ""
-                editingNickname = true
+            Button(model.pinnedChatIDs.contains(contact.id) ? "Sabiti kaldır" : "Sabitle") { model.togglePin(contact.id) }
+            Menu("Sessize al") {
+                Button("1 saat") { model.muteChat(contact.id, option: "1h") }
+                Button("8 saat") { model.muteChat(contact.id, option: "8h") }
+                Button("Her zaman") { model.muteChat(contact.id, option: "forever") }
+                if model.isChatMuted(contact.id) {
+                    Button("Sesi aç") { model.muteChat(contact.id, option: "off") }
+                }
             }
-            Button(contact.blocked ? "Engeli kaldır" : "Engelle") { model.setBlocked(contact, !contact.blocked) }
+            Button(contact.archived ? "Arşivden çıkar" : "Arşive taşı") { model.setArchived(contact, !contact.archived) }
+            Button(model.unreadCount(for: contact.id) > 0 ? "Okundu" : "Okunmadı") {
+                if model.unreadCount(for: contact.id) > 0 { model.markChatRead(contact.id) }
+                else { model.markChatUnread(contact.id) }
+            }
+            Button("Sil", role: .destructive) { pending = contact; confirmDelete = true }
         }
     }
 
@@ -263,6 +289,51 @@ struct ChatsListView: View {
         } label: {
             Label(model.language.resolvedCode == "en" ? presence.englishLabel : presence.pillLabel, systemImage: presence.pillSymbol)
         }
+    }
+}
+
+struct ArchivedChatsList: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        List {
+            if model.archivedContacts.isEmpty {
+                KODEEmptyState(
+                    icon: "archivebox",
+                    title: "Arşiv boş",
+                    detail: "Arşivlediğin sohbetler burada durur."
+                )
+                .listRowBackground(Color.clear)
+            }
+            ForEach(model.archivedContacts) { contact in
+                NavigationLink {
+                    ChatScreen(contact: contact)
+                } label: {
+                    HStack {
+                        ContactAvatarView(contact: contact, size: 40, isAnimated: false, showsOnlineDot: false)
+                        Text(contact.shownName)
+                        Spacer()
+                        let unread = model.unreadCount(for: contact.id)
+                        if unread > 0 {
+                            Text("\(unread)")
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 6)
+                                .background(model.palette.accent)
+                                .clipShape(Capsule())
+                        }
+                    }
+                }
+                .listRowBackground(model.palette.surface)
+                .swipeActions {
+                    Button("Arşivden çıkar") { model.setArchived(contact, false) }
+                }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(model.palette.background)
+        .navigationTitle("Arşiv")
+        .kodeScrollChrome()
     }
 }
 

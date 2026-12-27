@@ -42,6 +42,7 @@ struct GroupsSection: View {
                 }
             }
             Button("Grup oluştur") { showCreate = true }
+                .listRowBackground(model.palette.surface)
         }
         .alert("Yeni grup", isPresented: $showCreate) {
             TextField("Grup adı", text: $nameDraft)
@@ -59,6 +60,11 @@ struct GroupChatScreen: View {
     let groupID: String
     @State private var showMembers = false
     @State private var showSettings = false
+    @State private var showInfo = false
+    @State private var showMedia = false
+    @State private var confirmClear = false
+    @State private var confirmLeave = false
+    @State private var confirmKick = false
 
     var group: KodeGroup? { model.groups.first(where: { $0.id == groupID }) }
 
@@ -75,38 +81,71 @@ struct GroupChatScreen: View {
                     model.sendGroupText(text, group: group, replyTo: reply, gif: gif)
                 }
             )
+            .toolbar(.hidden, for: .tabBar)
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    VStack(spacing: 2) {
-                        Text(group.name).font(.headline)
-                        HStack(spacing: 6) {
-                            MemberAvatarStack(members: group.members)
-                            Text("\(group.members.count)/\(KodeLimits.groupMembersMax) üye")
-                                .font(.caption2)
-                                .foregroundStyle(model.palette.secondary)
+                    Button { showInfo = true } label: {
+                        VStack(spacing: 2) {
+                            Text(group.name).font(.headline).foregroundStyle(model.palette.text)
+                            HStack(spacing: 6) {
+                                MemberAvatarStack(members: group.members)
+                                Text("\(group.members.count)/\(KodeLimits.groupMembersMax) üye")
+                                    .font(.caption2)
+                                    .foregroundStyle(model.palette.secondary)
+                            }
                         }
                     }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { showMembers = true } label: { Image(systemName: "person.2") }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Grup bilgisi")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { model.startGroupCall(group) } label: { Image(systemName: "phone.fill") }
+                        .accessibilityLabel("Ara")
                 }
-                if group.role(of: model.kodeID) == .admin {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button { showSettings = true } label: { Image(systemName: "gearshape") }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button("Grup bilgisi") { showInfo = true }
+                        Button("Üyeler") { showMembers = true }
+                        if !group.inviteCode.isEmpty {
+                            ShareLink(item: model.groupShareLink(group)) { Text("Davet linki") }
+                        }
+                        Button(model.isChatMuted("g:\(group.id)") ? "Sesi aç" : "Sessize al") {
+                            if model.isChatMuted("g:\(group.id)") { model.muteChat("g:\(group.id)", option: "off") }
+                            else { model.muteChat("g:\(group.id)", option: "forever") }
+                        }
+                        Button("Medya") { showMedia = true }
+                        Button("Ara") { model.startGroupCall(group) }
+                        Button("Sohbeti temizle", role: .destructive) { confirmClear = true }
+                        Button("Gruptan ayrıl", role: .destructive) { confirmLeave = true }
+                        if group.role(of: model.kodeID) == .admin {
+                            Button("Düzenle") { showSettings = true }
+                            Button("Üye çıkar") { confirmKick = true }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
                     }
+                    .accessibilityLabel("Grup seçenekleri")
                 }
             }
             .sheet(isPresented: $showMembers) { GroupMembersSheet(groupID: groupID) }
+            .sheet(isPresented: $showInfo) { GroupMembersSheet(groupID: groupID) }
+            .sheet(isPresented: $showMedia) { ChatMediaGallery(threadID: "g:\(group.id)") }
             .sheet(isPresented: $showSettings) {
                 ThreadSettingsSheet(threadID: "g:\(group.id)", members: group.members, retention: group.retention, shareHistory: group.shareHistory)
             }
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Temizle") { model.clearThread("g:\(group.id)") }
+            .confirmationDialog("Sohbeti temizle", isPresented: $confirmClear, titleVisibility: .visible) {
+                Button("Sohbeti temizle", role: .destructive) { model.clearThread("g:\(group.id)") }
+                Button("Vazgeç", role: .cancel) {}
+            }
+            .confirmationDialog("Gruptan ayrıl", isPresented: $confirmLeave, titleVisibility: .visible) {
+                Button("Gruptan ayrıl", role: .destructive) { model.leaveGroup(group) }
+                Button("Vazgeç", role: .cancel) {}
+            }
+            .confirmationDialog("Üye çıkar", isPresented: $confirmKick, titleVisibility: .visible) {
+                ForEach(group.members.filter { $0.id != model.kodeID }) { member in
+                    Button(member.displayName, role: .destructive) { model.kickMember(member.id, from: group) }
                 }
+                Button("Vazgeç", role: .cancel) {}
             }
         } else {
             KODEEmptyState(icon: "person.3", title: "Grup bulunamadı", detail: "Bu grup artık bu cihazda yok.")
@@ -141,6 +180,17 @@ struct GroupMembersSheet: View {
                                     .font(.caption)
                             }
                         }
+                        .contextMenu {
+                            if let contact = model.contacts.first(where: { $0.id == member.id }) {
+                                Button("Mesaj") { model.pendingOpenChatID = contact.id; model.selectedTab = 0 }
+                            }
+                            if group.role(of: model.kodeID) == .admin, member.id != model.kodeID {
+                                Button(member.role == .admin ? "Yöneticiliği kaldır" : "Yönetici yap") {
+                                    model.setGroupAdmin(member.id, admin: member.role != .admin, in: group)
+                                }
+                                Button("Çıkar", role: .destructive) { model.kickMember(member.id, from: group) }
+                            }
+                        }
                     }
                     Button("Gruptan ayrıl", role: .destructive) { model.leaveGroup(group) }
                     if group.role(of: model.kodeID) == .admin {
@@ -156,6 +206,23 @@ struct GroupMembersSheet: View {
                 }
             }
             .navigationTitle("Üyeler")
+            .safeAreaInset(edge: .bottom) {
+                if let group = model.groups.first(where: { $0.id == groupID }) {
+                    VStack(spacing: 8) {
+                        if group.inviteCode.isEmpty, group.role(of: model.kodeID) == .admin {
+                            Button("Davet bağlantısı oluştur") { model.rotateGroupInvite(group) }
+                        } else if !group.inviteCode.isEmpty {
+                            ShareLink(item: model.groupShareLink(group)) {
+                                Label("Grup bağlantısını paylaş", systemImage: "square.and.arrow.up")
+                            }
+                        }
+                        if group.role(of: model.kodeID) == .admin, !group.inviteCode.isEmpty {
+                            Button("Bağlantıyı yenile / iptal et") { model.rotateGroupInvite(group) }
+                        }
+                    }
+                    .padding()
+                }
+            }
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Kapat") { dismiss() } } }
         }
     }

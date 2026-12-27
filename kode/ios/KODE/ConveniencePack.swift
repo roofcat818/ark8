@@ -275,6 +275,11 @@ struct PhotoViewer: View {
                 Spacer()
             }
         }
+        .gesture(
+            DragGesture().onEnded { value in
+                if value.translation.height > 80 { dismiss() }
+            }
+        )
     }
 }
 
@@ -309,6 +314,14 @@ struct MediaBubble: View {
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            Button("Paylaş") {
+                if let image { UIPasteboard.general.image = image; model.toast = "Kopyalandı" }
+            }
+            Button("Kopyala") {
+                if let image { UIPasteboard.general.image = image; model.toast = "Kopyalandı" }
+            }
+        }
         .task {
             if model.settings.mediaAutoDownload { await load() }
         }

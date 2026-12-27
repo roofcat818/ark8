@@ -3,6 +3,21 @@ import XCTest
 import Crypto
 
 final class KODECoreTests: XCTestCase {
+    func testAccountCryptoRoundTrip() throws {
+        XCTAssertEqual(AccountUsername.normalize("Kaan_1"), "kaan_1")
+        XCTAssertNil(AccountUsername.normalize("admin"))
+        let keys = try AccountCrypto.derive(password: "correct horse", username: "kaan_1", iterations: 1_000)
+        let again = try AccountCrypto.derive(password: "correct horse", username: "kaan_1", iterations: 1_000)
+        XCTAssertEqual(keys, again)
+        let agreement = Data(repeating: 7, count: 32)
+        let signing = Data(repeating: 9, count: 32)
+        let blob = try AccountCrypto.sealIdentity(agreementPrivate: agreement, signingPrivate: signing, wrapKey: keys.wrapKey)
+        let opened = try AccountCrypto.openIdentity(blob: blob, wrapKey: keys.wrapKey)
+        XCTAssertEqual(opened.agreement, agreement)
+        XCTAssertEqual(opened.signing, signing)
+        XCTAssertThrowsError(try AccountCrypto.openIdentity(blob: blob, wrapKey: Data(repeating: 1, count: 32)))
+    }
+
     func testIdentityCodeFormat() {
         let id = LocalIdentity.generate()
         XCTAssertTrue(IdentityCode.isWellFormed(id.kodeID))
@@ -41,6 +56,8 @@ final class KODECoreTests: XCTestCase {
 
     func testMeetCodeNormalizationAndOutboxRetryBudget() {
         XCTAssertEqual(MeetCode.normalize("kode://meet/kizil-482-kurt"), "KIZIL-482-KURT")
+        XCTAssertEqual(MeetCode.normalize("https://kode-relay.kode-relay.workers.dev/l/meet/KIZIL-482-KURT"), "KIZIL-482-KURT")
+        XCTAssertEqual(AlanInvite.code(from: "https://kode-relay.kode-relay.workers.dev/l/alan/ABCD1234"), "ABCD1234")
         XCTAssertTrue(MeetCode.isWellFormed("KIZIL-482-KURT"))
         XCTAssertEqual(MeetCode.slotToken(for: "kizil-482-kurt"), MeetCode.slotToken(for: "KIZIL-482-KURT"))
         XCTAssertTrue(OutboxRetry.shouldRetry(attempt: 3))

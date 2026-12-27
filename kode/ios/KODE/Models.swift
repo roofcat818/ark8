@@ -33,6 +33,8 @@ struct Contact: Identifiable, Codable, Equatable {
     var lastSeenAt: Date? = nil
     var presenceNote: String = ""
     var keyChanged: Bool = false
+    var username: String = ""
+    var hideUsername: Bool = false
 
     var publicIdentity: IdentityPublic {
         IdentityPublic(agreement: agreementPub, signing: signingPub)
@@ -607,6 +609,7 @@ struct KODESettings: Codable, Equatable {
     var screenshotAlerts: Bool = true
     var readReceipts: Bool = true
     var hideLastSeen: Bool = false
+    var hideUsername: Bool = false
     var linkPreviews: Bool = true
     var mediaAutoDownload: Bool = true
     var radioAutoPlay: Bool = true
@@ -662,7 +665,7 @@ struct KODESettings: Codable, Equatable {
         case radioClickHaptic, radioChirp, defaultComposer, liveRadio, proximityEarpiece
         case bubbleStyle, fontSize, enterToSend, viewOnceDefault, stripEXIF
         case hideNotificationPreview, quietHours, callNotifications
-        case disablePredictiveKeyboard, alternateIcon
+        case disablePredictiveKeyboard, alternateIcon, hideUsername
     }
 
     init() {}
@@ -722,6 +725,7 @@ struct KODESettings: Codable, Equatable {
         callNotifications = try c.decodeIfPresent(Bool.self, forKey: .callNotifications) ?? true
         disablePredictiveKeyboard = try c.decodeIfPresent(Bool.self, forKey: .disablePredictiveKeyboard) ?? true
         alternateIcon = try c.decodeIfPresent(String.self, forKey: .alternateIcon) ?? "AppIcon"
+        hideUsername = try c.decodeIfPresent(Bool.self, forKey: .hideUsername) ?? false
     }
 }
 

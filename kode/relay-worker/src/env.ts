@@ -1,6 +1,7 @@
 export interface Env {
   RELAY_HUB: DurableObjectNamespace;
   CALL_ROSTER: DurableObjectNamespace;
+  ACCOUNTS: DurableObjectNamespace;
   FEED_BUCKET?: R2Bucket;
   ALLOWED_COUNTRIES?: string;
   IP_LIMITER?: RateLimit;

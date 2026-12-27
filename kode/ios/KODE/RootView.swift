@@ -51,6 +51,20 @@ struct RootView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 20))
             }
 
+            if model.onboarded, !model.relayConnected, !model.settings.demoMode {
+                VStack {
+                    Text("Bağlanıyor…")
+                        .font(KODEType.caption.weight(.semibold))
+                        .foregroundStyle(model.palette.text)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(model.palette.elevated)
+                        .clipShape(Capsule())
+                        .padding(.top, 54)
+                    Spacer()
+                }
+            }
+
             if model.callMinimized, let call = model.activeCall {
                 VStack {
                     CallMinimizedBar(call: call)
@@ -142,13 +156,8 @@ struct RootView: View {
                 }
             }
         )) { call in
-            Group {
-                if call.contactID.hasPrefix("g:") || call.contactID.hasPrefix("a:") {
-                    GroupCallView(call: call)
-                } else {
-                    VoiceCallView(call: call)
-                }
-            }
+            VoiceCallView(call: call)
+            .toolbar(.hidden, for: .tabBar)
             .transition(.opacity.combined(with: .scale(scale: 0.98)))
         }
     }

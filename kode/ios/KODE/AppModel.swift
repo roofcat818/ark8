@@ -121,7 +121,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     private var backgroundedAt: Date?
     private var lastActivitySent: [String: Date] = [:]
     private var typingExpiry: [String: Date] = [:]
-    private var callContactID: String?
+    var callContactID: String?
     var callRoom = ""
     private var callSecret = Data()
     var callKey = Data()
@@ -191,6 +191,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     init() {
         Hardening.applyProcessWide()
+        InstallBootstrap.run()
         IdentitySchemaMigration.run()
         identity = IdentityStore()
         RelayAuth.configure(privateKey: identity.identity.signingPrivate)
@@ -251,12 +252,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         relay.onPollCycle = { [weak self] in
             Task { @MainActor in
                 self?.flushOutbox()
-                self?.retryPendingInvites()
             }
         }
         relay.connect(urlString: Self.liveRelayURL)
         watchOwnInbox()
-        if onboarded { startMeetCode() }
+        if onboarded { watchOwnInbox() }
         refreshCoverTraffic()
         settings.alternateIcon = settings.theme.iconName
         applyIcon()
@@ -312,10 +312,32 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     func startMeetCode() {
         sessionInviteCode = MeetCode.generate()
         meetExpiresAt = Date().addingTimeInterval(MeetCode.ttl)
-        guard let blob = try? handshakeCard().sealedBlob() else { return }
-        relay.createHandshake(slot: MeetCode.slotToken(for: sessionInviteCode), card: blob) { [weak self] ok in
-            if ok { self?.pollMeetClaim() }
+        guard let blob = try? handshakeCard().sealedBlob() else {
+            toast = "Davet kartı hazırlanamadı"
+            return
         }
+        relay.createHandshake(slot: MeetCode.slotToken(for: sessionInviteCode), card: blob) { [weak self] ok in
+            if ok {
+                self?.pollMeetClaim()
+            } else {
+                self?.toast = "Buluşma kodu yayınlanamadı"
+            }
+        }
+    }
+
+    var profileShareLink: String {
+        let user = UserDefaults.standard.string(forKey: "kode.username") ?? ""
+        let base = RelayConfig.baseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        if !user.isEmpty, !settings.hideUsername {
+            return "\(base)/l/u/\(user)"
+        }
+        if sessionInviteCode.isEmpty { startMeetCode() }
+        return "\(base)/l/meet/\(sessionInviteCode)"
+    }
+
+    var meetShareLink: String {
+        let base = RelayConfig.baseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        return "\(base)/l/meet/\(sessionInviteCode)"
     }
 
     private func pollMeetClaim() {
@@ -329,7 +351,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 self.toast = "Kişi eklendi"
                 return
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
                 self.pollMeetClaim()
             }
         }
@@ -342,6 +364,12 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     func restore() {
         guard let snap = vault.load() else { return }
         contacts = snap.contacts
+        let savedNames = UserDefaults.standard.dictionary(forKey: "kode.contactUsernames") as? [String: String] ?? [:]
+        let hiddenNames = Set(UserDefaults.standard.stringArray(forKey: "kode.hiddenUsernames") ?? [])
+        for idx in contacts.indices {
+            contacts[idx].username = savedNames[contacts[idx].id] ?? contacts[idx].username
+            contacts[idx].hideUsername = hiddenNames.contains(contacts[idx].id)
+        }
         messages = snap.messages.map { message in
             var copy = message
             copy.expiresAt = MessageExpiry.clamped(
@@ -418,8 +446,12 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             feedActivity: feedActivity
         )
         persistWork?.cancel()
+        let names = Dictionary(uniqueKeysWithValues: contacts.map { ($0.id, $0.username) })
+        let hidden = contacts.filter(\.hideUsername).map(\.id)
         let work = DispatchWorkItem { [vault] in
             vault.save(snapshot)
+            UserDefaults.standard.set(names, forKey: "kode.contactUsernames")
+            UserDefaults.standard.set(hidden, forKey: "kode.hiddenUsernames")
         }
         persistWork = work
         persistQueue.asyncAfter(deadline: .now() + 0.28, execute: work)
@@ -447,6 +479,114 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         persistQueue.sync { vault.save(snapshot) }
     }
 
+    func registerAccount(username: String, password: String, displayName: String) async -> Bool {
+        guard let normalized = AccountUsername.normalize(username), password.count >= 8 else {
+            toast = "Kullanıcı adı veya parola geçersiz"
+            return false
+        }
+        do {
+            let keys = try AccountCrypto.derive(password: password, username: normalized)
+            let blob = try AccountCrypto.sealIdentity(
+                agreementPrivate: identity.identity.agreementPrivate.rawRepresentation,
+                signingPrivate: identity.identity.signingPrivate.rawRepresentation,
+                wrapKey: keys.wrapKey
+            )
+            let identityHex = SHA256.hash(data: identity.publicIdentity.signing).map { String(format: "%02x", $0) }.joined()
+            let ok = await AccountClient.register(
+                username: normalized,
+                authKey: keys.authKey,
+                blob: blob,
+                identity: identityHex,
+                agreementPub: identity.publicIdentity.agreement,
+                signingPub: identity.publicIdentity.signing,
+                displayName: displayName,
+                inbox: ownInbox
+            )
+            guard ok else {
+                toast = "Hesap oluşturulamadı"
+                return false
+            }
+            UserDefaults.standard.set(normalized, forKey: "kode.username")
+            profile.displayName = displayName
+            completeOnboarding()
+            return true
+        } catch {
+            toast = "Hesap oluşturulamadı"
+            return false
+        }
+    }
+
+    func loginAccount(username: String, password: String) async -> Bool {
+        guard let normalized = AccountUsername.normalize(username) else {
+            toast = "Giriş yapılamadı"
+            return false
+        }
+        do {
+            let keys = try AccountCrypto.derive(password: password, username: normalized)
+            guard let json = await AccountClient.login(username: normalized, authKey: keys.authKey),
+                  let blobB64 = json["blob"] as? String,
+                  let blob = Data(base64Encoded: blobB64) else {
+                toast = "Giriş yapılamadı"
+                return false
+            }
+            let opened = try AccountCrypto.openIdentity(blob: blob, wrapKey: keys.wrapKey)
+            guard let agreement = try? Curve25519.KeyAgreement.PrivateKey(rawRepresentation: opened.agreement),
+                  let signing = try? Curve25519.Signing.PrivateKey(rawRepresentation: opened.signing) else {
+                toast = "Giriş yapılamadı"
+                return false
+            }
+            identity.replace(LocalIdentity(agreementPrivate: agreement, signingPrivate: signing))
+            RelayAuth.configure(privateKey: signing)
+            UserDefaults.standard.set(normalized, forKey: "kode.username")
+            if let name = json["displayName"] as? String, !name.isEmpty {
+                profile.displayName = name
+            }
+            restore()
+            onboarded = true
+            profile.setupComplete = true
+            watchOwnInbox()
+            persist()
+            return true
+        } catch {
+            toast = "Giriş yapılamadı"
+            return false
+        }
+    }
+
+    func addFriend(username: String) async {
+        guard let normalized = AccountUsername.normalize(username) else {
+            toast = "Kullanıcı adı geçersiz"
+            return
+        }
+        if normalized == UserDefaults.standard.string(forKey: "kode.username") {
+            toast = "Bu sizin kullanıcı adınız"
+            return
+        }
+        guard let json = await AccountClient.lookup(username: normalized),
+              let agreementB64 = json["agreementPub"] as? String,
+              let signingB64 = json["signingPub"] as? String,
+              let agreement = Data(base64Encoded: agreementB64),
+              let signing = Data(base64Encoded: signingB64) else {
+            toast = "Kullanıcı bulunamadı"
+            return
+        }
+        let card = HandshakeCard(
+            kodeID: IdentityCode.derive(from: IdentityPublic(agreement: agreement, signing: signing)),
+            displayName: (json["displayName"] as? String) ?? normalized,
+            avatarStyle: "anonim",
+            agreementPub: agreement,
+            signingPub: signing,
+            inboxToken: (json["inbox"] as? String) ?? "",
+            bio: nil,
+            presence: nil,
+            photoJPEG: nil,
+            avatarHidden: false,
+            aboutHidden: false
+        )
+        saveHandshakeContact(card)
+        toast = "Kişi eklendi"
+    }
+
     func completeOnboarding() {
         let name = profile.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else {
@@ -462,7 +602,6 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         profile.avatarSymbol = profile.avatarPreset.symbol
         profile.setupComplete = true
         onboarded = true
-        startMeetCode()
         persist()
         broadcastProfile()
     }
@@ -635,6 +774,12 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         deleteChat(contact)
     }
 
+    func setHideUsername(_ contact: Contact, _ hidden: Bool) {
+        guard let idx = contacts.firstIndex(where: { $0.id == contact.id }) else { return }
+        contacts[idx].hideUsername = hidden
+        persist()
+    }
+
     func setArchived(_ contact: Contact, _ archived: Bool) {
         guard let idx = contacts.firstIndex(where: { $0.id == contact.id }) else { return }
         contacts[idx].archived = archived
@@ -793,6 +938,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
     }
     var archivedContacts: [Contact] { contacts.filter(\.archived) }
+    var archivedUnreadTotal: Int { archivedContacts.reduce(0) { $0 + unreadCount(for: $1.id) } }
     var blockedContacts: [Contact] { contacts.filter(\.blocked) }
 
     func ensureDemoPeer() {
@@ -1383,12 +1529,24 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func claimMeetCode(_ raw: String) {
-        let code = MeetCode.normalize(raw)
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.uppercased().hasPrefix("KODE1|") {
+            addContactFromIdentityQR(trimmed)
+            return
+        }
+        if let user = Self.username(fromShare: trimmed) {
+            Task { await addFriend(username: user) }
+            return
+        }
+        let code = MeetCode.normalize(trimmed)
         guard MeetCode.isWellFormed(code) else {
             toast = "Buluşma parolası geçersiz"
             return
         }
-        guard let blob = try? handshakeCard().sealedBlob() else { return }
+        guard let blob = try? handshakeCard().sealedBlob() else {
+            toast = "Davet kartı hazırlanamadı"
+            return
+        }
         relay.claimHandshake(slot: MeetCode.slotToken(for: code), card: blob) { [weak self] hostBlob in
             guard let self else { return }
             guard let hostBlob, let card = try? HandshakeCard.open(blob: hostBlob) else {
@@ -1398,6 +1556,50 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             self.saveHandshakeContact(card)
             self.toast = "Kişi eklendi"
         }
+    }
+
+    private func addContactFromIdentityQR(_ raw: String) {
+        let parts = raw.split(separator: "|").map(String.init)
+        guard parts.count >= 4,
+              let agreement = Hex.decode(parts[2]),
+              let signing = Hex.decode(parts[3]),
+              agreement.count == 32,
+              signing.count == 32 else {
+            toast = "QR kod geçersiz"
+            return
+        }
+        let card = HandshakeCard(
+            kodeID: parts[1],
+            displayName: parts[1],
+            avatarStyle: "anonim",
+            agreementPub: agreement,
+            signingPub: signing,
+            inboxToken: BlindMailbox.inboxTokenHex(agreementPublic: agreement),
+            bio: nil,
+            presence: nil,
+            photoJPEG: nil,
+            avatarHidden: false,
+            aboutHidden: false
+        )
+        if card.kodeID == kodeID {
+            toast = "Bu sizin kodunuz"
+            return
+        }
+        saveHandshakeContact(card)
+        toast = "Kişi eklendi"
+    }
+
+    static func username(fromShare raw: String) -> String? {
+        let lower = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let prefixes = ["kode://u/", "/l/u/"]
+        for prefix in prefixes {
+            if let range = lower.range(of: prefix) {
+                let name = String(lower[range.upperBound...]).split(separator: "/").first.map(String.init) ?? ""
+                return AccountUsername.normalize(name)
+            }
+        }
+        if lower.hasPrefix("@") { return AccountUsername.normalize(String(lower.dropFirst())) }
+        return nil
     }
 
     var qrPayload: String {
@@ -1483,6 +1685,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     private func finishAnsweringIncomingCall() {
+        if let call = incomingCall, call.contactID.hasPrefix("g:") || call.contactID.hasPrefix("a:") {
+            answerSharedCall()
+            return
+        }
         guard var call = incomingCall, let contact = contacts.first(where: { $0.id == call.contactID }) else { return }
         incomingCall = nil
         call.missed = false
@@ -1594,6 +1800,27 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         restoreCallAudio()
     }
 
+    func flipCallCamera() {
+        callCamera.flip()
+    }
+
+    func inviteContactToActiveCall(_ contact: Contact) {
+        guard contact.displayedPresence != .offline else {
+            toast = "Kişi çevrimdışı"
+            return
+        }
+        if let call = activeCall, call.contactID.hasPrefix("g:"),
+           let group = groups.first(where: { "g:\($0.id)" == call.contactID }) {
+            inviteToGroup(contact, group: group)
+            return
+        }
+        if let call = activeCall, call.contactID.hasPrefix("a:") {
+            toast = "Alan aramasına yalnızca Alan üyeleri katılabilir"
+            return
+        }
+        toast = "Kişi eklemek için grup araması gerekir"
+    }
+
     func toggleCallCamera() {
         if callCameraOn {
             stopCallCamera()
@@ -1644,25 +1871,41 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     func toggleCallScreenShare() {
         if callScreenOn {
             Task { @MainActor in
-                _ = await self.sfu.setScreenShareEnabled(false)
+                if self.usingSFU {
+                    _ = await self.sfu.setScreenShareEnabled(false)
+                } else {
+                    self.webrtc.setScreenShareEnabled(false)
+                }
                 self.callScreenOn = false
+                self.webrtcLocalTrack = nil
                 self.noteCallVideoChanged()
             }
             return
         }
         Task { @MainActor in
-            if let roster = self.sfuRoster, !roster.cameraSlotsFree {
-                self.toast = "Aynı anda en fazla 4 kamera açılabilir"
+            if self.usingSFU {
+                if let roster = self.sfuRoster, !roster.cameraSlotsFree {
+                    self.toast = "Aynı anda en fazla 4 kamera açılabilir"
+                    return
+                }
+                let ok = await self.sfu.setScreenShareEnabled(true)
+                if ok {
+                    self.callScreenOn = true
+                    self.callCameraOn = false
+                    self.webrtcLocalTrack = nil
+                    self.noteCallVideoChanged()
+                } else {
+                    self.toast = "Ekran paylaşımı başlatılamadı"
+                }
                 return
             }
-            let ok = await self.sfu.setScreenShareEnabled(true)
-            if ok {
-                self.callScreenOn = true
-                self.callCameraOn = false
-                self.noteCallVideoChanged()
-            } else {
-                self.toast = "Ekran paylaşımı başlatılamadı"
-            }
+            self.webrtc.setCameraEnabled(false)
+            self.webrtc.setScreenShareEnabled(true)
+            self.callScreenOn = true
+            self.callCameraOn = false
+            self.webrtcLocalTrack = nil
+            self.sendWebRTCSignal(type: "screen", cameraOn: true)
+            self.noteCallVideoChanged()
         }
     }
 
@@ -1741,6 +1984,12 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         selectedTab = 0
         pendingOpenGroupID = nil
         pendingOpenChatID = call.contactID
+    }
+
+    func markChatUnread(_ threadID: String) {
+        chatLastRead[threadID] = .distantPast
+        refreshAppBadge()
+        persistChatPrefs()
     }
 
     func markChatRead(_ threadID: String) {
@@ -1878,6 +2127,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 self.sfu.stop()
                 if let contact = self.contacts.first(where: { $0.id == self.callContactID }) {
                     self.startWebRTC(with: contact)
+                } else {
+                    self.toast = "Grup araması bağlanamadı"
+                    self.callPhase = "failed"
                 }
             }
         }
@@ -1928,7 +2180,37 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             sfu.stop()
             if let contact = contacts.first(where: { $0.id == callContactID }) {
                 startWebRTC(with: contact)
+            } else {
+                toast = "Grup araması bağlanamadı"
+                callPhase = "failed"
             }
+        }
+    }
+
+    func presentSharedCall(contactID: String, title: String) {
+        guard activeCall == nil, incomingCall == nil else { return }
+        incomingCall = CallRecord(
+            id: UUID().uuidString,
+            contactID: contactID,
+            contactName: title,
+            outgoing: false,
+            missed: false,
+            startedAt: Date(),
+            duration: 0,
+            relayed: false,
+            expiresAt: AutoDestructEngine.expiry(createdAt: Date(), interval: .twentyFourHours)
+        )
+    }
+
+    func answerSharedCall() {
+        guard let call = incomingCall else { return }
+        incomingCall = nil
+        if call.contactID.hasPrefix("g:"), let group = groups.first(where: { "g:\($0.id)" == call.contactID }) {
+            startGroupCall(group)
+        } else if let ids = CallChrome.alanRoomIDs(from: call.contactID),
+                  let alan = alanlar.first(where: { $0.id == ids.alanID }),
+                  let room = alan.rooms.first(where: { $0.id == ids.roomID }) {
+            startAlanRoomCall(alan: alan, room: room)
         }
     }
 
@@ -2307,6 +2589,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             for contact in peers {
                 await self.transmitAndWait(kind: .accountDestroyed, body: Data("destroyed".utf8), to: contact)
             }
+            _ = await AccountClient.deleteAccount(mailbox: inbox)
             await self.relay.purgeAndWait(inbox)
             self.relay.disconnect()
             self.silentWipe(reinitialize: true)
@@ -2334,7 +2617,16 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         if let photo = profile.photoFile { vault.deleteBlob(photo) }
         vault.wipeFiles()
         KeychainStore.wipeAll()
+        UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
+        UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+        UNUserNotificationCenter.current().setBadgeCount(0)
+        for key in UserDefaults.standard.dictionaryRepresentation().keys where key.hasPrefix("kode.") && key != InstallBootstrap.marker {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
         contacts = []
+        pendingInvites = []
+        feedActivity = []
+        incomingBanner = nil
         messages = []
         calls = []
         groups = []
@@ -2476,7 +2768,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @discardableResult
     func relayDidReceive(mailbox: String, id: String, blob: Data) -> Bool {
         if isKnownSocialMailbox(mailbox) {
-            if ingestGroupBlob(mailbox: mailbox, blob: blob) || ingestAlanRoomBlob(mailbox: mailbox, blob: blob) {
+            if ingestGroupBlob(mailbox: mailbox, blob: blob) || ingestAlanRoomBlob(mailbox: mailbox, blob: blob) || ingestAlanMembership(mailbox: mailbox, blob: blob) {
                 flushPersist()
                 return true
             }
@@ -2517,6 +2809,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         let key = mailbox.lowercased()
         if groups.contains(where: { $0.mailbox.lowercased() == key }) { return true }
         for alan in alanlar {
+            if alanMembershipMailbox(alan).lowercased() == key { return true }
             for room in alan.rooms where alanRoomMailbox(alan: alan, roomID: room.id).lowercased() == key {
                 return true
             }
@@ -2544,11 +2837,30 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         calls.removeAll { $0.contactID == contact.id }
         contacts.removeAll { $0.id == contact.id }
         sessions[contact.id] = nil
+        pendingInvites.removeAll { $0.peerID == contact.id }
+        feedActivity.removeAll { $0.actorID == contact.id }
+        let ownedGroups = groups.filter { $0.role(of: contact.id) == .admin }.map(\.id)
+        let ownedAlans = alanlar.filter { $0.members.first(where: { $0.id == contact.id })?.role == .admin }.map(\.id)
+        for id in ownedGroups {
+            if let group = groups.first(where: { $0.id == id }) { leaveGroup(group) }
+            toast = "Bu grup silindi"
+        }
+        for id in ownedAlans {
+            if let alan = alanlar.first(where: { $0.id == id }) { leaveAlan(alan) }
+            toast = "Bu Alan silindi"
+        }
+        for idx in groups.indices {
+            groups[idx].members.removeAll { $0.id == contact.id }
+        }
+        for idx in alanlar.indices {
+            alanlar[idx].members.removeAll { $0.id == contact.id }
+        }
         if activeChatID == contact.id {
             activeChatID = nil
             toast = "Karşı taraf hesabını imha etti"
         }
         persist()
+        watchSocialMailboxes()
     }
 
     @discardableResult
@@ -2579,6 +2891,24 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             watchOwnInbox()
             flushOutbox()
             retryPendingInvites()
+            syncCirclesFromServer()
+        }
+    }
+
+    func relayDidCircle(event: String, id: String, kind: String, member: String?) {
+        if event == "group_deleted" || (event == "alan_deleted" && kind == "alan") || event == "alan_deleted" {
+            if kind == "group", let group = groups.first(where: { $0.id == id }) {
+                leaveGroup(group)
+                toast = "Bu grup silindi"
+            }
+            if kind == "alan", let alan = alanlar.first(where: { $0.id == id }) {
+                leaveAlan(alan)
+                toast = "Bu Alan silindi"
+            }
+            return
+        }
+        if event == "member_removed", let member {
+            dropCircleMember(kind: kind, id: id, identity: member)
         }
     }
 
@@ -2886,6 +3216,13 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     private func presentIncoming(from contact: Contact, preview: String) {
         guard activeChatID != contact.id else { return }
+        if let active = activeChatID, active.hasPrefix("g:") || active.hasPrefix("a:") {
+            let inGroup = groups.contains { "g:\($0.id)" == active && $0.members.contains(where: { $0.id == contact.id }) }
+            let inAlan = alanlar.contains { alan in
+                active.hasPrefix("a:\(alan.id):") && alan.members.contains(where: { $0.id == contact.id })
+            }
+            if inGroup || inAlan { return }
+        }
         incomingBanner = IncomingBanner(
             contactID: contact.id,
             name: contact.shownName,
@@ -2893,6 +3230,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         )
         haptics.softTick()
         haptics.playEffectSound("fx-notify")
+        let shown = contact.id
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+            guard let self, self.incomingBanner?.contactID == shown else { return }
+            self.incomingBanner = nil
+        }
     }
 
     private func handleCallSignal(_ body: Data, from contact: Contact) {
@@ -3175,7 +3517,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 self.relay.keepWarm()
                 self.watchSocialMailboxes()
                 self.flushOutbox()
-                Task { _ = await self.relay.fetchTurnCredentials(); _ = await SFUClient.status() }
+                self.retryPendingInvites()
                 guard self.enteredBackground else { return }
                 self.enteredBackground = false
                 if self.isAuthenticating || Date() < self.recentlyUnlockedUntil { return }

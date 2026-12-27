@@ -77,10 +77,19 @@ public enum AlanInvite {
         "kode://alan/\(normalize(code))"
     }
 
+    public static func httpsLink(for code: String, base: String) -> String {
+        "\(base.trimmingCharacters(in: CharacterSet(charactersIn: "/")))/l/alan/\(normalize(code))"
+    }
+
     public static func code(from url: String) -> String? {
         let trimmed = url.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.lowercased().hasPrefix("kode://alan/") {
+        let lower = trimmed.lowercased()
+        if lower.hasPrefix("kode://alan/") {
             let code = normalize(String(trimmed.dropFirst("kode://alan/".count)))
+            return isWellFormed(code) ? code : nil
+        }
+        if let marker = lower.range(of: "/l/alan/") {
+            let code = normalize(String(trimmed[marker.upperBound...]))
             return isWellFormed(code) ? code : nil
         }
         return isWellFormed(trimmed) ? normalize(trimmed) : nil

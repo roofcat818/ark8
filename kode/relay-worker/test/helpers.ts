@@ -67,6 +67,7 @@ export async function signHeaders(
     "x-kode-sig": bytesToB64url(sig),
     "cf-connecting-ip": identity.ip,
     "cf-ipcountry": "TR",
+    "x-kode-client": "3",
   };
 }
 
@@ -124,6 +125,7 @@ export async function openWs(identity: TestIdentity): Promise<WebSocket> {
   const headers = {
     ...(await signHeaders(identity, "GET", path, new ArrayBuffer(0))),
     Upgrade: "websocket",
+    "x-kode-client": "3",
   };
   let lastError: unknown;
   for (let attempt = 0; attempt < 4; attempt++) {
@@ -133,6 +135,7 @@ export async function openWs(identity: TestIdentity): Promise<WebSocket> {
         ...(await signHeaders(identity, "GET", path, new ArrayBuffer(0))),
         Upgrade: "websocket",
         "cf-ipcountry": "TR",
+        "x-kode-client": "3",
       },
       });
       const socket = response.webSocket;

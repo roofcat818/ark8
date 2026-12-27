@@ -40,6 +40,17 @@ struct ContactsView: View {
                             model.removeContact(contact)
                         }
                     }
+                    .contextMenu {
+                        Button("Mesaj") { model.pendingOpenChatID = contact.id; model.selectedTab = 0 }
+                        Button("Ara") { model.startCall(with: contact) }
+                        Button("Profili gör") { model.pendingOpenChatID = contact.id; model.selectedTab = 0 }
+                        Button(contact.hideUsername ? "Kullanıcı adını göster" : "Kullanıcı adını gizle") {
+                            model.setHideUsername(contact, !contact.hideUsername)
+                        }
+                        Button(contact.blocked ? "Engeli kaldır" : "Engelle", role: .destructive) {
+                            model.setBlocked(contact, !contact.blocked)
+                        }
+                    }
                 }
             }
             .scrollContentBackground(.hidden)
@@ -48,7 +59,7 @@ struct ContactsView: View {
             .navigationBarTitleDisplayMode(.large)
             .kodeScrollChrome()
             .toolbar {
-                ToolbarItemGroup(placement: .topBarLeading) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
                     Button { showScanner = true } label: { Image(systemName: "qrcode.viewfinder") }
                         .foregroundStyle(model.palette.accent)
                     Button { showManual = true } label: { Image(systemName: "plus") }
@@ -64,7 +75,7 @@ struct ContactsView: View {
             .sheet(isPresented: $showManual) {
                 NavigationStack {
                     Form {
-                        if let image = QRRenderer.image(from: model.qrPayload) {
+                        if let image = QRRenderer.image(from: model.sessionInvitePayload.isEmpty ? model.qrPayload : model.sessionInvitePayload) {
                             Image(uiImage: image)
                                 .interpolation(.none)
                                 .resizable()
@@ -72,9 +83,19 @@ struct ContactsView: View {
                                 .frame(width: 180, height: 180)
                                 .frame(maxWidth: .infinity)
                         }
-                        Text("Karşı taraf bu QR kodu tarasın.")
+                        Text("Karşı taraf bu buluşma QR kodunu tarasın.")
+                            .onAppear {
+                                if model.sessionInviteCode.isEmpty { model.startMeetCode() }
+                            }
                             .font(.footnote)
                             .foregroundStyle(model.palette.secondary)
+                        TextField("@kullanıcı", text: $manualCode)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        Button("Kullanıcı adıyla ekle") {
+                            Task { await model.addFriend(username: manualCode) }
+                            showManual = false
+                        }
                         TextField(model.t("contacts.add"), text: $manualCode)
                             .textInputAutocapitalization(.characters)
                             .autocorrectionDisabled()
@@ -96,6 +117,7 @@ struct ContactsView: View {
 
 struct QRScannerSheet: View {
     var onCode: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
     @StateObject private var holder = ScannerHolder()
 
     var body: some View {
@@ -103,11 +125,23 @@ struct QRScannerSheet: View {
             CameraPreview(session: holder.controller.session)
                 .ignoresSafeArea()
             VStack {
+                HStack {
+                    Button("Kapat") { dismiss() }
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(.black.opacity(0.55))
+                        .clipShape(Capsule())
+                    Spacer()
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 16)
                 Text("QR kodu çerçeveye alın")
                     .padding(8)
                     .background(.ultraThinMaterial)
                     .clipShape(Capsule())
-                    .padding(.top, 24)
+                    .padding(.top, 12)
                 Spacer()
             }
         }

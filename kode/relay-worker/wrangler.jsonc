@@ -9,11 +9,15 @@
     "bindings": [
       {
         "name": "RELAY_HUB",
-        "class_name": "RelayHub"
+        "class_name": "RelayHubV3"
       },
       {
         "name": "CALL_ROSTER",
-        "class_name": "CallRoster"
+        "class_name": "CallRosterV3"
+      },
+      {
+        "name": "ACCOUNTS",
+        "class_name": "AccountDirectory"
       }
     ]
   },
@@ -25,6 +29,11 @@
     {
       "tag": "v2",
       "new_sqlite_classes": ["CallRoster"]
+    },
+    {
+      "tag": "v3-clean",
+      "new_sqlite_classes": ["RelayHubV3", "CallRosterV3", "AccountDirectory"],
+      "deleted_classes": ["RelayHub", "CallRoster"]
     }
   ],
   "ratelimits": [

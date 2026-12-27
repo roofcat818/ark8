@@ -95,7 +95,7 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
         track.isEnabled = !muted
         audioTrack = track
         let audioInit = RTCRtpTransceiverInit()
-        audioInit.direction = .sendOnly
+        audioInit.direction = .sendRecv
         guard peer.addTransceiver(with: track, init: audioInit) != nil else {
             throw NSError(domain: "KODECall", code: 21, userInfo: [NSLocalizedDescriptionKey: "Ses kanalı açılamadı"])
         }
@@ -385,9 +385,10 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
             applyLowBandwidth(trackId: "kode-screen")
         }
         videoTrack?.isEnabled = true
-        onLocalVideo?(videoTrack)
+        onLocalVideo?(nil)
         screenShare.onFrame = { [weak self] frame in
-            self?.videoSource?.capturer(RTCVideoCapturer(), didCapture: frame)
+            guard let source = self?.videoSource else { return }
+            source.capturer(RTCVideoCapturer(), didCapture: frame)
         }
     }
 

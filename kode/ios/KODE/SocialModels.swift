@@ -10,6 +10,8 @@ struct KodeGroup: Identifiable, Codable, Equatable {
     var retention: ConversationRetention = .hours24
     var shareHistory: Bool = true
     var configEpoch: UInt64 = 0
+    var inviteCode: String = ""
+    var inviteExpiresAt: Date?
 
     var mailbox: String { GroupCrypto.mailboxToken(groupKey: key) }
     var isAdmin: Bool { false }
@@ -19,10 +21,10 @@ struct KodeGroup: Identifiable, Codable, Equatable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, key, members, createdAt, retention, shareHistory, configEpoch
+        case id, name, key, members, createdAt, retention, shareHistory, configEpoch, inviteCode, inviteExpiresAt
     }
 
-    init(id: String, name: String, key: Data, members: [GroupMember], createdAt: Date, retention: ConversationRetention = .hours24, shareHistory: Bool = true, configEpoch: UInt64 = 0) {
+    init(id: String, name: String, key: Data, members: [GroupMember], createdAt: Date, retention: ConversationRetention = .hours24, shareHistory: Bool = true, configEpoch: UInt64 = 0, inviteCode: String = "", inviteExpiresAt: Date? = nil) {
         self.id = id
         self.name = name
         self.key = key
@@ -31,6 +33,8 @@ struct KodeGroup: Identifiable, Codable, Equatable {
         self.retention = retention
         self.shareHistory = shareHistory
         self.configEpoch = configEpoch
+        self.inviteCode = inviteCode
+        self.inviteExpiresAt = inviteExpiresAt
     }
 
     init(from decoder: Decoder) throws {
@@ -43,6 +47,8 @@ struct KodeGroup: Identifiable, Codable, Equatable {
         retention = try c.decodeIfPresent(ConversationRetention.self, forKey: .retention) ?? .hours24
         shareHistory = try c.decodeIfPresent(Bool.self, forKey: .shareHistory) ?? true
         configEpoch = try c.decodeIfPresent(UInt64.self, forKey: .configEpoch) ?? 0
+        inviteCode = try c.decodeIfPresent(String.self, forKey: .inviteCode) ?? ""
+        inviteExpiresAt = try c.decodeIfPresent(Date.self, forKey: .inviteExpiresAt)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -55,6 +61,8 @@ struct KodeGroup: Identifiable, Codable, Equatable {
         try c.encode(retention, forKey: .retention)
         try c.encode(shareHistory, forKey: .shareHistory)
         try c.encode(configEpoch, forKey: .configEpoch)
+        try c.encode(inviteCode, forKey: .inviteCode)
+        try c.encodeIfPresent(inviteExpiresAt, forKey: .inviteExpiresAt)
     }
 }
 
@@ -122,6 +130,7 @@ struct KodeFeedItem: Identifiable, Codable, Equatable {
     var liked: Bool
     var comments: [KodeFeedComment]
     var viewCount: Int
+    var likeCount: Int? = nil
 
     var isExpired: Bool { Date() >= expiresAt }
 }

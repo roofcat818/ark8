@@ -21,6 +21,8 @@ export function requestCountry(request: Request): string {
 export function regionAllowed(request: Request, env: Env): boolean {
   const allowed = allowedCountries(env);
   if (allowed === null) return true;
+  const host = new URL(request.url).hostname;
+  if (host === "127.0.0.1" || host === "localhost") return true;
   const country = requestCountry(request);
   return allowed.includes(country);
 }

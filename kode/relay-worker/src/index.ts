@@ -22,14 +22,16 @@ import {
 import { getFeedObject, listFeedChildren, putFeedObject, type FeedKind } from "./feedstore";
 import { regionAllowed } from "./geo";
 import { proxyGifFile, rewriteGifItems, searchGifs, type GifItem } from "./gif";
-import { RelayHub } from "./hub";
+import { AccountDirectory } from "./accounts";
+import { RelayHubV3 } from "./hub";
 import { NonceCache, TokenBucket } from "./limits";
-import { CallRoster } from "./roster";
+import { CallRosterV3 } from "./roster";
 import { sfuConfigured, sfuPublicError, sfuRequest } from "./sfu";
 import { statusPage } from "./status";
 import { mintTurnCredentials } from "./turn";
 
-export { RelayHub, CallRoster };
+export { RelayHubV3 as RelayHub, CallRosterV3 as CallRoster, AccountDirectory };
+export { RelayHubV3, CallRosterV3 };
 
 const gifCache = new MemoryCache<GifItem[]>();
 const ipBuckets = new TokenBucket(8, 240);
@@ -81,6 +83,10 @@ const HUB_PATHS = new Set([
   "/v1/debug/stats",
   "/v1/alan/put",
   "/v1/alan/take",
+  "/v1/alan/drop",
+  "/v1/circle/put",
+  "/v1/circle/sync",
+  "/v1/circle/cascade",
 ]);
 
 export default {
@@ -98,6 +104,17 @@ export default {
     if (request.method === "GET" && path === "/health") {
       return json(200, { ok: true });
     }
+    if (request.method === "GET" && path === "/.well-known/apple-app-site-association") {
+      return new Response(JSON.stringify({
+        applinks: { apps: [], details: [{ appID: "app.kode.messenger", paths: ["/l/*"] }] },
+      }), { status: 200, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+    }
+    if (request.method === "GET" && path.startsWith("/l/")) {
+      const safe = path.replace(/[^A-Za-z0-9/_-]/g, "");
+      const scheme = safe.replace(/^\/l\//, "kode://");
+      const html = `<!doctype html><meta name="viewport" content="width=device-width"><title>KODE</title><body style="font-family:sans-serif;background:#0b1220;color:#fff;padding:32px"><p>KODE’de açılıyor…</p><p><a style="color:#22C55E" href="${scheme}">Uygulamayı aç</a></p><script>location.replace(${JSON.stringify(scheme)})</script>`;
+      return new Response(html, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+    }
 
     if (!regionAllowed(request, env)) {
       return json(451, { ok: false, c: "region_not_allowed" });
@@ -111,12 +128,23 @@ export default {
       return handlePublicGet(request, url, env);
     }
 
+    if (request.headers.get("x-kode-client") !== "3") {
+      return json(426, { ok: false, c: "client_upgrade_required" });
+    }
+
+    if (request.method === "POST" && (path === "/v1/account/register" || path === "/v1/account/login")) {
+      const body = await readBody(request, 16_384);
+      if (body === null) return json(413, { ok: false, c: "too_large" });
+      return accountFetch(env, request, path.endsWith("/register") ? "/register" : "/login", body, "");
+    }
+
     const isWs = request.headers.get("Upgrade")?.toLowerCase() === "websocket" && path === "/v1/ws";
     const isTurn = request.method === "POST" && path === "/v1/turn-credentials";
     const isSfu = request.method === "POST" && SFU_PATHS.has(path);
     const isFeed = request.method === "POST" && FEED_PATHS.has(path);
     const isHub = HUB_PATHS.has(path) || isWs;
-    if (!isHub && !isTurn && !isSfu && !isFeed) {
+    const isAccount = request.method === "POST" && (path === "/v1/account/lookup" || path === "/v1/account/password" || path === "/v1/account/delete" || path === "/v1/account/privacy");
+    if (!isHub && !isTurn && !isSfu && !isFeed && !isAccount) {
       return new Response(null, { status: 404, headers: { "cache-control": "no-store" } });
     }
 
@@ -145,7 +173,32 @@ export default {
 
     if (isFeed) {
       if (!(await allowIdentity(env, auth.identity))) return json(429, { ok: false, c: "rate_limited" });
-      return handleFeed(path, body, env);
+      return handleFeed(path, body, env, auth.identity);
+    }
+
+    if (isAccount) {
+      if (!(await allowIdentity(env, auth.identity))) return json(429, { ok: false, c: "rate_limited" });
+      const suffix = path.endsWith("/lookup") ? "/lookup" : path.endsWith("/password") ? "/password" : path.endsWith("/privacy") ? "/privacy" : "/delete";
+      const deleted = await accountFetch(env, request, suffix, body, auth.identity);
+      if (suffix === "/delete" && deleted.status === 200) {
+        const payload = (await deleted.clone().json()) as { mailbox?: string };
+        if (payload.mailbox) {
+          const hub = env.RELAY_HUB.get(env.RELAY_HUB.idFromName("hub"));
+          await hub.fetch("https://hub/v1/inbox/purge", {
+            method: "POST",
+            headers: { "content-type": "application/json", "x-kode-identity": auth.identity },
+            body: JSON.stringify({ mailbox: payload.mailbox }),
+          });
+        }
+        await deleteAuthorFeed(env, auth.identity);
+        const hub = env.RELAY_HUB.get(env.RELAY_HUB.idFromName("hub"));
+        await hub.fetch("https://hub/v1/circle/cascade", {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-kode-identity": auth.identity },
+          body: JSON.stringify({ identity: auth.identity }),
+        });
+      }
+      return deleted;
     }
 
     if (callPath) {
@@ -355,7 +408,35 @@ function parseJson(body: ArrayBuffer): Record<string, unknown> {
   return {};
 }
 
-async function handleFeed(path: string, bodyBuf: ArrayBuffer, env: Env): Promise<Response> {
+async function accountFetch(env: Env, request: Request, suffix: string, body: ArrayBuffer, identity: string): Promise<Response> {
+  const stub = env.ACCOUNTS.get(env.ACCOUNTS.idFromName("accounts"));
+  return stub.fetch(`https://accounts${suffix}`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "cf-connecting-ip": request.headers.get("cf-connecting-ip") ?? "local",
+      "x-kode-identity": identity,
+    },
+    body,
+  });
+}
+
+async function deleteAuthorFeed(env: Env, identity: string): Promise<void> {
+  if (!env.FEED_BUCKET) return;
+  let cursor: string | undefined;
+  do {
+    const listed = await env.FEED_BUCKET.list({ cursor, limit: 200 });
+    for (const object of listed.objects) {
+      const meta = await env.FEED_BUCKET.head(object.key);
+      if (meta?.customMetadata?.author === identity) {
+        await env.FEED_BUCKET.delete(object.key);
+      }
+    }
+    cursor = listed.truncated ? listed.cursor : undefined;
+  } while (cursor);
+}
+
+async function handleFeed(path: string, bodyBuf: ArrayBuffer, env: Env, identity: string): Promise<Response> {
   const body = parseJson(bodyBuf);
   if (path === "/v1/feed/put") {
     const id = typeof body.id === "string" ? body.id : "";
@@ -369,7 +450,7 @@ async function handleFeed(path: string, bodyBuf: ArrayBuffer, env: Env): Promise
     } catch {
       return json(400, { ok: false, c: "bad_feed" });
     }
-    const stored = await putFeedObject(env, id, kind, bytes, parent);
+    const stored = await putFeedObject(env, id, kind, bytes, parent, identity);
     if (!stored.ok) return json(stored.status, { ok: false, c: stored.c });
     return json(200, { ok: true });
   }

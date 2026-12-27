@@ -106,24 +106,24 @@ struct KODEScrollObserver: UIViewRepresentable {
         }
 
         private func findScrollView() -> UIScrollView? {
-            var node: UIView? = superview
+            var node: UIView? = self
             while let current = node {
-                if let scroll = current as? UIScrollView { return scroll }
+                if let scroll = current as? UIScrollView, scroll.bounds.height > 40 { return scroll }
+                if let scroll = descendantScroll(in: current) { return scroll }
                 node = current.superview
             }
-            guard let window else { return nil }
-            let point = convert(CGPoint(x: bounds.midX, y: bounds.midY), to: window)
+            return nil
+        }
+
+        private func descendantScroll(in root: UIView) -> UIScrollView? {
             var best: UIScrollView?
             func walk(_ view: UIView) {
-                if let scroll = view as? UIScrollView {
-                    let frame = scroll.convert(scroll.bounds, to: window)
-                    if frame.contains(point), scroll.bounds.height >= (best?.bounds.height ?? 0) {
-                        best = scroll
-                    }
+                if let scroll = view as? UIScrollView, scroll.bounds.height > 80, scroll.isScrollEnabled {
+                    if scroll.bounds.height >= (best?.bounds.height ?? 0) { best = scroll }
                 }
                 view.subviews.forEach(walk)
             }
-            walk(window)
+            walk(root)
             return best
         }
     }
@@ -133,16 +133,17 @@ struct KODEScrollButtons: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject var handle: KODEScrollHandle
     var unread: Int = 0
-    var preferBottom: Bool = false
+    var chat: Bool = false
+    var awayFromLatest: Bool = false
 
     var body: some View {
         VStack(spacing: 10) {
-            if handle.awayFromTop {
+            if !chat, handle.awayFromTop {
                 scrollButton(systemName: "chevron.up", label: "Başa dön") {
                     handle.scrollToTop()
                 }
             }
-            if handle.awayFromBottom || unread > 0 || preferBottom && handle.awayFromBottom {
+            if chat, handle.awayFromBottom || awayFromLatest || unread > 0 {
                 scrollButton(systemName: "chevron.down", label: unread > 0 ? "\(unread) yeni mesaj" : "En alta in", badge: unread) {
                     handle.scrollToBottom()
                 }
@@ -183,12 +184,18 @@ struct KODEScrollChrome: ViewModifier {
     @EnvironmentObject var model: AppModel
     @StateObject private var handle = KODEScrollHandle()
     var unread: Int = 0
+    var chat: Bool = false
+    var awayFromLatest: Bool = false
 
     func body(content: Content) -> some View {
         content
-            .background(KODEScrollObserver(handle: handle))
+            .background(
+                KODEScrollObserver(handle: handle)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .allowsHitTesting(false)
+            )
             .overlay(alignment: .bottomTrailing) {
-                KODEScrollButtons(handle: handle, unread: unread)
+                KODEScrollButtons(handle: handle, unread: unread, chat: chat, awayFromLatest: awayFromLatest)
             }
             .onChange(of: model.scrollToTopTick) { _, _ in
                 handle.scrollToTop()
@@ -197,8 +204,8 @@ struct KODEScrollChrome: ViewModifier {
 }
 
 extension View {
-    func kodeScrollChrome(unread: Int = 0) -> some View {
-        modifier(KODEScrollChrome(unread: unread))
+    func kodeScrollChrome(unread: Int = 0, chat: Bool = false, awayFromLatest: Bool = false) -> some View {
+        modifier(KODEScrollChrome(unread: unread, chat: chat, awayFromLatest: awayFromLatest))
     }
 }
 

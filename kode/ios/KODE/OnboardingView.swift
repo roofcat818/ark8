@@ -8,8 +8,7 @@ struct HowKODEWorksView: View {
 
     private var english: Bool {
         if model.language == .en { return true }
-        if model.language == .tr { return false }
-        return Locale.current.language.languageCode?.identifier != "tr"
+        return false
     }
 
     private var cards: [(String, String)] {
@@ -21,9 +20,9 @@ struct HowKODEWorksView: View {
             ]
         }
         return [
-            ("Sıfır Kayıt, Tam Gizlilik", "Telefon numarası veya e-posta yok; anahtarların sadece cihazında durur. Her mesaj en fazla 24 saat saklanır ve sohbet otomatik temizlenir; kişi listen silinmez."),
-            ("Buluşma Parolası & QR", "Karşı tarafla 10 dakikalık tek kullanımlık parola veya QR kodla doğrudan şifreli hat kur."),
-            ("Telsiz, Tek Kullanımlık & İmha", "Bas-konuş telsiz, açılınca imha olan fotoğraf/video, ekran görüntüsü uyarısı ve tek tuşla Hesabı İmha Et."),
+            ("Kullanıcı adı ve parola", "Telefon veya e-posta yok. Parola cihazından çıkmaz. Mesajlar en fazla 24 saat durur."),
+            ("Arkadaş ekle", "@kullanıcı adı, buluşma parolası, QR veya bağlantıyla ekle."),
+            ("Sohbet, hikâye ve arama", "Şifreli sohbet, hikâye, grup ve Alan. İstediğin an hesabını silebilirsin."),
         ]
     }
 
@@ -63,7 +62,7 @@ struct HowKODEWorksView: View {
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(red: 0.024, green: 0.024, blue: 0.031))
+        .background(model.palette.background)
     }
 }
 
@@ -80,7 +79,7 @@ struct OnboardingView: View {
                 showGuide = false
             }
         } else {
-            profileSetup
+            AccountOnboardingView()
         }
     }
 
@@ -151,6 +150,78 @@ struct OnboardingView: View {
         .sheet(isPresented: $showCamera) {
             CameraPicker { data in model.setProfilePhoto(data) }
         }
+    }
+}
+
+struct AccountOnboardingView: View {
+    @EnvironmentObject var model: AppModel
+    @State private var mode = 0
+    @State private var username = ""
+    @State private var password = ""
+    @State private var nick = ""
+    @State private var busy = false
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                Text("KODE")
+                    .font(.system(size: 36, weight: .bold, design: .rounded))
+                    .foregroundStyle(model.palette.accent)
+                Text("Kullanıcı adı ve parolayla gir. Parola cihazından çıkmaz.")
+                    .font(.subheadline)
+                    .foregroundStyle(model.palette.secondary)
+                    .multilineTextAlignment(.center)
+                Picker("Hesap", selection: $mode) {
+                    Text("Giriş").tag(0)
+                    Text("Kayıt").tag(1)
+                }
+                .pickerStyle(.segmented)
+                TextField("Kullanıcı adı", text: $username)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .padding(12)
+                    .background(model.palette.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                SecureField("Parola", text: $password)
+                    .padding(12)
+                    .background(model.palette.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                if mode == 1 {
+                    TextField("Nick", text: $nick)
+                        .padding(12)
+                        .background(model.palette.surface)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                    ProfileAvatarView(size: 72)
+                    HStack(spacing: 12) {
+                        ForEach(AvatarPreset.allCases) { preset in
+                            Button {
+                                model.profile.avatarPreset = preset
+                                model.profile.avatarSymbol = preset.symbol
+                            } label: {
+                                KODEMascotAvatar(style: KODEAvatarStyle.from(preset: preset), size: 44, accent: model.palette.accent)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                Button(busy ? "Bekleyin" : (mode == 0 ? "Giriş yap" : "Hesap oluştur")) {
+                    busy = true
+                    Task {
+                        if mode == 0 {
+                            _ = await model.loginAccount(username: username, password: password)
+                        } else {
+                            _ = await model.registerAccount(username: username, password: password, displayName: nick)
+                        }
+                        busy = false
+                    }
+                }
+                .buttonStyle(KODEPrimaryButton())
+                .disabled(busy)
+            }
+            .padding(24)
+        }
+        .background(model.palette.background.ignoresSafeArea())
+        .foregroundStyle(model.palette.text)
     }
 }
 

@@ -4,7 +4,13 @@ import Foundation
 public enum KodeRelayConfig {
     public static let workerName = "kode-relay"
     public static let workersDevSubdomain = "kode-relay"
-    public static let baseURL = "https://kode-relay.kode-relay.workers.dev"
+    public static var baseURL: String {
+        let args = ProcessInfo.processInfo.arguments
+        if let idx = args.firstIndex(of: "-KODERelayURL"), args.indices.contains(idx + 1), !args[idx + 1].isEmpty {
+            return args[idx + 1]
+        }
+        return "https://kode-relay.kode-relay.workers.dev"
+    }
     public static let websocketPath = "/v1/ws"
     public static let turnCredentialsPath = "/v1/turn-credentials"
     public static let cloudflareStun = "stun:stun.cloudflare.com:3478"

@@ -16,9 +16,14 @@ public enum MeetCode {
     }
 
     public static func normalize(_ raw: String) -> String {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        if trimmed.hasPrefix("KODE://MEET/") {
-            return String(trimmed.dropFirst("KODE://MEET/".count))
+        var trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        if let range = trimmed.range(of: "KODE://MEET/") {
+            trimmed = String(trimmed[range.upperBound...])
+        } else if let marker = trimmed.range(of: "/L/MEET/") {
+            trimmed = String(trimmed[marker.upperBound...])
+        }
+        if let cut = trimmed.firstIndex(where: { $0 == "?" || $0 == "#" || $0 == "/" }) {
+            trimmed = String(trimmed[..<cut])
         }
         return trimmed.replacingOccurrences(of: " ", with: "")
     }

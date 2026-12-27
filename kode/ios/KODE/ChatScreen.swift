@@ -71,7 +71,7 @@ struct ChatScreen: View {
                         ChatScroll.scrollToBottom(proxy)
                     }
                 }
-                .kodeScrollChrome(unread: scroll.pendingNew)
+                .kodeScrollChrome(unread: scroll.pendingNew, chat: true, awayFromLatest: !scroll.follow)
             }
             if showDrawer { EmojiStickerDrawer { emoji in
                 draft += emoji
@@ -86,6 +86,8 @@ struct ChatScreen: View {
         .background(model.palette.background)
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .navigationBar)
+        .toolbar(.hidden, for: .tabBar)
+        .background(KODESwipeBack())
         .animation(KODEMotion.snap, value: model.composerMode)
         .animation(KODEMotion.fade, value: model.typingContactID)
         .animation(KODEMotion.snap, value: showDrawer)
@@ -546,10 +548,11 @@ struct ChatScreen: View {
                             Text(Self.sentTime(message.createdAt))
                         }
                         if showTicks, message.outgoing {
-                            Text(statusTicks(message.status))
-                                .onTapGesture {
-                                    if message.status == .failed { model.retryFailed(message) }
-                                }
+                            if message.status == .failed {
+                                Button("Tekrar dene") { model.retryFailed(message) }
+                            } else {
+                                Text(statusTicks(message.status))
+                            }
                         }
                     }
                     .font(.caption2)
@@ -578,6 +581,24 @@ struct ChatScreen: View {
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                 actionMessage = message
             }
+            .contextMenu {
+                Button("Yanıtla") { replyTo = message }
+                if message.kind == .text {
+                    Button("Kopyala") {
+                        UIPasteboard.general.string = message.text
+                        model.toast = "Kopyalandı"
+                    }
+                }
+                Button("İlet") { forwardMessage = message }
+                Button("Tepki") { actionMessage = message }
+                Button("Sil", role: .destructive) { model.deleteMessageLocal(message) }
+            }
+            .gesture(DragGesture(minimumDistance: 28).onEnded { value in
+                if value.translation.width > 56 {
+                    replyTo = message
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                }
+            })
             .animation(KODEMotion.fade, value: message.collapsed)
             if !message.outgoing { Spacer(minLength: 48) }
         }
@@ -996,7 +1017,7 @@ struct ViewOnceCard: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .frame(width: 228)
-        .background(Color(red: 0.06, green: 0.06, blue: 0.07))
+        .background(model.palette.background)
         .overlay(
             RoundedRectangle(cornerRadius: 18)
                 .stroke(model.palette.accent.opacity(0.55), lineWidth: 1)
@@ -1084,7 +1105,7 @@ struct ViewOnceViewer: View {
             VideoNoteBubble(message: message, autoplay: true, onFinished: onFinished)
         } else {
             ZStack {
-                Color(red: 0.06, green: 0.06, blue: 0.07)
+                model.palette.background
                 Text(message.kind == .viewOnceVideo ? "Tek kullanımlık video" : "Tek kullanımlık fotoğraf")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.white)
@@ -1239,6 +1260,9 @@ struct ContactDetailSheet: View {
                         ContactAvatarView(contact: contact, size: 52)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(contact.shownName).font(.headline)
+                            if !contact.username.isEmpty && !contact.hideUsername {
+                                Text("@\(contact.username)").font(.caption).foregroundStyle(model.palette.secondary)
+                            }
                             Text(contact.presenceLine.isEmpty ? contact.id : contact.presenceLine)
                                 .font(.caption)
                                 .foregroundStyle(model.palette.secondary)
@@ -1264,6 +1288,10 @@ struct ContactDetailSheet: View {
                         model.deleteChat(contact)
                         dismiss()
                     }
+                    Toggle("Bu kişiden kullanıcı adını gizle", isOn: Binding(
+                        get: { contact.hideUsername },
+                        set: { model.setHideUsername(contact, $0) }
+                    ))
                     Button(contact.archived ? "Arşivden çıkar" : "Arşivle") {
                         model.setArchived(contact, !contact.archived)
                         dismiss()
@@ -1271,6 +1299,18 @@ struct ContactDetailSheet: View {
                     Button(contact.blocked ? "Engeli kaldır" : "Engelle", role: contact.blocked ? nil : .destructive) {
                         model.setBlocked(contact, !contact.blocked)
                         dismiss()
+                    }
+                    Button("Mesaj") { dismiss() }
+                    Button("Ara") {
+                        dismiss()
+                        model.startCall(with: contact)
+                    }
+                    Button("Bildir") {
+                        model.toast = "Bildirim alındı"
+                        dismiss()
+                    }
+                    if let link = contact.username.isEmpty ? nil : "\(RelayConfig.baseURL)/l/u/\(contact.username)" {
+                        ShareLink(item: link) { Text("Profil bağlantısı") }
                     }
                     Button("Güvenlik numarası doğrulama") {
                         dismiss()
@@ -1294,12 +1334,17 @@ struct ContactDetailSheet: View {
 
 struct SafetyView: View {
     @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
     let contact: Contact
 
     var body: some View {
         let hex = model.safetyNumber(for: contact)
         let live = model.contacts.first(where: { $0.id == contact.id }) ?? contact
         VStack(spacing: 16) {
+            HStack {
+                Spacer()
+                Button("Kapat") { dismiss() }
+            }
             Text("Güvenlik parmak izi")
                 .font(.headline)
             if live.keyChanged {
