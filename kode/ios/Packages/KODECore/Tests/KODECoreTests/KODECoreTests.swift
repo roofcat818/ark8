@@ -1244,11 +1244,39 @@ final class KODECoreTests: XCTestCase {
         XCTAssertNil(ChatKodeLink.alanCode(in: "Hikayene kıvılcım gönderdi"))
         XCTAssertEqual(ChatKodeLink.profileUsername(in: "https://k.kode-relay.workers.dev/kaan_1"), "kaan_1")
         XCTAssertNil(ChatKodeLink.profileUsername(in: "https://k.kode-relay.workers.dev/a/MBY2QQ"))
+        XCTAssertEqual(ChatKodeLink.profileUsername(in: "kode://u/kaan_1"), "kaan_1")
+        for word in ["naber", "Hikayene", "napoypmn", "Titreşim", "kaan_1", "MBY2QQ"] {
+            XCTAssertNil(ChatKodeLink.profileUsername(in: word), word)
+            XCTAssertNil(ChatKodeLink.alanCode(in: word), word)
+            XCTAssertFalse(ChatKodeLink.isRemoteMediaMessage(word), word)
+        }
+        XCTAssertNil(ChatKodeLink.profileUsername(in: "naber napoypmn"))
+        XCTAssertNil(ChatKodeLink.alanCode(in: "Hikayene Spark gönderdi"))
+        XCTAssertNil(ChatKodeLink.profileUsername(in: "https://example.com/naber"))
+        XCTAssertTrue(ChatKodeLink.isRemoteMediaMessage("https://media.giphy.com/media/abc/giphy.gif"))
         XCTAssertEqual(KodeLinkConfig.KODE_LINK_BASE, "https://k.kode-relay.workers.dev")
         XCTAssertTrue(CallSignaling.allowedTypes.contains("screen"))
         let created = Date(timeIntervalSince1970: 1_000)
         XCTAssertEqual(FeedTTL.expiry(kind: "story", createdAt: created).timeIntervalSince(created), 12 * 60 * 60)
         XCTAssertEqual(FeedTTL.expiry(kind: "post", createdAt: created).timeIntervalSince(created), 24 * 60 * 60)
+    }
+
+    func testNudgePolicyCooldownAndMinuteCap() {
+        let start = Date(timeIntervalSince1970: 1_000)
+        XCTAssertTrue(NudgePolicy.evaluate(sentAt: [], now: start).allowed)
+        let afterOne = NudgePolicy.evaluate(sentAt: [start], now: start.addingTimeInterval(5))
+        XCTAssertFalse(afterOne.allowed)
+        XCTAssertEqual(afterOne.retryAfter, 10, accuracy: 0.01)
+        XCTAssertTrue(NudgePolicy.evaluate(sentAt: [start], now: start.addingTimeInterval(15)).allowed)
+        let three = [start, start.addingTimeInterval(15), start.addingTimeInterval(30)]
+        let cooling = NudgePolicy.evaluate(sentAt: three, now: start.addingTimeInterval(40))
+        XCTAssertFalse(cooling.allowed)
+        XCTAssertEqual(cooling.retryAfter, 5, accuracy: 0.01)
+        let capped = NudgePolicy.evaluate(sentAt: three, now: start.addingTimeInterval(45))
+        XCTAssertFalse(capped.allowed)
+        XCTAssertEqual(capped.retryAfter, 15, accuracy: 0.01)
+        XCTAssertTrue(NudgePolicy.evaluate(sentAt: three, now: start.addingTimeInterval(60)).allowed)
+        XCTAssertEqual(NudgePolicy.countdownLabel(4.2), "5")
     }
 
     func testSpotifyPKCEAndPlaybackParsing() {

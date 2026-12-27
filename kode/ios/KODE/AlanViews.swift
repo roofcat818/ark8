@@ -788,11 +788,11 @@ struct AlanRoomChatScreen: View {
     @State private var pendingMedia: [PendingMedia] = []
     @State private var showMediaPreview = false
     @State private var preparingMedia = false
-    @State private var radioMode = false
     @State private var holding = false
     @State private var cancelArmed = false
-    @State private var lockedRecord = false
     @State private var recordStartedAt: Date?
+    @State private var chatEmojiFX: EmojiEffect?
+    @State private var chatEmojiFXTick = 0
 
     var alan: KodeAlan? { model.alanlar.first(where: { $0.id == alanID }) }
     var room: KodeAlanRoom? { alan?.rooms.first(where: { $0.id == roomID }) }
@@ -1047,6 +1047,16 @@ struct AlanRoomChatScreen: View {
             .onChange(of: alanKeyboardTick) { _, _ in
                 ChatScroll.scrollToBottom(proxy)
             }
+            .overlay {
+                ChatEmojiFXLayer(effect: chatEmojiFX, trigger: chatEmojiFXTick)
+            }
+            .clipped()
+            .onChange(of: chatEmojiFXTick) { _, tick in
+                guard tick > 0 else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) {
+                    if chatEmojiFXTick == tick { chatEmojiFX = nil }
+                }
+            }
         }
     }
 
@@ -1095,6 +1105,7 @@ struct AlanRoomChatScreen: View {
             Spacer(minLength: 12)
         }
         .padding(.vertical, collapsed ? 2 : 8)
+        .modifier(ChatEmojiFXHost(message: message, effect: $chatEmojiFX, trigger: $chatEmojiFXTick))
         .contextMenu {
             Button("Yanıtla") { replyTo = message }
             Button("Sabitle") { model.togglePinnedThreadMessage(message.id, threadID: threadID) }
@@ -1108,7 +1119,7 @@ struct AlanRoomChatScreen: View {
             RoomVoiceBubble(message: message)
         } else if MediaCard.parse(message.text) != nil {
             MediaBubble(message: message)
-        } else if GIFProxy.isWorkerProxy(message.text) || message.text.contains("giphy.com") || message.text.contains(".gif") || message.text.contains(".mp4") {
+        } else if ChatKodeLink.isRemoteMediaMessage(message.text) {
             GIFBubble(url: GIFProxy.displayURL(message.text))
         } else if JumboEmoji.isJumbo(message.text) {
             Text(message.text).font(.system(size: 42))
@@ -1129,13 +1140,29 @@ struct AlanRoomChatScreen: View {
                 }
                 .padding(.horizontal, 4)
             }
-            if radioMode {
-                RadioComposer(
+            HStack(spacing: 8) {
+                Button { showAttach = true } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 18, weight: .semibold))
+                        .frame(width: 32, height: 32)
+                }
+                .accessibilityLabel("Ekle")
+                Button { showDrawer.toggle(); showGIF = false } label: {
+                    Image(systemName: "face.smiling")
+                }
+                TextField("#\(room.name) kanalına yaz…", text: $draft, axis: .vertical)
+                    .focused($composerFocused)
+                Button { showGIF.toggle(); showDrawer = false } label: {
+                    Text("GIF")
+                        .font(KODEType.micro.weight(.bold))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .overlay(Capsule().stroke(model.palette.hairline))
+                }
+                WalkieHoldButton(
                     holding: $holding,
                     cancelArmed: $cancelArmed,
-                    locked: $lockedRecord,
                     startedAt: $recordStartedAt,
-                    peerName: "#\(room.name)",
                     onStart: {
                         KODEHaptics.soft()
                         if model.settings.radioChirp { model.haptics.chirp() }
@@ -1143,50 +1170,24 @@ struct AlanRoomChatScreen: View {
                     },
                     onFinish: { send in
                         KODEHaptics.soft()
-                        if send, let recorded = model.haptics.stopRecording() {
+                        if send, let recorded = model.haptics.stopRecording(), recorded.duration >= 0.28 {
                             Task { await model.sendEncryptedMedia(data: recorded.data, name: "voice.m4a", video: false, contact: nil, threadID: threadID) }
                         } else {
                             model.haptics.cancelRecording()
                         }
-                        lockedRecord = false
                         holding = false
                         recordStartedAt = nil
-                        radioMode = false
                     }
                 )
-            } else {
-                HStack(spacing: 8) {
-                    Button { showAttach = true } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 18, weight: .semibold))
-                            .frame(width: 32, height: 32)
-                    }
-                    .accessibilityLabel("Ekle")
-                    Button { showDrawer.toggle(); showGIF = false } label: {
-                        Image(systemName: "face.smiling")
-                    }
-                    TextField("#\(room.name) kanalına yaz…", text: $draft, axis: .vertical)
-                        .focused($composerFocused)
-                    Button { showGIF.toggle(); showDrawer = false } label: {
-                        Text("GIF")
-                            .font(KODEType.micro.weight(.bold))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .overlay(Capsule().stroke(model.palette.hairline))
-                    }
-                    Button {
-                        if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            radioMode = true
-                        } else {
-                            model.sendAlanRoomText(draft, alan: alan, room: room, replyTo: replyTo?.id)
-                            draft = ""
-                            replyTo = nil
-                        }
-                    } label: {
-                        Image(systemName: draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "mic.fill" : "paperplane.fill")
-                            .foregroundStyle(model.palette.accent)
-                    }
+                Button {
+                    model.sendAlanRoomText(draft, alan: alan, room: room, replyTo: replyTo?.id)
+                    draft = ""
+                    replyTo = nil
+                } label: {
+                    Image(systemName: "paperplane.fill")
+                        .foregroundStyle(model.palette.accent)
                 }
+                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
         .foregroundStyle(model.palette.text)

@@ -828,7 +828,7 @@ enum ChatPreview {
         case .viewOncePhoto, .viewOnceVideo: return "Tek seferlik fotoğraf"
         case .feedVideo: return message.text.isEmpty ? "Video" : message.text
         case .invite: return message.text.localizedCaseInsensitiveContains("grup") ? "Grup daveti" : "Alan daveti"
-        case .nudge: return "Titreşim"
+        case .nudge: return message.outgoing ? "Titreşim gönderdin" : (message.text.isEmpty ? "Titreşim" : message.text)
         default: break
         }
         let text = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -887,6 +887,118 @@ struct SparkCollectOverlay: View {
         withAnimation(quiet ? .easeOut(duration: 0.2) : .easeIn(duration: 0.9)) {
             fly = true
             glow = true
+        }
+    }
+}
+
+struct ChatEmojiFXHost: ViewModifier {
+    @EnvironmentObject var model: AppModel
+    let message: ChatMessage
+    @Binding var effect: EmojiEffect?
+    @Binding var trigger: Int
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { play() }
+            .onChange(of: message.reaction) { _, _ in play() }
+    }
+
+    private func play() {
+        guard let next = model.takeEmojiEffect(for: message) else { return }
+        effect = next
+        trigger += 1
+    }
+}
+
+struct ChatEmojiFXLayer: View {
+    let effect: EmojiEffect?
+    let trigger: Int
+
+    var body: some View {
+        if let effect {
+            EmojiFXOverlay(effect: effect, trigger: trigger)
+        }
+    }
+}
+
+struct NudgeSystemLine: View {
+    @EnvironmentObject var model: AppModel
+    let message: ChatMessage
+    var personID: String?
+    var name: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            KAvatar(name: name, personID: personID, size: 22, animated: !model.settings.reduceMotion)
+            Image(systemName: "iphone.radiowaves.left.and.right")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(model.palette.accent)
+                .symbolEffect(.variableColor.iterative, isActive: !model.settings.reduceMotion)
+            Text(message.outgoing ? "Titreşim gönderdin" : message.text)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(model.palette.text)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .background(
+            Capsule()
+                .fill(model.palette.accent.opacity(0.16))
+                .shadow(color: model.palette.accent.opacity(0.55), radius: 10)
+        )
+        .overlay(
+            Capsule().stroke(model.palette.accent.opacity(0.7), lineWidth: 1)
+        )
+        .frame(maxWidth: .infinity)
+    }
+}
+
+struct NudgeBurstOverlay: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let burst: NudgeBurstState
+    @State private var popped = false
+    @State private var flying = false
+    @State private var ripple = false
+    @State private var shake: CGFloat = 0
+
+    private var quiet: Bool { reduceMotion || model.settings.reduceMotion }
+
+    var body: some View {
+        GeometryReader { geo in
+            let center = CGPoint(x: geo.size.width / 2, y: geo.size.height * 0.42)
+            let dock = CGPoint(x: 36, y: geo.size.height - 120)
+            ZStack {
+                Color.black.opacity(quiet ? 0.12 : 0.28).ignoresSafeArea()
+                if !quiet {
+                    ForEach(0..<3, id: \.self) { index in
+                        Circle()
+                            .stroke(model.palette.accent.opacity(ripple ? 0 : 0.7), lineWidth: 3)
+                            .frame(width: ripple ? 280 + CGFloat(index) * 36 : 70, height: ripple ? 280 + CGFloat(index) * 36 : 70)
+                            .position(center)
+                    }
+                }
+                KAvatar(name: burst.name, personID: burst.contactID, size: flying ? 36 : 132, animated: !quiet)
+                    .shadow(color: model.palette.accent.opacity(0.85), radius: quiet ? 8 : 28)
+                    .scaleEffect(popped ? 1 : 0.2)
+                    .opacity(popped ? (flying ? 0.15 : 1) : 0)
+                    .offset(x: quiet ? 0 : sin(shake * .pi * 12) * 16, y: quiet ? 0 : cos(shake * .pi * 10) * 10)
+                    .position(flying && !quiet ? dock : center)
+            }
+            .onAppear { start() }
+        }
+        .allowsHitTesting(false)
+    }
+
+    private func start() {
+        if quiet {
+            withAnimation(.easeOut(duration: 0.25)) { popped = true }
+            return
+        }
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.62)) { popped = true }
+        withAnimation(.easeOut(duration: 0.9)) { ripple = true }
+        withAnimation(.easeInOut(duration: 1.0)) { shake = 1 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.05) {
+            withAnimation(.easeIn(duration: 0.45)) { flying = true }
         }
     }
 }

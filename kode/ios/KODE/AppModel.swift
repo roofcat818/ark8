@@ -77,6 +77,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var pinnedChatIDs: [String] = []
     @Published var keptMessageIDs: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "kode.keptMessages") ?? [])
     @Published var seenStoryIDs: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "kode.seenStories") ?? [])
+    @Published var playedEmojiFXIDs: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "kode.playedEmojiFX") ?? [])
+    @Published var nudgeMutedChatIDs: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "kode.nudgeMutes") ?? [])
+    @Published var pendingNudgeChatIDs: Set<String> = []
+    @Published var nudgeBurst: NudgeBurstState?
+    @Published var nudgeSentAt: [String: [Date]] = [:]
     @Published var mutedUntil: [String: Date] = [:]
     @Published var chatSearch = ""
     @Published var chatDrafts: [String: String] = UserDefaults.standard.dictionary(forKey: "kode.drafts") as? [String: String] ?? [:]
@@ -1282,6 +1287,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     private func persistChatPrefs() {
         UserDefaults.standard.set(pinnedChatIDs, forKey: "kode.pins")
+        UserDefaults.standard.set(Array(nudgeMutedChatIDs), forKey: "kode.nudgeMutes")
         let raw = mutedUntil.mapValues { $0.timeIntervalSince1970 }
         UserDefaults.standard.set(raw, forKey: "kode.mutes")
         let reads = chatLastRead.mapValues { $0.timeIntervalSince1970 }
@@ -1290,6 +1296,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     func loadChatPrefs() {
         pinnedChatIDs = UserDefaults.standard.stringArray(forKey: "kode.pins") ?? []
+        nudgeMutedChatIDs = Set(UserDefaults.standard.stringArray(forKey: "kode.nudgeMutes") ?? [])
         if let raw = UserDefaults.standard.dictionary(forKey: "kode.mutes") as? [String: Double] {
             mutedUntil = raw.mapValues { Date(timeIntervalSince1970: $0) }
         }
@@ -1660,7 +1667,6 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         messages.append(message)
         persist()
         noteUserActivity()
-        triggerEmojiEffect(in: trimmed)
         haptics.softTick()
         let sendStarted = Date()
         let body = payloadJSON.flatMap { Data($0.utf8) } ?? Data(trimmed.utf8)
@@ -1710,28 +1716,47 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
     }
 
+    func nudgeDecision(for chatID: String, now: Date = Date()) -> NudgePolicy.Decision {
+        NudgePolicy.evaluate(sentAt: nudgeSentAt[chatID] ?? [], now: now)
+    }
+
+    func isNudgeMuted(_ chatID: String) -> Bool {
+        nudgeMutedChatIDs.contains(chatID)
+    }
+
+    func setNudgeMuted(_ chatID: String, muted: Bool) {
+        if muted {
+            nudgeMutedChatIDs.insert(chatID)
+        } else {
+            nudgeMutedChatIDs.remove(chatID)
+        }
+        UserDefaults.standard.set(Array(nudgeMutedChatIDs), forKey: "kode.nudgeMutes")
+    }
+
     func sendNudge(to contact: Contact) {
         guard settings.nudgeEnabled else { return }
-        if settings.nudgeSpamGuard, let last = lastNudgeAt[contact.id], Date().timeIntervalSince(last) < 60 {
-            toast = "Titreşim için 1 dakika bekleyin"
+        let decision = nudgeDecision(for: contact.id)
+        guard decision.allowed else {
+            toast = "Titreşim \(NudgePolicy.countdownLabel(decision.retryAfter)) sn sonra"
             return
         }
-        lastNudgeAt[contact.id] = Date()
+        let now = Date()
+        nudgeSentAt[contact.id, default: []].append(now)
+        lastNudgeAt[contact.id] = now
         noteUserActivity()
         haptics.softTick()
-        let now = Date()
         messages.append(
             ChatMessage(
                 id: UUID().uuidString,
                 contactID: contact.id,
                 kind: .nudge,
-                text: "Titreşim",
+                text: "Titreşim gönderdin",
                 audioFile: nil,
                 mediaFile: nil,
                 outgoing: true,
                 createdAt: now,
                 expiresAt: AutoDestructEngine.expiry(createdAt: now, interval: settings.defaultDestruct),
-                status: .delivered,
+                status: .sending,
                 replyTo: nil,
                 reaction: nil,
                 listened: true,
@@ -1739,7 +1764,6 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             )
         )
         if let id = messages.last?.id {
-            messages[messages.count - 1].status = .sending
             transmit(kind: .nudge, body: Data("nudge".utf8), to: contact, replyTo: nil, messageID: id)
         }
         persist()
@@ -4161,8 +4185,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             waveform = VoiceNoteFormat.fallbackBars(seed: audio ?? payload.senderKodeID)
         case .nudge:
             kind = .nudge
-            text = "Titreşim"
-            triggerNudge()
+            text = "\(contact.shownName) sana titreşim gönderdi"
         case .viewOnce:
             if let wire = try? JSONDecoder().decode(ViewOncePhotoWire.self, from: payload.body) {
                 Task { await self.ingestViewOncePhoto(wire, from: contact, messageID: payload.messageID) }
@@ -4335,10 +4358,16 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         if settings.hideNotificationPreview {
             notify(body: "Yeni şifreli mesaj")
         }
-        if kind == .text { triggerEmojiEffect(in: text) }
-        let mentioned = MentionParse.mentioned(text: text, myName: profile.displayName)
-        if mentioned || !isChatMuted(contact.id) {
-            presentIncoming(from: contact, preview: text)
+        if kind == .nudge {
+            handleIncomingNudge(from: contact)
+        } else {
+            if kind == .voice, activeChatID == contact.id, let incoming = messages.last, incoming.kind == .voice {
+                playVoice(incoming)
+            }
+            let mentioned = MentionParse.mentioned(text: text, myName: profile.displayName)
+            if mentioned || !isChatMuted(contact.id) {
+                presentIncoming(from: contact, preview: text)
+            }
         }
     }
 
@@ -4463,11 +4492,76 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         return type == "audio" || type == "ring" || type == "answer"
     }
 
-    func triggerEmojiEffect(in text: String) {
-        guard let effect = EmojiEffect.detect(in: text) else { return }
-        emojiFX = effect
-        emojiFXTrigger += 1
-        haptics.playEffectSound(effect.soundName)
+    func takeEmojiEffect(for message: ChatMessage) -> EmojiEffect? {
+        if let effect = messageEmojiEffect(message), markEmojiFXPlayed(message.id) {
+            haptics.playEffectSound(effect.soundName)
+            return effect
+        }
+        if let reaction = message.reaction, let effect = EmojiEffect.detect(in: reaction), markEmojiFXPlayed("\(message.id):reaction") {
+            haptics.playEffectSound(effect.soundName)
+            return effect
+        }
+        return nil
+    }
+
+    private func messageEmojiEffect(_ message: ChatMessage) -> EmojiEffect? {
+        if let quote = message.payloadJSON.flatMap({ FeedQuoteWire.unpack(Data($0.utf8)) }),
+           let effect = EmojiEffect.detect(in: quote.body) {
+            return effect
+        }
+        return EmojiEffect.detect(in: message.text)
+    }
+
+    @discardableResult
+    private func markEmojiFXPlayed(_ key: String) -> Bool {
+        guard !playedEmojiFXIDs.contains(key) else { return false }
+        playedEmojiFXIDs.insert(key)
+        UserDefaults.standard.set(Array(playedEmojiFXIDs.suffix(400)), forKey: "kode.playedEmojiFX")
+        return true
+    }
+
+    func consumePendingNudge(for chatID: String) {
+        guard pendingNudgeChatIDs.contains(chatID) else { return }
+        pendingNudgeChatIDs.remove(chatID)
+        guard let contact = contacts.first(where: { $0.id == chatID }) else { return }
+        playNudgeBurst(from: contact)
+    }
+
+    private func handleIncomingNudge(from contact: Contact) {
+        if isNudgeMuted(contact.id) { return }
+        if activeChatID == contact.id {
+            playNudgeBurst(from: contact)
+        } else {
+            pendingNudgeChatIDs.insert(contact.id)
+            incomingBanner = IncomingBanner(
+                contactID: contact.id,
+                name: contact.shownName,
+                preview: "Titreşim",
+                isNudge: true
+            )
+            haptics.nudgeBurst()
+            let shown = contact.id
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+                guard let self, self.incomingBanner?.contactID == shown else { return }
+                self.incomingBanner = nil
+            }
+        }
+    }
+
+    private func playNudgeBurst(from contact: Contact) {
+        if settings.hapticPattern || settings.nudgeEnabled { haptics.nudgeBurst() }
+        haptics.playEffectSound("fx-notify")
+        nudgeBurst = NudgeBurstState(contactID: contact.id, name: contact.shownName, trigger: (nudgeBurst?.trigger ?? 0) + 1)
+        if settings.shakeAnimation, !settings.reduceMotion {
+            nudgeShake = true
+            nudgeShakeTrigger += 1
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                self.nudgeShake = false
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.7) { [weak self] in
+            self?.nudgeBurst = nil
+        }
     }
 
     func openIncomingBanner() {
@@ -4479,15 +4573,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func triggerNudge() {
-        if settings.hapticPattern || settings.nudgeEnabled { haptics.nudgeBurst() }
-        haptics.playEffectSound("fx-notify")
-        if settings.shakeAnimation {
-            nudgeShake = true
-            nudgeShakeTrigger += 1
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
-                self.nudgeShake = false
-            }
-        }
+        guard let chatID = activeChatID, let contact = contacts.first(where: { $0.id == chatID }) else { return }
+        playNudgeBurst(from: contact)
     }
 
     func screenshotTaken() {

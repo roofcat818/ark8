@@ -95,13 +95,8 @@ struct RootView: View {
                     }
             }
 
-            if let effect = model.emojiFX {
-                EmojiFXOverlay(effect: effect, trigger: model.emojiFXTrigger)
-                    .onAppear {
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) {
-                            if model.emojiFXTrigger > 0 { model.emojiFX = nil }
-                        }
-                    }
+            if let burst = model.nudgeBurst {
+                NudgeBurstOverlay(burst: burst)
             }
 
             if let notice = model.decryptNotice, model.selectedTab != 2 {
@@ -222,13 +217,15 @@ struct NudgeShakeModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .offset(
-                x: sin(phase * .pi * 10) * 18 * (1 - phase),
-                y: cos(phase * .pi * 8) * 12 * (1 - phase)
+                x: sin(phase * .pi * 14) * 26 * (1 - phase),
+                y: cos(phase * .pi * 11) * 16 * (1 - phase)
             )
-            .onChange(of: trigger) { _, _ in
-                phase = 0
-                withAnimation(.easeOut(duration: 1.2)) { phase = 1 }
-            }
+            .onChange(of: trigger) { _, _ in start() }
+    }
+
+    private func start() {
+        phase = 0
+        withAnimation(.easeOut(duration: 1.0)) { phase = 1 }
     }
 }
 

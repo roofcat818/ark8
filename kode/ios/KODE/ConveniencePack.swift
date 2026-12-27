@@ -855,3 +855,78 @@ struct RadioComposer: View {
             .accessibilityLabel("Basılı tut ve konuş")
     }
 }
+
+struct WalkieHoldButton: View {
+    @EnvironmentObject var model: AppModel
+    @Binding var holding: Bool
+    @Binding var cancelArmed: Bool
+    @Binding var startedAt: Date?
+    var onStart: () -> Void
+    var onFinish: (Bool) -> Void
+
+    var body: some View {
+        Image(systemName: holding ? "radio.fill" : "radio")
+            .font(.system(size: 16, weight: .bold))
+            .foregroundStyle(holding ? model.palette.onAccent : model.palette.accent)
+            .frame(width: 40, height: 40)
+            .background(
+                Circle()
+                    .fill(holding ? model.palette.accent : model.palette.accent.opacity(0.16))
+                    .shadow(color: model.palette.accent.opacity(holding ? 0.7 : 0.28), radius: holding ? 10 : 4)
+            )
+            .overlay(Circle().stroke(model.palette.accent.opacity(0.7), lineWidth: 1))
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        if !holding {
+                            holding = true
+                            cancelArmed = false
+                            startedAt = Date()
+                            onStart()
+                        }
+                        let nextCancel = value.translation.width < -70 || value.translation.height < -70
+                        if nextCancel != cancelArmed { cancelArmed = nextCancel }
+                    }
+                    .onEnded { _ in
+                        let cancelled = cancelArmed
+                        holding = false
+                        cancelArmed = false
+                        onFinish(!cancelled)
+                    }
+            )
+            .accessibilityLabel("Bas-konuş telsiz")
+    }
+}
+
+struct NudgeComposerButton: View {
+    @EnvironmentObject var model: AppModel
+    let contact: Contact
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.25)) { context in
+            let decision = model.nudgeDecision(for: contact.id, now: context.date)
+            Button {
+                model.sendNudge(to: contact)
+            } label: {
+                ZStack {
+                    Circle()
+                        .fill(decision.allowed ? model.palette.accent.opacity(0.18) : model.palette.elevated)
+                        .frame(width: 40, height: 40)
+                        .shadow(color: decision.allowed ? model.palette.accent.opacity(0.45) : .clear, radius: 8)
+                    if decision.allowed {
+                        Image(systemName: "iphone.radiowaves.left.and.right")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(model.palette.accent)
+                    } else {
+                        Text(NudgePolicy.countdownLabel(decision.retryAfter))
+                            .font(.caption.weight(.bold).monospacedDigit())
+                            .foregroundStyle(model.palette.secondary)
+                    }
+                }
+                .overlay(Circle().stroke(model.palette.accent.opacity(decision.allowed ? 0.7 : 0.2), lineWidth: 1))
+            }
+            .disabled(!decision.allowed)
+            .accessibilityLabel(model.t("chat.nudge"))
+        }
+    }
+}

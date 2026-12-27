@@ -418,6 +418,13 @@ struct IncomingBanner: Equatable {
     var contactID: String
     var name: String
     var preview: String
+    var isNudge: Bool = false
+}
+
+struct NudgeBurstState: Equatable {
+    var contactID: String
+    var name: String
+    var trigger: Int
 }
 
 enum EmojiEffect: String, Equatable {

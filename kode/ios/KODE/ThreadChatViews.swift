@@ -34,7 +34,12 @@ struct ThreadChatScreen: View {
     @State private var search = ""
     @State private var showSearch = false
     @State private var recordingVoice = false
+    @State private var holding = false
+    @State private var cancelArmed = false
+    @State private var recordStartedAt: Date?
     @State private var keyboardScrollTick = 0
+    @State private var chatEmojiFX: EmojiEffect?
+    @State private var chatEmojiFXTick = 0
     @State private var pickerItems: [PhotosPickerItem] = []
     @State private var pendingMedia: [PendingMedia] = []
     @State private var showMediaPreview = false
@@ -95,6 +100,16 @@ struct ThreadChatScreen: View {
                     }
                 }
                 .kodeScrollChrome(unread: scroll.pendingNew, chat: true, awayFromLatest: scroll.pendingNew > 0)
+                .overlay {
+                    ChatEmojiFXLayer(effect: chatEmojiFX, trigger: chatEmojiFXTick)
+                }
+                .clipped()
+                .onChange(of: chatEmojiFXTick) { _, tick in
+                    guard tick > 0 else { return }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) {
+                        if chatEmojiFXTick == tick { chatEmojiFX = nil }
+                    }
+                }
                 .onChange(of: keyboardScrollTick) { _, _ in
                     ChatScroll.scrollToBottom(proxy)
                 }
@@ -243,7 +258,7 @@ struct ThreadChatScreen: View {
                         if revealID == message.id { revealID = nil }
                         model.consumeViewOnce(message)
                     }
-                } else if GIFProxy.isWorkerProxy(message.text) || message.text.contains("giphy.com") || message.text.contains(".gif") {
+                } else if ChatKodeLink.isRemoteMediaMessage(message.text) {
                     GIFBubble(url: GIFProxy.displayURL(message.text))
                 } else if let code = ChatKodeLink.alanCode(in: message.text) {
                     AlanLinkInviteCard(message: message, code: code, persistStatus: false)
@@ -303,6 +318,7 @@ struct ThreadChatScreen: View {
             })
             if !message.outgoing { Spacer(minLength: 36) }
         }
+        .modifier(ChatEmojiFXHost(message: message, effect: $chatEmojiFX, trigger: $chatEmojiFXTick))
     }
 
     private var composer: some View {
@@ -337,18 +353,23 @@ struct ThreadChatScreen: View {
                 }
                 Button { showDrawer.toggle(); showGIF = false } label: { Image(systemName: "face.smiling") }
                 Button { showGIF.toggle(); showDrawer = false } label: { Image(systemName: "gift") }
-                Button {
-                    if recordingVoice {
-                        let recorded = model.haptics.stopRecording()
-                        recordingVoice = false
-                        if let data = recorded?.data, !data.isEmpty {
-                            Task { await model.sendEncryptedMedia(data: data, name: "voice.m4a", video: false, contact: nil, threadID: threadID) }
-                        }
-                    } else {
+                WalkieHoldButton(
+                    holding: $holding,
+                    cancelArmed: $cancelArmed,
+                    startedAt: $recordStartedAt,
+                    onStart: {
                         _ = try? model.haptics.startRecording()
-                        recordingVoice = true
+                    },
+                    onFinish: { send in
+                        let recorded = model.haptics.stopRecording()
+                        if send, let data = recorded?.data, !data.isEmpty, (recorded?.duration ?? 0) >= 0.28 {
+                            Task { await model.sendEncryptedMedia(data: data, name: "voice.m4a", video: false, contact: nil, threadID: threadID) }
+                        } else {
+                            model.haptics.cancelRecording()
+                        }
+                        recordStartedAt = nil
                     }
-                } label: { Image(systemName: recordingVoice ? "stop.circle" : "mic") }
+                )
                 TextField("Mesaj", text: $draft)
                     .padding(10)
                     .background(model.palette.elevated)

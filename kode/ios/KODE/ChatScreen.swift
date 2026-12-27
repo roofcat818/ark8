@@ -34,6 +34,8 @@ struct ChatScreen: View {
     @State private var showGIF = false
     @State private var revealedTimeID: String?
     @State private var scroll = ChatScrollState()
+    @State private var chatEmojiFX: EmojiEffect?
+    @State private var chatEmojiFXTick = 0
     @State private var editing: ChatMessage?
     @State private var showSearch = false
     @FocusState private var composerFocused: Bool
@@ -92,6 +94,16 @@ struct ChatScreen: View {
                     }
                 }
                 .kodeScrollChrome(unread: scroll.pendingNew, chat: true, awayFromLatest: !scroll.follow)
+                .overlay {
+                    ChatEmojiFXLayer(effect: chatEmojiFX, trigger: chatEmojiFXTick)
+                }
+                .clipped()
+                .onChange(of: chatEmojiFXTick) { _, tick in
+                    guard tick > 0 else { return }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) {
+                        if chatEmojiFXTick == tick { chatEmojiFX = nil }
+                    }
+                }
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -145,8 +157,9 @@ struct ChatScreen: View {
             model.activeChatID = contact.id
             unreadAnchor = model.firstUnreadID(in: contact.id)
             model.markChatRead(contact.id)
-            model.composerMode = model.settings.defaultComposer
+            model.composerMode = .keyboard
             model.noteUserActivity()
+            model.consumePendingNudge(for: contact.id)
             if draft.isEmpty { draft = model.chatDrafts[contact.id] ?? "" }
         }
         .onDisappear {
@@ -317,6 +330,7 @@ struct ChatScreen: View {
                 .padding(.top, ChatTimeline.isGrouped(in: thread, at: index) ? 0 : 6)
                 .id(message.id)
                 .snappyAppear()
+                .modifier(ChatEmojiFXHost(message: message, effect: $chatEmojiFX, trigger: $chatEmojiFXTick))
                 .gesture(replySwipe(message))
             }
             ChatBottomAnchor()
@@ -539,7 +553,7 @@ struct ChatScreen: View {
                     VoiceNoteBubble(message: message)
                 } else if message.kind == .videoNote {
                     VideoNoteBubble(message: message)
-                } else if message.kind == .text, GIFProxy.isWorkerProxy(message.text) || message.text.contains("giphy.com") || message.text.contains(".gif") || message.text.contains(".mp4") {
+                } else if message.kind == .text, ChatKodeLink.isRemoteMediaMessage(message.text) {
                     GIFBubble(url: GIFProxy.displayURL(message.text))
                 } else if message.kind == .feedVideo, let card = message.feedCard {
                     FeedVideoCardView(card: card) { playingFeed = card }
@@ -552,10 +566,11 @@ struct ChatScreen: View {
                         model.consumeViewOnce(message)
                     }
                 } else if message.kind == .nudge {
-                    Text(model.t("chat.nudge"))
-                        .padding(10)
-                        .background(model.palette.accent.opacity(0.2))
-                        .clipShape(Capsule())
+                    NudgeSystemLine(
+                        message: message,
+                        personID: message.outgoing ? model.kodeID : contact.id,
+                        name: message.outgoing ? (model.profile.displayName.isEmpty ? "Sen" : model.profile.displayName) : model.displayName(for: contact)
+                    )
                 } else if message.kind == .system {
                     Text(message.text)
                         .font(.caption.weight(.semibold))
@@ -720,67 +735,31 @@ struct ChatScreen: View {
                 .buttonStyle(KODEPressButtonStyle())
                 .padding(.horizontal)
             }
-            if model.composerMode == .keyboard {
-                HStack(spacing: 8) {
-                    PhotosPicker(selection: $pickerItems, maxSelectionCount: 8, matching: .any(of: [.images, .videos])) {
-                        Image(systemName: "plus")
-                            .font(.system(size: 18, weight: .semibold))
-                            .frame(width: 36, height: 36)
-                    }
-                    Button { showDrawer.toggle(); showGIF = false } label: {
-                        Image(systemName: "face.smiling")
-                            .font(.system(size: 18, weight: .semibold))
-                    }
-                    TextField("Mesaj yaz...", text: $draft, axis: .vertical)
-                        .focused($composerFocused)
-                        .textInputAutocapitalization(model.settings.disablePredictiveKeyboard ? .never : .sentences)
-                        .autocorrectionDisabled(model.settings.disablePredictiveKeyboard)
-                    Button { showGIF.toggle(); showDrawer = false } label: {
-                        Text("GIF")
-                            .font(KODEType.micro.weight(.bold))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .overlay(Capsule().stroke(model.palette.hairline))
-                    }
-                    Button {
-                        if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, model.pendingFeedQuote == nil {
-                            model.composerMode = .radio
-                        } else {
-                            sendDraft()
-                        }
-                    } label: {
-                        Image(systemName: draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && model.pendingFeedQuote == nil ? "mic.fill" : "paperplane.fill")
-                            .foregroundStyle(model.palette.accent)
-                    }
+            HStack(spacing: 8) {
+                PhotosPicker(selection: $pickerItems, maxSelectionCount: 8, matching: .any(of: [.images, .videos])) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 18, weight: .semibold))
+                        .frame(width: 36, height: 36)
                 }
-                .foregroundStyle(model.palette.text)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .background(.ultraThinMaterial)
-                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .stroke(model.palette.hairline, lineWidth: 1)
-                )
-                .padding(.horizontal, 12)
-                    .onChange(of: draft) { _, value in
-                        if !value.isEmpty {
-                            model.destructListenedVoiceIfNeeded(contactID: contact.id, replyStarted: true)
-                            model.sendActivity(.typing, to: contact)
-                        } else {
-                            model.sendActivity(.idle, to: contact)
-                        }
-                        if model.settings.enterToSend, value.contains("\n") {
-                            sendDraft()
-                        }
-                    }
-            } else {
-                RadioComposer(
+                Button { showDrawer.toggle(); showGIF = false } label: {
+                    Image(systemName: "face.smiling")
+                        .font(.system(size: 18, weight: .semibold))
+                }
+                TextField("Mesaj yaz...", text: $draft, axis: .vertical)
+                    .focused($composerFocused)
+                    .textInputAutocapitalization(model.settings.disablePredictiveKeyboard ? .never : .sentences)
+                    .autocorrectionDisabled(model.settings.disablePredictiveKeyboard)
+                Button { showGIF.toggle(); showDrawer = false } label: {
+                    Text("GIF")
+                        .font(KODEType.micro.weight(.bold))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .overlay(Capsule().stroke(model.palette.hairline))
+                }
+                WalkieHoldButton(
                     holding: $holding,
                     cancelArmed: $cancelArmed,
-                    locked: $lockedRecord,
                     startedAt: $recordStartedAt,
-                    peerName: model.displayName(for: contact),
                     onStart: {
                         model.destructListenedVoiceIfNeeded(contactID: contact.id, replyStarted: true)
                         model.sendActivity(.recordingAudio, to: contact)
@@ -790,39 +769,45 @@ struct ChatScreen: View {
                     },
                     onFinish: { send in
                         KODEHaptics.soft()
-                        if send, let recorded = model.haptics.stopRecording() {
+                        if send, let recorded = model.haptics.stopRecording(), recorded.duration >= 0.28 {
                             model.sendVoice(recorded.data, to: contact, duration: recorded.duration, waveform: recorded.samples, replyTo: replyTo?.id)
                             replyTo = nil
                         } else {
                             model.haptics.cancelRecording()
                             model.sendActivity(.idle, to: contact)
                         }
-                        lockedRecord = false
-                        holding = false
                         recordStartedAt = nil
                     }
                 )
-            }
-            HStack(spacing: 10) {
-                Button { model.sendNudge(to: contact) } label: {
-                    Image(systemName: "iphone.radiowaves.left.and.right")
-                        .frame(width: 36, height: 36)
+                NudgeComposerButton(contact: contact)
+                Button { sendDraft() } label: {
+                    Image(systemName: "paperplane.fill")
+                        .foregroundStyle(model.palette.accent)
                 }
-                .accessibilityLabel(model.t("chat.nudge"))
-                Button {
-                    withAnimation(KODEMotion.snap) {
-                        model.composerMode = model.composerMode == .keyboard ? .radio : .keyboard
-                    }
-                } label: {
-                    Image(systemName: "radio")
-                        .frame(width: 36, height: 36)
-                }
-                .accessibilityLabel(model.t("chat.radio"))
-                Spacer()
+                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && model.pendingFeedQuote == nil)
             }
-            .foregroundStyle(model.palette.secondary)
-            .padding(.horizontal, 16)
+            .foregroundStyle(model.palette.text)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(.ultraThinMaterial)
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .stroke(model.palette.hairline, lineWidth: 1)
+            )
+            .padding(.horizontal, 12)
             .padding(.bottom, 8)
+            .onChange(of: draft) { _, value in
+                if !value.isEmpty {
+                    model.destructListenedVoiceIfNeeded(contactID: contact.id, replyStarted: true)
+                    model.sendActivity(.typing, to: contact)
+                } else {
+                    model.sendActivity(.idle, to: contact)
+                }
+                if model.settings.enterToSend, value.contains("\n") {
+                    sendDraft()
+                }
+            }
         }
         .background(model.palette.surface)
         .foregroundStyle(model.palette.text)
@@ -1409,6 +1394,10 @@ struct ContactDetailSheet: View {
                         dismiss()
                         model.startCall(with: contact)
                     }
+                    Toggle("Titreşimleri sessize al", isOn: Binding(
+                        get: { model.isNudgeMuted(contact.id) },
+                        set: { model.setNudgeMuted(contact.id, muted: $0) }
+                    ))
                     Button("Bildir") {
                         dismiss()
                         model.reportTarget = contact.shownName

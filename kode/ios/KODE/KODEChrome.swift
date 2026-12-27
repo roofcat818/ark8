@@ -110,27 +110,46 @@ struct CallMinimizedBar: View {
 struct IncomingBannerView: View {
     @EnvironmentObject var model: AppModel
     let banner: IncomingBanner
+    @State private var nudgeShakeTick = 0
 
     var body: some View {
         Button {
             model.openIncomingBanner()
         } label: {
             HStack(spacing: 10) {
-                Image(systemName: "bubble.left.fill")
-                    .foregroundStyle(model.palette.accent)
+                if banner.isNudge {
+                    KAvatar(name: banner.name, personID: banner.contactID, size: 36, animated: !model.settings.reduceMotion)
+                        .shadow(color: model.palette.accent.opacity(0.8), radius: 10)
+                        .modifier(NudgeShakeModifier(trigger: nudgeShakeTick))
+                    Image(systemName: "iphone.radiowaves.left.and.right")
+                        .foregroundStyle(model.palette.accent)
+                } else {
+                    Image(systemName: "bubble.left.fill")
+                        .foregroundStyle(model.palette.accent)
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(banner.name).font(.subheadline.weight(.semibold))
-                    Text(banner.preview).font(.caption).lineLimit(1)
+                    Text(banner.isNudge ? "Titreşim gönderdi" : banner.preview).font(.caption).lineLimit(1)
                 }
                 Spacer()
             }
             .padding(12)
             .background(model.palette.elevated)
             .clipShape(RoundedRectangle(cornerRadius: 16))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16)
+                    .stroke(banner.isNudge ? model.palette.accent.opacity(0.7) : Color.clear, lineWidth: 1)
+            )
+            .shadow(color: banner.isNudge ? model.palette.accent.opacity(0.45) : .clear, radius: 12)
             .padding(.horizontal, 16)
         }
         .buttonStyle(KODEPressButtonStyle())
         .foregroundStyle(model.palette.text)
+        .onAppear {
+            if banner.isNudge, !model.settings.reduceMotion {
+                nudgeShakeTick += 1
+            }
+        }
     }
 }
 
@@ -215,7 +234,7 @@ struct EmojiFXOverlay: View {
             }
         }
         .allowsHitTesting(false)
-        .ignoresSafeArea()
+        .clipped()
         .onChange(of: trigger) { _, _ in started = Date() }
         .onAppear { started = Date() }
     }
