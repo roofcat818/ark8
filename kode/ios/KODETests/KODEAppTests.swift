@@ -144,6 +144,33 @@ final class KODEAppTests: XCTestCase {
         XCTAssertEqual(scaled.1 % 2, 0)
         XCTAssertEqual(ScreenShareIPC.broadcastExtensionID, "app.kode.messenger.R2LHCCP78B.broadcast")
         XCTAssertEqual(KodeLink.parse(url: URL(string: "https://k.kode-relay.workers.dev/a/ABCD1234")!), .alan("ABCD1234"))
+        XCTAssertEqual(KodeLink.parse(url: URL(string: "https://k.kode-relay.workers.dev/a/MBY2QQ")!), .alan("MBY2QQ"))
+        XCTAssertEqual(KodeLink.parse(url: URL(string: "kode://alan/MBY2QQ")!), .alan("MBY2QQ"))
+    }
+
+    func testScreenshotNoticesCollapseConsecutiveRows() {
+        let now = Date()
+        func notice(_ id: String) -> ChatMessage {
+            ChatMessage(
+                id: id,
+                contactID: "peer",
+                kind: .system,
+                text: "Ekran görüntüsü alındı",
+                audioFile: nil,
+                mediaFile: nil,
+                outgoing: false,
+                createdAt: now,
+                expiresAt: now.addingTimeInterval(3600),
+                status: .delivered,
+                replyTo: nil,
+                reaction: nil,
+                listened: true,
+                collapsed: false
+            )
+        }
+        let collapsed = ChatTimeline.collapseScreenshotNotices([notice("1"), notice("2"), notice("3"), notice("4")])
+        XCTAssertEqual(collapsed.count, 1)
+        XCTAssertEqual(collapsed[0].text, "Ekran görüntüsü alındı ×4")
     }
 
     func testDuressDecision() {

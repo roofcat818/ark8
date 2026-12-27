@@ -25,4 +25,17 @@ describe("public short-link compatibility", () => {
     const take = await signedJson(owner, "/v1/alan/take", { s: slot });
     expect(take.status).toBe(200);
   });
+
+  it("peeks a 6-character Alan invite code", async () => {
+    const owner = await makeIdentity();
+    const slotBytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("MBY2QQ"));
+    const slot = [...new Uint8Array(slotBytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    const put = await signedJson(owner, "/v1/alan/put", { s: slot, b: b64(paddedBlob(4096)) });
+    expect(put.status).toBe(200);
+    const peek = await SELF.fetch("https://kode-relay.test/v1/public/alan/MBY2QQ");
+    expect(peek.status).toBe(200);
+    expect(await peek.json()).toEqual({ ok: true, exists: true });
+    const tooShort = await SELF.fetch("https://kode-relay.test/v1/public/alan/ABC");
+    expect(tooShort.status).toBe(400);
+  });
 });

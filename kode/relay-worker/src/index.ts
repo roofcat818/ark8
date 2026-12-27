@@ -120,7 +120,7 @@ export default {
     }
     if (request.method === "GET" && path.startsWith("/v1/public/alan/")) {
       const code = decodeURIComponent(path.slice("/v1/public/alan/".length)).toUpperCase().replace(/[^A-Z0-9]/g, "");
-      if (code.length < 8 || code.length > 16) return json(400, { ok: false, c: "bad_invite" });
+      if (code.length < 4 || code.length > 16) return json(400, { ok: false, c: "bad_invite" });
       const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(code));
       const slot = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
       const hub = env.RELAY_HUB.get(env.RELAY_HUB.idFromName("hub"));

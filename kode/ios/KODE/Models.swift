@@ -287,6 +287,33 @@ enum ChatTimeline {
             && current.createdAt.timeIntervalSince(previous.createdAt) < 90
     }
 
+    static func collapseScreenshotNotices(_ thread: [ChatMessage]) -> [ChatMessage] {
+        var collapsed: [ChatMessage] = []
+        var index = 0
+        while index < thread.count {
+            let message = thread[index]
+            guard message.kind == .system, message.text.hasPrefix("Ekran görüntüsü alındı") else {
+                collapsed.append(message)
+                index += 1
+                continue
+            }
+            var count = 1
+            var cursor = index + 1
+            while cursor < thread.count,
+                  thread[cursor].kind == .system,
+                  thread[cursor].text.hasPrefix("Ekran görüntüsü alındı"),
+                  thread[cursor].contactID == message.contactID {
+                count += 1
+                cursor += 1
+            }
+            var row = message
+            if count > 1 { row.text = "Ekran görüntüsü alındı ×\(count)" }
+            collapsed.append(row)
+            index = cursor
+        }
+        return collapsed
+    }
+
     static func showsDeliveryTicks(in thread: [ChatMessage], at index: Int) -> Bool {
         guard thread.indices.contains(index) else { return false }
         let message = thread[index]

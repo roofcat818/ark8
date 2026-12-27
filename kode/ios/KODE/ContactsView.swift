@@ -3,15 +3,17 @@ import AVFoundation
 
 struct ContactsView: View {
     @EnvironmentObject var model: AppModel
-    @State private var showScanner = false
     @State private var showManual = false
-    @State private var manualCode = ""
     @State private var query = ""
     @State private var selected: Contact?
     @State private var confirmRemove: Contact?
 
+    private var allFriends: [Contact] {
+        model.contacts.filter { $0.friendship == "friends" && !$0.blocked }
+    }
+
     private var friends: [Contact] {
-        let base = model.contacts.filter { $0.friendship == "friends" && !$0.blocked }
+        let base = allFriends
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return base }
         return base.filter {
@@ -28,16 +30,13 @@ struct ContactsView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    KTextField(placeholder: "KODE ADI ile ara", text: $query)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 12)
-
-                    Button("Arkadaş ekle") { showManual = true }
-                        .buttonStyle(KODEPrimaryButtonStyle())
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 16)
+                    if !allFriends.isEmpty {
+                        KTextField(placeholder: "KODE ADI ile ara", text: $query)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .padding(.horizontal, 16)
+                            .padding(.bottom, 12)
+                    }
 
                     let pending = model.contacts.filter { $0.friendship == "pendingIn" }
                     if !pending.isEmpty {
@@ -77,16 +76,16 @@ struct ContactsView: View {
                         }
                     }
 
-                    if friends.isEmpty {
+                    if allFriends.isEmpty && pending.isEmpty && outgoing.isEmpty {
                         KODEEmptyState(
-                            icon: "person.2",
-                            title: "Henüz kişi yok",
-                            detail: "KODE ADI ile ara, Kimliğim kartını paylaş veya bağlantıyı aç.",
+                            icon: "bubble.left.and.bubble.right",
+                            title: "Henüz sohbet yok",
+                            detail: "Bir kişiyi ekleyerek veya grup kurarak şifreli sohbet başlatın.",
                             actionTitle: "Arkadaş ekle",
                             action: { showManual = true }
                         )
                         .padding(.top, 24)
-                    } else {
+                    } else if !friends.isEmpty {
                         KODEGroupedCard(title: "Çevrimiçi — \(online.count)") {
                             if online.isEmpty {
                                 Text("Şu an çevrimiçi arkadaş yok.")
@@ -112,17 +111,19 @@ struct ContactsView: View {
             .background(model.palette.background.ignoresSafeArea())
             .navigationTitle("Kişiler")
             .navigationBarTitleDisplayMode(.large)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showManual = true } label: {
+                        Image(systemName: "person.badge.plus")
+                    }
+                    .accessibilityLabel("Arkadaş ekle")
+                }
+            }
             .sheet(item: $selected) { contact in
                 ContactProfileSheet(contact: contact)
             }
             .sheet(isPresented: $showManual) {
-                addSheet
-            }
-            .sheet(isPresented: $showScanner) {
-                QRScannerSheet { code in
-                    model.addContactFromQR(code)
-                    showScanner = false
-                }
+                AddFriendSheet()
             }
             .confirmationDialog("Arkadaşlıktan çıkar", isPresented: Binding(get: { confirmRemove != nil }, set: { if !$0 { confirmRemove = nil } }), titleVisibility: .visible) {
                 Button("Arkadaşlıktan çıkar", role: .destructive) {
@@ -140,7 +141,7 @@ struct ContactsView: View {
                 KAvatar(name: contact.shownName, size: 40, online: contact.displayedPresence != .offline)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(contact.shownName).foregroundStyle(model.palette.text)
-                    Text(contact.displayedPresence == .offline ? "Çevrimdışı" : (contact.presenceLine.isEmpty ? contact.displayedPresence.pillLabel : contact.presenceLine))
+                    Text(contact.displayedPresence == .offline ? "Çevrimdışı" : contact.displayedPresence.pillLabel)
                         .font(.caption)
                         .foregroundStyle(model.palette.secondary)
                         .lineLimit(1)
@@ -162,7 +163,15 @@ struct ContactsView: View {
         .buttonStyle(KODEPressButtonStyle())
     }
 
-    private var addSheet: some View {
+}
+
+struct AddFriendSheet: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var manualCode = ""
+    @State private var showScanner = false
+
+    var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
@@ -175,21 +184,25 @@ struct ContactsView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     Button("Bağlantı veya KODE ADI ile ekle") {
                         Task { await model.addFriend(username: manualCode) }
-                        showManual = false
+                        dismiss()
                     }
                     .buttonStyle(KODEPrimaryButtonStyle())
-                    Button("QR tara") {
-                        showManual = false
-                        showScanner = true
-                    }
-                    .font(KODEType.headline)
-                    .foregroundStyle(model.palette.accent)
+                    Button("QR tara") { showScanner = true }
+                        .font(KODEType.headline)
+                        .foregroundStyle(model.palette.accent)
                 }
                 .padding(16)
             }
             .background(model.palette.background)
             .navigationTitle("Arkadaş ekle")
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Kapat") { showManual = false } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Kapat") { dismiss() } } }
+            .sheet(isPresented: $showScanner) {
+                QRScannerSheet { code in
+                    model.addContactFromQR(code)
+                    showScanner = false
+                    dismiss()
+                }
+            }
         }
     }
 }

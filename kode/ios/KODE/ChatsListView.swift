@@ -10,6 +10,7 @@ struct ChatsListView: View {
     @State private var editingNickname = false
     @State private var showPresence = false
     @State private var showContacts = false
+    @State private var showAddFriend = false
     @State private var selectedContact: Contact?
     @State private var selectedGroupID: String?
     @State private var chatQuery = ""
@@ -59,8 +60,8 @@ struct ChatsListView: View {
                             icon: "bubble.left.and.bubble.right",
                             title: "Henüz sohbet yok",
                             detail: "Bir kişiyi ekleyerek veya grup kurarak şifreli sohbet başlatın.",
-                            actionTitle: "Kişi ekle",
-                            action: { showContacts = true }
+                            actionTitle: "Arkadaş ekle",
+                            action: { showAddFriend = true }
                         )
                     } else {
                         KODEGroupedCard(title: "Sohbetler") {
@@ -94,7 +95,6 @@ struct ChatsListView: View {
                 Menu {
                     Button("Yeni sohbet") { showContacts = true }
                     Button("Yeni grup") { showCreateGroup = true }
-                    Button("Arkadaş ekle") { showContacts = true }
                 } label: {
                     Image(systemName: "plus")
                         .font(.title2.weight(.bold))
@@ -150,6 +150,9 @@ struct ChatsListView: View {
             }
             .sheet(isPresented: $showActivity) {
                 FeedActivityView()
+            }
+            .sheet(isPresented: $showAddFriend) {
+                AddFriendSheet()
             }
             .navigationDestination(isPresented: $showContacts) {
                 ContactsView()
@@ -327,10 +330,13 @@ struct ChatsListView: View {
                 ContactAvatarView(contact: contact, size: 44, isAnimated: false, showsOnlineDot: true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(contact.shownName).foregroundStyle(model.palette.text)
-                    Text(model.typingPreview(for: contact.id) ?? preview(for: contact))
-                        .font(.caption)
-                        .foregroundStyle(model.typingPreview(for: contact.id) == nil ? model.palette.secondary : model.palette.accent)
-                        .lineLimit(1)
+                    let subtitle = model.typingPreview(for: contact.id) ?? preview(for: contact)
+                    if !subtitle.isEmpty {
+                        Text(subtitle)
+                            .font(.caption)
+                            .foregroundStyle(model.typingPreview(for: contact.id) == nil ? model.palette.secondary : model.palette.accent)
+                            .lineLimit(1)
+                    }
                     NowPlayingLine(track: contact.aboutHidden ? nil : contact.nowPlaying)
                 }
                 Spacer()
@@ -365,7 +371,7 @@ struct ChatsListView: View {
             if last.kind == .feedVideo { return last.text }
             return last.text
         }
-        return contact.statusText
+        return ""
     }
 
     private var pillPresence: PresenceStatus {

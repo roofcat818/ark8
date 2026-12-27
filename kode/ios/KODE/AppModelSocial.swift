@@ -1,9 +1,28 @@
 import Foundation
 import AVFoundation
 import CryptoKit
+import UIKit
 import KODECore
 
 extension AppModel {
+    func openChatLink(_ url: URL) {
+        if let parsed = KodeLink.parse(url: url) {
+            switch parsed {
+            case .alan(let code):
+                joinAlan(code: code)
+            case .profile(let name):
+                if let contact = contacts.first(where: { $0.username.caseInsensitiveCompare(name) == .orderedSame && $0.friendship == "friends" }) {
+                    pendingOpenChatID = contact.id
+                    selectedTab = 0
+                } else {
+                    Task { await addFriend(username: name) }
+                }
+            }
+            return
+        }
+        UIApplication.shared.open(url)
+    }
+
     func handleOpenURL(_ url: URL) {
         let raw = url.absoluteString
         if url.host == "spotify-callback" || raw.contains("spotify-callback") { return }
@@ -160,7 +179,7 @@ extension AppModel {
 
     func joinGroup(link: String) {
         let code = link.uppercased().split(separator: "/").last.map(String.init)?.filter { $0.isLetter || $0.isNumber } ?? ""
-        guard code.count >= 6 else {
+        guard AlanInvite.isWellFormed(code) else {
             return
         }
         relay.takeAlanInvite(slot: alanSlot("group-\(code)")) { [weak self] blob in
@@ -459,6 +478,28 @@ extension AppModel {
         }
     }
 
+    func previewAlanInvite(code: String) async -> AlanInviteCard? {
+        let normalized = AlanInvite.normalize(code)
+        let exists = await withCheckedContinuation { continuation in
+            relay.peekAlanInvite(code: normalized) { continuation.resume(returning: $0) }
+        }
+        guard exists else { return nil }
+        let blob: Data? = await withCheckedContinuation { continuation in
+            relay.takeAlanInvite(slot: alanSlot(normalized)) { continuation.resume(returning: $0) }
+        }
+        guard let blob,
+              let plain = try? PacketPadding.unpad(blob),
+              let card = try? JSONDecoder().decode(AlanInviteCard.self, from: plain) else { return nil }
+        return card
+    }
+
+    func markLinkCard(_ messageID: String, status: String) {
+        if let idx = messages.firstIndex(where: { $0.id == messageID }) {
+            messages[idx].payloadJSON = status
+            persist()
+        }
+    }
+
     func joinAlan(code: String) {
         guard let normalized = AlanInvite.code(from: code) else {
             toast = "Davet bağlantısı geçersiz"
@@ -510,6 +551,21 @@ extension AppModel {
         publishAlanInvite(alan)
         persist()
         toast = "Davet gönderildi"
+    }
+
+    func inviteFriendsToAlan(_ contacts: [Contact], alan: KodeAlan) {
+        let members = Set(alan.members.map(\.id))
+        let room = max(0, KodeLimits.alanMembersMax - alan.members.count)
+        let chosen = contacts.filter { !members.contains($0.id) && $0.friendship == "friends" && !$0.blocked }
+        guard !chosen.isEmpty else { return }
+        guard chosen.count <= room else {
+            toast = "Alan dolu"
+            return
+        }
+        for contact in chosen.prefix(room) {
+            inviteToAlan(contact, alan: alan)
+        }
+        toast = chosen.count == 1 ? "Davet gönderildi" : "\(chosen.count) davet gönderildi"
     }
 
     func acceptInvite(_ invite: PendingInvite) {
@@ -1388,6 +1444,20 @@ extension AppModel {
         if pendingInvites.contains(where: { $0.id == invite.id }) { return }
         pendingInvites.insert(invite, at: 0)
         appendInviteMessage(invite, contactID: contact.id, outgoing: false)
+        feedActivity.removeAll { $0.id == "invite-\(invite.id)" }
+        feedActivity.insert(
+            FeedActivityItem(
+                id: "invite-\(invite.id)",
+                postID: invite.id,
+                kind: invite.kind == "alan" ? "alanInvite" : "groupInvite",
+                actorID: contact.id,
+                actorName: contact.shownName,
+                text: invite.kind == "alan" ? "\(invite.title) Alan daveti" : "\(invite.title) grup daveti",
+                createdAt: Date(),
+                read: false
+            ),
+            at: 0
+        )
         persist()
     }
 

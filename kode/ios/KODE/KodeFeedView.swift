@@ -1047,6 +1047,12 @@ struct FeedActivityView: View {
                                         if rows.first?.kind == "friend" {
                                             model.selectedTab = 1
                                             dismiss()
+                                        } else if rows.first?.kind == "alanInvite" || rows.first?.kind == "groupInvite" {
+                                            if let actor = rows.first?.actorID {
+                                                model.pendingOpenChatID = actor
+                                                model.selectedTab = 0
+                                            }
+                                            dismiss()
                                         } else if let item = model.feedItems.first(where: { $0.id == postID }) {
                                             dismiss()
                                             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
@@ -1067,6 +1073,17 @@ struct FeedActivityView: View {
                                             Button("Kabul et") { model.acceptFriend(contact) }
                                                 .buttonStyle(KODEPrimaryButtonStyle())
                                             Button("Reddet") { model.declineFriend(contact) }
+                                                .buttonStyle(KODESecondaryButtonStyle())
+                                        }
+                                        .padding(.horizontal, 14)
+                                        .padding(.bottom, 10)
+                                    }
+                                    if (rows.first?.kind == "alanInvite" || rows.first?.kind == "groupInvite"),
+                                       let invite = model.pendingInvites.first(where: { $0.id == postID && $0.status == "pending" && !$0.outgoing }) {
+                                        HStack(spacing: 8) {
+                                            Button("Katıl") { model.acceptInvite(invite) }
+                                                .buttonStyle(KODEPrimaryButtonStyle())
+                                            Button("Reddet") { model.declineInvite(invite) }
                                                 .buttonStyle(KODESecondaryButtonStyle())
                                         }
                                         .padding(.horizontal, 14)
@@ -1096,6 +1113,7 @@ struct FeedActivityView: View {
     private func activityTitle(_ rows: [FeedActivityItem]) -> String {
         let names = rows.map(\.actorName)
         if rows[0].kind == "friend" { return "Arkadaşlık isteği" }
+        if rows[0].kind == "alanInvite" || rows[0].kind == "groupInvite" { return rows[0].text }
         if rows[0].kind == "mention" { return "\(names[0]) senden bahsetti" }
         if rows[0].kind == "comment" { return rows[0].text }
         if names.count == 1 { return "\(names[0]) \(rows[0].text.contains("hikâye") ? "hikâyeni beğendi" : "gönderini beğendi")" }
@@ -1104,7 +1122,9 @@ struct FeedActivityView: View {
     }
 
     private func activityDestination(_ rows: [FeedActivityItem]) -> String {
-        rows.first?.kind == "friend" ? "Kişilere gider" : "Akışa gider"
+        if rows.first?.kind == "friend" { return "Kişilere gider" }
+        if rows.first?.kind == "alanInvite" || rows.first?.kind == "groupInvite" { return "Sohbete gider" }
+        return "Akışa gider"
     }
 }
 

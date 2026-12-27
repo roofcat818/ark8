@@ -41,7 +41,7 @@ struct LinkPreviewCard: View {
 
     var body: some View {
         Button {
-            if let url = URL(string: card.url) { UIApplication.shared.open(url) }
+            if let url = URL(string: card.url) { model.openChatLink(url) }
         } label: {
             VStack(alignment: .leading, spacing: 8) {
                 if let data = card.imageJPEG, let image = UIImage(data: data) {
@@ -357,26 +357,244 @@ struct KODESkeletonRows: View {
     }
 }
 
+struct InviteCard: View {
+    @EnvironmentObject var model: AppModel
+    let title: String
+    let detail: String
+    let initial: String
+    var iconJPEG: Data? = nil
+    var statusText: String? = nil
+    var showsActions: Bool = false
+    var joinTitle: String = "Katıl"
+    var onJoin: () -> Void = {}
+    var onDecline: () -> Void = {}
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Group {
+                    if let iconJPEG, let image = UIImage(data: iconJPEG) {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                    } else {
+                        Text(initial)
+                            .font(.system(size: 22, weight: .black, design: .rounded))
+                            .foregroundStyle(model.palette.accent)
+                    }
+                }
+                .frame(width: 48, height: 48)
+                .background(model.palette.elevated)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(model.palette.accent.opacity(0.7), lineWidth: 1))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(KODEType.headline)
+                        .foregroundStyle(model.palette.text)
+                        .lineLimit(1)
+                    Text(detail)
+                        .font(KODEType.caption)
+                        .foregroundStyle(model.palette.secondary)
+                        .lineLimit(2)
+                }
+            }
+            Divider().overlay(model.palette.hairline)
+            if showsActions {
+                HStack(spacing: 10) {
+                    Button(joinTitle, action: onJoin)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(model.palette.onAccent)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(model.palette.accent)
+                        .clipShape(Capsule())
+                    Button("Reddet", action: onDecline)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(model.palette.text)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .overlay(Capsule().stroke(model.palette.hairline))
+                }
+            } else if let statusText {
+                Text(statusText)
+                    .font(KODEType.caption)
+                    .foregroundStyle(model.palette.secondary)
+            }
+        }
+        .padding(16)
+        .background(model.palette.surface)
+        .clipShape(RoundedRectangle(cornerRadius: KODERadius.lg, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: KODERadius.lg, style: .continuous).stroke(model.palette.hairline, lineWidth: 0.6))
+    }
+}
+
+struct AlanLinkInviteCard: View {
+    @EnvironmentObject var model: AppModel
+    let message: ChatMessage
+    let code: String
+    var persistStatus = true
+    @State private var title = "Alan daveti"
+    @State private var detail = "Alan daveti"
+    @State private var initial = "A"
+    @State private var iconJPEG: Data?
+    @State private var alanID: String?
+    @State private var localStatus: String?
+
+    private var alreadyMember: Bool {
+        if let alanID, model.alanlar.contains(where: { $0.id == alanID && $0.members.contains(where: { $0.id == model.kodeID }) }) {
+            return true
+        }
+        return model.alanlar.contains(where: { AlanInvite.normalize($0.inviteCode) == AlanInvite.normalize(code) })
+    }
+
+    var body: some View {
+        InviteCard(
+            title: title,
+            detail: detail,
+            initial: initial,
+            iconJPEG: iconJPEG,
+            statusText: statusText,
+            showsActions: showsActions,
+            onJoin: {
+                model.joinAlan(code: code)
+                if persistStatus { model.markLinkCard(message.id, status: "accepted") }
+                localStatus = "accepted"
+            },
+            onDecline: {
+                if persistStatus { model.markLinkCard(message.id, status: "declined") }
+                localStatus = "declined"
+            }
+        )
+        .task(id: code) { await load() }
+    }
+
+    private var resolvedStatus: String? {
+        localStatus ?? (persistStatus ? message.payloadJSON : nil)
+    }
+
+    private var showsActions: Bool {
+        !message.outgoing && !alreadyMember && resolvedStatus != "declined" && resolvedStatus != "accepted"
+    }
+
+    private var statusText: String? {
+        if alreadyMember { return resolvedStatus == "accepted" ? "Katıldın" : "Zaten üyesin" }
+        if resolvedStatus == "accepted" { return "Katıldın" }
+        if resolvedStatus == "declined" { return "Reddedildi" }
+        if message.outgoing { return "Davet bağlantısı" }
+        return nil
+    }
+
+    private func load() async {
+        model.relay.peekAlanInvite(code: code) { _ in }
+        guard let card = await model.previewAlanInvite(code: code) else { return }
+        title = card.alan.name
+        initial = String(card.alan.name.prefix(1)).uppercased()
+        iconJPEG = card.alan.iconJPEG
+        alanID = card.alan.id
+        detail = "\(card.alan.members.count)/\(KodeLimits.alanMembersMax) üye"
+    }
+}
+
+struct ProfileLinkCard: View {
+    @EnvironmentObject var model: AppModel
+    let username: String
+    @State private var displayName = ""
+
+    private var existing: Contact? {
+        model.contacts.first { $0.username.caseInsensitiveCompare(username) == .orderedSame }
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            KAvatar(name: displayName.isEmpty ? username : displayName, size: 40)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(displayName.isEmpty ? "@\(username)" : displayName)
+                    .font(KODEType.headline)
+                    .foregroundStyle(model.palette.text)
+                    .lineLimit(1)
+                Text("@\(username)")
+                    .font(KODEType.caption)
+                    .foregroundStyle(model.palette.secondary)
+            }
+            Spacer()
+            if existing?.friendship == "friends" {
+                Text("Arkadaşsın")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(model.palette.secondary)
+            } else {
+                Button("Arkadaş ekle") {
+                    Task { await model.addFriend(username: username) }
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(model.palette.accent)
+            }
+        }
+        .padding(12)
+        .background(model.palette.surface)
+        .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous).stroke(model.palette.hairline, lineWidth: 0.6))
+        .task(id: username) {
+            if let json = await AccountClient.lookup(username: username) {
+                displayName = (json["displayName"] as? String) ?? ""
+            }
+        }
+    }
+}
+
 struct MentionText: View {
     let text: String
     let color: Color
     let accent: Color
 
     var body: some View {
+        ChatLinkedText(text: text, outgoing: false, fontSize: 17, bold: false, baseColor: color, linkColor: accent, mentionAccent: accent)
+    }
+}
+
+struct ChatLinkedText: View {
+    @EnvironmentObject var model: AppModel
+    let text: String
+    let outgoing: Bool
+    let fontSize: Double
+    let bold: Bool
+    var baseColor: Color? = nil
+    var linkColor: Color? = nil
+    var mentionAccent: Color? = nil
+
+    var body: some View {
         Text(attributed)
+            .font(.system(size: fontSize, weight: bold ? .semibold : .regular))
+            .environment(\.openURL, OpenURLAction { url in
+                model.openChatLink(url)
+                return .handled
+            })
     }
 
     private var attributed: AttributedString {
         var result = AttributedString(text)
-        result.foregroundColor = color
-        let pattern = #"@[^\s]+"#
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return result }
-        let ns = text as NSString
-        for match in regex.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
-            guard let range = Range(match.range, in: text),
-                  let attributedRange = Range(range, in: result) else { continue }
-            result[attributedRange].foregroundColor = accent
-            result[attributedRange].font = .body.weight(.semibold)
+        let ink = baseColor ?? (outgoing ? model.palette.onAccent : model.palette.text)
+        let linkInk = linkColor ?? (outgoing ? model.palette.onAccent : model.palette.accent)
+        result.foregroundColor = ink
+        if let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) {
+            let full = NSRange(text.startIndex..., in: text)
+            for match in detector.matches(in: text, options: [], range: full) {
+                guard let url = match.url,
+                      let range = Range(match.range, in: text),
+                      let attributedRange = Range(range, in: result) else { continue }
+                result[attributedRange].link = url
+                result[attributedRange].foregroundColor = linkInk
+                result[attributedRange].underlineStyle = .single
+            }
+        }
+        if let mentionAccent,
+           let regex = try? NSRegularExpression(pattern: #"@[^\s]+"#) {
+            let ns = text as NSString
+            for match in regex.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
+                guard let range = Range(match.range, in: text),
+                      let attributedRange = Range(range, in: result) else { continue }
+                result[attributedRange].foregroundColor = mentionAccent
+                result[attributedRange].font = .body.weight(.semibold)
+            }
         }
         return result
     }

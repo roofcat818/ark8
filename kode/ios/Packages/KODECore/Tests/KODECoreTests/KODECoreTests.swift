@@ -309,6 +309,11 @@ final class KODECoreTests: XCTestCase {
         XCTAssertEqual(MSNShortcuts.convert(":) :( :p ;) <3"), "🙂 🙁 😛 😉 ❤️")
         XCTAssertEqual(MSNShortcuts.convert("(L) (K) (Y) (N) B)"), "❤️ 💋 👍 👎 😎")
         XCTAssertEqual(MSNShortcuts.convert(":'( :O :@ O:) :/"), "😢 😮 😡 😇 😕")
+        XCTAssertEqual(MSNShortcuts.convert("https://k.kode-relay.workers.dev/a/MBY2QQ"), "https://k.kode-relay.workers.dev/a/MBY2QQ")
+        XCTAssertEqual(MSNShortcuts.convert("https://example.com/path"), "https://example.com/path")
+        XCTAssertEqual(MSNShortcuts.convert("a:/b"), "a:/b")
+        XCTAssertEqual(MSNShortcuts.convert(" :/ "), " 😕 ")
+        XCTAssertEqual(MSNShortcuts.convert("bak https://example.com :/"), "bak https://example.com 😕")
     }
 
     func testTwoDeviceDeliveryDoesNotSelfStealAndDecryptsBothDirections() throws {
@@ -652,6 +657,45 @@ final class KODECoreTests: XCTestCase {
         XCTAssertFalse(FriendshipRepair.senderNeedsRepair(friendship: "pendingIn", oldestUnackedSend: sent, now: sent.addingTimeInterval(40)))
         XCTAssertFalse(FriendshipRepair.canShowAccepted(persistedFriendship: "pendingOut"))
         XCTAssertTrue(FriendshipRepair.canShowAccepted(persistedFriendship: "friends"))
+    }
+
+    func testFailedEnvelopeAcksOnceAndShowsBannerOncePerSender() {
+        var failed: Set<String> = []
+        var order: [String] = []
+        FailedEnvelope.remember("Env-1", in: &failed, order: &order)
+        XCTAssertTrue(FailedEnvelope.shouldSkip(id: "env-1", failedIDs: failed))
+        XCTAssertTrue(FailedEnvelope.shouldAcknowledge(decryptFailed: true))
+        XCTAssertFalse(FailedEnvelope.shouldAcknowledge(decryptFailed: false))
+
+        let sender = FailedEnvelope.senderKey(contactID: nil, mailbox: "Inbox-A")
+        XCTAssertEqual(sender, "mailbox:inbox-a")
+        var shown: Set<String> = []
+        XCTAssertTrue(FailedEnvelope.shouldShowBanner(senderKey: sender, shownThisSession: shown, alreadyFailed: false))
+        shown.insert(sender)
+        XCTAssertFalse(FailedEnvelope.shouldShowBanner(senderKey: sender, shownThisSession: shown, alreadyFailed: false))
+        XCTAssertFalse(FailedEnvelope.shouldShowBanner(senderKey: sender, shownThisSession: [], alreadyFailed: true))
+        XCTAssertEqual(FailedEnvelope.notice, "Arkadaşlık yenilenmeli")
+        XCTAssertEqual(
+            FailedEnvelope.senderKey(contactID: "peer-9", mailbox: "inbox-a"),
+            "peer-9"
+        )
+    }
+
+    func testPollBackoffDoesNotRepollImmediatelyOnSeenOnlyResults() {
+        let seen = PollBackoff.delayAfterCycle(outcome: .seenOnly, elapsed: 0.04)
+        XCTAssertGreaterThanOrEqual(seen, PollBackoff.defaultLongPoll)
+        XCTAssertFalse(PollBackoff.repollsImmediately(outcome: .seenOnly, elapsed: 0.04))
+
+        let failed = PollBackoff.delayAfterCycle(outcome: .failed, elapsed: 0.2)
+        XCTAssertGreaterThanOrEqual(failed, PollBackoff.defaultLongPoll)
+        XCTAssertFalse(PollBackoff.repollsImmediately(outcome: .failed, elapsed: 0.2))
+
+        let fresh = PollBackoff.delayAfterCycle(outcome: .deliveredNew, elapsed: 0.1)
+        XCTAssertGreaterThanOrEqual(fresh, 0.9)
+        XCTAssertFalse(PollBackoff.repollsImmediately(outcome: .deliveredNew, elapsed: 0.1))
+
+        let waited = PollBackoff.delayAfterCycle(outcome: .empty, elapsed: 8)
+        XCTAssertEqual(waited, 0, accuracy: 0.001)
     }
 
     func testPersistenceFallbackRejectsUnsignedAccessGroupsAndKeepsExistingVault() {
@@ -1067,6 +1111,17 @@ final class KODECoreTests: XCTestCase {
         XCTAssertEqual(KodeLink.parse("kode://u/kaan_1"), .profile("kaan_1"))
         XCTAssertEqual(KodeLink.profileURL(username: "kaan_1"), "https://k.kode-relay.workers.dev/kaan_1")
         XCTAssertEqual(KodeLink.alanURL(slug: "abcd1234"), "https://k.kode-relay.workers.dev/a/ABCD1234")
+        XCTAssertEqual(AlanInvite.code(from: "MBY2QQ"), "MBY2QQ")
+        XCTAssertEqual(AlanInvite.code(from: "kode://alan/MBY2QQ"), "MBY2QQ")
+        XCTAssertEqual(AlanInvite.code(from: "kode://a/mby2qq"), "MBY2QQ")
+        XCTAssertEqual(KodeLink.parse("https://k.kode-relay.workers.dev/a/MBY2QQ"), .alan("MBY2QQ"))
+        XCTAssertEqual(KodeLink.parse("kode://alan/MBY2QQ"), .alan("MBY2QQ"))
+        XCTAssertEqual(KodeLink.alanURL(slug: "mby2qq"), "https://k.kode-relay.workers.dev/a/MBY2QQ")
+        XCTAssertNil(AlanInvite.code(from: "ABC"))
+        XCTAssertEqual(ChatKodeLink.alanCode(in: "gel https://k.kode-relay.workers.dev/a/MBY2QQ"), "MBY2QQ")
+        XCTAssertEqual(ChatKodeLink.alanCode(in: "kode://alan/MBY2QQ"), "MBY2QQ")
+        XCTAssertEqual(ChatKodeLink.profileUsername(in: "https://k.kode-relay.workers.dev/kaan_1"), "kaan_1")
+        XCTAssertNil(ChatKodeLink.profileUsername(in: "https://k.kode-relay.workers.dev/a/MBY2QQ"))
         XCTAssertEqual(KodeLinkConfig.KODE_LINK_BASE, "https://k.kode-relay.workers.dev")
         XCTAssertTrue(CallSignaling.allowedTypes.contains("screen"))
         let created = Date(timeIntervalSince1970: 1_000)

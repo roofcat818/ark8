@@ -235,52 +235,28 @@ struct ChatScreen: View {
     private func inviteCard(_ message: ChatMessage) -> some View {
         let invite = model.pendingInvites.first(where: { $0.id == message.id })
         let pending = (message.payloadJSON ?? invite?.status ?? "pending") == "pending"
-        let alan = invite?.kind == "alan"
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                Text("K")
-                    .font(.system(size: 22, weight: .black, design: .rounded))
-                    .foregroundStyle(model.palette.accent)
-                    .frame(width: 48, height: 48)
-                    .background(model.palette.elevated)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(model.palette.accent.opacity(0.7), lineWidth: 1))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(invite?.title ?? message.text)
-                        .font(KODEType.headline)
-                        .foregroundStyle(model.palette.text)
-                    Text(alan ? alanInviteMeta(invite) : "Grup daveti")
-                        .font(KODEType.caption)
-                        .foregroundStyle(model.palette.secondary)
-                }
-            }
-            Divider().overlay(model.palette.hairline)
-            if pending, message.outgoing == false, let invite {
-                HStack(spacing: 10) {
-                    Button("Katıl") { model.acceptInvite(invite) }
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(model.palette.onAccent)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(model.palette.accent)
-                        .clipShape(Capsule())
-                    Button("Reddet") { model.declineInvite(invite) }
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(model.palette.text)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .overlay(Capsule().stroke(model.palette.hairline))
-                }
-            } else {
-                Text(pending ? "Yanıt bekleniyor" : (message.payloadJSON == "accepted" ? "Katıldınız" : "Kapatıldı"))
-                    .font(KODEType.caption)
-                    .foregroundStyle(model.palette.secondary)
-            }
-        }
-        .padding(16)
-        .background(model.palette.surface)
-        .clipShape(RoundedRectangle(cornerRadius: KODERadius.lg, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: KODERadius.lg, style: .continuous).stroke(model.palette.hairline, lineWidth: 0.6))
+        let alan = invite?.alan
+        let already = alan.map { card in model.alanlar.contains(where: { $0.id == card.id }) } ?? false
+        let title = alan?.name ?? invite?.title ?? message.text
+        let detail = alan.map { "\($0.members.count)/\(KodeLimits.alanMembersMax) üye" } ?? (invite?.kind == "alan" ? "Alan daveti" : "Grup daveti")
+        let status: String? = {
+            if already, !pending { return "Katıldın" }
+            if already { return "Zaten üyesin" }
+            if pending, message.outgoing { return "Yanıt bekleniyor" }
+            if message.payloadJSON == "accepted" || invite?.status == "accepted" { return "Katıldın" }
+            if !pending { return "Kapatıldı" }
+            return nil
+        }()
+        return InviteCard(
+            title: title,
+            detail: alan == nil && invite?.kind == "alan" ? "Alan daveti" : detail,
+            initial: String(title.prefix(1)).uppercased(),
+            iconJPEG: alan?.iconJPEG,
+            statusText: status,
+            showsActions: pending && !message.outgoing && invite != nil && !already,
+            onJoin: { if let invite { model.acceptInvite(invite) } },
+            onDecline: { if let invite { model.declineInvite(invite) } }
+        )
     }
 
     private func alanInviteMeta(_ invite: PendingInvite?) -> String {
@@ -334,7 +310,7 @@ struct ChatScreen: View {
     }
 
     private var visibleThread: [ChatMessage] {
-        model.messages(for: contact.id)
+        ChatTimeline.collapseScreenshotNotices(model.messages(for: contact.id))
     }
 
     @ViewBuilder
@@ -415,7 +391,6 @@ struct ChatScreen: View {
             }
             return "Çevrimdışı"
         }
-        if !liveContact.presenceLine.isEmpty { return liveContact.presenceLine }
         return liveContact.displayedPresence.pillLabel
     }
 
@@ -424,14 +399,10 @@ struct ChatScreen: View {
             Button {
                 if let onLeave { onLeave() } else { dismiss() }
             } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "chevron.left")
-                        .font(.headline)
-                    Text("Sohbetler")
-                        .font(.body)
-                }
-                .foregroundStyle(model.palette.text)
-                .frame(minHeight: 44)
+                Image(systemName: "chevron.left")
+                    .font(.headline)
+                    .foregroundStyle(model.palette.text)
+                    .frame(width: 32, height: 44)
             }
             .accessibilityLabel("Sohbetler")
             Button {
@@ -439,14 +410,20 @@ struct ChatScreen: View {
             } label: {
                 HStack(spacing: 10) {
                     ContactAvatarView(contact: liveContact, size: 36, isAnimated: true, showsOnlineDot: true)
-                    HStack(spacing: 6) {
-                        Text(model.displayName(for: contact)).font(.headline).foregroundStyle(model.palette.text).lineLimit(1)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(model.displayName(for: contact))
+                            .font(.headline)
+                            .foregroundStyle(model.palette.text)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
                         if model.typingContactID == contact.id, model.settings.typingIndicator, model.typingState != .idle {
-                            KODEPulseDot(active: true, size: 7)
-                            Text("yazıyor…")
-                                .font(.caption)
-                                .foregroundStyle(model.palette.accent)
-                                .lineLimit(1)
+                            HStack(spacing: 6) {
+                                KODEPulseDot(active: true, size: 7)
+                                Text("yazıyor…")
+                                    .font(.caption)
+                                    .foregroundStyle(model.palette.accent)
+                                    .lineLimit(1)
+                            }
                         } else {
                             Text(headerStatus)
                                 .font(.caption)
@@ -454,6 +431,8 @@ struct ChatScreen: View {
                                 .lineLimit(1)
                         }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .layoutPriority(1)
                 }
             }
             .buttonStyle(KODEPressButtonStyle())
@@ -555,6 +534,10 @@ struct ChatScreen: View {
                         .frame(maxWidth: .infinity)
                 } else if message.kind == .invite {
                     inviteCard(message)
+                } else if message.kind == .text, let code = ChatKodeLink.alanCode(in: message.text) {
+                    AlanLinkInviteCard(message: message, code: code)
+                } else if message.kind == .text, let username = ChatKodeLink.profileUsername(in: message.text) {
+                    ProfileLinkCard(username: username)
                 } else if message.kind == .notice {
                     noticeRow(message)
                 } else if message.payloadJSON?.contains("\"deleted\":true") == true {
@@ -569,9 +552,12 @@ struct ChatScreen: View {
                         .accessibilityLabel(card.name)
                 } else if let preview = message.payloadJSON.flatMap({ LinkPreviewWire.unpack(Data($0.utf8)) }) {
                     VStack(alignment: message.outgoing ? .trailing : .leading, spacing: 6) {
-                        Text(preview.text)
-                            .font(.system(size: model.settings.fontSize))
-                            .foregroundStyle(message.outgoing ? model.palette.onAccent : model.palette.text)
+                        ChatLinkedText(
+                            text: preview.text,
+                            outgoing: message.outgoing,
+                            fontSize: model.settings.fontSize,
+                            bold: false
+                        )
                             .padding(12)
                             .background(message.outgoing ? model.palette.bubbleMine : model.palette.bubbleTheirs)
                             .clipShape(RoundedRectangle(cornerRadius: 18))
@@ -583,9 +569,12 @@ struct ChatScreen: View {
                         .padding(.horizontal, 2)
                         .background(Color.clear)
                 } else {
-                        Text(message.text)
-                            .font(.system(size: model.settings.fontSize, weight: model.settings.boldText ? .semibold : .regular))
-                            .foregroundStyle(message.outgoing ? model.palette.onAccent : model.palette.text)
+                        ChatLinkedText(
+                            text: message.text,
+                            outgoing: message.outgoing,
+                            fontSize: model.settings.fontSize,
+                            bold: model.settings.boldText
+                        )
                             .padding(model.settings.bubbleDensity == "compact" ? 8 : 12)
                         .background(bubbleFill(message))
                         .clipShape(KODEBubbleShape(outgoing: message.outgoing))

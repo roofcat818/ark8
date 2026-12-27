@@ -216,6 +216,7 @@ struct AlanDetailView: View {
     @State private var pendingKick: GroupMember?
     @State private var summaries: [String: RosterSummary] = [:]
     @State private var showSettings = false
+    @State private var showFriendInvite = false
 
     var alan: KodeAlan? { model.alanlar.first(where: { $0.id == alanID }) }
 
@@ -259,13 +260,23 @@ struct AlanDetailView: View {
                             }
                         }
                     }
-                    KODEGroupedCard(title: "ÇEVRİMİÇİ") {
-                        VStack(spacing: 0) {
-                            ForEach(alan.members.filter { $0.role != .admin }) { member in
-                                memberRow(member, alan: alan)
-                                KODEHairline()
+                    let onlineMembers = alan.members.filter { $0.role != .admin }
+                    if !onlineMembers.isEmpty {
+                        KODEGroupedCard(title: "ÇEVRİMİÇİ") {
+                            VStack(spacing: 0) {
+                                ForEach(onlineMembers) { member in
+                                    memberRow(member, alan: alan)
+                                    KODEHairline()
+                                }
                             }
                         }
+                    }
+                    if isAdmin(alan) {
+                        Button { showFriendInvite = true } label: {
+                            Label("Arkadaş davet et", systemImage: "person.badge.plus")
+                                .font(KODEType.caption.weight(.semibold))
+                        }
+                        .padding(.horizontal, 20)
                     }
                     ShareLink(item: model.alanShareLink(alan)) {
                         Label("Davet bağlantısını paylaş", systemImage: "square.and.arrow.up")
@@ -305,6 +316,11 @@ struct AlanDetailView: View {
         }
         .sheet(isPresented: $showSettings) {
             AlanSettingsView(alanID: alanID)
+        }
+        .sheet(isPresented: $showFriendInvite) {
+            if let alan {
+                AlanFriendInviteSheet(alan: alan)
+            }
         }
         .sheet(item: $selectedMember) { member in
             NavigationStack {
@@ -567,6 +583,88 @@ struct AlanDetailView: View {
     }
 }
 
+struct AlanFriendInviteSheet: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    let alan: KodeAlan
+    @State private var selected: Set<String> = []
+
+    private var candidates: [Contact] {
+        let members = Set(alan.members.map(\.id))
+        return model.contacts.filter { $0.friendship == "friends" && !$0.blocked && !members.contains($0.id) }
+    }
+
+    private var remaining: Int {
+        max(0, KodeLimits.alanMembersMax - alan.members.count)
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    if candidates.isEmpty {
+                        KODEEmptyState(
+                            icon: "person.2",
+                            title: "Davet edilecek arkadaş yok",
+                            detail: "Önce bir arkadaş ekleyin. Zaten üye olanlar listede görünmez."
+                        )
+                    } else {
+                        Text("En fazla \(remaining) kişi daha eklenebilir.")
+                            .font(KODEType.caption)
+                            .foregroundStyle(model.palette.secondary)
+                            .padding(.horizontal, 16)
+                            .padding(.bottom, 8)
+                        KODEGroupedCard(title: "Arkadaşlar") {
+                            ForEach(candidates) { contact in
+                                Button {
+                                    toggle(contact.id)
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        KAvatar(name: contact.shownName, size: 36)
+                                        Text(contact.shownName).foregroundStyle(model.palette.text)
+                                        Spacer()
+                                        Image(systemName: selected.contains(contact.id) ? "checkmark.circle.fill" : "circle")
+                                            .foregroundStyle(selected.contains(contact.id) ? model.palette.accent : model.palette.secondary)
+                                    }
+                                    .padding(14)
+                                }
+                                .buttonStyle(KODEPressButtonStyle())
+                                .disabled(!selected.contains(contact.id) && selected.count >= remaining)
+                                KODEHairline()
+                            }
+                        }
+                    }
+                }
+                .padding(.vertical, 12)
+            }
+            .background(model.palette.background.ignoresSafeArea())
+            .navigationTitle("Arkadaş davet et")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Kapat") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Gönder") {
+                        let chosen = candidates.filter { selected.contains($0.id) }
+                        model.inviteFriendsToAlan(chosen, alan: alan)
+                        dismiss()
+                    }
+                    .disabled(selected.isEmpty)
+                }
+            }
+        }
+    }
+
+    private func toggle(_ id: String) {
+        if selected.contains(id) {
+            selected.remove(id)
+        } else if selected.count < remaining {
+            selected.insert(id)
+        }
+    }
+}
+
 struct AlanMemberColumn: View {
     @EnvironmentObject var model: AppModel
     let alan: KodeAlan
@@ -579,9 +677,12 @@ struct AlanMemberColumn: View {
                         memberLine(member)
                     }
                 }
-                KODEGroupedCard(title: "Çevrimiçi") {
-                    ForEach(alan.members.filter { $0.role != .admin }) { member in
-                        memberLine(member)
+                let onlineMembers = alan.members.filter { $0.role != .admin }
+                if !onlineMembers.isEmpty {
+                    KODEGroupedCard(title: "Çevrimiçi") {
+                        ForEach(onlineMembers) { member in
+                            memberLine(member)
+                        }
                     }
                 }
             }

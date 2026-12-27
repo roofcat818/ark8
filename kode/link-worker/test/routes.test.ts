@@ -10,6 +10,7 @@ describe("KODE short-link worker", () => {
   it("parses profile, Alan, and AASA paths", () => {
     expect(parsePath("/kaan_1")).toEqual({ kind: "profile", username: "kaan_1" });
     expect(parsePath("/a/ABCD1234")).toEqual({ kind: "alan", slug: "ABCD1234" });
+    expect(parsePath("/a/MBY2QQ")).toEqual({ kind: "alan", slug: "MBY2QQ" });
     expect(parsePath("/.well-known/apple-app-site-association")).toEqual({ kind: "aasa" });
     expect(parsePath("/a/bad")).toBeNull();
   });
@@ -39,6 +40,10 @@ describe("KODE short-link worker", () => {
     expect(fetchMock).toHaveBeenCalledWith("https://relay.test/v1/public/alan/ABCD1234");
     expect(res.status).toBe(200);
     expect(await res.text()).toContain("kode://alan/ABCD1234");
+    const short = await worker.fetch(new Request("https://k.test/a/MBY2QQ"), env);
+    expect(fetchMock).toHaveBeenCalledWith("https://relay.test/v1/public/alan/MBY2QQ");
+    expect(short.status).toBe(200);
+    expect(await short.text()).toContain("kode://alan/MBY2QQ");
     vi.unstubAllGlobals();
   });
 });

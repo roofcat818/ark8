@@ -20,8 +20,9 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
     private var extraMailboxes: [String] = []
     private var regionBlocked = false
     private var pollTask: Task<Void, Never>?
-    private var safetyPollTask: Task<Void, Never>?
+    private var pollLoopRunning = false
     private var processedIDs: [String] = []
+    private var failedIDs: Set<String> = []
     private var reconnectWork: DispatchWorkItem?
     private var lastURL = ""
     private var consecutiveFailures = 0
@@ -43,7 +44,10 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         let next = max(150, milliseconds)
         guard pollWaitMs != next else { return }
         pollWaitMs = next
-        if useHTTPS { startInboxPoll() }
+    }
+
+    func rememberFailed(_ id: String) {
+        failedIDs.insert(id.lowercased())
     }
 
     func connect(urlString: String) {
@@ -82,7 +86,6 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         if regionBlocked { return }
         if connected && !useHTTPS {
             resubscribe()
-            startSafetyPoll()
             return
         }
         if connecting { return }
@@ -105,8 +108,7 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         tearDownSocket(keepSession: false)
         pollTask?.cancel()
         pollTask = nil
-        safetyPollTask?.cancel()
-        safetyPollTask = nil
+        pollLoopRunning = false
         useHTTPS = false
         connecting = false
         markOffline(immediate: true)
@@ -271,6 +273,28 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         postJSON(path: "/v1/alan/drop", body: ["s": slot]) { _, _ in }
     }
 
+    func peekAlanInvite(code: String, completion: @escaping (Bool) -> Void) {
+        guard let base = httpBase ?? URL(string: RelayConfig.baseURL) else {
+            completion(false)
+            return
+        }
+        let path = "/v1/public/alan/\(code)"
+        guard let url = URL(string: path, relativeTo: base)?.absoluteURL else {
+            completion(false)
+            return
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        RelayAuth.apply(to: &request)
+        KODEHTTP.session.dataTask(with: request) { data, response, _ in
+            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+            let json = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+            DispatchQueue.main.async {
+                completion(code == 200 && (json?["exists"] as? Bool) == true)
+            }
+        }.resume()
+    }
+
     func takeAlanInvite(slot: String, completion: @escaping (Data?) -> Void) {
         postJSON(path: "/v1/alan/take", body: ["s": slot]) { ok, json in
             guard ok, let b64 = json?["b"] as? String else {
@@ -402,39 +426,48 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         }.resume()
     }
 
-    private func startSafetyPoll() {
-        guard !useHTTPS, !inbox.isEmpty else { return }
-        safetyPollTask?.cancel()
-        safetyPollTask = Task { [weak self] in
-            while let self, !Task.isCancelled, self.connected, !self.useHTTPS {
-                for box in self.watchedMailboxes() {
-                    _ = await self.pollOnce(mailbox: box, wait: false)
-                }
-                try? await Task.sleep(nanoseconds: 2_000_000_000)
-            }
-        }
-    }
-
     private func startInboxPoll() {
         guard useHTTPS, !inbox.isEmpty else { return }
+        guard !pollLoopRunning else { return }
+        pollLoopRunning = true
         pollTask?.cancel()
         pollTask = Task { [weak self] in
+            defer {
+                Task { @MainActor in
+                    self?.pollLoopRunning = false
+                    self?.pollTask = nil
+                }
+            }
             while let self, !Task.isCancelled, self.useHTTPS {
-                var ok = true
+                let started = Date()
+                var outcome = PollBackoff.Outcome.empty
                 for box in self.watchedMailboxes() {
-                    ok = await self.pollOnce(mailbox: box, wait: true) && ok
+                    let next = await self.pollOnce(mailbox: box, wait: true)
+                    outcome = Self.combine(outcome, next)
                 }
                 await MainActor.run { self.onPollCycle?() }
-                if !ok {
-                    let delay = min(3, max(1, self.consecutiveFailures))
-                    try? await Task.sleep(nanoseconds: UInt64(delay) * 1_000_000_000)
+                let longPoll = max(TimeInterval(self.pollWaitMs) / 1000, PollBackoff.minimumInterval)
+                let delay = PollBackoff.delayAfterCycle(
+                    outcome: outcome,
+                    elapsed: Date().timeIntervalSince(started),
+                    longPoll: longPoll
+                )
+                if delay > 0 {
+                    try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
                 }
             }
         }
     }
 
-    private func pollOnce(mailbox: String, wait: Bool = true) async -> Bool {
-        guard let base = httpBase else { return false }
+    private static func combine(_ current: PollBackoff.Outcome, _ next: PollBackoff.Outcome) -> PollBackoff.Outcome {
+        if current == .failed || next == .failed { return .failed }
+        if current == .deliveredNew || next == .deliveredNew { return .deliveredNew }
+        if current == .seenOnly || next == .seenOnly { return .seenOnly }
+        return .empty
+    }
+
+    private func pollOnce(mailbox: String, wait: Bool = true) async -> PollBackoff.Outcome {
+        guard let base = httpBase else { return .failed }
         var request = URLRequest(url: base.appendingPathComponent("v1/poll"))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -451,20 +484,23 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
             let code = (response as? HTTPURLResponse)?.statusCode ?? 0
             if code == 451 {
                 await MainActor.run { self.noteRegionBlock() }
-                return false
+                return .failed
             }
             guard code == 200,
                   let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let envelopes = json["envelopes"] as? [[String: Any]] else {
                 await MainActor.run { self.noteFailure() }
-                return false
+                return .failed
             }
-            var deferred = false
+            var sawNew = false
+            var sawSeen = false
             await MainActor.run {
                 self.noteSuccess()
                 for env in envelopes {
                     guard let id = env["id"] as? String else { continue }
-                    if !self.rememberProcessed(id) {
+                    let key = id.lowercased()
+                    if self.failedIDs.contains(key) || !self.rememberProcessed(id) {
+                        sawSeen = true
                         self.ack(mailbox: mailbox, id: id)
                         continue
                     }
@@ -473,25 +509,25 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
                         let accepted = self.delegate?.relayDidReceive(mailbox: mailbox, id: id, blob: blob) ?? false
                         DeliveryMetrics.mark("recv-poll", startedAt: started, detail: accepted ? "ok" : "defer")
                         if accepted {
+                            sawNew = true
                             self.ack(mailbox: mailbox, id: id)
                         } else {
-                            deferred = true
-                            self.processedIDs.removeAll { $0 == id.lowercased() }
+                            sawSeen = true
+                            self.failedIDs.insert(key)
+                            self.ack(mailbox: mailbox, id: id)
                         }
                     }
                 }
             }
-            if deferred { await pauseAfterDeferredDecrypt() }
-            return true
+            if envelopes.isEmpty { return .empty }
+            if sawNew { return .deliveredNew }
+            if sawSeen { return .seenOnly }
+            return .empty
         } catch {
-            if Task.isCancelled { return false }
+            if Task.isCancelled { return .failed }
             await MainActor.run { self.noteFailure() }
-            return false
+            return .failed
         }
-    }
-
-    private func pauseAfterDeferredDecrypt() async {
-        try? await Task.sleep(nanoseconds: 300_000_000)
     }
 
     private func noteSuccess() {
@@ -684,6 +720,7 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
                 self.wsFailures = 0
                 self.pollTask?.cancel()
                 self.pollTask = nil
+                self.pollLoopRunning = false
                 if case .string(let text) = message,
                    let data = text.data(using: .utf8),
                    let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -715,17 +752,18 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
                    let id = json["id"] as? String,
                    let b64 = json["b"] as? String,
                    let blob = Data(base64Encoded: b64) {
-                    if self.rememberProcessed(id) {
+                    if self.failedIDs.contains(id.lowercased()) || !self.rememberProcessed(id) {
+                        self.ack(mailbox: mailbox, id: id)
+                    } else {
                         let started = Date()
                         let accepted = self.delegate?.relayDidReceive(mailbox: mailbox, id: id, blob: blob) ?? false
                         DeliveryMetrics.mark("recv-ws", startedAt: started, detail: accepted ? "ok" : "defer")
                         if accepted {
                             self.ack(mailbox: mailbox, id: id)
                         } else {
-                            self.processedIDs.removeAll { $0 == id.lowercased() }
+                            self.failedIDs.insert(id.lowercased())
+                            self.ack(mailbox: mailbox, id: id)
                         }
-                    } else {
-                        self.ack(mailbox: mailbox, id: id)
                     }
                 }
                 self.listen()
@@ -742,7 +780,6 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         DeliveryMetrics.event("ws-open")
         subscribedKey = ""
         resubscribe(force: true)
-        startSafetyPoll()
         startPing()
     }
 

@@ -12,7 +12,7 @@ export function normalizeAlan(raw: string): string {
 
 export function wellFormedAlan(raw: string): boolean {
   const code = normalizeAlan(raw);
-  return code.length >= 8 && code.length <= 16;
+  return code.length >= 4 && code.length <= 16;
 }
 
 export function normalizeUsername(raw: string): string | null {

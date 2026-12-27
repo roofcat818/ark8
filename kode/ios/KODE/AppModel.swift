@@ -119,7 +119,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var sessionInviteCode: String = ""
     @Published var meetExpiresAt: Date?
     private var outbox: [OutboxItem] = []
-    private var decryptFailures: [String: Int] = [:]
+    private var failedEnvelopeIDs: Set<String> = []
+    private var failedEnvelopeOrder: [String] = []
+    private var decryptBannerSenders: Set<String> = []
     @Published var friendRepairIDs: Set<String> = []
     private var unknownInbound: [(mailbox: String, id: String, blob: Data)] = []
     @Published var identityRevealed = false
@@ -290,6 +292,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         nowPlayingManager.start()
         startPresenceLifecycle()
         loadChatPrefs()
+        loadFailedEnvelopeIDs()
         if onboarded { noteUserActivity() }
     }
 
@@ -3245,12 +3248,16 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     @discardableResult
     func relayDidReceive(mailbox: String, id: String, blob: Data) -> Bool {
+        if FailedEnvelope.shouldSkip(id: id, failedIDs: failedEnvelopeIDs) {
+            relay.rememberFailed(id)
+            return true
+        }
         if isKnownSocialMailbox(mailbox) {
             if ingestGroupBlob(mailbox: mailbox, blob: blob) || ingestAlanRoomBlob(mailbox: mailbox, blob: blob) || ingestAlanMembership(mailbox: mailbox, blob: blob) {
                 flushPersist()
                 return true
             }
-            return noteDecryptFailure(id)
+            return noteDecryptFailure(id, mailbox: mailbox)
         }
         if ingestGroupBlob(mailbox: mailbox, blob: blob) {
             flushPersist()
@@ -3285,14 +3292,12 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         switch FriendshipRepair.incoming(decrypted: false, knownContact: sawContact, openedIntro: false) {
         case .retryAfterIntro:
             stashUnknownInbound(mailbox: mailbox, id: id, blob: blob)
+            noteRepairNeeded(mailbox: mailbox)
             return true
         case .deliver, .pendingRequest, .drop:
             break
         }
-        if sawContact {
-            return noteDecryptFailure(id)
-        }
-        return false
+        return noteDecryptFailure(id, mailbox: mailbox)
     }
 
     private func stashUnknownInbound(mailbox: String, id: String, blob: Data) {
@@ -3307,7 +3312,36 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         let pending = unknownInbound
         unknownInbound.removeAll()
         for item in pending {
-            _ = relayDidReceive(mailbox: item.mailbox, id: item.id, blob: item.blob)
+            if FailedEnvelope.shouldSkip(id: item.id, failedIDs: failedEnvelopeIDs) { continue }
+            let opened = retryStashed(item)
+            if !opened {
+                _ = noteDecryptFailure(item.id, mailbox: item.mailbox)
+            }
+        }
+    }
+
+    private func retryStashed(_ item: (mailbox: String, id: String, blob: Data)) -> Bool {
+        for contact in contacts where !contact.blocked {
+            var state = sessions[contact.id] ?? session(for: contact, initiator: contact.isInitiator)
+            if let payload = try? SealedSender.open(blob: item.blob, state: &state) {
+                sessions[contact.id] = state
+                ingest(payload, from: contact)
+                flushPersist()
+                return true
+            }
+        }
+        return receiveFriendIntro(item.blob)
+    }
+
+    private func noteRepairNeeded(mailbox: String) {
+        let sender = FailedEnvelope.senderKey(contactID: nil, mailbox: mailbox)
+        if FailedEnvelope.shouldShowBanner(senderKey: sender, shownThisSession: decryptBannerSenders, alreadyFailed: false) {
+            decryptBannerSenders.insert(sender)
+            decryptNotice = FailedEnvelope.notice
+        }
+        guard !isKnownSocialMailbox(mailbox) else { return }
+        for contact in contacts where contact.friendship == "friends" || contact.friendship == "pendingOut" {
+            friendRepairIDs.insert(contact.id)
         }
     }
 
@@ -3398,14 +3432,33 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         return false
     }
 
-    private func noteDecryptFailure(_ id: String) -> Bool {
-        let fails = (decryptFailures[id] ?? 0) + 1
-        decryptFailures[id] = fails
-        if fails >= 3 {
-            decryptNotice = "Bir mesaj çözülemedi. Dokunarak kapatın."
-            decryptFailures[id] = nil
+    private func noteDecryptFailure(_ id: String, mailbox: String, contactID: String? = nil) -> Bool {
+        let already = FailedEnvelope.shouldSkip(id: id, failedIDs: failedEnvelopeIDs)
+        FailedEnvelope.remember(id, in: &failedEnvelopeIDs, order: &failedEnvelopeOrder)
+        persistFailedEnvelopeIDs()
+        relay.rememberFailed(id)
+        let sender = FailedEnvelope.senderKey(contactID: contactID, mailbox: mailbox)
+        if FailedEnvelope.shouldShowBanner(senderKey: sender, shownThisSession: decryptBannerSenders, alreadyFailed: already) {
+            decryptBannerSenders.insert(sender)
+            decryptNotice = FailedEnvelope.notice
         }
-        return false
+        if !isKnownSocialMailbox(mailbox) {
+            for contact in contacts where contact.friendship == "friends" || contact.friendship == "pendingOut" {
+                friendRepairIDs.insert(contact.id)
+            }
+        }
+        return FailedEnvelope.shouldAcknowledge(decryptFailed: true)
+    }
+
+    private func loadFailedEnvelopeIDs() {
+        let stored = UserDefaults.standard.stringArray(forKey: FailedEnvelope.storageKey) ?? []
+        failedEnvelopeOrder = stored.map(FailedEnvelope.normalized).filter { !$0.isEmpty }
+        failedEnvelopeIDs = Set(failedEnvelopeOrder)
+        for id in failedEnvelopeOrder { relay.rememberFailed(id) }
+    }
+
+    private func persistFailedEnvelopeIDs() {
+        UserDefaults.standard.set(failedEnvelopeOrder, forKey: FailedEnvelope.storageKey)
     }
 
     func dismissDecryptNotice() {

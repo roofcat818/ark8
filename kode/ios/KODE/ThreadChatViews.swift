@@ -210,6 +210,10 @@ struct ThreadChatScreen: View {
                 }
                 if GIFProxy.isWorkerProxy(message.text) || message.text.contains("giphy.com") || message.text.contains(".gif") {
                     GIFBubble(url: GIFProxy.displayURL(message.text))
+                } else if let code = ChatKodeLink.alanCode(in: message.text) {
+                    AlanLinkInviteCard(message: message, code: code, persistStatus: false)
+                } else if let username = ChatKodeLink.profileUsername(in: message.text) {
+                    ProfileLinkCard(username: username)
                 } else {
                     MentionText(
                         text: message.text,

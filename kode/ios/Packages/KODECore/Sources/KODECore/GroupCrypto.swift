@@ -75,7 +75,7 @@ public enum AlanInvite {
 
     public static func isWellFormed(_ raw: String) -> Bool {
         let code = normalize(raw)
-        return code.count >= 6 && code.count <= 16
+        return code.count >= 4 && code.count <= 16
     }
 
     public static func link(for code: String) -> String {
