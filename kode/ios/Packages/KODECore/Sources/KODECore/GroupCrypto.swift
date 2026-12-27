@@ -17,11 +17,13 @@ public struct GroupMember: Codable, Equatable, Sendable, Identifiable {
     public var id: String
     public var role: GroupRole
     public var displayName: String
+    public var signingPub: Data?
 
-    public init(id: String, role: GroupRole, displayName: String) {
+    public init(id: String, role: GroupRole, displayName: String, signingPub: Data? = nil) {
         self.id = id
         self.role = role
         self.displayName = displayName
+        self.signingPub = signingPub
     }
 }
 

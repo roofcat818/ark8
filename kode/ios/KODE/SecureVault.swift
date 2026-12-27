@@ -101,6 +101,7 @@ final class SecureVault {
             let sealed = try AES.GCM.seal(plain, using: key)
             guard var combined = sealed.combined else { return }
             try combined.write(to: fileURL, options: .atomic)
+            try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: fileURL.path)
             Hardening.excludeFromBackup(fileURL)
             MemoryZeroize.wipe(&combined)
         } catch {

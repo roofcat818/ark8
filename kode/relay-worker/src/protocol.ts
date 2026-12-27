@@ -9,7 +9,7 @@ import {
 
 export type ClientMessage =
   | { t: "sub"; m: string[] }
-  | { t: "put"; m: string; id: string; b: string }
+  | { t: "put"; m: string; id: string; b: string; e?: boolean }
   | { t: "ack"; m: string; id: string }
   | { t: "inv.put"; s: string; b: string }
   | { t: "inv.take"; s: string }
@@ -56,7 +56,7 @@ export function parseClientMessage(raw: string): ClientMessage | null {
   if (t === "put") {
     if (typeof msg.m !== "string" || typeof msg.id !== "string" || typeof msg.b !== "string") return null;
     if (!isHex(msg.m, MAILBOX_HEX_LEN) || !isHex(msg.id, ENVELOPE_ID_HEX_LEN)) return null;
-    return { t: "put", m: msg.m.toLowerCase(), id: msg.id.toLowerCase(), b: msg.b };
+    return { t: "put", m: msg.m.toLowerCase(), id: msg.id.toLowerCase(), b: msg.b, e: msg.e === true };
   }
   if (t === "ack") {
     if (typeof msg.m !== "string" || typeof msg.id !== "string") return null;

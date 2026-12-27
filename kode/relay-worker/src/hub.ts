@@ -37,6 +37,12 @@ import {
 } from "./protocol";
 import { RamStore } from "./store";
 
+interface EphemeralEnvelope {
+  id: string;
+  blob: Uint8Array;
+  expiresAt: number;
+}
+
 interface SocketAttach {
   identity: string;
   mailboxes: string[];
@@ -72,6 +78,7 @@ interface CallSignalRoom {
 export class RelayHub extends DurableObject<Env> {
   readonly store = new RamStore();
   private readonly pollWaiters = new Map<string, Set<() => void>>();
+  private readonly ephemeral = new Map<string, EphemeralEnvelope[]>();
   private readonly callFrames = new Map<string, { frames: Array<{ from: string; b: string }>; waiters: Set<() => void> }>();
   private readonly callAudioRooms = new Map<string, CallAudioRoom>();
   private readonly callSignalRooms = new Map<string, CallSignalRoom>();
@@ -214,6 +221,13 @@ export class RelayHub extends DurableObject<Env> {
       const items = normalizeSend(body);
       if (!items) return json(400, { ok: false, c: "bad_envelope" });
       for (const item of items) {
+        if (item.ephemeral) {
+          if (!this.hasLiveRecipient(item.mailbox)) continue;
+          this.holdEphemeral(item.mailbox, item.id, item.blob);
+          this.fanout(item.mailbox, item.id, item.blob);
+          this.wakePollers(item.mailbox);
+          continue;
+        }
         const stored = this.store.putEnvelope(item.mailbox, item.id, item.blob);
         if (!stored) return json(429, { ok: false, c: "queue_full" });
         this.fanout(item.mailbox, item.id, item.blob);
@@ -343,7 +357,7 @@ export class RelayHub extends DurableObject<Env> {
         this.handleSub(ws, attach, msg.m);
         return;
       case "put":
-        this.handlePut(ws, msg.m, msg.id, msg.b);
+        this.handlePut(ws, msg.m, msg.id, msg.b, msg.e === true);
         return;
       case "ack":
         this.store.ack(msg.m, msg.id);
@@ -405,10 +419,19 @@ export class RelayHub extends DurableObject<Env> {
     this.send(ws, { t: "ok" });
   }
 
-  private handlePut(ws: WebSocket, mailbox: string, id: string, b64: string): void {
+  private handlePut(ws: WebSocket, mailbox: string, id: string, b64: string, ephemeral = false): void {
     const blob = decodeBlob(b64);
     if (!blob) {
       this.send(ws, { t: "err", c: "bad_bucket" });
+      return;
+    }
+    if (ephemeral) {
+      if (this.hasLiveRecipient(mailbox)) {
+        this.holdEphemeral(mailbox, id, blob);
+        this.fanout(mailbox, id, blob, ws);
+        this.wakePollers(mailbox);
+      }
+      this.send(ws, { t: "ok" });
       return;
     }
     const stored = this.store.putEnvelope(mailbox, id, blob);
@@ -523,13 +546,33 @@ export class RelayHub extends DurableObject<Env> {
   }
 
   private fanoutPresence(except: WebSocket, attach: SocketAttach, state: string): void {
+    void except;
+    void attach;
+    void state;
+    // Presence travels E2EE between contacts. The relay never broadcasts it.
+  }
+
+  private holdEphemeral(mailbox: string, id: string, blob: Uint8Array): void {
+    const now = Date.now();
+    const next = (this.ephemeral.get(mailbox) ?? []).filter((item) => item.expiresAt > now);
+    next.push({ id, blob: blob.slice(), expiresAt: now + 5_000 });
+    this.ephemeral.set(mailbox, next);
+  }
+
+  private takeEphemeral(mailbox: string): Array<{ m: string; id: string; b: string }> {
+    const now = Date.now();
+    const live = (this.ephemeral.get(mailbox) ?? []).filter((item) => item.expiresAt > now);
+    this.ephemeral.delete(mailbox);
+    return live.map((item) => ({ m: mailbox, id: item.id, b: encodeBlob(item.blob) }));
+  }
+
+  private hasLiveRecipient(mailbox: string): boolean {
+    if ((this.pollWaiters.get(mailbox)?.size ?? 0) > 0) return true;
     for (const socket of this.ctx.getWebSockets()) {
-      if (socket === except) continue;
-      const other = this.readAttach(socket);
-      if (!other) continue;
-      const shared = other.mailboxes.some((box) => attach.mailboxes.includes(box));
-      if (shared) this.send(socket, { t: "presence", state });
+      const attach = this.readAttach(socket);
+      if (attach?.mailboxes.includes(mailbox)) return true;
     }
+    return false;
   }
 
   private wakePollers(mailbox: string): void {
@@ -545,7 +588,7 @@ export class RelayHub extends DurableObject<Env> {
         m: env.mailbox,
         id: env.id,
         b: encodeBlob(env.blob),
-      }));
+      })).concat(this.takeEphemeral(mailbox));
     const ready = drain();
     if (ready.length > 0 || waitMs <= 0) return Promise.resolve(ready);
     return new Promise((resolve) => {
@@ -865,10 +908,10 @@ function normalizeAckIDs(body: Record<string, unknown> | null): string[] | null 
 
 function normalizeSend(
   body: Record<string, unknown> | null,
-): Array<{ mailbox: string; id: string; blob: Uint8Array }> | null {
+): Array<{ mailbox: string; id: string; blob: Uint8Array; ephemeral: boolean }> | null {
   if (!body) return null;
   const rawItems = Array.isArray(body.envelopes) ? body.envelopes : [body];
-  const items: Array<{ mailbox: string; id: string; blob: Uint8Array }> = [];
+  const items: Array<{ mailbox: string; id: string; blob: Uint8Array; ephemeral: boolean }> = [];
   for (const raw of rawItems) {
     if (!raw || typeof raw !== "object") return null;
     const item = raw as Record<string, unknown>;
@@ -881,7 +924,7 @@ function normalizeSend(
     const id = typeof item.id === "string" ? item.id.toLowerCase() : "";
     const blob = typeof item.b === "string" ? decodeBlob(item.b) : null;
     if (!isHex(mailbox, MAILBOX_HEX_LEN) || !isHex(id, ENVELOPE_ID_HEX_LEN) || !blob) return null;
-    items.push({ mailbox, id, blob });
+    items.push({ mailbox, id, blob, ephemeral: item.e === true });
   }
   return items.length > 0 ? items : null;
 }

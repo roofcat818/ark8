@@ -119,6 +119,7 @@ export class RelayServer {
   private readonly callRooms = new Map<string, Set<WebSocket>>();
   private readonly subscribers = new Map<string, Set<WebSocket>>();
   private readonly pollWaiters = new Map<string, Set<() => void>>();
+  private readonly ephemeral = new Map<string, Array<{ id: string; blob: Buffer; expiresAt: number }>>();
 
   constructor(opts: RelayOptions = {}) {
     this.host = opts.host ?? "127.0.0.1";
@@ -318,6 +319,14 @@ export class RelayServer {
         return;
       }
       for (const item of items) {
+        if (item.ephemeral) {
+          if (this.hasLiveRecipient(item.mailbox)) {
+            this.holdEphemeral(item.mailbox, item.id, item.blob);
+            this.fanout(item.mailbox, item.id, item.blob);
+            this.wakePollers(item.mailbox);
+          }
+          continue;
+        }
         const stored = this.store.putEnvelope(item.mailbox, item.id, item.blob);
         if (!stored) {
           json(res, 429, { ok: false, c: "queue_full" });
@@ -469,7 +478,7 @@ export class RelayServer {
         this.handleSub(socket, msg.m);
         return;
       case "put":
-        this.handlePut(socket, msg.m, msg.id, msg.b);
+        this.handlePut(socket, msg.m, msg.id, msg.b, msg.e === true);
         return;
       case "ack":
         this.handleAck(socket, msg.m, msg.id);
@@ -511,10 +520,20 @@ export class RelayServer {
     mailbox: string,
     id: string,
     b64: string,
+    ephemeral = false,
   ): void {
     const blob = decodeBlob(b64);
     if (!blob) {
       this.send(socket, { t: "err", c: "bad_bucket" });
+      return;
+    }
+    if (ephemeral) {
+      if (this.hasLiveRecipient(mailbox)) {
+        this.holdEphemeral(mailbox, id, blob);
+        this.fanout(mailbox, id, blob, socket);
+        this.wakePollers(mailbox);
+      }
+      this.send(socket, { t: "ok" });
       return;
     }
     const stored = this.store.putEnvelope(mailbox, id, blob);
@@ -555,6 +574,25 @@ export class RelayServer {
     }
   }
 
+  private holdEphemeral(mailbox: string, id: string, blob: Buffer): void {
+    const now = Date.now();
+    const next = (this.ephemeral.get(mailbox) ?? []).filter((item) => item.expiresAt > now);
+    next.push({ id, blob: Buffer.from(blob), expiresAt: now + 5_000 });
+    this.ephemeral.set(mailbox, next);
+  }
+
+  private takeEphemeral(mailbox: string): Array<{ m: string; id: string; b: string }> {
+    const now = Date.now();
+    const live = (this.ephemeral.get(mailbox) ?? []).filter((item) => item.expiresAt > now);
+    this.ephemeral.delete(mailbox);
+    return live.map((item) => ({ m: mailbox, id: item.id, b: encodeBlob(item.blob) }));
+  }
+
+  private hasLiveRecipient(mailbox: string): boolean {
+    if ((this.pollWaiters.get(mailbox)?.size ?? 0) > 0) return true;
+    return (this.subscribers.get(mailbox)?.size ?? 0) > 0;
+  }
+
   private wakePollers(mailbox: string): void {
     const waiters = this.pollWaiters.get(mailbox);
     if (!waiters) return;
@@ -571,7 +609,7 @@ export class RelayServer {
         m: env.mailbox,
         id: env.id,
         b: encodeBlob(env.blob),
-      }));
+      })).concat(this.takeEphemeral(mailbox));
     };
     const ready = drain();
     if (ready.length > 0 || waitMs <= 0) return Promise.resolve(ready);
@@ -1205,10 +1243,10 @@ function normalizeAckIDs(body: Record<string, unknown> | null): string[] | null 
 
 function normalizeSend(
   body: Record<string, unknown> | null,
-): Array<{ mailbox: string; id: string; blob: Buffer }> | null {
+): Array<{ mailbox: string; id: string; blob: Buffer; ephemeral: boolean }> | null {
   if (!body) return null;
   const rawItems = Array.isArray(body.envelopes) ? body.envelopes : [body];
-  const items: Array<{ mailbox: string; id: string; blob: Buffer }> = [];
+  const items: Array<{ mailbox: string; id: string; blob: Buffer; ephemeral: boolean }> = [];
   for (const raw of rawItems) {
     if (!raw || typeof raw !== "object") return null;
     const item = raw as Record<string, unknown>;
@@ -1221,7 +1259,7 @@ function normalizeSend(
     const id = typeof item.id === "string" ? item.id.toLowerCase() : "";
     const blob = typeof item.b === "string" ? decodeBlob(item.b) : null;
     if (!isHex(mailbox, 64) || !isHex(id, 32) || !blob) return null;
-    items.push({ mailbox, id, blob });
+    items.push({ mailbox, id, blob, ephemeral: item.e === true });
   }
   return items.length > 0 ? items : null;
 }

@@ -106,13 +106,11 @@ struct IdentityProfileSettings: View {
                     get: { model.profile.displayName },
                     set: { value in model.updateProfile { $0.displayName = value } }
                 ))
-                Picker(model.t("profile.status"), selection: Binding(
-                    get: { model.profile.presence },
-                    set: { value in model.updateProfile { $0.presence = value } }
-                )) {
-                    ForEach(PresenceStatus.switcherCases, id: \.self) { status in
-                        Text(status.turkishLabel).tag(status)
-                    }
+                HStack {
+                    Text(model.t("profile.status"))
+                    Spacer()
+                    PresenceDot(status: model.profile.presence, size: 12)
+                    Text(model.profile.presence.turkishLabel).foregroundStyle(model.palette.secondary)
                 }
                 TextField("Hakkında", text: Binding(
                     get: { model.profile.bio },

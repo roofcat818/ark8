@@ -1029,6 +1029,53 @@ final class KODECoreTests: XCTestCase {
         XCTAssertNotEqual(GroupCrypto.alanRoomKey(alanKey: alanKey, roomID: "oda"), GroupCrypto.alanRoomKey(alanKey: alanKey, roomID: "diger"))
     }
 
+    func testPresenceRetentionHistoryTypingAndChatExtras() throws {
+        XCTAssertEqual(PresenceKind.migrate("available"), .online)
+        XCTAssertEqual(PresenceKind.migrate("busy"), .dnd)
+        XCTAssertEqual(PresenceRules.afterIdle(current: .online, idle: 10 * 60, manual: false, backgrounded: false), .away)
+        XCTAssertEqual(PresenceRules.afterActivity(current: .away, manual: false), .online)
+        XCTAssertEqual(PresenceRules.visibleToOthers(.invisible), .offline)
+        XCTAssertFalse(PresenceRules.shouldRingIncomingCall(local: .dnd))
+        XCTAssertEqual(PresenceRules.clampNote(String(repeating: "a", count: 50)).count, 40)
+
+        let created = Date(timeIntervalSince1970: 1_000)
+        XCTAssertEqual(ConversationRetentionPolicy.expiry(createdAt: created, retention: .days7, sharedThread: true).timeIntervalSince(created), 7 * 24 * 3600)
+        XCTAssertEqual(ConversationRetentionPolicy.expiry(createdAt: created, retention: .forever, sharedThread: false, directTTL: 48 * 3600).timeIntervalSince(created), 24 * 3600)
+        XCTAssertTrue(ConversationRetentionPolicy.visibleToNewMember(messageAt: created, joinedAt: created.addingTimeInterval(10), shareHistory: false) == false)
+        XCTAssertTrue(ConversationRetentionPolicy.needsHistorySync(lastLocalMessageAt: created, now: created.addingTimeInterval(25 * 3600)))
+
+        let admin = Curve25519.Signing.PrivateKey()
+        var config = SignedRoomConfig(threadID: "g:1", retention: .days30, shareHistory: true, epoch: 2, adminID: "admin", signature: Data())
+        config.signature = try RoomHistoryAuth.sign(RoomHistoryAuth.configCanonical(config), privateKey: admin)
+        XCTAssertTrue(RoomHistoryAuth.verifyConfig(config, adminPublicKey: admin.publicKey.rawRepresentation, adminID: "admin"))
+        config.retention = .forever
+        XCTAssertFalse(RoomHistoryAuth.verifyConfig(config, adminPublicKey: admin.publicKey.rawRepresentation, adminID: "admin"))
+
+        let sender = Curve25519.Signing.PrivateKey()
+        var item = SignedHistoryItem(messageID: "m1", senderID: "s", senderName: "Ece", text: "selam", createdAt: 10, signature: Data())
+        item.signature = try RoomHistoryAuth.sign(RoomHistoryAuth.messageCanonical(item), privateKey: sender)
+        XCTAssertTrue(HistorySync.accept(existingIDs: [], item: item, senderPublicKey: sender.publicKey.rawRepresentation))
+        XCTAssertFalse(HistorySync.accept(existingIDs: ["m1"], item: item, senderPublicKey: sender.publicKey.rawRepresentation))
+        item.text = "sahte"
+        XCTAssertFalse(HistorySync.accept(existingIDs: [], item: item, senderPublicKey: sender.publicKey.rawRepresentation))
+
+        XCTAssertEqual(ActivitySignal.throttle, 3)
+        XCTAssertEqual(ActivitySignal.expire, 5)
+        XCTAssertFalse(ActivitySignal.shouldEmit(presence: "invisible", invisible: true))
+        XCTAssertEqual(ActivitySignal.line(names: ["Ece", "Mert"]), "Ece ve Mert yazıyor…")
+        XCTAssertEqual(ActivitySignal.line(names: ["A", "B", "C"]), "3 kişi yazıyor…")
+
+        XCTAssertTrue(ChatScrollPolicy.shouldFollowIncoming(distanceFromBottom: 80))
+        XCTAssertFalse(ChatScrollPolicy.shouldFollowIncoming(distanceFromBottom: 200))
+        XCTAssertEqual(ChatScrollPolicy.pillLabel(count: 3), "↓ 3 yeni mesaj")
+        XCTAssertEqual(ChatScrollPolicy.openingAnchor(firstUnreadID: "u1", lastID: "last"), "u1")
+        XCTAssertTrue(ChatPinPolicy.canPin(currentCount: 2, alreadyPinned: false))
+        XCTAssertFalse(ChatPinPolicy.canPin(currentCount: 3, alreadyPinned: false))
+        XCTAssertEqual(MentionParse.query(in: "selam @Ec"), "Ec")
+        XCTAssertTrue(MediaSendLimits.allows(bytes: 10, video: true))
+        XCTAssertFalse(MediaSendLimits.allows(bytes: 101 * 1024 * 1024, video: true))
+    }
+
     func testFeedTTLLabels() {
         let now = Date(timeIntervalSince1970: 1_000)
         XCTAssertEqual(FeedTTLLabel.text(kind: "post", expiresAt: now.addingTimeInterval(3 * 3600), now: now), "3 sa sonra silinir")

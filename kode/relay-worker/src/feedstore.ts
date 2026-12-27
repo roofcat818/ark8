@@ -3,9 +3,10 @@ import type { Env } from "./env";
 export const FEED_STORY_TTL_MS = 12 * 60 * 60 * 1000;
 export const FEED_POST_TTL_MS = 24 * 60 * 60 * 1000;
 export const FEED_MAX_BYTES = 1_500_000;
+export const MEDIA_MAX_BYTES = 100 * 1024 * 1024;
 export const FEED_ID_RE = /^[A-Za-z0-9_-]{16,80}$/;
 
-export type FeedKind = "story" | "post" | "react";
+export type FeedKind = "story" | "post" | "react" | "media";
 
 export function feedTTL(kind: FeedKind): number {
   return kind === "story" ? FEED_STORY_TTL_MS : FEED_POST_TTL_MS;
@@ -24,10 +25,11 @@ export async function putFeedObject(
 ): Promise<{ ok: true } | { ok: false; status: number; c: string }> {
   if (!env.FEED_BUCKET) return { ok: false, status: 503, c: "feed_unavailable" };
   if (!FEED_ID_RE.test(id)) return { ok: false, status: 400, c: "bad_feed_id" };
-  if (bytes.byteLength === 0 || bytes.byteLength > FEED_MAX_BYTES) {
+  const maxBytes = kind === "media" ? MEDIA_MAX_BYTES : FEED_MAX_BYTES;
+  if (bytes.byteLength === 0 || bytes.byteLength > maxBytes) {
     return { ok: false, status: 413, c: "too_large" };
   }
-  const expiresAt = Date.now() + feedTTL(kind === "react" ? "post" : kind);
+  const expiresAt = Date.now() + feedTTL(kind === "react" || kind === "media" ? "post" : kind);
   await env.FEED_BUCKET.put(feedObjectKey(id), bytes, {
     customMetadata: {
       kind,

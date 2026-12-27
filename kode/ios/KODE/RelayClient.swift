@@ -129,13 +129,14 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         delegate?.relayDidChange(connected: false)
     }
 
-    func put(mailbox: String, id: String, blob: Data, completion: ((Bool) -> Void)? = nil) {
+    func put(mailbox: String, id: String, blob: Data, ephemeral: Bool = false, completion: ((Bool) -> Void)? = nil) {
         let started = Date()
-        let body: [String: Any] = [
+        var body: [String: Any] = [
             "mailbox": mailbox,
             "id": id,
             "b": blob.base64EncodedString(),
         ]
+        if ephemeral { body["e"] = true }
         if useHTTPS || !connected {
             postJSON(path: "/v1/send", body: body) { ok, _ in
                 DeliveryMetrics.mark("send-https", startedAt: started, detail: ok ? "ok" : "fail")
@@ -143,7 +144,9 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
             }
             return
         }
-        send(["t": "put", "m": mailbox, "id": id, "b": blob.base64EncodedString()]) { [weak self] sent in
+        var payload: [String: Any] = ["t": "put", "m": mailbox, "id": id, "b": blob.base64EncodedString()]
+        if ephemeral { payload["e"] = true }
+        send(payload) { [weak self] sent in
             guard let self else {
                 completion?(false)
                 return

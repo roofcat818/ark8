@@ -25,12 +25,13 @@ struct Contact: Identifiable, Codable, Equatable {
     var isInitiator: Bool = true
     var inboxToken: String = ""
     var bio: String = ""
-    var presence: PresenceStatus = .available
+    var presence: PresenceStatus = .online
     var photoFile: String? = nil
     var avatarHidden: Bool = false
     var aboutHidden: Bool = false
     var nowPlaying: NowPlayingTrack? = nil
     var lastSeenAt: Date? = nil
+    var presenceNote: String = ""
 
     var publicIdentity: IdentityPublic {
         IdentityPublic(agreement: agreementPub, signing: signingPub)
@@ -66,7 +67,7 @@ struct Contact: Identifiable, Codable, Equatable {
         isInitiator: Bool = true,
         inboxToken: String = "",
         bio: String = "",
-        presence: PresenceStatus = .available,
+        presence: PresenceStatus = .online,
         photoFile: String? = nil,
         avatarHidden: Bool = false,
         aboutHidden: Bool = false,
@@ -114,7 +115,7 @@ struct Contact: Identifiable, Codable, Equatable {
         let storedInbox = try c.decodeIfPresent(String.self, forKey: .inboxToken) ?? ""
         inboxToken = storedInbox.isEmpty ? BlindMailbox.inboxTokenHex(agreementPublic: agreementPub) : storedInbox
         bio = try c.decodeIfPresent(String.self, forKey: .bio) ?? ""
-        presence = try c.decodeIfPresent(PresenceStatus.self, forKey: .presence) ?? .available
+        presence = try c.decodeIfPresent(PresenceStatus.self, forKey: .presence) ?? .online
         photoFile = try c.decodeIfPresent(String.self, forKey: .photoFile)
         avatarHidden = try c.decodeIfPresent(Bool.self, forKey: .avatarHidden) ?? false
         aboutHidden = try c.decodeIfPresent(Bool.self, forKey: .aboutHidden) ?? false
@@ -128,7 +129,9 @@ struct Contact: Identifiable, Codable, Equatable {
 
     var presenceLine: String {
         if aboutHidden { return "" }
-        let status = displayedPresence.turkishLabel
+        let status = displayedPresence == .offline ? "Çevrimdışı" : displayedPresence.turkishLabel
+        let note = presenceNote.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !note.isEmpty { return "\(status) · \(note)" }
         if bio.isEmpty { return status }
         return "\(status) · \(bio)"
     }
@@ -224,7 +227,11 @@ struct ChatMessage: Identifiable, Codable, Equatable {
         waveform = try c.decodeIfPresent([Float].self, forKey: .waveform) ?? []
         viewOnceOpened = try c.decodeIfPresent(Bool.self, forKey: .viewOnceOpened) ?? false
         payloadJSON = try c.decodeIfPresent(String.self, forKey: .payloadJSON)
-        expiresAt = MessageExpiry.clamped(createdAt: createdAt, expiresAt: expiresAt)
+        expiresAt = MessageExpiry.clamped(
+            createdAt: createdAt,
+            expiresAt: expiresAt,
+            sharedThread: ConversationRetentionPolicy.isSharedThread(contactID)
+        )
     }
 
     func isExpired(now: Date = Date()) -> Bool {
@@ -233,13 +240,13 @@ struct ChatMessage: Identifiable, Codable, Equatable {
 }
 
 enum MessageExpiry {
-    static func clamped(createdAt: Date, expiresAt: Date) -> Date {
-        min(expiresAt, createdAt.addingTimeInterval(AutoDestructEngine.hardCeiling))
+    static func clamped(createdAt: Date, expiresAt: Date, sharedThread: Bool = false) -> Date {
+        if sharedThread { return expiresAt }
+        return min(expiresAt, createdAt.addingTimeInterval(ConversationRetentionPolicy.directCeiling))
     }
 
     static func isExpired(createdAt: Date, expiresAt: Date, now: Date = Date()) -> Bool {
-        now >= clamped(createdAt: createdAt, expiresAt: expiresAt)
-            || now.timeIntervalSince(createdAt) >= AutoDestructEngine.hardCeiling
+        ConversationRetentionPolicy.isExpired(expiresAt: expiresAt, now: now)
     }
 }
 
@@ -419,77 +426,55 @@ enum LockTimeout: String, Codable, CaseIterable {
 
 enum PresenceStatus: String, Codable, CaseIterable {
     case online
-    case available
-    case busy
+    case away
+    case dnd
     case invisible
     case offline
 
-    static var switcherCases: [PresenceStatus] { [.online, .available, .busy, .invisible] }
+    static var switcherCases: [PresenceStatus] { [.online, .away, .dnd, .invisible] }
 
-    var turkishLabel: String {
-        switch self {
-        case .online: return "Çevrimiçi"
-        case .available: return "Müsait"
-        case .busy: return "Meşgul"
-        case .invisible: return "Görünmez"
-        case .offline: return "Çevrimdışı"
-        }
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = PresenceStatus(rawValue: PresenceKind.migrate(raw).rawValue) ?? .offline
     }
 
+    var kind: PresenceKind { PresenceKind(rawValue: rawValue) ?? .offline }
+
+    var turkishLabel: String { kind.turkishLabel }
     var pillLabel: String { turkishLabel }
+    var explanation: String { kind.explanation }
 
     var englishLabel: String {
         switch self {
         case .online: return "Online"
-        case .available: return "Available"
-        case .busy: return "Busy"
+        case .away: return "Away"
+        case .dnd: return "Do not disturb"
         case .invisible: return "Invisible"
         case .offline: return "Offline"
         }
     }
 
-    var pillSymbol: String {
-        switch self {
-        case .online: return "circle.fill"
-        case .available: return "checkmark.circle.fill"
-        case .busy: return "minus.circle.fill"
-        case .invisible: return "eye.slash.fill"
-        case .offline: return "circle"
-        }
-    }
-
-    var semanticHex: String {
-        switch self {
-        case .online: return "22C55E"
-        case .available: return "38BDF8"
-        case .busy: return "F59E0B"
-        case .invisible, .offline: return "71717A"
-        }
-    }
+    var pillSymbol: String { kind.symbol }
+    var semanticHex: String { kind.semanticHex }
 }
 
 enum PresenceLifecycle {
-    static let idleAvailable: TimeInterval = 15 * 60
+    static let idleAway: TimeInterval = PresenceRules.idleAway
     static let staleOffline: TimeInterval = 2 * 60 * 60
 
-    static func isManual(_ presence: PresenceStatus) -> Bool {
-        presence == .busy || presence == .invisible
+    static func afterActivity(current: PresenceStatus, manual: Bool) -> PresenceStatus {
+        PresenceStatus(rawValue: PresenceRules.afterActivity(current: current.kind, manual: manual).rawValue) ?? current
     }
 
-    static func afterActivity(current: PresenceStatus) -> PresenceStatus {
-        isManual(current) ? current : .online
-    }
-
-    static func afterIdle(current: PresenceStatus, idle: TimeInterval) -> PresenceStatus {
-        if isManual(current) { return current }
-        if idle >= idleAvailable, current == .online { return .available }
-        return current
+    static func afterIdle(current: PresenceStatus, idle: TimeInterval, manual: Bool, backgrounded: Bool) -> PresenceStatus {
+        PresenceStatus(rawValue: PresenceRules.afterIdle(current: current.kind, idle: idle, manual: manual, backgrounded: backgrounded).rawValue) ?? current
     }
 
     static func displayed(reported: PresenceStatus, lastSeen: Date?, now: Date) -> PresenceStatus {
-        guard let lastSeen else { return reported }
+        let visible = PresenceStatus(rawValue: PresenceRules.visibleToOthers(reported.kind).rawValue) ?? reported
+        guard let lastSeen else { return visible }
         if now.timeIntervalSince(lastSeen) >= staleOffline { return .offline }
-        return reported
+        return visible
     }
 }
 
@@ -547,11 +532,14 @@ struct ProfileCard: Codable, Equatable {
 
 struct ProfileState: Codable, Equatable {
     var displayName: String = ""
-    var statusText: String = "Müsait"
+    var statusText: String = "Çevrimiçi"
+    var presenceNote: String = ""
+    var presenceManual: Bool = false
+    var presenceExpiresAt: Date? = nil
     var bio: String = "Güvenlik için KODE"
     var avatarSymbol: String = "circle.hexagongrid.fill"
     var photoFile: String? = nil
-    var presence: PresenceStatus = .available
+    var presence: PresenceStatus = .online
     var avatarPreset: AvatarPreset = .anonim
     var setupComplete: Bool = false
     var nowPlaying: NowPlayingTrack? = nil
@@ -559,6 +547,7 @@ struct ProfileState: Codable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case displayName, statusText, bio, avatarSymbol, photoFile, presence, avatarPreset, setupComplete, nowPlaying, lastSeenAt
+        case presenceNote, presenceManual, presenceExpiresAt
     }
 
     init() {}
@@ -566,12 +555,15 @@ struct ProfileState: Codable, Equatable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         displayName = try c.decodeIfPresent(String.self, forKey: .displayName) ?? ""
-        statusText = try c.decodeIfPresent(String.self, forKey: .statusText) ?? "Müsait"
+        statusText = try c.decodeIfPresent(String.self, forKey: .statusText) ?? "Çevrimiçi"
+        presenceNote = try c.decodeIfPresent(String.self, forKey: .presenceNote) ?? ""
+        presenceManual = try c.decodeIfPresent(Bool.self, forKey: .presenceManual) ?? false
+        presenceExpiresAt = try c.decodeIfPresent(Date.self, forKey: .presenceExpiresAt)
         let storedBio = try c.decodeIfPresent(String.self, forKey: .bio) ?? ""
         bio = storedBio.isEmpty ? "Güvenlik için KODE" : storedBio
         avatarSymbol = try c.decodeIfPresent(String.self, forKey: .avatarSymbol) ?? "circle.hexagongrid.fill"
         photoFile = try c.decodeIfPresent(String.self, forKey: .photoFile)
-        presence = try c.decodeIfPresent(PresenceStatus.self, forKey: .presence) ?? .available
+        presence = try c.decodeIfPresent(PresenceStatus.self, forKey: .presence) ?? .online
         avatarPreset = try c.decodeIfPresent(AvatarPreset.self, forKey: .avatarPreset) ?? .anonim
         setupComplete = try c.decodeIfPresent(Bool.self, forKey: .setupComplete) ?? false
         nowPlaying = try c.decodeIfPresent(NowPlayingTrack.self, forKey: .nowPlaying)
@@ -582,7 +574,7 @@ struct ProfileState: Codable, Equatable {
         ProfilePrivacy.outgoing(
             displayName: displayName,
             bio: bio.isEmpty ? "Güvenlik için KODE" : bio,
-            presence: presence.rawValue,
+            presence: PresenceRules.visibleToOthers(presence.kind).rawValue,
             avatarStyle: avatarPreset.rawValue,
             photoJPEG: photoJPEG,
             shareAvatar: shareAvatar,

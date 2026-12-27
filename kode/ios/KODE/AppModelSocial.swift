@@ -59,7 +59,7 @@ extension AppModel {
             id: UUID().uuidString,
             name: trimmed,
             key: GroupCrypto.freshKey(),
-            members: [GroupMember(id: kodeID, role: .admin, displayName: profile.displayName.isEmpty ? kodeID : profile.displayName)],
+            members: [GroupMember(id: kodeID, role: .admin, displayName: profile.displayName.isEmpty ? kodeID : profile.displayName, signingPub: identity.publicIdentity.signing)],
             createdAt: Date()
         )
         groups.insert(group, at: 0)
@@ -77,7 +77,7 @@ extension AppModel {
             toast = "Grup en fazla 8 kişi olabilir"
             return
         }
-        groups[idx].members.append(GroupMember(id: contact.id, role: .member, displayName: contact.shownName))
+        groups[idx].members.append(GroupMember(id: contact.id, role: .member, displayName: contact.shownName, signingPub: contact.signingPub))
         persist()
         if let data = try? JSONEncoder().encode(GroupInviteCard(group: groups[idx])) {
             transmit(kind: .group, body: data, to: contact, replyTo: nil, messageID: nil)
@@ -85,36 +85,100 @@ extension AppModel {
         watchSocialMailboxes()
     }
 
-    func sendGroupText(_ text: String, group: KodeGroup) {
+    func sendGroupText(_ text: String, group: KodeGroup, replyTo: String? = nil, gif: Bool = false) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        let now = Date()
-        let message = ChatMessage(
-            id: UUID().uuidString,
-            contactID: "g:\(group.id)",
-            kind: .text,
+        sendThreadPayload(
+            threadID: "g:\(group.id)",
+            mailbox: group.mailbox,
+            key: group.key,
+            retention: group.retention,
             text: trimmed,
-            audioFile: nil,
-            mediaFile: nil,
-            outgoing: true,
-            createdAt: now,
-            expiresAt: AutoDestructEngine.expiry(createdAt: now, interval: settings.defaultDestruct),
-            status: .sending,
-            replyTo: nil,
-            reaction: nil,
-            listened: true,
-            collapsed: false
+            replyTo: replyTo,
+            kind: gif ? "gif" : "text",
+            groupID: group.id
         )
-        messages.append(message)
+        sendThreadActivity(.idle, threadID: "g:\(group.id)", mailbox: group.mailbox, key: group.key)
+    }
+
+    func reactThread(_ message: ChatMessage, emoji: String) {
+        guard EmojiSearch.isReaction(emoji) else { return }
+        guard let idx = messages.firstIndex(where: { $0.id == message.id }) else { return }
+        messages[idx].reaction = emoji
         persist()
-        let wire = GroupWireMessage(groupID: group.id, messageID: message.id, text: trimmed, senderName: profile.displayName)
-        guard let plain = try? JSONEncoder().encode(wire),
-              let sealed = try? GroupCrypto.seal(plain, groupKey: group.key) else {
-            markStatus(message.id, .failed)
+        if message.contactID.hasPrefix("g:"), let group = groups.first(where: { "g:\($0.id)" == message.contactID }) {
+            sendThreadPayload(threadID: message.contactID, mailbox: group.mailbox, key: group.key, retention: group.retention, text: emoji, replyTo: nil, kind: "reaction", groupID: group.id, targetID: message.id, storeLocal: false)
+        } else if let ids = CallChrome.alanRoomIDs(from: message.contactID),
+                  let alan = alanlar.first(where: { $0.id == ids.alanID }) {
+            let key = GroupCrypto.alanRoomKey(alanKey: alan.key, roomID: ids.roomID)
+            let retention = alan.rooms.first(where: { $0.id == ids.roomID })?.retention ?? .hours24
+            sendThreadPayload(threadID: message.contactID, mailbox: alanRoomMailbox(alan: alan, roomID: ids.roomID), key: key, retention: retention, text: emoji, replyTo: nil, kind: "reaction", alanID: alan.id, roomID: ids.roomID, targetID: message.id, storeLocal: false)
+        }
+    }
+
+    func sendThreadPayload(
+        threadID: String,
+        mailbox: String,
+        key: Data,
+        retention: ConversationRetention,
+        text: String,
+        replyTo: String?,
+        kind: String,
+        groupID: String? = nil,
+        alanID: String? = nil,
+        roomID: String? = nil,
+        targetID: String? = nil,
+        storeLocal: Bool = true
+    ) {
+        let now = Date()
+        let messageID = UUID().uuidString
+        let senderName = profile.displayName.isEmpty ? kodeID : profile.displayName
+        let item = SignedHistoryItem(
+            messageID: messageID,
+            senderID: kodeID,
+            senderName: senderName,
+            text: text,
+            createdAt: now.timeIntervalSince1970,
+            replyTo: replyTo,
+            kind: kind,
+            signature: Data()
+        )
+        let signature = (try? RoomHistoryAuth.sign(RoomHistoryAuth.messageCanonical(item), privateKey: identity.identity.signingPrivate)) ?? Data()
+        if storeLocal {
+            let meta = GroupSenderMeta(senderID: kodeID, senderName: senderName)
+            messages.append(ChatMessage(
+                id: messageID,
+                contactID: threadID,
+                kind: .text,
+                text: text,
+                audioFile: nil,
+                mediaFile: nil,
+                outgoing: true,
+                createdAt: now,
+                expiresAt: ConversationRetentionPolicy.expiry(createdAt: now, retention: retention, sharedThread: true),
+                status: .sending,
+                replyTo: replyTo,
+                reaction: nil,
+                listened: true,
+                collapsed: false,
+                payloadJSON: (try? JSONEncoder().encode(meta)).flatMap { String(data: $0, encoding: .utf8) }
+            ))
+            persist()
+        }
+        let blobPlain: Data?
+        if let groupID {
+            let wire = GroupWireMessage(groupID: groupID, messageID: messageID, text: text, senderName: senderName, senderID: kodeID, kind: kind, replyTo: replyTo, targetID: targetID, createdAt: now.timeIntervalSince1970, signature: signature)
+            blobPlain = try? JSONEncoder().encode(wire)
+        } else {
+            let wire = AlanRoomWireMessage(alanID: alanID ?? "", roomID: roomID ?? "", messageID: messageID, text: text, senderName: senderName, senderID: kodeID, kind: kind, replyTo: replyTo, targetID: targetID, createdAt: now.timeIntervalSince1970, signature: signature)
+            blobPlain = try? JSONEncoder().encode(wire)
+        }
+        guard let blobPlain, let sealed = try? GroupCrypto.seal(blobPlain, groupKey: key) else {
+            if storeLocal { markStatus(messageID, .failed) }
             return
         }
-        relay.put(mailbox: group.mailbox, id: Hex.encode(Data((0..<16).map { _ in UInt8.random(in: 0...255) })), blob: sealed) { [weak self] ok in
-            self?.markStatus(message.id, ok ? .sent : .failed)
+        relay.put(mailbox: mailbox, id: Hex.encode(Data((0..<16).map { _ in UInt8.random(in: 0...255) })), blob: sealed) { [weak self] ok in
+            if storeLocal { self?.markStatus(messageID, ok ? .sent : .failed) }
         }
     }
 
@@ -131,7 +195,7 @@ extension AppModel {
             name: trimmed,
             key: GroupCrypto.freshKey(),
             inviteCode: code,
-            members: [GroupMember(id: kodeID, role: .admin, displayName: profile.displayName.isEmpty ? kodeID : profile.displayName)],
+            members: [GroupMember(id: kodeID, role: .admin, displayName: profile.displayName.isEmpty ? kodeID : profile.displayName, signingPub: identity.publicIdentity.signing)],
             rooms: [KodeAlanRoom(id: UUID().uuidString, name: "Genel")],
             createdAt: Date()
         )
@@ -195,39 +259,23 @@ extension AppModel {
         )
     }
 
-    func sendAlanRoomText(_ text: String, alan: KodeAlan, room: KodeAlanRoom) {
+    func sendAlanRoomText(_ text: String, alan: KodeAlan, room: KodeAlanRoom, replyTo: String? = nil, gif: Bool = false) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        let now = Date()
         let thread = CallChrome.alanRoomContactID(alanID: alan.id, roomID: room.id)
-        let message = ChatMessage(
-            id: UUID().uuidString,
-            contactID: thread,
-            kind: .text,
+        let key = GroupCrypto.alanRoomKey(alanKey: alan.key, roomID: room.id)
+        sendThreadPayload(
+            threadID: thread,
+            mailbox: alanRoomMailbox(alan: alan, roomID: room.id),
+            key: key,
+            retention: room.retention,
             text: trimmed,
-            audioFile: nil,
-            mediaFile: nil,
-            outgoing: true,
-            createdAt: now,
-            expiresAt: AutoDestructEngine.expiry(createdAt: now, interval: settings.defaultDestruct),
-            status: .sending,
-            replyTo: nil,
-            reaction: nil,
-            listened: true,
-            collapsed: false
+            replyTo: replyTo,
+            kind: gif ? "gif" : "text",
+            alanID: alan.id,
+            roomID: room.id
         )
-        messages.append(message)
-        persist()
-        let wire = AlanRoomWireMessage(alanID: alan.id, roomID: room.id, messageID: message.id, text: trimmed, senderName: profile.displayName)
-        let roomKey = GroupCrypto.alanRoomKey(alanKey: alan.key, roomID: room.id)
-        guard let plain = try? JSONEncoder().encode(wire),
-              let sealed = try? GroupCrypto.seal(plain, groupKey: roomKey) else {
-            markStatus(message.id, .failed)
-            return
-        }
-        relay.put(mailbox: alanRoomMailbox(alan: alan, roomID: room.id), id: Hex.encode(Data((0..<16).map { _ in UInt8.random(in: 0...255) })), blob: sealed) { [weak self] ok in
-            self?.markStatus(message.id, ok ? .sent : .failed)
-        }
+        sendThreadActivity(.idle, threadID: thread, mailbox: alanRoomMailbox(alan: alan, roomID: room.id), key: key)
     }
 
     func alanRoomKey(alanID: String, roomID: String) -> String {
@@ -351,29 +399,38 @@ extension AppModel {
 
     func ingestGroupBlob(mailbox: String, blob: Data) -> Bool {
         guard let group = groups.first(where: { $0.mailbox == mailbox.lowercased() || $0.mailbox == mailbox }) else { return false }
-        guard let plain = try? GroupCrypto.open(blob, groupKey: group.key),
-              let wire = try? JSONDecoder().decode(GroupWireMessage.self, from: plain) else { return false }
-        if messages.contains(where: { $0.id == wire.messageID }) { return true }
-        let now = Date()
-        messages.append(
-            ChatMessage(
-                id: wire.messageID,
-                contactID: "g:\(group.id)",
-                kind: .text,
-                text: wire.text,
-                audioFile: nil,
-                mediaFile: nil,
-                outgoing: false,
-                createdAt: now,
-                expiresAt: AutoDestructEngine.expiry(createdAt: now, interval: settings.defaultDestruct),
-                status: .delivered,
-                replyTo: nil,
-                reaction: nil,
-                listened: true,
-                collapsed: false
-            )
+        guard let plain = try? GroupCrypto.open(blob, groupKey: group.key) else { return false }
+        if let typing = try? JSONDecoder().decode(ThreadTypingWire.self, from: plain) {
+            noteThreadTyping(threadID: typing.threadID, senderID: typing.senderID, name: typing.senderName, state: TypingState(rawValue: typing.state) ?? .idle)
+            return true
+        }
+        if let config = try? JSONDecoder().decode(SignedRoomConfig.self, from: plain) {
+            applyRoomConfig(config, members: group.members, threadID: "g:\(group.id)")
+            return true
+        }
+        if let chunk = try? JSONDecoder().decode(HistoryChunkWire.self, from: plain) {
+            ingestHistoryChunk(chunk, threadID: "g:\(group.id)", retention: group.retention, members: group.members)
+            return true
+        }
+        if let request = try? JSONDecoder().decode(HistoryRequestWire.self, from: plain) {
+            answerHistoryRequest(request, threadID: "g:\(group.id)", mailbox: group.mailbox, key: group.key, retention: group.retention, shareHistory: group.shareHistory)
+            return true
+        }
+        guard let wire = try? JSONDecoder().decode(GroupWireMessage.self, from: plain) else { return false }
+        ingestSharedWire(
+            threadID: "g:\(group.id)",
+            retention: group.retention,
+            members: group.members,
+            messageID: wire.messageID,
+            text: wire.text,
+            senderName: wire.senderName,
+            senderID: wire.senderID,
+            kind: wire.kind,
+            replyTo: wire.replyTo,
+            targetID: wire.targetID,
+            createdAt: wire.createdAt,
+            signature: wire.signature
         )
-        persist()
         return true
     }
 
@@ -383,33 +440,238 @@ extension AppModel {
                 let token = alanRoomMailbox(alan: alan, roomID: room.id)
                 guard token == mailbox || token == mailbox.lowercased() else { continue }
                 let roomKey = GroupCrypto.alanRoomKey(alanKey: alan.key, roomID: room.id)
-                guard let plain = try? GroupCrypto.open(blob, groupKey: roomKey),
-                      let wire = try? JSONDecoder().decode(AlanRoomWireMessage.self, from: plain) else { return false }
-                if messages.contains(where: { $0.id == wire.messageID }) { return true }
-                let now = Date()
-                messages.append(
-                    ChatMessage(
-                        id: wire.messageID,
-                        contactID: CallChrome.alanRoomContactID(alanID: alan.id, roomID: room.id),
-                        kind: .text,
-                        text: wire.text,
-                        audioFile: nil,
-                        mediaFile: nil,
-                        outgoing: false,
-                        createdAt: now,
-                        expiresAt: AutoDestructEngine.expiry(createdAt: now, interval: settings.defaultDestruct),
-                        status: .delivered,
-                        replyTo: nil,
-                        reaction: nil,
-                        listened: true,
-                        collapsed: false
-                    )
+                guard let plain = try? GroupCrypto.open(blob, groupKey: roomKey) else { return false }
+                let thread = CallChrome.alanRoomContactID(alanID: alan.id, roomID: room.id)
+                if let typing = try? JSONDecoder().decode(ThreadTypingWire.self, from: plain) {
+                    noteThreadTyping(threadID: typing.threadID, senderID: typing.senderID, name: typing.senderName, state: TypingState(rawValue: typing.state) ?? .idle)
+                    return true
+                }
+                if let config = try? JSONDecoder().decode(SignedRoomConfig.self, from: plain) {
+                    applyRoomConfig(config, members: alan.members, threadID: thread)
+                    return true
+                }
+                if let chunk = try? JSONDecoder().decode(HistoryChunkWire.self, from: plain) {
+                    ingestHistoryChunk(chunk, threadID: thread, retention: room.retention, members: alan.members)
+                    return true
+                }
+                if let request = try? JSONDecoder().decode(HistoryRequestWire.self, from: plain) {
+                    answerHistoryRequest(request, threadID: thread, mailbox: token, key: roomKey, retention: room.retention, shareHistory: room.shareHistory)
+                    return true
+                }
+                guard let wire = try? JSONDecoder().decode(AlanRoomWireMessage.self, from: plain) else { return false }
+                ingestSharedWire(
+                    threadID: thread,
+                    retention: room.retention,
+                    members: alan.members,
+                    messageID: wire.messageID,
+                    text: wire.text,
+                    senderName: wire.senderName,
+                    senderID: wire.senderID,
+                    kind: wire.kind,
+                    replyTo: wire.replyTo,
+                    targetID: wire.targetID,
+                    createdAt: wire.createdAt,
+                    signature: wire.signature
                 )
-                persist()
                 return true
             }
         }
         return false
+    }
+
+    private func ingestSharedWire(
+        threadID: String,
+        retention: ConversationRetention,
+        members: [GroupMember],
+        messageID: String,
+        text: String,
+        senderName: String,
+        senderID: String?,
+        kind: String?,
+        replyTo: String?,
+        targetID: String?,
+        createdAt: Double?,
+        signature: Data?
+    ) {
+        if kind == "edit", let targetID = targetID ?? Optional(messageID) {
+            if let idx = messages.firstIndex(where: { $0.id == (targetID) }) {
+                messages[idx].text = text
+                messages[idx].payloadJSON = "{\"edited\":true}"
+                persist()
+            }
+            return
+        }
+        if kind == "delete" {
+            messages.removeAll { $0.id == text || $0.id == messageID }
+            persist()
+            return
+        }
+        if kind == "reaction", let targetID {
+            if let idx = messages.firstIndex(where: { $0.id == targetID }) {
+                messages[idx].reaction = text
+                persist()
+            }
+            return
+        }
+        if messages.contains(where: { $0.id == messageID }) { return }
+        let created = createdAt.map { Date(timeIntervalSince1970: $0) } ?? Date()
+        if let senderID, let signature, let pub = members.first(where: { $0.id == senderID })?.signingPub {
+            let item = SignedHistoryItem(messageID: messageID, senderID: senderID, senderName: senderName, text: text, createdAt: created.timeIntervalSince1970, replyTo: replyTo, kind: kind ?? "text", signature: signature)
+            guard RoomHistoryAuth.verifyMessage(item, senderPublicKey: pub) else { return }
+        }
+        let meta = GroupSenderMeta(senderID: senderID ?? "", senderName: senderName)
+        messages.append(ChatMessage(
+            id: messageID,
+            contactID: threadID,
+            kind: .text,
+            text: text,
+            audioFile: nil,
+            mediaFile: nil,
+            outgoing: senderID == kodeID,
+            createdAt: created,
+            expiresAt: ConversationRetentionPolicy.expiry(createdAt: created, retention: retention, sharedThread: true),
+            status: .delivered,
+            replyTo: replyTo,
+            reaction: nil,
+            listened: true,
+            collapsed: false,
+            payloadJSON: (try? JSONEncoder().encode(meta)).flatMap { String(data: $0, encoding: .utf8) }
+        ))
+        persist()
+    }
+
+    func applyRoomConfig(_ config: SignedRoomConfig, members: [GroupMember], threadID: String) {
+        guard let admin = members.first(where: { $0.id == config.adminID && $0.role == .admin }),
+              let pub = admin.signingPub,
+              RoomHistoryAuth.verifyConfig(config, adminPublicKey: pub, adminID: admin.id) else { return }
+        if threadID.hasPrefix("g:"), let idx = groups.firstIndex(where: { "g:\($0.id)" == threadID }) {
+            guard config.epoch >= groups[idx].configEpoch else { return }
+            groups[idx].retention = config.retention
+            groups[idx].shareHistory = config.shareHistory
+            groups[idx].configEpoch = config.epoch
+        } else if let ids = CallChrome.alanRoomIDs(from: threadID),
+                  let a = alanlar.firstIndex(where: { $0.id == ids.alanID }),
+                  let r = alanlar[a].rooms.firstIndex(where: { $0.id == ids.roomID }) {
+            guard config.epoch >= alanlar[a].rooms[r].configEpoch else { return }
+            alanlar[a].rooms[r].retention = config.retention
+            alanlar[a].rooms[r].shareHistory = config.shareHistory
+            alanlar[a].rooms[r].configEpoch = config.epoch
+        }
+        retimeThread(threadID, retention: config.retention)
+        persist()
+    }
+
+    func updateThreadRetention(threadID: String, retention: ConversationRetention, shareHistory: Bool) {
+        let epoch: UInt64
+        let mailbox: String
+        let key: Data
+        if threadID.hasPrefix("g:"), let idx = groups.firstIndex(where: { "g:\($0.id)" == threadID }) {
+            guard groups[idx].role(of: kodeID) == .admin else { return }
+            groups[idx].configEpoch += 1
+            groups[idx].retention = retention
+            groups[idx].shareHistory = shareHistory
+            epoch = groups[idx].configEpoch
+            mailbox = groups[idx].mailbox
+            key = groups[idx].key
+            ensureAdminSigningKey(groupIndex: idx)
+        } else if let ids = CallChrome.alanRoomIDs(from: threadID),
+                  let a = alanlar.firstIndex(where: { $0.id == ids.alanID }),
+                  let r = alanlar[a].rooms.firstIndex(where: { $0.id == ids.roomID }) {
+            guard alanlar[a].members.first(where: { $0.id == kodeID })?.role == .admin else { return }
+            alanlar[a].rooms[r].configEpoch += 1
+            alanlar[a].rooms[r].retention = retention
+            alanlar[a].rooms[r].shareHistory = shareHistory
+            epoch = alanlar[a].rooms[r].configEpoch
+            mailbox = alanRoomMailbox(alan: alanlar[a], roomID: ids.roomID)
+            key = GroupCrypto.alanRoomKey(alanKey: alanlar[a].key, roomID: ids.roomID)
+            if let m = alanlar[a].members.firstIndex(where: { $0.id == kodeID }) {
+                alanlar[a].members[m].signingPub = identity.publicIdentity.signing
+            }
+        } else {
+            return
+        }
+        var config = SignedRoomConfig(threadID: threadID, retention: retention, shareHistory: shareHistory, epoch: epoch, adminID: kodeID, signature: Data())
+        config.signature = (try? RoomHistoryAuth.sign(RoomHistoryAuth.configCanonical(config), privateKey: identity.identity.signingPrivate)) ?? Data()
+        if let plain = try? JSONEncoder().encode(config), let sealed = try? GroupCrypto.seal(plain, groupKey: key) {
+            relay.put(mailbox: mailbox, id: Hex.encode(Data((0..<16).map { _ in UInt8.random(in: 0...255) })), blob: sealed)
+        }
+        retimeThread(threadID, retention: retention)
+        persist()
+    }
+
+    private func ensureAdminSigningKey(groupIndex: Int) {
+        if let m = groups[groupIndex].members.firstIndex(where: { $0.id == kodeID }) {
+            groups[groupIndex].members[m].signingPub = identity.publicIdentity.signing
+        }
+    }
+
+    private func retimeThread(_ threadID: String, retention: ConversationRetention) {
+        for idx in messages.indices where messages[idx].contactID == threadID {
+            messages[idx].expiresAt = ConversationRetentionPolicy.expiry(createdAt: messages[idx].createdAt, retention: retention, sharedThread: true)
+        }
+    }
+
+    func requestHistoryIfNeeded(threadID: String, mailbox: String, key: Data) {
+        let last = messages(for: threadID).last?.createdAt
+        guard ConversationRetentionPolicy.needsHistorySync(lastLocalMessageAt: last) else { return }
+        guard HistorySync.shouldRequest(lastRequestAt: historyRequestedAt[threadID]) else { return }
+        historyRequestedAt[threadID] = Date()
+        let request = HistoryRequestWire(threadID: threadID, requesterID: kodeID, since: last?.timeIntervalSince1970 ?? 0)
+        guard let plain = try? JSONEncoder().encode(request), let sealed = try? GroupCrypto.seal(plain, groupKey: key) else { return }
+        relay.put(mailbox: mailbox, id: Hex.encode(Data((0..<16).map { _ in UInt8.random(in: 0...255) })), blob: sealed)
+    }
+
+    private func answerHistoryRequest(_ request: HistoryRequestWire, threadID: String, mailbox: String, key: Data, retention: ConversationRetention, shareHistory: Bool) {
+        guard request.threadID == threadID, request.requesterID != kodeID else { return }
+        let items = messages(for: threadID).compactMap { message -> SignedHistoryItem? in
+            let created = message.createdAt.timeIntervalSince1970
+            guard created > request.since else { return nil }
+            guard ConversationRetentionPolicy.visibleToNewMember(messageAt: message.createdAt, joinedAt: Date(timeIntervalSince1970: request.since), shareHistory: shareHistory) || shareHistory else { return nil }
+            let meta = message.payloadJSON.flatMap { $0.data(using: .utf8) }.flatMap { try? JSONDecoder().decode(GroupSenderMeta.self, from: $0) }
+            var item = SignedHistoryItem(
+                messageID: message.id,
+                senderID: meta?.senderID.isEmpty == false ? meta!.senderID : (message.outgoing ? kodeID : ""),
+                senderName: meta?.senderName ?? "",
+                text: message.text,
+                createdAt: created,
+                replyTo: message.replyTo,
+                kind: "text",
+                signature: Data()
+            )
+            guard item.senderID == kodeID else { return nil }
+            item.signature = (try? RoomHistoryAuth.sign(RoomHistoryAuth.messageCanonical(item), privateKey: identity.identity.signingPrivate)) ?? Data()
+            return item
+        }
+        for chunk in HistorySync.chunks(items) {
+            let wire = HistoryChunkWire(threadID: threadID, items: chunk)
+            guard let plain = try? JSONEncoder().encode(wire), let sealed = try? GroupCrypto.seal(plain, groupKey: key) else { continue }
+            relay.put(mailbox: mailbox, id: Hex.encode(Data((0..<16).map { _ in UInt8.random(in: 0...255) })), blob: sealed)
+        }
+        _ = retention
+    }
+
+    private func ingestHistoryChunk(_ chunk: HistoryChunkWire, threadID: String, retention: ConversationRetention, members: [GroupMember]) {
+        guard chunk.threadID == threadID else { return }
+        var existing = Set(messages.map(\.id))
+        for item in chunk.items {
+            let pub = members.first(where: { $0.id == item.senderID })?.signingPub
+            guard HistorySync.accept(existingIDs: existing, item: item, senderPublicKey: pub) else { continue }
+            existing.insert(item.messageID)
+            ingestSharedWire(
+                threadID: threadID,
+                retention: retention,
+                members: members,
+                messageID: item.messageID,
+                text: item.text,
+                senderName: item.senderName,
+                senderID: item.senderID,
+                kind: item.kind,
+                replyTo: item.replyTo,
+                targetID: nil,
+                createdAt: item.createdAt,
+                signature: item.signature
+            )
+        }
     }
 
     private func publishAlanInvite(_ alan: KodeAlan) {

@@ -359,7 +359,7 @@ async function handleFeed(path: string, bodyBuf: ArrayBuffer, env: Env): Promise
   const body = parseJson(bodyBuf);
   if (path === "/v1/feed/put") {
     const id = typeof body.id === "string" ? body.id : "";
-    const kind = body.kind === "story" || body.kind === "post" || body.kind === "react" ? (body.kind as FeedKind) : null;
+    const kind = body.kind === "story" || body.kind === "post" || body.kind === "react" || body.kind === "media" ? (body.kind as FeedKind) : null;
     const b64 = typeof body.b === "string" ? body.b : "";
     const parent = typeof body.parent === "string" ? body.parent : undefined;
     if (!kind || !b64) return json(400, { ok: false, c: "bad_feed" });

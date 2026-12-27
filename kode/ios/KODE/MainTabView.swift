@@ -7,9 +7,11 @@ struct MainTabView: View {
         TabView(selection: $model.selectedTab) {
             ChatsListView()
                 .tabItem { Label("Sohbetler", systemImage: "bubble.left.and.bubble.right") }
+                .badge(model.chatsUnreadTotal)
                 .tag(0)
             AlanlarView()
                 .tabItem { Label("Alanlar", systemImage: "square.grid.2x2") }
+                .badge(model.alanUnreadTotal)
                 .tag(1)
             KodeFeedView()
                 .tabItem { Label("KODE Feed", systemImage: "rectangle.stack") }

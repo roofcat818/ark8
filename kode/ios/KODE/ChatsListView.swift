@@ -7,6 +7,7 @@ struct ChatsListView: View {
     @State private var confirmDelete = false
     @State private var nicknameDraft = ""
     @State private var editingNickname = false
+    @State private var showPresence = false
 
     var body: some View {
         NavigationStack {
@@ -47,14 +48,9 @@ struct ChatsListView: View {
                     .accessibilityLabel("Aramalar")
                 }
                 ToolbarItem(placement: .topBarLeading) {
-                    Menu {
-                        ForEach(PresenceStatus.switcherCases, id: \.self) { status in
-                            presenceButton(status)
-                        }
-                    } label: {
+                    Button { showPresence = true } label: {
                         HStack(spacing: 6) {
-                            Image(systemName: pillPresence.pillSymbol)
-                                .font(.system(size: 8))
+                            PresenceDot(status: pillPresence, size: 10)
                             Text(pillPresence.pillLabel)
                                 .font(.caption.weight(.semibold))
                         }
@@ -66,6 +62,9 @@ struct ChatsListView: View {
                     }
                     .accessibilityLabel(pillPresence.pillLabel)
                 }
+            }
+            .sheet(isPresented: $showPresence) {
+                PresencePickerSheet()
             }
             .confirmationDialog("Sohbeti temizle", isPresented: $confirmClear, titleVisibility: .visible) {
                 Button("Sohbeti temizle", role: .destructive) {
@@ -111,13 +110,26 @@ struct ChatsListView: View {
                 ContactAvatarView(contact: contact, size: 44, isAnimated: false, showsOnlineDot: true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(contact.shownName).foregroundStyle(model.palette.text)
-                    Text(preview(for: contact))
+                    Text(model.typingPreview(for: contact.id) ?? preview(for: contact))
                         .font(.caption)
-                        .foregroundStyle(model.palette.secondary)
+                        .foregroundStyle(model.typingPreview(for: contact.id) == nil ? model.palette.secondary : model.palette.accent)
                         .lineLimit(1)
                     NowPlayingLine(track: contact.aboutHidden ? nil : contact.nowPlaying)
                 }
                 Spacer()
+                if model.pinnedChatIDs.contains(contact.id) {
+                    Image(systemName: "pin.fill").font(.caption2).foregroundStyle(model.palette.secondary)
+                }
+                let unread = model.unreadCount(for: contact.id)
+                if unread > 0 {
+                    Text("\(unread)")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color(hex: "C81E32"))
+                        .clipShape(Capsule())
+                }
                 if contact.blocked {
                     Text("Engelli").font(.caption2).foregroundStyle(model.palette.danger)
                 }
@@ -125,6 +137,15 @@ struct ChatsListView: View {
         }
         .listRowBackground(model.palette.surface)
         .swipeActions {
+            Button(model.pinnedChatIDs.contains(contact.id) ? "Sabiti kaldır" : "Sabitle") {
+                model.togglePin(contact.id)
+            }
+            Menu("Sessiz") {
+                Button("1 saat") { model.muteChat(contact.id, option: "1h") }
+                Button("8 saat") { model.muteChat(contact.id, option: "8h") }
+                Button("1 hafta") { model.muteChat(contact.id, option: "1w") }
+                Button("Her zaman") { model.muteChat(contact.id, option: "forever") }
+            }
             Button("Sil", role: .destructive) {
                 pending = contact
                 confirmDelete = true

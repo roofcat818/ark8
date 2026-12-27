@@ -7,6 +7,9 @@ struct KodeGroup: Identifiable, Codable, Equatable {
     var key: Data
     var members: [GroupMember]
     var createdAt: Date
+    var retention: ConversationRetention = .hours24
+    var shareHistory: Bool = true
+    var configEpoch: UInt64 = 0
 
     var mailbox: String { GroupCrypto.mailboxToken(groupKey: key) }
     var isAdmin: Bool { false }
@@ -14,11 +17,87 @@ struct KodeGroup: Identifiable, Codable, Equatable {
     func role(of kodeID: String) -> GroupRole {
         members.first(where: { $0.id == kodeID })?.role ?? .member
     }
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, key, members, createdAt, retention, shareHistory, configEpoch
+    }
+
+    init(id: String, name: String, key: Data, members: [GroupMember], createdAt: Date, retention: ConversationRetention = .hours24, shareHistory: Bool = true, configEpoch: UInt64 = 0) {
+        self.id = id
+        self.name = name
+        self.key = key
+        self.members = members
+        self.createdAt = createdAt
+        self.retention = retention
+        self.shareHistory = shareHistory
+        self.configEpoch = configEpoch
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        key = try c.decode(Data.self, forKey: .key)
+        members = try c.decode([GroupMember].self, forKey: .members)
+        createdAt = try c.decode(Date.self, forKey: .createdAt)
+        retention = try c.decodeIfPresent(ConversationRetention.self, forKey: .retention) ?? .hours24
+        shareHistory = try c.decodeIfPresent(Bool.self, forKey: .shareHistory) ?? true
+        configEpoch = try c.decodeIfPresent(UInt64.self, forKey: .configEpoch) ?? 0
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(name, forKey: .name)
+        try c.encode(key, forKey: .key)
+        try c.encode(members, forKey: .members)
+        try c.encode(createdAt, forKey: .createdAt)
+        try c.encode(retention, forKey: .retention)
+        try c.encode(shareHistory, forKey: .shareHistory)
+        try c.encode(configEpoch, forKey: .configEpoch)
+    }
 }
 
 struct KodeAlanRoom: Identifiable, Codable, Equatable {
     var id: String
     var name: String
+    var retention: ConversationRetention = .hours24
+    var shareHistory: Bool = true
+    var configEpoch: UInt64 = 0
+    var joinedAt: Date = Date()
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, retention, shareHistory, configEpoch, joinedAt
+    }
+
+    init(id: String, name: String, retention: ConversationRetention = .hours24, shareHistory: Bool = true, configEpoch: UInt64 = 0, joinedAt: Date = Date()) {
+        self.id = id
+        self.name = name
+        self.retention = retention
+        self.shareHistory = shareHistory
+        self.configEpoch = configEpoch
+        self.joinedAt = joinedAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        retention = try c.decodeIfPresent(ConversationRetention.self, forKey: .retention) ?? .hours24
+        shareHistory = try c.decodeIfPresent(Bool.self, forKey: .shareHistory) ?? true
+        configEpoch = try c.decodeIfPresent(UInt64.self, forKey: .configEpoch) ?? 0
+        joinedAt = try c.decodeIfPresent(Date.self, forKey: .joinedAt) ?? Date()
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(name, forKey: .name)
+        try c.encode(retention, forKey: .retention)
+        try c.encode(shareHistory, forKey: .shareHistory)
+        try c.encode(configEpoch, forKey: .configEpoch)
+        try c.encode(joinedAt, forKey: .joinedAt)
+    }
 }
 
 struct KodeAlan: Identifiable, Codable, Equatable {
@@ -73,6 +152,12 @@ struct GroupWireMessage: Codable {
     var messageID: String
     var text: String
     var senderName: String
+    var senderID: String? = nil
+    var kind: String? = nil
+    var replyTo: String? = nil
+    var targetID: String? = nil
+    var createdAt: Double? = nil
+    var signature: Data? = nil
 }
 
 struct AlanRoomWireMessage: Codable {
@@ -80,6 +165,35 @@ struct AlanRoomWireMessage: Codable {
     var roomID: String
     var messageID: String
     var text: String
+    var senderName: String
+    var senderID: String? = nil
+    var kind: String? = nil
+    var replyTo: String? = nil
+    var targetID: String? = nil
+    var createdAt: Double? = nil
+    var signature: Data? = nil
+}
+
+struct HistoryRequestWire: Codable {
+    var threadID: String
+    var requesterID: String
+    var since: Double
+}
+
+struct HistoryChunkWire: Codable {
+    var threadID: String
+    var items: [SignedHistoryItem]
+}
+
+struct ThreadTypingWire: Codable {
+    var threadID: String
+    var senderID: String
+    var senderName: String
+    var state: String
+}
+
+struct GroupSenderMeta: Codable {
+    var senderID: String
     var senderName: String
 }
 

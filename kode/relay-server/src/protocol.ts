@@ -8,7 +8,7 @@ import {
 
 export type ClientMessage =
   | { t: "sub"; m: string[] }
-  | { t: "put"; m: string; id: string; b: string }
+  | { t: "put"; m: string; id: string; b: string; e?: boolean }
   | { t: "ack"; m: string; id: string }
   | { t: "inv.put"; s: string; b: string }
   | { t: "inv.take"; s: string }
@@ -60,6 +60,7 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       m: msg.m.toLowerCase(),
       id: msg.id.toLowerCase(),
       b: msg.b,
+      e: msg.e === true,
     };
   }
   if (t === "ack") {

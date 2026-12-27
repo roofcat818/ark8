@@ -195,11 +195,8 @@ struct ContactAvatarView: View {
             .overlay(Circle().stroke(model.palette.accent.opacity(0.55), lineWidth: 1.5))
 
             if showsPresenceDot {
-                Circle()
-                    .fill(shownPresence.semanticColor)
-                    .frame(width: max(10, size * 0.28), height: max(10, size * 0.28))
+                PresenceDot(status: shownPresence, size: max(10, size * 0.28))
                     .overlay(Circle().stroke(model.palette.background, lineWidth: 2))
-                    .shadow(color: shownPresence.semanticColor.opacity(shownPresence == .online ? 0.85 : 0.35), radius: 4)
                     .offset(x: 1, y: 1)
             }
         }

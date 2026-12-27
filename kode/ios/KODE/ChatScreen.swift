@@ -26,6 +26,10 @@ struct ChatScreen: View {
     @State private var playingFeed: FeedVideoCard?
     @State private var showGIF = false
     @State private var revealedTimeID: String?
+    @State private var scroll = ChatScrollState()
+    @State private var editing: ChatMessage?
+    @State private var showSearch = false
+    @FocusState private var composerFocused: Bool
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -34,7 +38,7 @@ struct ChatScreen: View {
             securityPill
             ScrollViewReader { proxy in
                 ScrollView {
-                    let thread = model.messages(for: contact.id)
+                    let thread = visibleThread
                     LazyVStack(spacing: 10) {
                         ForEach(Array(thread.enumerated()), id: \.element.id) { index, message in
                             if ChatTimeline.showsDivider(in: thread, at: index) {
@@ -46,13 +50,35 @@ struct ChatScreen: View {
                             )
                             .id(message.id)
                             .snappyAppear()
+                            .gesture(replySwipe(message))
                         }
+                        ChatBottomAnchor()
                     }
                     .padding(12)
+                    .background(GeometryReader { geo in
+                        Color.clear.preference(key: ChatScrollOffsetKey.self, value: geo.frame(in: .named("chat-scroll")).maxY)
+                    })
                 }
-                .onChange(of: model.messages.count) { _, _ in
-                    if let last = model.messages(for: contact.id).last {
-                        proxy.scrollTo(last.id, anchor: .bottom)
+                .coordinateSpace(name: "chat-scroll")
+                .onPreferenceChange(ChatScrollOffsetKey.self) { maxY in
+                    scroll.distanceFromBottom = max(0, maxY - 1)
+                    scroll.follow = ChatScrollPolicy.isNearBottom(distanceFromBottom: Double(scroll.distanceFromBottom))
+                    if scroll.follow { scroll.pendingNew = 0 }
+                }
+                .onChange(of: model.messages.count) { old, new in
+                    handleIncoming(proxy: proxy, grew: new > old)
+                }
+                .onAppear {
+                    if let anchor = ChatScrollPolicy.openingAnchor(firstUnreadID: model.firstUnreadID(in: contact.id), lastID: model.messages(for: contact.id).last?.id) {
+                        ChatScroll.scrollTo(proxy, id: anchor == model.messages(for: contact.id).last?.id ? "chat-bottom-anchor" : anchor)
+                    } else {
+                        ChatScroll.scrollToBottom(proxy)
+                    }
+                }
+                .overlay(alignment: .bottom) {
+                    NewMessagesPill(count: scroll.pendingNew) {
+                        scroll.pendingNew = 0
+                        ChatScroll.scrollToBottom(proxy)
                     }
                 }
             }
@@ -72,6 +98,21 @@ struct ChatScreen: View {
         .animation(KODEMotion.snap, value: model.composerMode)
         .animation(KODEMotion.fade, value: model.typingContactID)
         .animation(KODEMotion.snap, value: showDrawer)
+        .onChange(of: composerFocused) { _, focused in
+            if focused { scroll.follow = true }
+        }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { showSearch.toggle() } label: { Image(systemName: "magnifyingglass") }
+            }
+        }
+        .safeAreaInset(edge: .top) {
+            if showSearch {
+                TextField("Sohbette ara", text: $model.chatSearch)
+                    .padding(8)
+                    .background(model.palette.elevated)
+            }
+        }
         .onAppear {
             model.activeChatID = contact.id
             model.markChatRead(contact.id)
@@ -121,6 +162,19 @@ struct ChatScreen: View {
                         replyTo = actionMessage
                         self.actionMessage = nil
                     },
+                    onEdit: actionMessage.outgoing ? {
+                        editing = actionMessage
+                        draft = actionMessage.text
+                        self.actionMessage = nil
+                    } : nil,
+                    onDeleteMe: {
+                        model.deleteMessageLocal(actionMessage)
+                        self.actionMessage = nil
+                    },
+                    onDeleteAll: actionMessage.outgoing ? {
+                        model.deleteMessageForEveryone(actionMessage)
+                        self.actionMessage = nil
+                    } : nil,
                     onCopy: {
                         UIPasteboard.general.string = actionMessage.text
                         self.actionMessage = nil
@@ -146,6 +200,22 @@ struct ChatScreen: View {
         }
     }
 
+    private var visibleThread: [ChatMessage] {
+        let thread = model.messages(for: contact.id)
+        let q = model.chatSearch.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard showSearch, !q.isEmpty else { return thread }
+        return thread.filter { $0.text.localizedCaseInsensitiveContains(q) }
+    }
+
+    private func replySwipe(_ message: ChatMessage) -> some Gesture {
+        DragGesture(minimumDistance: 24).onEnded { value in
+            if value.translation.width > 48 {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                replyTo = message
+            }
+        }
+    }
+
     private var liveContact: Contact {
         model.contacts.first(where: { $0.id == contact.id }) ?? contact
     }
@@ -154,6 +224,7 @@ struct ChatScreen: View {
         if model.typingContactID == contact.id, model.settings.typingIndicator, model.typingState != .idle {
             return model.typingState.turkishLabel
         }
+        if liveContact.displayedPresence == .offline { return "Çevrimdışı" }
         if !liveContact.presenceLine.isEmpty { return liveContact.presenceLine }
         return liveContact.verified ? "Parmak izi doğrulandı" : "Doğrulanmadı"
     }
@@ -305,6 +376,9 @@ struct ChatScreen: View {
                     .font(.caption2)
                     .foregroundStyle(model.palette.secondary)
                 }
+                if message.payloadJSON?.contains("\"edited\":true") == true {
+                    Text("düzenlendi").font(.caption2).foregroundStyle(model.palette.secondary)
+                }
                 if let reaction = message.reaction {
                     Text(reaction)
                         .font(.caption)
@@ -342,7 +416,8 @@ struct ChatScreen: View {
                 .padding(.horizontal)
             }
             if model.composerMode == .keyboard {
-                TextField(model.t("chat.placeholder"), text: $draft, axis: .vertical)
+                    TextField(model.t("chat.placeholder"), text: $draft, axis: .vertical)
+                    .focused($composerFocused)
                     .textInputAutocapitalization(model.settings.disablePredictiveKeyboard ? .never : .sentences)
                     .autocorrectionDisabled(model.settings.disablePredictiveKeyboard)
                     .padding(10)
@@ -484,9 +559,27 @@ struct ChatScreen: View {
     }
 
     private func sendDraft() {
-        model.sendText(draft, to: contact, replyTo: replyTo?.id)
+        if let editing {
+            model.editMessage(editing, text: draft)
+            self.editing = nil
+        } else {
+            model.sendText(draft, to: contact, replyTo: replyTo?.id)
+        }
         draft = ""
         replyTo = nil
+        scroll.follow = true
+        scroll.pendingNew = 0
+    }
+
+    private func handleIncoming(proxy: ScrollViewProxy, grew: Bool) {
+        guard grew else { return }
+        let last = model.messages(for: contact.id).last
+        if last?.outgoing == true || scroll.follow {
+            ChatScroll.scrollToBottom(proxy)
+            scroll.pendingNew = 0
+        } else if last?.outgoing == false {
+            scroll.pendingNew += 1
+        }
     }
 
     private static func sentTime(_ date: Date) -> String {
@@ -1019,6 +1112,9 @@ struct MessageActionBar: View {
     var onReply: () -> Void
     var onCopy: () -> Void
     var onDismiss: () -> Void
+    var onEdit: (() -> Void)? = nil
+    var onDeleteMe: (() -> Void)? = nil
+    var onDeleteAll: (() -> Void)? = nil
 
     private let reactions = ["❤️", "😂", "👍", "🔥", "😮", "😢"]
     @State private var showReactionPicker = false
@@ -1054,6 +1150,24 @@ struct MessageActionBar: View {
                     if message.kind == .text {
                         Divider()
                         Button("Kopyala", action: onCopy)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                    }
+                    if let onEdit {
+                        Divider()
+                        Button("Düzenle", action: onEdit)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                    }
+                    if let onDeleteMe {
+                        Divider()
+                        Button("Benden sil", action: onDeleteMe)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                    }
+                    if let onDeleteAll {
+                        Divider()
+                        Button("Herkesten sil", role: .destructive, action: onDeleteAll)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
                     }

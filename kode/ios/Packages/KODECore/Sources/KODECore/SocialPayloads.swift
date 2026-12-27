@@ -79,12 +79,26 @@ public enum TypingState: String, Codable, Sendable {
 }
 
 public enum ActivitySignal {
-    public static let throttle: TimeInterval = 2.5
-    public static let expire: TimeInterval = 4
+    public static let throttle: TimeInterval = 3
+    public static let expire: TimeInterval = 5
 
     public static func shouldSend(lastSent: Date?, now: Date = Date()) -> Bool {
         guard let lastSent else { return true }
         return now.timeIntervalSince(lastSent) >= throttle
+    }
+
+    public static func shouldEmit(presence: String, invisible: Bool) -> Bool {
+        !invisible && presence != "invisible"
+    }
+
+    public static func line(names: [String]) -> String? {
+        let clean = names.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        switch clean.count {
+        case 0: return nil
+        case 1: return "\(clean[0]) yazıyor…"
+        case 2: return "\(clean[0]) ve \(clean[1]) yazıyor…"
+        default: return "\(clean.count) kişi yazıyor…"
+        }
     }
 }
 

@@ -1,0 +1,339 @@
+import SwiftUI
+import UIKit
+import KODECore
+
+enum MemberChrome {
+    static let palette = ["C81E32", "E5A03B", "3D8BFF", "2F9E6B", "9B72F2", "D46A8A", "4C6A7A", "C47A3A"]
+
+    static func color(for memberID: String) -> Color {
+        let hash = memberID.utf8.reduce(0) { ($0 &* 31) &+ Int($1) }
+        return Color(hex: palette[abs(hash) % palette.count])
+    }
+}
+
+struct ThreadChatScreen: View {
+    @EnvironmentObject var model: AppModel
+    let threadID: String
+    let title: String
+    let subtitle: String
+    let members: [GroupMember]
+    let mailbox: String
+    let key: Data
+    var headerAccessory: AnyView? = nil
+    var onSend: (String, String?, Bool) -> Void
+
+    @State private var draft = ""
+    @State private var replyTo: ChatMessage?
+    @State private var showDrawer = false
+    @State private var showGIF = false
+    @State private var actionMessage: ChatMessage?
+    @State private var scroll = ChatScrollState()
+    @State private var search = ""
+    @State private var showSearch = false
+
+    private var visibleMessages: [ChatMessage] {
+        let thread = model.messages(for: threadID)
+        let q = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard showSearch, !q.isEmpty else { return thread }
+        return thread.filter { $0.text.localizedCaseInsensitiveContains(q) }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let headerAccessory { headerAccessory }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: KODESpace.sm) {
+                        ForEach(visibleMessages) { message in
+                            bubble(message)
+                                .id(message.id)
+                                .gesture(DragGesture(minimumDistance: 24).onEnded { value in
+                                    if value.translation.width > 48 {
+                                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                        replyTo = message
+                                    }
+                                })
+                        }
+                        ChatBottomAnchor()
+                    }
+                    .padding(KODESpace.md)
+                }
+                .onChange(of: model.messages.count) { old, new in
+                    guard new > old else { return }
+                    let last = model.messages(for: threadID).last
+                    if last?.outgoing == true || scroll.follow {
+                        ChatScroll.scrollToBottom(proxy)
+                        scroll.pendingNew = 0
+                    } else {
+                        scroll.pendingNew += 1
+                    }
+                }
+                .onAppear {
+                    if let unread = model.firstUnreadID(in: threadID) {
+                        ChatScroll.scrollTo(proxy, id: unread)
+                    } else {
+                        ChatScroll.scrollToBottom(proxy)
+                    }
+                }
+                .overlay(alignment: .bottom) {
+                    NewMessagesPill(count: scroll.pendingNew) {
+                        scroll.pendingNew = 0
+                        ChatScroll.scrollToBottom(proxy)
+                    }
+                }
+            }
+            if let line = model.typingPreview(for: threadID) {
+                Text(line)
+                    .font(KODEType.caption)
+                    .foregroundStyle(model.palette.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, KODESpace.md)
+            }
+            if showDrawer {
+                EmojiStickerDrawer { emoji in
+                    draft += emoji
+                    showDrawer = false
+                }
+            }
+            if showGIF {
+                GIFDrawer { gif in
+                    let url = gif.previewUrl.isEmpty ? gif.mp4Url : gif.previewUrl
+                    onSend(url, replyTo?.id, true)
+                    replyTo = nil
+                    showGIF = false
+                }
+            }
+            composer
+        }
+        .background(model.palette.background)
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            model.markChatRead(threadID)
+            model.requestHistoryIfNeeded(threadID: threadID, mailbox: mailbox, key: key)
+        }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { showSearch.toggle() } label: { Image(systemName: "magnifyingglass") }
+            }
+        }
+        .safeAreaInset(edge: .top) {
+            if showSearch {
+                TextField("Sohbette ara", text: $search)
+                    .padding(8)
+                    .background(model.palette.elevated)
+            }
+        }
+        .overlay {
+            if let actionMessage {
+                MessageActionBar(
+                    message: actionMessage,
+                    onReact: { emoji in
+                        model.reactThread(actionMessage, emoji: emoji)
+                        self.actionMessage = nil
+                    },
+                    onReply: {
+                        replyTo = actionMessage
+                        self.actionMessage = nil
+                    },
+                    onEdit: actionMessage.outgoing ? {
+                        draft = actionMessage.text
+                        self.actionMessage = nil
+                    } : nil,
+                    onDeleteMe: {
+                        model.deleteMessageLocal(actionMessage)
+                        self.actionMessage = nil
+                    },
+                    onDeleteAll: actionMessage.outgoing ? {
+                        model.deleteMessageForEveryone(actionMessage)
+                        self.actionMessage = nil
+                    } : nil,
+                    onCopy: {
+                        UIPasteboard.general.string = actionMessage.text
+                        self.actionMessage = nil
+                    },
+                    onDismiss: { self.actionMessage = nil }
+                )
+            }
+        }
+    }
+
+    private func bubble(_ message: ChatMessage) -> some View {
+        let meta = message.payloadJSON.flatMap { $0.data(using: .utf8) }.flatMap { try? JSONDecoder().decode(GroupSenderMeta.self, from: $0) }
+        let sender = message.outgoing ? "Siz" : (meta?.senderName.isEmpty == false ? meta!.senderName : "Üye")
+        let color = MemberChrome.color(for: meta?.senderID.isEmpty == false ? meta!.senderID : sender)
+        return HStack(alignment: .bottom, spacing: 8) {
+            if message.outgoing { Spacer(minLength: 36) }
+            if !message.outgoing {
+                Circle()
+                    .fill(color)
+                    .frame(width: 28, height: 28)
+                    .overlay(Text(String(sender.prefix(1))).font(.caption.weight(.bold)).foregroundStyle(.white))
+            }
+            VStack(alignment: message.outgoing ? .trailing : .leading, spacing: 4) {
+                if !message.outgoing {
+                    Text(sender)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(color)
+                }
+                if let quote = model.quotedPreview(for: message) {
+                    Text(quote)
+                        .font(.caption)
+                        .foregroundStyle(model.palette.secondary)
+                        .padding(8)
+                        .background(model.palette.elevated)
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                }
+                if GIFProxy.isWorkerProxy(message.text) || message.text.contains("giphy.com") || message.text.contains(".gif") {
+                    GIFBubble(url: GIFProxy.displayURL(message.text))
+                } else {
+                    Text(message.text)
+                        .padding(12)
+                        .background(message.outgoing ? model.palette.bubbleMine : model.palette.bubbleTheirs)
+                        .foregroundStyle(message.outgoing ? model.palette.onAccent : model.palette.text)
+                        .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
+                }
+                if message.payloadJSON?.contains("\"edited\":true") == true {
+                    Text("düzenlendi").font(.caption2).foregroundStyle(model.palette.secondary)
+                }
+                if let reaction = message.reaction {
+                    Text(reaction)
+                        .font(.caption)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(model.palette.elevated)
+                        .clipShape(Capsule())
+                }
+            }
+            .onLongPressGesture { actionMessage = message }
+            if !message.outgoing { Spacer(minLength: 36) }
+        }
+    }
+
+    private var composer: some View {
+        VStack(spacing: 8) {
+            if let replyTo {
+                HStack {
+                    Text(replyTo.text).font(.caption).lineLimit(1)
+                    Spacer()
+                    Button("Kapat") { self.replyTo = nil }
+                }
+                .padding(.horizontal)
+            }
+            if let query = MentionParse.query(in: draft) {
+                let names = MentionParse.suggestions(query: query, names: members.map(\.displayName))
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack {
+                        ForEach(names, id: \.self) { name in
+                            Button("@\(name)") {
+                                if let at = draft.lastIndex(of: "@") {
+                                    draft = String(draft[..<at]) + "@\(name) "
+                                }
+                            }
+                            .font(.caption)
+                        }
+                    }
+                    .padding(.horizontal)
+                }
+            }
+            HStack(spacing: 8) {
+                Button { showDrawer.toggle(); showGIF = false } label: { Image(systemName: "face.smiling") }
+                Button { showGIF.toggle(); showDrawer = false } label: { Image(systemName: "gift") }
+                TextField("Mesaj", text: $draft)
+                    .padding(10)
+                    .background(model.palette.elevated)
+                    .clipShape(RoundedRectangle(cornerRadius: KODERadius.sm, style: .continuous))
+                    .onChange(of: draft) { _, value in
+                        if let groupKey = Optional(key) {
+                            model.sendThreadActivity(value.isEmpty ? .idle : .typing, threadID: threadID, mailbox: mailbox, key: groupKey)
+                        }
+                    }
+                Button("Gönder") {
+                    onSend(draft, replyTo?.id, false)
+                    draft = ""
+                    replyTo = nil
+                }
+                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            .padding(KODESpace.md)
+        }
+        .background(model.palette.surface)
+    }
+}
+
+struct MemberAvatarStack: View {
+    let members: [GroupMember]
+    var body: some View {
+        HStack(spacing: -6) {
+            ForEach(members.prefix(4)) { member in
+                Circle()
+                    .fill(MemberChrome.color(for: member.id))
+                    .frame(width: 22, height: 22)
+                    .overlay(Text(String(member.displayName.prefix(1))).font(.system(size: 10, weight: .bold)).foregroundStyle(.white))
+            }
+        }
+    }
+}
+
+struct ThreadSettingsSheet: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    let threadID: String
+    let members: [GroupMember]
+    let retention: ConversationRetention
+    let shareHistory: Bool
+    @State private var selected: ConversationRetention
+    @State private var share: Bool
+
+    init(threadID: String, members: [GroupMember], retention: ConversationRetention, shareHistory: Bool) {
+        self.threadID = threadID
+        self.members = members
+        self.retention = retention
+        self.shareHistory = shareHistory
+        _selected = State(initialValue: retention)
+        _share = State(initialValue: shareHistory)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Mesajlar telefonlarda ne kadar kalsın?") {
+                    ForEach(ConversationRetention.allCases, id: \.self) { item in
+                        Button {
+                            selected = item
+                        } label: {
+                            HStack {
+                                Text(item == .hours24 ? "24 saat (varsayılan)" : item.turkishLabel)
+                                Spacer()
+                                if selected == item { Image(systemName: "checkmark") }
+                            }
+                        }
+                    }
+                }
+                Toggle("Yeni üyeler eski mesajları görebilsin", isOn: $share)
+                Text("Sunucu mesajları en fazla 24 saat taşır, geçmiş yalnızca telefonlarda durur.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Section("Üyeler") {
+                    ForEach(members) { member in
+                        HStack {
+                            Text(member.displayName)
+                            Spacer()
+                            Text(member.role.turkishLabel).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Oda ayarları")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Kapat") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Kaydet") {
+                        model.updateThreadRetention(threadID: threadID, retention: selected, shareHistory: share)
+                        dismiss()
+                    }
+                }
+            }
+        }
+    }
+}

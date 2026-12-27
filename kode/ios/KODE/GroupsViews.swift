@@ -22,7 +22,7 @@ struct GroupsSection: View {
                             .foregroundStyle(model.palette.accent)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(group.name).foregroundStyle(model.palette.text)
-                            Text("\(group.members.count)/\(KodeLimits.groupMembersMax) üye")
+                            Text(model.typingPreview(for: "g:\(group.id)") ?? "\(group.members.count)/\(KodeLimits.groupMembersMax) üye")
                                 .font(.caption)
                                 .foregroundStyle(model.palette.secondary)
                         }
@@ -46,66 +46,55 @@ struct GroupsSection: View {
 struct GroupChatScreen: View {
     @EnvironmentObject var model: AppModel
     let groupID: String
-    @State private var draft = ""
     @State private var showMembers = false
+    @State private var showSettings = false
 
     var group: KodeGroup? { model.groups.first(where: { $0.id == groupID }) }
 
     var body: some View {
-        VStack(spacing: 0) {
-            if let group {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: KODESpace.sm) {
-                        ForEach(model.messages(for: "g:\(group.id)")) { message in
-                            VStack(alignment: message.outgoing ? .trailing : .leading, spacing: 4) {
-                                Text(message.outgoing ? "Siz" : message.text)
-                                    .font(.caption2)
-                                    .foregroundStyle(model.palette.secondary)
-                                    .opacity(message.outgoing ? 0 : 1)
-                                Text(message.outgoing ? message.text : message.text)
-                                    .padding(12)
-                                    .background(message.outgoing ? model.palette.bubbleMine : model.palette.bubbleTheirs)
-                                    .foregroundStyle(message.outgoing ? model.palette.onAccent : model.palette.text)
-                                    .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
-                            }
-                            .frame(maxWidth: .infinity, alignment: message.outgoing ? .trailing : .leading)
+        if let group {
+            ThreadChatScreen(
+                threadID: "g:\(group.id)",
+                title: group.name,
+                subtitle: "\(group.members.count)/\(KodeLimits.groupMembersMax) üye",
+                members: group.members,
+                mailbox: group.mailbox,
+                key: group.key,
+                onSend: { text, reply, gif in
+                    model.sendGroupText(text, group: group, replyTo: reply, gif: gif)
+                }
+            )
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    VStack(spacing: 2) {
+                        Text(group.name).font(.headline)
+                        HStack(spacing: 6) {
+                            MemberAvatarStack(members: group.members)
+                            Text("\(group.members.count)/\(KodeLimits.groupMembersMax) üye")
+                                .font(.caption2)
+                                .foregroundStyle(model.palette.secondary)
                         }
                     }
-                    .padding(KODESpace.md)
                 }
-                HStack(spacing: KODESpace.sm) {
-                    TextField("Mesaj", text: $draft)
-                        .padding(10)
-                        .background(model.palette.elevated)
-                        .clipShape(RoundedRectangle(cornerRadius: KODERadius.sm, style: .continuous))
-                    Button("Gönder") {
-                        model.sendGroupText(draft, group: group)
-                        draft = ""
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showMembers = true } label: { Image(systemName: "person.2") }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { model.startGroupCall(group) } label: { Image(systemName: "phone.fill") }
+                }
+                if group.role(of: model.kodeID) == .admin {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { showSettings = true } label: { Image(systemName: "gearshape") }
                     }
-                    .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
-                .padding(KODESpace.md)
-            } else {
-                KODEEmptyState(icon: "person.3", title: "Grup bulunamadı", detail: "Bu grup artık bu cihazda yok.")
             }
-        }
-        .background(model.palette.background)
-        .navigationTitle(group?.name ?? "Grup")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { showMembers = true } label: { Image(systemName: "person.2") }
+            .sheet(isPresented: $showMembers) { GroupMembersSheet(groupID: groupID) }
+            .sheet(isPresented: $showSettings) {
+                ThreadSettingsSheet(threadID: "g:\(group.id)", members: group.members, retention: group.retention, shareHistory: group.shareHistory)
             }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    if let group { model.startGroupCall(group) }
-                } label: { Image(systemName: "phone.fill") }
-            }
+        } else {
+            KODEEmptyState(icon: "person.3", title: "Grup bulunamadı", detail: "Bu grup artık bu cihazda yok.")
         }
-        .sheet(isPresented: $showMembers) {
-            GroupMembersSheet(groupID: groupID)
-        }
-        .onAppear { model.markChatRead("g:\(groupID)") }
     }
 }
 
@@ -120,6 +109,12 @@ struct GroupMembersSheet: View {
                 if let group = model.groups.first(where: { $0.id == groupID }) {
                     ForEach(group.members) { member in
                         HStack {
+                            Circle()
+                                .fill(MemberChrome.color(for: member.id))
+                                .frame(width: 28, height: 28)
+                                .overlay(alignment: .bottomTrailing) {
+                                    PresenceDot(status: model.contacts.first(where: { $0.id == member.id })?.displayedPresence ?? .offline, size: 10)
+                                }
                             Text(member.displayName)
                             Spacer()
                             Text(member.role.turkishLabel)

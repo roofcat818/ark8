@@ -136,7 +136,7 @@ struct OnboardingView: View {
         }
         .foregroundStyle(model.palette.text)
         .onAppear {
-            model.profile.presence = .available
+            model.profile.presence = .online
             if model.profile.bio.isEmpty {
                 model.profile.bio = "Güvenlik için KODE"
             }

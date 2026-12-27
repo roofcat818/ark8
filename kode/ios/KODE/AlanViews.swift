@@ -172,10 +172,7 @@ struct AlanRoomRow: View {
                 }
             }
             Spacer()
-            Button("Katıl") {
-                model.startAlanRoomCall(alan: alan, room: room)
-            }
-            .font(.caption)
+            EmptyView()
         }
         .task {
             summary = await model.refreshRoomSummary(alanID: alan.id, roomID: room.id)
@@ -187,54 +184,62 @@ struct AlanRoomChatScreen: View {
     @EnvironmentObject var model: AppModel
     let alanID: String
     let roomID: String
-    @State private var draft = ""
+    @State private var summary: RosterSummary?
+    @State private var showSettings = false
 
     var alan: KodeAlan? { model.alanlar.first(where: { $0.id == alanID }) }
     var room: KodeAlanRoom? { alan?.rooms.first(where: { $0.id == roomID }) }
     var threadID: String { CallChrome.alanRoomContactID(alanID: alanID, roomID: roomID) }
+    var isAdmin: Bool { alan?.members.first(where: { $0.id == model.kodeID })?.role == .admin }
 
     var body: some View {
-        VStack(spacing: 0) {
-            if let alan, let room {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: KODESpace.sm) {
-                        ForEach(model.messages(for: threadID)) { message in
-                            Text(message.text)
-                                .padding(12)
-                                .background(message.outgoing ? model.palette.bubbleMine : model.palette.bubbleTheirs)
-                                .foregroundStyle(message.outgoing ? model.palette.onAccent : model.palette.text)
-                                .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
-                                .frame(maxWidth: .infinity, alignment: message.outgoing ? .trailing : .leading)
-                        }
-                    }
-                    .padding(KODESpace.md)
+        if let alan, let room {
+            ThreadChatScreen(
+                threadID: threadID,
+                title: "# \(room.name)",
+                subtitle: alan.name,
+                members: alan.members,
+                mailbox: model.alanRoomMailbox(alan: alan, roomID: room.id),
+                key: GroupCrypto.alanRoomKey(alanKey: alan.key, roomID: room.id),
+                headerAccessory: AnyView(roomStrip(alan: alan, room: room)),
+                onSend: { text, reply, gif in
+                    model.sendAlanRoomText(text, alan: alan, room: room, replyTo: reply, gif: gif)
                 }
-                HStack(spacing: KODESpace.sm) {
-                    TextField("Mesaj", text: $draft)
-                        .padding(10)
-                        .background(model.palette.elevated)
-                        .clipShape(RoundedRectangle(cornerRadius: KODERadius.sm, style: .continuous))
-                    Button("Gönder") {
-                        model.sendAlanRoomText(draft, alan: alan, room: room)
-                        draft = ""
+            )
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    VStack(spacing: 1) {
+                        Text("# \(room.name)").font(.headline)
+                        Text(alan.name).font(.caption2).foregroundStyle(model.palette.secondary)
                     }
-                    .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
-                .padding(KODESpace.md)
-            } else {
-                KODEEmptyState(icon: "waveform", title: "Oda bulunamadı", detail: "Bu oda artık bu cihazda yok.")
+                if isAdmin {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { showSettings = true } label: { Image(systemName: "gearshape") }
+                    }
+                }
             }
-        }
-        .background(model.palette.background)
-        .navigationTitle(room?.name ?? "Oda")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    if let alan, let room { model.startAlanRoomCall(alan: alan, room: room) }
-                } label: { Image(systemName: "phone.fill") }
+            .sheet(isPresented: $showSettings) {
+                ThreadSettingsSheet(threadID: threadID, members: alan.members, retention: room.retention, shareHistory: room.shareHistory)
             }
+            .task { summary = await model.refreshRoomSummary(alanID: alan.id, roomID: room.id) }
+        } else {
+            KODEEmptyState(icon: "waveform", title: "Oda bulunamadı", detail: "Bu oda artık bu cihazda yok.")
         }
-        .onAppear { model.markChatRead(threadID) }
+    }
+
+    private func roomStrip(alan: KodeAlan, room: KodeAlanRoom) -> some View {
+        HStack(spacing: 8) {
+            MemberAvatarStack(members: alan.members)
+            Text(CallChrome.occupancyLabel(count: summary?.count ?? 0) ?? "0 kişi içeride")
+                .font(KODEType.caption)
+                .foregroundStyle(model.palette.secondary)
+            Spacer()
+            Button("Sese katıl") { model.startAlanRoomCall(alan: alan, room: room) }
+                .font(.caption.weight(.semibold))
+        }
+        .padding(.horizontal, KODESpace.md)
+        .padding(.vertical, 8)
+        .background(model.palette.surface)
     }
 }

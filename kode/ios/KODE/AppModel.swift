@@ -28,6 +28,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     var rosterSummaries: [String: (RosterSummary, Date)] = [:]
     var feedKeys: [String: Data] = [:]
     var pendingFeedNotices: [FeedNotice] = []
+    var historyRequestedAt: [String: Date] = [:]
     @Published var showNowPlaying = false
     @Published var showSettings = false
     @Published var showIdentity = false
@@ -56,6 +57,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var pendingOpenRoomID: String?
     @Published var callMinimized = false
     @Published var chatLastRead: [String: Date] = [:]
+    @Published var pinnedChatIDs: [String] = []
+    @Published var mutedUntil: [String: Date] = [:]
+    @Published var chatSearch = ""
     @Published var invite: InviteTicket?
     @Published var relayConnected = false
     @Published var nudgeShake = false
@@ -68,6 +72,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var dissolving = false
     @Published var typingContactID: String?
     @Published var typingState: TypingState = .idle
+    @Published var threadTyping: [String: [(id: String, name: String)]] = [:]
     @Published var viewingViewOnceID: String?
     @Published var screenCaptured = false
     @Published var playingVoiceID: String?
@@ -245,6 +250,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         persist()
         nowPlayingManager.start()
         startPresenceLifecycle()
+        loadChatPrefs()
         if onboarded { noteUserActivity() }
     }
 
@@ -418,7 +424,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         if profile.bio.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             profile.bio = "Güvenlik için KODE"
         }
-        profile.presence = .available
+        profile.presence = .online
         profile.statusText = profile.presence.turkishLabel
         profile.avatarSymbol = profile.avatarPreset.symbol
         profile.setupComplete = true
@@ -606,16 +612,28 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         persist()
     }
 
-    func setPresence(_ presence: PresenceStatus) {
+    func setPresence(_ presence: PresenceStatus, note: String? = nil, duration: PresenceDuration = .untilChanged) {
         lastUserActivity = Date()
         profile.lastSeenAt = Date()
-        updateProfile { $0.presence = presence }
+        profile.presence = presence
+        profile.presenceManual = true
+        profile.presenceExpiresAt = duration.expiry(from: Date())
+        if let note {
+            profile.presenceNote = PresenceRules.clampNote(note)
+        }
+        profile.statusText = presence.turkishLabel
+        persist()
+        broadcastProfile()
     }
 
     func noteUserActivity() {
         lastUserActivity = Date()
         profile.lastSeenAt = lastUserActivity
-        let next = PresenceLifecycle.afterActivity(current: profile.presence)
+        if PresenceRules.manualExpired(expiresAt: profile.presenceExpiresAt, now: Date()) {
+            profile.presenceManual = false
+            profile.presenceExpiresAt = nil
+        }
+        let next = PresenceLifecycle.afterActivity(current: profile.presence, manual: profile.presenceManual)
         if next != profile.presence {
             profile.presence = next
             profile.statusText = next.turkishLabel
@@ -647,8 +665,17 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     private func refreshPresenceLifecycle() {
         presenceClock = Date()
         guard onboarded else { return }
+        if PresenceRules.manualExpired(expiresAt: profile.presenceExpiresAt, now: Date()) {
+            profile.presenceManual = false
+            profile.presenceExpiresAt = nil
+        }
         let idle = Date().timeIntervalSince(lastUserActivity)
-        let next = PresenceLifecycle.afterIdle(current: profile.presence, idle: idle)
+        let next = PresenceLifecycle.afterIdle(
+            current: profile.presence,
+            idle: idle,
+            manual: profile.presenceManual,
+            backgrounded: !appIsActive
+        )
         if next != profile.presence {
             profile.presence = next
             profile.statusText = next.turkishLabel
@@ -666,7 +693,62 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         if changed { persist() }
     }
 
-    var activeContacts: [Contact] { contacts.filter { !$0.archived } }
+    var activeContacts: [Contact] {
+        let live = contacts.filter { !$0.archived }
+        let pinned = pinnedChatIDs.compactMap { id in live.first(where: { $0.id == id }) }
+        let rest = live.filter { !pinnedChatIDs.contains($0.id) }
+        return pinned + rest
+    }
+
+    var chatsUnreadTotal: Int {
+        activeContacts.reduce(0) { $0 + unreadCount(for: $1.id) }
+            + groups.reduce(0) { $0 + unreadCount(for: "g:\($1.id)") }
+    }
+
+    var alanUnreadTotal: Int {
+        alanlar.reduce(0) { sum, alan in
+            sum + alan.rooms.reduce(0) { $0 + unreadCount(for: CallChrome.alanRoomContactID(alanID: alan.id, roomID: $1.id)) }
+        }
+    }
+
+    func refreshAppBadge() {
+        let total = chatsUnreadTotal + alanUnreadTotal
+        UNUserNotificationCenter.current().setBadgeCount(total)
+    }
+
+    func togglePin(_ threadID: String) {
+        if let idx = pinnedChatIDs.firstIndex(of: threadID) {
+            pinnedChatIDs.remove(at: idx)
+        } else if ChatPinPolicy.canPin(currentCount: pinnedChatIDs.count, alreadyPinned: false) {
+            pinnedChatIDs.append(threadID)
+        } else {
+            toast = "En fazla 3 sohbet sabitlenebilir"
+        }
+        persistChatPrefs()
+    }
+
+    func muteChat(_ threadID: String, option: String) {
+        let value = ChatMute.until(option: option)
+        mutedUntil[threadID] = value.forever ? Date.distantFuture : value.until
+        persistChatPrefs()
+    }
+
+    func isChatMuted(_ threadID: String) -> Bool {
+        ChatMute.isMuted(until: mutedUntil[threadID], forever: mutedUntil[threadID] == Date.distantFuture)
+    }
+
+    private func persistChatPrefs() {
+        UserDefaults.standard.set(pinnedChatIDs, forKey: "kode.pins")
+        let raw = mutedUntil.mapValues { $0.timeIntervalSince1970 }
+        UserDefaults.standard.set(raw, forKey: "kode.mutes")
+    }
+
+    func loadChatPrefs() {
+        pinnedChatIDs = UserDefaults.standard.stringArray(forKey: "kode.pins") ?? []
+        if let raw = UserDefaults.standard.dictionary(forKey: "kode.mutes") as? [String: Double] {
+            mutedUntil = raw.mapValues { Date(timeIntervalSince1970: $0) }
+        }
+    }
     var archivedContacts: [Contact] { contacts.filter(\.archived) }
     var blockedContacts: [Contact] { contacts.filter(\.blocked) }
 
@@ -743,8 +825,29 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         return (try? JSONDecoder().decode([GIFItem].self, from: data)) ?? []
     }
 
+    func attachLinkPreview(url: String, text: String, contact: Contact, replyTo: String?) async {
+        var title = url
+        if let page = URL(string: url), let (data, _) = try? await URLSession.shared.data(from: page),
+           let html = String(data: data, encoding: .utf8),
+           let start = html.range(of: "<title>"), let end = html.range(of: "</title>") {
+            title = String(html[start.upperBound..<end.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        let packed = text + "\n\n" + title
+        await MainActor.run {
+            self.sendTextPlain(packed, to: contact, replyTo: replyTo)
+        }
+    }
+
     func sendText(_ text: String, to contact: Contact, replyTo: String?) {
         destructListenedVoiceIfNeeded(contactID: contact.id, replyStarted: true)
+        if let url = LinkPreviewDraft.firstURL(in: text), !text.contains("\n\n") {
+            Task { await self.attachLinkPreview(url: url, text: text, contact: contact, replyTo: replyTo) }
+            return
+        }
+        sendTextPlain(text, to: contact, replyTo: replyTo)
+    }
+
+    func sendTextPlain(_ text: String, to contact: Contact, replyTo: String?) {
         let trimmed = MSNShortcuts.convert(text.trimmingCharacters(in: .whitespacesAndNewlines))
         guard !trimmed.isEmpty else { return }
         if contacts.first(where: { $0.id == contact.id })?.blocked == true {
@@ -898,9 +1001,34 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     func sendActivity(_ state: TypingState, to contact: Contact) {
         guard settings.typingIndicator else { return }
+        guard ActivitySignal.shouldEmit(presence: profile.presence.rawValue, invisible: profile.presence == .invisible) else { return }
         if state != .idle, !ActivitySignal.shouldSend(lastSent: lastActivitySent[contact.id]) { return }
-        lastActivitySent[contact.id] = Date()
-        transmit(kind: .typing, body: Data(state.rawValue.utf8), to: contact, replyTo: nil, messageID: nil)
+        lastActivitySent[contact.id] = state == .idle ? nil : Date()
+        transmit(kind: .typing, body: Data(state.rawValue.utf8), to: contact, replyTo: nil, messageID: nil, ephemeral: true)
+    }
+
+    func sendThreadActivity(_ state: TypingState, threadID: String, mailbox: String, key: Data) {
+        guard settings.typingIndicator else { return }
+        guard ActivitySignal.shouldEmit(presence: profile.presence.rawValue, invisible: profile.presence == .invisible) else { return }
+        if state != .idle, !ActivitySignal.shouldSend(lastSent: lastActivitySent[threadID]) { return }
+        lastActivitySent[threadID] = state == .idle ? nil : Date()
+        let wire = ThreadTypingWire(threadID: threadID, senderID: kodeID, senderName: profile.displayName.isEmpty ? kodeID : profile.displayName, state: state.rawValue)
+        guard let plain = try? JSONEncoder().encode(wire),
+              let sealed = try? GroupCrypto.seal(plain, groupKey: key) else { return }
+        relay.put(
+            mailbox: mailbox,
+            id: Hex.encode(Data((0..<16).map { _ in UInt8.random(in: 0...255) })),
+            blob: sealed,
+            ephemeral: true
+        )
+    }
+
+    func typingPreview(for threadID: String) -> String? {
+        let names = threadTyping[threadID]?.map(\.name) ?? []
+        if threadID.hasPrefix("g:") || threadID.hasPrefix("a:") {
+            return ActivitySignal.line(names: names)
+        }
+        return names.isEmpty ? nil : "yazıyor…"
     }
 
     func sendViewOnce(imageData: Data, to contact: Contact) {
@@ -995,6 +1123,68 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         guard let replyTo = message.replyTo,
               let original = messages.first(where: { $0.id == replyTo }) else { return nil }
         return original.text
+    }
+
+    func reactOrEditThread(_ message: ChatMessage, text: String, kind: String) {
+        if message.contactID.hasPrefix("g:"), let group = groups.first(where: { "g:\($0.id)" == message.contactID }) {
+            sendThreadPayload(threadID: message.contactID, mailbox: group.mailbox, key: group.key, retention: group.retention, text: text, replyTo: nil, kind: kind, groupID: group.id, targetID: message.id, storeLocal: false)
+        } else if let ids = CallChrome.alanRoomIDs(from: message.contactID), let alan = alanlar.first(where: { $0.id == ids.alanID }) {
+            let key = GroupCrypto.alanRoomKey(alanKey: alan.key, roomID: ids.roomID)
+            let retention = alan.rooms.first(where: { $0.id == ids.roomID })?.retention ?? .hours24
+            sendThreadPayload(threadID: message.contactID, mailbox: alanRoomMailbox(alan: alan, roomID: ids.roomID), key: key, retention: retention, text: text, replyTo: nil, kind: kind, alanID: alan.id, roomID: ids.roomID, targetID: message.id, storeLocal: false)
+        }
+    }
+
+    func sendEncryptedMedia(data: Data, name: String, video: Bool, contact: Contact?, threadID: String?) async {
+        guard MediaSendLimits.allows(bytes: data.count, video: video) else {
+            toast = video ? "Video en fazla 100 MB olabilir" : "Dosya en fazla 50 MB olabilir"
+            return
+        }
+        let mediaKey = GroupCrypto.freshKey()
+        guard let sealed = try? GroupCrypto.seal(data, groupKey: mediaKey) else { return }
+        let id = UUID().uuidString.replacingOccurrences(of: "-", with: "")
+        let ok = await relay.putFeed(id: id, kind: "media", blob: sealed)
+        guard ok else {
+            toast = "Medya yüklenemedi"
+            return
+        }
+        let card = "kode-media:\(id):\(mediaKey.base64EncodedString()):\(name)"
+        if let contact {
+            sendText(card, to: contact, replyTo: nil)
+        } else if let threadID, threadID.hasPrefix("g:"), let group = groups.first(where: { "g:\($0.id)" == threadID }) {
+            sendGroupText(card, group: group)
+        } else if let threadID, let ids = CallChrome.alanRoomIDs(from: threadID), let alan = alanlar.first(where: { $0.id == ids.alanID }), let room = alan.rooms.first(where: { $0.id == ids.roomID }) {
+            sendAlanRoomText(card, alan: alan, room: room)
+        }
+    }
+
+    func editMessage(_ message: ChatMessage, text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let idx = messages.firstIndex(where: { $0.id == message.id }) else { return }
+        guard MessageEditAuth.canEdit(outgoing: message.outgoing, senderID: kodeID, localID: kodeID) || message.outgoing else { return }
+        messages[idx].text = trimmed
+        messages[idx].payloadJSON = "{\"edited\":true}"
+        persist()
+        if let contact = contacts.first(where: { $0.id == message.contactID }) {
+            let body = try? JSONSerialization.data(withJSONObject: ["id": message.id, "text": trimmed])
+            if let body { transmit(kind: .text, body: body, to: contact, replyTo: nil, messageID: nil) }
+        } else if message.contactID.hasPrefix("g:") || message.contactID.hasPrefix("a:") {
+            reactOrEditThread(message, text: trimmed, kind: "edit")
+        }
+    }
+
+    func deleteMessageLocal(_ message: ChatMessage) {
+        deleteMessage(message)
+    }
+
+    func deleteMessageForEveryone(_ message: ChatMessage) {
+        guard message.outgoing else { return }
+        if let contact = contacts.first(where: { $0.id == message.contactID }) {
+            transmit(kind: .text, body: Data("kode-delete:\(message.id)".utf8), to: contact, replyTo: nil, messageID: nil)
+        } else {
+            reactOrEditThread(message, text: message.id, kind: "delete")
+        }
+        deleteMessage(message)
     }
 
     func deleteMessage(_ message: ChatMessage) {
@@ -1418,6 +1608,12 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     func markChatRead(_ threadID: String) {
         chatLastRead[threadID] = Date()
+        refreshAppBadge()
+    }
+
+    func firstUnreadID(in threadID: String) -> String? {
+        let last = chatLastRead[threadID]
+        return messages(for: threadID).first(where: { !$0.outgoing && (last == nil || $0.createdAt > last!) })?.id
     }
 
     func unreadCount(for threadID: String) -> Int {
@@ -2174,7 +2370,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         to contact: Contact,
         replyTo: String?,
         messageID: String?,
-        mailboxOverride: String? = nil
+        mailboxOverride: String? = nil,
+        ephemeral: Bool = false
     ) {
         let payload = InnerPayload(
             kind: kind,
@@ -2205,7 +2402,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 if demo {
                     self.markStatus(messageID, .sent)
                 } else {
-                    self.enqueueOutbox(messageID: messageID, mailbox: packet.mailboxHex, envelopeID: packet.envelopeID, blob: packet.blob)
+                    if ephemeral {
+                        self.relay.put(mailbox: packet.mailboxHex, id: packet.envelopeID, blob: packet.blob, ephemeral: true)
+                    } else {
+                        self.enqueueOutbox(messageID: messageID, mailbox: packet.mailboxHex, envelopeID: packet.envelopeID, blob: packet.blob)
+                    }
                 }
             } else {
                 self.markStatus(messageID, .failed)
@@ -2292,6 +2493,21 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         let now = Date()
         var kind: MessageKind = .text
         var text = String(data: payload.body, encoding: .utf8) ?? ""
+        if payload.kind == .text, text.hasPrefix("kode-delete:") {
+            let id = String(text.dropFirst("kode-delete:".count))
+            messages.removeAll { $0.id == id && $0.contactID == contact.id }
+            persist()
+            return
+        }
+        if payload.kind == .text,
+           let json = try? JSONSerialization.jsonObject(with: payload.body) as? [String: String],
+           let id = json["id"], let edited = json["text"],
+           let idx = messages.firstIndex(where: { $0.id == id && $0.contactID == contact.id }) {
+            messages[idx].text = edited
+            messages[idx].payloadJSON = "{\"edited\":true}"
+            persist()
+            return
+        }
         var audio: String?
         var media: String?
         var duration: TimeInterval = 0
@@ -2427,7 +2643,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             notify(body: "Yeni şifreli mesaj")
         }
         if kind == .text { triggerEmojiEffect(in: text) }
-        presentIncoming(from: contact, preview: text)
+        let mentioned = MentionParse.mentioned(text: text, myName: profile.displayName)
+        if mentioned || !isChatMuted(contact.id) {
+            presentIncoming(from: contact, preview: text)
+        }
     }
 
     private func presentIncoming(from contact: Contact, preview: String) {
@@ -2465,8 +2684,17 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             )
             callPhase = "incoming"
             relay.setPollWait(200)
-            haptics.playCallTone("tone-ringtone", loop: true)
-            haptics.nudgeBurst()
+            if PresenceRules.shouldRingIncomingCall(local: profile.presence.kind) {
+                haptics.playCallTone("tone-ringtone", loop: true)
+                haptics.nudgeBurst()
+            } else if let missed = incomingCall {
+                incomingCall = nil
+                callPhase = ""
+                if settings.callLogRule == .twentyFourHours {
+                    calls.insert(missed, at: 0)
+                }
+                persist()
+            }
         case "answer":
             if activeCall?.id == callID, callPhase == "connecting" || callPhase == "active" { return }
             if let room = json["room"], !room.isEmpty { callRoom = room }
@@ -2593,13 +2821,26 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
         typingContactID = contact.id
         typingState = state
+        noteThreadTyping(threadID: contact.id, senderID: contact.id, name: contact.shownName, state: state)
+    }
+
+    func noteThreadTyping(threadID: String, senderID: String, name: String, state: TypingState) {
+        var current = threadTyping[threadID] ?? []
+        current.removeAll { $0.id == senderID }
+        if state != .idle {
+            current.append((senderID, name))
+        }
+        threadTyping[threadID] = current
+        if threadID == typingContactID || !(threadID.hasPrefix("g:") || threadID.hasPrefix("a:")) {
+            typingContactID = current.isEmpty ? nil : threadID
+            typingState = current.isEmpty ? .idle : state
+        }
         let until = Date().addingTimeInterval(ActivitySignal.expire)
-        typingExpiry[contact.id] = until
+        typingExpiry[threadID + senderID] = until
         DispatchQueue.main.asyncAfter(deadline: .now() + ActivitySignal.expire) { [weak self] in
             guard let self else { return }
-            if self.typingExpiry[contact.id] == until, self.typingContactID == contact.id {
-                self.typingContactID = nil
-                self.typingState = .idle
+            if self.typingExpiry[threadID + senderID] == until {
+                self.noteThreadTyping(threadID: threadID, senderID: senderID, name: name, state: .idle)
             }
         }
     }
@@ -2681,6 +2922,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 self.appIsActive = false
                 self.heartbeatTimer?.invalidate()
                 self.backgroundedAt = Date()
+                self.refreshPresenceLifecycle()
                 self.flushPersist()
                 if self.settings.hideAppSwitcher { self.switcherShield = true }
             }
@@ -2711,6 +2953,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     private func notify(body: String) {
+        guard PresenceRules.shouldNotify(local: profile.presence.kind) else { return }
         let content = UNMutableNotificationContent()
         content.title = "KODE"
         content.body = body
