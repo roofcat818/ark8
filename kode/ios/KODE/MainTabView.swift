@@ -49,6 +49,9 @@ struct MainTabView: View {
         .sheet(isPresented: $model.showNowPlaying) {
             NavigationStack { NowPlayingSettings() }
         }
+        .sheet(isPresented: $model.showSpark) {
+            SparkComingSoonSheet()
+        }
         .sheet(isPresented: $model.showIdentity) {
             IdentityView()
         }
@@ -151,7 +154,6 @@ struct KODEPersistentTopBar: View {
             .buttonStyle(KODEPressButtonStyle())
             .accessibilityLabel("Ayarlar")
             Spacer()
-            NowPlayingTopButton()
             Button { model.selectedTab = 2; model.showFeedActivity = true } label: {
                 ZStack(alignment: .topTrailing) {
                     Image(systemName: "bell")
@@ -163,6 +165,8 @@ struct KODEPersistentTopBar: View {
                 }
             }
             .accessibilityLabel("Bildirimler")
+            NowPlayingTopButton()
+            SparkTopButton()
         }
         .padding(.horizontal, 16)
         .padding(.top, UIDevice.current.userInterfaceIdiom == .pad ? 18 : 4)

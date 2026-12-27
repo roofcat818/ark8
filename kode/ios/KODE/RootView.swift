@@ -86,6 +86,15 @@ struct RootView: View {
                 }
             }
 
+            if model.sparkCollectTick > 0 {
+                SparkCollectOverlay(trigger: model.sparkCollectTick)
+                    .onAppear {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.05) {
+                            if model.sparkCollectTick > 0 { model.sparkCollectTick = 0 }
+                        }
+                    }
+            }
+
             if let effect = model.emojiFX {
                 EmojiFXOverlay(effect: effect, trigger: model.emojiFXTrigger)
                     .onAppear {

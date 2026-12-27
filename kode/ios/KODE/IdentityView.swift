@@ -20,7 +20,7 @@ struct IdentityView: View {
                     KCloseButton { model.showIdentity = false }
                 }
             }
-            .task { await model.refreshKodePoints() }
+            .task { await model.refreshSparkCount() }
         }
     }
 }
@@ -37,9 +37,7 @@ struct KimligimCard: View {
             ProfileAvatarView(size: 84)
             Text(model.ownNickname)
                 .font(KODEType.title)
-            Text(FeedScore.badgeTitle(for: model.kodePoints))
-                .font(KODEType.caption.weight(.semibold))
-                .foregroundStyle(model.palette.secondary)
+            SparkCountBadge(count: model.sparkCount)
             PresenceEditor()
             Button("Ayarlar") { model.showSettings = true }
                 .buttonStyle(KODESecondaryButtonStyle())

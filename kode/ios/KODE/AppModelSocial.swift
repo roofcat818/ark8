@@ -845,7 +845,7 @@ extension AppModel {
         for item in feedItems where !item.isExpired {
             await refreshFeedReactions(item)
         }
-        await refreshKodePoints()
+        await refreshSparkCount()
         persist()
     }
 
@@ -908,8 +908,8 @@ extension AppModel {
             await reportFeedScore(item: item, kind: "spark")
             await refreshFeedReactions(item)
         }
-        notifyFeedAuthor(item, kind: "spark", text: "hikâyene kıvılcım gönderdi")
-        sendStoryCard(item, body: "Hikayene kıvılcım gönderdi", spark: true)
+        notifyFeedAuthor(item, kind: "spark", text: "hikâyene Spark gönderdi")
+        sendStoryCard(item, body: "Hikayene Spark gönderdi", spark: true)
     }
 
     func messageAuthor(about item: KodeFeedItem) {
@@ -965,8 +965,8 @@ extension AppModel {
         persist()
     }
 
-    func refreshKodePoints() async {
-        kodePoints = await relay.fetchScore()
+    func refreshSparkCount() async {
+        sparkCount = FeedScore.sparkCount(from: await relay.fetchScore())
     }
 
     func ownFeedAuthorName() -> String {
@@ -1018,9 +1018,23 @@ extension AppModel {
     func sendFeedQuote(_ text: String, quote: FeedQuoteWire, to contact: Contact) {
         var wire = quote
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        wire.body = trimmed.isEmpty ? (quote.spark ? "Hikayene kıvılcım gönderdi" : (quote.caption.isEmpty ? "Gönderi" : quote.caption)) : trimmed
+        wire.body = trimmed.isEmpty ? (quote.spark ? "Hikayene Spark gönderdi" : (quote.caption.isEmpty ? "Gönderi" : quote.caption)) : trimmed
         guard let payload = wire.pack(), let json = String(data: payload, encoding: .utf8) else { return }
         sendTextPlain(wire.body, to: contact, replyTo: nil, payloadJSON: json)
+        if wire.spark {
+            playSparkCollect(messageID: "out-\(contact.id)-\(wire.postID)", credit: false)
+        }
+    }
+
+    func playSparkCollect(messageID: String, credit: Bool) {
+        var seen = Set(UserDefaults.standard.stringArray(forKey: "kode.spark.seen") ?? [])
+        guard !seen.contains(messageID) else { return }
+        seen.insert(messageID)
+        UserDefaults.standard.set(Array(seen.suffix(80)), forKey: "kode.spark.seen")
+        sparkCollectTick += 1
+        if credit {
+            Task { await refreshSparkCount() }
+        }
     }
 
     private func reportFeedScore(item: KodeFeedItem, kind: String) async {
@@ -1122,8 +1136,20 @@ extension AppModel {
                     return true
                 }
             }
-            if let card = try? JSONDecoder().decode(AlanInviteCard.self, from: payload.body) {
-                if card.inviteID != nil, !alanlar.contains(where: { $0.id == card.alan.id }) {
+            if let notice = try? JSONDecoder().decode(FeedActivityNotice.self, from: payload.body),
+               !notice.postID.isEmpty, !notice.kind.isEmpty {
+                recordActivity(notice, from: contact)
+                if notice.kind == "spark" {
+                    playSparkCollect(messageID: "spark-\(notice.postID)-\(contact.id)", credit: true)
+                }
+                if notice.kind == "comment", let item = feedItems.first(where: { $0.id == notice.postID }) {
+                    Task { await refreshFeedReactions(item) }
+                }
+                return true
+            }
+            if let card = try? JSONDecoder().decode(AlanInviteCard.self, from: payload.body),
+               !card.alan.id.isEmpty, card.inviteID != nil {
+                if !alanlar.contains(where: { $0.id == card.alan.id }) {
                     receiveInvite(
                         PendingInvite(
                             id: card.inviteID ?? UUID().uuidString,
@@ -1150,13 +1176,6 @@ extension AppModel {
                     alanlar[idx] = merged
                     persist()
                     watchSocialMailboxes()
-                }
-                return true
-            }
-            if let notice = try? JSONDecoder().decode(FeedActivityNotice.self, from: payload.body) {
-                recordActivity(notice, from: contact)
-                if notice.kind == "comment", let item = feedItems.first(where: { $0.id == notice.postID }) {
-                    Task { await refreshFeedReactions(item) }
                 }
                 return true
             }

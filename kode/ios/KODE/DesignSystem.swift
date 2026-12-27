@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import KODECore
 
 enum KODESpace {
     static let xs: CGFloat = 4
@@ -653,6 +654,194 @@ struct KODESwipeBack: UIViewControllerRepresentable {
 
 extension View {
     func kodeReadableWidth() -> some View { modifier(KODEReadableWidth()) }
+}
+
+struct SparkGlowMark: View {
+    @EnvironmentObject var model: AppModel
+    var size: CGFloat = 28
+    @State private var pulse = false
+
+    var body: some View {
+        ZStack {
+            ForEach(0..<5, id: \.self) { index in
+                Circle()
+                    .fill(model.palette.accent.opacity(pulse ? 0.0 : 0.55))
+                    .frame(width: size * 0.16, height: size * 0.16)
+                    .offset(particleOffset(index))
+                    .scaleEffect(pulse ? 1.35 : 0.4)
+            }
+            Image(systemName: "sparkle")
+                .font(.system(size: size * 0.72, weight: .semibold))
+                .foregroundStyle(model.palette.accent)
+                .shadow(color: model.palette.accent.opacity(pulse ? 0.85 : 0.35), radius: pulse ? 10 : 4)
+                .scaleEffect(pulse ? 1.08 : 0.92)
+        }
+        .frame(width: size, height: size)
+        .onAppear {
+            withAnimation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) {
+                pulse = true
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func particleOffset(_ index: Int) -> CGSize {
+        let angle = Double(index) / 5 * .pi * 2 - .pi / 2
+        let radius = size * (pulse ? 0.62 : 0.28)
+        return CGSize(width: CGFloat(cos(angle)) * radius, height: CGFloat(sin(angle)) * radius)
+    }
+}
+
+struct SparkCountBadge: View {
+    @EnvironmentObject var model: AppModel
+    var count: Int
+
+    var body: some View {
+        HStack(spacing: 8) {
+            SparkGlowMark(size: 26)
+            Text("Spark \(FeedScore.sparkCount(from: count))")
+                .font(KODEType.caption.weight(.semibold))
+                .foregroundStyle(model.palette.text)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(model.palette.elevated)
+        .clipShape(Capsule())
+        .overlay(Capsule().stroke(model.palette.accent.opacity(0.45), lineWidth: 1))
+        .shadow(color: model.palette.accent.opacity(0.28), radius: 8)
+        .accessibilityLabel("Spark \(FeedScore.sparkCount(from: count))")
+    }
+}
+
+struct SparkTopButton: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        Button { model.showSpark = true } label: {
+            ZStack(alignment: .topTrailing) {
+                SparkGlowMark(size: 28)
+                    .frame(width: 32, height: 32)
+                if model.sparkCount > 0 {
+                    Text(model.sparkCount > 99 ? "99+" : "\(model.sparkCount)")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(model.palette.onAccent)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 1)
+                        .background(model.palette.accent)
+                        .clipShape(Capsule())
+                        .offset(x: 6, y: -2)
+                }
+            }
+        }
+        .buttonStyle(KODEPressButtonStyle())
+        .accessibilityLabel("Spark")
+    }
+}
+
+struct SparkComingSoonSheet: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 18) {
+                SparkGlowMark(size: 72)
+                Text("Spark çok yakında")
+                    .font(KODEType.title)
+                    .foregroundStyle(model.palette.text)
+                SparkCountBadge(count: model.sparkCount)
+                Text("Beğeniler ve hikâye Spark’ları bu toplamda birikir.")
+                    .font(KODEType.caption)
+                    .foregroundStyle(model.palette.secondary)
+                    .multilineTextAlignment(.center)
+                Spacer()
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(model.palette.background.ignoresSafeArea())
+            .navigationTitle("Spark")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton { model.showSpark = false } } }
+            .task { await model.refreshSparkCount() }
+        }
+    }
+}
+
+enum ChatPreview {
+    static func label(for message: ChatMessage) -> String {
+        if message.payloadJSON?.contains("\"deleted\":true") == true { return "Bu mesaj silindi" }
+        if let quote = message.payloadJSON.flatMap({ FeedQuoteWire.unpack(Data($0.utf8)) }) {
+            if quote.spark { return "Spark ✨" }
+            if quote.story, JumboEmoji.isJumbo(quote.body) { return "Hikâye \(quote.body)" }
+            if quote.story { return quote.body.isEmpty ? "Hikâye" : quote.body }
+            return quote.caption.isEmpty ? "Gönderi" : quote.caption
+        }
+        switch message.kind {
+        case .voice, .destructedVoice: return "Sesli not"
+        case .videoNote: return "Video not"
+        case .viewOncePhoto, .viewOnceVideo: return "Tek izlenmelik"
+        case .feedVideo: return message.text.isEmpty ? "Video" : message.text
+        case .invite: return message.text.localizedCaseInsensitiveContains("grup") ? "Grup daveti" : "Alan daveti"
+        case .nudge: return "Titreşim"
+        default: break
+        }
+        let text = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lower = text.lowercased()
+        if lower.contains("/l/group/") || lower.contains("kode://group/") { return "Grup daveti" }
+        if ChatKodeLink.alanCode(in: text) != nil { return "Alan daveti" }
+        if lower.hasPrefix("http://") || lower.hasPrefix("https://") || lower.contains("workers.dev/") {
+            if lower.contains(".jpg") || lower.contains(".png") || lower.contains("photo") { return "Fotoğraf" }
+            return "Bağlantı"
+        }
+        if MediaCard.parse(text) != nil { return "Fotoğraf" }
+        return text
+    }
+}
+
+struct SparkCollectOverlay: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let trigger: Int
+    @State private var fly = false
+    @State private var glow = false
+
+    var body: some View {
+        GeometryReader { geo in
+            let target = CGPoint(x: 36, y: 28)
+            ZStack {
+                if !reduceMotion && !model.settings.reduceMotion {
+                    ForEach(0..<7, id: \.self) { index in
+                        Image(systemName: index.isMultiple(of: 2) ? "sparkle" : "circle.fill")
+                            .font(.system(size: index.isMultiple(of: 2) ? 12 : 7))
+                            .foregroundStyle(model.palette.accent)
+                            .position(
+                                x: fly ? target.x : geo.size.width * 0.5 + CGFloat(index - 3) * 16,
+                                y: fly ? target.y : geo.size.height * 0.62
+                            )
+                            .opacity(fly ? 0.15 : 1)
+                    }
+                }
+                SparkGlowMark(size: 28)
+                    .scaleEffect(glow ? 1.18 : 1)
+                    .shadow(color: model.palette.accent.opacity(glow ? 0.9 : 0.2), radius: glow ? 14 : 4)
+                    .position(target)
+            }
+            .onAppear { start() }
+            .onChange(of: trigger) { _, _ in
+                fly = false
+                glow = false
+                start()
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    private func start() {
+        let quiet = reduceMotion || model.settings.reduceMotion
+        withAnimation(quiet ? .easeOut(duration: 0.2) : .easeIn(duration: 0.9)) {
+            fly = true
+            glow = true
+        }
+    }
 }
 
 struct KODECard<Content: View>: View {

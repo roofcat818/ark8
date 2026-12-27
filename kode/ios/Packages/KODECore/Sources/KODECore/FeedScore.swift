@@ -1,25 +1,9 @@
 import Foundation
 
-/// Friends-only KODE puanı: one point per unique liker or spark per item.
+/// Friends-only Spark total: one Spark per unique liker or story Spark per item.
 public enum FeedScore {
-    public static let levels = [10, 50, 150, 400, 1000]
-
-    public static func level(for points: Int) -> Int {
-        var reached = 0
-        for (index, threshold) in levels.enumerated() where points >= threshold {
-            reached = index + 1
-        }
-        return reached
-    }
-
-    public static func badgeTitle(for points: Int) -> String {
-        let value = level(for: points)
-        if value == 0 { return "KODE puanı \(max(0, points))" }
-        return "Seviye \(value) · \(max(0, points))"
-    }
-
-    public static func nextThreshold(after points: Int) -> Int? {
-        levels.first { $0 > points }
+    public static func sparkCount(from points: Int) -> Int {
+        max(0, points)
     }
 
     public static func awardsPoint(kind: String) -> Bool {

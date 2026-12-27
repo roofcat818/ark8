@@ -941,7 +941,7 @@ struct StoryViewer: View {
                                 .font(.title2)
                                 .foregroundStyle(model.palette.accent)
                         }
-                        .accessibilityLabel("Kıvılcım")
+                        .accessibilityLabel("Spark")
                         Button { showEmojiTray.toggle() } label: {
                             Image(systemName: "face.smiling")
                                 .font(.title2)
@@ -1034,9 +1034,9 @@ struct StoryAudienceView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section(item.kind == "story" ? "Kıvılcım" : "Beğenenler") {
+                Section(item.kind == "story" ? "Spark" : "Beğenenler") {
                     let likers = model.storyAudience[item.id]?.likers ?? []
-                    if likers.isEmpty { Text(item.kind == "story" ? "Henüz kıvılcım yok" : "Henüz beğeni yok").foregroundStyle(model.palette.secondary).listRowBackground(model.palette.surface) }
+                    if likers.isEmpty { Text(item.kind == "story" ? "Henüz Spark yok" : "Henüz beğeni yok").foregroundStyle(model.palette.secondary).listRowBackground(model.palette.surface) }
                     ForEach(likers, id: \.self) { name in
                         Label(name, systemImage: item.kind == "story" ? "sparkles" : "heart.fill")
                             .listRowBackground(model.palette.surface)
@@ -1220,8 +1220,8 @@ struct FeedActivityView: View {
         if rows[0].kind == "alanInvite" || rows[0].kind == "groupInvite" { return rows[0].text }
         if rows[0].kind == "mention" { return "\(names[0]) senden bahsetti" }
         if rows[0].kind == "comment" { return rows[0].text }
-        if rows[0].kind == "spark" { return "\(names[0]) hikâyene kıvılcım gönderdi" }
-        if names.count == 1 { return "\(names[0]) \(rows[0].text.contains("hikâye") || rows[0].text.contains("kıvılcım") ? "hikâyene kıvılcım gönderdi" : "gönderini beğendi")" }
+        if rows[0].kind == "spark" { return "\(names[0]) hikâyene Spark gönderdi" }
+        if names.count == 1 { return "\(names[0]) \(rows[0].text.contains("hikâye") || rows[0].text.localizedCaseInsensitiveContains("spark") || rows[0].text.contains("kıvılcım") ? "hikâyene Spark gönderdi" : "gönderini beğendi")" }
         if names.count == 2 { return "\(names[0]) ve \(names[1]) beğendi" }
         return "\(names[0]), \(names[1]) ve \(names.count - 2) kişi beğendi"
     }

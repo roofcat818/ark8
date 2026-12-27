@@ -1240,6 +1240,8 @@ final class KODECoreTests: XCTestCase {
         XCTAssertNil(AlanInvite.code(from: "ABC"))
         XCTAssertEqual(ChatKodeLink.alanCode(in: "gel https://k.kode-relay.workers.dev/a/MBY2QQ"), "MBY2QQ")
         XCTAssertEqual(ChatKodeLink.alanCode(in: "kode://alan/MBY2QQ"), "MBY2QQ")
+        XCTAssertNil(ChatKodeLink.alanCode(in: "Hikayene Spark gönderdi"))
+        XCTAssertNil(ChatKodeLink.alanCode(in: "Hikayene kıvılcım gönderdi"))
         XCTAssertEqual(ChatKodeLink.profileUsername(in: "https://k.kode-relay.workers.dev/kaan_1"), "kaan_1")
         XCTAssertNil(ChatKodeLink.profileUsername(in: "https://k.kode-relay.workers.dev/a/MBY2QQ"))
         XCTAssertEqual(KodeLinkConfig.KODE_LINK_BASE, "https://k.kode-relay.workers.dev")
@@ -1431,15 +1433,8 @@ final class KODECoreTests: XCTestCase {
     }
 
     func testFeedScoreLevelsAndUniqueLikeAggregation() {
-        XCTAssertEqual(FeedScore.level(for: 0), 0)
-        XCTAssertEqual(FeedScore.level(for: 10), 1)
-        XCTAssertEqual(FeedScore.level(for: 49), 1)
-        XCTAssertEqual(FeedScore.level(for: 50), 2)
-        XCTAssertEqual(FeedScore.level(for: 150), 3)
-        XCTAssertEqual(FeedScore.level(for: 400), 4)
-        XCTAssertEqual(FeedScore.level(for: 1000), 5)
-        XCTAssertEqual(FeedScore.nextThreshold(after: 9), 10)
-        XCTAssertNil(FeedScore.nextThreshold(after: 1000))
+        XCTAssertEqual(FeedScore.sparkCount(from: -3), 0)
+        XCTAssertEqual(FeedScore.sparkCount(from: 12), 12)
         XCTAssertTrue(FeedScore.awardsPoint(kind: "like"))
         XCTAssertTrue(FeedScore.awardsPoint(kind: "spark"))
         XCTAssertFalse(FeedScore.awardsPoint(kind: "view"))

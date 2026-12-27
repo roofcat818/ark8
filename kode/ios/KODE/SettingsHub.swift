@@ -151,7 +151,7 @@ struct SettingsHubView: View {
             }
             .task {
                 model.ensureProfileIdentity()
-                await model.refreshKodePoints()
+                await model.refreshSparkCount()
             }
         }
     }
@@ -210,9 +210,7 @@ struct SettingsHubView: View {
             }
             .buttonStyle(KODEPressButtonStyle())
             .accessibilityLabel("Durum")
-            Text(FeedScore.badgeTitle(for: model.kodePoints))
-                .font(KODEType.caption.weight(.semibold))
-                .foregroundStyle(model.palette.secondary)
+            SparkCountBadge(count: model.sparkCount)
             OwnNowPlayingCard()
                 .padding(.horizontal, 16)
             Text("KODE · sürüm \(KODEVersion.short)")

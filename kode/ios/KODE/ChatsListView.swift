@@ -260,7 +260,7 @@ struct ChatsListView: View {
         if let draft = model.chatDrafts[thread], !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return "Taslak: \(draft)"
         }
-        if let last = model.messages(for: thread).last { return last.text }
+        if let last = model.messages(for: thread).last { return ChatPreview.label(for: last) }
         return "\(group.members.count)/\(KodeLimits.groupMembersMax) üye"
     }
 
@@ -331,9 +331,7 @@ struct ChatsListView: View {
             return "Taslak: \(draft)"
         }
         if let last = model.messages(for: contact.id).last {
-            if last.payloadJSON?.contains("\"deleted\":true") == true { return "Bu mesaj silindi" }
-            if last.kind == .feedVideo { return last.text }
-            return last.text
+            return ChatPreview.label(for: last)
         }
         return ""
     }

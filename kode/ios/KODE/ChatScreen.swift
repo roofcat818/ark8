@@ -515,7 +515,11 @@ struct ChatScreen: View {
                     .buttonStyle(KODEPressButtonStyle())
                 }
                 if let quote = message.payloadJSON.flatMap({ FeedQuoteWire.unpack(Data($0.utf8)) }) {
-                    FeedQuoteCard(quote: quote)
+                    if quote.spark {
+                        SparkNoticeBubble(quote: quote)
+                    } else {
+                        FeedQuoteCard(quote: quote)
+                    }
                 }
                 if message.kind == .destructedVoice {
                     Text(model.t("chat.listened"))
@@ -557,6 +561,8 @@ struct ChatScreen: View {
                         .frame(maxWidth: .infinity)
                 } else if message.kind == .invite {
                     inviteCard(message)
+                } else if message.payloadJSON.flatMap({ FeedQuoteWire.unpack(Data($0.utf8)) }) != nil {
+                    EmptyView()
                 } else if message.kind == .text, let code = ChatKodeLink.alanCode(in: message.text) {
                     AlanLinkInviteCard(message: message, code: code)
                 } else if message.kind == .text, let username = ChatKodeLink.profileUsername(in: message.text) {
@@ -591,6 +597,13 @@ struct ChatScreen: View {
                         .font(.system(size: 46))
                         .padding(.horizontal, 2)
                         .background(Color.clear)
+                } else if message.kind != .text && message.kind != .system {
+                    Text("Mesaj")
+                        .font(.caption)
+                        .foregroundStyle(model.palette.secondary)
+                        .padding(10)
+                        .background(model.palette.surface)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
                 } else {
                         ChatLinkedText(
                             text: message.text,
@@ -1544,13 +1557,18 @@ struct FeedQuoteCard: View {
                     .overlay(Image(systemName: quote.story ? "circle.dashed" : "rectangle.stack").foregroundStyle(model.palette.secondary))
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(quote.spark ? "Kıvılcım" : (quote.story ? "Hikâye" : "Gönderi"))
+                Text(cardTitle)
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(model.palette.accent)
-                Text(quote.caption.isEmpty ? (quote.story ? "Hikâye" : "Gönderi") : quote.caption)
-                    .font(.caption)
-                    .foregroundStyle(model.palette.text)
-                    .lineLimit(2)
+                if quote.story, JumboEmoji.isJumbo(quote.body) {
+                    Text(quote.body)
+                        .font(.system(size: 34))
+                } else {
+                    Text(cardSubtitle)
+                        .font(.caption)
+                        .foregroundStyle(model.palette.text)
+                        .lineLimit(2)
+                }
             }
             Spacer(minLength: 0)
         }
@@ -1558,5 +1576,61 @@ struct FeedQuoteCard: View {
         .background(model.palette.surface)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(model.palette.hairline, lineWidth: 1))
+    }
+
+    private var cardTitle: String {
+        if quote.story, JumboEmoji.isJumbo(quote.body) { return "Hikâyene tepki verdi" }
+        if quote.story { return "Hikâye" }
+        return "Gönderi"
+    }
+
+    private var cardSubtitle: String {
+        let body = quote.body.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !body.isEmpty, body != quote.caption, body != cardTitle { return body }
+        if !quote.caption.isEmpty, quote.caption != cardTitle { return quote.caption }
+        return quote.story ? "Hikâye yanıtı" : "Gönderi"
+    }
+}
+
+struct SparkNoticeBubble: View {
+    @EnvironmentObject var model: AppModel
+    let quote: FeedQuoteWire
+    @State private var shimmer = false
+
+    var body: some View {
+        HStack(spacing: 10) {
+            SparkGlowMark(size: 36)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Spark gönderdi ✨")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(model.palette.text)
+                Text("Hikâye")
+                    .font(.caption2)
+                    .foregroundStyle(model.palette.secondary)
+            }
+            Spacer(minLength: 0)
+            if let b64 = quote.thumbB64, let data = Data(base64Encoded: b64), let image = UIImage(data: data) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 44, height: 44)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
+        }
+        .padding(10)
+        .background(
+            LinearGradient(
+                colors: [model.palette.elevated, model.palette.accent.opacity(shimmer ? 0.28 : 0.08)],
+                startPoint: shimmer ? .leading : .trailing,
+                endPoint: shimmer ? .trailing : .leading
+            )
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(model.palette.accent.opacity(0.45), lineWidth: 1))
+        .shadow(color: model.palette.accent.opacity(0.25), radius: 8)
+        .onAppear {
+            guard !model.settings.reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) { shimmer = true }
+        }
     }
 }

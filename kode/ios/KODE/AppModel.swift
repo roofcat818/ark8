@@ -35,6 +35,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     var pendingFeedNotices: [FeedNotice] = []
     var historyRequestedAt: [String: Date] = [:]
     @Published var showNowPlaying = false
+    @Published var showSpark = false
     @Published var showSettings = false
     @Published var showIdentity = false
     @Published var showFeedActivity = false
@@ -63,7 +64,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var activeChatID: String?
     @Published var pendingOpenChatID: String?
     @Published var pendingFeedQuote: FeedQuoteWire?
-    @Published var kodePoints = 0
+    @Published var sparkCount = 0
+    @Published var sparkCollectTick = 0
     @Published var pendingOpenGroupID: String?
     @Published var pendingOpenAlanID: String?
     @Published var pendingOpenRoomID: String?
@@ -3955,6 +3957,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
         if payload.kind == .text, let quote = FeedQuoteWire.unpack(payload.body) {
             text = quote.body
+            if quote.spark {
+                playSparkCollect(messageID: payload.messageID ?? quote.postID, credit: true)
+            }
         }
         var audio: String?
         var media: String?
