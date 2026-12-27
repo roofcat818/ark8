@@ -53,7 +53,7 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
         config.continualGatheringPolicy = .gatherContinually
         config.bundlePolicy = .maxBundle
         config.rtcpMuxPolicy = .require
-        let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: ["DtlsSrtpKeyAgreement": "true"])
+        let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: ["DtlsSrtpKeyAgreement": kRTCMediaConstraintsValueTrue])
         guard let peer = Self.factory.peerConnection(with: config, constraints: constraints, delegate: self) else {
             throw NSError(domain: "KODECall", code: 10, userInfo: [NSLocalizedDescriptionKey: "WebRTC kurulamadı"])
         }
@@ -71,7 +71,10 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
         guard let peer else { return }
         makingOffer = true
         let constraints = RTCMediaConstraints(
-            mandatoryConstraints: ["OfferToReceiveAudio": "true", "OfferToReceiveVideo": "true"],
+            mandatoryConstraints: [
+                kRTCMediaConstraintsOfferToReceiveAudio: kRTCMediaConstraintsValueTrue,
+                kRTCMediaConstraintsOfferToReceiveVideo: kRTCMediaConstraintsValueTrue,
+            ],
             optionalConstraints: nil
         )
         peer.offer(for: constraints) { [weak self] sdp, _ in
@@ -79,12 +82,12 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
                 self?.makingOffer = false
                 return
             }
-            peer.setLocalDescription(sdp) { [weak self] _ in
+            peer.setLocalDescription(sdp, completionHandler: { [weak self] _ in
                 guard let self else { return }
                 self.makingOffer = false
                 self.localFingerprint = CallSignaling.extractFingerprint(from: sdp.sdp) ?? ""
                 self.onLocalSDP?(sdp)
-            }
+            })
         }
     }
 
@@ -101,7 +104,7 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
         ignoreOffer = !polite && collision
         if ignoreOffer { return }
         let apply = { [weak self] in
-            peer.setRemoteDescription(sdp) { [weak self] error in
+            peer.setRemoteDescription(sdp, completionHandler: { [weak self] error in
                 guard let self else { return }
                 if error != nil {
                     self.onFailed?()
@@ -112,10 +115,10 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
                 if sdp.type == .offer {
                     self.createAnswer()
                 }
-            }
+            })
         }
         if collision && polite {
-            peer.setLocalDescription(RTCSessionDescription(type: .rollback, sdp: "")) { _ in apply() }
+            peer.setLocalDescription(RTCSessionDescription(type: .rollback, sdp: ""), completionHandler: { _ in apply() })
         } else {
             apply()
         }
@@ -123,7 +126,7 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
 
     func addIce(_ candidate: RTCIceCandidate) {
         if remoteReady {
-            peer?.add(candidate)
+            peer?.add(candidate, completionHandler: { _ in })
         } else {
             pendingRemote.append(candidate)
         }
@@ -169,16 +172,19 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
     private func createAnswer() {
         guard let peer else { return }
         let constraints = RTCMediaConstraints(
-            mandatoryConstraints: ["OfferToReceiveAudio": "true", "OfferToReceiveVideo": "true"],
+            mandatoryConstraints: [
+                kRTCMediaConstraintsOfferToReceiveAudio: kRTCMediaConstraintsValueTrue,
+                kRTCMediaConstraintsOfferToReceiveVideo: kRTCMediaConstraintsValueTrue,
+            ],
             optionalConstraints: nil
         )
         peer.answer(for: constraints) { [weak self] sdp, _ in
             guard let self, let sdp else { return }
-            peer.setLocalDescription(sdp) { [weak self] _ in
+            peer.setLocalDescription(sdp, completionHandler: { [weak self] _ in
                 guard let self else { return }
                 self.localFingerprint = CallSignaling.extractFingerprint(from: sdp.sdp) ?? ""
                 self.onLocalSDP?(sdp)
-            }
+            })
         }
     }
 
@@ -205,7 +211,7 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
     private func flushCandidates() {
         let queued = pendingRemote
         pendingRemote.removeAll()
-        queued.forEach { peer?.add($0) }
+        queued.forEach { peer?.add($0, completionHandler: { _ in }) }
     }
 
     func peerConnection(_ peerConnection: RTCPeerConnection, didChange stateChanged: RTCSignalingState) {}
