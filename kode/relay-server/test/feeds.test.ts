@@ -273,4 +273,44 @@ describe("KODE relay v2 feeds", () => {
       await relay.close();
     }
   });
+
+  it("relays opaque WebRTC signaling blobs without inspecting SDP", async () => {
+    const { relay, port } = await startFeedsRelay(async () => ({ ok: false, status: 404, text: async () => "" }));
+    try {
+      const room = "d".repeat(32);
+      const left = "peerleft01";
+      const right = "peerright";
+      const opaque = Buffer.from("sealed-offer-not-plaintext-sdp");
+      const waiting = fetch(`http://127.0.0.1:${port}/v1/call-signal?room=${room}&peer=${right}&after=-1&wait=10000`);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      const posted = await fetch(`http://127.0.0.1:${port}/v1/call-signal?room=${room}&sender=${left}&seq=1`, {
+        method: "POST",
+        headers: { "content-type": "application/octet-stream" },
+        body: opaque,
+      });
+      assert.equal(posted.status, 204);
+      const polled = await waiting;
+      assert.equal(polled.status, 200);
+      const body = (await polled.json()) as { frames: Array<{ seq: number; dataBase64: string }> };
+      assert.equal(body.frames.length, 1);
+      assert.equal(body.frames[0]?.seq, 1);
+      assert.deepEqual([...Buffer.from(body.frames[0]!.dataBase64, "base64")], [...opaque]);
+      assert.equal(JSON.stringify(body).includes("v=0"), false);
+      assert.equal(JSON.stringify(body).includes("fingerprint"), false);
+
+      const selfPoll = await fetch(`http://127.0.0.1:${port}/v1/call-signal?room=${room}&peer=${left}&after=-1&wait=50`);
+      const selfBody = (await selfPoll.json()) as { frames: unknown[] };
+      assert.equal(selfBody.frames.length, 0);
+
+      const bad = await fetch(`http://127.0.0.1:${port}/v1/call-signal?room=short&sender=${left}&seq=2`, {
+        method: "POST",
+        headers: { "content-type": "application/octet-stream" },
+        body: opaque,
+      });
+      assert.equal(bad.status, 400);
+      assert.equal(relay.store.diskWrites, 0);
+    } finally {
+      await relay.close();
+    }
+  });
 });

@@ -52,7 +52,9 @@ def main() -> None:
     tests_group = uid("group.tests")
     products_group = uid("group.products")
     package_ref = uid("pkg.KODECore")
+    webrtc_ref = uid("pkg.WebRTC")
     package_product = uid("pkg.product.KODECore")
+    webrtc_product = uid("pkg.product.WebRTC")
     package_product_test = uid("pkg.product.KODECore.tests")
     config_list_proj = uid("cfglist.proj")
     config_list_tgt = uid("cfglist.tgt")
@@ -114,14 +116,17 @@ def main() -> None:
     test_list = ", ".join(build_files[p] for p in test_files)
     add(sources_phase, f"{{isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = ({src_list}); runOnlyForDeploymentPostprocessing = 0; }}")
     add(resources_phase, f"{{isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = ({res_list}); runOnlyForDeploymentPostprocessing = 0; }}")
-    add(frameworks_phase, f"{{isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = ({package_product},); runOnlyForDeploymentPostprocessing = 0; }}")
+    add(frameworks_phase, f"{{isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = ({package_product}, {webrtc_product}); runOnlyForDeploymentPostprocessing = 0; }}")
     add(test_sources, f"{{isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = ({test_list}); runOnlyForDeploymentPostprocessing = 0; }}")
     add(test_frameworks, f"{{isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = ({package_product_test},); runOnlyForDeploymentPostprocessing = 0; }}")
 
     add(package_ref, "{isa = XCLocalSwiftPackageReference; relativePath = Packages/KODECore; }")
+    add(webrtc_ref, "{isa = XCRemoteSwiftPackageReference; repositoryURL = \"https://github.com/stasel/WebRTC.git\"; requirement = {kind = upToNextMajorVersion; minimumVersion = 125.0.0; }; }")
     add(package_product, "{isa = PBXBuildFile; productRef = " + uid("pkgref.KODECore") + "; }")
+    add(webrtc_product, "{isa = PBXBuildFile; productRef = " + uid("pkgref.WebRTC") + "; }")
     add(package_product_test, "{isa = PBXBuildFile; productRef = " + uid("pkgref.KODECore.tests") + "; }")
     add(uid("pkgref.KODECore"), "{isa = XCSwiftPackageProductDependency; package = " + package_ref + "; productName = KODECore; }")
+    add(uid("pkgref.WebRTC"), "{isa = XCSwiftPackageProductDependency; package = " + webrtc_ref + "; productName = WebRTC; }")
     add(uid("pkgref.KODECore.tests"), "{isa = XCSwiftPackageProductDependency; package = " + package_ref + "; productName = KODECore; }")
 
     add(proxy_test, f"{{isa = PBXContainerItemProxy; containerPortal = {project_id}; proxyType = 1; remoteGlobalIDString = {target_id}; remoteInfo = KODE; }}")
@@ -134,7 +139,7 @@ def main() -> None:
 			buildRules = ();
 			dependencies = ();
 			name = KODE;
-			packageProductDependencies = ({uid("pkgref.KODECore")});
+			packageProductDependencies = ({uid("pkgref.KODECore")}, {uid("pkgref.WebRTC")});
 			productName = KODE;
 			productReference = {product_app};
 			productType = "com.apple.product-type.application";
@@ -229,7 +234,7 @@ def main() -> None:
 			hasScannedForEncodings = 0;
 			knownRegions = (tr, en, de, es, fr, ru, ar, "zh-Hans", ja, pt, Base);
 			mainGroup = {main_group};
-			packageReferences = ({package_ref});
+			packageReferences = ({package_ref}, {webrtc_ref});
 			productRefGroup = {products_group};
 			projectDirPath = "";
 			projectRoot = "";

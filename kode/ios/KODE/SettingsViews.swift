@@ -260,7 +260,7 @@ struct NetworkSettings: View {
     @EnvironmentObject var model: AppModel
     var body: some View {
         Form {
-            Toggle("TURN rölesi zorunlu", isOn: bind(\.forceTURN))
+            Toggle("Doğrudan bağlantı başarısızsa relay kullan", isOn: bind(\.forceTURN))
             Toggle("Düşük veri modu", isOn: bind(\.lowData))
             Toggle("Sahte Trafik / Gürültü Koruması", isOn: bind(\.coverTraffic))
             Text("Açıkken uygulama, gerçek zarflarla aynı boyutta sahte şifreli paketleri rastgele aralıklarla gönderir.")

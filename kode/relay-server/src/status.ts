@@ -28,6 +28,7 @@ export function statusPage(): string {
       <li>Davet bırak: <code>POST /invite</code></li>
       <li>Davet al: <code>POST /invite/take</code></li>
       <li>Şifreli zarf: WebSocket aynı kökende</li>
+      <li>Şifreli arama sinyali: <code>POST/GET /v1/call-signal</code></li>
     </ul>
   </main>
 </body>

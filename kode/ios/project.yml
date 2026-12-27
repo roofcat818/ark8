@@ -13,6 +13,9 @@ settings:
 packages:
   KODECore:
     path: Packages/KODECore
+  WebRTC:
+    url: https://github.com/stasel/WebRTC.git
+    from: 125.0.0
 targets:
   KODE:
     type: application
@@ -21,6 +24,7 @@ targets:
       - path: KODE
     dependencies:
       - package: KODECore
+      - package: WebRTC
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.kode.messenger

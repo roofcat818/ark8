@@ -48,6 +48,8 @@
 	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>KODE, kişilerinizi eklemek için QR kodunu tarar, video not kaydeder ve isteğe bağlı görüntülü arama yapar. Görüntü cihazınızda kalır.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>KODE, şifreli aramalarda doğrudan cihazlar arası bağlantı kurmak için yerel ağı kullanır.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>KODE, bas-konuş sesli notlar ve şifreli aramalar için mikrofonu kullanır.</string>
 	<key>NSFaceIDUsageDescription</key>

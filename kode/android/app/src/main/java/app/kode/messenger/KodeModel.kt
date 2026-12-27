@@ -22,13 +22,21 @@ import app.kode.crypto.RatchetState
 import app.kode.crypto.SealedSender
 import app.kode.crypto.SocialCodec
 import app.kode.crypto.SymmetricRatchet
+import app.kode.crypto.CallFallbackMachine
 import app.kode.crypto.CallFrame
+import app.kode.crypto.CallSignalMessage
+import app.kode.crypto.CallSignaling
+import app.kode.crypto.CallTransportPhase
 import app.kode.crypto.inboxTokenHex
 import app.kode.crypto.isInitiator
 import app.kode.crypto.pairwiseRoot
 import app.kode.crypto.sharedSecret
 import app.kode.messenger.media.CallCamera
 import app.kode.messenger.media.CallEngine
+import app.kode.messenger.media.WebRTCCallEngine
+import org.webrtc.IceCandidate
+import org.webrtc.SessionDescription
+import org.webrtc.VideoTrack
 import app.kode.messenger.R
 import app.kode.messenger.net.CallRelay
 import app.kode.messenger.net.RelayClient
@@ -181,6 +189,8 @@ class KodeModel(private val app: Application) {
     var callBluetooth by mutableStateOf(false)
     var callCameraOn by mutableStateOf(false)
     var remoteCallJPEG by mutableStateOf<ByteArray?>(null)
+    var callPathStatus by mutableStateOf("")
+    var remoteWebRTCVideo by mutableStateOf(false)
     var radioMode by mutableStateOf(false)
 
     private val sessions = mutableMapOf<String, RatchetState>()
@@ -192,9 +202,16 @@ class KodeModel(private val app: Application) {
     private val callEngine = CallEngine(app)
     private val callRelay = CallRelay()
     val callCamera = CallCamera(app)
+    val webrtc = WebRTCCallEngine(app)
     private var callRoom = ""
     private var callSecret = ByteArray(0)
     private var callKey = ByteArray(0)
+    private var fallbackMachine = CallFallbackMachine()
+    private var fallbackJob: Job? = null
+    private var signalSeq = 0
+    private var relayMediaStarted = false
+    var remoteVideoTrack by mutableStateOf<VideoTrack?>(null)
+    var localVideoTrack by mutableStateOf<VideoTrack?>(null)
 
     init {
         instance = this
@@ -449,18 +466,21 @@ class KodeModel(private val app: Application) {
     fun updateCallMuted(muted: Boolean) {
         callMuted = muted
         callEngine.muted = muted
+        webrtc.muted = muted
     }
 
     fun updateCallSpeaker(speaker: Boolean) {
         callSpeaker = speaker
         if (speaker) callBluetooth = false
         callEngine.applyRoute(callSpeaker, callBluetooth)
+        webrtc.applyRoute(callSpeaker, callBluetooth)
     }
 
     fun updateCallBluetooth(bluetooth: Boolean) {
         callBluetooth = bluetooth
         if (bluetooth) callSpeaker = false
         callEngine.applyRoute(callSpeaker, callBluetooth)
+        webrtc.applyRoute(callSpeaker, callBluetooth)
     }
 
     fun toggleCallCamera(granted: Boolean) {
@@ -472,16 +492,26 @@ class KodeModel(private val app: Application) {
             toast = "Kamera izni gerekli"
             return
         }
-        callCamera.onJPEG = { jpeg -> callRelay.sendVideo(jpeg) }
-        callCamera.start()
+        if (fallbackMachine.usesRelayMedia) {
+            callCamera.onJPEG = { jpeg -> callRelay.sendVideo(jpeg) }
+            callCamera.start()
+        } else {
+            webrtc.setCameraEnabled(true)
+            sendWebRTCSignal(type = "camera", cameraOn = true)
+        }
         callCameraOn = true
     }
 
     private fun stopCallCamera(notifyRemote: Boolean = true) {
         val wasOn = callCameraOn
         callCamera.stop()
+        webrtc.setCameraEnabled(false)
         callCameraOn = false
-        if (wasOn && notifyRemote) callRelay.sendControl("video_off")
+        localVideoTrack = null
+        if (wasOn && notifyRemote) {
+            if (fallbackMachine.usesRelayMedia) callRelay.sendControl("video_off")
+            else sendWebRTCSignal(type = "camera", cameraOn = false)
+        }
     }
 
     private fun hangup(localOnly: Boolean, missed: Boolean) {
@@ -491,6 +521,7 @@ class KodeModel(private val app: Application) {
         val contact = contacts.firstOrNull { it.id == call?.contactID }
         if (!localOnly && call != null && contact != null) {
             transmit("callSignal", JSONObject().put("type", "hangup").put("callId", call.id).toString().toByteArray(), contact, null, null)
+            sendWebRTCSignal(type = "hangup")
             runCatching { callRelay.sendControl("hangup") }
         }
         stopCallAudio()
@@ -912,13 +943,169 @@ class KodeModel(private val app: Application) {
                 if (kind == "video_off") remoteCallJPEG = null
             }
         }
+        callRelay.onSignal = { blob -> scope.launch { handleCallSignalBlob(blob, contact) } }
         callRelay.connect("https://kode-relay.apps.grok.bot", callRoom, callKey)
+        startWebRTC(contact)
+    }
+
+    private fun startWebRTC(contact: ContactRec) {
+        fallbackJob?.cancel()
+        fallbackMachine = CallFallbackMachine()
+        fallbackMachine.start(System.currentTimeMillis())
+        callPathStatus = fallbackMachine.statusTR
+        relayMediaStarted = false
+        signalSeq = 0
+        webrtc.muted = callMuted
+        webrtc.onLocalSDP = { sdp ->
+            scope.launch {
+                val resolved = if (sdp.type == SessionDescription.Type.OFFER) {
+                    if (signalSeq == 0) "offer" else "renegotiate"
+                } else if (fallbackMachine.phase == CallTransportPhase.p2p || callCameraOn) {
+                    "renegotiate-answer"
+                } else {
+                    "answer"
+                }
+                sendWebRTCSignal(
+                    type = resolved,
+                    sdp = sdp.description,
+                    sdpType = if (sdp.type == SessionDescription.Type.OFFER) "offer" else "answer",
+                    fingerprint = CallSignaling.extractFingerprint(sdp.description),
+                )
+            }
+        }
+        webrtc.onIceCandidate = { candidate ->
+            scope.launch {
+                sendWebRTCSignal(
+                    type = "ice",
+                    candidate = candidate.sdp,
+                    sdpMid = candidate.sdpMid,
+                    sdpMLineIndex = candidate.sdpMLineIndex,
+                    fingerprint = webrtc.localFingerprint.ifBlank { null },
+                )
+            }
+        }
+        webrtc.onConnected = {
+            scope.launch {
+                if (fallbackMachine.phase == CallTransportPhase.connecting || fallbackMachine.phase == CallTransportPhase.p2p) {
+                    fallbackMachine.iceConnected()
+                    callPathStatus = fallbackMachine.statusTR
+                    fallbackJob?.cancel()
+                }
+            }
+        }
+        webrtc.onFailed = { scope.launch { enterRelayFallback(true) } }
+        webrtc.onRemoteVideo = { track ->
+            scope.launch {
+                remoteVideoTrack = track
+                remoteWebRTCVideo = track != null
+            }
+        }
+        webrtc.onLocalVideo = { track ->
+            scope.launch { localVideoTrack = track }
+        }
+        runCatching { webrtc.start(polite = activeCall?.outgoing != true) }
+            .onFailure { enterRelayFallback(true); return }
+        webrtc.applyRoute(callSpeaker, callBluetooth)
+        if (activeCall?.outgoing == true) webrtc.createOffer()
+        fallbackJob = scope.launch {
+            delay(CallSignaling.iceTimeoutMs.toLong())
+            if (fallbackMachine.tick(System.currentTimeMillis())) enterRelayFallback(true)
+        }
+    }
+
+    private fun handleCallSignalBlob(blob: ByteArray, contact: ContactRec) {
+        val message = CallSignaling.open(blob, callKey) ?: return
+        val signing = runCatching { Bytes.unb64(contact.signingPub) }.getOrNull() ?: return
+        if (!CallSignaling.verify(message, signing)) return
+        if (message.callId != (activeCall?.id ?: incomingCall?.id)) return
+        when (message.type) {
+            "offer", "renegotiate" -> {
+                val sdp = message.sdp ?: return
+                val fingerprint = message.fingerprint ?: return
+                webrtc.applyRemote(SessionDescription(SessionDescription.Type.OFFER, sdp), fingerprint)
+            }
+            "answer", "renegotiate-answer" -> {
+                val sdp = message.sdp ?: return
+                val fingerprint = message.fingerprint ?: return
+                webrtc.applyRemote(SessionDescription(SessionDescription.Type.ANSWER, sdp), fingerprint)
+            }
+            "ice" -> {
+                val candidate = message.candidate ?: return
+                webrtc.addIce(IceCandidate(message.sdpMid, message.sdpMLineIndex ?: 0, candidate))
+            }
+            "camera" -> if (message.cameraOn != true) {
+                remoteWebRTCVideo = false
+                remoteVideoTrack = null
+            }
+            "fallback" -> enterRelayFallback(false)
+            "hangup" -> hangup(localOnly = true, missed = callPhase != "active")
+        }
+    }
+
+    private fun sendWebRTCSignal(
+        type: String,
+        sdp: String? = null,
+        sdpType: String? = null,
+        candidate: String? = null,
+        sdpMid: String? = null,
+        sdpMLineIndex: Int? = null,
+        fingerprint: String? = null,
+        cameraOn: Boolean? = null,
+    ) {
+        val callID = activeCall?.id ?: incomingCall?.id ?: return
+        if (callKey.size != 32) return
+        signalSeq += 1
+        val message = CallSignalMessage(
+            callId = callID,
+            type = type,
+            sdp = sdp,
+            sdpType = sdpType,
+            candidate = candidate,
+            sdpMid = sdpMid,
+            sdpMLineIndex = sdpMLineIndex,
+            fingerprint = fingerprint ?: webrtc.localFingerprint.ifBlank { null },
+            cameraOn = cameraOn,
+            seq = signalSeq,
+        )
+        val signed = CallSignaling.sign(message, identity.signingPrivate)
+        callRelay.sendSignal(CallSignaling.seal(signed, callKey, signalSeq))
+    }
+
+    private fun enterRelayFallback(notifyPeer: Boolean) {
+        if (fallbackMachine.phase != CallTransportPhase.connecting && fallbackMachine.phase != CallTransportPhase.p2p) return
+        fallbackMachine.iceFailed()
+        callPathStatus = fallbackMachine.statusTR
+        fallbackJob?.cancel()
+        if (notifyPeer) sendWebRTCSignal(type = "fallback")
+        webrtc.stop()
+        remoteVideoTrack = null
+        localVideoTrack = null
+        remoteWebRTCVideo = false
+        startRelayMedia()
+    }
+
+    private fun startRelayMedia() {
+        if (relayMediaStarted) return
+        relayMediaStarted = true
         callEngine.onCaptured = { pcm -> callRelay.send(pcm) }
         runCatching { callEngine.start() }
         callEngine.applyRoute(callSpeaker, callBluetooth)
+        if (callCameraOn) {
+            callCamera.onJPEG = { jpeg -> callRelay.sendVideo(jpeg) }
+            callCamera.start()
+        }
     }
 
     private fun stopCallAudio() {
+        fallbackJob?.cancel()
+        fallbackJob = null
+        fallbackMachine.hangup()
+        callPathStatus = ""
+        webrtc.stop()
+        remoteVideoTrack = null
+        localVideoTrack = null
+        remoteWebRTCVideo = false
+        relayMediaStarted = false
         callRelay.disconnect()
         callEngine.stop()
         stopCallCamera(notifyRemote = false)

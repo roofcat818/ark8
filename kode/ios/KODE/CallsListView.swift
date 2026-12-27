@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import WebRTC
 
 struct CallsListView: View {
     @EnvironmentObject var model: AppModel
@@ -30,7 +31,7 @@ struct CallsListView: View {
                                 Text(call.contactName).foregroundStyle(model.palette.text)
                                 HStack(spacing: 6) {
                                     Image(systemName: "lock.fill")
-                                    if call.relayed { Text("TURN") }
+                                    if call.relayed { Text("Relay") }
                                     Text(call.missed ? "Cevapsız" : (call.outgoing ? "Giden" : "Gelen"))
                                 }
                                 .font(.caption)
@@ -83,7 +84,13 @@ struct VoiceCallView: View {
         ZStack(alignment: .topTrailing) {
             VStack(spacing: 24) {
                 Spacer()
-                if let jpeg = model.remoteCallJPEG, let image = UIImage(data: jpeg) {
+                if model.remoteWebRTCVideo, let track = model.activeRemoteVideoTrack {
+                    WebRTCVideoView(track: track)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 280)
+                        .clipShape(RoundedRectangle(cornerRadius: 22))
+                        .padding(.horizontal, 20)
+                } else if let jpeg = model.remoteCallJPEG, let image = UIImage(data: jpeg) {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFill()
@@ -99,6 +106,11 @@ struct VoiceCallView: View {
                 Text(call.contactName).font(.largeTitle.weight(.semibold))
                 Text(model.callPhase == "ringing" ? model.t("call.ringing") : model.t("call.encrypted"))
                     .foregroundStyle(model.palette.secondary)
+                if model.callPhase == "active", !model.callPathStatus.isEmpty {
+                    Text(model.callPathStatus)
+                        .font(.caption)
+                        .foregroundStyle(model.palette.secondary)
+                }
                 if model.callPhase == "active", let started = model.callConnectedAt {
                     TimelineView(.periodic(from: started, by: 1)) { context in
                         Text(Self.clock(context.date.timeIntervalSince(started)))
@@ -114,8 +126,8 @@ struct VoiceCallView: View {
                             .clipShape(Capsule())
                     }
                 }
-                if call.relayed {
-                    Text("TURN rölesi açık")
+                if call.relayed || model.callPathStatus == "Relay üzerinden" {
+                    Text("Relay üzerinden")
                         .font(.caption)
                         .padding(8)
                         .background(model.palette.accent.opacity(0.2))
@@ -137,12 +149,18 @@ struct VoiceCallView: View {
                     .padding(.bottom, 32)
             }
             if model.callCameraOn {
-                CallCameraPreview(session: model.callCamera.session)
-                    .frame(width: 108, height: 152)
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
-                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(model.palette.hairline, lineWidth: 1))
-                    .padding(.top, 56)
-                    .padding(.trailing, 16)
+                Group {
+                    if let track = model.activeLocalVideoTrack {
+                        WebRTCVideoView(track: track)
+                    } else {
+                        CallCameraPreview(session: model.callCamera.session)
+                    }
+                }
+                .frame(width: 108, height: 152)
+                .clipShape(RoundedRectangle(cornerRadius: 16))
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(model.palette.hairline, lineWidth: 1))
+                .padding(.top, 56)
+                .padding(.trailing, 16)
             }
         }
         .foregroundStyle(model.palette.text)
@@ -179,5 +197,19 @@ struct VoiceCallView: View {
                 Text(title).font(.caption2)
             }
         }
+    }
+}
+
+struct WebRTCVideoView: UIViewRepresentable {
+    let track: RTCVideoTrack
+
+    func makeUIView(context: Context) -> WebRTCVideoRenderer {
+        let view = WebRTCVideoRenderer()
+        view.attach(track)
+        return view
+    }
+
+    func updateUIView(_ uiView: WebRTCVideoRenderer, context: Context) {
+        uiView.attach(track)
     }
 }

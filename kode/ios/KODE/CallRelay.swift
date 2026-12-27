@@ -22,14 +22,18 @@ final class CallRelay: NSObject {
     var onFrame: ((Data) -> Void)?
     var onVideo: ((Data) -> Void)?
     var onControl: ((String) -> Void)?
+    var onSignal: ((Data) -> Void)?
     private var session: URLSession?
     private var sequence: UInt32 = 0
     private var lastSeq: Int = -1
+    private var signalSequence: UInt32 = 0
+    private var lastSignalSeq: Int = -1
     private var secret = Data()
     private var room = ""
     private var peer = ""
     private var relayBase = ""
     private var pollTask: Task<Void, Never>?
+    private var signalPollTask: Task<Void, Never>?
     private var pendingPCM = Data()
     private let chunkBytes = 3840
     private let audioQueue = DispatchQueue(label: "app.kode.call-audio-post")
@@ -46,11 +50,18 @@ final class CallRelay: NSObject {
         self.peer = String(CallFrame.roomToken().prefix(16))
         sequence = 0
         lastSeq = -1
+        signalSequence = 0
+        lastSignalSeq = -1
         pendingPCM.removeAll()
         session = KODEHTTP.session
         pollTask = Task { [weak self] in
             while let self, !Task.isCancelled, !self.room.isEmpty {
                 await self.pollAudio()
+            }
+        }
+        signalPollTask = Task { [weak self] in
+            while let self, !Task.isCancelled, !self.room.isEmpty {
+                await self.pollSignal()
             }
         }
     }
@@ -69,6 +80,29 @@ final class CallRelay: NSObject {
         postRaw(Data(kind.utf8), kind: kind)
     }
 
+    func sendSignal(_ blob: Data) {
+        guard !blob.isEmpty, !room.isEmpty else { return }
+        seqLock.lock()
+        signalSequence &+= 1
+        let seq = signalSequence
+        seqLock.unlock()
+        var components = URLComponents(string: "\(relayBase)/v1/call-signal")
+        components?.queryItems = [
+            URLQueryItem(name: "room", value: room),
+            URLQueryItem(name: "sender", value: peer),
+            URLQueryItem(name: "seq", value: String(seq)),
+        ]
+        guard let url = components?.url else { return }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        request.httpBody = blob
+        request.timeoutInterval = 8
+        audioQueue.async {
+            (self.session ?? KODEHTTP.session).dataTask(with: request) { _, _, _ in }.resume()
+        }
+    }
+
     func sendVideo(_ jpeg: Data) {
         guard !secret.isEmpty, !jpeg.isEmpty else { return }
         videoQueue.async { [weak self] in
@@ -85,6 +119,8 @@ final class CallRelay: NSObject {
         }
         pollTask?.cancel()
         pollTask = nil
+        signalPollTask?.cancel()
+        signalPollTask = nil
         session = nil
         secret.removeAll()
         room = ""
@@ -181,6 +217,32 @@ final class CallRelay: NSObject {
                 } else {
                     open(blob)
                 }
+            }
+        }
+    }
+
+    private func pollSignal() async {
+        var components = URLComponents(string: "\(relayBase)/v1/call-signal")
+        components?.queryItems = [
+            URLQueryItem(name: "room", value: room),
+            URLQueryItem(name: "peer", value: peer),
+            URLQueryItem(name: "after", value: String(lastSignalSeq)),
+            URLQueryItem(name: "wait", value: "10000"),
+        ]
+        guard let url = components?.url, let session else { return }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 15
+        guard let (data, response) = try? await session.data(for: request),
+              let http = response as? HTTPURLResponse, http.statusCode == 200,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let frames = json["frames"] as? [[String: Any]] else {
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            return
+        }
+        for frame in frames {
+            if let seq = frame["seq"] as? Int { lastSignalSeq = max(lastSignalSeq, seq) }
+            if let b64 = frame["dataBase64"] as? String, let blob = Data(base64Encoded: b64) {
+                onSignal?(blob)
             }
         }
     }

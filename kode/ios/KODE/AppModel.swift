@@ -7,6 +7,7 @@ import UIKit
 import AVFoundation
 import CryptoKit
 import KODECore
+import WebRTC
 
 @MainActor
 final class AppModel: ObservableObject, RelayClientDelegate {
@@ -32,6 +33,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var callBluetooth = false
     @Published var callCameraOn = false
     @Published var remoteCallJPEG: Data?
+    @Published var callPathStatus = ""
+    @Published var remoteWebRTCVideo = false
     @Published var cameraDenied = false
     @Published var micDenied = false
     @Published var callConnectedAt: Date?
@@ -66,6 +69,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     let callEngine = VoiceCallEngine()
     let callRelay = CallRelay()
     let callCamera = CallCamera()
+    let webrtc = WebRTCCallEngine()
     let nowPlayingManager = NowPlayingManager()
     @Published var incomingCall: CallRecord?
     @Published var callPhase: String = ""
@@ -91,6 +95,12 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     private var callSecret = Data()
     private var callKey = Data()
     private var ringTimeout: Task<Void, Never>?
+    private var fallbackMachine = CallFallbackMachine()
+    private var fallbackTimer: Task<Void, Never>?
+    private var signalSeq: UInt32 = 0
+    private var webrtcRemoteTrack: RTCVideoTrack?
+    private var webrtcLocalTrack: RTCVideoTrack?
+    private var relayMediaStarted = false
     private let persistQueue = DispatchQueue(label: "app.kode.persist", qos: .utility)
     private var persistWork: DispatchWorkItem?
     private var presenceTimer: Timer?
@@ -1094,7 +1104,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             missed: false,
             startedAt: now,
             duration: 0,
-            relayed: settings.forceTURN,
+            relayed: false,
             expiresAt: AutoDestructEngine.expiry(createdAt: now, interval: .twentyFourHours)
         )
         activeCall = record
@@ -1171,18 +1181,21 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     func setCallMuted(_ muted: Bool) {
         callMuted = muted
         callEngine.muted = muted
+        webrtc.muted = muted
     }
 
     func setCallSpeaker(_ speaker: Bool) {
         callSpeaker = speaker
         if speaker { callBluetooth = false }
         callEngine.applyRoute(speaker: callSpeaker, bluetooth: callBluetooth)
+        webrtc.applyRoute(speaker: callSpeaker, bluetooth: callBluetooth)
     }
 
     func setCallBluetooth(_ bluetooth: Bool) {
         callBluetooth = bluetooth
         if bluetooth { callSpeaker = false }
         callEngine.applyRoute(speaker: callSpeaker, bluetooth: callBluetooth)
+        webrtc.applyRoute(speaker: callSpeaker, bluetooth: callBluetooth)
     }
 
     func toggleCallCamera() {
@@ -1198,14 +1211,20 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                     self.toast = "Kamera izni gerekli"
                     return
                 }
-                do {
-                    self.callCamera.onJPEG = { [weak self] jpeg in
-                        self?.callRelay.sendVideo(jpeg)
+                if self.fallbackMachine.usesRelayMedia {
+                    do {
+                        self.callCamera.onJPEG = { [weak self] jpeg in
+                            self?.callRelay.sendVideo(jpeg)
+                        }
+                        try self.callCamera.start()
+                        self.callCameraOn = true
+                    } catch {
+                        self.toast = "Kamera başlatılamadı"
                     }
-                    try self.callCamera.start()
+                } else {
+                    self.webrtc.setCameraEnabled(true)
                     self.callCameraOn = true
-                } catch {
-                    self.toast = "Kamera başlatılamadı"
+                    self.sendWebRTCSignal(type: "camera", cameraOn: true)
                 }
             }
         }
@@ -1214,9 +1233,15 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     private func stopCallCamera(notifyRemote: Bool = true) {
         let wasOn = callCameraOn
         callCamera.stop()
+        webrtc.setCameraEnabled(false)
         callCameraOn = false
+        webrtcLocalTrack = nil
         if wasOn && notifyRemote {
-            callRelay.sendControl("video_off")
+            if fallbackMachine.usesRelayMedia {
+                callRelay.sendControl("video_off")
+            } else {
+                sendWebRTCSignal(type: "camera", cameraOn: false)
+            }
         }
     }
 
@@ -1226,6 +1251,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         ringTimeout = nil
         if !localOnly, let contact = contacts.first(where: { $0.id == record.contactID }) {
             sendCallSignal(type: "hangup", callID: record.id, to: contact)
+            sendWebRTCSignal(type: "hangup")
             callRelay.sendControl("hangup")
         }
         haptics.stopCallTone()
@@ -1290,7 +1316,177 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 }
             }
         }
+        callRelay.onSignal = { [weak self] blob in
+            Task { @MainActor in
+                self?.handleCallSignalBlob(blob, contact: contact)
+            }
+        }
         callRelay.connect(relayURL: Self.liveRelayURL, room: callRoom, secret: callKey)
+        startWebRTC(with: contact)
+    }
+
+    private func startWebRTC(with contact: Contact) {
+        fallbackTimer?.cancel()
+        fallbackMachine = CallFallbackMachine()
+        fallbackMachine.start(nowMs: Int64(Date().timeIntervalSince1970 * 1000))
+        callPathStatus = fallbackMachine.statusTR
+        relayMediaStarted = false
+        signalSeq = 0
+        webrtc.muted = callMuted
+        webrtc.onLocalSDP = { [weak self] sdp in
+            Task { @MainActor in
+                guard let self else { return }
+                let resolved: String
+                if sdp.type == .offer {
+                    resolved = self.signalSeq == 0 ? "offer" : "renegotiate"
+                } else {
+                    resolved = self.fallbackMachine.phase == .p2p || self.callCameraOn ? "renegotiate-answer" : "answer"
+                }
+                self.sendWebRTCSignal(
+                    type: resolved,
+                    sdp: sdp.sdp,
+                    sdpType: sdp.type == .offer ? "offer" : "answer",
+                    fingerprint: CallSignaling.extractFingerprint(from: sdp.sdp)
+                )
+            }
+        }
+        webrtc.onIceCandidate = { [weak self] candidate in
+            Task { @MainActor in
+                self?.sendWebRTCSignal(
+                    type: "ice",
+                    candidate: candidate.sdp,
+                    sdpMid: candidate.sdpMid,
+                    sdpMLineIndex: candidate.sdpMLineIndex,
+                    fingerprint: self?.webrtc.localFingerprint
+                )
+            }
+        }
+        webrtc.onConnected = { [weak self] in
+            Task { @MainActor in
+                guard let self, self.fallbackMachine.phase == .connecting || self.fallbackMachine.phase == .p2p else { return }
+                self.fallbackMachine.iceConnected()
+                self.callPathStatus = self.fallbackMachine.statusTR
+                self.fallbackTimer?.cancel()
+            }
+        }
+        webrtc.onFailed = { [weak self] in
+            Task { @MainActor in
+                self?.enterRelayFallback(notifyPeer: true)
+            }
+        }
+        webrtc.onRemoteVideo = { [weak self] track in
+            Task { @MainActor in
+                self?.webrtcRemoteTrack = track
+                self?.remoteWebRTCVideo = track != nil
+                if track == nil { self?.remoteCallJPEG = nil }
+            }
+        }
+        webrtc.onLocalVideo = { [weak self] track in
+            Task { @MainActor in
+                self?.webrtcLocalTrack = track
+            }
+        }
+        do {
+            try webrtc.start(polite: activeCall?.outgoing != true, preferSpeaker: callSpeaker)
+            webrtc.applyRoute(speaker: callSpeaker, bluetooth: callBluetooth)
+            if activeCall?.outgoing == true {
+                webrtc.createOffer()
+            }
+        } catch {
+            enterRelayFallback(notifyPeer: true)
+            return
+        }
+        fallbackTimer = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(CallSignaling.iceTimeoutMs) * 1_000_000)
+            guard let self, !Task.isCancelled else { return }
+            if self.fallbackMachine.tick(nowMs: Int64(Date().timeIntervalSince1970 * 1000)) {
+                self.enterRelayFallback(notifyPeer: true)
+            }
+        }
+        _ = contact
+    }
+
+    var activeRemoteVideoTrack: RTCVideoTrack? { webrtcRemoteTrack }
+    var activeLocalVideoTrack: RTCVideoTrack? { webrtcLocalTrack }
+
+    private func handleCallSignalBlob(_ blob: Data, contact: Contact) {
+        let key = CallFrame.sharedKey(callKey)
+        guard let message = CallSignaling.open(blob, key: key),
+              CallSignaling.verify(message, publicKey: contact.signingPub),
+              message.callId == (activeCall?.id ?? incomingCall?.id) else { return }
+        switch message.type {
+        case "offer", "renegotiate":
+            guard let sdp = message.sdp, let fingerprint = message.fingerprint else { return }
+            webrtc.applyRemote(sdp: RTCSessionDescription(type: .offer, sdp: sdp), expectedFingerprint: fingerprint)
+        case "answer", "renegotiate-answer":
+            guard let sdp = message.sdp, let fingerprint = message.fingerprint else { return }
+            webrtc.applyRemote(sdp: RTCSessionDescription(type: .answer, sdp: sdp), expectedFingerprint: fingerprint)
+        case "ice":
+            guard let candidate = message.candidate else { return }
+            webrtc.addIce(RTCIceCandidate(sdp: candidate, sdpMLineIndex: message.sdpMLineIndex ?? 0, sdpMid: message.sdpMid))
+        case "camera":
+            if message.cameraOn != true {
+                remoteWebRTCVideo = false
+                webrtcRemoteTrack = nil
+            }
+        case "fallback":
+            enterRelayFallback(notifyPeer: false)
+        case "hangup":
+            endCall(localOnly: true, missed: callPhase != "active")
+        default:
+            break
+        }
+    }
+
+    private func sendWebRTCSignal(
+        type: String,
+        sdp: String? = nil,
+        sdpType: String? = nil,
+        candidate: String? = nil,
+        sdpMid: String? = nil,
+        sdpMLineIndex: Int32? = nil,
+        fingerprint: String? = nil,
+        cameraOn: Bool? = nil
+    ) {
+        guard let callID = activeCall?.id ?? incomingCall?.id, callKey.count == 32 else { return }
+        signalSeq &+= 1
+        let message = CallSignalMessage(
+            callId: callID,
+            type: type,
+            sdp: sdp,
+            sdpType: sdpType,
+            candidate: candidate,
+            sdpMid: sdpMid,
+            sdpMLineIndex: sdpMLineIndex,
+            fingerprint: fingerprint ?? (webrtc.localFingerprint.isEmpty ? nil : webrtc.localFingerprint),
+            cameraOn: cameraOn,
+            seq: signalSeq
+        )
+        guard let signed = try? CallSignaling.sign(message, privateKey: identity.identity.signingPrivate),
+              let sealed = try? CallSignaling.seal(signed, key: CallFrame.sharedKey(callKey), sequence: signalSeq) else { return }
+        callRelay.sendSignal(sealed)
+    }
+
+    private func enterRelayFallback(notifyPeer: Bool) {
+        guard fallbackMachine.phase == .connecting || fallbackMachine.phase == .p2p else { return }
+        fallbackMachine.iceFailed()
+        callPathStatus = fallbackMachine.statusTR
+        fallbackTimer?.cancel()
+        if notifyPeer { sendWebRTCSignal(type: "fallback") }
+        webrtc.stop()
+        webrtcRemoteTrack = nil
+        webrtcLocalTrack = nil
+        remoteWebRTCVideo = false
+        startRelayMedia()
+        if var record = activeCall {
+            record.relayed = true
+            activeCall = record
+        }
+    }
+
+    private func startRelayMedia() {
+        guard !relayMediaStarted else { return }
+        relayMediaStarted = true
         callEngine.onCaptured = { [weak self] pcm in
             self?.callRelay.send(pcm: pcm)
         }
@@ -1300,9 +1496,24 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         } catch {
             toast = "Arama sesi başlatılamadı"
         }
+        if callCameraOn {
+            callCamera.onJPEG = { [weak self] jpeg in
+                self?.callRelay.sendVideo(jpeg)
+            }
+            try? callCamera.start()
+        }
     }
 
     private func stopCallAudio() {
+        fallbackTimer?.cancel()
+        fallbackTimer = nil
+        fallbackMachine.hangup()
+        callPathStatus = ""
+        webrtc.stop()
+        webrtcRemoteTrack = nil
+        webrtcLocalTrack = nil
+        remoteWebRTCVideo = false
+        relayMediaStarted = false
         callRelay.disconnect()
         callEngine.stop()
         stopCallCamera(notifyRemote: false)
@@ -1832,7 +2043,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 missed: true,
                 startedAt: Date(),
                 duration: 0,
-                relayed: settings.forceTURN,
+                relayed: false,
                 expiresAt: AutoDestructEngine.expiry(createdAt: Date(), interval: .twentyFourHours)
             )
             callPhase = "incoming"

@@ -75,6 +75,8 @@ swift test
 
 Varsayılan röle adresi `https://kode-relay.apps.grok.bot` olarak uygulamaya gömülüdür; Ayarlar’da sunucu adresi veya demo anahtarı gösterilmez. Grok Build kenarı WebSocket yükseltmesini iletmediği için istemci HTTPS `POST /v1/send` ve `POST /v1/poll` kullanır; kayıtlı `wss://` adresi de otomatik olarak HTTPS’e düşer.
 
+Ses ve kamera aramaları önce ücretsiz STUN ile WebRTC üzerinden doğrudan bağlanır (`stun.l.google.com`, `stun1.l.google.com`, `stun.cloudflare.com`). TURN kullanılmaz. Offer/answer/ICE, mevcut arama anahtarıyla AES-GCM mühürlenir ve kimlik anahtarıyla imzalanır; DTLS parmak izi SDP ile birlikte bağlanır. Sinyal rölede yalnızca opak blob olarak `POST/GET /v1/call-signal` üzerinden durur. ICE yaklaşık 7 saniyede bağlanmazsa arama mevcut şifreli relay ses/JPEG yoluna düşer; arayüzde **Doğrudan bağlantı** veya **Relay üzerinden** görünür.
+
 ## Tema ve dil
 
 Varsayılan vurgu **KODE Kızıl `#C81E32`** (basılı `#A81628`). Yüzey temaları: Saf Siyah (OLED), Grafit Koyu (varsayılan), Gece Taşı, Kağıt Açık. Dil: Sistem, Türkçe, English, Deutsch, Español, Français, Русский, العربية (RTL), 中文, 日本語, Português.

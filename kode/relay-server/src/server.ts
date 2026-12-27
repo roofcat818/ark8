@@ -65,10 +65,31 @@ interface CallAudioRoom {
   waiters: Set<CallAudioWaiter>;
 }
 
+interface CallSignalFrame {
+  sender: string;
+  seq: number;
+  data: Buffer;
+  at: number;
+}
+
+interface CallSignalWaiter {
+  peer: string;
+  wake: () => void;
+}
+
+interface CallSignalRoom {
+  frames: CallSignalFrame[];
+  waiters: Set<CallSignalWaiter>;
+}
+
 const CALL_AUDIO_MAX_BYTES = 64 * 1024;
 const CALL_AUDIO_MAX_FRAMES = 40;
 const CALL_AUDIO_TTL_MS = 8_000;
 const CALL_AUDIO_WAIT_MS = 10_000;
+const CALL_SIGNAL_MAX_BYTES = 64 * 1024;
+const CALL_SIGNAL_MAX_FRAMES = 120;
+const CALL_SIGNAL_TTL_MS = 60_000;
+const CALL_SIGNAL_WAIT_MS = 10_000;
 
 /**
  * Sealed-sender blind-mailbox relay.
@@ -89,6 +110,7 @@ export class RelayServer {
   private feedWarmTimer: NodeJS.Timeout | null = null;
   private readonly callFrames = new Map<string, { frames: Array<{ from: string; b: string }>; waiters: Set<() => void> }>();
   private readonly callAudioRooms = new Map<string, CallAudioRoom>();
+  private readonly callSignalRooms = new Map<string, CallSignalRoom>();
   private readonly resolveCache = new MemoryCache<{ channelId: string; title: string }>();
   private httpServer: http.Server | null = null;
   private wss: WebSocketServer | null = null;
@@ -139,6 +161,7 @@ export class RelayServer {
     this.sweepTimer = setInterval(() => {
       const swept = this.store.sweep();
       this.sweepCallAudio();
+      this.sweepCallSignal();
       if (swept.envelopes || swept.invites) {
         this.log.info("sweep", swept);
       }
@@ -182,6 +205,10 @@ export class RelayServer {
       for (const waiter of room.waiters) waiter.wake();
     }
     this.callAudioRooms.clear();
+    for (const room of this.callSignalRooms.values()) {
+      for (const waiter of room.waiters) waiter.wake();
+    }
+    this.callSignalRooms.clear();
     for (const waiters of this.pollWaiters.values()) {
       for (const wake of waiters) wake();
     }
@@ -237,6 +264,14 @@ export class RelayServer {
     }
     if (req.method === "GET" && path === "/v1/call-audio") {
       await this.handleCallAudioGet(req, requestUrl, res);
+      return;
+    }
+    if (req.method === "POST" && path === "/v1/call-signal") {
+      await this.handleCallSignalPost(req, requestUrl, res);
+      return;
+    }
+    if (req.method === "GET" && path === "/v1/call-signal") {
+      await this.handleCallSignalGet(req, requestUrl, res);
       return;
     }
     if (req.method === "GET" && path === "/v1/feeds/player") {
@@ -787,6 +822,109 @@ export class RelayServer {
       frames: frames.map((frame) => ({
         seq: frame.seq,
         kind: frame.kind,
+        dataBase64: frame.data.toString("base64"),
+      })),
+    });
+  }
+
+  private callSignalRoom(room: string): CallSignalRoom {
+    const existing = this.callSignalRooms.get(room);
+    if (existing) return existing;
+    const created: CallSignalRoom = { frames: [], waiters: new Set() };
+    this.callSignalRooms.set(room, created);
+    return created;
+  }
+
+  private pruneCallSignal(slot: CallSignalRoom, now = Date.now()): void {
+    slot.frames = slot.frames.filter((frame) => now - frame.at <= CALL_SIGNAL_TTL_MS);
+    if (slot.frames.length > CALL_SIGNAL_MAX_FRAMES) {
+      slot.frames.splice(0, slot.frames.length - CALL_SIGNAL_MAX_FRAMES);
+    }
+  }
+
+  private sweepCallSignal(): void {
+    const now = Date.now();
+    for (const [room, slot] of this.callSignalRooms) {
+      this.pruneCallSignal(slot, now);
+      if (slot.frames.length === 0 && slot.waiters.size === 0) this.callSignalRooms.delete(room);
+    }
+  }
+
+  private wakeCallSignal(slot: CallSignalRoom, sender: string): void {
+    for (const waiter of [...slot.waiters]) {
+      if (waiter.peer !== sender) waiter.wake();
+    }
+  }
+
+  private takeCallSignal(slot: CallSignalRoom, peer: string, after: number): CallSignalFrame[] {
+    this.pruneCallSignal(slot);
+    return slot.frames.filter((frame) => frame.sender !== peer && frame.seq > after);
+  }
+
+  private async handleCallSignalPost(
+    req: http.IncomingMessage,
+    url: URL,
+    res: http.ServerResponse,
+  ): Promise<void> {
+    const room = url.searchParams.get("room") ?? "";
+    const sender = url.searchParams.get("sender") ?? "";
+    const seqRaw = url.searchParams.get("seq");
+    const seq = seqRaw == null || seqRaw === "" ? Number.NaN : Number(seqRaw);
+    if (!/^[A-Za-z0-9_-]{16,128}$/.test(room) || !/^[A-Za-z0-9_-]{8,64}$/.test(sender) || !Number.isInteger(seq) || seq < 0) {
+      json(res, 400, { ok: false, c: "bad_call_signal" });
+      return;
+    }
+    const body = await readBinary(req, CALL_SIGNAL_MAX_BYTES);
+    if (!body || body.length === 0) {
+      json(res, 400, { ok: false, c: "bad_call_signal" });
+      return;
+    }
+    const slot = this.callSignalRoom(room);
+    this.pruneCallSignal(slot);
+    slot.frames.push({ sender, seq, data: body, at: Date.now() });
+    this.pruneCallSignal(slot);
+    this.wakeCallSignal(slot, sender);
+    res.writeHead(204, { "cache-control": "no-store" });
+    res.end();
+  }
+
+  private async handleCallSignalGet(
+    req: http.IncomingMessage,
+    url: URL,
+    res: http.ServerResponse,
+  ): Promise<void> {
+    const room = url.searchParams.get("room") ?? "";
+    const peer = url.searchParams.get("peer") ?? "";
+    const after = Number(url.searchParams.get("after") ?? "-1");
+    const waitMs = Math.min(CALL_SIGNAL_WAIT_MS, Math.max(0, Number(url.searchParams.get("wait") ?? CALL_SIGNAL_WAIT_MS)));
+    if (!/^[A-Za-z0-9_-]{16,128}$/.test(room) || !/^[A-Za-z0-9_-]{8,64}$/.test(peer) || !Number.isFinite(after)) {
+      json(res, 400, { ok: false, c: "bad_call_signal" });
+      return;
+    }
+    const slot = this.callSignalRoom(room);
+    let frames = this.takeCallSignal(slot, peer, after);
+    if (!frames.length && waitMs > 0) {
+      await new Promise<void>((resolve) => {
+        const waiter: CallSignalWaiter = {
+          peer,
+          wake: () => {
+            clearTimeout(timer);
+            slot.waiters.delete(waiter);
+            resolve();
+          },
+        };
+        const timer = setTimeout(() => {
+          slot.waiters.delete(waiter);
+          resolve();
+        }, waitMs);
+        slot.waiters.add(waiter);
+        res.on("close", () => waiter.wake());
+      });
+      frames = this.takeCallSignal(slot, peer, after);
+    }
+    jsonBody(res, 200, {
+      frames: frames.map((frame) => ({
+        seq: frame.seq,
         dataBase64: frame.data.toString("base64"),
       })),
     });

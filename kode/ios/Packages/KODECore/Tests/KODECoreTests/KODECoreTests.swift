@@ -722,4 +722,81 @@ final class KODECoreTests: XCTestCase {
         XCTAssertNil(CallFrame.open(Data([0, 1]), key: key))
         XCTAssertEqual(CallFrame.roomToken().count >= 16, true)
     }
+
+    func testCallSignalingRoundTripBindsDTLSFingerprint() throws {
+        let alice = LocalIdentity.generate()
+        let bob = LocalIdentity.generate()
+        let sdp = """
+        v=0
+        o=- 1 1 IN IP4 127.0.0.1
+        s=-
+        t=0 0
+        a=fingerprint:sha-256 11:22:33:44:55:66:77:88:99:00:AA:BB:CC:DD:EE:FF:11:22:33:44:55:66:77:88:99:00:AA:BB:CC:DD:EE:FF
+        m=audio 9 UDP/TLS/RTP/SAVPF 111
+        """
+        let fingerprint = try XCTUnwrap(CallSignaling.extractFingerprint(from: sdp))
+        XCTAssertEqual(fingerprint.count, 64)
+        var offer = CallSignalMessage(
+            callId: "call-1",
+            type: "offer",
+            sdp: sdp,
+            sdpType: "offer",
+            fingerprint: fingerprint,
+            seq: 1
+        )
+        offer = try CallSignaling.sign(offer, privateKey: alice.signingPrivate)
+        XCTAssertTrue(CallSignaling.verify(offer, publicKey: alice.publicIdentity.signing))
+        XCTAssertFalse(CallSignaling.verify(offer, publicKey: bob.publicIdentity.signing))
+
+        let encoded = try CallSignaling.encode(offer)
+        let decoded = try CallSignaling.decode(encoded)
+        XCTAssertEqual(decoded.type, "offer")
+        XCTAssertEqual(decoded.fingerprint, fingerprint)
+        XCTAssertTrue(CallSignaling.fingerprintMatchesSDP(decoded))
+
+        let key = CallFrame.sharedKey(CallFrame.freshCallKey())
+        let sealed = try CallSignaling.seal(offer, key: key, sequence: 9)
+        let opened = try XCTUnwrap(CallSignaling.open(sealed, key: key))
+        XCTAssertEqual(opened.sdp, sdp)
+        XCTAssertTrue(CallSignaling.verify(opened, publicKey: alice.publicIdentity.signing))
+
+        var tampered = opened
+        tampered.sdp = sdp.replacingOccurrences(of: "11:22:33:44", with: "FF:EE:DD:CC")
+        XCTAssertFalse(CallSignaling.fingerprintMatchesSDP(tampered))
+        XCTAssertFalse(CallSignaling.verify(tampered, publicKey: alice.publicIdentity.signing))
+
+        let ice = try CallSignaling.sign(
+            CallSignalMessage(callId: "call-1", type: "ice", candidate: "candidate:1 1 UDP 1 1.1.1.1 9 typ host", sdpMid: "0", sdpMLineIndex: 0, fingerprint: fingerprint, seq: 2),
+            privateKey: alice.signingPrivate
+        )
+        XCTAssertTrue(CallSignaling.verify(ice, publicKey: alice.publicIdentity.signing))
+        XCTAssertEqual(CallSignaling.stunServers.count, 3)
+        XCTAssertFalse(CallSignaling.stunServers.contains(where: { $0.contains("turn:") }))
+    }
+
+    func testCallFallbackMachineTimesOutThenRelayAndHangup() {
+        var machine = CallFallbackMachine()
+        machine.start(nowMs: 1_000)
+        XCTAssertEqual(machine.phase, .connecting)
+        XCTAssertEqual(machine.statusTR, "Doğrudan bağlantı kuruluyor")
+        XCTAssertFalse(machine.tick(nowMs: 1_000 + 6_999))
+        XCTAssertEqual(machine.phase, .connecting)
+        XCTAssertTrue(machine.tick(nowMs: 1_000 + 7_000))
+        XCTAssertEqual(machine.phase, .fallback)
+        XCTAssertTrue(machine.usesRelayMedia)
+        XCTAssertEqual(machine.statusTR, "Relay üzerinden")
+        machine.hangup()
+        XCTAssertEqual(machine.phase, .ended)
+
+        var connected = CallFallbackMachine()
+        connected.start(nowMs: 50)
+        connected.iceConnected()
+        XCTAssertEqual(connected.phase, .p2p)
+        XCTAssertEqual(connected.statusTR, "Doğrudan bağlantı")
+        XCTAssertFalse(connected.tick(nowMs: 50_000))
+        connected.iceFailed()
+        XCTAssertEqual(connected.phase, .fallback)
+        connected.peerRequestedFallback()
+        XCTAssertEqual(connected.phase, .fallback)
+    }
 }

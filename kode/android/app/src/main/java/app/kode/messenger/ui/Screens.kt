@@ -884,13 +884,28 @@ private fun ActiveCall(model: KodeModel) {
     }
     Box(Modifier.fillMaxSize().background(Color(0xEE060608))) {
         Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-            model.remoteCallJPEG?.let { bytes ->
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.let { bitmap ->
-                    Image(bitmap.asImageBitmap(), contentDescription = "Uzak kamera", modifier = Modifier.fillMaxWidth().height(240.dp).clip(RoundedCornerShape(18.dp)))
+            if (model.remoteWebRTCVideo && model.remoteVideoTrack != null) {
+                AndroidView(
+                    factory = { ctx ->
+                        org.webrtc.SurfaceViewRenderer(ctx).also { renderer ->
+                            model.webrtc.attachRemote(renderer, model.remoteVideoTrack)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(240.dp).clip(RoundedCornerShape(18.dp)),
+                    update = { renderer -> model.webrtc.attachRemote(renderer, model.remoteVideoTrack) },
+                )
+            } else {
+                model.remoteCallJPEG?.let { bytes ->
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.let { bitmap ->
+                        Image(bitmap.asImageBitmap(), contentDescription = "Uzak kamera", modifier = Modifier.fillMaxWidth().height(240.dp).clip(RoundedCornerShape(18.dp)))
+                    }
                 }
             }
             Text(model.activeCall?.contactName ?: "", color = Color.White, fontSize = 24.sp)
             Text(if (model.callPhase == "ringing") "Aranıyor..." else "Uçtan uca şifreli ses", color = Color.Gray)
+            if (model.callPhase == "active" && model.callPathStatus.isNotBlank()) {
+                Text(model.callPathStatus, color = Color(0xFFB0B0B8), fontSize = 13.sp)
+            }
             Spacer(Modifier.height(24.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 CallToggle("Sessiz", model.callMuted) { model.updateCallMuted(!model.callMuted) }
@@ -906,14 +921,26 @@ private fun ActiveCall(model: KodeModel) {
             }
         }
         if (model.callCameraOn) {
-            AndroidView(
-                factory = { ctx ->
-                    android.view.TextureView(ctx).also { view ->
-                        model.callCamera.attachPreview(view)
-                    }
-                },
-                modifier = Modifier.align(Alignment.TopEnd).padding(16.dp).size(108.dp, 152.dp).clip(RoundedCornerShape(16.dp)),
-            )
+            if (model.localVideoTrack != null) {
+                AndroidView(
+                    factory = { ctx ->
+                        org.webrtc.SurfaceViewRenderer(ctx).also { renderer ->
+                            model.webrtc.attachRemote(renderer, model.localVideoTrack)
+                        }
+                    },
+                    modifier = Modifier.align(Alignment.TopEnd).padding(16.dp).size(108.dp, 152.dp).clip(RoundedCornerShape(16.dp)),
+                    update = { renderer -> model.webrtc.attachRemote(renderer, model.localVideoTrack) },
+                )
+            } else {
+                AndroidView(
+                    factory = { ctx ->
+                        android.view.TextureView(ctx).also { view ->
+                            model.callCamera.attachPreview(view)
+                        }
+                    },
+                    modifier = Modifier.align(Alignment.TopEnd).padding(16.dp).size(108.dp, 152.dp).clip(RoundedCornerShape(16.dp)),
+                )
+            }
         }
         if (showRoutes) {
             androidx.compose.material3.AlertDialog(
