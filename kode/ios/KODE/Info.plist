@@ -102,13 +102,13 @@
 	<key>KODEBundleIdentifier</key>
 	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 	<key>KODEAppGroup</key>
-	<string>$(KODE_APP_GROUP)</string>
+	<string>group.app.kode.messenger.R2LHCCP78B</string>
 	<key>KODEBroadcastBundleID</key>
-	<string>$(KODE_BROADCAST_BUNDLE_ID)</string>
+	<string>app.kode.messenger.R2LHCCP78B.broadcast</string>
 	<key>KODEKeychainAccessGroup</key>
 	<string>$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 	<key>KODELinkHost</key>
-	<string>$(KODE_LINK_HOST)</string>
+	<string>k.kode-relay.workers.dev</string>
 	<key>UIUserInterfaceStyle</key>
 	<string>Automatic</string>
 	<key>CFBundleIcons</key>
