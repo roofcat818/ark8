@@ -85,10 +85,8 @@ struct SettingsHubView: View {
 
                     settingsCard("Depolama") {
                         hubLink("Depolama", "internaldrive", value: ByteCountFormatter.string(fromByteCount: model.vault.cacheBytes(), countStyle: .file), tone: "2DD4BF") { StorageSettingsView() }
-                        KODEHairline()
-                        hubLink("Müzik", "music.note", value: model.settings.nowPlayingSource == "off" ? "Kapalı" : "Açık", tone: "2DD4BF") { NowPlayingSettings() }
                     }
-                    settingsFooter("Önbellek temizliği mesajları silmez. Medya kasada kalır.")
+                    settingsFooter("Önbellek temizliği mesajları silmez. Medya kasada kalır. Müzik üst çubuktaki nota düğmesinden açılır.")
 
                     settingsCard("Yardım") {
                         hubLink("KODE nasıl çalışır", "questionmark.circle", value: "", tone: "94A3B8") { SettingsHelpView() }

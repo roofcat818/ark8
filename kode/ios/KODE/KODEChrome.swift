@@ -26,11 +26,6 @@ struct KODEHeaderChrome: ViewModifier {
                     .accessibilityLabel("KODE")
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button { model.showNowPlaying = true } label: {
-                        Image(systemName: "music.note")
-                    }
-                    .foregroundStyle(model.palette.accent)
-                    .accessibilityLabel(model.t("settings.nowplaying"))
                     if let onFeedShare {
                         Button(action: onFeedShare) {
                             Image(systemName: "plus")

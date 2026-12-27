@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import MediaPlayer
 import KODECore
 
 struct NowPlayingLine: View {
@@ -70,6 +71,86 @@ struct OwnNowPlayingCard: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
+    }
+}
+
+/// Top-bar music control. Reads the already published now-playing track; it does not fetch Spotify.
+struct NowPlayingTopButton: View {
+    @EnvironmentObject var model: AppModel
+    @State private var artwork: UIImage?
+    @State private var spin = false
+    @State private var pulse = false
+
+    private var track: NowPlayingTrack? {
+        guard model.settings.nowPlayingSource != "off",
+              let track = model.profile.nowPlaying,
+              track.isFresh else { return nil }
+        return track
+    }
+
+    var body: some View {
+        Button { model.showNowPlaying = true } label: {
+            ZStack {
+                if let artwork, track != nil {
+                    Image(uiImage: artwork)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 28, height: 28)
+                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        .rotationEffect(.degrees(spin ? 360 : 0))
+                        .scaleEffect(pulse ? 1.04 : 0.96)
+                        .id(track?.line ?? "")
+                        .transition(.opacity)
+                } else {
+                    Image(systemName: "music.note")
+                        .foregroundStyle(model.palette.text)
+                        .frame(width: 32, height: 32)
+                }
+            }
+            .frame(width: 32, height: 32)
+            .animation(.easeInOut(duration: 0.35), value: artwork)
+        }
+        .buttonStyle(KODEPressButtonStyle())
+        .accessibilityLabel("Müzik")
+        .task(id: track?.line ?? "") { await loadArtwork() }
+        .onAppear {
+            withAnimation(.linear(duration: 12).repeatForever(autoreverses: false)) { spin = true }
+            withAnimation(.easeInOut(duration: 1.6).repeatForever(autoreverses: true)) { pulse = true }
+        }
+    }
+
+    private func loadArtwork() async {
+        artwork = nil
+        guard let track else { return }
+        if track.source == "manual" || track.source == "link" { return }
+        if track.source == "appleMusic", let image = appleArtwork() {
+            artwork = image
+            return
+        }
+        if track.source == "spotify", let url = spotifyOEmbedURL(track.url) {
+            artwork = await fetchArtwork(url)
+        }
+    }
+
+    private func appleArtwork() -> UIImage? {
+        let item = MPMusicPlayerController.systemMusicPlayer.nowPlayingItem
+        return item?.artwork?.image(at: CGSize(width: 84, height: 84))
+    }
+
+    private func spotifyOEmbedURL(_ trackURL: String) -> URL? {
+        guard !trackURL.isEmpty,
+              var parts = URLComponents(string: "https://open.spotify.com/oembed") else { return nil }
+        parts.queryItems = [URLQueryItem(name: "url", value: trackURL)]
+        return parts.url
+    }
+
+    private func fetchArtwork(_ url: URL) async -> UIImage? {
+        guard let (data, _) = try? await URLSession.shared.data(from: url),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let thumb = json["thumbnail_url"] as? String,
+              let imageURL = URL(string: thumb),
+              let (imageData, _) = try? await URLSession.shared.data(from: imageURL) else { return nil }
+        return UIImage(data: imageData)
     }
 }
 

@@ -20,6 +20,8 @@ struct ThreadChatScreen: View {
     let mailbox: String
     let key: Data
     var headerAccessory: AnyView? = nil
+    var hidesChrome: Bool = false
+    var searchTick: Int = 0
     var onSend: (String, String?, Bool) -> Void
 
     @State private var draft = ""
@@ -119,13 +121,16 @@ struct ThreadChatScreen: View {
             }
         }
         .background(model.palette.background)
-        .navigationTitle(title)
+        .navigationTitle(hidesChrome ? "" : title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(hidesChrome ? .hidden : .automatic, for: .navigationBar)
         .toolbar {
-            ToolbarItem(placement: .principal) {
-                VStack(spacing: 1) {
-                    Text(title).font(.headline).foregroundStyle(model.palette.text)
-                    Text(subtitle).font(.caption2).foregroundStyle(model.palette.secondary)
+            if !hidesChrome {
+                ToolbarItem(placement: .principal) {
+                    VStack(spacing: 1) {
+                        Text(title).font(.headline).foregroundStyle(model.palette.text)
+                        Text(subtitle).font(.caption2).foregroundStyle(model.palette.secondary)
+                    }
                 }
             }
         }
@@ -151,9 +156,14 @@ struct ThreadChatScreen: View {
         }
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { showSearch.toggle() } label: { Image(systemName: "magnifyingglass") }
+            if !hidesChrome {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showSearch.toggle() } label: { Image(systemName: "magnifyingglass") }
+                }
             }
+        }
+        .onChange(of: searchTick) { _, _ in
+            showSearch.toggle()
         }
         .safeAreaInset(edge: .top) {
             if showSearch {

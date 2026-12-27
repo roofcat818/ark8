@@ -108,43 +108,7 @@ struct ChatsListView: View {
                 .padding(.bottom, 96)
                 .accessibilityLabel("Yeni")
             }
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { showActivity = true } label: {
-                        ZStack(alignment: .topTrailing) {
-                            Image(systemName: "bell")
-                            if model.unreadActivityCount > 0 {
-                                Text(model.unreadActivityCount > 9 ? "9+" : "\(model.unreadActivityCount)")
-                                    .font(.system(size: 9, weight: .bold))
-                                    .foregroundStyle(model.palette.onAccent)
-                                    .padding(3)
-                                    .background(model.palette.accent)
-                                    .clipShape(Circle())
-                                    .offset(x: 8, y: -8)
-                            }
-                        }
-                    }
-                    .accessibilityLabel("Bildirimler")
-                }
-                ToolbarItem(placement: .topBarLeading) {
-                    KODEWordmark(markSize: 26)
-                }
-                ToolbarItem(placement: .topBarLeading) {
-                    Button { showPresence = true } label: {
-                        HStack(spacing: 6) {
-                            PresenceDot(status: pillPresence, size: 10)
-                            Text(pillPresence.pillLabel)
-                                .font(.caption.weight(.semibold))
-                        }
-                        .foregroundStyle(pillColor)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(pillColor.opacity(0.16))
-                        .clipShape(Capsule())
-                    }
-                    .accessibilityLabel(pillPresence.pillLabel)
-                }
-            }
+            .toolbar(.hidden, for: .navigationBar)
             .sheet(isPresented: $showPresence) {
                 PresencePickerSheet()
             }

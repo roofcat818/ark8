@@ -139,6 +139,7 @@ struct KODEPersistentTopBar: View {
                         }
                         .frame(width: 28, height: 28)
                         .clipShape(Circle())
+                        .compositingGroup()
                     }
                 }
                 .padding(.horizontal, 8)
@@ -150,6 +151,7 @@ struct KODEPersistentTopBar: View {
             .buttonStyle(KODEPressButtonStyle())
             .accessibilityLabel("Ayarlar")
             Spacer()
+            NowPlayingTopButton()
             Button { model.selectedTab = 2; model.showFeedActivity = true } label: {
                 ZStack(alignment: .topTrailing) {
                     Image(systemName: "bell")
@@ -163,7 +165,7 @@ struct KODEPersistentTopBar: View {
             .accessibilityLabel("Bildirimler")
         }
         .padding(.horizontal, 16)
-        .padding(.top, 4)
+        .padding(.top, UIDevice.current.userInterfaceIdiom == .pad ? 18 : 4)
         .padding(.bottom, 4)
         .background(model.palette.background)
     }

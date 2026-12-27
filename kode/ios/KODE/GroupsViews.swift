@@ -12,6 +12,8 @@ struct GroupChatScreen: View {
     @State private var confirmLeave = false
     @State private var confirmKick = false
     @State private var showFriendInvite = false
+    @State private var searchTick = 0
+    @Environment(\.dismiss) private var dismiss
 
     var group: KodeGroup? { model.groups.first(where: { $0.id == groupID }) }
 
@@ -24,10 +26,15 @@ struct GroupChatScreen: View {
                 members: group.members,
                 mailbox: group.mailbox,
                 key: group.key,
+                hidesChrome: true,
+                searchTick: searchTick,
                 onSend: { text, reply, gif in
                     model.sendGroupText(text, group: group, replyTo: reply, gif: gif)
                 }
             )
+            .safeAreaInset(edge: .top, spacing: 0) {
+                groupHeader(group)
+            }
             .safeAreaInset(edge: .top, spacing: 0) {
                 let voice = model.voiceCount(for: "g:\(group.id)")
                 if voice > 0 {
@@ -66,55 +73,10 @@ struct GroupChatScreen: View {
                 }
             }
             .toolbar(.hidden, for: .tabBar)
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Button { showInfo = true } label: {
-                        VStack(spacing: 2) {
-                            Text(group.name).font(.headline).foregroundStyle(model.palette.text)
-                            HStack(spacing: 6) {
-                                MemberAvatarStack(members: group.members)
-                                Text("\(group.members.count)/\(KodeLimits.groupMembersMax) üye")
-                                    .font(.caption2)
-                                    .foregroundStyle(model.palette.secondary)
-                            }
-                        }
-                    }
-                    .buttonStyle(KODEPressButtonStyle())
-                    .accessibilityLabel("Grup bilgisi")
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { model.startGroupCall(group) } label: { Image(systemName: "phone.fill") }
-                        .accessibilityLabel("Ara")
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Button("Grup bilgisi") { showInfo = true }
-                        Button("Üyeler") { showMembers = true }
-                        Button("Arkadaş davet et") { showFriendInvite = true }
-                        if !group.inviteCode.isEmpty {
-                            ShareLink(item: model.groupShareLink(group)) { Text("Davet linki") }
-                        }
-                        Button(model.isChatMuted("g:\(group.id)") ? "Sesi aç" : "Sessize al") {
-                            if model.isChatMuted("g:\(group.id)") { model.muteChat("g:\(group.id)", option: "off") }
-                            else { model.muteChat("g:\(group.id)", option: "forever") }
-                        }
-                        Button("Medya") { showMedia = true }
-                        Button("Ara") { model.startGroupCall(group) }
-                        Button("Sohbeti temizle", role: .destructive) { confirmClear = true }
-                        Button("Gruptan ayrıl", role: .destructive) { confirmLeave = true }
-                        if group.role(of: model.kodeID) == .admin {
-                            Button("Düzenle") { showSettings = true }
-                            Button("Üye çıkar") { confirmKick = true }
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
-                    }
-                    .accessibilityLabel("Grup seçenekleri")
-                }
-            }
-            .sheet(isPresented: $showMembers) { GroupMembersSheet(groupID: groupID) }
+            .toolbar(.hidden, for: .navigationBar)
+            .sheet(isPresented: $showMembers) { GroupInfoSheet(groupID: groupID) }
             .sheet(isPresented: $showFriendInvite) { GroupFriendInviteSheet(groupID: groupID) }
-            .sheet(isPresented: $showInfo) { GroupMembersSheet(groupID: groupID) }
+            .sheet(isPresented: $showInfo) { GroupInfoSheet(groupID: groupID) }
             .sheet(isPresented: $showMedia) { ChatMediaGallery(threadID: "g:\(group.id)") }
             .sheet(isPresented: $showSettings) {
                 ThreadSettingsSheet(threadID: "g:\(group.id)", members: group.members, retention: group.retention, shareHistory: group.shareHistory)
@@ -137,16 +99,138 @@ struct GroupChatScreen: View {
             KODEEmptyState(icon: "person.3", title: "Grup bulunamadı", detail: "Bu grup artık bu cihazda yok.")
         }
     }
+
+    private func groupHeader(_ group: KodeGroup) -> some View {
+        HStack(spacing: 10) {
+            Button { dismiss() } label: {
+                Image(systemName: "chevron.left")
+                    .font(.headline)
+                    .foregroundStyle(model.palette.text)
+                    .frame(width: 28, height: 44)
+            }
+            .accessibilityLabel("Sohbetler")
+            Button { showInfo = true } label: {
+                HStack(spacing: 10) {
+                    GroupAvatarView(name: group.name, size: 40)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(group.name)
+                            .font(.headline)
+                            .foregroundStyle(model.palette.text)
+                            .lineLimit(1)
+                        Text("\(group.members.count)/\(KodeLimits.groupMembersMax) üye")
+                            .font(.caption2)
+                            .foregroundStyle(model.palette.secondary)
+                    }
+                }
+            }
+            .buttonStyle(KODEPressButtonStyle())
+            .accessibilityLabel("Grup bilgisi")
+            Spacer(minLength: 4)
+            HStack(spacing: 2) {
+                capsuleIcon("phone.fill", "Ara") { model.startGroupCall(group) }
+                capsuleIcon("magnifyingglass", "Ara") { searchTick += 1 }
+                capsuleIcon("slider.horizontal.3", "Grup ayarları") { showInfo = true }
+                capsuleIcon("person.badge.plus", "Arkadaş davet et") { showFriendInvite = true }
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 4)
+            .background(model.palette.elevated)
+            .clipShape(Capsule())
+            .overlay(Capsule().stroke(model.palette.hairline, lineWidth: 1))
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(model.palette.background)
+    }
+
+    private func capsuleIcon(_ systemName: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(model.palette.text)
+                .frame(width: 32, height: 32)
+        }
+        .buttonStyle(KODEPressButtonStyle())
+        .accessibilityLabel(label)
+    }
+}
+
+struct GroupAvatarView: View {
+    @EnvironmentObject var model: AppModel
+    let name: String
+    var size: CGFloat = 40
+
+    var body: some View {
+        Text(String(name.prefix(1)).uppercased())
+            .font(.headline.weight(.bold))
+            .foregroundStyle(model.palette.onAccent)
+            .frame(width: size, height: size)
+            .background(model.palette.accent)
+            .clipShape(RoundedRectangle(cornerRadius: size * 0.32, style: .continuous))
+            .shadow(color: model.palette.accent.opacity(0.55), radius: 8, y: 0)
+            .overlay(
+                RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
+                    .stroke(model.palette.accent.opacity(0.8), lineWidth: 1)
+            )
+    }
+}
+
+struct GroupInfoSheet: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    let groupID: String
+    @State private var showFriendInvite = false
+    @State private var showSettings = false
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                if let group = model.groups.first(where: { $0.id == groupID }) {
+                    VStack(spacing: 16) {
+                        GroupAvatarView(name: group.name, size: 84)
+                        Text(group.name).font(KODEType.title).foregroundStyle(model.palette.text)
+                        Text("\(group.members.count)/\(KodeLimits.groupMembersMax) üye")
+                            .font(KODEType.caption)
+                            .foregroundStyle(model.palette.secondary)
+                        GroupMembersSheet(groupID: groupID, embedded: true)
+                        Button("Grup ayarları") { showSettings = true }
+                            .buttonStyle(KODESecondaryButtonStyle())
+                            .padding(.horizontal, 16)
+                    }
+                    .padding(.vertical, 16)
+                }
+            }
+            .background(model.palette.background.ignoresSafeArea())
+            .navigationTitle("Grup")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
+            .sheet(isPresented: $showFriendInvite) { GroupFriendInviteSheet(groupID: groupID) }
+            .sheet(isPresented: $showSettings) {
+                if let group = model.groups.first(where: { $0.id == groupID }) {
+                    ThreadSettingsSheet(threadID: "g:\(group.id)", members: group.members, retention: group.retention, shareHistory: group.shareHistory)
+                }
+            }
+        }
+    }
 }
 
 struct GroupMembersSheet: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
     let groupID: String
+    var embedded = false
     @State private var showFriendInvite = false
 
     var body: some View {
-        NavigationStack {
+        if embedded {
+            sheetBody
+        } else {
+            NavigationStack { sheetBody }
+        }
+    }
+
+    private var sheetBody: some View {
+        Group {
             ScrollView {
                 if let group = model.groups.first(where: { $0.id == groupID }) {
                     VStack(alignment: .leading, spacing: 16) {

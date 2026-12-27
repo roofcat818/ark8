@@ -94,10 +94,12 @@ struct VoiceCallView: View {
     @EnvironmentObject var model: AppModel
     let call: CallRecord
     @State private var showAddParticipant = false
+    @State private var showParticipants = false
 
     var body: some View {
         let contact = model.contacts.first(where: { $0.id == call.contactID })
         let videoActive = model.callCameraOn || model.callScreenOn || model.remoteWebRTCVideo || model.remoteCallJPEG != nil
+        let groupCall = call.contactID.hasPrefix("g:")
         ZStack {
             model.palette.background.ignoresSafeArea()
             if model.groupRemoteVideoTracks.count > 1 {
@@ -122,8 +124,21 @@ struct VoiceCallView: View {
                     }
                     .accessibilityLabel("Aramayı küçült")
                     Spacer()
+                    if groupCall {
+                        Button { showParticipants = true } label: {
+                            Image(systemName: "person.2.fill")
+                                .foregroundStyle(model.palette.text)
+                                .frame(width: 40, height: 40)
+                                .background(model.palette.elevated)
+                                .clipShape(Circle())
+                        }
+                        .accessibilityLabel("Katılımcılar")
+                    }
                 }
                 Spacer(minLength: 12)
+                if groupCall, !videoActive {
+                    groupCallGrid
+                } else {
                 if !videoActive {
                     Image(systemName: "lock.shield.fill")
                         .font(.system(size: 36))
@@ -131,8 +146,9 @@ struct VoiceCallView: View {
                 }
                 Text(call.contactName).font(.largeTitle.weight(.semibold))
                     .shadow(color: videoActive ? .black.opacity(0.55) : .clear, radius: 8)
-                if call.contactID.hasPrefix("g:") {
+                if groupCall {
                     sharedCallRoster
+                }
                 }
                 Text(model.callPhase == "ringing" ? model.t("call.ringing") : model.t("call.encrypted"))
                     .foregroundStyle(model.palette.secondary)
@@ -256,6 +272,64 @@ struct VoiceCallView: View {
                 .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton { showAddParticipant = false } } }
             }
             .presentationDetents([.medium])
+        }
+        .sheet(isPresented: $showParticipants) {
+            NavigationStack {
+                List(model.sfuRoster?.participants ?? [], id: \.identity) { person in
+                    HStack(spacing: 12) {
+                        KAvatar(name: model.callDisplayName(for: person.identity), size: 36, speaking: model.speakingIDs.contains(person.identity))
+                        Text(model.callDisplayName(for: person.identity))
+                        Spacer()
+                        if person.cameraOn { Image(systemName: "video.fill").foregroundStyle(model.palette.accent) }
+                    }
+                }
+                .navigationTitle("Katılımcılar")
+                .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton { showParticipants = false } } }
+            }
+            .presentationDetents([.medium])
+        }
+    }
+
+    private var groupCallGrid: some View {
+        let people = model.sfuRoster?.participants ?? []
+        let columns = [GridItem(.flexible()), GridItem(.flexible())]
+        return VStack(spacing: 12) {
+            Text(call.contactName)
+                .font(.title2.weight(.semibold))
+                .foregroundStyle(model.palette.text)
+            Text("\(max(people.count, 1)) katılımcı")
+                .font(.caption)
+                .foregroundStyle(model.palette.secondary)
+            LazyVGrid(columns: columns, spacing: 14) {
+                ForEach(people.prefix(KodeLimits.voiceParticipantsMax), id: \.identity) { person in
+                    VStack(spacing: 8) {
+                        ZStack(alignment: .bottomTrailing) {
+                            KAvatar(
+                                name: model.callDisplayName(for: person.identity),
+                                size: 84,
+                                speaking: model.speakingIDs.contains(person.identity)
+                            )
+                            if person.cameraOn {
+                                Image(systemName: "video.fill")
+                                    .font(.caption2)
+                                    .foregroundStyle(model.palette.accent)
+                                    .padding(5)
+                                    .background(model.palette.elevated)
+                                    .clipShape(Circle())
+                            }
+                        }
+                        Text(model.callDisplayName(for: person.identity))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(model.palette.text)
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(model.palette.elevated)
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                }
+            }
+            .padding(.horizontal, 8)
         }
     }
 

@@ -50,7 +50,6 @@ struct SettingsRootView: View {
                     NavigationLink(model.t("settings.media")) { MediaSettings() }
                     NavigationLink(model.t("settings.notifications")) { NotificationSettings() }
                     NavigationLink(model.t("settings.appearance")) { AppearanceSettings() }
-                    NavigationLink(model.t("settings.nowplaying")) { NowPlayingSettings() }
                     Button(model.settings.language == "en" ? "How KODE Works" : "KODE Nasıl Çalışır?") {
                         showGuide = true
                     }
