@@ -721,6 +721,7 @@ struct AlanRoomChatScreen: View {
     @State private var draft = ""
     @State private var replyTo: ChatMessage?
     @FocusState private var composerFocused: Bool
+    @State private var alanKeyboardTick = 0
 
     var alan: KodeAlan? { model.alanlar.first(where: { $0.id == alanID }) }
     var room: KodeAlanRoom? { alan?.rooms.first(where: { $0.id == roomID }) }
@@ -735,24 +736,29 @@ struct AlanRoomChatScreen: View {
                     voiceBanner(alan: alan, room: voiceRoom, count: voiceCount)
                 }
                 messageList(alan: alan)
-                if let line = model.typingPreview(for: threadID) {
-                    HStack(spacing: 8) {
-                        KAvatar(name: "D", size: 18)
-                        Text(line)
-                            .font(KODEType.caption)
-                            .foregroundStyle(model.palette.secondary)
-                        Spacer()
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                VStack(spacing: 0) {
+                    if let line = model.typingPreview(for: threadID) {
+                        HStack(spacing: 8) {
+                            KAvatar(name: "D", size: 18)
+                            Text(line)
+                                .font(KODEType.caption)
+                                .foregroundStyle(model.palette.secondary)
+                            Spacer()
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 6)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 6)
+                    composer(room: room, alan: alan)
                 }
-                composer(room: room, alan: alan)
             }
             .background(model.palette.background.ignoresSafeArea())
             .navigationBarBackButtonHidden(true)
             .toolbar(.hidden, for: .navigationBar)
             .toolbar(.hidden, for: .tabBar)
             .onAppear {
+                model.enterConversationChrome("alan:\(threadID)")
                 model.viewingAlanID = alanID
                 model.viewingAlanDetail = false
                 model.activeChatID = threadID
@@ -779,8 +785,15 @@ struct AlanRoomChatScreen: View {
                 }
             }
             .onDisappear {
+                model.leaveConversationChrome("alan:\(threadID)")
                 if model.activeChatID == threadID { model.activeChatID = nil }
                 model.markChatRead(threadID)
+            }
+            .onChange(of: composerFocused) { _, focused in
+                if focused { alanKeyboardTick += 1 }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                alanKeyboardTick += 1
             }
             .sheet(isPresented: $showInfo) {
                 ThreadSettingsSheet(threadID: threadID, members: alan.members, retention: room.retention, shareHistory: room.shareHistory)
@@ -902,6 +915,9 @@ struct AlanRoomChatScreen: View {
                 .padding(12)
             }
             .onAppear { ChatScroll.scrollToBottom(proxy) }
+            .onChange(of: alanKeyboardTick) { _, _ in
+                ChatScroll.scrollToBottom(proxy)
+            }
         }
     }
 

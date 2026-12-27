@@ -75,8 +75,15 @@ extension AppModel {
     }
 
     func localFeedKey() -> Data {
-        ensureFeedKey()
-        return KeychainStore.get("feed.key") ?? GroupCrypto.freshKey()
+        if let existing = KeychainStore.get("feed.key"), existing.count == 32 {
+            feedKeys[kodeID] = existing
+            return existing
+        }
+        let fresh = GroupCrypto.freshKey()
+        KeychainStore.set(fresh, account: "feed.key")
+        let stored = KeychainStore.get("feed.key") ?? fresh
+        feedKeys[kodeID] = stored
+        return stored
     }
 
     func watchSocialMailboxes() {
@@ -812,10 +819,36 @@ extension AppModel {
         feedLoading = feedItems.isEmpty
         defer { feedLoading = false }
         feedItems.removeAll { $0.isExpired }
+        shareFeedKeyWithFriends()
         for notice in pendingFeedNotices {
             await fetchFeedItem(notice)
         }
+        for contact in mutualFeedFriends() {
+            await pullFriendFeed(contact)
+        }
         persist()
+    }
+
+    private func mutualFeedFriends() -> [Contact] {
+        let peers = contacts.map { FeedVisibility.Peer(id: $0.id, friendship: $0.friendship, blocked: $0.blocked) }
+        let ids = Set(FeedVisibility.fanOutIDs(peers))
+        return contacts.filter { ids.contains($0.id) }
+    }
+
+    private func shareFeedKeyWithFriends() {
+        let keyCard = FeedKeyCard(authorID: kodeID, feedKey: localFeedKey())
+        guard let data = try? JSONEncoder().encode(keyCard) else { return }
+        for contact in mutualFeedFriends() {
+            transmit(kind: .feed, body: data, to: contact, replyTo: nil, messageID: nil)
+        }
+    }
+
+    private func pullFriendFeed(_ contact: Contact) async {
+        guard let author = relayIdentity(for: contact.signingPub) else { return }
+        let ids = await relay.listFeed(author: author)
+        for id in ids {
+            await fetchFeedItem(FeedNotice(postID: id, authorID: contact.id, kind: "post"))
+        }
     }
 
     func deleteFeedComment(_ comment: KodeFeedComment, from item: KodeFeedItem) {
@@ -969,6 +1002,13 @@ extension AppModel {
             if let card = try? JSONDecoder().decode(FeedKeyCard.self, from: payload.body) {
                 feedKeys[card.authorID] = card.feedKey
                 persist()
+                let waiting = pendingFeedNotices.filter { $0.authorID == card.authorID }
+                Task {
+                    for notice in waiting { await fetchFeedItem(notice) }
+                    if let contact = contacts.first(where: { $0.id == card.authorID }) {
+                        await pullFriendFeed(contact)
+                    }
+                }
                 return true
             }
             if let notice = try? JSONDecoder().decode(FeedNotice.self, from: payload.body) {
@@ -1643,7 +1683,7 @@ extension AppModel {
     private func shareFeedKeyAndNotice(_ item: KodeFeedItem) {
         let keyCard = FeedKeyCard(authorID: kodeID, feedKey: localFeedKey())
         let notice = FeedNotice(postID: item.id, authorID: kodeID, kind: item.kind)
-        for contact in contacts where !contact.blocked {
+        for contact in mutualFeedFriends() {
             if let data = try? JSONEncoder().encode(keyCard) {
                 transmit(kind: .feed, body: data, to: contact, replyTo: nil, messageID: nil)
             }
@@ -1654,17 +1694,44 @@ extension AppModel {
     }
 
     private func fetchFeedItem(_ notice: FeedNotice) async {
-        guard let key = feedKeys[notice.authorID] ?? (notice.authorID == kodeID ? localFeedKey() : nil) else { return }
-        guard let blob = await relay.getFeed(id: notice.postID),
-              let plain = try? FeedCrypto.open(blob, feedKey: key),
-              let item = try? JSONDecoder().decode(KodeFeedItem.self, from: plain),
-              !item.isExpired else { return }
+        let friendship = contacts.first(where: { $0.id == notice.authorID })?.friendship
+        let blocked = contacts.first(where: { $0.id == notice.authorID })?.blocked ?? false
+        guard FeedVisibility.canShow(authorID: notice.authorID, viewerID: kodeID, friendship: friendship, blocked: blocked) else { return }
+        let key = feedKeys[notice.authorID] ?? (notice.authorID == kodeID ? localFeedKey() : nil)
+        guard let blob = await relay.getFeed(id: notice.postID) else { return }
+        guard let key else {
+            noteFeedRepair(authorID: notice.authorID)
+            if !pendingFeedNotices.contains(where: { $0.postID == notice.postID }) {
+                pendingFeedNotices.append(notice)
+            }
+            return
+        }
+        guard let plain = try? FeedCrypto.open(blob, feedKey: key),
+              let item = try? JSONDecoder().decode(KodeFeedItem.self, from: plain) else {
+            noteFeedRepair(authorID: notice.authorID)
+            return
+        }
+        guard !item.isExpired else { return }
+        pendingFeedNotices.removeAll { $0.postID == notice.postID }
         if let idx = feedItems.firstIndex(where: { $0.id == item.id }) {
             feedItems[idx] = item
         } else {
             feedItems.insert(item, at: 0)
         }
         persist()
+    }
+
+    private func noteFeedRepair(authorID: String) {
+        guard authorID != kodeID else { return }
+        friendRepairIDs.insert(authorID)
+        if let contact = contacts.first(where: { $0.id == authorID }) {
+            sendFriendIntro(to: contact)
+        }
+        let sender = FailedEnvelope.senderKey(contactID: authorID, mailbox: authorID)
+        if FailedEnvelope.shouldShowBanner(senderKey: sender, shownThisSession: decryptBannerSenders, alreadyFailed: false) {
+            decryptBannerSenders.insert(sender)
+            decryptNotice = FailedEnvelope.notice
+        }
     }
 
     private func putFeedReact(parent: String, text: String) async {

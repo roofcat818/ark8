@@ -82,6 +82,18 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var reportTarget: String?
     @Published var showProblemReport = false
     @Published var activeCall: CallRecord?
+    @Published var conversationChromeIDs: Set<String> = []
+    var hidesTabBar: Bool {
+        !conversationChromeIDs.isEmpty || (activeCall != nil && !callMinimized && !isAlanHangout)
+    }
+
+    func enterConversationChrome(_ id: String) {
+        conversationChromeIDs.insert(id)
+    }
+
+    func leaveConversationChrome(_ id: String) {
+        conversationChromeIDs.remove(id)
+    }
     @Published var composerMode: ComposerMode = .keyboard
     @Published var pinEntry = ""
     @Published var lastNudgeAt: [String: Date] = [:]
@@ -121,7 +133,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     private var outbox: [OutboxItem] = []
     private var failedEnvelopeIDs: Set<String> = []
     private var failedEnvelopeOrder: [String] = []
-    private var decryptBannerSenders: Set<String> = []
+    var decryptBannerSenders: Set<String> = []
     @Published var friendRepairIDs: Set<String> = []
     private var unknownInbound: [(mailbox: String, id: String, blob: Data)] = []
     @Published var identityRevealed = false
@@ -3345,7 +3357,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
     }
 
-    private func sendFriendIntro(to contact: Contact) {
+    func sendFriendIntro(to contact: Contact) {
         var card = handshakeCard()
         card.photoJPEG = nil
         let username = UserDefaults.standard.string(forKey: "kode.username") ?? ""

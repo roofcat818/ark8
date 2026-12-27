@@ -122,6 +122,10 @@ struct KodeFeedView: View {
             }
         }
         .task { await model.refreshFeed() }
+        .onAppear { Task { await model.refreshFeed() } }
+        .onChange(of: model.selectedTab) { _, tab in
+            if tab == 2 { Task { await model.refreshFeed() } }
+        }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("kode.openFeed"))) { note in
             guard let id = note.object as? String,
                   let item = model.feedItems.first(where: { $0.id == id }) else { return }
@@ -1184,6 +1188,8 @@ struct FeedCommentSheet: View {
                 .padding(.bottom, 12)
             }
             .kodeScrollChrome()
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             HStack(spacing: 8) {
                 TextField("Yorum yaz", text: $comment)
                     .focused($focused)
@@ -1202,6 +1208,10 @@ struct FeedCommentSheet: View {
         .background(model.palette.background.ignoresSafeArea())
         .foregroundStyle(model.palette.text)
         .task { await model.refreshFeedReactions(live) }
-        .onAppear { focused = true }
+        .onAppear {
+            model.enterConversationChrome("comments:\(item.id)")
+            focused = true
+        }
+        .onDisappear { model.leaveConversationChrome("comments:\(item.id)") }
     }
 }

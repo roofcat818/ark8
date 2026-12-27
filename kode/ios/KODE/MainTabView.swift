@@ -14,17 +14,19 @@ struct MainTabView: View {
         }
         .animation(KODEMotion.fade, value: model.selectedTab)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            HStack {
-                tabButton(0, "Sohbetler", "bubble.left.and.bubble.right.fill", badge: model.chatsUnreadTotal)
-                tabButton(1, "Kişiler", "person.2.fill")
-                tabButton(2, "Akış", "house.fill")
-                tabButton(3, "Alanlar", "square.grid.2x2.fill", badge: model.alanUnreadTotal)
-                tabButton(4, "Profil", "person.fill")
+            if !model.hidesTabBar {
+                HStack {
+                    tabButton(0, "Sohbetler", "bubble.left.and.bubble.right.fill", badge: model.chatsUnreadTotal)
+                    tabButton(1, "Kişiler", "person.2.fill")
+                    tabButton(2, "Akış", "house.fill")
+                    tabButton(3, "Alanlar", "square.grid.2x2.fill", badge: model.alanUnreadTotal)
+                    tabButton(4, "Profil", "person.fill")
+                }
+                .padding(.horizontal, 8)
+                .padding(.top, 8)
+                .padding(.bottom, 6)
+                .background(.ultraThinMaterial)
             }
-            .padding(.horizontal, 8)
-            .padding(.top, 8)
-            .padding(.bottom, 6)
-            .background(.ultraThinMaterial)
         }
         .tint(model.palette.accent)
         .onAppear { KODETabChrome.apply() }
@@ -57,7 +59,7 @@ struct MainTabView: View {
                     .padding(.vertical, 8)
                     .background(model.palette.elevated)
                     .clipShape(Capsule())
-                    .padding(.bottom, 58)
+                    .padding(.bottom, model.hidesTabBar ? 8 : 58)
             }
         }
     }

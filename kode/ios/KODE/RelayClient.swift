@@ -313,6 +313,14 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         }
     }
 
+    func listFeed(author: String) async -> [String] {
+        await withCheckedContinuation { continuation in
+            postJSON(path: "/v1/feed/list", body: ["author": author]) { ok, json in
+                continuation.resume(returning: (ok ? json?["ids"] as? [String] : nil) ?? [])
+            }
+        }
+    }
+
     func putFeed(id: String, kind: String, blob: Data, parent: String? = nil) async -> Bool {
         await putFeedDetailed(id: id, kind: kind, blob: blob, parent: parent).ok
     }

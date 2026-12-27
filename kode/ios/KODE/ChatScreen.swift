@@ -37,6 +37,7 @@ struct ChatScreen: View {
     @State private var editing: ChatMessage?
     @State private var showSearch = false
     @FocusState private var composerFocused: Bool
+    @State private var keyboardScrollTick = 0
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -76,6 +77,9 @@ struct ChatScreen: View {
                 .onChange(of: model.messages.count) { old, new in
                     handleIncoming(proxy: proxy, grew: new > old)
                 }
+                .onChange(of: keyboardScrollTick) { _, _ in
+                    ChatScroll.scrollToBottom(proxy)
+                }
                 .onChange(of: jumpID) { _, id in
                     guard let id else { return }
                     ChatScroll.scrollTo(proxy, id: id)
@@ -89,15 +93,19 @@ struct ChatScreen: View {
                 }
                 .kodeScrollChrome(unread: scroll.pendingNew, chat: true, awayFromLatest: !scroll.follow)
             }
-            if showDrawer { EmojiStickerDrawer { emoji in
-                draft += emoji
-                showDrawer = false
-            } }
-            if showGIF { GIFDrawer { gif in
-                model.sendGIF(gif, to: contact)
-                showGIF = false
-            } }
-            composer
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 0) {
+                if showDrawer { EmojiStickerDrawer { emoji in
+                    draft += emoji
+                    showDrawer = false
+                } }
+                if showGIF { GIFDrawer { gif in
+                    model.sendGIF(gif, to: contact)
+                    showGIF = false
+                } }
+                composer
+            }
         }
         .background(model.palette.background.ignoresSafeArea())
         .background(ChatBackdrop(kind: model.settings.chatBackground))
@@ -110,6 +118,10 @@ struct ChatScreen: View {
         .animation(KODEMotion.snap, value: showDrawer)
         .onChange(of: composerFocused) { _, focused in
             if focused { scroll.follow = true }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            scroll.follow = true
+            keyboardScrollTick += 1
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -128,6 +140,7 @@ struct ChatScreen: View {
             }
         }
         .onAppear {
+            model.enterConversationChrome("chat:\(contact.id)")
             model.unhideChat(for: contact.id)
             model.activeChatID = contact.id
             unreadAnchor = model.firstUnreadID(in: contact.id)
@@ -137,6 +150,7 @@ struct ChatScreen: View {
             if draft.isEmpty { draft = model.chatDrafts[contact.id] ?? "" }
         }
         .onDisappear {
+            model.leaveConversationChrome("chat:\(contact.id)")
             model.saveDraft(draft, threadID: contact.id)
             model.activeChatID = nil
         }

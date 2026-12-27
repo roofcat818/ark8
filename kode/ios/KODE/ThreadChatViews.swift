@@ -31,6 +31,7 @@ struct ThreadChatScreen: View {
     @State private var search = ""
     @State private var showSearch = false
     @State private var recordingVoice = false
+    @State private var keyboardScrollTick = 0
 
     private var visibleMessages: [ChatMessage] {
         let thread = model.messages(for: threadID)
@@ -86,29 +87,36 @@ struct ThreadChatScreen: View {
                     }
                 }
                 .kodeScrollChrome(unread: scroll.pendingNew, chat: true, awayFromLatest: scroll.pendingNew > 0)
-            }
-            if let line = model.typingPreview(for: threadID) {
-                Text(line)
-                    .font(KODEType.caption)
-                    .foregroundStyle(model.palette.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, KODESpace.md)
-            }
-            if showDrawer {
-                EmojiStickerDrawer { emoji in
-                    draft += emoji
-                    showDrawer = false
+                .onChange(of: keyboardScrollTick) { _, _ in
+                    ChatScroll.scrollToBottom(proxy)
                 }
             }
-            if showGIF {
-                GIFDrawer { gif in
-                    let url = gif.previewUrl.isEmpty ? gif.mp4Url : gif.previewUrl
-                    onSend(url, replyTo?.id, true)
-                    replyTo = nil
-                    showGIF = false
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 0) {
+                if let line = model.typingPreview(for: threadID) {
+                    Text(line)
+                        .font(KODEType.caption)
+                        .foregroundStyle(model.palette.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, KODESpace.md)
                 }
+                if showDrawer {
+                    EmojiStickerDrawer { emoji in
+                        draft += emoji
+                        showDrawer = false
+                    }
+                }
+                if showGIF {
+                    GIFDrawer { gif in
+                        let url = gif.previewUrl.isEmpty ? gif.mp4Url : gif.previewUrl
+                        onSend(url, replyTo?.id, true)
+                        replyTo = nil
+                        showGIF = false
+                    }
+                }
+                composer
             }
-            composer
         }
         .background(model.palette.background)
         .navigationTitle(title)
@@ -122,7 +130,12 @@ struct ThreadChatScreen: View {
             }
         }
         .background(KODESwipeBack())
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            scroll.follow = true
+            keyboardScrollTick += 1
+        }
         .onAppear {
+            model.enterConversationChrome("thread:\(threadID)")
             model.activeChatID = threadID
             if model.incomingBanner?.contactID == threadID || threadID.hasPrefix("g:") || threadID.hasPrefix("a:") {
                 model.incomingBanner = nil
@@ -132,6 +145,7 @@ struct ThreadChatScreen: View {
             model.requestHistoryIfNeeded(threadID: threadID, mailbox: mailbox, key: key)
         }
         .onDisappear {
+            model.leaveConversationChrome("thread:\(threadID)")
             model.saveDraft(draft, threadID: threadID)
             if model.activeChatID == threadID { model.activeChatID = nil }
         }

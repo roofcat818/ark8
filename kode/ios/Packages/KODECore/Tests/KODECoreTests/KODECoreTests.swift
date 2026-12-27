@@ -1100,6 +1100,23 @@ final class KODECoreTests: XCTestCase {
         XCTAssertEqual(GroupRole.member.turkishLabel, "Üye")
     }
 
+    func testFeedFanOutAndVisibilityRequireMutualFriends() {
+        let peers = [
+            FeedVisibility.Peer(id: "noyan", friendship: "friends", blocked: false),
+            FeedVisibility.Peer(id: "pending", friendship: "pendingOut", blocked: false),
+            FeedVisibility.Peer(id: "blocked", friendship: "friends", blocked: true),
+            FeedVisibility.Peer(id: "incoming", friendship: "pendingIn", blocked: false),
+        ]
+        XCTAssertEqual(FeedVisibility.fanOutIDs(peers), ["noyan"])
+        XCTAssertTrue(FeedVisibility.canShow(authorID: "core", viewerID: "core", friendship: nil, blocked: false))
+        XCTAssertTrue(FeedVisibility.canShow(authorID: "noyan", viewerID: "core", friendship: "friends", blocked: false))
+        XCTAssertFalse(FeedVisibility.canShow(authorID: "noyan", viewerID: "core", friendship: "pendingOut", blocked: false))
+        XCTAssertFalse(FeedVisibility.canShow(authorID: "noyan", viewerID: "core", friendship: "friends", blocked: true))
+        XCTAssertTrue(FeedVisibility.needsRepair(hasKey: false, decrypted: false))
+        XCTAssertTrue(FeedVisibility.needsRepair(hasKey: true, decrypted: false))
+        XCTAssertFalse(FeedVisibility.needsRepair(hasKey: true, decrypted: true))
+    }
+
     func testAlanInviteLinksAndFeedTTL() {
         XCTAssertEqual(AlanInvite.code(from: "kode://alan/abcd1234"), "ABCD1234")
         XCTAssertTrue(AlanInvite.isWellFormed("ABCD1234"))

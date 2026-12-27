@@ -19,7 +19,7 @@ import {
   parseLastFmNowPlaying,
   parseOembed,
 } from "./feeds";
-import { getFeedObject, listFeedChildren, putFeedObject, type FeedKind } from "./feedstore";
+import { getFeedObject, listFeedByAuthor, listFeedChildren, putFeedObject, type FeedKind } from "./feedstore";
 import { regionAllowed } from "./geo";
 import { proxyGifFile, rewriteGifItems, searchGifs, type GifItem } from "./gif";
 import { AccountDirectory } from "./accounts";
@@ -538,6 +538,11 @@ async function handleFeed(path: string, bodyBuf: ArrayBuffer, env: Env, identity
     return jsonBody(200, { ok: true, b: btoa(binary), kind: got.kind, expiresAt: got.expiresAt });
   }
   if (path === "/v1/feed/list") {
+    const author = typeof body.author === "string" ? body.author.toLowerCase() : "";
+    if (author) {
+      const ids = await listFeedByAuthor(env, author);
+      return jsonBody(200, { ok: true, ids });
+    }
     const parent = typeof body.parent === "string" ? body.parent : "";
     const ids = await listFeedChildren(env, parent);
     return jsonBody(200, { ok: true, ids });

@@ -59,6 +59,24 @@ export async function getFeedObject(
   return { ok: true, bytes, kind: object.customMetadata?.kind ?? "post", expiresAt };
 }
 
+export async function listFeedByAuthor(env: Env, author: string): Promise<string[]> {
+  if (!env.FEED_BUCKET || !/^[0-9a-f]{64}$/.test(author)) return [];
+  const listed = await env.FEED_BUCKET.list({ prefix: "feed/", limit: 200 });
+  const ids: string[] = [];
+  for (const item of listed.objects) {
+    if (item.customMetadata?.author !== author) continue;
+    const kind = item.customMetadata?.kind ?? "";
+    if (kind !== "post" && kind !== "story") continue;
+    const expiresAt = Number(item.customMetadata?.expiresAt ?? "0");
+    if (expiresAt <= Date.now()) {
+      await env.FEED_BUCKET.delete(item.key);
+      continue;
+    }
+    ids.push(item.key.replace(/^feed\//, ""));
+  }
+  return ids;
+}
+
 export async function listFeedChildren(env: Env, parent: string): Promise<string[]> {
   if (!env.FEED_BUCKET || !FEED_ID_RE.test(parent)) return [];
   const listed = await env.FEED_BUCKET.list({ prefix: "feed/", limit: 200 });
