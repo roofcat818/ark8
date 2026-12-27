@@ -2765,6 +2765,22 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 }
             }
         }
+        let observer = Unmanaged.passUnretained(self).toOpaque()
+        CFNotificationCenterAddObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            observer,
+            { _, observer, _, _, _ in
+                guard let observer else { return }
+                let model = Unmanaged<AppModel>.fromOpaque(observer).takeUnretainedValue()
+                Task { @MainActor in
+                    guard model.callScreenOn else { return }
+                    model.toggleCallScreenShare()
+                }
+            },
+            ScreenShareIPC.darwinStop,
+            nil,
+            .deliverImmediately
+        )
     }
 
     private func stopScreenShareWatch() {

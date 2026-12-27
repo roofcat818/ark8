@@ -19,6 +19,13 @@ struct StopScreenShareIntent: LiveActivityIntent {
         ScreenShareIPC.defaults()?.set(true, forKey: ScreenShareIPC.defaultsStopKey)
         CFNotificationCenterPostNotification(
             CFNotificationCenterGetDarwinNotifyCenter(),
+            CFNotificationName(ScreenShareIPC.darwinStop),
+            nil,
+            nil,
+            true
+        )
+        CFNotificationCenterPostNotification(
+            CFNotificationCenterGetDarwinNotifyCenter(),
             CFNotificationName(ScreenShareIPC.darwinState),
             nil,
             nil,

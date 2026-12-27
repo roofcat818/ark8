@@ -15,6 +15,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
     private var lastEmit = Date.distantPast
     private let minInterval = 1.0 / Double(ScreenShareIPC.targetFPS)
     private var stopped = false
+    private var stopRequested = false
 
     override func broadcastStarted(withSetupInfo setupInfo: [String: NSObject]?) {
         stopped = false
@@ -23,6 +24,18 @@ final class SampleHandler: RPBroadcastSampleHandler {
         openMap()
         writeFlags(ScreenShareIPC.flagRunning, jpeg: nil, width: 0, height: 0, timestampNs: 0)
         post(ScreenShareIPC.darwinState)
+        let observer = Unmanaged.passUnretained(self).toOpaque()
+        CFNotificationCenterAddObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            observer,
+            { _, observer, _, _, _ in
+                guard let observer else { return }
+                Unmanaged<SampleHandler>.fromOpaque(observer).takeUnretainedValue().stopRequested = true
+            },
+            ScreenShareIPC.darwinStop,
+            nil,
+            .deliverImmediately
+        )
     }
 
     override func broadcastPaused() {}
@@ -39,7 +52,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
 
     override func processSampleBuffer(_ sampleBuffer: CMSampleBuffer, with sampleBufferType: RPSampleBufferType) {
         guard !stopped, sampleBufferType == .video else { return }
-        if ScreenShareIPC.defaults()?.bool(forKey: ScreenShareIPC.defaultsStopKey) == true {
+        if ScreenShareIPC.defaults()?.bool(forKey: ScreenShareIPC.defaultsStopKey) == true || stopRequested {
             finishBroadcastWithError(NSError(domain: "KODEBroadcast", code: 1, userInfo: [NSLocalizedDescriptionKey: "stopped"]))
             return
         }

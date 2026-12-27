@@ -17,6 +17,7 @@ enum ScreenShareIPC {
     static let flagStopped: UInt32 = 2
     static let darwinFrame = "app.kode.messenger.screenshare.frame" as CFString
     static let darwinState = "app.kode.messenger.screenshare.state" as CFString
+    static let darwinStop = "app.kode.messenger.screenshare.stop" as CFString
     static let defaultsActiveKey = "kode.screenshare.active"
     static let defaultsStopKey = "kode.screenshare.stop"
 
