@@ -332,6 +332,17 @@ struct WorldStoryViewer: View {
 
     private func authorHeader(_ story: WorldStory) -> some View {
         HStack(spacing: 10) {
+            Button {
+                closeViewer()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 38, height: 38)
+                    .background(.black.opacity(0.46))
+                    .clipShape(Circle())
+            }
+            .accessibilityLabel("Kapat")
             KAvatar(
                 name: story.authorName,
                 personID: story.authorID,
@@ -512,11 +523,11 @@ struct WorldStoryViewer: View {
     private var emptyWorldView: some View {
         VStack(spacing: 18) {
             HStack {
+                KCloseButton { closeViewer() }
                 Label("KODE World", systemImage: "globe.europe.africa.fill")
                     .font(.headline)
                     .foregroundStyle(Color(hex: "6EE7A8"))
                 Spacer()
-                KCloseButton { closeViewer() }
             }
             .padding(.horizontal, 18)
             .padding(.top, 14)

@@ -121,7 +121,7 @@ struct SparkStoreSheet: View {
                     }
                     .buttonStyle(KODEPressButtonStyle())
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .topBarLeading) {
                     KCloseButton {
                         stopRingtonePreview()
                         dismiss()

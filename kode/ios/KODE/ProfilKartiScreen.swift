@@ -38,7 +38,7 @@ struct ProfilKartiScreen: View {
                 .padding(16)
             }
             .background(Color(hex: "07080C"))
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
+            .toolbar { ToolbarItem(placement: .topBarLeading) { KCloseButton() } }
             .sheet(isPresented: $confirmDestroy) { DestroyAccountSheet() }
         }
         .presentationDetents([.large])
@@ -136,7 +136,7 @@ struct KisiKartiScreen: View {
                 .padding(16)
             }
             .background(Color(hex: "07080C"))
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
+            .toolbar { ToolbarItem(placement: .topBarLeading) { KCloseButton() } }
             .sheet(isPresented: $showGroup) { GrupKurSheet(preselected: live) }
             .confirmationDialog("Arkadaşlıktan çıkar", isPresented: $confirmRemove, titleVisibility: .visible) {
                 Button("Arkadaşlıktan çıkar", role: .destructive) {

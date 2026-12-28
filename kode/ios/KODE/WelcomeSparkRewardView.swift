@@ -13,6 +13,12 @@ struct WelcomeSparkRewardView: View {
 
     var body: some View {
         VStack(spacing: 18) {
+            HStack {
+                Button("Kapat") { model.showWelcomeSparkReward = false }
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Color(hex: "2DD4BF"))
+                Spacer()
+            }
             Text("✦ KLASİK SPARK ÖDÜLÜ")
                 .font(.caption.weight(.bold))
                 .foregroundStyle(Color(hex: "2DD4BF"))

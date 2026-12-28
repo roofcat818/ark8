@@ -30,7 +30,7 @@ struct AddFriendSheet: View {
             }
             .background(Color(hex: "07080C"))
             .navigationTitle("Arkadaş ekle")
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
+            .toolbar { ToolbarItem(placement: .topBarLeading) { KCloseButton() } }
             .sheet(isPresented: $showScanner) {
                 QRScannerSheet { code in
                     model.addContactFromQR(code)
@@ -70,7 +70,7 @@ struct KisilerIdentityQRSheet: View {
             .padding(24)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color(hex: "07080C"))
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
+            .toolbar { ToolbarItem(placement: .topBarLeading) { KCloseButton() } }
         }
         .presentationDetents([.medium])
     }

@@ -253,7 +253,7 @@ struct GrupKurSheet: View {
             .padding(16)
             .background(model.palette.background)
             .navigationTitle("Grup Kur")
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
+            .toolbar { ToolbarItem(placement: .topBarLeading) { KCloseButton() } }
             .onAppear {
                 if let preselected { selected.insert(preselected.id) }
             }

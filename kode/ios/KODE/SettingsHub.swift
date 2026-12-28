@@ -80,7 +80,7 @@ struct SettingsHubView: View {
             }
             .toolbar {
                 if !embedded {
-                    ToolbarItem(placement: .topBarTrailing) {
+                    ToolbarItem(placement: .topBarLeading) {
                         KCloseButton()
                     }
                 }

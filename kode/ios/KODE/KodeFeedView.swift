@@ -401,11 +401,11 @@ struct FeedShareSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
+                KCloseButton { dismiss() }
                 Text(pickingAudience ? FeedShareCopy.audienceTitle : FeedShareCopy.chooseKind)
                     .font(KODEType.title)
                     .foregroundStyle(model.palette.text)
                 Spacer()
-                KCloseButton { dismiss() }
             }
             if pickingAudience {
                 audienceCard(

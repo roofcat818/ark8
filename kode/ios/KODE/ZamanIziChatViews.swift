@@ -141,6 +141,7 @@ private struct ZamanIziChatScaffold: View {
         }
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .navigationBar)
+        .background(KODESwipeBack())
         .onAppear {
             // Embedded Alan chat stays mounted on every tab. Hiding chrome here
             // removed the shell top bar and tab bar from the Kişiler launch screen.

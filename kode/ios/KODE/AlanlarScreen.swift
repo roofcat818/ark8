@@ -166,13 +166,13 @@ struct AlanlarScreen: View {
     private func masaBuyuk(_ alan: KodeAlan) -> some View {
         VStack(spacing: 12) {
             HStack {
+                Button("Geri") { model.restoreAlanMasaOrta() }
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Color(hex: "2DD4BF"))
                 Text("\(alan.name) · Canlı Masa")
                     .font(.headline.weight(.heavy))
                     .foregroundStyle(Color(hex: "F3F4F6"))
                 Spacer()
-                Button("Orta") { model.restoreAlanMasaOrta() }
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(Color(hex: "2DD4BF"))
             }
             .padding(.horizontal, 16)
             .padding(.top, 16)
