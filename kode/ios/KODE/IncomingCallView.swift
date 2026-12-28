@@ -26,44 +26,68 @@ struct IncomingCallView: View {
     private var quiet: Bool { reduceMotion || model.settings.reduceMotion }
 
     var body: some View {
-        ZStack {
-            background
-            VStack(spacing: 22) {
-                Text(model.t("call.incoming"))
-                    .font(.headline)
-                    .foregroundStyle(.white.opacity(0.82))
-                    .padding(.top, 36)
-                Spacer()
-                avatarStage
-                Text(contact?.shownName ?? call.contactName)
-                    .font(.largeTitle.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 24)
+        VStack(spacing: 18) {
+            Text(model.t("call.incoming"))
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 6)
+                .background(Color(hex: "0B111C").opacity(0.62))
+                .clipShape(Capsule())
+                .padding(.top, 16)
+            Spacer(minLength: 8)
+            avatarStage
+            Text(contact?.shownName ?? call.contactName)
+                .font(.largeTitle.weight(.semibold))
+                .foregroundStyle(.white)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 24)
+                .shadow(color: .black.opacity(0.6), radius: 8, y: 2)
+            HStack(spacing: 6) {
+                Image(systemName: "lock.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Color(hex: "6EE7A8"))
                 Text("KODE şifreli arama")
-                    .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.7))
-                Spacer()
-                HStack(spacing: 48) {
-                    callButton(
-                        title: "Reddet",
-                        colors: [Color(hex: "F87171"), Color(hex: "DC4C4C")],
-                        icon: "phone.down.fill"
-                    ) {
-                        model.declineIncomingCall()
-                    }
-                    callButton(
-                        title: "Kabul",
-                        colors: [Color(hex: "34D399"), Color(hex: "22C55E")],
-                        icon: "phone.fill"
-                    ) {
-                        model.answerIncomingCall()
-                    }
-                }
-                .padding(.bottom, 48)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.white.opacity(0.92))
             }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 6)
+            .background(Color(hex: "0B111C").opacity(0.62))
+            .clipShape(Capsule())
+            Spacer(minLength: 8)
+            HStack(spacing: 44) {
+                callButton(
+                    title: "Reddet",
+                    colors: [Color(hex: "F87171"), Color(hex: "DC4C4C")],
+                    icon: "phone.down.fill"
+                ) {
+                    model.declineIncomingCall()
+                }
+                callButton(
+                    title: "Kabul",
+                    colors: [Color(hex: "34D399"), Color(hex: "22C55E")],
+                    icon: "phone.fill"
+                ) {
+                    model.answerIncomingCall()
+                }
+            }
+            .padding(.horizontal, 24)
+            .padding(.vertical, 16)
+            .background {
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .fill(.ultraThinMaterial)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 28, style: .continuous)
+                            .fill(Color(hex: "0B111C").opacity(0.55))
+                    )
+            }
+            .padding(.bottom, 16)
         }
-        .ignoresSafeArea()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            background.ignoresSafeArea()
+        }
         .onAppear {
             guard !quiet else { return }
             withAnimation(.easeOut(duration: 1.4).repeatForever(autoreverses: false)) {

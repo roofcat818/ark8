@@ -10,6 +10,7 @@ final class CallKitBridge: NSObject, CXProviderDelegate {
     private let provider: CXProvider
     private let controller = CXCallController()
     private var reported = Set<UUID>()
+    private var answeredInApp = Set<UUID>()
     var onAnswer: ((UUID) -> Void)?
     var onEnd: ((UUID) -> Void)?
     var onAudioActivate: ((AVAudioSession) -> Void)?
@@ -45,8 +46,25 @@ final class CallKitBridge: NSObject, CXProviderDelegate {
         controller.request(CXTransaction(action: action)) { _ in }
     }
 
+    func answer(uuid: UUID) {
+        guard reported.contains(uuid) else { return }
+        answeredInApp.insert(uuid)
+        let action = CXAnswerCallAction(call: uuid)
+        controller.request(CXTransaction(action: action)) { [weak self] error in
+            if error != nil {
+                self?.answeredInApp.remove(uuid)
+            }
+        }
+    }
+
+    func reportOutgoingConnected(uuid: UUID) {
+        guard reported.contains(uuid) else { return }
+        provider.reportOutgoingCall(with: uuid, connectedAt: Date())
+    }
+
     func end(uuid: UUID) {
         reported.remove(uuid)
+        answeredInApp.remove(uuid)
         let action = CXEndCallAction(call: uuid)
         controller.request(CXTransaction(action: action)) { _ in }
         provider.reportCall(with: uuid, endedAt: Date(), reason: .remoteEnded)
@@ -69,7 +87,10 @@ final class CallKitBridge: NSObject, CXProviderDelegate {
     func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetoothHFP, .allowBluetoothA2DP])
-        onAnswer?(action.callUUID)
+        let fromInApp = answeredInApp.remove(action.callUUID) != nil
+        if !fromInApp {
+            onAnswer?(action.callUUID)
+        }
         action.fulfill()
     }
 

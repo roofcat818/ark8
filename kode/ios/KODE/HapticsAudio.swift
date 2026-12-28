@@ -116,6 +116,7 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
     }
 
     func playEffectSound(_ name: String) {
+        guard !CallAudioController.sessionHeld else { return }
         guard let url = Bundle.main.url(forResource: name, withExtension: "wav") else { return }
         prepareMixableToneSession()
         player = try? AVAudioPlayer(contentsOf: url)
@@ -445,6 +446,7 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
     }
 
     private func playBundledSound(named name: String, ext: String, volume: Float) {
+        guard !CallAudioController.sessionHeld else { return }
         guard let url = Bundle.main.url(forResource: name, withExtension: ext) else { return }
         prepareMixableToneSession()
         do {

@@ -21,6 +21,7 @@ final class CallAudioController {
     private var callKitExpected = false
     private var selfActivated = false
     private var notifiedManualActivation = false
+    private var deafened = false
     private var userPickedOutput = false
     var userChoseOutput: Bool { userPickedOutput }
     private var observers: [NSObjectProtocol] = []
@@ -30,13 +31,29 @@ final class CallAudioController {
     }
 
     func setDeafened(_ deafened: Bool) {
+        self.deafened = deafened
         RTCAudioSession.sharedInstance().isAudioEnabled = !deafened
+    }
+
+    /// Updates video/shared routing state during an active call without clobbering CallKit ownership.
+    func updateVideo(_ video: Bool, shared: Bool = false) {
+        guard callActive else { return }
+        self.video = video
+        configureSession(activate: CallAudioRouteLogic.shouldActivateSessionOurselves(callKitExpected: self.callKitExpected, callKitActivated: callKitActive))
+        if !userPickedOutput {
+            output = CallAudioRouteLogic.initialOutput(video: video, headsetAvailable: headsetAvailable, pad: UIDevice.current.userInterfaceIdiom == .pad, shared: shared)
+        }
+        applyOverride()
+        if CallAudioRouteLogic.shouldEnableWebRTCAudio(callKitExpected: self.callKitExpected, callKitActivated: callKitActive) {
+            enableAudio()
+        }
+        onRouteChange?(output, headsetAvailable)
     }
 
     func beginCall(video: Bool, shared: Bool = false, callKitExpected: Bool = false) {
         self.video = video
-        self.callKitExpected = callKitExpected || callKitActive
         if callActive {
+            self.callKitExpected = self.callKitExpected || callKitExpected || callKitActive
             configureSession(activate: CallAudioRouteLogic.shouldActivateSessionOurselves(callKitExpected: self.callKitExpected, callKitActivated: callKitActive))
             if !userPickedOutput {
                 output = CallAudioRouteLogic.initialOutput(video: video, headsetAvailable: headsetAvailable, pad: UIDevice.current.userInterfaceIdiom == .pad, shared: shared)
@@ -47,6 +64,7 @@ final class CallAudioController {
             }
             return
         }
+        self.callKitExpected = callKitExpected || callKitActive
         callActive = true
         Self.sessionHeld = true
         userPickedOutput = false
@@ -140,6 +158,7 @@ final class CallAudioController {
         callKitExpected = false
         selfActivated = false
         notifiedManualActivation = false
+        deafened = false
         userPickedOutput = false
         let rtc = RTCAudioSession.sharedInstance()
         rtc.isAudioEnabled = false
@@ -194,7 +213,7 @@ final class CallAudioController {
 
     private func enableAudio() {
         let rtc = RTCAudioSession.sharedInstance()
-        rtc.isAudioEnabled = true
+        rtc.isAudioEnabled = !deafened
     }
 
     private func observe() {

@@ -1,4 +1,5 @@
 import SwiftUI
+import KODECore
 
 struct RootView: View {
     @EnvironmentObject var model: AppModel
@@ -37,7 +38,7 @@ struct RootView: View {
                 IncomingCallView(call: incoming)
             }
 
-            if model.callScreenOn {
+            if KODEFeatureFlags.screenSharingEnabled && model.callScreenOn {
                 VStack {
                     HStack {
                         Spacer()

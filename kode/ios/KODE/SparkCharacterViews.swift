@@ -886,7 +886,7 @@ struct SparkUnlockCelebrationOverlay: View {
                             .font(.title.weight(.bold))
                             .foregroundStyle(Color(hex: "E6EDF7"))
 
-                        Text("Hareketli avatar, 4 çerçeve, 10 çıkartma, kabare davet kartları, arama sahnesi, caz zil sesi ve alevli titreşim hazır!")
+                        Text("Hareketli avatar, \(SparkFrameStyle.styles(for: .duman).count) çerçeve, 10 çıkartma, kabare davet kartları, arama sahnesi, caz zil sesi ve alevli titreşim hazır!")
                             .font(.caption)
                             .foregroundStyle(Color(hex: "8A97AD"))
                             .multilineTextAlignment(.center)
@@ -972,7 +972,7 @@ struct SparkUnlockCelebrationOverlay: View {
                             .font(.title.weight(.bold))
                             .foregroundStyle(Color(hex: "E6EDF7"))
 
-                        Text("Çift yüzlü animasyonlu avatar, 4 çerçeve, 3 pozlu 10 çıkartma, kurdele davet kartları, salıncak arama sahnesi ve müzik kutusu zil sesi hazır!")
+                        Text("Çift yüzlü animasyonlu avatar, \(SparkFrameStyle.styles(for: .pera).count) çerçeve, 3 pozlu 10 çıkartma, kurdele davet kartları, salıncak arama sahnesi ve müzik kutusu zil sesi hazır!")
                             .font(.caption)
                             .foregroundStyle(Color(hex: "8A97AD"))
                             .multilineTextAlignment(.center)
@@ -1762,10 +1762,21 @@ struct SparkProfileCoverView: View {
     var fadeToColor: Color = Color(hex: "131B29")
 
     var body: some View {
+        switch style {
+        case .kaptan:
+            KaptanAnimatedProfileCoverView(height: height, animated: animated, fadeToColor: fadeToColor)
+        case .yanki:
+            YankiAnimatedProfileCoverView(height: height, animated: animated, fadeToColor: fadeToColor)
+        default:
+            standardCoverBody
+        }
+    }
+
+    private var standardCoverBody: some View {
         let accent = style.character.primaryColor
         let secondary = style.character.secondaryColor
 
-        TimelineView(.animation(minimumInterval: animated ? 1.0 / 15.0 : 60, paused: !animated)) { context in
+        return TimelineView(.animation(minimumInterval: animated ? 1.0 / 15.0 : 60, paused: !animated)) { context in
             let t = animated ? context.date.timeIntervalSinceReferenceDate : 0
             let drift = animated ? CGFloat(sin(t * 0.45) * 4.5) : 0
             let shimmer = animated ? (0.14 + 0.08 * sin(t * 1.4)) : 0.12

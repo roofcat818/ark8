@@ -169,3 +169,8 @@ public enum AutoDestructEngine {
         return String(format: "%02d:%02d", minutes, seconds)
     }
 }
+
+public enum KODEFeatureFlags {
+    /// Screen sharing is temporarily disabled across all call types until rebuilt.
+    public static let screenSharingEnabled = false
+}

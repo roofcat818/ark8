@@ -3520,6 +3520,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         // tone here triggers an AVAudioSession interruption(.began) right as CallKit activates.
         haptics.stopCallTone()
         haptics.softTick()
+        if let uuid = UUID(uuidString: call.id), callsBridge.owns(uuid) {
+            callsBridge.answer(uuid: uuid)
+        }
         startCallAudio(with: contact)
     }
 
@@ -3641,7 +3644,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     func noteCallVideoChanged() {
         guard activeCall != nil else { return }
         let shared = activeCall?.contactID.hasPrefix("g:") == true || activeCall?.contactID.hasPrefix("a:") == true
-        CallAudioController.shared.beginCall(video: callCameraOn || callScreenOn || remoteWebRTCVideo, shared: shared)
+        let screenActive = KODEFeatureFlags.screenSharingEnabled && callScreenOn
+        CallAudioController.shared.updateVideo(callCameraOn || screenActive || remoteWebRTCVideo, shared: shared)
         restoreCallAudio()
     }
 
@@ -3715,6 +3719,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func toggleCallScreenShare() {
+        guard KODEFeatureFlags.screenSharingEnabled else {
+            callScreenOn = false
+            remoteScreenShare = false
+            return
+        }
         if callScreenOn {
             Task { @MainActor in
                 if self.usingSFU {
@@ -3902,15 +3911,22 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     func handlePushNotificationTap(kind: String?) {
         relay.ensureConnected()
+        showFeedActivity = false
+        incomingBanner = nil
+        pendingOpenChatID = nil
+        pendingOpenGroupID = nil
+        pendingOpenAlanID = nil
+        pendingOpenRoomID = nil
         switch kind {
         case PushNotificationKind.story.rawValue, PushNotificationKind.spark.rawValue:
             selectedTab = 2
         case PushNotificationKind.alan.rawValue:
+            selectedTab = 3
+        case PushNotificationKind.friendRequest.rawValue, PushNotificationKind.friendAccept.rawValue:
             selectedTab = 1
         case PushNotificationKind.dm.rawValue, PushNotificationKind.voice.rawValue,
              PushNotificationKind.nudge.rawValue, PushNotificationKind.group.rawValue,
-             PushNotificationKind.mention.rawValue, PushNotificationKind.invite.rawValue,
-             PushNotificationKind.friendRequest.rawValue, PushNotificationKind.friendAccept.rawValue:
+             PushNotificationKind.mention.rawValue, PushNotificationKind.invite.rawValue:
             selectedTab = 0
         default:
             break
@@ -3997,9 +4013,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             announceSharedCallEnd(contactID: record.contactID, callID: record.id)
         }
         haptics.stopCallTone()
-        haptics.playCallTone("tone-ended", loop: false)
         callConnectedAt = nil
         stopCallAudio()
+        haptics.playCallTone("tone-ended", loop: false)
         record.missed = missed || record.missed
         record.duration = Date().timeIntervalSince(record.startedAt)
         if settings.callLogRule == .twentyFourHours, Self.shouldRecordInCallHistory(contactID: record.contactID) {
@@ -4274,7 +4290,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     func startSFU(mediaKey: Data) async {
         usingSFU = true
-        callPathStatus = "SFU · uçtan uca şifreli"
+        callPathStatus = ""
         let ice = await relay.fetchTurnCredentials()
         let identityHex = SHA256.hash(data: identity.publicIdentity.signing).map { String(format: "%02x", $0) }.joined()
         sfu.muted = callMuted
@@ -4318,7 +4334,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 guard let self else { return }
                 let previous = self.sfuRoster?.participants.count ?? 0
                 self.sfuRoster = snapshot
-                let remoteSharing = snapshot.participants.contains {
+                let remoteSharing = KODEFeatureFlags.screenSharingEnabled && snapshot.participants.contains {
                     $0.screenShare && $0.identity != self.localCallIdentity && $0.identity != self.kodeID
                 }
                 self.remoteScreenShare = remoteSharing
@@ -4589,7 +4605,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                     remoteScreenShare = false
                 }
             case "screen":
-                remoteScreenShare = message.cameraOn == true
+                remoteScreenShare = KODEFeatureFlags.screenSharingEnabled && (message.cameraOn == true)
                 if message.cameraOn != true {
                     remoteWebRTCVideo = false
                 }
@@ -4779,9 +4795,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         CallAudioController.shared.beginCall(video: callCameraOn, shared: shared, callKitExpected: callKitExpected)
         // Sideloaded builds may never receive CallKit activation. Keep a fallback
         // that only forces takeover after CallKit has had time to activate.
-        Task { @MainActor in
+        Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 1_500_000_000)
-            if self.activeCall != nil {
+            if let self, self.activeCall?.id == callID {
                 CallAudioController.shared.ensureAlive(forceTakeover: true)
             }
         }
@@ -5911,8 +5927,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         case "decline":
             ringTimeout?.cancel()
             haptics.stopCallTone()
-            haptics.playCallTone("tone-ended", loop: false)
             stopCallAudio()
+            haptics.playCallTone("tone-ended", loop: false)
             if incomingCall?.id == callID { incomingCall = nil }
             if var record = activeCall, record.id == callID {
                 record.missed = true
@@ -5927,9 +5943,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         case "hangup":
             ringTimeout?.cancel()
             haptics.stopCallTone()
-            haptics.playCallTone("tone-ended", loop: false)
             callConnectedAt = nil
             stopCallAudio()
+            haptics.playCallTone("tone-ended", loop: false)
             if incomingCall?.id == callID { incomingCall = nil }
             if activeCall?.id == callID {
                 activeCall = nil
@@ -6138,9 +6154,28 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     func openIncomingBanner() {
         guard let banner = incomingBanner else { return }
         incomingBanner = nil
-        selectedTab = 0
-        activeChatID = banner.contactID
-        pendingOpenChatID = banner.contactID
+        showFeedActivity = false
+        if let groupID = CallChrome.groupID(from: banner.contactID) {
+            selectedTab = 0
+            pendingOpenChatID = nil
+            pendingOpenGroupID = groupID
+        } else if let room = CallChrome.alanRoomIDs(from: banner.contactID) {
+            selectedTab = 3
+            pendingOpenAlanID = room.alanID
+            pendingOpenRoomID = room.roomID
+        } else if banner.contactID.hasPrefix("a:") {
+            selectedTab = 3
+            pendingOpenAlanID = String(banner.contactID.dropFirst(2))
+        } else {
+            selectedTab = 0
+            pendingOpenGroupID = nil
+            if contacts.contains(where: { $0.id == banner.contactID }) {
+                activeChatID = banner.contactID
+                pendingOpenChatID = banner.contactID
+            } else {
+                pendingOpenChatID = nil
+            }
+        }
     }
 
     func triggerNudge() {

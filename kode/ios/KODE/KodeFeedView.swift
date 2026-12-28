@@ -2270,12 +2270,16 @@ struct FeedActivityView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
+            HStack(spacing: 10) {
+                Text("Bildirimler")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(model.palette.text)
                 Spacer()
                 Button("Temizle") { confirmClear = true }
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(model.palette.accent)
                     .disabled(model.feedActivity.isEmpty)
+                KCloseButton { model.showFeedActivity = false }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)

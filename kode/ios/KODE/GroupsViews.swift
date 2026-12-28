@@ -88,13 +88,34 @@ struct GroupChatScreen: View {
                 Button("Vazgeç", role: .cancel) {}
             }
         } else {
-            KODEEmptyState(icon: "person.3", title: "Grup bulunamadı", detail: "Bu grup artık bu cihazda yok.")
+            VStack(spacing: 0) {
+                HStack {
+                    Button {
+                        model.pendingOpenGroupID = nil
+                        dismiss()
+                    } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.headline)
+                            .foregroundStyle(model.palette.text)
+                            .frame(width: 32, height: 44)
+                    }
+                    .accessibilityLabel("Sohbetler")
+                    Spacer()
+                }
+                .padding(.horizontal, 12)
+                KODEEmptyState(icon: "person.3", title: "Grup bulunamadı", detail: "Bu grup artık bu cihazda yok.")
+            }
+            .background(model.palette.background)
+            .navigationBarBackButtonHidden(true)
         }
     }
 
     private func groupHeader(_ group: KodeGroup) -> some View {
         HStack(spacing: 10) {
-            Button { dismiss() } label: {
+            Button {
+                if model.pendingOpenGroupID == group.id { model.pendingOpenGroupID = nil }
+                dismiss()
+            } label: {
                 Image(systemName: "chevron.left")
                     .font(.headline)
                     .foregroundStyle(model.palette.text)

@@ -131,8 +131,16 @@ struct AlanlarView: View {
         }
         .task { await refreshAlanVoice() }
         .navigationDestination(isPresented: Binding(
-            get: { model.pendingOpenAlanID != nil },
-            set: { if !$0 { model.pendingOpenAlanID = nil } }
+            get: {
+                guard let id = model.pendingOpenAlanID else { return false }
+                return model.alanlar.contains(where: { $0.id == id })
+            },
+            set: {
+                if !$0 {
+                    model.pendingOpenAlanID = nil
+                    model.pendingOpenRoomID = nil
+                }
+            }
         )) {
             if let id = model.pendingOpenAlanID {
                 AlanDetailView(alanID: id)

@@ -1372,3 +1372,404 @@ struct RareSparkIntroBanner: View {
         }
     }
 }
+
+// MARK: - Animated Rare Profile Covers (Single Instance, Looping, Respects animated/reduceMotion)
+
+private struct StageCurtainShape: Shape {
+    var isLeft: Bool
+    /// 0 = closed toward center, 1 = parted open to the edge
+    var openness: CGFloat
+
+    var animatableData: CGFloat {
+        get { openness }
+        set { openness = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let w = rect.width
+        let h = rect.height
+        // When openness = 0, curtain covers ~48% of width; when openness = 1, ~18% of width at top and ~10% at mid-drape
+        let topReach = w * (0.49 - 0.31 * openness)
+        let midReach = w * (0.47 - 0.37 * openness)
+        let botReach = w * (0.49 - 0.35 * openness)
+
+        var p = Path()
+        if isLeft {
+            p.move(to: CGPoint(x: 0, y: 0))
+            p.addLine(to: CGPoint(x: topReach, y: 0))
+            p.addCurve(
+                to: CGPoint(x: midReach, y: h * 0.54),
+                control1: CGPoint(x: topReach * 0.94, y: h * 0.22),
+                control2: CGPoint(x: midReach * 1.04, y: h * 0.38)
+            )
+            p.addCurve(
+                to: CGPoint(x: botReach, y: h),
+                control1: CGPoint(x: midReach * 0.92, y: h * 0.72),
+                control2: CGPoint(x: botReach * 0.96, y: h * 0.88)
+            )
+            p.addLine(to: CGPoint(x: 0, y: h))
+            p.closeSubpath()
+        } else {
+            p.move(to: CGPoint(x: w, y: 0))
+            p.addLine(to: CGPoint(x: w - topReach, y: 0))
+            p.addCurve(
+                to: CGPoint(x: w - midReach, y: h * 0.54),
+                control1: CGPoint(x: w - topReach * 0.94, y: h * 0.22),
+                control2: CGPoint(x: w - midReach * 1.04, y: h * 0.38)
+            )
+            p.addCurve(
+                to: CGPoint(x: w - botReach, y: h),
+                control1: CGPoint(x: w - midReach * 0.92, y: h * 0.72),
+                control2: CGPoint(x: w - botReach * 0.96, y: h * 0.88)
+            )
+            p.addLine(to: CGPoint(x: w, y: h))
+            p.closeSubpath()
+        }
+        return p
+    }
+}
+
+private struct StageWaterWaveShape: Shape {
+    var phase: CGFloat
+    var amplitude: CGFloat
+    var baselineFraction: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        let baseY = rect.height * baselineFraction
+        p.move(to: CGPoint(x: 0, y: rect.height))
+        p.addLine(to: CGPoint(x: 0, y: baseY))
+        let steps = 36
+        for i in 0...steps {
+            let frac = CGFloat(i) / CGFloat(steps)
+            let x = frac * rect.width
+            let y = baseY + sin(frac * .pi * 3.2 + phase) * amplitude
+            p.addLine(to: CGPoint(x: x, y: y))
+        }
+        p.addLine(to: CGPoint(x: rect.width, y: rect.height))
+        p.closeSubpath()
+        return p
+    }
+}
+
+/// Kaptan Tuş animated profile cover: hands smoothly open the theater curtains while
+/// Kaptan chills peacefully in place in his paper boat as the water glides beneath him.
+struct KaptanAnimatedProfileCoverView: View {
+    var height: CGFloat = 172
+    var animated: Bool = true
+    var fadeToColor: Color = Color(hex: "131B29")
+
+    /// Smooth 7.5-second continuous loop: curtains open wide, hold open while Kaptan chills,
+    /// gently sway, then briefly draw slightly and reopen smoothly.
+    private static func curtainOpenness(at t: TimeInterval) -> CGFloat {
+        let cycle = t.truncatingRemainder(dividingBy: 7.5)
+        if cycle < 1.35 {
+            // Smooth ease-out open from 0.18 -> 1.0
+            let u = cycle / 1.35
+            let eased = 1.0 - pow(1.0 - u, 3.0)
+            return CGFloat(0.18 + 0.82 * eased)
+        } else if cycle < 5.8 {
+            // Chill open hold with very gentle theatrical breath
+            let u = (cycle - 1.35) / 4.45
+            return CGFloat(0.96 + 0.04 * cos(u * .pi * 2.0))
+        } else if cycle < 6.75 {
+            // Smooth gentle draw back to 0.18
+            let u = (cycle - 5.8) / 0.95
+            let eased = u * u * (3.0 - 2.0 * u)
+            return CGFloat(1.0 - 0.82 * eased)
+        } else {
+            // Brief beat before reopening
+            return 0.18
+        }
+    }
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: animated ? 1.0 / 24.0 : 60, paused: !animated)) { context in
+            let t = animated ? context.date.timeIntervalSinceReferenceDate : 2.5
+            let openness: CGFloat = animated ? Self.curtainOpenness(at: t) : 1.0
+            let wavePhase1 = animated ? CGFloat(t * 1.15) : 0.4
+            let wavePhase2 = animated ? CGFloat(-t * 0.85 + 1.6) : 1.8
+            let wavePhase3 = animated ? CGFloat(t * 0.65 + 3.0) : 3.1
+            // Kaptan stays calmly in place in chill mode (only the softest breathing shimmer)
+            let chillFloat = animated ? CGFloat(sin(t * 1.1) * 1.4) : 0
+
+            GeometryReader { geo in
+                let w = geo.size.width
+                let h = height
+                let boatSize = min(h * 0.82, w * 0.42)
+                let handSize = max(32, min(h * 0.25, 44))
+                let midReach = w * (0.47 - 0.37 * openness)
+
+                ZStack {
+                    // Deep ocean-stage midnight sky
+                    LinearGradient(
+                        colors: [
+                            Color(hex: "0B111C"),
+                            Color(hex: "0E2230"),
+                            Color(hex: "123647"),
+                            Color(hex: "0C2130")
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+
+                    // Warm golden stage spotlight
+                    RadialGradient(
+                        colors: [
+                            KaptanPalette.paperGold.opacity(animated ? 0.24 + 0.05 * sin(t * 1.4) : 0.22),
+                            KaptanPalette.turquoise.opacity(0.14),
+                            Color.clear
+                        ],
+                        center: UnitPoint(x: 0.5, y: 0.45),
+                        startRadius: 8,
+                        endRadius: max(w * 0.45, h * 0.85)
+                    )
+
+                    // Twinkling golden stars in the stage sky
+                    ForEach(0..<6, id: \.self) { idx in
+                        let xs: [CGFloat] = [0.24, 0.33, 0.41, 0.61, 0.70, 0.77]
+                        let ys: [CGFloat] = [0.20, 0.13, 0.24, 0.18, 0.14, 0.25]
+                        let twinkle = animated ? (0.45 + 0.50 * (0.5 + 0.5 * sin(t * 2.1 + Double(idx) * 1.1))) : 0.78
+                        SparkEmblemShape(pinch: 0.18)
+                            .fill(KaptanPalette.sunYellow)
+                            .frame(width: idx.isMultiple(of: 2) ? 7 : 5, height: idx.isMultiple(of: 2) ? 7 : 5)
+                            .position(x: w * xs[idx], y: h * ys[idx])
+                            .opacity(twinkle)
+                    }
+
+                    // Gently moving layered water behind & around Kaptan
+                    StageWaterWaveShape(phase: wavePhase1, amplitude: 3.5, baselineFraction: 0.61)
+                        .fill(KaptanPalette.turquoise.opacity(0.22))
+                    StageWaterWaveShape(phase: wavePhase2, amplitude: 4.0, baselineFraction: 0.69)
+                        .fill(Color(hex: "167B8E").opacity(0.32))
+                    StageWaterWaveShape(phase: wavePhase3, amplitude: 3.2, baselineFraction: 0.78)
+                        .fill(Color(hex: "0F5468").opacity(0.42))
+
+                    // Gentle expanding concentric water ripples around Kaptan's boat
+                    ForEach(0..<3, id: \.self) { ring in
+                        let prog = animated
+                            ? CGFloat((t * 0.36 + Double(ring) / 3.0).truncatingRemainder(dividingBy: 1.0))
+                            : CGFloat(0.25 + Double(ring) * 0.28)
+                        Ellipse()
+                            .stroke(
+                                KaptanPalette.turquoise.opacity(Double(1.0 - prog) * 0.45),
+                                lineWidth: 1.3
+                            )
+                            .frame(width: boatSize * (0.85 + prog * 1.25), height: boatSize * (0.14 + prog * 0.20))
+                            .position(x: w * 0.5, y: h * 0.74)
+                    }
+
+                    // ONE single Kaptan Tuş relaxing peacefully in place in the water
+                    Image("KaptanFull_boat")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: boatSize, height: boatSize)
+                        .offset(y: chillFloat)
+                        .position(x: w * 0.5, y: h * 0.52)
+
+                    // Subtle foreground water sheen gliding past the boat hull
+                    StageWaterWaveShape(phase: wavePhase1 * 1.15 + 0.8, amplitude: 2.6, baselineFraction: 0.84)
+                        .fill(KaptanPalette.turquoise.opacity(0.16))
+
+                    // Left & right crimson velvet stage curtains
+                    let curtainGrad = LinearGradient(
+                        colors: [Color(hex: "6E1436"), Color(hex: "4C0D24"), Color(hex: "340818")],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    StageCurtainShape(isLeft: true, openness: openness)
+                        .fill(curtainGrad)
+                        .overlay(
+                            StageCurtainShape(isLeft: true, openness: openness)
+                                .stroke(KaptanPalette.paperGold.opacity(0.75), lineWidth: 1.5)
+                        )
+                    StageCurtainShape(isLeft: false, openness: openness)
+                        .fill(curtainGrad)
+                        .overlay(
+                            StageCurtainShape(isLeft: false, openness: openness)
+                                .stroke(KaptanPalette.paperGold.opacity(0.75), lineWidth: 1.5)
+                        )
+
+                    // Top velvet valance bar
+                    Rectangle()
+                        .fill(Color(hex: "420B1F"))
+                        .frame(width: w, height: 6)
+                        .overlay(alignment: .bottom) {
+                            Rectangle().fill(KaptanPalette.paperGold.opacity(0.75)).frame(height: 1.2)
+                        }
+                        .position(x: w * 0.5, y: 3)
+
+                    // Hands gripping and opening the left and right curtains
+                    Image("KaptanPart_handL")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: handSize, height: handSize)
+                        .rotationEffect(.degrees(Double((1.0 - openness) * 12.0)))
+                        .position(x: midReach + handSize * 0.08, y: h * 0.52)
+
+                    Image("KaptanPart_handR")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: handSize, height: handSize)
+                        .rotationEffect(.degrees(Double(-(1.0 - openness) * 12.0)))
+                        .position(x: w - midReach - handSize * 0.08, y: h * 0.52)
+
+                    // Smooth bottom vignette into card surface
+                    LinearGradient(
+                        stops: [
+                            .init(color: Color.black.opacity(0.14), location: 0.0),
+                            .init(color: Color.clear, location: 0.34),
+                            .init(color: fadeToColor.opacity(0.45), location: 0.78),
+                            .init(color: fadeToColor, location: 1.0)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                }
+                .frame(width: w, height: h)
+                .clipped()
+            }
+        }
+        .frame(height: height)
+        .clipped()
+        .allowsHitTesting(false)
+    }
+}
+
+/// Mavi Yankı animated profile cover: distinct poetic twilight water-mirror scene with
+/// softly breathing cobalt & rose aurora watercolor ribbons, expanding water ripples,
+/// drifting coral petals, and ONE serene Mavi Yankı with her black cat.
+struct YankiAnimatedProfileCoverView: View {
+    var height: CGFloat = 172
+    var animated: Bool = true
+    var fadeToColor: Color = Color(hex: "131B29")
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: animated ? 1.0 / 24.0 : 60, paused: !animated)) { context in
+            let t = animated ? context.date.timeIntervalSinceReferenceDate : 0
+            let glowBreath = animated ? (0.24 + 0.07 * sin(t * 1.15)) : 0.24
+            let yankiBreath = animated ? CGFloat(sin(t * 0.95) * 1.6) : 0
+
+            GeometryReader { geo in
+                let w = geo.size.width
+                let h = height
+                let artSize = min(h * 0.86, w * 0.44)
+
+                ZStack {
+                    // Twilight cobalt-indigo sky & mirror water
+                    LinearGradient(
+                        colors: [
+                            Color(hex: "0B111C"),
+                            Color(hex: "121D36"),
+                            Color(hex: "102642"),
+                            Color(hex: "0B172A")
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+
+                    // Softly undulating vertical cobalt & rose aurora ribbons (distinct painterly aesthetic)
+                    ForEach(0..<10, id: \.self) { idx in
+                        let xs: [CGFloat] = [0.07, 0.14, 0.21, 0.28, 0.35, 0.65, 0.72, 0.79, 0.86, 0.93]
+                        let isBlue = idx.isMultiple(of: 2)
+                        let swayY = animated ? CGFloat(sin(t * 0.9 + Double(idx) * 0.75) * 6.0) : 0
+                        let alpha = animated ? (0.22 + 0.12 * (0.5 + 0.5 * sin(t * 1.2 + Double(idx) * 0.9))) : 0.26
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        Color.clear,
+                                        (isBlue ? YankiPalette.cobalt : YankiPalette.pinkBrush).opacity(alpha),
+                                        (isBlue ? YankiPalette.waterGlow : YankiPalette.roseHair).opacity(alpha * 0.6),
+                                        Color.clear
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                            .frame(width: isBlue ? 9 : 7, height: h * 0.72)
+                            .blur(radius: 3.5)
+                            .position(x: w * xs[idx], y: h * 0.44 + swayY)
+                    }
+
+                    // Ethereal rose-cobalt aura behind Mavi Yankı
+                    RadialGradient(
+                        colors: [
+                            YankiPalette.pinkBrush.opacity(glowBreath),
+                            YankiPalette.cobalt.opacity(glowBreath * 0.65),
+                            Color.clear
+                        ],
+                        center: UnitPoint(x: 0.5, y: 0.46),
+                        startRadius: 8,
+                        endRadius: max(w * 0.42, h * 0.80)
+                    )
+
+                    // Continuously expanding concentric water-mirror ripples
+                    ForEach(0..<4, id: \.self) { ring in
+                        let prog = animated
+                            ? CGFloat((t * 0.28 + Double(ring) / 4.0).truncatingRemainder(dividingBy: 1.0))
+                            : CGFloat(0.20 + Double(ring) * 0.22)
+                        Ellipse()
+                            .stroke(
+                                YankiPalette.cobalt.opacity(Double(1.0 - prog) * 0.52),
+                                lineWidth: 1.3
+                            )
+                            .frame(width: artSize * (0.80 + prog * 1.65), height: artSize * (0.14 + prog * 0.24))
+                            .position(x: w * 0.5, y: h * 0.78)
+                    }
+
+                    // ONE single Mavi Yankı (water reflection pose with her black cat)
+                    Image("YankiFull_water")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: artSize, height: artSize)
+                        .offset(y: yankiBreath)
+                        .position(x: w * 0.5, y: h * 0.49)
+
+                    // Gently drifting coral petals & golden firefly motes
+                    ForEach(0..<6, id: \.self) { idx in
+                        let seed = Double(idx)
+                        let u = animated
+                            ? CGFloat((t * (0.12 + seed * 0.018) + seed * 0.17).truncatingRemainder(dividingBy: 1.0))
+                            : CGFloat(0.25 + seed * 0.12)
+                        let startX: CGFloat = idx < 3 ? (0.12 + CGFloat(idx) * 0.10) : (0.68 + CGFloat(idx - 3) * 0.10)
+                        let px = w * startX + CGFloat(sin(t * 1.1 + seed * 1.4) * (animated ? 10.0 : 0.0))
+                        let py = h * (0.14 + u * 0.72)
+                        let alpha = animated ? sin(Double(u) * .pi) * 0.82 : 0.65
+                        Group {
+                            if idx.isMultiple(of: 2) {
+                                Ellipse()
+                                    .fill(YankiPalette.roseHair)
+                                    .frame(width: 7.5, height: 3.5)
+                                    .rotationEffect(.degrees(animated ? Double(sin(t * 1.4 + seed) * 28.0) : 18))
+                            } else {
+                                SparkEmblemShape(pinch: 0.2)
+                                    .fill(YankiPalette.catGold)
+                                    .frame(width: 5.5, height: 5.5)
+                            }
+                        }
+                        .position(x: px, y: py)
+                        .opacity(alpha)
+                    }
+
+                    // Smooth bottom vignette into card surface
+                    LinearGradient(
+                        stops: [
+                            .init(color: Color.black.opacity(0.14), location: 0.0),
+                            .init(color: Color.clear, location: 0.34),
+                            .init(color: fadeToColor.opacity(0.45), location: 0.78),
+                            .init(color: fadeToColor, location: 1.0)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                }
+                .frame(width: w, height: h)
+                .clipped()
+            }
+        }
+        .frame(height: height)
+        .clipped()
+        .allowsHitTesting(false)
+    }
+}

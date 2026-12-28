@@ -480,6 +480,8 @@ struct ChatScreen: View {
     private var header: some View {
         HStack(spacing: 10) {
             Button {
+                if model.pendingOpenChatID == contact.id { model.pendingOpenChatID = nil }
+                if model.activeChatID == contact.id { model.activeChatID = nil }
                 if let onLeave { onLeave() } else { dismiss() }
             } label: {
                 Image(systemName: "chevron.left")

@@ -339,8 +339,8 @@ struct VoiceCallView: View {
 
     var body: some View {
         let contact = model.contacts.first(where: { $0.id == call.contactID })
-        let remoteScreenActive = model.remoteScreenShare && model.activeRemoteVideoTrack != nil
-        let remoteCameraActive = (model.remoteWebRTCVideo && !model.remoteScreenShare) || model.remoteCallJPEG != nil
+        let remoteScreenActive = KODEFeatureFlags.screenSharingEnabled && model.remoteScreenShare && model.activeRemoteVideoTrack != nil
+        let remoteCameraActive = (model.remoteWebRTCVideo && !remoteScreenActive) || model.remoteCallJPEG != nil
         let videoActive = remoteCameraActive
         let groupCall = call.contactID.hasPrefix("g:")
         let callTheme = (!groupCall && !remoteCameraActive) ? model.resolvedPeerCallTheme(contactID: call.contactID) : nil
@@ -348,26 +348,23 @@ struct VoiceCallView: View {
         let settled = model.callPhase != "ringing"
         let remoteSpeaking = model.speakingIDs.contains(call.contactID) || model.speakingIDs.contains("remote")
         let localSpeaking = model.speakingIDs.contains(model.localCallIdentity) || model.speakingIDs.contains(model.kodeID)
+        let usesMediaBackdrop = callTheme != nil || videoActive
+        let primaryTextColor: Color = usesMediaBackdrop ? .white : model.palette.text
+        let pillBg: Color = usesMediaBackdrop ? Color(hex: "0B111C").opacity(0.68) : model.palette.surface.opacity(0.85)
+        let pillStroke: Color = usesMediaBackdrop ? Color.white.opacity(0.16) : model.palette.hairline
+
         ZStack {
-            if let callTheme {
-                SparkCallBackdrop(
-                    character: callTheme.character,
-                    wallpaperStyle: callTheme,
-                    quiet: model.settings.reduceMotion,
-                    settled: settled
-                )
-            } else {
-                model.palette.background.ignoresSafeArea()
-            }
             if model.groupRemoteVideoTracks.count > 1 && !remoteScreenActive {
                 cameraGrid
-                    .padding(.top, 72)
+                    .padding(.top, 56)
             } else if remoteCameraActive {
                 ScreenShareStage(sharingName: call.contactName, localShare: false) {
                     remoteVideoLayer
                 }
             }
-            VStack(spacing: 16) {
+
+            VStack(spacing: 12) {
+                // Top bar
                 HStack(spacing: 10) {
                     KODEIconButton(systemName: "chevron.down") {
                         model.callMinimized = true
@@ -390,7 +387,7 @@ struct VoiceCallView: View {
                         }
                         .buttonStyle(KODEPillButtonStyle(role: .accentTint))
                         .accessibilityLabel("Paylaşılan ekranı büyüt")
-                    } else if model.callScreenOn {
+                    } else if KODEFeatureFlags.screenSharingEnabled && model.callScreenOn {
                         Button {
                             model.toggleCallScreenShare()
                         } label: {
@@ -399,9 +396,11 @@ struct VoiceCallView: View {
                                     .fill(Color.white)
                                     .frame(width: 7, height: 7)
                                 Text("Ekran paylaşılıyor · Durdur")
+                                    .lineLimit(1)
                             }
                         }
-                        .buttonStyle(KODEPillButtonStyle(role: .destructiveFilled))
+                        .buttonStyle(KODEPillButtonStyle(role: .destructive))
+                        .accessibilityLabel("Ekran paylaşımını durdur")
                     }
                     if groupCall {
                         KODEIconButton(systemName: "person.2.fill") {
@@ -410,79 +409,109 @@ struct VoiceCallView: View {
                         .accessibilityLabel("Katılımcılar")
                     }
                 }
-                Spacer(minLength: 12)
+                .padding(.top, 6)
+
+                Spacer(minLength: 8)
+
                 if groupCall, !videoActive {
                     groupCallGrid
                 } else {
-                if let sparkCallChar {
-                    SparkCallStageView(
-                        character: sparkCallChar,
-                        size: 182,
-                        quiet: model.settings.reduceMotion,
-                        ringing: !settled,
-                        settled: settled,
-                        speaking: remoteSpeaking
-                    )
-                } else if !videoActive {
-                    KAvatar(
-                        name: contact?.shownName ?? call.contactName,
-                        personID: call.contactID,
-                        size: 112,
-                        speaking: remoteSpeaking,
-                        animated: !model.settings.reduceMotion
-                    )
-                }
-                Text(call.contactName).font(.largeTitle.weight(.semibold))
-                    .shadow(color: videoActive ? .black.opacity(0.55) : .clear, radius: 8)
-                if groupCall {
-                    sharedCallRoster
-                }
-                }
-                Text(model.callPhase == "ringing" ? model.t("call.ringing") : model.t("call.encrypted"))
-                    .foregroundStyle(model.palette.secondary)
-                if (model.callPhase == "active" || model.callPhase == "connecting"), !model.callPathStatus.isEmpty {
-                    Text(model.callPathStatus)
-                        .font(.caption)
-                        .foregroundStyle(model.palette.secondary)
-                }
-                if model.callPhase == "active", let started = model.callConnectedAt {
-                    TimelineView(.periodic(from: started, by: 1)) { context in
-                        Text(Self.clock(context.date.timeIntervalSince(started)))
-                            .font(.title3.monospacedDigit())
-                    }
-                    if !groupCall, !videoActive {
-                        HStack(spacing: 8) {
-                            KAvatar(
-                                name: model.profile.displayName.isEmpty ? "Sen" : model.profile.displayName,
-                                personID: model.kodeID,
-                                size: 28,
-                                speaking: localSpeaking,
-                                staticRender: true
-                            )
-                            Text(model.callMuted ? "Mikrofon kapalı" : (localSpeaking ? "Konuşuyorsun" : "Sen"))
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(localSpeaking ? Color(hex: "6EE7A8") : model.palette.secondary)
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(model.palette.surface.opacity(0.75))
-                        .clipShape(Capsule())
-                        .overlay(
-                            Capsule().stroke(localSpeaking ? Color(hex: "22C55E") : model.palette.hairline, lineWidth: localSpeaking ? 1.5 : 1)
+                    if let sparkCallChar {
+                        SparkCallStageView(
+                            character: sparkCallChar,
+                            size: 172,
+                            quiet: model.settings.reduceMotion,
+                            ringing: !settled,
+                            settled: settled,
+                            speaking: remoteSpeaking
+                        )
+                    } else if !videoActive {
+                        KAvatar(
+                            name: contact?.shownName ?? call.contactName,
+                            personID: call.contactID,
+                            size: 112,
+                            speaking: remoteSpeaking,
+                            animated: !model.settings.reduceMotion
                         )
                     }
+                    Text(call.contactName)
+                        .font(.largeTitle.weight(.semibold))
+                        .foregroundStyle(primaryTextColor)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .shadow(color: usesMediaBackdrop ? .black.opacity(0.6) : .clear, radius: 8, y: 2)
+                    if groupCall {
+                        sharedCallRoster
+                    }
                 }
-                if call.relayed || model.callPathStatus == "Relay üzerinden" {
-                    Text("Relay üzerinden")
-                        .font(.caption)
-                        .padding(8)
-                        .background(model.palette.accent.opacity(0.2))
-                        .clipShape(Capsule())
+
+                // High-contrast status & timer pill (readable on all wallpapers and themes)
+                VStack(spacing: 6) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "lock.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Color(hex: "6EE7A8"))
+                        Text(model.callPhase == "ringing" ? model.t("call.ringing") : model.t("call.encrypted"))
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(usesMediaBackdrop ? Color.white.opacity(0.92) : model.palette.text.opacity(0.88))
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 6)
+                    .background(pillBg)
+                    .clipShape(Capsule())
+                    .overlay(Capsule().stroke(pillStroke, lineWidth: 1))
+
+                    if model.callPhase == "active", let started = model.callConnectedAt {
+                        TimelineView(.periodic(from: started, by: 1)) { context in
+                            Text(Self.clock(context.date.timeIntervalSince(started)))
+                                .font(.title3.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(primaryTextColor)
+                                .shadow(color: usesMediaBackdrop ? .black.opacity(0.55) : .clear, radius: 6)
+                        }
+                    }
+
+                    if call.relayed || model.callPathStatus == "Relay üzerinden" {
+                        Text("Relay üzerinden")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(usesMediaBackdrop ? .white : model.palette.text)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(pillBg)
+                            .clipShape(Capsule())
+                    }
                 }
-                Spacer(minLength: 12)
+
+                if model.callPhase == "active", !groupCall, !videoActive {
+                    HStack(spacing: 8) {
+                        KAvatar(
+                            name: model.profile.displayName.isEmpty ? "Sen" : model.profile.displayName,
+                            personID: model.kodeID,
+                            size: 28,
+                            speaking: localSpeaking,
+                            staticRender: true
+                        )
+                        Text(model.callMuted ? "Mikrofon kapalı" : (localSpeaking ? "Konuşuyorsun" : "Sen"))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(
+                                model.callMuted
+                                    ? Color(hex: "F87171")
+                                    : (localSpeaking ? Color(hex: "6EE7A8") : (usesMediaBackdrop ? Color.white.opacity(0.88) : model.palette.secondary))
+                            )
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(pillBg)
+                    .clipShape(Capsule())
+                    .overlay(
+                        Capsule().stroke(localSpeaking ? Color(hex: "22C55E") : pillStroke, lineWidth: localSpeaking ? 1.6 : 1)
+                    )
+                }
+
+                Spacer(minLength: 8)
             }
             .padding(.horizontal, 20)
-            .padding(.bottom, 168)
+
             if model.callCameraOn {
                 VStack {
                     HStack {
@@ -504,6 +533,7 @@ struct VoiceCallView: View {
                 }
                 .allowsHitTesting(false)
             }
+
             if remoteScreenActive, let screenTrack = model.activeRemoteVideoTrack {
                 VStack {
                     Spacer()
@@ -521,12 +551,26 @@ struct VoiceCallView: View {
                         )
                     }
                     .padding(.trailing, 16)
-                    .padding(.bottom, 210)
+                    .padding(.bottom, 16)
                 }
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            if let callTheme {
+                SparkCallBackdrop(
+                    character: callTheme.character,
+                    wallpaperStyle: callTheme,
+                    quiet: model.settings.reduceMotion,
+                    settled: settled
+                )
+                .ignoresSafeArea()
+            } else {
+                model.palette.background.ignoresSafeArea()
+            }
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: 18) {
+            VStack(spacing: 14) {
                 HStack(spacing: 8) {
                     toggle("Mikrofon", model.callMuted || model.callEngine.muted, (model.callMuted || model.callEngine.muted) ? "mic.slash.fill" : "mic.fill") {
                         model.setCallMuted(!model.callMuted)
@@ -540,42 +584,45 @@ struct VoiceCallView: View {
                     if call.contactID.hasPrefix("g:") || call.contactID.hasPrefix("a:") {
                         toggle("Ekle", false, "person.badge.plus") { showAddParticipant = true }
                     }
-                    ZStack {
-                        toggle("Ekran", model.callScreenOn, model.callScreenOn ? "rectangle.on.rectangle.fill" : "rectangle.on.rectangle") {
-                            model.toggleCallScreenShare()
-                        }
-                        if model.callScreenOn {
-                            BroadcastPickerButton()
-                                .frame(width: 52, height: 52)
-                                .opacity(0.02)
+                    if KODEFeatureFlags.screenSharingEnabled {
+                        ZStack {
+                            toggle("Ekran", model.callScreenOn, model.callScreenOn ? "rectangle.on.rectangle.fill" : "rectangle.on.rectangle") {
+                                model.toggleCallScreenShare()
+                            }
+                            if model.callScreenOn {
+                                BroadcastPickerButton()
+                                    .frame(width: 52, height: 52)
+                                    .opacity(0.02)
+                            }
                         }
                     }
                     callRouteMenu
                     CallChatButton()
                 }
-                .padding(.horizontal, 12)
                 KODECallHangupButton(title: model.t("call.hangup")) {
                     model.endCall()
                 }
                 .accessibilityIdentifier("call.hangup")
             }
-            .padding(.top, 16)
-            .padding(.bottom, 26)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 16)
             .frame(maxWidth: .infinity)
-            .background(
-                LinearGradient(
-                    colors: [
-                        model.palette.background.opacity(0.0),
-                        model.palette.background.opacity(0.84),
-                        model.palette.background.opacity(0.96),
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .ignoresSafeArea(edges: .bottom)
-            )
+            .background {
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .fill(.ultraThinMaterial)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 28, style: .continuous)
+                            .fill(Color(hex: "0B111C").opacity(0.62))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 28, style: .continuous)
+                            .stroke(Color.white.opacity(0.12), lineWidth: 1)
+                    )
+            }
+            .padding(.horizontal, 14)
+            .padding(.bottom, 10)
         }
-        .foregroundStyle(model.palette.text)
+        .foregroundStyle(primaryTextColor)
         .fullScreenCover(isPresented: $showExpandedScreenShare) {
             ScreenShareViewer(peerName: remoteScreenSharerName) {
                 showExpandedScreenShare = false

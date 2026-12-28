@@ -118,31 +118,49 @@ struct IncomingBannerView: View {
     let banner: IncomingBanner
 
     var body: some View {
-        Button {
-            model.openIncomingBanner()
-        } label: {
-            HStack(spacing: 10) {
-                if banner.isNudge {
-                    KAvatar(name: banner.name, personID: banner.contactID, size: 36, animated: false)
-                    Image(systemName: banner.preview.localizedCaseInsensitiveContains("spark") ? "sparkles" : "iphone.radiowaves.left.and.right")
-                        .foregroundStyle(banner.preview.localizedCaseInsensitiveContains("spark") ? Color(hex: "F5B544") : model.palette.secondary)
-                } else {
-                    Image(systemName: "bubble.left.fill")
-                        .foregroundStyle(model.palette.accent)
+        HStack(spacing: 8) {
+            Button {
+                model.openIncomingBanner()
+            } label: {
+                HStack(spacing: 10) {
+                    if banner.isNudge {
+                        KAvatar(name: banner.name, personID: banner.contactID, size: 36, animated: false)
+                        Image(systemName: banner.preview.localizedCaseInsensitiveContains("spark") ? "sparkles" : "iphone.radiowaves.left.and.right")
+                            .foregroundStyle(banner.preview.localizedCaseInsensitiveContains("spark") ? Color(hex: "F5B544") : model.palette.secondary)
+                    } else {
+                        Image(systemName: "bubble.left.fill")
+                            .foregroundStyle(model.palette.accent)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(banner.name).font(.subheadline.weight(.semibold))
+                        Text(banner.isNudge ? (banner.preview.localizedCaseInsensitiveContains("spark") ? "Spark titreşim" : "Titreşim gönderdi") : banner.preview).font(.caption).lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
                 }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(banner.name).font(.subheadline.weight(.semibold))
-                    Text(banner.isNudge ? (banner.preview.localizedCaseInsensitiveContains("spark") ? "Spark titreşim" : "Titreşim gönderdi") : banner.preview).font(.caption).lineLimit(1)
-                }
-                Spacer()
+                .contentShape(Rectangle())
             }
-            .padding(12)
-            .background(model.palette.elevated)
-            .clipShape(RoundedRectangle(cornerRadius: 16))
-            .padding(.horizontal, 16)
+            .buttonStyle(KODEPressButtonStyle())
+            .foregroundStyle(model.palette.text)
+
+            Button {
+                model.incomingBanner = nil
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(model.palette.secondary)
+                    .frame(width: 28, height: 28)
+                    .background(model.palette.surface.opacity(0.7))
+                    .clipShape(Circle())
+            }
+            .buttonStyle(KODEPressButtonStyle())
+            .accessibilityLabel("Bildirimi kapat")
         }
-        .buttonStyle(KODEPressButtonStyle())
-        .foregroundStyle(model.palette.text)
+        .padding(.leading, 12)
+        .padding(.trailing, 8)
+        .padding(.vertical, 10)
+        .background(model.palette.elevated)
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .padding(.horizontal, 16)
     }
 }
 

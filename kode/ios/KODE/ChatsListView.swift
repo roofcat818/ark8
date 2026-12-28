@@ -300,16 +300,25 @@ struct ChatsListView: View {
                 }
             }
             .navigationDestination(isPresented: Binding(
-                get: { model.pendingOpenChatID != nil },
-                set: { if !$0 { model.pendingOpenChatID = nil } }
+                get: {
+                    guard let id = model.pendingOpenChatID else { return false }
+                    return model.contacts.contains(where: { $0.id == id })
+                },
+                set: { if !$0 { model.pendingOpenChatID = nil; model.activeChatID = nil } }
             )) {
                 if let id = model.pendingOpenChatID, let contact = model.contacts.first(where: { $0.id == id }) {
-                    ChatScreen(contact: contact)
-                        .id(contact.id)
+                    ChatScreen(contact: contact, onLeave: {
+                        model.pendingOpenChatID = nil
+                        model.activeChatID = nil
+                    })
+                    .id(contact.id)
                 }
             }
             .navigationDestination(isPresented: Binding(
-                get: { model.pendingOpenGroupID != nil },
+                get: {
+                    guard let id = model.pendingOpenGroupID else { return false }
+                    return model.groups.contains(where: { $0.id == id })
+                },
                 set: { if !$0 { model.pendingOpenGroupID = nil } }
             )) {
                 if let id = model.pendingOpenGroupID {

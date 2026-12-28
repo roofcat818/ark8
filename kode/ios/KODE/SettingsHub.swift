@@ -879,7 +879,9 @@ struct SettingsHelpView: View {
                     KODEHairline()
                     helpRow("Arama", "Sesli arama sohbetin içinden başlar. Geçmiş Ayarlar › Arama geçmişi satırındadır.")
                 }
+                if KODEFeatureFlags.screenSharingEnabled {
                 settingsFooter("Ekran paylaşımı arama sırasında açılır. Karşı taraf paylaşımı ayrı bir sahnede görür.")
+            }
             }
             .padding(.vertical, 12)
         }
