@@ -140,6 +140,12 @@ struct WorldStoryViewer: View {
         }
         .task {
             await model.refreshWorldStories(reset: true)
+            if let authorID = model.worldViewerStartAuthorID,
+               let index = slots.firstIndex(where: { $0.authorID == authorID }) {
+                authorIndex = index
+                storyIndex = 0
+            }
+            model.worldViewerStartAuthorID = nil
             clampCursor()
             prefetchCurrent()
         }

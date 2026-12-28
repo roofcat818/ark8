@@ -234,10 +234,15 @@ struct AlanCanliSahneView: View {
                         } label: {
                             VStack(spacing: 4) {
                                 ZStack(alignment: .bottomTrailing) {
-                                    AlanIconView(alan: item, size: 44)
+                                    AlanIconView(alan: item, size: 42)
+                                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                                         .overlay(
-                                            Circle()
-                                                .stroke(item.id == alan.id ? Color(hex: "2DD4BF") : Color(hex: "181C26"), lineWidth: item.id == alan.id ? 2.5 : 1)
+                                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                                .stroke(item.id == alan.id ? Color(hex: "2DD4BF") : Color(hex: "242938"), lineWidth: item.id == alan.id ? 2 : 1)
+                                        )
+                                        .background(
+                                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                                .fill(item.id == alan.id ? Color(hex: "134E4A") : Color(hex: "181C26"))
                                         )
                                     if (voicePresence[item.id] ?? 0) > 0 {
                                         Circle()
@@ -257,7 +262,7 @@ struct AlanCanliSahneView: View {
                                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                                     }
                                 }
-                                .frame(width: 44, height: 44)
+                                .frame(width: 42, height: 42)
                                 Text(item.name)
                                     .font(.caption2.weight(item.id == alan.id ? .bold : .medium))
                                     .foregroundStyle(item.id == alan.id ? AlanSahneTheme.text : AlanSahneTheme.secondary)

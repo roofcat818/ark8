@@ -1671,7 +1671,7 @@ struct SparkStickerPackGrid: View {
                     .foregroundStyle(model.palette.secondary)
                     .multilineTextAlignment(.center)
                 Button {
-                    model.showSpark = true
+                    model.openKODEWorld(tab: "magaza")
                 } label: {
                     Label("Spark Mağazası’nı Aç", systemImage: "sparkles")
                         .font(.caption.weight(.bold))

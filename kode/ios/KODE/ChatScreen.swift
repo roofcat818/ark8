@@ -174,7 +174,7 @@ struct ChatScreen: View {
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button { showSearch.toggle() } label: { Image(systemName: "magnifyingglass") }
+                Button { showSearch.toggle() } label: { KODEIcon(kind: .search, size: 18, stroke: 1.8) }
             }
         }
         .safeAreaInset(edge: .top) {

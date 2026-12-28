@@ -178,7 +178,7 @@ struct AvatarPresetPicker: View {
                 let locked = preset.requiredStoreItemID.map { !model.ownedSparkItems.contains($0) } ?? false
                 Button {
                     if locked {
-                        model.showSpark = true
+                        model.openKODEWorld(tab: "magaza")
                         return
                     }
                     onPick(preset)

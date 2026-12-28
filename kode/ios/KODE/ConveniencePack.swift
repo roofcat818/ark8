@@ -1149,9 +1149,7 @@ struct TelsizComposerPanel: View {
     private var idleRow: some View {
         HStack(spacing: 10) {
             Button(action: start) {
-                Image(systemName: "wave.3.right.circle.fill")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(model.palette.accent)
+                KODEIcon(kind: .voiceWave, size: 20, stroke: 1.8, style: .chrome)
                     .frame(width: 44, height: 44)
                     .background(Circle().fill(model.palette.accent.opacity(0.18)))
                     .overlay(Circle().stroke(model.palette.accent.opacity(0.85), lineWidth: 1.2))
@@ -1298,8 +1296,7 @@ struct WalkieHoldButton: View {
                 onStart()
             }
         } label: {
-            Image(systemName: holding ? "wave.3.right.circle.fill" : "wave.3.right.circle")
-                .font(.system(size: 18, weight: .bold))
+            KODEIcon(kind: .voiceWave, size: 20, stroke: 1.8, style: holding ? .chrome : .line)
                 .foregroundStyle(holding ? model.palette.onAccent : model.palette.accent)
                 .frame(width: 44, height: 44)
                 .background(
@@ -1330,7 +1327,7 @@ struct NudgeComposerButton: View {
                         if let ch = model.activeSparkCharacter {
                             SparkVibrationIcon(character: ch, side: 30)
                         } else {
-                            KODEIcon(kind: .lightning, size: 20, stroke: 1.9)
+                            KODEIcon(kind: .lightning, size: 20, stroke: 1.9, style: .chrome)
                                 .foregroundStyle(Color(hex: "2DD4BF"))
                         }
                     } else {

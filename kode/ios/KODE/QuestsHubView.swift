@@ -116,9 +116,11 @@ struct QuestsHubView: View {
     @State private var claimingQuestID: String?
     @State private var buyingItemID: String?
     @State private var copiedInvite = false
+    var embeddedInWorld = false
 
-    init(initialTab: HubTab = .quests) {
+    init(initialTab: HubTab = .quests, embeddedInWorld: Bool = false) {
         _selectedTab = State(initialValue: initialTab)
+        self.embeddedInWorld = embeddedInWorld
     }
 
     private var kodeAdi: String {
@@ -138,14 +140,16 @@ struct QuestsHubView: View {
             VStack(alignment: .leading, spacing: 16) {
                 levelBanner
 
-                Picker("Bölüm", selection: $selectedTab) {
-                    ForEach(HubTab.allCases) { tab in
-                        Text(tab.rawValue).tag(tab)
+                if !embeddedInWorld {
+                    Picker("Bölüm", selection: $selectedTab) {
+                        ForEach(HubTab.allCases) { tab in
+                            Text(tab.rawValue).tag(tab)
+                        }
                     }
+                    .pickerStyle(.segmented)
                 }
-                .pickerStyle(.segmented)
 
-                switch selectedTab {
+                switch embeddedInWorld ? .quests : selectedTab {
                 case .quests:
                     questsSection
                 case .characters:

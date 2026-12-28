@@ -19,102 +19,10 @@ struct GroupChatScreen: View {
 
     var body: some View {
         if let group {
-            ThreadChatScreen(
-                threadID: "g:\(group.id)",
-                title: group.name,
-                subtitle: "\(group.members.count)/\(KodeLimits.groupMembersMax) üye",
-                members: group.members,
-                mailbox: group.mailbox,
-                key: group.key,
-                hidesChrome: true,
-                searchTick: searchTick,
-                onSend: { text, reply, gif in
-                    model.sendGroupText(text, group: group, replyTo: reply, gif: gif)
-                }
-            )
-            .safeAreaInset(edge: .top, spacing: 0) {
-                VStack(spacing: 0) {
-                    groupHeader(group)
-                    ChatHizliGecisStrip(currentID: "g:\(group.id)") {
-                        if model.pendingOpenGroupID == group.id { model.pendingOpenGroupID = nil }
-                        dismiss()
-                    }
-                }
-            }
-            .safeAreaInset(edge: .top, spacing: 0) {
-                let voice = model.voiceCount(for: "g:\(group.id)")
-                if voice > 0 {
-                    HStack(spacing: 10) {
-                        Image(systemName: "speaker.wave.2.fill")
-                            .foregroundStyle(model.palette.accent)
-                        Text(voice > 0 ? "Seste · \(voice) kişi" : "Sesli sohbet")
-                            .font(.caption.weight(.semibold))
-                        Spacer()
-                        Button(voice > 0 && model.activeCall?.contactID == "g:\(group.id)" ? "Açık" : "Katıl") {
-                            if model.activeCall?.contactID != "g:\(group.id)" {
-                                model.startGroupCall(group)
-                            } else {
-                                model.callMinimized = false
-                            }
-                        }
-                        .buttonStyle(KODEPillButtonStyle(role: .primary))
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .background(model.palette.surface)
-                }
-            }
-            .task {
-                while !Task.isCancelled {
-                    await model.refreshGroupVoice(group)
-                    try? await Task.sleep(nanoseconds: 4_000_000_000)
-                }
-            }
-            .toolbar(.hidden, for: .tabBar)
-            .toolbar(.hidden, for: .navigationBar)
-            .sheet(isPresented: $showMembers) { GroupInfoSheet(groupID: groupID) }
-            .sheet(isPresented: $showFriendInvite) { GroupFriendInviteSheet(groupID: groupID) }
-            .sheet(isPresented: $showInfo) { GroupInfoSheet(groupID: groupID) }
-            .sheet(isPresented: $showMedia) { ChatMediaGallery(threadID: "g:\(group.id)") }
-            .sheet(isPresented: $showSettings) {
-                ThreadSettingsSheet(threadID: "g:\(group.id)", members: group.members, retention: group.retention, shareHistory: group.shareHistory)
-            }
-            .confirmationDialog("Sohbeti temizle", isPresented: $confirmClear, titleVisibility: .visible) {
-                Button("Sohbeti temizle", role: .destructive) { model.clearThread("g:\(group.id)") }
-                Button("Vazgeç", role: .cancel) {}
-            }
-            .confirmationDialog("Gruptan ayrıl", isPresented: $confirmLeave, titleVisibility: .visible) {
-                Button("Gruptan ayrıl", role: .destructive) { model.leaveGroup(group) }
-                Button("Vazgeç", role: .cancel) {}
-            }
-            .confirmationDialog("Üye çıkar", isPresented: $confirmKick, titleVisibility: .visible) {
-                ForEach(group.members.filter { $0.id != model.kodeID }) { member in
-                    Button(member.displayName, role: .destructive) { model.kickMember(member.id, from: group) }
-                }
-                Button("Vazgeç", role: .cancel) {}
-            }
-        } else {
-            VStack(spacing: 0) {
-                HStack {
-                    Button {
-                        model.pendingOpenGroupID = nil
-                        dismiss()
-                    } label: {
-                        Image(systemName: "chevron.left")
-                            .font(.headline)
-                            .foregroundStyle(model.palette.text)
-                            .frame(width: 32, height: 44)
-                    }
-                    .accessibilityLabel("Sohbetler")
-                    Spacer()
-                }
-                .padding(.horizontal, 12)
-                KODEEmptyState(icon: "person.3", title: "Grup bulunamadı", detail: "Bu grup artık bu cihazda yok.")
-            }
-            .background(model.palette.background)
-            .navigationBarBackButtonHidden(true)
+            ZamanIziGroupChatView(groupID: group.id)
         }
     }
+
 
     private func groupHeader(_ group: KodeGroup) -> some View {
         HStack(spacing: 10) {

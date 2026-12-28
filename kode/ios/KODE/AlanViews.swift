@@ -771,7 +771,7 @@ struct AlanRoomChatScreen: View {
                             model.sendNudge(to: contact)
                         }
                     } label: {
-                        KODEIcon(kind: .lightning, size: 18, stroke: 1.9)
+                        KODEIcon(kind: .lightning, size: 18, stroke: 1.9, style: .chrome)
                             .foregroundStyle(Color(hex: "2DD4BF"))
                             .frame(width: 32, height: 32)
                     }
@@ -1176,7 +1176,7 @@ struct AlanSettingsView: View {
                                         iconStyle = ch.alanIconStyle
                                         iconJPEG = nil
                                     } else {
-                                        model.showSpark = true
+                                        model.openKODEWorld(tab: "magaza")
                                     }
                                 } icon: {
                                     SparkAlanEmblemBadge(

@@ -14,7 +14,7 @@ struct MainTabView: View {
                 CallMinimizedBar(call: call)
             }
             ZStack {
-                tabPage(0) { ContactsView() }
+                tabPage(0) { KisilerHubView() }
                 tabPage(1) {
                     ZStack {
                         KWorldHubView()
@@ -70,8 +70,8 @@ struct MainTabView: View {
                         MiniMasaBar()
                     }
                     HStack(spacing: 2) {
-                        tabButton(0, "Kişiler", .kisiler, badge: model.chatsUnreadTotal)
-                        tabButton(1, "KODE World", .akis)
+                        tabButton(0, "Kişiler", .sohbetler, badge: model.chatsUnreadTotal)
+                        tabButton(1, "KODE World", .world)
                         tabButton(2, "Alanlar", .alanlar, badge: model.alanUnreadTotal)
                         tabButton(3, "Ayarlar", .settings)
                     }
@@ -124,9 +124,6 @@ struct MainTabView: View {
         .sheet(isPresented: $model.showCallHistory) {
             CallsHistoryView()
         }
-        .sheet(isPresented: $model.showSpark) {
-            SparkStoreSheet()
-        }
         .sheet(isPresented: $model.showIdentity) {
             IdentityView()
         }
@@ -134,12 +131,12 @@ struct MainTabView: View {
             SettingsHubView()
         }
         .sheet(isPresented: $model.showProfileCard) {
-            ProfileCardView()
+            ProfilKartiScreen()
                 .environmentObject(model)
                 .presentationBackground(Color(hex: "07080C"))
         }
         .sheet(item: $model.personCardContact) { contact in
-            PersonCardView(contact: contact)
+            KisiKartiScreen(contact: contact)
                 .environmentObject(model)
                 .presentationBackground(Color(hex: "07080C"))
         }
@@ -232,8 +229,8 @@ struct MainTabView: View {
         } label: {
             VStack(spacing: 3) {
                 ZStack(alignment: .topTrailing) {
-                    KODEIcon(kind: icon, size: 20)
-                        .frame(height: 20)
+                    KODEIcon(kind: icon, size: 22, stroke: 1.7, style: model.selectedTab == index ? .chrome : .line)
+                        .frame(height: 22)
                     if badge > 0 {
                         Text(badge > 99 ? "99+" : "\(badge)")
                             .font(.system(size: 9, weight: .bold))
@@ -279,7 +276,7 @@ struct KODEPersistentTopBar: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            KODEHeaderMark()
+            KODEHeaderHexMark()
             Button {
                 KODEKeyboard.dismiss()
                 model.showProfileCard = true
@@ -377,7 +374,7 @@ struct GucModuTopButton: View {
         MatteHeaderButton(active: model.powerModeEnabled) {
             model.togglePowerMode()
         } content: {
-            KODEIcon(kind: .bolt, size: 16, stroke: 1.9)
+            KODEIcon(kind: .bolt, size: 16, stroke: 1.8, style: model.powerModeEnabled ? .chrome : .line)
                 .foregroundStyle(model.powerModeEnabled ? Color(hex: "2DD4BF") : Color(hex: "F4F7FB"))
         }
         .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in
@@ -398,7 +395,7 @@ struct MusicHeaderButton: View {
         MatteHeaderButton {
             model.showNowPlaying = true
         } content: {
-            KODEIcon(kind: .music, size: 16, stroke: 1.9)
+            KODEIcon(kind: .music, size: 16, stroke: 1.8, style: .chrome)
                 .foregroundStyle(Color(hex: "F4F7FB"))
         }
         .accessibilityLabel("Müzik")
@@ -413,7 +410,7 @@ struct NotificationHeaderButton: View {
             model.showFeedActivity.toggle()
         } content: {
             ZStack(alignment: .topTrailing) {
-                KODEIcon(kind: .bell, size: 16)
+                KODEIcon(kind: .bell, size: 16, stroke: 1.8, style: .chrome)
                     .foregroundStyle(Color(hex: "F4F7FB"))
                     .frame(width: 36, height: 36)
                 if model.unreadActivityCount > 0 {

@@ -147,7 +147,7 @@ struct ThreadChatScreen: View {
                     }, onMistikSticker: { sticker in
                         guard KODEStickerWire.canSend(pack: MistikSticker.packID, ownedItems: model.ownedSparkItems) else {
                             model.toast = "Bu çıkartmalar Sparkle Mıstık paketiyle açılır"
-                            model.showSpark = true
+                            model.openKODEWorld(tab: "magaza")
                             return
                         }
                         model.haptics.playMistikEffectSound()
@@ -157,7 +157,7 @@ struct ThreadChatScreen: View {
                     }, onSparkSticker: { sticker in
                         guard KODEStickerWire.canSend(pack: sticker.packID, ownedItems: model.ownedSparkItems) else {
                             model.toast = "Bu çıkartmalar \(sticker.character.displayName) paketiyle açılır"
-                            model.showSpark = true
+                            model.openKODEWorld(tab: "magaza")
                             return
                         }
                         model.haptics.playSparkCharacterEffectSound(sticker.character)

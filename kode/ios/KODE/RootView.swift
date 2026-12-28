@@ -8,13 +8,13 @@ struct RootView: View {
         ZStack {
             model.palette.background.ignoresSafeArea()
             if !model.onboarded {
-                OnboardingView()
+                WelcomeGateView()
                     .transition(.opacity)
             } else if model.locked {
                 LockScreenView()
                     .transition(.opacity)
             } else {
-                MainTabView()
+                KODEAppShell()
                     .transition(.opacity)
             }
 

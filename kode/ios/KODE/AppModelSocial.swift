@@ -1624,7 +1624,7 @@ extension AppModel {
 
     func equipSparkAvatar(itemID: String = SparkStoreCatalog.sparkAvatarItemID) {
         guard ownedSparkItems.contains(itemID) else {
-            showSpark = true
+            openKODEWorld(tab: "magaza")
             return
         }
         let targetPreset: AvatarPreset
@@ -1643,7 +1643,7 @@ extension AppModel {
 
     func chooseAvatarPreset(_ preset: AvatarPreset) {
         if let req = preset.requiredStoreItemID, !ownedSparkItems.contains(req) {
-            showSpark = true
+            openKODEWorld(tab: "magaza")
             return
         }
         updateProfile {
@@ -1656,7 +1656,7 @@ extension AppModel {
     func sendGroupMistikSticker(_ sticker: MistikSticker, group: KodeGroup, replyTo: String? = nil) {
         guard KODEStickerWire.canSend(pack: MistikSticker.packID, ownedItems: ownedSparkItems) else {
             toast = "Bu çıkartmalar Sparkle Mıstık paketiyle açılır"
-            showSpark = true
+            openKODEWorld(tab: "magaza")
             return
         }
         haptics.playMistikEffectSound()
@@ -1666,7 +1666,7 @@ extension AppModel {
     func sendAlanSparkSticker(_ sticker: SparkSticker, alan: KodeAlan, room: KodeAlanRoom, replyTo: String? = nil) {
         guard KODEStickerWire.canSend(pack: sticker.packID, ownedItems: ownedSparkItems) else {
             toast = "Bu çıkartmalar \(sticker.character.displayName) paketiyle açılır"
-            showSpark = true
+            openKODEWorld(tab: "magaza")
             return
         }
         haptics.playSparkCharacterEffectSound(sticker.character)
@@ -1676,7 +1676,7 @@ extension AppModel {
     func sendAlanMistikSticker(_ sticker: MistikSticker, alan: KodeAlan, room: KodeAlanRoom, replyTo: String? = nil) {
         guard KODEStickerWire.canSend(pack: MistikSticker.packID, ownedItems: ownedSparkItems) else {
             toast = "Bu çıkartmalar Sparkle Mıstık paketiyle açılır"
-            showSpark = true
+            openKODEWorld(tab: "magaza")
             return
         }
         haptics.playMistikEffectSound()

@@ -55,6 +55,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     var pendingBackgroundPushEventID: String? = nil
     var pendingBackgroundPushKind: String? = nil
     @Published var showWorldViewer = false
+    @Published var worldViewerStartAuthorID: String? = nil
     @Published var worldHubScopeKWorld = false
     @Published var showWorldRules = false
     @Published var worldRulesAccepted = UserDefaults.standard.bool(forKey: "kode.worldRulesAccepted")
@@ -69,6 +70,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var showProfileCard = false
     @Published var personCardContact: Contact?
     @Published var worldHubOpenStudio = false
+    @Published var worldHubRequestedTab: String? = nil
     @Published var showWelcomeSparkReward = false
     @Published var showFeedActivity = false
     @Published var miniPlayer: FeedVideoCard?
@@ -475,10 +477,17 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         return ch
     }
 
+    func openKODEWorld(tab: String = "magaza") {
+        showSpark = false
+        selectedTab = 1
+        worldHubRequestedTab = tab
+        if tab == "studyo" { worldHubOpenStudio = true }
+    }
+
     func setSparkFrameStyle(_ style: SparkFrameStyle, for character: SparkCharacterID) {
         guard ownsSparkCharacter(character) else {
             toast = "Bu çerçeve \(character.displayName) paketiyle açılır"
-            showSpark = true
+            openKODEWorld(tab: "magaza")
             return
         }
         updateProfile {
@@ -497,7 +506,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     func setSparkInviteCardStyle(_ style: SparkInviteCardStyle, for character: SparkCharacterID) {
         if style.isPremium && !ownsSparkCharacter(character) {
             toast = "Özel davet kartları \(character.displayName) paketiyle açılır"
-            showSpark = true
+            openKODEWorld(tab: "magaza")
             return
         }
         updateProfile {
@@ -538,7 +547,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     func setProfileCoverStyle(_ style: SparkProfileCoverStyle) {
         guard ownsSparkCharacter(style.character) else {
             toast = "Bu kapak \(style.character.displayName) paketiyle açılır"
-            showSpark = true
+            openKODEWorld(tab: "magaza")
             return
         }
         guard activeSparkCharacter != nil else {
@@ -572,7 +581,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     func setCallWallpaperStyle(_ style: SparkCallWallpaperStyle) {
         guard ownsSparkCharacter(style.character) else {
             toast = "Bu arama ekranı \(style.character.displayName) paketiyle açılır"
-            showSpark = true
+            openKODEWorld(tab: "magaza")
             return
         }
         updateProfile {
@@ -585,7 +594,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     func setMistikFrameStyle(_ style: MistikFrameStyle) {
         guard ownsSparkleMistik else {
             toast = "Bu çerçeve Sparkle Mıstık paketiyle açılır"
-            showSpark = true
+            openKODEWorld(tab: "magaza")
             return
         }
         updateProfile { $0.mistikFrameStyle = style.rawValue }
@@ -596,7 +605,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     func setMistikInviteCardStyle(_ style: MistikInviteCardStyle) {
         if style.isPremium && !ownsSparkleMistik {
             toast = "Özel davet kartları Sparkle Mıstık paketiyle açılır"
-            showSpark = true
+            openKODEWorld(tab: "magaza")
             return
         }
         updateProfile { $0.mistikInviteCardStyle = style.rawValue }
@@ -2657,7 +2666,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     func sendSparkSticker(_ sticker: SparkSticker, to contact: Contact, replyTo: String? = nil) {
         guard KODEStickerWire.canSend(pack: sticker.packID, ownedItems: ownedSparkItems) else {
             toast = "Bu çıkartmalar \(sticker.character.displayName) paketiyle açılır"
-            showSpark = true
+            openKODEWorld(tab: "magaza")
             return
         }
         if !isChatMuted(contact.id) {
@@ -2669,7 +2678,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     func sendMistikSticker(_ sticker: MistikSticker, to contact: Contact, replyTo: String? = nil) {
         guard KODEStickerWire.canSend(pack: MistikSticker.packID, ownedItems: ownedSparkItems) else {
             toast = "Bu çıkartmalar Sparkle Mıstık paketiyle açılır"
-            showSpark = true
+            openKODEWorld(tab: "magaza")
             return
         }
         if !isChatMuted(contact.id) {

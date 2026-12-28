@@ -42,7 +42,9 @@ struct SparkStoreSheet: View {
                 GeometryReader { proxy in
                     ScrollView {
                         VStack(alignment: .leading, spacing: 18) {
-                        balanceHeader
+                        if !embedded {
+                            balanceHeader
+                        }
 
                         if !embedded {
                             Picker("Spark Görünümü", selection: $activeTab) {
@@ -187,6 +189,7 @@ struct SparkStoreSheet: View {
     private var storeContent: some View {
         VStack(alignment: .leading, spacing: 16) {
             // Category filter strip for a clean, scannable store
+            if !embedded {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(StoreFilter.allCases) { filter in
@@ -217,6 +220,7 @@ struct SparkStoreSheet: View {
                         .buttonStyle(KODEPressButtonStyle())
                     }
                 }
+            }
             }
 
             if storeFilter == .all || storeFilter == .rare {
@@ -645,9 +649,17 @@ struct SparkStoreSheet: View {
             }
         }
         .padding(14)
-        .background(model.palette.surface)
+        .background(
+            LinearGradient(colors: [Color(hex: "191030"), Color(hex: "0C0E16")], startPoint: .top, endPoint: .bottom)
+        )
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(model.palette.hairline, lineWidth: 1))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(
+                    LinearGradient(colors: [Color(hex: "F5B544"), Color(hex: "A855F7"), Color(hex: "F59E0B")], startPoint: .topLeading, endPoint: .bottomTrailing),
+                    lineWidth: 1.5
+                )
+        )
     }
 
     private func studioActionRow(ch: SparkCharacterID, owned: Bool, isUsingChar: Bool, isPlaying: Bool) -> some View {

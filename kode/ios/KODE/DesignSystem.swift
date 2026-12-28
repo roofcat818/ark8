@@ -1313,7 +1313,7 @@ struct SparkTopButton: View {
 
     var body: some View {
         let discSide = max(26, side - 4)
-        Button { model.showSpark = true } label: {
+        Button { model.openKODEWorld(tab: "magaza") } label: {
             ZStack(alignment: .topTrailing) {
                 ZStack {
                     Circle()
@@ -1468,7 +1468,7 @@ struct NudgeSystemLine: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            KODEIcon(kind: .lightning, size: 14, stroke: 1.8)
+            KODEIcon(kind: .lightning, size: 14, stroke: 1.8, style: .chrome)
                 .foregroundStyle(Color(hex: "2DD4BF"))
             Text(nudgeCaption)
                 .font(.caption.weight(.semibold))

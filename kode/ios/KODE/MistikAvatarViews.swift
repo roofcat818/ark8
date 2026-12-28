@@ -988,7 +988,7 @@ struct MistikStickerPackGrid: View {
                     }
                     Spacer()
                     Button("Mağaza") {
-                        model.showSpark = true
+                        model.openKODEWorld(tab: "magaza")
                     }
                     .font(.caption2.weight(.bold))
                     .padding(.horizontal, 11)
@@ -1017,7 +1017,7 @@ struct MistikStickerPackGrid: View {
                             onSelect(sticker)
                         } else {
                             model.toast = "Bu çıkartmalar Sparkle Mıstık paketiyle açılır"
-                            model.showSpark = true
+                            model.openKODEWorld(tab: "magaza")
                         }
                     } label: {
                         VStack(spacing: 4) {

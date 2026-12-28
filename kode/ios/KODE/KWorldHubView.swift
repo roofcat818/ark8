@@ -3,7 +3,7 @@ import UIKit
 import KODECore
 
 enum KWorldHubTab: String, CaseIterable, Identifiable {
-    case akis = "Akış"
+    case akis = "Hikaye & Akış"
     case studyo = "Stüdyom"
     case magaza = "Mağaza"
     case gorevler = "Görevler"
@@ -37,7 +37,7 @@ struct KWorldHubView: View {
                     case .akis: akisBody
                     case .studyo: studyoBody
                     case .magaza: magazaBody
-                    case .gorevler: QuestsHubView()
+                    case .gorevler: QuestsHubView(embeddedInWorld: true)
                     case .yardimci: helperBody
                     }
                 }
@@ -75,11 +75,15 @@ struct KWorldHubView: View {
                 model.worldHubOpenStudio = false
             }
         }
+        .onChange(of: model.worldHubRequestedTab) { _, requested in
+            applyRequestedTab(requested)
+        }
         .onAppear {
             if model.worldHubOpenStudio {
                 tab = .studyo
                 model.worldHubOpenStudio = false
             }
+            applyRequestedTab(model.worldHubRequestedTab)
         }
     }
 
@@ -110,21 +114,7 @@ struct KWorldHubView: View {
                                 lineWidth: 1.5
                             )
                     )
-                Button {
-                    model.showFeedCreateSheet = true
-                } label: {
-                    KODEIcon(kind: .plus, size: 16, stroke: 1.9)
-                        .foregroundStyle(Color(hex: "F4F7FB"))
-                        .frame(width: 36, height: 36)
-                        .background(Color(hex: "101218"))
-                        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                .stroke(Color(hex: "242938"), lineWidth: 1)
-                        )
-                }
-                .buttonStyle(KODEPressButtonStyle())
-                .accessibilityLabel("Gönderi veya hikaye paylaş")
+                EmptyView()
             }
         }
         .padding(.horizontal, 16)
@@ -214,6 +204,15 @@ struct KWorldHubView: View {
                     .tracking(0.6)
                     .foregroundStyle(Color(hex: "6E7585"))
                 Spacer()
+                Button { showSharePicker = true } label: {
+                    HStack(spacing: 3) {
+                        KODEIcon(kind: .plus, size: 13, stroke: 1.8)
+                        Text("Paylaş")
+                            .font(.system(size: 11, weight: .heavy))
+                    }
+                    .foregroundStyle(Color(hex: "2DD4BF"))
+                }
+                .buttonStyle(KODEPressButtonStyle())
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 8) {
@@ -293,8 +292,14 @@ struct KWorldHubView: View {
                         .background(Color(hex: "07080C").opacity(0.72))
                 }
                 .frame(width: 54, height: 54)
-                .clipShape(Circle())
-                .overlay(Circle().stroke(Color(hex: "2DD4BF"), lineWidth: 2))
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .stroke(
+                            LinearGradient(colors: [Color(hex: "A855F7"), Color(hex: "EC4899"), Color(hex: "F59E0B")], startPoint: .topLeading, endPoint: .bottomTrailing),
+                            lineWidth: 2
+                        )
+                )
                 Text(name)
                     .font(.system(size: 10.5, weight: .bold))
                     .foregroundStyle(.white)
@@ -378,6 +383,18 @@ struct KWorldHubView: View {
                 }
             }
         }
+    }
+
+    private func applyRequestedTab(_ requested: String?) {
+        guard let requested else { return }
+        switch requested {
+        case "studyo": tab = .studyo
+        case "magaza": tab = .magaza
+        case "gorevler": tab = .gorevler
+        case "yardimci": tab = .yardimci
+        default: tab = .akis
+        }
+        model.worldHubRequestedTab = nil
     }
 
     private var studyoBody: some View {
