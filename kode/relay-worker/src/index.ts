@@ -90,7 +90,7 @@ const FEED_PATHS = new Set(["/v1/feed/put", "/v1/feed/get", "/v1/feed/list", "/v
 const WORLD_PATHS = new Set(["/v1/world/put", "/v1/world/get", "/v1/world/list", "/v1/world/delete", "/v1/world/report", "/v1/world/block", "/v1/world/unblock", "/v1/world/blocks", "/v1/world/spark"]);
 
 const PUSH_PATHS = new Set(["/v1/push/register", "/v1/push/prefs", "/v1/push/notify"]);
-const pushDedup = new MemoryCache<true>(60_000);
+const pushDedup = new MemoryCache<true>(600_000);
 
 const SFU_PATHS = new Set([
   "/v1/sfu/status",
@@ -762,22 +762,43 @@ async function dispatchAlertPush(
   if (!apnsConfigured(env)) {
     return { sent: 0, skipped: input.recipients.length, c: "apns_unconfigured" };
   }
+  let sent = 0;
+  let skipped = 0;
+  const pendingRecipients: string[] = [];
+  for (const recipient of input.recipients) {
+    if (input.eventId) {
+      const dedupKey = `${input.sender}:${recipient}:${input.kind}:${input.eventId}`;
+      if (pushDedup.get(dedupKey)) {
+        skipped += 1;
+        continue;
+      }
+    }
+    pendingRecipients.push(recipient);
+  }
+  if (pendingRecipients.length === 0) {
+    return { sent, skipped };
+  }
+
   const lookup = await accountFetch(
     env,
     request,
     "/apns/targets",
-    jsonBytes({ identities: input.recipients }),
+    jsonBytes({
+      identities: pendingRecipients,
+      sender: input.sender,
+      kind: input.kind,
+      eventId: input.eventId,
+      threadId: input.threadId,
+    }),
     input.sender,
   );
   if (!lookup.ok) {
     return { sent: 0, skipped: input.recipients.length, c: "lookup_failed" };
   }
   const parsed = (await lookup.json()) as {
-    targets?: Array<{ identity: string; token: string; prefs: PushPrefs | null }>;
+    targets?: Array<{ identity: string; token: string; prefs: PushPrefs | null; deduped?: boolean }>;
   };
   const targets = Array.isArray(parsed.targets) ? parsed.targets : [];
-  let sent = 0;
-  let skipped = 0;
   const nowMs = Date.now();
   const eligible: Array<{ identity: string; token: string }> = [];
 
@@ -786,13 +807,11 @@ async function dispatchAlertPush(
       skipped += 1;
       continue;
     }
-    if (input.eventId) {
-      const dedupKey = `${input.sender}:${target.identity}:${input.kind}:${input.eventId}`;
-      if (pushDedup.get(dedupKey)) {
-        skipped += 1;
-        continue;
-      }
-      pushDedup.set(dedupKey, true);
+    const dedupKey = input.eventId ? `${input.sender}:${target.identity}:${input.kind}:${input.eventId}` : "";
+    if (target.deduped) {
+      if (dedupKey) pushDedup.set(dedupKey, true);
+      skipped += 1;
+      continue;
     }
     if (
       !shouldDeliverPush(target.prefs, {
@@ -804,6 +823,9 @@ async function dispatchAlertPush(
     ) {
       skipped += 1;
       continue;
+    }
+    if (dedupKey) {
+      pushDedup.set(dedupKey, true);
     }
     eligible.push({ identity: target.identity, token: target.token });
   }
