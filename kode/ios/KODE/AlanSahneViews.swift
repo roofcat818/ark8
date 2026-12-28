@@ -140,7 +140,7 @@ struct AlanCanliSahneView: View {
             if let alan { AlanSahneRoomsSheet(alan: alan, selectedRoomID: $selectedRoomID) }
         }
         .sheet(isPresented: $showInvite) {
-            if let alan { AlanFriendInviteSheet(alan: alan) }
+            if let alan, isAdmin(alan) { AlanFriendInviteSheet(alan: alan) }
         }
         .sheet(isPresented: $showOverview) {
             if let alan {
@@ -293,21 +293,23 @@ struct AlanCanliSahneView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 8) {
-                Button { showInvite = true } label: {
-                    HStack(spacing: 6) {
-                        KODEIcon(kind: .invite, size: 14)
-                        Text("Davet")
+                if isAdmin(alan) {
+                    Button { showInvite = true } label: {
+                        HStack(spacing: 6) {
+                            KODEIcon(kind: .invite, size: 14)
+                            Text("Davet")
+                        }
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(AlanSahneTheme.text)
+                            .padding(.horizontal, 10)
+                            .frame(height: 34)
+                            .background(AlanSahneTheme.elevated)
+                            .clipShape(Capsule())
+                            .overlay(Capsule().stroke(AlanSahneTheme.hairline, lineWidth: 1))
                     }
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(AlanSahneTheme.text)
-                        .padding(.horizontal, 10)
-                        .frame(height: 34)
-                        .background(AlanSahneTheme.elevated)
-                        .clipShape(Capsule())
-                        .overlay(Capsule().stroke(AlanSahneTheme.hairline, lineWidth: 1))
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Davet")
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Davet")
                 Menu {
                     Button("Üyeler") { showMembers = true }
                     Button("Odalar") { showRooms = true }
@@ -318,9 +320,11 @@ struct AlanCanliSahneView: View {
                     Button(model.isAlanMuted(alan) ? "Sesi Aç" : "Sessize Al") {
                         model.muteAlan(alan, muted: !model.isAlanMuted(alan))
                     }
-                    Button("Davet Bağlantısı") {
-                        UIPasteboard.general.string = model.alanShareLink(alan)
-                        model.toast = "Davet bağlantısı kopyalandı"
+                    if isAdmin(alan) {
+                        Button("Davet Bağlantısı") {
+                            UIPasteboard.general.string = model.alanShareLink(alan)
+                            model.toast = "Davet bağlantısı kopyalandı"
+                        }
                     }
                 } label: {
                     KODEIcon(kind: .settings, size: 16)
