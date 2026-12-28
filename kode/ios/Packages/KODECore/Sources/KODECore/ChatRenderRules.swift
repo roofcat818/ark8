@@ -8,8 +8,9 @@ public enum ChatRenderRules {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed == "Titreşim" || trimmed == "Titreşim gönderdin" { return true }
         if trimmed == "Spark titreşim" || trimmed == "Spark titreşim gönderdin" { return true }
+        if trimmed == "Lightning gönderdin" || trimmed == "Lightning gönderdi" { return true }
         let lower = trimmed.lowercased()
-        return lower.hasSuffix("titreşim gönderdi") || lower.hasSuffix("sana titreşim gönderdi") || lower.contains("spark titreşim")
+        return lower.hasSuffix("titreşim gönderdi") || lower.hasSuffix("sana titreşim gönderdi") || lower.contains("spark titreşim") || lower.hasSuffix("lightning gönderdi") || lower.hasSuffix("lightning gönderdin")
     }
 
     /// Contact cards render only when the payload itself is a contact card.
@@ -133,13 +134,13 @@ public enum NotificationCopy {
     public static func action(kind: String, text: String) -> String {
         switch kind {
         case "spark", "like":
-            return "Spark gönderdi"
+            return "Lightning gönderdi"
         case "groupInvite":
             return "Gruba davet etti · \(inviteTitle(text, fallback: "Grup"))"
         case "alanInvite":
             return "Alana davet etti · \(inviteTitle(text, fallback: "Alan"))"
         case "nudge":
-            return "Titreşim gönderdi"
+            return "Lightning gönderdi"
         case "missed":
             return "Cevapsız arama"
         case "friend":
@@ -151,8 +152,9 @@ public enum NotificationCopy {
             return trimmed.isEmpty ? "Yorum yaptı" : trimmed
         default:
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            if trimmed.localizedCaseInsensitiveContains("spark") { return "Spark gönderdi" }
-            if trimmed.localizedCaseInsensitiveContains("titreşim") { return "Titreşim gönderdi" }
+            if trimmed.localizedCaseInsensitiveContains("spark") { return "Lightning gönderdi" }
+            if trimmed.localizedCaseInsensitiveContains("titreşim") { return "Lightning gönderdi" }
+            if trimmed.localizedCaseInsensitiveContains("lightning") { return "Lightning gönderdi" }
             return trimmed.isEmpty ? "Bildirim" : trimmed
         }
     }

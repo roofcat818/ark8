@@ -86,6 +86,11 @@ struct KODEMascotAvatar: View {
             }
             .frame(width: size, height: size)
             .clipShape(Circle())
+            .overlay {
+                if style == .spark {
+                    KlasikSparkRingOverlay(size: size, animated: animated)
+                }
+            }
         }
         .frame(width: size, height: size)
     }
@@ -134,21 +139,7 @@ struct AvatarFrameRing: View {
             // Spark character frames are drawn inside SparkCharacterBadge.
             EmptyView()
         } else if frameID == "spark" {
-            TimelineView(.animation(minimumInterval: animated ? 1.0 / 20.0 : 10, paused: !animated)) { context in
-                let t = context.date.timeIntervalSinceReferenceDate
-                Circle()
-                    .stroke(
-                        AngularGradient(
-                            colors: [Color(hex: "FFF4C2"), Color(hex: "F5B544"), Color(hex: "F472B6"), Color(hex: "FFF4C2")],
-                            center: .center,
-                            angle: .degrees(animated ? t * 50 : 0)
-                        ),
-                        lineWidth: max(2.5, size * 0.08)
-                    )
-                    .frame(width: size + 8, height: size + 8)
-                    .shadow(color: Color(hex: "F5B544").opacity(0.7), radius: 6)
-            }
-            .frame(width: size + 8, height: size + 8)
+            KlasikSparkRingOverlay(size: size, animated: animated)
         }
     }
 }

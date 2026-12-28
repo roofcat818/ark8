@@ -1356,8 +1356,7 @@ enum ChatPreview {
         case .feedVideo: return message.text.isEmpty ? "Video" : message.text
         case .invite: return message.text.localizedCaseInsensitiveContains("grup") ? "Grup daveti" : "Alan daveti"
         case .nudge:
-            if message.text.localizedCaseInsensitiveContains("spark") { return "Spark titreşim" }
-            return message.outgoing ? "Titreşim gönderdin" : (message.text.isEmpty ? "Titreşim" : message.text)
+            return message.outgoing ? "Lightning gönderdin" : "Lightning gönderdi"
         default: break
         }
         let text = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1480,9 +1479,8 @@ struct NudgeSystemLine: View {
     }
 
     private var nudgeCaption: String {
-        if sparkLine { return message.outgoing ? "Spark titreşim gönderdin" : "Spark titreşim" }
-        if message.outgoing { return "Titreşim gönderdin" }
-        return "\(name) titreşim gönderdi"
+        if message.outgoing { return "Lightning gönderdin" }
+        return "Lightning gönderdi"
     }
 }
 

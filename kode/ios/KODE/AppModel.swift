@@ -422,6 +422,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         return nil
     }
 
+    var sparkAvatarMotionEnabled: Bool {
+        !settings.reduceMotion && !UIAccessibility.isReduceMotionEnabled
+    }
+
     func avatarAnimated(personID: String? = nil, name: String = "", callIdentity: String? = nil) -> Bool {
         if let resolved = resolvedPersonID(personID: personID, name: name, callIdentity: callIdentity) {
             if resolved == kodeID { return profile.avatarAnimated }
@@ -2748,7 +2752,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 id: UUID().uuidString,
                 contactID: contact.id,
                 kind: .nudge,
-                text: activeSparkCharacter == .mistik ? "Sparkle Mıstık titreşim gönderdin" : (usesSparkAvatar() ? "Spark titreşim gönderdin" : "Titreşim gönderdin"),
+                text: "Lightning gönderdin",
                 audioFile: nil,
                 mediaFile: nil,
                 outgoing: true,
@@ -5906,7 +5910,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             waveform = VoiceNoteFormat.fallbackBars(seed: audio ?? payload.senderKodeID)
         case .nudge:
             kind = .nudge
-            text = usesSparkAvatar(contact: contact) ? "Spark titreşim" : "\(contact.shownName) titreşim gönderdi"
+            text = "Lightning gönderdi"
         case .viewOnce:
             if let wire = try? JSONDecoder().decode(ViewOncePhotoWire.self, from: payload.body) {
                 Task { await self.ingestViewOncePhoto(wire, from: contact, messageID: payload.messageID) }

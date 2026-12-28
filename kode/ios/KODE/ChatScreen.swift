@@ -589,7 +589,7 @@ struct ChatScreen: View {
                 }
                 if let quote = message.payloadJSON.flatMap({ FeedQuoteWire.unpack(Data($0.utf8)) }) {
                     if quote.spark {
-                        SparkNoticeBubble(quote: quote)
+                        SparkNoticeBubble(quote: quote, outgoing: message.outgoing)
                     } else {
                         FeedQuoteCard(quote: quote)
                     }
@@ -1931,13 +1931,14 @@ struct FeedQuoteCard: View {
 struct SparkNoticeBubble: View {
     @EnvironmentObject var model: AppModel
     let quote: FeedQuoteWire
+    var outgoing: Bool = false
     @State private var shimmer = false
 
     var body: some View {
         HStack(spacing: 10) {
             SparkGlowMark(size: 36)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Spark gönderdi ✨")
+                Text(outgoing ? "Lightning gönderdin ✨" : "Lightning gönderdi ✨")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(model.palette.text)
                 Text("Hikâye")

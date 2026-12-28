@@ -1559,8 +1559,9 @@ struct KaptanAnimatedProfileCoverView: View {
                             .position(x: w * 0.5, y: h * 0.74)
                     }
 
-                    // ONE single Kaptan Tuş relaxing peacefully in place in the water
-                    Image("KaptanFull_boat")
+                    // ONE single Kaptan Tuş relaxing peacefully in place in the water.
+                    // Cover art omits the seated character's gloves; curtain hands stay separate.
+                    Image("KaptanFull_boat_cover")
                         .resizable()
                         .scaledToFit()
                         .frame(width: boatSize, height: boatSize)

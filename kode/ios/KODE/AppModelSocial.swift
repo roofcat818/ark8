@@ -1300,10 +1300,10 @@ extension AppModel {
             }
             if result.ok || result.code == "duplicate_spark" {
                 if live.kind == "story" {
-                    notifyFeedAuthor(live, kind: "spark", text: "hikâyene Spark gönderdi")
-                    sendStoryCard(live, body: "Hikayene Spark gönderdi", spark: true)
+                    notifyFeedAuthor(live, kind: "spark", text: "hikâyene Lightning gönderdi")
+                    sendStoryCard(live, body: "Hikayene Lightning gönderdi", spark: true)
                 } else {
-                    notifyFeedAuthor(live, kind: "spark", text: "gönderine Spark gönderdi")
+                    notifyFeedAuthor(live, kind: "spark", text: "gönderine Lightning gönderdi")
                 }
                 await refreshFeedReactions(live)
                 await refreshSparkCount()
@@ -1622,7 +1622,7 @@ extension AppModel {
     func sendFeedQuote(_ text: String, quote: FeedQuoteWire, to contact: Contact) {
         var wire = quote
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        wire.body = trimmed.isEmpty ? (quote.spark ? "Hikayene Spark gönderdi" : (quote.caption.isEmpty ? "Gönderi" : quote.caption)) : trimmed
+        wire.body = trimmed.isEmpty ? (quote.spark ? "Hikayene Lightning gönderdi" : (quote.caption.isEmpty ? "Gönderi" : quote.caption)) : trimmed
         guard let payload = wire.pack(), let json = String(data: payload, encoding: .utf8) else { return }
         sendTextPlain(wire.body, to: contact, replyTo: nil, payloadJSON: json, suppressPush: wire.spark)
         if wire.spark {

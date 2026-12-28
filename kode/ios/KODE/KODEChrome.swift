@@ -133,7 +133,7 @@ struct IncomingBannerView: View {
                     }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(banner.name).font(.subheadline.weight(.semibold))
-                        Text(banner.isNudge ? (banner.preview.localizedCaseInsensitiveContains("spark") ? "Spark titreşim" : "Titreşim gönderdi") : banner.preview).font(.caption).lineLimit(1)
+                        Text(banner.isNudge ? "Lightning gönderdi" : banner.preview).font(.caption).lineLimit(1)
                     }
                     Spacer(minLength: 4)
                 }
