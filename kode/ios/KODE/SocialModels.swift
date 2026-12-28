@@ -149,6 +149,7 @@ struct KodeAlan: Identifiable, Codable, Equatable {
     var sparkAvatarCharacter: SparkCharacterID? { SparkCharacterID.from(presetRaw: iconStyle) }
     var usesMistikAvatar: Bool { iconStyle == "mistik" }
     var usesSparkCharacterAvatar: Bool { sparkAvatarCharacter != nil }
+    var chatRooms: [KodeAlanRoom] { rooms.filter { !$0.isVoice } }
 
     enum CodingKeys: String, CodingKey {
         case id, name, detail, iconJPEG, iconStyle, iconFrameStyle, inviteCardStyle, key, inviteCode, members, rooms, createdAt, profileUpdatedAt

@@ -957,7 +957,7 @@ struct AlanSettingsView: View {
                     .font(KODEType.caption)
                     .foregroundStyle(model.palette.secondary)
                     .lineLimit(2)
-                Text("\(alan.members.count)/\(KodeLimits.alanMembersMax) üye · \(alan.rooms.count)/\(KodeLimits.roomsPerAlanMax) oda")
+                Text("\(alan.members.count)/\(KodeLimits.alanMembersMax) üye · \(alan.chatRooms.count)/\(KodeLimits.roomsPerAlanMax) oda")
                     .font(KODEType.caption.weight(.semibold))
                     .foregroundStyle(model.palette.accent)
             }
@@ -1135,12 +1135,12 @@ struct AlanSettingsView: View {
         KODEGroupedCard(title: "Odalar") {
             VStack(spacing: 0) {
                 List {
-                    ForEach(alan.rooms) { room in
+                    ForEach(alan.chatRooms) { room in
                         HStack {
-                            Image(systemName: room.isVoice ? "speaker.wave.2.fill" : "bubble.left")
-                                .foregroundStyle(model.palette.accent)
+                            Image(systemName: "bubble.left")
+                                .foregroundStyle(AlanSahneTheme.accent)
                                 .frame(width: 22)
-                            Text(room.name).foregroundStyle(model.palette.text)
+                            Text(alanRoomDisplayName(room.name)).foregroundStyle(model.palette.text)
                             Spacer()
                         }
                         .listRowBackground(model.palette.surface)
@@ -1157,22 +1157,20 @@ struct AlanSettingsView: View {
                     }
                     .onMove { source, destination in
                         guard isAdmin else { return }
-                        model.moveAlanRooms(alanID: alanID, from: source, to: destination)
+                        var next = alan.chatRooms
+                        next.move(fromOffsets: source, toOffset: destination)
+                        model.reorderAlanChatRooms(alanID: alanID, chatRooms: next)
                     }
                 }
                 .listStyle(.plain)
                 .scrollDisabled(true)
-                .frame(height: CGFloat(max(alan.rooms.count, 1)) * KODESpace.listMinRow)
+                .frame(height: CGFloat(max(alan.chatRooms.count, 1)) * KODESpace.listMinRow)
                 .environment(\.editMode, .constant(isAdmin ? .active : .inactive))
                 if isAdmin, alan.rooms.count < KodeLimits.roomsPerAlanMax {
-                    HStack {
-                        Button("Metin odası ekle") { roomKind = "text"; showAddRoom = true }
-                        Spacer()
-                        Button("Ses odası ekle") { roomKind = "voice"; showAddRoom = true }
-                    }
-                    .font(KODEType.caption.weight(.semibold))
-                    .foregroundStyle(model.palette.accent)
-                    .padding(14)
+                    Button("Metin odası ekle") { roomKind = "text"; showAddRoom = true }
+                        .font(KODEType.caption.weight(.semibold))
+                        .foregroundStyle(AlanSahneTheme.accent)
+                        .padding(14)
                 }
                 if isAdmin {
                     Text("Sıralamak için odayı basılı tutup sürükleyin.")

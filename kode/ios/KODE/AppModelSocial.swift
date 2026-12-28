@@ -539,6 +539,16 @@ extension AppModel {
         syncAlanCard(alanlar[idx])
     }
 
+    func reorderAlanChatRooms(alanID: String, chatRooms: [KodeAlanRoom]) {
+        guard let idx = alanlar.firstIndex(where: { $0.id == alanID }),
+              alanlar[idx].members.first(where: { $0.id == kodeID })?.role == .admin else { return }
+        let hidden = alanlar[idx].rooms.filter(\.isVoice)
+        alanlar[idx].rooms = chatRooms + hidden
+        persist()
+        publishAlanInvite(alanlar[idx])
+        syncAlanCard(alanlar[idx])
+    }
+
     func setAlanMemberRole(_ memberID: String, alanID: String, role: GroupRole) {
         guard let idx = alanlar.firstIndex(where: { $0.id == alanID }),
               alanlar[idx].members.first(where: { $0.id == kodeID })?.role == .admin,

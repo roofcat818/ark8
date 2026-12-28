@@ -32,6 +32,7 @@ struct AlanCanliSahneView: View {
     @State private var showMembers = false
     @State private var showRooms = false
     @State private var showInvite = false
+    @State private var showOverview = false
     @State private var showAddRoom = false
     @State private var roomName = ""
     @State private var voicePresence: [String: Int] = [:]
@@ -46,10 +47,10 @@ struct AlanCanliSahneView: View {
 
     private var room: KodeAlanRoom? {
         guard let alan else { return nil }
-        if let selectedRoomID, let match = alan.rooms.first(where: { $0.id == selectedRoomID }) {
+        if let selectedRoomID, let match = alan.chatRooms.first(where: { $0.id == selectedRoomID }) {
             return match
         }
-        return alan.rooms.first(where: { !$0.isVoice }) ?? alan.rooms.first
+        return alan.chatRooms.first ?? alan.rooms.first
     }
 
     var body: some View {
@@ -79,8 +80,8 @@ struct AlanCanliSahneView: View {
         }
         .onChange(of: selectedAlanID) { _, id in
             model.viewingAlanID = id
-            if let alan, let preferred = alan.rooms.first(where: { !$0.isVoice }) ?? alan.rooms.first {
-                if selectedRoomID == nil || alan.rooms.contains(where: { $0.id == selectedRoomID }) == false {
+            if let alan, let preferred = alan.chatRooms.first ?? alan.rooms.first {
+                if selectedRoomID == nil || alan.chatRooms.contains(where: { $0.id == selectedRoomID }) == false {
                     selectedRoomID = preferred.id
                 }
             }
@@ -132,6 +133,15 @@ struct AlanCanliSahneView: View {
         .sheet(isPresented: $showInvite) {
             if let alan { AlanFriendInviteSheet(alan: alan) }
         }
+        .sheet(isPresented: $showOverview) {
+            if let alan {
+                AlanGenelBakisSheet(
+                    alan: alan,
+                    summaries: masaSummaries,
+                    selectedRoomID: $selectedRoomID
+                )
+            }
+        }
     }
 
     private var seatedAlan: KodeAlan? {
@@ -150,6 +160,23 @@ struct AlanCanliSahneView: View {
     private func sahne(alan: KodeAlan, room: KodeAlanRoom) -> some View {
         VStack(spacing: 0) {
             spaceRail(alan: alan)
+            Button { showOverview = true } label: {
+                HStack(spacing: 6) {
+                    Text(alan.name)
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(AlanSahneTheme.text)
+                        .lineLimit(1)
+                    Image(systemName: "chevron.down")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(AlanSahneTheme.secondary)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(alan.name), Alan genel bakış")
             if model.isSeatedAtMasa(alanID: alan.id), model.alanMasaPresentation != .kucuk {
                 CanliMasaOrtaCard(alan: alan, summary: currentMasaSummary(alan))
                     .padding(.horizontal, 16)
@@ -187,10 +214,10 @@ struct AlanCanliSahneView: View {
         HStack(alignment: .center, spacing: 8) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
-                    ForEach(model.alanlar) { item in
+                    ForEach(model.orderedAlanlar()) { item in
                         Button {
                             selectedAlanID = item.id
-                            selectedRoomID = item.rooms.first(where: { !$0.isVoice })?.id ?? item.rooms.first?.id
+                            selectedRoomID = item.chatRooms.first?.id ?? item.rooms.first?.id
                         } label: {
                             VStack(spacing: 4) {
                                 ZStack(alignment: .bottomTrailing) {
@@ -206,15 +233,35 @@ struct AlanCanliSahneView: View {
                                             .overlay(Circle().stroke(AlanSahneTheme.background, lineWidth: 1.5))
                                             .offset(x: 2, y: 2)
                                     }
+                                    if model.isAlanPinned(item.id) {
+                                        Image(systemName: "pin.fill")
+                                            .font(.system(size: 8, weight: .bold))
+                                            .foregroundStyle(Color.black)
+                                            .padding(3)
+                                            .background(AlanSahneTheme.accent)
+                                            .clipShape(Circle())
+                                            .offset(x: -2, y: 2)
+                                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                                    }
                                 }
+                                .frame(width: 44, height: 44)
                                 Text(item.name)
                                     .font(.caption2.weight(item.id == alan.id ? .bold : .medium))
                                     .foregroundStyle(item.id == alan.id ? AlanSahneTheme.text : AlanSahneTheme.secondary)
                                     .lineLimit(1)
+                                    .truncationMode(.tail)
                                     .frame(width: 56)
                             }
+                            .frame(width: 56)
                         }
                         .buttonStyle(.plain)
+                        .contextMenu {
+                            if model.isAlanPinned(item.id) {
+                                Button("Sabitlemeyi kaldır") { model.unpinAlan(item.id) }
+                            } else {
+                                Button("Başa sabitle") { model.pinAlanToFront(item.id) }
+                            }
+                        }
                     }
                     Menu {
                         Button("Alan Oluştur") { showCreate = true }
@@ -355,7 +402,14 @@ struct AlanCanliSahneView: View {
         var summaries: [String: RosterSummary] = [:]
         for item in model.alanlar {
             var count = 0
-            if let room = model.masaRoom(for: item),
+            let rooms = item.chatRooms.isEmpty ? item.rooms : item.chatRooms
+            for room in rooms {
+                if let summary = await model.refreshRoomSummary(alanID: item.id, roomID: room.id) {
+                    summaries[room.id] = summary
+                    count += summary.count
+                }
+            }
+            if count == 0, let room = model.masaRoom(for: item),
                let summary = await model.refreshRoomSummary(alanID: item.id, roomID: room.id) {
                 summaries[room.id] = summary
                 count = summary.count
@@ -1002,7 +1056,7 @@ struct AlanSahneRoomsSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 8) {
-                    ForEach(alan.rooms) { room in
+                    ForEach(alan.chatRooms) { room in
                         Button {
                             selectedRoomID = room.id
                             dismiss()
@@ -1031,5 +1085,194 @@ struct AlanSahneRoomsSheet: View {
             .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton { dismiss() } } }
         }
         .presentationDetents([.medium])
+    }
+}
+
+struct AlanGenelBakisSheet: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    let alan: KodeAlan
+    let summaries: [String: RosterSummary]
+    @Binding var selectedRoomID: String?
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    header
+                    roomsSection
+                    membersSection
+                }
+                .padding(16)
+            }
+            .background(AlanSahneTheme.background.ignoresSafeArea())
+            .navigationTitle("Alan Genel Bakış")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton { dismiss() } } }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(alan.name)
+                .font(.title3.weight(.bold))
+                .foregroundStyle(AlanSahneTheme.text)
+            Text("\(alan.chatRooms.count) oda · \(alan.members.count) üye · \(seatedTotal) kişi masada")
+                .font(.caption)
+                .foregroundStyle(AlanSahneTheme.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(AlanSahneTheme.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(AlanSahneTheme.hairline, lineWidth: 1)
+        )
+    }
+
+    private var roomsSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Odalar & Canlı Masalar")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(AlanSahneTheme.secondary)
+            ForEach(alan.chatRooms) { room in
+                Button {
+                    selectedRoomID = room.id
+                    dismiss()
+                } label: {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text(alanRoomDisplayName(room.name))
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(AlanSahneTheme.text)
+                            Spacer()
+                            if selectedRoomID == room.id {
+                                Image(systemName: "checkmark")
+                                    .foregroundStyle(AlanSahneTheme.accent)
+                            }
+                        }
+                        Text(occupancyLabel(for: room))
+                            .font(.caption)
+                            .foregroundStyle(AlanSahneTheme.secondary)
+                        let people = seatedPeople(for: room)
+                        if !people.isEmpty {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 8) {
+                                    ForEach(people, id: \.self) { identity in
+                                        HStack(spacing: 6) {
+                                            KAvatar(name: displayName(identity), personID: memberID(identity), callIdentity: identity, size: 22)
+                                            Text(displayName(identity))
+                                                .font(.caption2.weight(.semibold))
+                                                .foregroundStyle(AlanSahneTheme.text)
+                                                .lineLimit(1)
+                                        }
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 4)
+                                        .background(AlanSahneTheme.elevated)
+                                        .clipShape(Capsule())
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .padding(14)
+                    .background(AlanSahneTheme.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .stroke(selectedRoomID == room.id ? AlanSahneTheme.accent.opacity(0.55) : AlanSahneTheme.hairline, lineWidth: 1)
+                    )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private var membersSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Üyeler")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(AlanSahneTheme.secondary)
+            ForEach(alan.members) { member in
+                HStack(spacing: 10) {
+                    KAvatar(name: member.displayName, personID: member.id, size: 34)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(member.displayName)
+                                .foregroundStyle(AlanSahneTheme.text)
+                            if member.role == .admin {
+                                Text("Yönetici")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(Color.black)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(AlanSahneTheme.accent)
+                                    .clipShape(Capsule())
+                            }
+                        }
+                        Text(memberStatus(member))
+                            .font(.caption)
+                            .foregroundStyle(AlanSahneTheme.secondary)
+                    }
+                    Spacer()
+                }
+                .padding(12)
+                .background(AlanSahneTheme.surface)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+        }
+    }
+
+    private var seatedTotal: Int {
+        let ids = Set(alan.chatRooms.flatMap { seatedPeople(for: $0) })
+        if !ids.isEmpty { return ids.count }
+        if model.isSeatedAtMasa(alanID: alan.id) {
+            return max(model.sfuRoster?.participants.count ?? 1, 1)
+        }
+        return 0
+    }
+
+    private func seatedPeople(for room: KodeAlanRoom) -> [String] {
+        if model.isSeatedAtMasa(alanID: alan.id),
+           model.hangoutRoomID == room.id,
+           let roster = model.sfuRoster?.participants.map(\.identity),
+           !roster.isEmpty {
+            return roster
+        }
+        return summaries[room.id]?.identities ?? []
+    }
+
+    private func occupancyLabel(for room: KodeAlanRoom) -> String {
+        let count = seatedPeople(for: room).count
+        return count > 0 ? "\(count) kişi masada" : "Masa boş"
+    }
+
+    private func memberStatus(_ member: GroupMember) -> String {
+        if alan.chatRooms.contains(where: { room in
+            seatedPeople(for: room).contains(where: { identity in
+                identity == member.id || model.relayIdentity(for: member.signingPub) == identity
+            })
+        }) {
+            return "Masada"
+        }
+        return model.memberActivity(for: member)
+    }
+
+    private func memberID(_ identity: String) -> String? {
+        alan.members.first(where: { member in
+            member.id == identity || model.relayIdentity(for: member.signingPub) == identity
+        })?.id
+    }
+
+    private func displayName(_ identity: String) -> String {
+        if identity == model.localCallIdentity || identity == model.kodeID {
+            return model.profile.displayName.isEmpty ? "Sen" : model.profile.displayName
+        }
+        if let member = alan.members.first(where: { model.relayIdentity(for: $0.signingPub) == identity || $0.id == identity }) {
+            return member.displayName
+        }
+        return model.callDisplayName(for: identity)
     }
 }

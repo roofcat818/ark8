@@ -34,6 +34,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var masaSeatJoinedAt: [String: Date] = [:]
     @Published var masaPreferredSeat: Int?
     @Published var previewAlanMasaID: String?
+    @Published var pinnedAlanIDs: [String] = UserDefaults.standard.stringArray(forKey: "kode.pinnedAlanIDs") ?? []
     var rosterSummaries: [String: (RosterSummary, Date)] = [:]
     @Published var demoRoomOccupancy: [String: RosterSummary] = [:]
     @Published var pinnedThreadMessages: [String: [String]] = [:]
@@ -4185,6 +4186,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         return CallChrome.alanRoomIDs(from: contactID)?.alanID
     }
 
+    var hangoutRoomID: String? {
+        guard let contactID = activeCall?.contactID else { return nil }
+        return CallChrome.alanRoomIDs(from: contactID)?.roomID
+    }
+
     var showsAlanHangoutBar: Bool {
         showsMiniMasaBar
     }
@@ -4205,6 +4211,28 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     func masaRoom(for alan: KodeAlan) -> KodeAlanRoom? {
         alan.rooms.first(where: \.isVoice) ?? alan.rooms.first
+    }
+
+    func orderedAlanlar() -> [KodeAlan] {
+        let pinned = pinnedAlanIDs.compactMap { id in alanlar.first(where: { $0.id == id }) }
+        let rest = alanlar.filter { alan in !pinnedAlanIDs.contains(alan.id) }
+        return pinned + rest
+    }
+
+    func isAlanPinned(_ alanID: String) -> Bool {
+        pinnedAlanIDs.contains(alanID)
+    }
+
+    func pinAlanToFront(_ alanID: String) {
+        var next = pinnedAlanIDs.filter { $0 != alanID }
+        next.insert(alanID, at: 0)
+        pinnedAlanIDs = next
+        UserDefaults.standard.set(next, forKey: "kode.pinnedAlanIDs")
+    }
+
+    func unpinAlan(_ alanID: String) {
+        pinnedAlanIDs.removeAll { $0 == alanID }
+        UserDefaults.standard.set(pinnedAlanIDs, forKey: "kode.pinnedAlanIDs")
     }
 
     func isSeatedAtMasa(alanID: String) -> Bool {
