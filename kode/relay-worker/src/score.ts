@@ -24,16 +24,18 @@ export async function addScore(
   kind: string,
 ): Promise<{ ok: true; counted: boolean } | { ok: false; status: number; c: string }> {
   if (!env.FEED_BUCKET) return { ok: false, status: 503, c: "feed_unavailable" };
-  if (!AUTHOR_RE.test(author) || !AUTHOR_RE.test(actor) || !FEED_ID_RE.test(item) || !SCORE_KINDS.has(kind)) {
+  const normAuthor = author.trim().toLowerCase();
+  const normActor = actor.trim().toLowerCase();
+  if (!AUTHOR_RE.test(normAuthor) || !AUTHOR_RE.test(normActor) || !FEED_ID_RE.test(item) || !SCORE_KINDS.has(kind)) {
     return { ok: false, status: 400, c: "bad_score" };
   }
   if (kind === "unlike") return { ok: false, status: 400, c: "spark_locked" };
-  if (actor === author) return { ok: false, status: 403, c: "self_spark" };
-  const key = scoreObjectKey(author, item, actor);
+  if (normActor === normAuthor) return { ok: false, status: 403, c: "self_spark" };
+  const key = scoreObjectKey(normAuthor, item, normActor);
   const existing = await env.FEED_BUCKET.head(key);
   if (existing) return { ok: false, status: 409, c: "duplicate_spark" };
   await env.FEED_BUCKET.put(key, new Uint8Array([1]), {
-    customMetadata: { kind: "spark", actor, author, item },
+    customMetadata: { kind: "spark", actor: normActor, author: normAuthor, item },
   });
   return { ok: true, counted: true };
 }

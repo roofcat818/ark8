@@ -113,9 +113,7 @@ struct MistikCharacterAvatar: View {
             .clipShape(Circle())
         }
         .frame(width: size, height: size)
-        .contentShape(Circle())
-        .onTapGesture {
-            guard interactive else { return }
+        .modifier(MistikOptionalTapModifier(interactive: interactive) {
             KODEHaptics.soft()
             tapBurstTick += 1
             let choices = [2, 3, 4, 1]
@@ -124,7 +122,7 @@ struct MistikCharacterAvatar: View {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
                 if tapBurstTick == currentTick { tapEmoteIndex = nil }
             }
-        }
+        })
     }
 }
 
@@ -148,6 +146,26 @@ struct MistikProfileBadge: View {
         }
         .frame(width: size, height: size)
         .clipShape(Circle())
+        .allowsHitTesting(interactive)
+    }
+}
+
+/// Attaches a tap gesture only when the avatar is explicitly interactive so
+/// non-interactive badges inside buttons (story bubbles, lists, cards) never
+/// intercept or swallow the enclosing button's tap.
+private struct MistikOptionalTapModifier: ViewModifier {
+    let interactive: Bool
+    let action: () -> Void
+
+    func body(content: Content) -> some View {
+        if interactive {
+            content
+                .contentShape(Circle())
+                .onTapGesture(perform: action)
+        } else {
+            content
+                .allowsHitTesting(false)
+        }
     }
 }
 

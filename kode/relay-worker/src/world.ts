@@ -307,17 +307,19 @@ export async function countWorldSparks(env: Env, author: string): Promise<number
 }
 
 export async function worldSparkInfo(env: Env, viewer: string, author: string, id: string): Promise<WorldSparkInfo> {
-  if (!env.FEED_BUCKET || !AUTHOR_RE.test(author) || !WORLD_ID_RE.test(id)) return { sparkCount: 0, sparkedByMe: false };
+  const normViewer = viewer.trim().toLowerCase();
+  const normAuthor = author.trim().toLowerCase();
+  if (!env.FEED_BUCKET || !AUTHOR_RE.test(normAuthor) || !WORLD_ID_RE.test(id)) return { sparkCount: 0, sparkedByMe: false };
   let sparkCount = 0;
   let sparkedByMe = false;
   let cursor: string | undefined;
   do {
-    const listed = await listPrefix(env, worldSparkPrefix(author, id), cursor, 500);
+    const listed = await listPrefix(env, worldSparkPrefix(normAuthor, id), cursor, 500);
     for (const object of listed.objects) {
-      const actor = object.key.split("/").pop() ?? "";
-      if (!AUTHOR_RE.test(actor) || actor === author) continue;
+      const actor = (object.key.split("/").pop() ?? "").trim().toLowerCase();
+      if (!AUTHOR_RE.test(actor) || actor === normAuthor) continue;
       sparkCount += 1;
-      if (actor === viewer) sparkedByMe = true;
+      if (actor === normViewer) sparkedByMe = true;
     }
     cursor = listed.truncated ? listed.cursor : undefined;
   } while (cursor);
@@ -330,20 +332,23 @@ export async function addWorldSpark(
   id: string,
 ): Promise<{ ok: true; author: string; sparkCount: number; sparkedByMe: true } | { ok: false; status: number; c: string }> {
   if (!env.FEED_BUCKET) return { ok: false, status: 503, c: "feed_unavailable" };
-  if (!AUTHOR_RE.test(actor) || !WORLD_ID_RE.test(id)) return { ok: false, status: 400, c: "bad_world" };
+  const normActor = actor.trim().toLowerCase();
+  if (!AUTHOR_RE.test(normActor) || !WORLD_ID_RE.test(id)) return { ok: false, status: 400, c: "bad_world" };
   const meta = await readMeta(env, id);
   if (!meta) return { ok: false, status: 404, c: "world_missing" };
-  if (meta.author === actor) return { ok: false, status: 403, c: "self_spark" };
-  if ((await isWorldBlocked(env, actor, meta.author)) || (await isWorldBlocked(env, meta.author, actor))) {
+  const normAuthor = meta.author.trim().toLowerCase();
+  if (!AUTHOR_RE.test(normAuthor)) return { ok: false, status: 404, c: "world_missing" };
+  if (normAuthor === normActor) return { ok: false, status: 403, c: "self_spark" };
+  if ((await isWorldBlocked(env, normActor, normAuthor)) || (await isWorldBlocked(env, normAuthor, normActor))) {
     return { ok: false, status: 404, c: "world_missing" };
   }
-  const key = worldSparkKey(meta.author, id, actor);
+  const key = worldSparkKey(normAuthor, id, normActor);
   if (await env.FEED_BUCKET.head(key)) return { ok: false, status: 409, c: "duplicate_spark" };
   const wrote = await env.FEED_BUCKET.put(key, new Uint8Array([1]), {
     onlyIf: { etagDoesNotMatch: "*" },
-    customMetadata: { kind: "world_spark", actor, author: meta.author, item: id, at: String(Date.now()) },
+    customMetadata: { kind: "world_spark", actor: normActor, author: normAuthor, item: id, at: String(Date.now()) },
   });
   if (!wrote) return { ok: false, status: 409, c: "duplicate_spark" };
-  const info = await worldSparkInfo(env, actor, meta.author, id);
-  return { ok: true, author: meta.author, sparkCount: info.sparkCount, sparkedByMe: true };
+  const info = await worldSparkInfo(env, normActor, normAuthor, id);
+  return { ok: true, author: normAuthor, sparkCount: info.sparkCount, sparkedByMe: true };
 }

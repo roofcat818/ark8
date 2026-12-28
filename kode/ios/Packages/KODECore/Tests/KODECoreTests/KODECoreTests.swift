@@ -1906,4 +1906,24 @@ final class KODECoreTests: XCTestCase {
         XCTAssertEqual(SparkPoints.balanceFifths(earnedFifths: 3, spent: 2), 0)
     }
 
+    func testWorldStoryOwnershipAndSelfSparkBlock() {
+        let own = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2"
+        let other = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+
+        XCTAssertTrue(WorldStories.isOwnStory(authorID: own, ownIdentity: own))
+        XCTAssertTrue(WorldStories.isOwnStory(authorID: "  \(own.uppercased())  ", ownIdentity: own))
+        XCTAssertTrue(WorldStories.isOwnStory(authorID: other, ownIdentity: own, serverIsOwn: true))
+        XCTAssertFalse(WorldStories.isOwnStory(authorID: other, ownIdentity: own))
+        XCTAssertFalse(WorldStories.isOwnStory(authorID: "", ownIdentity: own))
+
+        // Self-Spark is always blocked (World and friends stories).
+        XCTAssertFalse(WorldStories.canSpark(authorID: own, ownIdentity: own, sparkedByMe: false))
+        XCTAssertFalse(WorldStories.canSpark(authorID: own.uppercased(), ownIdentity: own, sparkedByMe: false))
+        XCTAssertFalse(WorldStories.canSpark(authorID: other, ownIdentity: own, sparkedByMe: false, serverIsOwn: true))
+
+        // Other users' stories can be Sparked once.
+        XCTAssertTrue(WorldStories.canSpark(authorID: other, ownIdentity: own, sparkedByMe: false))
+        XCTAssertFalse(WorldStories.canSpark(authorID: other, ownIdentity: own, sparkedByMe: true))
+    }
+
 }
