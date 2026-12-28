@@ -265,19 +265,26 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func setProfilePhoto(_ data: Data) {
-        var cleaned = MediaSanitizer.stripEXIF(from: data)
+        var cleaned = Self.compressProfilePhotoForBackup(MediaSanitizer.stripEXIF(from: data), maxBytes: 240_000)
+            ?? MediaSanitizer.stripEXIF(from: data)
         if let old = profile.photoFile { vault.deleteBlob(old) }
+        if profile.avatarPreset == .spark {
+            profile.avatarPreset = .classicOne
+            profile.avatarSymbol = AvatarPreset.classicOne.symbol
+        }
         profile.photoFile = vault.writeBlob(cleaned, name: "avatar.sealed.jpg")
         MemoryZeroize.wipe(&cleaned)
         persist()
-        broadcastProfile()
+        broadcastProfile(force: true)
+        toast = "Profil fotoğrafı güncellendi"
     }
 
     func removeProfilePhoto() {
         if let file = profile.photoFile { vault.deleteBlob(file) }
         profile.photoFile = nil
         persist()
-        broadcastProfile()
+        broadcastProfile(force: true)
+        toast = "Profil fotoğrafı silindi"
     }
 
     func contactImage(_ contact: Contact) -> UIImage? {
@@ -1564,8 +1571,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
         lastProfileBroadcast = Date()
         lastBroadcastPresence = profile.presence
+        let outgoingPhoto: Data? = force ? (profileThumbnail() ?? Data()) : nil
         let shared = profile.sharedProfile(
-            photoJPEG: force ? profileThumbnail() : nil,
+            photoJPEG: outgoingPhoto,
             shareAvatar: settings.shareAvatar,
             shareAbout: settings.shareAbout,
             hideNowPlaying: settings.hideNowPlaying,
@@ -1583,7 +1591,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             id: kodeID,
             preset: profile.avatarPreset.rawValue,
             frame: profile.avatarPreset.frameID,
-            photoB64: settings.shareAvatar ? profileThumbnail()?.base64EncodedString() : nil
+            photoB64: settings.shareAvatar ? (profileThumbnail()?.base64EncodedString() ?? "") : nil
         )
         guard let data = try? JSONEncoder().encode(card), let text = String(data: data, encoding: .utf8) else { return }
         for group in groups {
@@ -1603,9 +1611,14 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         if wire.preset == AvatarPreset.spark.rawValue {
             if let old = memberAvatarFiles[wire.id] { vault.deleteBlob(old) }
             memberAvatarFiles.removeValue(forKey: wire.id)
-        } else if let b64 = wire.photoB64, let data = Data(base64Encoded: b64), !data.isEmpty {
-            if let old = memberAvatarFiles[wire.id] { vault.deleteBlob(old) }
-            memberAvatarFiles[wire.id] = vault.writeBlob(data, name: "member-\(wire.id).jpg")
+        } else if let b64 = wire.photoB64 {
+            if b64.isEmpty {
+                if let old = memberAvatarFiles[wire.id] { vault.deleteBlob(old) }
+                memberAvatarFiles.removeValue(forKey: wire.id)
+            } else if let data = Data(base64Encoded: b64), !data.isEmpty {
+                if let old = memberAvatarFiles[wire.id] { vault.deleteBlob(old) }
+                memberAvatarFiles[wire.id] = vault.writeBlob(data, name: "member-\(wire.id).jpg")
+            }
         }
         UserDefaults.standard.set(memberAvatarFiles, forKey: "kode.memberAvatarFiles")
         UserDefaults.standard.set(memberAvatarPreset, forKey: "kode.memberAvatarPreset")
@@ -1641,9 +1654,14 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             if contact.avatarPreset == AvatarPreset.spark.rawValue {
                 if let old = contact.photoFile { vault.deleteBlob(old) }
                 contact.photoFile = nil
-            } else if let jpeg = shared.photoJPEG, !jpeg.isEmpty {
-                if let old = contact.photoFile { vault.deleteBlob(old) }
-                contact.photoFile = vault.writeBlob(jpeg, name: "peer-\(contact.id).jpg")
+            } else if let jpeg = shared.photoJPEG {
+                if jpeg.isEmpty {
+                    if let old = contact.photoFile { vault.deleteBlob(old) }
+                    contact.photoFile = nil
+                } else {
+                    if let old = contact.photoFile { vault.deleteBlob(old) }
+                    contact.photoFile = vault.writeBlob(jpeg, name: "peer-\(contact.id).jpg")
+                }
             }
         }
         if shared.aboutHidden {

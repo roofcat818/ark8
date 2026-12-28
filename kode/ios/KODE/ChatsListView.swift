@@ -44,7 +44,34 @@ struct ChatsListView: View {
                     KODEChip(title: "Tümü", selected: !unreadOnly && !groupsOnly) { unreadOnly = false; groupsOnly = false }
                     KODEChip(title: "Okunmamış", selected: unreadOnly) { unreadOnly = true; groupsOnly = false }
                     KODEChip(title: "Gruplar", selected: groupsOnly) { groupsOnly = true; unreadOnly = false }
-                    Spacer()
+                    Spacer(minLength: 4)
+                    NavigationLink {
+                        ArchivedChatsList()
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "archivebox")
+                                .font(.caption.weight(.semibold))
+                            Text("Arşiv")
+                                .font(.caption.weight(.semibold))
+                            if !model.archivedContacts.isEmpty {
+                                Text("\(model.archivedContacts.count)")
+                                    .font(.caption2.weight(.bold))
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 1)
+                                    .background(model.palette.accent.opacity(0.22))
+                                    .foregroundStyle(model.palette.accent)
+                                    .clipShape(Capsule())
+                            }
+                        }
+                        .foregroundStyle(model.palette.secondary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
+                        .background(model.palette.elevated)
+                        .clipShape(Capsule())
+                        .overlay(Capsule().stroke(model.palette.hairline, lineWidth: 1))
+                    }
+                    .buttonStyle(KODEPressButtonStyle())
+                    .accessibilityLabel("Arşivlenmiş mesajlar")
                 }
                 .padding(.horizontal, 16)
                 List {
@@ -76,11 +103,11 @@ struct ChatsListView: View {
                     }
                     if inboxItems.isEmpty {
                         KODEEmptyState(
-                            icon: "bubble.left.and.bubble.right",
-                            title: "Henüz sohbet yok",
-                            detail: "Bir kişiyi ekleyerek veya grup kurarak şifreli sohbet başlatın.",
-                            actionTitle: "Arkadaş ekle",
-                            action: { showAddFriend = true }
+                            icon: groupsOnly ? "person.3" : (unreadOnly ? "checkmark.bubble" : "bubble.left.and.bubble.right"),
+                            title: groupsOnly ? "Henüz grup yok" : (unreadOnly ? "Okunmamış mesaj yok" : "Henüz sohbet yok"),
+                            detail: groupsOnly
+                                ? "Yeni bir şifreli grup kurduğunda burada görünür."
+                                : (unreadOnly ? "Tüm mesajlarını okudun." : "Şifreli sohbetlerin burada listelenir.")
                         )
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)

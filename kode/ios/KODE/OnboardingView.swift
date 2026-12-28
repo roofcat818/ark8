@@ -175,7 +175,7 @@ struct AccountOnboardingView: View {
                         if mode == 1 {
                             authField("Takma ad", text: $nick)
                             ProfileAvatarView(size: 72)
-                            AvatarPresetPicker { preset in
+                            AvatarPresetPicker(includeSpark: false) { preset in
                                 model.chooseAvatarPreset(preset)
                             }
                         }

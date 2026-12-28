@@ -93,22 +93,69 @@ struct IdentityProfileSettings: View {
                 OwnNowPlayingCard()
                     .padding(.horizontal, 16)
                     .padding(.bottom, 12)
-                KODEGroupedCard(title: "Fotoğraf") {
-                    VStack(spacing: 12) {
+                KODEGroupedCard(title: "Profil Fotoğrafı") {
+                    VStack(spacing: 14) {
                         ProfileAvatarView(size: 96)
-                        AvatarPresetPicker { preset in
-                            model.chooseAvatarPreset(preset)
+                        Text(model.profile.photoFile != nil ? "Profil fotoğrafı kullanılıyor" : "Avatar kullanılıyor")
+                            .font(KODEType.caption)
+                            .foregroundStyle(model.palette.secondary)
+                        HStack(spacing: 10) {
+                            PhotosPicker(selection: $pickerItem, matching: .images) {
+                                Label(
+                                    model.profile.photoFile != nil ? "Fotoğrafı değiştir" : "Profil fotoğrafı ekle",
+                                    systemImage: "photo.badge.plus"
+                                )
+                                .font(KODEType.caption.weight(.semibold))
+                                .foregroundStyle(model.palette.onAccent)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 10)
+                                .background(model.palette.accent)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            }
+                            Button {
+                                showCamera = true
+                            } label: {
+                                Label("Kamera", systemImage: "camera")
+                                    .font(KODEType.caption.weight(.semibold))
+                                    .foregroundStyle(model.palette.text)
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 10)
+                                    .background(model.palette.elevated)
+                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(model.palette.hairline, lineWidth: 1))
+                            }
+                            .buttonStyle(KODEPressButtonStyle())
                         }
-                        PhotosPicker(selection: $pickerItem, matching: .images) { Text("Fotoğraf seç") }
-                        Button("Kamera") { showCamera = true }
                         if model.profile.photoFile != nil {
-                            Button("Fotoğrafı kaldır", role: .destructive) { model.removeProfilePhoto() }
+                            Button(role: .destructive) {
+                                model.removeProfilePhoto()
+                            } label: {
+                                Label("Profil fotoğrafını sil", systemImage: "trash")
+                                    .font(KODEType.caption.weight(.semibold))
+                                    .foregroundStyle(model.palette.danger)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 10)
+                                    .background(model.palette.danger.opacity(0.12))
+                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            }
+                            .buttonStyle(KODEPressButtonStyle())
                         }
                     }
                     .padding(14)
                     .frame(maxWidth: .infinity)
                 }
-                settingsFooter("Avatarın sohbetlerde ve Kimliğim kartında görünür.")
+                settingsFooter("Profil fotoğrafı eklediğinde konum ve cihaz bilgileri (EXIF) otomatik silinir. İstediğin zaman değiştirebilir veya silebilirsin.")
+
+                KODEGroupedCard(title: "Avatar Seç") {
+                    VStack(spacing: 10) {
+                        AvatarPresetPicker { preset in
+                            model.chooseAvatarPreset(preset)
+                        }
+                    }
+                    .padding(14)
+                    .frame(maxWidth: .infinity)
+                }
+                settingsFooter("Fotoğraf yerine avatar kullanmak istersen buradan seçebilirsin.")
                 KODEGroupedCard(title: "Kimlik") {
                     VStack(alignment: .leading, spacing: 10) {
                         if let username = UserDefaults.standard.string(forKey: "kode.username") {

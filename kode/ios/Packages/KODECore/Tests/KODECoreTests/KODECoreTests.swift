@@ -1343,6 +1343,32 @@ final class KODECoreTests: XCTestCase {
         XCTAssertEqual(SparkStoreCatalog.sparkAvatarPrice, SparkStoreCatalog.sparkAvatarTestPrice)
     }
 
+    func testWorldStoryGroupingAndNavigation() {
+        let t0 = Date(timeIntervalSince1970: 1_700_000_000)
+        let slots = WorldStories.groupByAuthor([
+            (id: "s2", authorID: "alice", createdAt: t0.addingTimeInterval(120)),
+            (id: "s3", authorID: "bob", createdAt: t0.addingTimeInterval(60)),
+            (id: "s1", authorID: "alice", createdAt: t0),
+        ])
+        XCTAssertEqual(slots, [
+            WorldStories.AuthorSlot(authorID: "alice", storyIDs: ["s1", "s2"]),
+            WorldStories.AuthorSlot(authorID: "bob", storyIDs: ["s3"]),
+        ])
+
+        let c0 = WorldStories.Cursor(authorIndex: 0, storyIndex: 0)
+        XCTAssertEqual(WorldStories.stepNext(from: c0, in: slots), WorldStories.Cursor(authorIndex: 0, storyIndex: 1))
+        XCTAssertEqual(WorldStories.stepNext(from: .init(authorIndex: 0, storyIndex: 1), in: slots), WorldStories.Cursor(authorIndex: 1, storyIndex: 0))
+        XCTAssertNil(WorldStories.stepNext(from: .init(authorIndex: 1, storyIndex: 0), in: slots))
+
+        XCTAssertEqual(WorldStories.stepPrevious(from: .init(authorIndex: 1, storyIndex: 0), in: slots), WorldStories.Cursor(authorIndex: 0, storyIndex: 1))
+        XCTAssertEqual(WorldStories.stepPrevious(from: .init(authorIndex: 0, storyIndex: 1), in: slots), WorldStories.Cursor(authorIndex: 0, storyIndex: 0))
+        XCTAssertEqual(WorldStories.stepPrevious(from: c0, in: slots), c0)
+
+        XCTAssertEqual(WorldStories.relativeAgeTurkish(createdAt: t0, now: t0.addingTimeInterval(20)), "Az önce")
+        XCTAssertEqual(WorldStories.relativeAgeTurkish(createdAt: t0, now: t0.addingTimeInterval(300)), "5 dk")
+        XCTAssertEqual(WorldStories.relativeAgeTurkish(createdAt: t0, now: t0.addingTimeInterval(7200)), "2 sa")
+    }
+
     func testWorldStoryModerationConstants() {
         XCTAssertEqual(WorldStories.dailyLimit, 10)
         XCTAssertEqual(WorldStories.hideAfterReports, 3)

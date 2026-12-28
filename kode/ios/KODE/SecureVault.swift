@@ -367,7 +367,7 @@ final class SecureVault {
             let mergedPhotoData: Data?
             if let localPhoto = local.profilePhotoData, !localPhoto.isEmpty {
                 mergedPhotoData = localPhoto
-            } else if mergedProfile.photoFile == nil, let serverPhoto = server.profilePhotoData, !serverPhoto.isEmpty {
+            } else if local.contacts.isEmpty && local.messages.isEmpty && mergedProfile.photoFile == nil, let serverPhoto = server.profilePhotoData, !serverPhoto.isEmpty {
                 mergedPhotoData = serverPhoto
                 mergedProfile.photoFile = server.profile.photoFile
             } else {

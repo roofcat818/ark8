@@ -76,8 +76,6 @@ struct SettingsHubView: View {
                         hubLink("Sohbet davranışı", "text.bubble", value: model.settings.enterToSend ? "Enter gönderir" : "Düğme", tone: "38BDF8") { ChatSettings() }
                         KODEHairline()
                         hubLink("Medya ve bağlantılar", "photo", value: model.settings.mediaAutoDownload ? "Otomatik" : "Elle", tone: "38BDF8") { MediaSettings() }
-                        KODEHairline()
-                        hubLink("Arşiv", "archivebox", value: "\(model.archivedContacts.count)", tone: "38BDF8") { ArchivedChatsView() }
                     }
                     settingsFooter("Aramalar sohbet başlığından başlar. Geçmiş her sohbetin içinde ve cevapsız aramalar Bildirimler’dedir.")
 
@@ -286,7 +284,6 @@ struct SettingsHubView: View {
         case "music": NowPlayingSettings()
         case "about": AboutSettingsView()
         case "blocked": BlockedContactsSettings()
-        case "archive": ArchivedChatsView()
         default: AppearanceSettings()
         }
     }

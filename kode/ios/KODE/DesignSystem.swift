@@ -119,8 +119,6 @@ struct KODEEmptyState: View {
 
     var body: some View {
         VStack(spacing: KODESpace.sm) {
-            KODEWordmark(markSize: 22)
-                .padding(.bottom, 4)
             Image(systemName: icon)
                 .font(.system(size: 34, weight: .semibold))
                 .foregroundStyle(model.palette.accent)
@@ -569,11 +567,14 @@ struct KAvatar: View {
     var speaking = false
     var online: Bool? = nil
     var animated = false
+    var staticRender = false
     @State private var glow = false
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
-            AvatarFrameRing(frameID: model.avatarFrame(personID: personID, name: name, callIdentity: callIdentity), size: size, animated: animated && !model.settings.reduceMotion)
+            if !staticRender {
+                AvatarFrameRing(frameID: model.avatarFrame(personID: personID, name: name, callIdentity: callIdentity), size: size, animated: animated && !model.settings.reduceMotion)
+            }
             RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
                 .fill(model.palette.elevated)
                 .frame(width: size, height: size)
@@ -587,7 +588,7 @@ struct KAvatar: View {
                             style: KODEAvatarStyle.from(preset: model.avatarPreset(personID: personID, name: name, callIdentity: callIdentity)),
                             size: size,
                             accent: model.palette.accent,
-                            animated: (animated || model.avatarPreset(personID: personID, name: name, callIdentity: callIdentity) == AvatarPreset.spark.rawValue) && !model.settings.reduceMotion
+                            animated: !staticRender && (animated || model.avatarPreset(personID: personID, name: name, callIdentity: callIdentity) == AvatarPreset.spark.rawValue) && !model.settings.reduceMotion
                         )
                     } else {
                         Text("?")

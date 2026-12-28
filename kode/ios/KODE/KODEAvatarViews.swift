@@ -110,11 +110,16 @@ struct AvatarFrameRing: View {
 
 struct AvatarPresetPicker: View {
     @EnvironmentObject var model: AppModel
+    var includeSpark: Bool = true
     var onPick: (AvatarPreset) -> Void
+
+    private var shownPresets: [AvatarPreset] {
+        includeSpark ? AvatarPreset.allCases : AvatarPreset.allCases.filter { $0 != .spark }
+    }
 
     var body: some View {
         HStack(spacing: 10) {
-            ForEach(AvatarPreset.allCases) { preset in
+            ForEach(shownPresets) { preset in
                 let locked = preset == .spark && !model.ownedSparkItems.contains("spark_avatar")
                 Button {
                     if locked {

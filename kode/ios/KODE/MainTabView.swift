@@ -199,21 +199,16 @@ struct KODEPersistentTopBar: View {
             Button { model.showSettings = true } label: {
                 HStack(spacing: compact ? 8 : 10) {
                     KODELogo(size: logoSide)
-                    ZStack {
-                        RoundedRectangle(cornerRadius: avatarSide * 0.32, style: .continuous)
-                            .fill(Color(hex: "0B111C").opacity(0.55))
-                            .frame(width: avatarSide + 8, height: avatarSide + 8)
+                    if model.selectedTab != 2 {
                         KAvatar(
                             name: model.ownFeedAuthorName(),
                             personID: model.kodeID,
-                            size: avatarSide,
-                            animated: model.profile.avatarPreset == .spark
+                            size: compact ? 28 : 32,
+                            staticRender: true
                         )
                     }
-                    .frame(width: avatarSide + 10, height: avatarSide + 10)
                 }
-                .padding(.leading, 12)
-                .padding(.trailing, 10)
+                .padding(.horizontal, model.selectedTab == 2 ? 10 : 11)
                 .padding(.vertical, 6)
                 .background(Color(hex: "1A2436").opacity(0.92))
                 .clipShape(Capsule())

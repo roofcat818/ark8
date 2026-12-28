@@ -1,5 +1,7 @@
 import SwiftUI
 import PhotosUI
+import CoreImage
+import CoreImage.CIFilterBuiltins
 import KODECore
 
 struct KodeFeedView: View {
@@ -63,80 +65,230 @@ struct KodeFeedView: View {
         }
     }
 
+    private var friendStories: [KodeFeedItem] {
+        model.feedItems.filter { $0.kind == "story" && !$0.isExpired && $0.authorID != model.kodeID }
+    }
+
+    private var ownActiveStory: KodeFeedItem? {
+        model.feedItems.first(where: { $0.kind == "story" && !$0.isExpired && $0.authorID == model.kodeID })
+    }
+
     private var stories: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: KODESpace.sm) {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Hikâyeler")
+                    .font(KODEType.caption.weight(.semibold))
+                    .foregroundStyle(model.palette.secondary)
+                Spacer()
                 Button {
-                    model.showWorldViewer = true
+                    model.showFeedCreateSheet = true
                 } label: {
-                    VStack(spacing: 6) {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                .stroke(Color(hex: "22C55E"), lineWidth: 2.4)
-                                .frame(width: 62, height: 62)
-                                .shadow(color: Color(hex: "22C55E").opacity(0.85), radius: 10)
-                            Image(systemName: "globe.europe.africa.fill")
-                                .font(.title2.weight(.bold))
-                                .foregroundStyle(Color(hex: "6EE7A8"))
-                        }
-                        Text("KODE World")
-                            .font(KODEType.micro)
-                            .foregroundStyle(Color(hex: "6EE7A8"))
-                            .lineLimit(1)
-                            .frame(width: 72)
-                    }
+                    Label("Paylaş", systemImage: "plus")
+                        .font(KODEType.micro.weight(.semibold))
+                        .foregroundStyle(Color(hex: "6EE7A8"))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Color(hex: "22C55E").opacity(0.14))
+                        .clipShape(Capsule())
                 }
-                Button {
-                    if let own = model.feedItems.first(where: { $0.kind == "story" && !$0.isExpired && $0.authorID == model.kodeID }) {
-                        selected = own
-                    } else {
-                        model.showFeedCreateSheet = true
+                .buttonStyle(KODEPressButtonStyle())
+            }
+
+            // Dedicated 3-column story panel keeping KODE World mathematically dead-center
+            HStack(alignment: .top, spacing: 8) {
+                // Left wing: user's own static story bubble
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: KODESpace.sm) {
+                        ownStoryBubble
                     }
-                } label: {
-                    VStack(spacing: 6) {
-                        RoundedRectangle(cornerRadius: 20, style: .continuous)
-                            .stroke(model.palette.hairline, lineWidth: 2)
-                            .frame(width: 62, height: 62)
-                            .overlay {
-                                KAvatar(name: model.ownFeedAuthorName(), personID: model.kodeID, size: 56)
-                            }
-                        Text("Sen")
-                            .font(KODEType.micro)
-                            .foregroundStyle(model.palette.secondary)
-                    }
+                    .frame(minWidth: 74, alignment: .trailing)
                 }
-                ForEach(model.feedItems.filter { $0.kind == "story" && !$0.isExpired && $0.authorID != model.kodeID }) { story in
-                    Button {
-                        model.markStorySeen(story.id)
-                        model.markFeedViewed(story)
-                        selected = story
-                    } label: {
-                        VStack(spacing: 6) {
-                            ZStack {
-                                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                    .stroke(model.seenStoryIDs.contains(story.id) ? model.palette.hairline : Color(hex: "6EE7A8"), lineWidth: model.seenStoryIDs.contains(story.id) ? 1 : 2)
-                                    .frame(width: 62, height: 62)
-                                KAvatar(
-                                    name: model.shownFeedName(authorID: story.authorID, stored: story.authorName),
-                                    personID: story.authorID,
-                                    size: 56
-                                )
+                .frame(maxWidth: .infinity, alignment: .trailing)
+
+                // Center focal point: KODE World icon exactly in the middle
+                worldCenterBubble
+
+                // Right wing: friends' static story bubbles (same size as everyone else)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: KODESpace.sm) {
+                        if friendStories.isEmpty {
+                            Button {
+                                model.showFeedCreateSheet = true
+                            } label: {
+                                VStack(spacing: 6) {
+                                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                        .stroke(model.palette.hairline, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+                                        .frame(width: 62, height: 62)
+                                        .overlay {
+                                            Image(systemName: "plus")
+                                                .font(.title3.weight(.semibold))
+                                                .foregroundStyle(model.palette.secondary)
+                                        }
+                                    Text("Ekle")
+                                        .font(KODEType.micro)
+                                        .foregroundStyle(model.palette.secondary)
+                                        .lineLimit(1)
+                                        .frame(width: 64)
+                                }
                             }
-                            Text(story.authorName)
-                                .font(KODEType.micro)
-                                .foregroundStyle(model.palette.secondary)
-                                .lineLimit(1)
-                                .frame(width: 68)
-                            Text(FeedTTLLabel.text(kind: story.kind, expiresAt: story.expiresAt))
-                                .font(KODEType.micro)
-                                .foregroundStyle(Color(hex: "F5B544"))
-                                .lineLimit(1)
-                                .frame(width: 68)
+                            .buttonStyle(KODEPressButtonStyle())
+                        } else {
+                            ForEach(friendStories) { story in
+                                friendStoryBubble(story)
+                            }
                         }
                     }
+                    .frame(minWidth: 74, alignment: .leading)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .background {
+            ZStack {
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(model.palette.surface)
+                RadialGradient(
+                    colors: [Color(hex: "22C55E").opacity(0.14), .clear],
+                    center: .center,
+                    startRadius: 6,
+                    endRadius: 92
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            }
+        }
+        .overlay(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .stroke(model.palette.hairline, lineWidth: 1)
+        )
+    }
+
+    private var worldCenterBubble: some View {
+        Button {
+            KODEHaptics.tap()
+            model.showWorldViewer = true
+        } label: {
+            VStack(spacing: 6) {
+                ZStack(alignment: .topTrailing) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [Color(hex: "064E3B").opacity(0.9), Color(hex: "0B111C")],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                            .frame(width: 62, height: 62)
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .stroke(
+                                LinearGradient(
+                                    colors: [Color(hex: "6EE7A8"), Color(hex: "22C55E")],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                lineWidth: 2.2
+                            )
+                            .frame(width: 62, height: 62)
+                            .shadow(color: Color(hex: "22C55E").opacity(0.65), radius: 8)
+                        Image(systemName: "globe.europe.africa.fill")
+                            .font(.title2.weight(.bold))
+                            .foregroundStyle(Color(hex: "6EE7A8"))
+                    }
+                    if !model.worldStories.isEmpty {
+                        Text("\(min(99, model.worldStories.count))")
+                            .font(.system(size: 9, weight: .bold).monospacedDigit())
+                            .foregroundStyle(Color(hex: "0B111C"))
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(Color(hex: "6EE7A8"))
+                            .clipShape(Capsule())
+                            .offset(x: 4, y: -4)
+                    }
+                }
+                Text("KODE World")
+                    .font(KODEType.micro.weight(.semibold))
+                    .foregroundStyle(Color(hex: "6EE7A8"))
+                    .lineLimit(1)
+                    .frame(width: 74)
+            }
+        }
+        .buttonStyle(KODEPressButtonStyle())
+        .accessibilityLabel("KODE World hikâyeleri")
+    }
+
+    private var ownStoryBubble: some View {
+        Button {
+            if let own = ownActiveStory {
+                selected = own
+            } else {
+                model.showFeedCreateSheet = true
+            }
+        } label: {
+            VStack(spacing: 6) {
+                ZStack(alignment: .bottomTrailing) {
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .stroke(ownActiveStory != nil ? Color(hex: "6EE7A8") : model.palette.hairline, lineWidth: ownActiveStory != nil ? 2 : 1.5)
+                        .frame(width: 62, height: 62)
+                        .overlay {
+                            KAvatar(
+                                name: model.ownFeedAuthorName(),
+                                personID: model.kodeID,
+                                size: 56,
+                                staticRender: true
+                            )
+                        }
+                    if ownActiveStory == nil {
+                        Image(systemName: "plus.circle.fill")
+                            .font(.system(size: 18, weight: .bold))
+                            .foregroundStyle(Color(hex: "22C55E"))
+                            .background(Circle().fill(model.palette.surface).padding(2))
+                            .offset(x: 3, y: 3)
+                    }
+                }
+                Text("Sen")
+                    .font(KODEType.micro)
+                    .foregroundStyle(model.palette.secondary)
+                    .lineLimit(1)
+                    .frame(width: 64)
+            }
+        }
+        .buttonStyle(KODEPressButtonStyle())
+    }
+
+    private func friendStoryBubble(_ story: KodeFeedItem) -> some View {
+        let seen = model.seenStoryIDs.contains(story.id)
+        return Button {
+            model.markStorySeen(story.id)
+            model.markFeedViewed(story)
+            selected = story
+        } label: {
+            VStack(spacing: 6) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .stroke(seen ? model.palette.hairline : Color(hex: "6EE7A8"), lineWidth: seen ? 1 : 2)
+                        .frame(width: 62, height: 62)
+                    KAvatar(
+                        name: model.shownFeedName(authorID: story.authorID, stored: story.authorName),
+                        personID: story.authorID,
+                        size: 56,
+                        staticRender: true
+                    )
+                }
+                Text(model.shownFeedName(authorID: story.authorID, stored: story.authorName))
+                    .font(KODEType.micro)
+                    .foregroundStyle(model.palette.secondary)
+                    .lineLimit(1)
+                    .frame(width: 66)
+                Text(FeedTTLLabel.text(kind: story.kind, expiresAt: story.expiresAt))
+                    .font(KODEType.micro)
+                    .foregroundStyle(Color(hex: "F5B544"))
+                    .lineLimit(1)
+                    .frame(width: 66)
+            }
+        }
+        .buttonStyle(KODEPressButtonStyle())
     }
 
     private func feedCard(_ item: KodeFeedItem) -> some View {
@@ -212,7 +364,7 @@ struct FeedAuthorAvatar: View {
             if let image = model.feedAuthorImage(item) {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
-                KAvatar(name: model.shownFeedName(authorID: item.authorID, stored: item.authorName), personID: item.authorID, size: size)
+                KAvatar(name: model.shownFeedName(authorID: item.authorID, stored: item.authorName), personID: item.authorID, size: size, staticRender: true)
             }
         }
         .frame(width: size, height: size)
@@ -530,105 +682,250 @@ struct StoryCreatorView: View {
     @State private var textDragStart: CGSize = .zero
     @State private var stickers: [StorySticker] = []
     @State private var showStickers = false
+    @State private var textBackdrop = 1 // 0: gölge, 1: koyu kutu, 2: vurgu
+    @State private var selectedFilter: StoryColorFilter = .original
+    @State private var showFilters = false
+    @State private var drawingMode = false
+    @State private var strokes: [StoryStroke] = []
+    @State private var activeStroke: StoryStroke?
+    @State private var brushColorIndex = 0
+    @State private var brushWidth: CGFloat = 5
+    @State private var showWorldRulesGate = false
+    @State private var filteredPreview: UIImage?
     private var textColor: Color { colors[colorIndex] }
+    private var brushColor: Color { colors[brushColorIndex] }
 
     private let fonts = ["AvenirNext-DemiBold", "Georgia-Bold", "Menlo-Bold", "Noteworthy-Bold", "HelveticaNeue-Medium"]
-    private let colors: [Color] = [.white, Color(red: 0.89, green: 0.64, blue: 0.23), .black, .pink, .cyan]
+    private let colors: [Color] = [.white, Color(hex: "6EE7A8"), Color(hex: "F5B544"), Color(hex: "F87171"), .cyan, .pink, .black]
+    private let quickEmojis = ["🔥", "✨", "❤️", "😂", "😍", "🎉", "🌙", "⚡", "🇹🇷", "🎵", "📸", "💯", "👏", "🙌", "🥳", "😎", "🫶", "💫", "🌿", "☕️"]
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            if let photoJPEG, let image = UIImage(data: photoJPEG) {
+            if let photoJPEG, let baseImage = UIImage(data: photoJPEG) {
+                let shownImage = filteredPreview ?? baseImage
                 GeometryReader { geo in
-                    Image(uiImage: image)
-                        .resizable()
-                        .aspectRatio(contentMode: fillScreen ? .fill : .fit)
-                        .scaleEffect(scale)
-                        .rotationEffect(rotation)
-                        .offset(offset)
+                    ZStack {
+                        Image(uiImage: shownImage)
+                            .resizable()
+                            .aspectRatio(contentMode: fillScreen ? .fill : .fit)
+                            .scaleEffect(scale)
+                            .rotationEffect(rotation)
+                            .offset(offset)
+                            .frame(width: geo.size.width, height: geo.size.height)
+                            .clipped()
+                            .gesture(drawingMode ? nil : dragGesture.simultaneously(with: magnifyGesture))
+                            .onTapGesture(count: 2) {
+                                guard !drawingMode else { return }
+                                withAnimation(.spring(response: 0.28)) {
+                                    scale = 1
+                                    rotation = .zero
+                                    offset = .zero
+                                }
+                            }
+
+                        // Freehand drawing canvas
+                        Canvas { ctx, size in
+                            for stroke in strokes + (activeStroke.map { [$0] } ?? []) {
+                                guard stroke.points.count > 1 else { continue }
+                                var path = Path()
+                                let first = CGPoint(x: stroke.points[0].x * size.width, y: stroke.points[0].y * size.height)
+                                path.move(to: first)
+                                for pt in stroke.points.dropFirst() {
+                                    path.addLine(to: CGPoint(x: pt.x * size.width, y: pt.y * size.height))
+                                }
+                                ctx.stroke(
+                                    path,
+                                    with: .color(stroke.color),
+                                    style: StrokeStyle(lineWidth: stroke.width, lineCap: .round, lineJoin: .round)
+                                )
+                            }
+                        }
                         .frame(width: geo.size.width, height: geo.size.height)
-                        .clipped()
-                        .gesture(dragGesture.simultaneously(with: magnifyGesture))
+                        .allowsHitTesting(drawingMode)
+                        .gesture(
+                            DragGesture(minimumDistance: 0)
+                                .onChanged { value in
+                                    guard drawingMode, geo.size.width > 0, geo.size.height > 0 else { return }
+                                    let norm = CGPoint(
+                                        x: min(1, max(0, value.location.x / geo.size.width)),
+                                        y: min(1, max(0, value.location.y / geo.size.height))
+                                    )
+                                    if activeStroke == nil {
+                                        activeStroke = StoryStroke(points: [norm], color: brushColor, width: brushWidth)
+                                    } else {
+                                        activeStroke?.points.append(norm)
+                                    }
+                                }
+                                .onEnded { _ in
+                                    if let finished = activeStroke, finished.points.count > 1 {
+                                        strokes.append(finished)
+                                    }
+                                    activeStroke = nil
+                                }
+                        )
+                    }
                 }
                 .ignoresSafeArea()
+
                 if editingOverlay || !overlay.isEmpty {
                     Group {
                         if editingOverlay {
-                            TextField("Yazı", text: $overlay, axis: .vertical)
+                            TextField("Yazı ekle…", text: $overlay, axis: .vertical)
                         } else {
                             Text(overlay)
                         }
                     }
                     .font(.custom(fontName, size: textSize * textScale))
                     .multilineTextAlignment(.center)
-                    .foregroundStyle(textColor)
-                    .shadow(color: .black.opacity(0.55), radius: 4)
-                    .padding(.horizontal, 28)
+                    .foregroundStyle(textBackdrop == 2 ? Color(hex: "0B111C") : textColor)
+                    .padding(.horizontal, textBackdrop == 0 ? 16 : 16)
+                    .padding(.vertical, textBackdrop == 0 ? 6 : 8)
+                    .background(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(
+                                textBackdrop == 1
+                                    ? Color.black.opacity(0.62)
+                                    : (textBackdrop == 2 ? textColor.opacity(0.92) : Color.clear)
+                            )
+                    )
+                    .shadow(color: textBackdrop == 0 ? .black.opacity(0.75) : .clear, radius: 5)
+                    .padding(.horizontal, 24)
                     .contentShape(Rectangle())
                     .rotationEffect(textRotation)
                     .offset(textOffset)
+                    .allowsHitTesting(!drawingMode)
                     .highPriorityGesture(textDrag.simultaneously(with: textMagnify).simultaneously(with: textRotate))
-                    .onTapGesture { editingOverlay = true }
+                    .onTapGesture {
+                        if !drawingMode { editingOverlay = true }
+                    }
                 }
+
                 ForEach($stickers) { $sticker in
-                    Image(systemName: sticker.symbol)
-                        .font(.system(size: 42 * sticker.scale, weight: .bold))
-                        .foregroundStyle(model.palette.accent)
-                        .rotationEffect(sticker.rotation)
-                        .offset(sticker.offset)
-                        .contentShape(Rectangle())
-                        .highPriorityGesture(stickerGesture($sticker))
+                    Group {
+                        if let emoji = sticker.emoji {
+                            Text(emoji)
+                                .font(.system(size: 48 * sticker.scale))
+                        } else {
+                            Image(systemName: sticker.symbol)
+                                .font(.system(size: 42 * sticker.scale, weight: .bold))
+                                .foregroundStyle(model.palette.accent)
+                        }
+                    }
+                    .rotationEffect(sticker.rotation)
+                    .offset(sticker.offset)
+                    .contentShape(Rectangle())
+                    .allowsHitTesting(!drawingMode)
+                    .highPriorityGesture(stickerGesture($sticker))
                 }
             } else {
                 VStack(spacing: KODESpace.md) {
-                    Image(systemName: "circle.dashed")
-                        .font(.system(size: 34, weight: .semibold))
-                        .foregroundStyle(model.palette.accent)
-                    Text("Hikâye")
+                    ZStack {
+                        Circle()
+                            .fill(Color(hex: "22C55E").opacity(0.16))
+                            .frame(width: 82, height: 82)
+                        Image(systemName: model.storyAudienceWorld ? "globe.europe.africa.fill" : "sparkles.rectangle.stack")
+                            .font(.system(size: 34, weight: .semibold))
+                            .foregroundStyle(Color(hex: "6EE7A8"))
+                    }
+                    Text(model.storyAudienceWorld ? "KODE World Hikâyesi" : "Hikâye Oluştur")
                         .font(KODEType.title)
                         .foregroundStyle(.white)
-                    Text("Bir fotoğraf seç veya çek. Yalnızca arkadaşların görür.")
+                    Text(model.storyAudienceWorld
+                         ? "12 saat boyunca herkese açık kalır. Metin, emoji, çizim ve filtre ekleyebilirsin."
+                         : "Bir fotoğraf seç veya çek. Yalnızca arkadaşların 12 saat boyunca görür.")
                         .font(KODEType.caption)
-                        .foregroundStyle(.white.opacity(0.7))
+                        .foregroundStyle(.white.opacity(0.75))
                         .multilineTextAlignment(.center)
-                    HStack(spacing: KODESpace.lg) {
+                    audienceTogglePill
+                    HStack(spacing: KODESpace.md) {
                         PhotosPicker(selection: $pickerItem, matching: .images) {
-                            Label("Fotoğraf", systemImage: "photo")
+                            Label("Galeri", systemImage: "photo.on.rectangle")
+                                .font(KODEType.headline)
+                                .foregroundStyle(Color(hex: "0B111C"))
+                                .padding(.horizontal, 20)
+                                .padding(.vertical, 12)
+                                .background(Color(hex: "22C55E"))
+                                .clipShape(Capsule())
                         }
                         Button { showCamera = true } label: {
-                            Label("Kamera", systemImage: "camera")
+                            Label("Kamera", systemImage: "camera.fill")
+                                .font(KODEType.headline)
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 20)
+                                .padding(.vertical, 12)
+                                .background(Color(hex: "1A2436"))
+                                .clipShape(Capsule())
                         }
                     }
-                    .font(KODEType.headline)
-                    .foregroundStyle(model.palette.accent)
+                    .padding(.top, 6)
                 }
                 .padding(.horizontal, 28)
             }
 
-            VStack(spacing: 0) {
-                if photoJPEG != nil, editingOverlay {
-                    storyTools
-                }
-                HStack {
+            VStack(spacing: 8) {
+                HStack(spacing: 6) {
                     Button { dismiss() } label: {
                         Image(systemName: "xmark")
-                            .font(.headline.weight(.bold))
-                            .foregroundStyle(Color(hex: "0B111C"))
-                            .frame(width: 40, height: 40)
-                            .background(LinearGradient(colors: [Color(hex: "6EE7A8"), Color(hex: "22C55E")], startPoint: .topLeading, endPoint: .bottomTrailing))
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 38, height: 38)
+                            .background(.black.opacity(0.55))
                             .clipShape(Circle())
                     }
                     .accessibilityLabel("Kapat")
                     Spacer()
                     if photoJPEG != nil {
-                        tool("Aa") { editingOverlay = true }
-                        tool("star.fill") { showStickers = true }
-                        tool(fillScreen ? "Sığdır" : "Doldur") { fillScreen.toggle() }
-                        tool("rotate.right") { rotation += .degrees(90) }
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
+                                tool("Aa", active: editingOverlay) {
+                                    drawingMode = false
+                                    showFilters = false
+                                    editingOverlay.toggle()
+                                }
+                                tool("face.smiling", active: showStickers) {
+                                    drawingMode = false
+                                    editingOverlay = false
+                                    showStickers = true
+                                }
+                                tool("scribble.variable", active: drawingMode) {
+                                    editingOverlay = false
+                                    showFilters = false
+                                    drawingMode.toggle()
+                                }
+                                tool("camera.filters", active: showFilters || selectedFilter != .original) {
+                                    drawingMode = false
+                                    editingOverlay = false
+                                    showFilters.toggle()
+                                }
+                                tool(fillScreen ? "Sığdır" : "Doldur", active: fillScreen) { fillScreen.toggle() }
+                                tool("rotate.right", active: false) { rotation += .degrees(90) }
+                                if !stickers.isEmpty || !strokes.isEmpty {
+                                    tool("arrow.uturn.backward", active: false) {
+                                        if drawingMode, !strokes.isEmpty {
+                                            strokes.removeLast()
+                                        } else if !strokes.isEmpty {
+                                            strokes.removeLast()
+                                        } else if !stickers.isEmpty {
+                                            stickers.removeLast()
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 14)
                 .padding(.top, 12)
+
+                if photoJPEG != nil, editingOverlay {
+                    storyTools
+                } else if photoJPEG != nil, drawingMode {
+                    drawingTools
+                } else if photoJPEG != nil, showFilters {
+                    filterTools
+                }
+
                 Spacer()
                     .allowsHitTesting(false)
             }
@@ -636,87 +933,270 @@ struct StoryCreatorView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if photoJPEG != nil, !editingOverlay {
-                Button(action: shareStory) {
-                    Text(publishing ? "Yükleniyor" : (model.storyAudienceWorld ? "KODE World’de paylaş" : "Hikayende paylaş"))
-                        .font(.headline)
-                        .foregroundStyle(model.palette.onAccent)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                        .background(model.palette.accent)
-                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                VStack(spacing: 8) {
+                    if let publishError {
+                        HStack {
+                            Text(publishError)
+                                .font(.caption)
+                                .foregroundStyle(Color(hex: "F87171"))
+                            Spacer()
+                            Button("Yeniden dene") { shareStory() }
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(Color(hex: "6EE7A8"))
+                        }
+                    }
+                    HStack(spacing: 10) {
+                        audienceTogglePill
+                        Button(action: shareStory) {
+                            HStack(spacing: 6) {
+                                if publishing {
+                                    ProgressView().tint(Color(hex: "0B111C"))
+                                }
+                                Text(publishing ? "Yükleniyor…" : (model.storyAudienceWorld ? "World’de paylaş" : "Hikâyende paylaş"))
+                                    .font(.subheadline.weight(.bold))
+                            }
+                            .foregroundStyle(Color(hex: "0B111C"))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(
+                                LinearGradient(
+                                    colors: [Color(hex: "6EE7A8"), Color(hex: "22C55E")],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                            .clipShape(Capsule())
+                        }
+                        .disabled(publishing)
+                    }
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 16)
+                .padding(.top, 10)
                 .padding(.bottom, 12)
-                .background(Color.black.opacity(0.35))
+                .background(.ultraThinMaterial)
             }
         }
         .sheet(isPresented: $showStickers) {
-            ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 64))], spacing: 16) {
-                    ForEach(KODEStickers.all, id: \.1) { item in
-                        Button {
-                            stickers.append(StorySticker(symbol: item.1))
-                            showStickers = false
-                        } label: {
-                            VStack {
-                                Image(systemName: item.1).font(.title)
-                                Text(item.0).font(.caption2)
+            NavigationStack {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        Text("Emojiler")
+                            .font(KODEType.caption.weight(.semibold))
+                            .foregroundStyle(model.palette.secondary)
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 52))], spacing: 10) {
+                            ForEach(quickEmojis, id: \.self) { emoji in
+                                Button {
+                                    stickers.append(StorySticker(symbol: "", emoji: emoji))
+                                    showStickers = false
+                                } label: {
+                                    Text(emoji)
+                                        .font(.system(size: 32))
+                                        .frame(width: 52, height: 52)
+                                        .background(model.palette.elevated)
+                                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                }
                             }
-                            .foregroundStyle(model.palette.text)
-                            .frame(width: 72, height: 72)
-                            .background(model.palette.elevated)
-                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }
+                        Text("KODE Çıkartmaları")
+                            .font(KODEType.caption.weight(.semibold))
+                            .foregroundStyle(model.palette.secondary)
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 68))], spacing: 12) {
+                            ForEach(KODEStickers.all, id: \.1) { item in
+                                Button {
+                                    stickers.append(StorySticker(symbol: item.1))
+                                    showStickers = false
+                                } label: {
+                                    VStack(spacing: 4) {
+                                        Image(systemName: item.1).font(.title2)
+                                        Text(item.0).font(.caption2)
+                                    }
+                                    .foregroundStyle(model.palette.text)
+                                    .frame(width: 72, height: 72)
+                                    .background(model.palette.elevated)
+                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                }
+                            }
                         }
                     }
+                    .padding(16)
                 }
-                .padding(16)
+                .background(model.palette.background)
+                .navigationTitle("Emoji ve Çıkartma")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton { showStickers = false } } }
             }
-            .background(model.palette.background)
+            .presentationDetents([.medium, .large])
+        }
+        .sheet(isPresented: $showWorldRulesGate) {
+            WorldRulesSheet {
+                showWorldRulesGate = false
+                model.storyAudienceWorld = true
+            }
             .presentationDetents([.medium])
         }
         .onChange(of: pickerItem) { _, item in
             Task {
                 guard let item, let data = try? await item.loadTransferable(type: Data.self) else { return }
-                photoJPEG = MediaSanitizer.feedJPEG(from: data, maxSide: 1600, maxBytes: 900_000) ?? data
+                photoJPEG = MediaSanitizer.feedJPEG(from: data, maxSide: 1600, maxBytes: 900_000) ?? MediaSanitizer.stripEXIF(from: data)
                 scale = 1
                 rotation = .zero
                 offset = .zero
+                selectedFilter = .original
+                updateFilteredPreview()
             }
+        }
+        .onChange(of: selectedFilter) { _, _ in
+            updateFilteredPreview()
         }
         .fullScreenCover(isPresented: $showCamera) {
             CameraPicker(allowsEditing: false) { data in
-                photoJPEG = MediaSanitizer.feedJPEG(from: data, maxSide: 1600, maxBytes: 900_000) ?? data
+                photoJPEG = MediaSanitizer.feedJPEG(from: data, maxSide: 1600, maxBytes: 900_000) ?? MediaSanitizer.stripEXIF(from: data)
+                selectedFilter = .original
+                updateFilteredPreview()
             }
             .ignoresSafeArea()
         }
     }
 
+    private var audienceTogglePill: some View {
+        Button {
+            if model.storyAudienceWorld {
+                model.storyAudienceWorld = false
+            } else if model.worldRulesAccepted {
+                model.storyAudienceWorld = true
+            } else {
+                showWorldRulesGate = true
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: model.storyAudienceWorld ? "globe.europe.africa.fill" : "person.2.fill")
+                    .font(.caption.weight(.bold))
+                Text(model.storyAudienceWorld ? "KODE World" : "Arkadaşlar")
+                    .font(.caption.weight(.bold))
+            }
+            .foregroundStyle(model.storyAudienceWorld ? Color(hex: "6EE7A8") : .white)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 11)
+            .background(Color(hex: "1A2436").opacity(0.92))
+            .clipShape(Capsule())
+            .overlay(
+                Capsule().stroke(
+                    model.storyAudienceWorld ? Color(hex: "22C55E").opacity(0.75) : Color.white.opacity(0.2),
+                    lineWidth: 1
+                )
+            )
+        }
+        .buttonStyle(KODEPressButtonStyle())
+    }
+
     private var storyTools: some View {
         VStack(spacing: 8) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack {
-                    ForEach(fonts, id: \.self) { name in
-                        Button(name.split(separator: "-").first.map(String.init) ?? name) { fontName = name }
-                            .font(.custom(name, size: 14))
-                            .foregroundStyle(fontName == name ? model.palette.accent : .white)
+            HStack {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 12) {
+                        ForEach(fonts, id: \.self) { name in
+                            Button(name.split(separator: "-").first.map(String.init) ?? name) { fontName = name }
+                                .font(.custom(name, size: 14))
+                                .foregroundStyle(fontName == name ? Color(hex: "6EE7A8") : .white)
+                        }
                     }
+                    .padding(.horizontal, 14)
                 }
-                .padding(.horizontal, 16)
+                Button(textBackdrop == 0 ? "Gölge" : (textBackdrop == 1 ? "Kutu" : "Vurgu")) {
+                    textBackdrop = (textBackdrop + 1) % 3
+                }
+                .font(.caption.weight(.bold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(.white.opacity(0.18))
+                .clipShape(Capsule())
+                Button("Bitti") { editingOverlay = false }
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Color(hex: "6EE7A8"))
+                    .padding(.trailing, 14)
             }
-            HStack(spacing: 12) {
+            HStack(spacing: 10) {
                 ForEach(Array(colors.enumerated()), id: \.offset) { index, color in
                     Button { colorIndex = index } label: {
                         Circle().fill(color).frame(width: 22, height: 22)
-                            .overlay(Circle().stroke(.white.opacity(colorIndex == index ? 1 : 0.2), lineWidth: 2))
+                            .overlay(Circle().stroke(.white.opacity(colorIndex == index ? 1 : 0.25), lineWidth: 2))
                     }
                 }
                 Slider(value: $textSize, in: 18...48)
-                    .tint(model.palette.accent)
+                    .tint(Color(hex: "6EE7A8"))
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 14)
         }
-        .padding(.vertical, 8)
-        .background(.black.opacity(0.55))
+        .padding(.vertical, 10)
+        .background(.black.opacity(0.62))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .padding(.horizontal, 12)
+    }
+
+    private var drawingTools: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 10) {
+                ForEach(Array(colors.enumerated()), id: \.offset) { index, color in
+                    Button { brushColorIndex = index } label: {
+                        Circle().fill(color).frame(width: 24, height: 24)
+                            .overlay(Circle().stroke(.white.opacity(brushColorIndex == index ? 1 : 0.25), lineWidth: 2.2))
+                    }
+                }
+                Spacer()
+                Button(brushWidth <= 4 ? "İnce" : (brushWidth <= 7 ? "Orta" : "Kalın")) {
+                    brushWidth = brushWidth <= 4 ? 6 : (brushWidth <= 7 ? 11 : 3)
+                }
+                .font(.caption.weight(.bold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(.white.opacity(0.18))
+                .clipShape(Capsule())
+                if !strokes.isEmpty {
+                    Button("Temizle") { strokes.removeAll() }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color(hex: "F87171"))
+                }
+                Button("Bitti") { drawingMode = false }
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Color(hex: "6EE7A8"))
+            }
+            .padding(.horizontal, 14)
+        }
+        .padding(.vertical, 10)
+        .background(.black.opacity(0.62))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .padding(.horizontal, 12)
+    }
+
+    private var filterTools: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(StoryColorFilter.allCases) { filter in
+                    Button {
+                        selectedFilter = filter
+                    } label: {
+                        Text(filter.turkishLabel)
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(selectedFilter == filter ? Color(hex: "0B111C") : .white)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(selectedFilter == filter ? Color(hex: "6EE7A8") : Color.black.opacity(0.55))
+                            .clipShape(Capsule())
+                    }
+                }
+            }
+            .padding(.horizontal, 14)
+        }
+    }
+
+    private func updateFilteredPreview() {
+        guard let photoJPEG, let image = UIImage(data: photoJPEG) else {
+            filteredPreview = nil
+            return
+        }
+        filteredPreview = selectedFilter.apply(to: image)
     }
 
     private var editorChrome: some View {
@@ -757,7 +1237,7 @@ struct StoryCreatorView: View {
         .background(.black.opacity(0.45))
     }
 
-    private func tool(_ title: String, action: @escaping () -> Void) -> some View {
+    private func tool(_ title: String, active: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Group {
                 if title.contains(".") {
@@ -766,10 +1246,10 @@ struct StoryCreatorView: View {
                     Text(title).font(.caption.weight(.bold))
                 }
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(active ? Color(hex: "0B111C") : .white)
             .padding(.horizontal, 10)
             .frame(height: 36)
-            .background(.black.opacity(0.55))
+            .background(active ? Color(hex: "6EE7A8") : Color.black.opacity(0.55))
             .clipShape(Capsule())
         }
     }
@@ -823,7 +1303,8 @@ struct StoryCreatorView: View {
     }
 
     private func renderStory(_ data: Data) -> Data? {
-        guard let image = UIImage(data: data) else { return nil }
+        guard let rawImage = UIImage(data: data) else { return nil }
+        let image = selectedFilter.apply(to: rawImage)
         let canvas = CGSize(width: 1080, height: 1920)
         let format = UIGraphicsImageRendererFormat.default()
         format.scale = 1
@@ -836,7 +1317,7 @@ struct StoryCreatorView: View {
             let fill = max(canvas.width / imageSize.width, canvas.height / imageSize.height)
             let base = (fillScreen ? fill : fit) * scale
             let draw = CGSize(width: imageSize.width * base, height: imageSize.height * base)
-            let origin = CGPoint(x: (canvas.width - draw.width) / 2 + offset.width, y: (canvas.height - draw.height) / 2 + offset.height)
+            let origin = CGPoint(x: (canvas.width - draw.width) / 2 + offset.width * 2.5, y: (canvas.height - draw.height) / 2 + offset.height * 2.5)
             let ctx = UIGraphicsGetCurrentContext()
             ctx?.saveGState()
             ctx?.translateBy(x: canvas.width / 2, y: canvas.height / 2)
@@ -844,41 +1325,145 @@ struct StoryCreatorView: View {
             ctx?.translateBy(x: -canvas.width / 2, y: -canvas.height / 2)
             image.draw(in: CGRect(origin: origin, size: draw))
             ctx?.restoreGState()
+
+            // Freehand strokes
+            for stroke in strokes where stroke.points.count > 1 {
+                ctx?.saveGState()
+                ctx?.setStrokeColor(UIColor(stroke.color).cgColor)
+                ctx?.setLineWidth(stroke.width * 2.6)
+                ctx?.setLineCap(.round)
+                ctx?.setLineJoin(.round)
+                let first = CGPoint(x: stroke.points[0].x * canvas.width, y: stroke.points[0].y * canvas.height)
+                ctx?.move(to: first)
+                for pt in stroke.points.dropFirst() {
+                    ctx?.addLine(to: CGPoint(x: pt.x * canvas.width, y: pt.y * canvas.height))
+                }
+                ctx?.strokePath()
+                ctx?.restoreGState()
+            }
+
+            // Text overlay with backdrop
             let text = overlay.trimmingCharacters(in: .whitespacesAndNewlines)
             if !text.isEmpty {
                 let paragraph = NSMutableParagraphStyle()
                 paragraph.alignment = .center
+                let uiFont = UIFont(name: fontName, size: textSize * textScale * 2.2) ?? UIFont.boldSystemFont(ofSize: textSize * textScale * 2.2)
+                let fgColor = textBackdrop == 2 ? UIColor(red: 0.043, green: 0.067, blue: 0.11, alpha: 1) : UIColor(textColor)
                 let attrs: [NSAttributedString.Key: Any] = [
-                    .font: UIFont(name: fontName, size: textSize * textScale * 2) ?? UIFont.boldSystemFont(ofSize: textSize * textScale * 2),
-                    .foregroundColor: UIColor(textColor),
+                    .font: uiFont,
+                    .foregroundColor: fgColor,
                     .paragraphStyle: paragraph,
                 ]
-                let ctx = UIGraphicsGetCurrentContext()
+                let maxBox = CGSize(width: canvas.width - 180, height: 420)
+                let bounds = (text as NSString).boundingRect(with: maxBox, options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: attrs, context: nil)
+                let padX: CGFloat = 32
+                let padY: CGFloat = 18
+                let boxRect = CGRect(
+                    x: -(bounds.width / 2 + padX),
+                    y: -(bounds.height / 2 + padY),
+                    width: bounds.width + padX * 2,
+                    height: bounds.height + padY * 2
+                )
                 ctx?.saveGState()
-                ctx?.translateBy(x: canvas.width / 2 + textOffset.width * 2, y: canvas.height * 0.48 + textOffset.height * 2)
+                ctx?.translateBy(x: canvas.width / 2 + textOffset.width * 2.2, y: canvas.height * 0.48 + textOffset.height * 2.2)
                 ctx?.rotate(by: CGFloat(textRotation.radians))
-                (text as NSString).draw(in: CGRect(x: -canvas.width / 2 + 80, y: -80, width: canvas.width - 160, height: 220), withAttributes: attrs)
+                if textBackdrop == 1 {
+                    UIColor.black.withAlphaComponent(0.62).setFill()
+                    UIBezierPath(roundedRect: boxRect, cornerRadius: 24).fill()
+                } else if textBackdrop == 2 {
+                    UIColor(textColor).withAlphaComponent(0.92).setFill()
+                    UIBezierPath(roundedRect: boxRect, cornerRadius: 24).fill()
+                }
+                (text as NSString).draw(
+                    in: CGRect(x: -bounds.width / 2, y: -bounds.height / 2, width: bounds.width, height: bounds.height + 8),
+                    withAttributes: attrs
+                )
                 ctx?.restoreGState()
             }
+
+            // Emoji & SF Symbol stickers
             for sticker in stickers {
-                let ctx = UIGraphicsGetCurrentContext()
                 ctx?.saveGState()
-                ctx?.translateBy(x: canvas.width / 2 + sticker.offset.width * 2, y: canvas.height / 2 + sticker.offset.height * 2)
+                ctx?.translateBy(x: canvas.width / 2 + sticker.offset.width * 2.2, y: canvas.height / 2 + sticker.offset.height * 2.2)
                 ctx?.rotate(by: CGFloat(sticker.rotation.radians))
-                let config = UIImage.SymbolConfiguration(pointSize: 84 * sticker.scale, weight: .bold)
-                if let image = UIImage(systemName: sticker.symbol, withConfiguration: config)?.withTintColor(UIColor(model.palette.accent), renderingMode: .alwaysOriginal) {
-                    image.draw(in: CGRect(x: -image.size.width / 2, y: -image.size.height / 2, width: image.size.width, height: image.size.height))
+                if let emoji = sticker.emoji {
+                    let attrs: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 104 * sticker.scale)]
+                    let sz = (emoji as NSString).size(withAttributes: attrs)
+                    (emoji as NSString).draw(at: CGPoint(x: -sz.width / 2, y: -sz.height / 2), withAttributes: attrs)
+                } else {
+                    let config = UIImage.SymbolConfiguration(pointSize: 84 * sticker.scale, weight: .bold)
+                    if let sym = UIImage(systemName: sticker.symbol, withConfiguration: config)?.withTintColor(UIColor(model.palette.accent), renderingMode: .alwaysOriginal) {
+                        sym.draw(in: CGRect(x: -sym.size.width / 2, y: -sym.size.height / 2, width: sym.size.width, height: sym.size.height))
+                    }
                 }
                 ctx?.restoreGState()
             }
         }
-        return rendered.jpegData(compressionQuality: 0.78)
+        return rendered.jpegData(compressionQuality: 0.80)
     }
+}
+
+enum StoryColorFilter: String, CaseIterable, Identifiable {
+    case original, gece, canli, sicak, mono
+    var id: String { rawValue }
+    var turkishLabel: String {
+        switch self {
+        case .original: return "Orijinal"
+        case .gece: return "Gece"
+        case .canli: return "Canlı"
+        case .sicak: return "Sıcak"
+        case .mono: return "S/B"
+        }
+    }
+
+    func apply(to image: UIImage) -> UIImage {
+        guard self != .original, let ci = CIImage(image: image) else { return image }
+        let out: CIImage?
+        switch self {
+        case .original:
+            return image
+        case .gece:
+            let f = CIFilter.colorControls()
+            f.inputImage = ci
+            f.saturation = 0.88
+            f.contrast = 1.14
+            f.brightness = -0.05
+            out = f.outputImage
+        case .canli:
+            let f = CIFilter.vibrance()
+            f.inputImage = ci
+            f.amount = 0.75
+            out = f.outputImage
+        case .sicak:
+            let f = CIFilter.temperatureAndTint()
+            f.inputImage = ci
+            f.neutral = CIVector(x: 6500, y: 0)
+            f.targetNeutral = CIVector(x: 5200, y: 0)
+            out = f.outputImage
+        case .mono:
+            let f = CIFilter.photoEffectMono()
+            f.inputImage = ci
+            out = f.outputImage
+        }
+        guard let output = out,
+              let cg = CIContext().createCGImage(output, from: output.extent) else {
+            return image
+        }
+        return UIImage(cgImage: cg, scale: image.scale, orientation: image.imageOrientation)
+    }
+}
+
+struct StoryStroke: Identifiable {
+    var id = UUID()
+    var points: [CGPoint]
+    var color: Color
+    var width: CGFloat
 }
 
 struct StorySticker: Identifiable {
     var id = UUID()
     var symbol: String
+    var emoji: String? = nil
     var offset: CGSize = .zero
     var dragStart: CGSize = .zero
     var scale: CGFloat = 1
