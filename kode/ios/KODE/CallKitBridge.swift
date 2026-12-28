@@ -9,10 +9,13 @@ final class CallKitBridge: NSObject, CXProviderDelegate {
     static let shared = CallKitBridge()
     private let provider: CXProvider
     private let controller = CXCallController()
+    private var reported = Set<UUID>()
     var onAnswer: ((UUID) -> Void)?
     var onEnd: ((UUID) -> Void)?
     var onAudioActivate: ((AVAudioSession) -> Void)?
     var onAudioDeactivate: ((AVAudioSession) -> Void)?
+
+    func owns(_ uuid: UUID) -> Bool { reported.contains(uuid) }
 
     override init() {
         let config = CXProviderConfiguration(localizedName: "KODE")
@@ -27,6 +30,7 @@ final class CallKitBridge: NSObject, CXProviderDelegate {
     }
 
     func reportIncoming(uuid: UUID, handle: String) {
+        reported.insert(uuid)
         let update = CXCallUpdate()
         update.remoteHandle = CXHandle(type: .generic, value: handle)
         update.hasVideo = false
@@ -35,12 +39,14 @@ final class CallKitBridge: NSObject, CXProviderDelegate {
     }
 
     func startOutgoing(uuid: UUID, handle: String) {
+        reported.insert(uuid)
         let handle = CXHandle(type: .generic, value: handle)
         let action = CXStartCallAction(call: uuid, handle: handle)
         controller.request(CXTransaction(action: action)) { _ in }
     }
 
     func end(uuid: UUID) {
+        reported.remove(uuid)
         let action = CXEndCallAction(call: uuid)
         controller.request(CXTransaction(action: action)) { _ in }
         provider.reportCall(with: uuid, endedAt: Date(), reason: .remoteEnded)
@@ -48,17 +54,22 @@ final class CallKitBridge: NSObject, CXProviderDelegate {
 
     func providerDidReset(_ provider: CXProvider) {}
 
-    func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {
-        onAnswer?(action.callUUID)
-        action.fulfill()
-    }
-
     func provider(_ provider: CXProvider, perform action: CXEndCallAction) {
         onEnd?(action.callUUID)
         action.fulfill()
     }
 
     func provider(_ provider: CXProvider, perform action: CXStartCallAction) {
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetoothHFP, .allowBluetoothA2DP])
+        action.fulfill()
+        provider.reportOutgoingCall(with: action.callUUID, startedConnectingAt: Date())
+    }
+
+    func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetoothHFP, .allowBluetoothA2DP])
+        onAnswer?(action.callUUID)
         action.fulfill()
     }
 

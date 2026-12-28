@@ -1494,6 +1494,11 @@ final class KODECoreTests: XCTestCase {
         XCTAssertEqual(CallAudioRouteLogic.initialOutput(video: false, headsetAvailable: false, pad: true), .speaker)
         XCTAssertFalse(CallAudioRouteLogic.hasEarpiece(pad: true))
         XCTAssertEqual(CallAudioRouteLogic.label(for: .receiver, pad: true), "Hoparlör")
+        XCTAssertFalse(CallAudioRouteLogic.shouldEnableWebRTCAudio(callKitExpected: true, callKitActivated: false))
+        XCTAssertTrue(CallAudioRouteLogic.shouldEnableWebRTCAudio(callKitExpected: true, callKitActivated: true))
+        XCTAssertTrue(CallAudioRouteLogic.shouldEnableWebRTCAudio(callKitExpected: false, callKitActivated: false))
+        XCTAssertFalse(CallAudioRouteLogic.shouldActivateSessionOurselves(callKitExpected: true, callKitActivated: false))
+        XCTAssertTrue(CallAudioRouteLogic.shouldActivateSessionOurselves(callKitExpected: false, callKitActivated: false))
     }
 
     func testFeedShareCopyAndStoryOverlay() {

@@ -48,6 +48,16 @@ public enum CallAudioRouteLogic {
         ended && callActive
     }
 
+    /// CallKit owns activation. Enable WebRTC audio only after CallKit activates,
+    /// unless this call is not using CallKit at all.
+    public static func shouldEnableWebRTCAudio(callKitExpected: Bool, callKitActivated: Bool) -> Bool {
+        !callKitExpected || callKitActivated
+    }
+
+    public static func shouldActivateSessionOurselves(callKitExpected: Bool, callKitActivated: Bool) -> Bool {
+        !callKitExpected && !callKitActivated
+    }
+
     public static func categoryOptions(video: Bool) -> [String] {
         var options = ["allowBluetoothHFP", "allowBluetoothA2DP"]
         if video { options.append("defaultToSpeaker") }

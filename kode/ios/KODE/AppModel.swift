@@ -3781,14 +3781,12 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     func beginCallAudio(callID: String, handle: String, outgoing: Bool) {
         let shared = activeCall?.contactID.hasPrefix("g:") == true || activeCall?.contactID.hasPrefix("a:") == true
-        CallAudioController.shared.beginCall(video: callCameraOn, shared: shared)
-        if let uuid = UUID(uuidString: callID) {
-            if outgoing {
-                callsBridge.startOutgoing(uuid: uuid, handle: handle)
-            } else {
-                callsBridge.reportIncoming(uuid: uuid, handle: handle)
-            }
+        let uuid = UUID(uuidString: callID)
+        if outgoing, let uuid {
+            callsBridge.startOutgoing(uuid: uuid, handle: handle)
         }
+        let callKitExpected = uuid.map { callsBridge.owns($0) } ?? false
+        CallAudioController.shared.beginCall(video: callCameraOn, shared: shared, callKitExpected: callKitExpected)
         // Sideloaded builds may never receive CallKit activation. Keep a short fallback.
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 800_000_000)

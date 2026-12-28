@@ -18,6 +18,7 @@ final class CallAudioController {
     private(set) var callActive = false
     private var video = false
     private var callKitActive = false
+    private var callKitExpected = false
     private var userPickedOutput = false
     var userChoseOutput: Bool { userPickedOutput }
     private var observers: [NSObjectProtocol] = []
@@ -30,15 +31,18 @@ final class CallAudioController {
         RTCAudioSession.sharedInstance().isAudioEnabled = !deafened
     }
 
-    func beginCall(video: Bool, shared: Bool = false) {
+    func beginCall(video: Bool, shared: Bool = false, callKitExpected: Bool = false) {
         self.video = video
+        self.callKitExpected = callKitExpected || callKitActive
         if callActive {
-            configureSession(activate: !callKitActive)
+            configureSession(activate: CallAudioRouteLogic.shouldActivateSessionOurselves(callKitExpected: self.callKitExpected, callKitActivated: callKitActive))
             if !userPickedOutput {
                 output = CallAudioRouteLogic.initialOutput(video: video, headsetAvailable: headsetAvailable, pad: UIDevice.current.userInterfaceIdiom == .pad, shared: shared)
             }
             applyOverride()
-            enableAudio()
+            if CallAudioRouteLogic.shouldEnableWebRTCAudio(callKitExpected: self.callKitExpected, callKitActivated: callKitActive) {
+                enableAudio()
+            }
             return
         }
         callActive = true
@@ -47,12 +51,20 @@ final class CallAudioController {
         observe()
         let rtc = RTCAudioSession.sharedInstance()
         rtc.useManualAudio = true
-        rtc.isAudioEnabled = false
         refreshRoute(followSystem: false)
         output = CallAudioRouteLogic.initialOutput(video: video, headsetAvailable: headsetAvailable, pad: UIDevice.current.userInterfaceIdiom == .pad, shared: shared)
-        configureSession(activate: !callKitActive)
-        applyOverride()
-        if !callKitActive {
+        if callKitActive {
+            configureSession(activate: false)
+            applyOverride()
+            enableAudio()
+        } else if self.callKitExpected {
+            rtc.isAudioEnabled = false
+            configureSession(activate: false)
+            applyOverride()
+        } else {
+            rtc.isAudioEnabled = false
+            configureSession(activate: true)
+            applyOverride()
             enableAudio()
         }
         onRouteChange?(output, headsetAvailable)
@@ -94,7 +106,11 @@ final class CallAudioController {
 
     func ensureAlive() {
         guard callActive else { return }
-        configureSession(activate: !callKitActive)
+        if callKitExpected && !callKitActive {
+            // CallKit never activated, so take the session back rather than stay silent.
+            callKitExpected = false
+        }
+        configureSession(activate: CallAudioRouteLogic.shouldActivateSessionOurselves(callKitExpected: callKitExpected, callKitActivated: callKitActive) || !callKitActive)
         enableAudio()
         applyOverride()
     }
@@ -103,6 +119,7 @@ final class CallAudioController {
         callActive = false
         Self.sessionHeld = false
         callKitActive = false
+        callKitExpected = false
         userPickedOutput = false
         let rtc = RTCAudioSession.sharedInstance()
         rtc.isAudioEnabled = false
