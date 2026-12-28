@@ -1050,6 +1050,10 @@ final class KODECoreTests: XCTestCase {
         let rotated = CallMediaKey.rotate(callKey: callKey, room: "room-a", epoch: 1)
         XCTAssertEqual(rotated.epoch, 2)
         XCTAssertNotEqual(rotated.key, first)
+        XCTAssertEqual(CallMediaKey.keyIndex(for: 1), 0)
+        XCTAssertEqual(CallMediaKey.keyIndex(for: 2), 1)
+        XCTAssertEqual(CallMediaKey.keyIndex(for: 16), 15)
+        XCTAssertEqual(CallMediaKey.keyIndex(for: 17), 0)
     }
 
     func testSFUNeverSelectedWithoutFrameE2EE() {
@@ -1093,6 +1097,13 @@ final class KODECoreTests: XCTestCase {
         XCTAssertFalse(SFUPullPlan.rotatesMediaKeyOnRosterChange(contactID: "a:alan:room"))
         XCTAssertFalse(SFUPullPlan.rotatesMediaKeyOnRosterChange(contactID: "g:group"))
         XCTAssertTrue(SFUPullPlan.rotatesMediaKeyOnRosterChange(contactID: "friend-1"))
+        // 1:1 SFU calls must not rotate keys when the second peer joins (prevents startup key desync),
+        // only when a peer departs.
+        XCTAssertFalse(SFUPullPlan.shouldRotateMediaKey(contactID: "friend-1", previousCount: 0, currentCount: 1))
+        XCTAssertFalse(SFUPullPlan.shouldRotateMediaKey(contactID: "friend-1", previousCount: 1, currentCount: 2))
+        XCTAssertTrue(SFUPullPlan.shouldRotateMediaKey(contactID: "friend-1", previousCount: 2, currentCount: 1))
+        XCTAssertFalse(SFUPullPlan.shouldRotateMediaKey(contactID: "a:alan:room", previousCount: 2, currentCount: 1))
+        XCTAssertFalse(SFUPullPlan.shouldRotateMediaKey(contactID: "g:group", previousCount: 2, currentCount: 1))
 
         var room = FakeSFURoom(room: "group")
         room.join(identity: "aa", sessionId: "sess-a")
@@ -1549,6 +1560,19 @@ final class KODECoreTests: XCTestCase {
         XCTAssertFalse(CallAudioRouteLogic.shouldActivateSessionOurselves(callKitExpected: true, callKitActivated: false))
         XCTAssertTrue(CallAudioRouteLogic.shouldActivateSessionOurselves(callKitExpected: false, callKitActivated: false))
         XCTAssertTrue(CallAudioRouteLogic.shouldEnableWebRTCAudio(callKitExpected: false, callKitActivated: false), "group and Alan voice")
+        // CallKit startup interruptions must not disable WebRTC audio; only non-CallKit calls disable on .began.
+        XCTAssertFalse(CallAudioRouteLogic.shouldDisableAudioOnInterruptionBegan(callKitExpected: true, callKitActivated: false))
+        XCTAssertFalse(CallAudioRouteLogic.shouldDisableAudioOnInterruptionBegan(callKitExpected: true, callKitActivated: true))
+        XCTAssertFalse(CallAudioRouteLogic.shouldDisableAudioOnInterruptionBegan(callKitExpected: false, callKitActivated: true))
+        XCTAssertTrue(CallAudioRouteLogic.shouldDisableAudioOnInterruptionBegan(callKitExpected: false, callKitActivated: false))
+        // Routine restoreCallAudio() must not steal activation from CallKit while it is activating.
+        XCTAssertFalse(CallAudioRouteLogic.shouldTakeOverFromCallKit(callKitExpected: true, callKitActivated: false, forceTakeover: false))
+        XCTAssertTrue(CallAudioRouteLogic.shouldTakeOverFromCallKit(callKitExpected: true, callKitActivated: false, forceTakeover: true))
+        XCTAssertFalse(CallAudioRouteLogic.shouldTakeOverFromCallKit(callKitExpected: true, callKitActivated: true, forceTakeover: true))
+        // Self-activated sessions must deactivate on endCall() so RTCAudioSession.isActive resets.
+        XCTAssertTrue(CallAudioRouteLogic.shouldDeactivateOnEnd(selfActivated: true, callKitActivated: false))
+        XCTAssertFalse(CallAudioRouteLogic.shouldDeactivateOnEnd(selfActivated: true, callKitActivated: true))
+        XCTAssertFalse(CallAudioRouteLogic.shouldDeactivateOnEnd(selfActivated: false, callKitActivated: false))
     }
 
     func testFeedShareCopyAndStoryOverlay() {

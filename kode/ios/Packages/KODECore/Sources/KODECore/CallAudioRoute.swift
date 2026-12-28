@@ -58,6 +58,25 @@ public enum CallAudioRouteLogic {
         !callKitExpected && !callKitActivated
     }
 
+    /// CallKit startup often delivers an AVAudioSession interruption(.began) with no
+    /// matching .ended notification. When CallKit owns the call, let CallKit's own
+    /// didDeactivate callback stop WebRTC audio instead of disabling it on .began.
+    public static func shouldDisableAudioOnInterruptionBegan(callKitExpected: Bool, callKitActivated: Bool) -> Bool {
+        !callKitExpected && !callKitActivated
+    }
+
+    /// Only steal activation from CallKit when the fallback timer explicitly forces
+    /// takeover, not during routine restoreCallAudio() calls while CallKit is activating.
+    public static func shouldTakeOverFromCallKit(callKitExpected: Bool, callKitActivated: Bool, forceTakeover: Bool) -> Bool {
+        callKitExpected && !callKitActivated && forceTakeover
+    }
+
+    /// Deactivate the session on call end when the app activated it itself, so
+    /// RTCAudioSession.isActive does not remain stuck true for subsequent calls.
+    public static func shouldDeactivateOnEnd(selfActivated: Bool, callKitActivated: Bool) -> Bool {
+        selfActivated && !callKitActivated
+    }
+
     public static func categoryOptions(video: Bool) -> [String] {
         var options = ["allowBluetoothHFP", "allowBluetoothA2DP"]
         if video { options.append("defaultToSpeaker") }

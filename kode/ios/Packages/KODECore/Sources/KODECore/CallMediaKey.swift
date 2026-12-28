@@ -20,6 +20,14 @@ public enum CallMediaKey {
         let next = epoch &+ 1
         return (next, derive(callKey: callKey, room: room, epoch: next))
     }
+
+    /// Maps a media epoch to a distinct key-ring slot so rotations do not overwrite
+    /// the in-flight key slot used by packets still traversing the SFU.
+    public static func keyIndex(for epoch: UInt32, ringSize: Int = 16) -> Int32 {
+        let size = UInt32(max(1, ringSize))
+        let zeroBased = epoch > 0 ? epoch - 1 : 0
+        return Int32(zeroBased % size)
+    }
 }
 
 public enum CallTransportChoice: String, Equatable, Sendable {

@@ -142,3 +142,120 @@ describe("call roster limits", () => {
     expect(roster.snapshot().participants).toHaveLength(VOICE_PARTICIPANTS_MAX - 1);
   });
 });
+
+describe("SFU push/pull two-peer call flow", () => {
+  it("does not advertise tracks in CALL_ROSTER when SFU push fails, and advertises after push succeeds", async () => {
+    const { env } = await import("cloudflare:test");
+    const { default: worker } = await import("../src/index");
+    const { signHeaders } = await import("./helpers");
+    const testEnv: Env = {
+      ...(env as Env),
+      SFU_APP_ID: "app-sim-1",
+      SFU_APP_TOKEN: "tok-sim-1",
+    };
+    const room = "kodeTwoPeerCall_16xx";
+
+    async function callWorker(idn: Awaited<ReturnType<typeof makeIdentity>>, path: string, body: unknown) {
+      const encoded = new TextEncoder().encode(JSON.stringify(body));
+      const buf = encoded.buffer.slice(encoded.byteOffset, encoded.byteOffset + encoded.byteLength) as ArrayBuffer;
+      const headers = await signHeaders(idn, "POST", path, buf);
+      return worker.fetch(
+        new Request(`https://kode-relay.test${path}`, {
+          method: "POST",
+          headers: {
+            ...headers,
+            "content-type": "application/json",
+            "cf-connecting-ip": idn.ip,
+            "cf-ipcountry": "TR",
+            "x-kode-client": "3",
+          },
+          body: encoded,
+        }),
+        testEnv,
+      );
+    }
+
+    const alice = await makeIdentity();
+    const bob = await makeIdentity();
+
+    // 1. Alice joins
+    fetchMock
+      .get("https://rtc.live.cloudflare.com")
+      .intercept({ method: "POST", path: "/v1/apps/app-sim-1/sessions/new" })
+      .reply(200, JSON.stringify({ sessionId: "sess-alice" }), { headers: { "content-type": "application/json" } });
+    const aliceJoin = await callWorker(alice, "/v1/sfu/join", { room });
+    expect(aliceJoin.status).toBe(200);
+
+    // 2. Alice push fails upstream -> track must NOT appear in roster
+    fetchMock
+      .get("https://rtc.live.cloudflare.com")
+      .intercept({ method: "POST", path: "/v1/apps/app-sim-1/sessions/sess-alice/tracks/new" })
+      .reply(502, JSON.stringify({ errorCode: "upstream_fail" }), { headers: { "content-type": "application/json" } });
+    const failedPush = await callWorker(alice, "/v1/sfu/push", {
+      room,
+      sessionId: "sess-alice",
+      sessionDescription: { type: "offer", sdp: "v=0\r\na=sendonly\r\n" },
+      tracks: [{ mid: "0", trackName: "kode-audio", kind: "audio" }],
+    });
+    expect(failedPush.status).toBe(502);
+
+    const rosterAfterFail = await callWorker(alice, "/v1/sfu/roster", { room });
+    const failBody = (await rosterAfterFail.json()) as { roster: { participants: Array<{ sessionId: string; tracks: unknown[] }> } };
+    expect(failBody.roster.participants.find((p) => p.sessionId === "sess-alice")?.tracks).toEqual([]);
+
+    // 3. Alice push succeeds -> track IS advertised in roster
+    fetchMock
+      .get("https://rtc.live.cloudflare.com")
+      .intercept({ method: "POST", path: "/v1/apps/app-sim-1/sessions/sess-alice/tracks/new" })
+      .reply(200, JSON.stringify({
+        sessionDescription: { type: "answer", sdp: "v=0\r\na=recvonly\r\n" },
+        tracks: [{ mid: "0", trackName: "kode-audio" }],
+      }), { headers: { "content-type": "application/json" } });
+    const okPush = await callWorker(alice, "/v1/sfu/push", {
+      room,
+      sessionId: "sess-alice",
+      sessionDescription: { type: "offer", sdp: "v=0\r\na=sendonly\r\n" },
+      tracks: [{ mid: "0", trackName: "kode-audio", kind: "audio" }],
+    });
+    expect(okPush.status).toBe(200);
+
+    // 4. Bob joins, sees Alice's kode-audio track, pulls it, and renegotiates
+    fetchMock
+      .get("https://rtc.live.cloudflare.com")
+      .intercept({ method: "POST", path: "/v1/apps/app-sim-1/sessions/new" })
+      .reply(200, JSON.stringify({ sessionId: "sess-bob" }), { headers: { "content-type": "application/json" } });
+    const bobJoin = await callWorker(bob, "/v1/sfu/join", { room });
+    expect(bobJoin.status).toBe(200);
+    const bobJoinBody = (await bobJoin.json()) as {
+      roster: { participants: Array<{ sessionId: string; tracks: Array<{ trackName: string; kind: string }> }> };
+    };
+    const aliceInRoster = bobJoinBody.roster.participants.find((p) => p.sessionId === "sess-alice");
+    expect(aliceInRoster?.tracks).toEqual([{ trackName: "kode-audio", kind: "audio", mid: "0" }]);
+
+    fetchMock
+      .get("https://rtc.live.cloudflare.com")
+      .intercept({ method: "POST", path: "/v1/apps/app-sim-1/sessions/sess-bob/tracks/new" })
+      .reply(200, JSON.stringify({
+        requiresImmediateRenegotiation: true,
+        sessionDescription: { type: "offer", sdp: "v=0\r\na=sendonly\r\n" },
+        tracks: [{ sessionId: "sess-alice", trackName: "kode-audio", mid: "1" }],
+      }), { headers: { "content-type": "application/json" } });
+    const bobPull = await callWorker(bob, "/v1/sfu/pull", {
+      room,
+      sessionId: "sess-bob",
+      tracks: [{ sessionId: "sess-alice", trackName: "kode-audio" }],
+    });
+    expect(bobPull.status).toBe(200);
+
+    fetchMock
+      .get("https://rtc.live.cloudflare.com")
+      .intercept({ method: "PUT", path: "/v1/apps/app-sim-1/sessions/sess-bob/renegotiate" })
+      .reply(200, JSON.stringify({ ok: true }), { headers: { "content-type": "application/json" } });
+    const bobReneg = await callWorker(bob, "/v1/sfu/renegotiate", {
+      room,
+      sessionId: "sess-bob",
+      sessionDescription: { type: "answer", sdp: "v=0\r\na=recvonly\r\n" },
+    });
+    expect(bobReneg.status).toBe(200);
+  });
+});
