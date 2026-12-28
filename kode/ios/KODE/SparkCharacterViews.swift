@@ -1317,7 +1317,7 @@ struct SparkNudgeFloodOverlay: View {
                 secondary: DumanPalette.violet,
                 tertiary: DumanPalette.lime,
                 bannerIcon: "flame.fill",
-                bannerTitle: "Kibritçi Duman · \(burst.senderName) titretti!"
+                bannerTitle: "Kibritçi Duman · \(burst.name) titretti!"
             )
         case .pera:
             choreographedFlood(
@@ -1326,7 +1326,7 @@ struct SparkNudgeFloodOverlay: View {
                 secondary: PeraPalette.sky,
                 tertiary: PeraPalette.crimson,
                 bannerIcon: "sparkles",
-                bannerTitle: "Tersyüz Pera · \(burst.senderName) titretti!"
+                bannerTitle: "Tersyüz Pera · \(burst.name) titretti!"
             )
         case .kaptan:
             KaptanNudgeShowOverlay(burst: burst, reduceMotionSetting: reduceMotionSetting)

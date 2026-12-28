@@ -348,7 +348,7 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
         var sessionOwner: [String: String] = [:]
         for person in snapshot.participants {
             for tr in person.tracks {
-                sessionOwner["\(tr.sessionId)|\(tr.trackName)"] = person.identity
+                sessionOwner["\(person.sessionId)|\(tr.trackName)"] = person.identity
                 remoteIdentityByTrack[tr.trackName] = person.identity
             }
         }

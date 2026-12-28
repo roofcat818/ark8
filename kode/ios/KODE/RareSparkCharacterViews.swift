@@ -127,7 +127,14 @@ struct KaptanFrameRing: View {
 
     var body: some View {
         TimelineView(.animation(minimumInterval: animated ? 1.0 / 24.0 : 10, paused: !animated)) { context in
-            let t = animated ? context.date.timeIntervalSinceReferenceDate : 0
+            kaptanRingBody(t: animated ? context.date.timeIntervalSinceReferenceDate : 0)
+        }
+        .frame(width: size, height: size)
+        .allowsHitTesting(false)
+    }
+
+    @ViewBuilder
+    private func kaptanRingBody(t: Double) -> some View {
             let lineW = max(2.2, size * 0.068)
             ZStack {
                 switch style {
@@ -146,7 +153,7 @@ struct KaptanFrameRing: View {
                         .stroke(KaptanPalette.cream.opacity(0.35), style: StrokeStyle(lineWidth: max(1, lineW * 0.35), dash: [size * 0.14, size * 0.08]))
                         .padding(lineW * 0.55)
                         .rotationEffect(.degrees(-t * 28))
-                    ForEach(0..<4, id: .self) { i in
+                    ForEach(0..<4, id: \.self) { i in
                         Image(systemName: i % 2 == 0 ? "music.note" : "sparkle")
                             .font(.system(size: max(6, size * 0.115), weight: .bold))
                             .foregroundStyle(i % 2 == 0 ? KaptanPalette.sunYellow : KaptanPalette.turquoise)
@@ -167,7 +174,7 @@ struct KaptanFrameRing: View {
                     Circle()
                         .stroke(KaptanPalette.paperGold.opacity(0.75 + 0.25 * sin(t * 4.5)), lineWidth: max(1.2, lineW * 0.36))
                         .padding(-lineW * 0.32)
-                    ForEach(0..<3, id: .self) { i in
+                    ForEach(0..<3, id: \.self) { i in
                         Circle()
                             .fill(KaptanPalette.sunYellow)
                             .frame(width: max(3.5, size * 0.065), height: max(3.5, size * 0.065))
@@ -191,7 +198,7 @@ struct KaptanFrameRing: View {
                         .stroke(KaptanPalette.sunYellow.opacity(0.55), style: StrokeStyle(lineWidth: max(1.2, lineW * 0.4), dash: [size * 0.1, size * 0.1]))
                         .padding(-lineW * 0.35)
                         .rotationEffect(.degrees(-t * 45))
-                    ForEach(0..<4, id: .self) { i in
+                    ForEach(0..<4, id: \.self) { i in
                         Image(systemName: "hand.raised.fill")
                             .font(.system(size: max(5.5, size * 0.105), weight: .bold))
                             .foregroundStyle(KaptanPalette.cream)
@@ -215,7 +222,7 @@ struct KaptanFrameRing: View {
                         .stroke(KaptanPalette.pinkTongue.opacity(0.6), style: StrokeStyle(lineWidth: max(1.2, lineW * 0.38), dash: [size * 0.16, size * 0.12]))
                         .padding(lineW * 0.45)
                         .rotationEffect(.degrees(t * 36))
-                    ForEach(0..<5, id: .self) { i in
+                    ForEach(0..<5, id: \.self) { i in
                         Circle()
                             .fill(i % 2 == 0 ? KaptanPalette.turquoise : Color.white.opacity(0.9))
                             .frame(width: max(3, size * 0.055), height: max(3, size * 0.055))
@@ -258,7 +265,7 @@ struct KaptanFrameRing: View {
                         .stroke(KaptanPalette.turquoise.opacity(0.65), style: StrokeStyle(lineWidth: max(1.2, lineW * 0.35), dash: [size * 0.09, size * 0.09]))
                         .padding(-lineW * 0.35)
                         .rotationEffect(.degrees(-t * 42))
-                    ForEach(0..<3, id: .self) { i in
+                    ForEach(0..<3, id: \.self) { i in
                         Image(systemName: "music.quarternote.3")
                             .font(.system(size: max(6, size * 0.12), weight: .bold))
                             .foregroundStyle(KaptanPalette.sunYellow)
@@ -269,9 +276,6 @@ struct KaptanFrameRing: View {
             }
             .frame(width: size, height: size)
             .shadow(color: KaptanPalette.paperGold.opacity(0.38), radius: max(3, size * 0.06))
-        }
-        .frame(width: size, height: size)
-        .allowsHitTesting(false)
     }
 }
 
@@ -385,7 +389,14 @@ struct YankiFrameRing: View {
 
     var body: some View {
         TimelineView(.animation(minimumInterval: animated ? 1.0 / 24.0 : 10, paused: !animated)) { context in
-            let t = animated ? context.date.timeIntervalSinceReferenceDate : 0
+            yankiRingBody(t: animated ? context.date.timeIntervalSinceReferenceDate : 0)
+        }
+        .frame(width: size, height: size)
+        .allowsHitTesting(false)
+    }
+
+    @ViewBuilder
+    private func yankiRingBody(t: Double) -> some View {
             let lineW = max(2.2, size * 0.068)
             ZStack {
                 switch style {
@@ -403,7 +414,7 @@ struct YankiFrameRing: View {
                     Circle()
                         .stroke(YankiPalette.waterGlow.opacity(0.45 + 0.25 * sin(t * 3.0)), lineWidth: max(1.1, lineW * 0.38))
                         .scaleEffect(1.0 + 0.04 * sin(t * 2.5))
-                    ForEach(0..<4, id: .self) { i in
+                    ForEach(0..<4, id: \.self) { i in
                         Image(systemName: "drop.fill")
                             .font(.system(size: max(5.5, size * 0.105), weight: .bold))
                             .foregroundStyle(YankiPalette.waterGlow)
@@ -459,7 +470,7 @@ struct YankiFrameRing: View {
                             ),
                             lineWidth: lineW
                         )
-                    ForEach(0..<6, id: .self) { i in
+                    ForEach(0..<6, id: \.self) { i in
                         Capsule()
                             .fill(i % 2 == 0 ? YankiPalette.crimsonPetal : YankiPalette.roseHair)
                             .frame(width: max(5, size * 0.10), height: max(2.8, size * 0.05))
@@ -495,7 +506,7 @@ struct YankiFrameRing: View {
                             ),
                             lineWidth: lineW * 1.12
                         )
-                    ForEach(0..<4, id: .self) { i in
+                    ForEach(0..<4, id: \.self) { i in
                         Circle()
                             .fill(i % 2 == 0 ? YankiPalette.waterGlow : YankiPalette.roseHair)
                             .frame(width: max(3.5, size * 0.06), height: max(3.5, size * 0.06))
@@ -507,9 +518,6 @@ struct YankiFrameRing: View {
             }
             .frame(width: size, height: size)
             .shadow(color: YankiPalette.cobalt.opacity(0.36), radius: max(3, size * 0.06))
-        }
-        .frame(width: size, height: size)
-        .allowsHitTesting(false)
     }
 }
 
@@ -617,14 +625,15 @@ struct RareHeroProfileScene: View {
 
             // Live turquoise water ripples when in boat, golden sound waves when at piano
             if !kaptanAtPiano {
-                ForEach(0..<2, id: .self) { i in
+                ForEach(0..<2, id: \.self) { i in
+                    let rippleW = size * (0.72 + CGFloat(i) * 0.14 + CGFloat(sin(t * 2.4 + Double(i))) * 0.05)
                     Ellipse()
                         .stroke(KaptanPalette.turquoise.opacity(0.45 - Double(i) * 0.14), lineWidth: 1.8)
-                        .frame(width: size * (0.72 + CGFloat(i) * 0.14 + CGFloat(sin(t * 2.4 + Double(i))) * 0.05), height: size * 0.22)
+                        .frame(width: rippleW, height: size * 0.22)
                         .offset(y: size * 0.32)
                 }
             } else {
-                ForEach(0..<3, id: .self) { i in
+                ForEach(0..<3, id: \.self) { i in
                     Image(systemName: "music.note")
                         .font(.system(size: size * 0.11, weight: .bold))
                         .foregroundStyle(KaptanPalette.sunYellow.opacity(0.85))
@@ -656,11 +665,13 @@ struct RareHeroProfileScene: View {
             )
 
             // Continuously moving water reflection ripples
-            ForEach(0..<3, id: .self) { i in
+            ForEach(0..<3, id: \.self) { i in
                 let phase = (t * 0.55 + Double(i) * 0.33).truncatingRemainder(dividingBy: 1.0)
+                let rippleW = size * (0.28 + CGFloat(phase) * 0.62)
+                let rippleH = size * (0.08 + CGFloat(phase) * 0.16)
                 Ellipse()
                     .stroke(YankiPalette.waterGlow.opacity((1.0 - phase) * 0.55), lineWidth: 1.6)
-                    .frame(width: size * (0.28 + CGFloat(phase) * 0.62), height: size * (0.08 + CGFloat(phase) * 0.16))
+                    .frame(width: rippleW, height: rippleH)
                     .offset(y: size * 0.33)
             }
 
@@ -708,7 +719,20 @@ struct KaptanNudgeShowOverlay: View {
 
     var body: some View {
         TimelineView(.animation(minimumInterval: reduceMotionSetting ? 0.5 : 1.0 / 30.0)) { context in
-            let t = max(0, context.date.timeIntervalSince(startedAt))
+            kaptanShowBody(t: max(0, context.date.timeIntervalSince(startedAt)))
+        }
+        .allowsHitTesting(false)
+        .onAppear {
+            startedAt = Date()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.45) {
+                withAnimation(.easeOut(duration: 0.38)) {
+                    fading = true
+                }
+            }
+        }
+    }
+
+    private func kaptanShowBody(t: Double) -> some View {
             GeometryReader { geo in
                 let w = geo.size.width
                 let h = geo.size.height
@@ -740,7 +764,7 @@ struct KaptanNudgeShowOverlay: View {
 
                     // STAGE 1: Golden piano-key shockwaves on hand slam
                     if slapImpact > 0 && tongueProgress < 0.85 {
-                        ForEach(0..<3, id: .self) { ring in
+                        ForEach(0..<3, id: \.self) { ring in
                             let rp = max(0.0, min(1.0, slapImpact - Double(ring) * 0.14))
                             Circle()
                                 .stroke(
@@ -754,7 +778,7 @@ struct KaptanNudgeShowOverlay: View {
 
                         // Piano key flash strip across center
                         HStack(spacing: 3) {
-                            ForEach(0..<12, id: .self) { k in
+                            ForEach(0..<12, id: \.self) { k in
                                 RoundedRectangle(cornerRadius: 3)
                                     .fill(k % 2 == 0 ? KaptanPalette.cream.opacity(0.85) : KaptanPalette.paperGold.opacity(0.9))
                                     .frame(width: max(12, w / 16), height: 42 + CGFloat(sin(t * 14 + Double(k))) * 14)
@@ -770,7 +794,7 @@ struct KaptanNudgeShowOverlay: View {
                         let boatY = h * (1.08 - 0.60 * CGFloat(boatProgress))
 
                         // Splashing turquoise water rings
-                        ForEach(0..<3, id: .self) { r in
+                        ForEach(0..<3, id: \.self) { r in
                             Ellipse()
                                 .stroke(KaptanPalette.turquoise.opacity(0.75 - Double(r) * 0.2), lineWidth: 3.5)
                                 .frame(width: 170 + CGFloat(r) * 58 + CGFloat(sin(t * 6)) * 12, height: 46 + CGFloat(r) * 14)
@@ -886,16 +910,6 @@ struct KaptanNudgeShowOverlay: View {
                 }
                 .opacity(fading ? 0 : 1)
             }
-        }
-        .allowsHitTesting(false)
-        .onAppear {
-            startedAt = Date()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.45) {
-                withAnimation(.easeOut(duration: 0.38)) {
-                    fading = true
-                }
-            }
-        }
     }
 }
 
@@ -908,7 +922,20 @@ struct YankiNudgeShowOverlay: View {
 
     var body: some View {
         TimelineView(.animation(minimumInterval: reduceMotionSetting ? 0.5 : 1.0 / 30.0)) { context in
-            let t = max(0, context.date.timeIntervalSince(startedAt))
+            yankiShowBody(t: max(0, context.date.timeIntervalSince(startedAt)))
+        }
+        .allowsHitTesting(false)
+        .onAppear {
+            startedAt = Date()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.50) {
+                withAnimation(.easeOut(duration: 0.38)) {
+                    fading = true
+                }
+            }
+        }
+    }
+
+    private func yankiShowBody(t: Double) -> some View {
             GeometryReader { geo in
                 let w = geo.size.width
                 let h = geo.size.height
@@ -926,32 +953,34 @@ struct YankiNudgeShowOverlay: View {
 
                 ZStack {
                     // STAGE 1: Pink & blue painterly brush strokes spreading across screen
-                    ForEach(0..<6, id: .self) { i in
+                    ForEach(0..<6, id: \.self) { i in
                         let isBlue = i % 2 == 0
                         let delay = Double(i) * 0.06
                         let p = min(1.0, max(0.0, (brushProgress - delay) / (1.0 - delay)))
+                        let brushColors: [Color] = isBlue
+                            ? [YankiPalette.cobalt.opacity(0.45), YankiPalette.waterGlow.opacity(0.2)]
+                            : [YankiPalette.roseHair.opacity(0.42), YankiPalette.pinkBrush.opacity(0.18)]
+                        let brushW = w * 1.15 * CGFloat(p)
+                        let brushH = 46 + CGFloat(i % 3) * 18
+                        let brushX = isBlue ? (w * 0.5 * CGFloat(p)) : (w - w * 0.5 * CGFloat(p))
+                        let brushY = h * (0.18 + CGFloat(i) * 0.13)
                         RoundedRectangle(cornerRadius: 24)
                             .fill(
                                 LinearGradient(
-                                    colors: isBlue
-                                        ? [YankiPalette.cobalt.opacity(0.45), YankiPalette.waterGlow.opacity(0.2)]
-                                        : [YankiPalette.roseHair.opacity(0.42), YankiPalette.pinkBrush.opacity(0.18)],
+                                    colors: brushColors,
                                     startPoint: .leading,
                                     endPoint: .trailing
                                 )
                             )
-                            .frame(width: w * 1.15 * CGFloat(p), height: 46 + CGFloat(i % 3) * 18)
+                            .frame(width: brushW, height: brushH)
                             .rotationEffect(.degrees(isBlue ? -14 : 11))
-                            .position(
-                                x: isBlue ? (w * 0.5 * CGFloat(p)) : (w - w * 0.5 * CGFloat(p)),
-                                y: h * (0.18 + CGFloat(i) * 0.13)
-                            )
+                            .position(x: brushX, y: brushY)
                             .blur(radius: 3)
                     }
 
                     // STAGE 2: Expanding concentric water ripples when cat touches water
                     if rippleT > 0 {
-                        ForEach(0..<4, id: .self) { r in
+                        ForEach(0..<4, id: \.self) { r in
                             let rp = (rippleT * 0.85 - Double(r) * 0.18)
                             if rp > 0 && rp < 1.3 {
                                 Ellipse()
@@ -972,7 +1001,7 @@ struct YankiNudgeShowOverlay: View {
                                 .shadow(color: YankiPalette.cobalt.opacity(0.75), radius: 18)
 
                             // Blue paint ripple shimmer over face
-                            ForEach(0..<3, id: .self) { k in
+                            ForEach(0..<3, id: \.self) { k in
                                 Capsule()
                                     .fill(YankiPalette.cobalt.opacity(0.32))
                                     .frame(width: 96 + CGFloat(k) * 18, height: 10)
@@ -1007,7 +1036,7 @@ struct YankiNudgeShowOverlay: View {
 
                     // STAGE 4 FINALE: Red flower petals cover the screen!
                     if petalProgress > 0 {
-                        ForEach(0..<18, id: .self) { pIdx in
+                        ForEach(0..<18, id: \.self) { pIdx in
                             let fx = CGFloat((pIdx * 53 + 17) % 100) / 100.0
                             let fall = min(1.15, petalProgress * 1.25 - Double(pIdx % 5) * 0.08)
                             if fall > 0 {
@@ -1062,16 +1091,6 @@ struct YankiNudgeShowOverlay: View {
                 }
                 .opacity(fading ? 0 : 1)
             }
-        }
-        .allowsHitTesting(false)
-        .onAppear {
-            startedAt = Date()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.50) {
-                withAnimation(.easeOut(duration: 0.38)) {
-                    fading = true
-                }
-            }
-        }
     }
 }
 
@@ -1083,7 +1102,11 @@ struct RareCallBackdrop: View {
 
     var body: some View {
         TimelineView(.animation(minimumInterval: quiet ? 10 : 1.0 / 24.0, paused: quiet)) { context in
-            let t = quiet ? 0 : context.date.timeIntervalSinceReferenceDate
+            rareBackdropBody(t: quiet ? 0 : context.date.timeIntervalSinceReferenceDate)
+        }
+    }
+
+    private func rareBackdropBody(t: Double) -> some View {
             GeometryReader { geo in
                 let w = geo.size.width
                 let h = geo.size.height
@@ -1106,14 +1129,16 @@ struct RareCallBackdrop: View {
                             .offset(x: CGFloat(cos(t * 0.65) * 60), y: 175)
                         if !quiet {
                             // Subtle pulsing golden piano notes & water ripples
-                            ForEach(0..<4, id: .self) { i in
+                            ForEach(0..<4, id: \.self) { i in
                                 let phase = (t * 0.45 + Double(i) * 0.25).truncatingRemainder(dividingBy: 1.0)
+                                let rippleW = 120 + CGFloat(phase) * w * 0.85
+                                let rippleH = 42 + CGFloat(phase) * 140
                                 Ellipse()
                                     .stroke(KaptanPalette.turquoise.opacity((1 - phase) * 0.35), lineWidth: 2)
-                                    .frame(width: 120 + CGFloat(phase) * w * 0.85, height: 42 + CGFloat(phase) * 140)
+                                    .frame(width: rippleW, height: rippleH)
                                     .position(x: w * 0.5, y: h * 0.68)
                             }
-                            ForEach(0..<6, id: .self) { i in
+                            ForEach(0..<6, id: \.self) { i in
                                 Image(systemName: i % 2 == 0 ? "music.note" : "sparkle")
                                     .font(.system(size: 16, weight: .bold))
                                     .foregroundStyle(KaptanPalette.sunYellow.opacity(0.45))
@@ -1140,14 +1165,14 @@ struct RareCallBackdrop: View {
                             .blur(radius: 75)
                             .offset(x: CGFloat(sin(t * 0.7) * 50), y: -155)
                         if !quiet {
-                            ForEach(0..<4, id: .self) { i in
+                            ForEach(0..<4, id: \.self) { i in
                                 let phase = (t * 0.4 + Double(i) * 0.25).truncatingRemainder(dividingBy: 1.0)
                                 Ellipse()
                                     .stroke(YankiPalette.waterGlow.opacity((1 - phase) * 0.40), lineWidth: 2)
                                     .frame(width: 110 + CGFloat(phase) * w * 0.88, height: 32 + CGFloat(phase) * 120)
                                     .position(x: w * 0.5, y: h * 0.72)
                             }
-                            ForEach(0..<7, id: .self) { i in
+                            ForEach(0..<7, id: \.self) { i in
                                 Capsule()
                                     .fill(YankiPalette.crimsonPetal.opacity(0.55))
                                     .frame(width: 14, height: 6)
@@ -1162,7 +1187,6 @@ struct RareCallBackdrop: View {
                 }
             }
             .ignoresSafeArea()
-        }
     }
 }
 
