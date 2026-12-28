@@ -10,6 +10,7 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
     var onFailed: (() -> Void)?
     var onRemoteVideo: ((RTCVideoTrack?) -> Void)?
     var onRemoteVideos: (([RTCVideoTrack]) -> Void)?
+    var onRemoteVideosByIdentity: (([String: RTCVideoTrack]) -> Void)?
     var onLocalVideo: ((RTCVideoTrack?) -> Void)?
     var onRoster: ((SFURosterSnapshot) -> Void)?
 
@@ -232,6 +233,16 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
         _ = bluetooth
     }
 
+    func remoteVideoTracksByIdentity() -> [String: RTCVideoTrack] {
+        var map: [String: RTCVideoTrack] = [:]
+        for track in remoteVideoTracks {
+            if let identity = remoteIdentityByTrack[track.trackId] {
+                map[identity] = track
+            }
+        }
+        return map
+    }
+
     func stop() {
         rosterTask?.cancel()
         rosterTask = nil
@@ -264,6 +275,7 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
         remoteVideoTracks.removeAll()
         onRemoteVideo?(nil)
         onRemoteVideos?([])
+        onRemoteVideosByIdentity?([:])
         onLocalVideo?(nil)
         let closingRoom = room
         let closingSession = sessionId
@@ -622,6 +634,7 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
                 }
                 self.onRemoteVideo?(track)
                 self.onRemoteVideos?(self.remoteVideoTracks)
+                self.onRemoteVideosByIdentity?(self.remoteVideoTracksByIdentity())
             }
         }
     }

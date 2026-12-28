@@ -887,6 +887,8 @@ extension AppModel {
             announce: announce,
             callID: callID
         )
+        alanMasaPresentation = .orta
+        if !callSpeaker { setCallSpeaker(true) }
     }
 
     func sendAlanRoomText(_ text: String, alan: KodeAlan, room: KodeAlanRoom, replyTo: String? = nil, gif: Bool = false) {
@@ -2848,6 +2850,7 @@ extension AppModel {
         usingFrameVoice = true
         frameVoiceSession = joined.sessionId
         sfuRoster = joined.roster
+        noteMasaRoster(joined.roster)
         rosterSummaries[callRoom] = (
             RosterSummary(
                 room: callRoom,

@@ -6,6 +6,12 @@ enum AlanDefaults {
     static let welcomeDescription = "Bu Alan'a hoş geldiniz."
 }
 
+enum AlanMasaPresentation: String, Equatable {
+    case orta
+    case buyuk
+    case kucuk
+}
+
 struct KodeGroup: Identifiable, Codable, Equatable {
     var id: String
     var name: String

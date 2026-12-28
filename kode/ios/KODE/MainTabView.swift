@@ -9,9 +9,7 @@ struct MainTabView: View {
             if !model.hidesTabBar && !(model.selectedTab == 2 && model.showWorldViewer) {
                 KODEPersistentTopBar()
             }
-            if model.showsAlanHangoutBar, let call = model.activeCall {
-                AlanHangoutBar(title: call.contactName)
-            } else if model.callMinimized, let call = model.activeCall, !model.isAlanHangout {
+            if model.callMinimized, let call = model.activeCall, !model.isAlanHangout {
                 CallMinimizedBar(call: call)
             }
             ZStack {
@@ -68,6 +66,9 @@ struct MainTabView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !model.hidesTabBar {
                 VStack(spacing: 0) {
+                    if model.showsMiniMasaBar {
+                        MiniMasaBar()
+                    }
                     HStack(spacing: 2) {
                         tabButton(0, "Sohbetler", "bubble.left.and.bubble.right.fill", badge: model.chatsUnreadTotal)
                         tabButton(1, "Kişiler", "person.2.fill")

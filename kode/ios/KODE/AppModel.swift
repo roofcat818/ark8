@@ -29,6 +29,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var feedItems: [KodeFeedItem] = []
     @Published var regionBlocked = false
     @Published var groupRemoteVideoTracks: [RTCVideoTrack] = []
+    @Published var groupRemoteVideoByIdentity: [String: RTCVideoTrack] = [:]
+    @Published var alanMasaPresentation: AlanMasaPresentation = .orta
+    @Published var masaSeatJoinedAt: [String: Date] = [:]
     var rosterSummaries: [String: (RosterSummary, Date)] = [:]
     @Published var demoRoomOccupancy: [String: RosterSummary] = [:]
     @Published var pinnedThreadMessages: [String: [String]] = [:]
@@ -172,7 +175,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var activeCall: CallRecord?
     @Published var conversationChromeIDs: Set<String> = []
     var hidesTabBar: Bool {
-        !conversationChromeIDs.isEmpty || (activeCall != nil && !callMinimized && !isAlanHangout)
+        !conversationChromeIDs.isEmpty
+            || (activeCall != nil && !callMinimized && !isAlanHangout)
+            || showsExpandedAlanMasa
     }
 
     func enterConversationChrome(_ id: String) {
@@ -4155,7 +4160,110 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     var showsAlanHangoutBar: Bool {
-        isAlanHangout && selectedTab != 3
+        showsMiniMasaBar
+    }
+
+    var showsExpandedAlanMasa: Bool {
+        isAlanHangout && selectedTab == 3 && alanMasaPresentation == .buyuk
+    }
+
+    var showsMiniMasaBar: Bool {
+        guard isAlanHangout else { return false }
+        if showsExpandedAlanMasa { return false }
+        return alanMasaPresentation == .kucuk || selectedTab != 3
+    }
+
+    var showsOrtaAlanMasa: Bool {
+        isAlanHangout && selectedTab == 3 && alanMasaPresentation == .orta
+    }
+
+    func masaRoom(for alan: KodeAlan) -> KodeAlanRoom? {
+        alan.rooms.first(where: \.isVoice) ?? alan.rooms.first
+    }
+
+    func isSeatedAtMasa(alanID: String) -> Bool {
+        hangoutAlanID == alanID
+    }
+
+    func sitAtMasa(alan: KodeAlan) {
+        guard let room = masaRoom(for: alan) else {
+            toast = "Masaya oturmak için bir oda gerekli"
+            return
+        }
+        startAlanRoomCall(alan: alan, room: room)
+        alanMasaPresentation = .orta
+        selectedTab = 3
+        pendingOpenAlanID = alan.id
+        if !callSpeaker { setCallSpeaker(true) }
+    }
+
+    func minimizeAlanMasa() {
+        guard isAlanHangout else { return }
+        alanMasaPresentation = .kucuk
+    }
+
+    func expandAlanMasa() {
+        guard isAlanHangout else { return }
+        selectedTab = 3
+        if let alanID = hangoutAlanID { pendingOpenAlanID = alanID }
+        alanMasaPresentation = .buyuk
+    }
+
+    func restoreAlanMasaOrta() {
+        guard isAlanHangout else { return }
+        selectedTab = 3
+        if let alanID = hangoutAlanID { pendingOpenAlanID = alanID }
+        alanMasaPresentation = .orta
+    }
+
+    func toggleMasaSpeaker() {
+        if callDeafened {
+            setCallDeafened(false)
+            setCallSpeaker(true)
+        } else {
+            setCallDeafened(true)
+        }
+    }
+
+    func masaSeatDurationLabel(for identity: String, now: Date = Date()) -> String {
+        let started = masaSeatJoinedAt[identity] ?? activeCall?.startedAt ?? now
+        let minutes = max(0, Int(now.timeIntervalSince(started) / 60))
+        if minutes < 60 { return "\(max(minutes, 1)) dk" }
+        let hours = minutes / 60
+        let remain = minutes % 60
+        return remain == 0 ? "\(hours) sa" : "\(hours) sa \(remain) dk"
+    }
+
+    func noteMasaRoster(_ snapshot: SFURosterSnapshot?) {
+        guard isAlanHangout, let snapshot else {
+            if !isAlanHangout { masaSeatJoinedAt = [:] }
+            return
+        }
+        let live = Set(snapshot.participants.map(\.identity))
+        var next = masaSeatJoinedAt.filter { live.contains($0.key) }
+        let now = Date()
+        for identity in live where next[identity] == nil {
+            if identity == localCallIdentity || identity == kodeID, let started = activeCall?.startedAt {
+                next[identity] = started
+            } else {
+                next[identity] = now
+            }
+        }
+        masaSeatJoinedAt = next
+        refreshMasaVideoMap()
+    }
+
+    func refreshMasaVideoMap() {
+        var map = sfu.remoteVideoTracksByIdentity()
+        if map.isEmpty, let roster = sfuRoster {
+            let cameraPeople = roster.participants.filter {
+                $0.cameraOn && $0.identity != localCallIdentity && $0.identity != kodeID
+            }
+            for (index, person) in cameraPeople.enumerated() where index < groupRemoteVideoTracks.count {
+                map[person.identity] = groupRemoteVideoTracks[index]
+            }
+        }
+        groupRemoteVideoByIdentity = map
     }
 
     func groupCallRoom(_ groupID: String) -> String {
@@ -4345,6 +4453,17 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         sfu.onRemoteVideos = { [weak self] tracks in
             Task { @MainActor in
                 self?.groupRemoteVideoTracks = tracks
+                self?.refreshMasaVideoMap()
+            }
+        }
+        sfu.onRemoteVideosByIdentity = { [weak self] map in
+            Task { @MainActor in
+                guard let self else { return }
+                if map.isEmpty {
+                    self.refreshMasaVideoMap()
+                } else {
+                    self.groupRemoteVideoByIdentity = map
+                }
             }
         }
         sfu.onLocalVideo = { [weak self] track in
@@ -4357,6 +4476,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 guard let self else { return }
                 let previous = self.sfuRoster?.participants.count ?? 0
                 self.sfuRoster = snapshot
+                self.noteMasaRoster(snapshot)
                 let remoteSharing = KODEFeatureFlags.screenSharingEnabled && snapshot.participants.contains {
                     $0.screenShare && $0.identity != self.localCallIdentity && $0.identity != self.kodeID
                 }
@@ -4786,6 +4906,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         mediaEpoch = 1
         sfuRoster = nil
         groupRemoteVideoTracks = []
+        groupRemoteVideoByIdentity = [:]
+        masaSeatJoinedAt = [:]
+        alanMasaPresentation = .orta
         webrtcRemoteTrack = nil
         webrtcLocalTrack = nil
         remoteWebRTCVideo = false

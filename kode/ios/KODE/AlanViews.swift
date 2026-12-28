@@ -4,790 +4,8 @@ import PhotosUI
 import KODECore
 
 struct AlanlarView: View {
-    @EnvironmentObject var model: AppModel
-    @State private var showCreate = false
-    @State private var showJoin = false
-    @State private var nameDraft = ""
-    @State private var codeDraft = ""
-    @State private var selectedAlanID: String?
-    @State private var selectedRoomID: String?
-    @State private var showMembers = false
-    @State private var voicePresence: [String: Int] = [:]
-    @Environment(\.horizontalSizeClass) private var sizeClass
-
     var body: some View {
-        NavigationStack {
-            alanList
-        }
-    }
-
-    private var iPadColumns: some View {
-        HStack(spacing: 0) {
-            NavigationStack {
-                VStack(spacing: 0) {
-                    HStack {
-                        KODELogo(size: 28)
-                        Text("KODE")
-                            .font(.headline)
-                            .foregroundStyle(model.palette.text)
-                        Spacer()
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 12)
-                    Text("Alanlar")
-                        .font(KODEType.caption.weight(.semibold))
-                        .foregroundStyle(model.palette.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 16)
-                    alanList
-                }
-                .background(model.palette.background)
-            }
-                .frame(width: 280)
-            Divider().overlay(model.palette.hairline)
-            if let selectedAlanID {
-                AlanDetailView(alanID: selectedAlanID, selectedRoomID: $selectedRoomID, embedsRoomNavigation: false)
-                    .frame(width: 340)
-                Divider().overlay(model.palette.hairline)
-                if let selectedRoomID {
-                    AlanRoomChatScreen(alanID: selectedAlanID, roomID: selectedRoomID, showsMemberToggle: true, showMembers: $showMembers)
-                } else {
-                    KODEEmptyState(icon: "number", title: "Bir oda seçin", detail: "Metin odası burada açılır.")
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(model.palette.background)
-                }
-                if showMembers, let alan = model.alanlar.first(where: { $0.id == selectedAlanID }) {
-                    Divider().overlay(model.palette.hairline)
-                    AlanMemberColumn(alan: alan)
-                        .frame(width: 240)
-                }
-            } else {
-                KODEEmptyState(icon: "square.grid.2x2", title: "Bir alan seçin", detail: "Odalar ve üyeler burada açılır.")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(model.palette.background)
-            }
-        }
-        .background(model.palette.background.ignoresSafeArea())
-        .onChange(of: model.pendingOpenAlanID) { _, id in
-            if let id { selectedAlanID = id }
-        }
-        .onAppear {
-            if selectedAlanID == nil { selectedAlanID = model.pendingOpenAlanID ?? model.alanlar.first?.id }
-            if selectedRoomID == nil { selectedRoomID = model.pendingOpenRoomID }
-        }
-        .onChange(of: model.pendingOpenRoomID) { _, id in
-            if let id { selectedRoomID = id }
-        }
-    }
-
-    private var alanList: some View {
-        Group {
-            if model.alanlar.isEmpty {
-                VStack(spacing: 12) {
-                    KODEEmptyState(
-                        icon: "square.grid.2x2",
-                        title: "Henüz alan yok",
-                        detail: "Odaları olan küçük bir topluluk kurun veya davet bağlantısıyla katılın.",
-                        actionTitle: "Alan oluştur",
-                        action: { showCreate = true }
-                    )
-                    alanActionButton("Bağlantı ile katıl", icon: "link") { showJoin = true }
-                        .padding(.horizontal, 24)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(model.palette.background)
-            } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: KODESpace.listSection) {
-                        HStack(spacing: 10) {
-                            alanActionButton("Alan oluştur", icon: "plus.circle.fill") { showCreate = true }
-                            alanActionButton("Bağlantı ile katıl", icon: "link") { showJoin = true }
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.top, 4)
-                        KODEGroupedCard(title: "Alanların") {
-                            ForEach(model.alanlar) { alan in
-                                NavigationLink {
-                                    AlanDetailView(alanID: alan.id)
-                                } label: {
-                                    alanRow(alan)
-                                }
-                                KODEHairline()
-                            }
-                        }
-                    }
-                    .padding(.top, 4)
-                    .padding(.bottom, 76)
-                }
-                .kodeScrollChrome()
-            }
-        }
-        .background(model.palette.background)
-        .kodeTabRoot()
-        .onAppear { model.viewingAlanID = nil }
-        .refreshable {
-            model.watchSocialMailboxes()
-            await refreshAlanVoice()
-        }
-        .task { await refreshAlanVoice() }
-        .navigationDestination(isPresented: Binding(
-            get: {
-                guard let id = model.pendingOpenAlanID else { return false }
-                return model.alanlar.contains(where: { $0.id == id })
-            },
-            set: {
-                if !$0 {
-                    model.pendingOpenAlanID = nil
-                    model.pendingOpenRoomID = nil
-                }
-            }
-        )) {
-            if let id = model.pendingOpenAlanID {
-                AlanDetailView(alanID: id)
-            }
-        }
-        .alert("Yeni alan", isPresented: $showCreate) {
-            TextField("Alan adı", text: $nameDraft)
-            Button("Oluştur") {
-                model.createAlan(name: nameDraft)
-                nameDraft = ""
-            }
-            Button("Vazgeç", role: .cancel) {}
-        }
-        .alert("Alana katıl", isPresented: $showJoin) {
-            TextField("Davet bağlantısı", text: $codeDraft)
-            Button("Katıl") {
-                model.joinAlan(code: codeDraft)
-                codeDraft = ""
-            }
-            Button("Vazgeç", role: .cancel) {}
-        }
-    }
-
-    private func refreshAlanVoice() async {
-        var next: [String: Int] = [:]
-        for alan in model.alanlar {
-            var count = 0
-            for room in alan.rooms where room.isVoice {
-                if let summary = await model.refreshRoomSummary(alanID: alan.id, roomID: room.id) {
-                    count += summary.count
-                }
-            }
-            if count > 0 { next[alan.id] = count }
-        }
-        voicePresence = next
-    }
-
-    private func alanActionButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Image(systemName: icon)
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
-            }
-            .foregroundStyle(model.palette.text)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, KODESpace.listRow)
-            .background(model.palette.surface)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(model.palette.hairline, lineWidth: 1)
-            )
-        }
-        .buttonStyle(KODEPressButtonStyle())
-    }
-
-    private func alanRow(_ alan: KodeAlan) -> some View {
-        let unread = model.alanUnreadCount(alan)
-        return HStack(spacing: 12) {
-            // Show the Alan's chosen photo; AlanIconView falls back to the letter tile.
-            AlanIconView(alan: alan, size: 44)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(alan.name)
-                    .font(unread > 0 ? .body.weight(.bold) : .body)
-                    .foregroundStyle(model.palette.text)
-                HStack(spacing: 6) {
-                    Text("\(alan.rooms.count) oda · \(voicePresence[alan.id] ?? 0) kişi içeride")
-                        .font(.caption)
-                        .foregroundStyle(model.palette.secondary)
-                    if (voicePresence[alan.id] ?? 0) > 0 {
-                        KODEPulseDot(active: true, size: 7)
-                    }
-                }
-            }
-            Spacer()
-            if unread > 0 {
-                Text(unread > 99 ? "99+" : "\(unread)")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(model.palette.accent)
-            }
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, KODESpace.listRow)
-        .frame(minHeight: KODESpace.listMinRow)
-    }
-}
-
-struct AlanDetailView: View {
-    @EnvironmentObject var model: AppModel
-    let alanID: String
-    var selectedRoomID: Binding<String?>? = nil
-    var embedsRoomNavigation = true
-
-    /// Height of the custom bottom tab bar (icons + labels + padding), so bottom
-    /// buttons stay fully visible and tappable above it on every iPhone size.
-    static let bottomTabBarClearance: CGFloat = 64
-    @State private var roomName = ""
-    @State private var showRoom = false
-    @State private var selectedMember: GroupMember?
-    @State private var pendingKick: GroupMember?
-    @State private var summaries: [String: RosterSummary] = [:]
-    @State private var showVoiceDebug = false
-    @State private var showSettings = false
-    @State private var showFriendInvite = false
-    @State private var showMembersMenu = false
-
-    var alan: KodeAlan? { model.alanlar.first(where: { $0.id == alanID }) }
-
-    var body: some View {
-      ZStack(alignment: .topTrailing) {
-        ScrollView {
-            if let alan {
-                VStack(alignment: .leading, spacing: 16) {
-                    roomPanel(title: "METİN ODALARI", icon: "number") {
-                        let textRooms = alan.rooms.filter { !$0.isVoice }
-                        ForEach(textRooms) { room in
-                            textRoomRow(alan: alan, room: room)
-                        }
-                        if alan.rooms.count < KodeLimits.roomsPerAlanMax, isAdmin(alan) {
-                            Button { showRoom = true } label: {
-                                HStack(spacing: 12) {
-                                    Image(systemName: "plus")
-                                        .font(.system(size: 15, weight: .bold))
-                                        .foregroundStyle(model.palette.accent)
-                                        .frame(width: 36, height: 36)
-                                        .background(model.palette.accent.opacity(0.14))
-                                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                    Text("Oda ekle")
-                                        .font(.body.weight(.semibold))
-                                        .foregroundStyle(model.palette.accent)
-                                    Spacer(minLength: 0)
-                                }
-                                .padding(.horizontal, 12)
-                                .frame(maxWidth: .infinity, minHeight: 56)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(KODEPressButtonStyle())
-                        }
-                    }
-                    roomPanel(title: "SES ODALARI", icon: "speaker.wave.2.fill") {
-                        let voiceRooms = alan.rooms.filter(\.isVoice)
-                        if voiceRooms.isEmpty {
-                            Text("Ses odası yok")
-                                .font(KODEType.caption)
-                                .foregroundStyle(model.palette.secondary)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 14)
-                        }
-                        ForEach(voiceRooms) { room in
-                            voiceRoomBlock(alan: alan, room: room)
-                        }
-                    }
-                }
-                .padding(.vertical, 12)
-                .padding(.bottom, 8)
-            }
-        }
-        .scrollDisabled(showMembersMenu)
-        if showMembersMenu, let alan {
-            Color.black.opacity(0.18)
-                .ignoresSafeArea()
-                .contentShape(Rectangle())
-                .onTapGesture { withAnimation(.easeOut(duration: 0.18)) { showMembersMenu = false } }
-                .transition(.opacity)
-            membersDropdown(alan)
-                .padding(.top, 8)
-                .padding(.trailing, 12)
-                .transition(.move(edge: .top).combined(with: .opacity))
-        }
-      }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if let alan {
-                inviteButtons(alan)
-                    .padding(.top, 10)
-                    .padding(.bottom, 12)
-                    // The custom tab bar is drawn by MainTabView below this pushed
-                    // screen and its inset does not reach here, so lift the buttons
-                    // above it while the tab bar is visible.
-                    .padding(.bottom, model.hidesTabBar ? 0 : Self.bottomTabBarClearance)
-                    .frame(maxWidth: .infinity)
-                    .background(model.palette.background.opacity(0.96))
-            }
-        }
-        .background(model.palette.background.ignoresSafeArea())
-        .navigationTitle(alan?.name ?? "Alan")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                Button { showSettings = true } label: {
-                    HStack(spacing: 8) {
-                        if let alan {
-                            AlanIconView(alan: alan, size: 28)
-                        }
-                        Text(alan?.name ?? "Alan")
-                            .font(.headline)
-                            .foregroundStyle(model.palette.text)
-                            .lineLimit(1)
-                    }
-                }
-                .buttonStyle(KODEPressButtonStyle())
-                .accessibilityLabel("Alan ayarları")
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
-                        showMembersMenu.toggle()
-                    }
-                } label: {
-                    Image(systemName: "person.2.fill")
-                        .foregroundStyle(showMembersMenu ? model.palette.accent : model.palette.text)
-                }
-                .accessibilityLabel("Üyeler")
-            }
-        }
-        .kodeScrollChrome()
-        .task(id: alanID) {
-            while !Task.isCancelled {
-                await refreshSummaries()
-                try? await Task.sleep(nanoseconds: 2_000_000_000)
-            }
-        }
-        .onAppear {
-            model.viewingAlanID = alanID
-            model.viewingAlanDetail = true
-            if model.pendingAlanSettingsID == alanID { showSettings = true }
-        }
-        .onDisappear {
-            model.viewingAlanDetail = false
-        }
-        .sheet(isPresented: $showSettings) {
-            AlanSettingsView(alanID: alanID)
-        }
-        .sheet(isPresented: $showFriendInvite) {
-            if let alan {
-                AlanFriendInviteSheet(alan: alan)
-            }
-        }
-        .sheet(item: $selectedMember) { member in
-            NavigationStack {
-                VStack(spacing: 12) {
-                    KAvatar(name: member.displayName, personID: member.id, size: 72)
-                    Text(member.displayName).font(.title3.weight(.semibold))
-                    Text(member.role.turkishLabel).foregroundStyle(model.palette.secondary)
-                    Text(model.memberActivity(for: member))
-                        .font(.caption)
-                        .foregroundStyle(model.palette.secondary)
-                    if let contact = model.contacts.first(where: { $0.id == member.id }) {
-                        Button("Mesaj gönder") {
-                            model.pendingOpenChatID = contact.id
-                            model.selectedTab = 0
-                            selectedMember = nil
-                        }
-                        .buttonStyle(KODEPrimaryButtonStyle())
-                    }
-                    if alan?.members.first(where: { $0.id == model.kodeID })?.role == .admin, member.id != model.kodeID {
-                        Button("Üyeyi çıkar", role: .destructive) { pendingKick = member }
-                    }
-                }
-                .padding(24)
-                .navigationTitle("Üye")
-                .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton { selectedMember = nil } } }
-            }
-            .presentationDetents([.medium])
-        }
-        .confirmationDialog("Üyeyi çıkar", isPresented: Binding(get: { pendingKick != nil }, set: { if !$0 { pendingKick = nil } }), titleVisibility: .visible) {
-            Button("Çıkar", role: .destructive) {
-                if let member = pendingKick, let alan { model.kickAlanMember(member.id, alan: alan) }
-                pendingKick = nil
-            }
-            Button("Vazgeç", role: .cancel) { pendingKick = nil }
-        }
-        .navigationDestination(isPresented: Binding(
-            get: {
-                guard embedsRoomNavigation, let roomID = model.pendingOpenRoomID else { return false }
-                return model.alanlar.first(where: { $0.id == alanID })?.rooms.contains(where: { $0.id == roomID }) == true
-            },
-            set: { if !$0 { model.pendingOpenRoomID = nil } }
-        )) {
-            if let roomID = model.pendingOpenRoomID {
-                AlanRoomChatScreen(alanID: alanID, roomID: roomID)
-            }
-        }
-        .alert("Yeni oda", isPresented: $showRoom) {
-            TextField("Oda adı", text: $roomName)
-            Button("Ekle") {
-                model.addAlanRoom(alanID: alanID, name: roomName)
-                roomName = ""
-            }
-            Button("Vazgeç", role: .cancel) {}
-        }
-    }
-
-    private func roomPanel<Content: View>(title: String, icon: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
-                Image(systemName: icon)
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(model.palette.accent)
-                Text(title)
-                    .font(.caption.weight(.bold))
-                    .tracking(0.8)
-                    .foregroundStyle(model.palette.secondary)
-            }
-            .padding(.horizontal, 4)
-            VStack(spacing: 8) {
-                content()
-            }
-            .padding(8)
-            .background(model.palette.surface)
-            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .stroke(model.palette.hairline, lineWidth: 1)
-            )
-        }
-        .padding(.horizontal, 16)
-    }
-
-    private func textRoomRow(alan: KodeAlan, room: KodeAlanRoom) -> some View {
-        let unread = model.roomUnreadCount(alanID: alan.id, roomID: room.id)
-        return Button {
-            if let selectedRoomID {
-                selectedRoomID.wrappedValue = room.id
-            } else {
-                model.pendingOpenRoomID = room.id
-            }
-        } label: {
-            HStack(spacing: 12) {
-                Text("#")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(unread > 0 ? model.palette.accent : model.palette.secondary)
-                    .frame(width: 36, height: 36)
-                    .background(unread > 0 ? model.palette.accent.opacity(0.16) : model.palette.elevated)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                Text(room.name)
-                    .font(unread > 0 ? .body.weight(.bold) : .body.weight(.medium))
-                    .foregroundStyle(model.palette.text)
-                    .lineLimit(1)
-                Spacer(minLength: 8)
-                if unread > 0 {
-                    Text(unread > 99 ? "99+" : "\(unread)")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(Color.black)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(Color(hex: "22C55E"))
-                        .clipShape(Capsule())
-                        .accessibilityLabel("\(unread) okunmamış")
-                }
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(model.palette.secondary)
-            }
-            .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity, minHeight: 58)
-            .background(model.palette.elevated.opacity(unread > 0 ? 1 : 0.7))
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(unread > 0 ? model.palette.accent.opacity(0.45) : model.palette.hairline.opacity(0.7), lineWidth: 1)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        }
-        .buttonStyle(KODEPressButtonStyle())
-        .accessibilityLabel("#\(room.name)")
-    }
-
-    private func voiceRoomBlock(alan: KodeAlan, room: KodeAlanRoom) -> some View {
-        let summary = summaries[room.id]
-        let joined = model.activeCall?.contactID == CallChrome.alanRoomContactID(alanID: alan.id, roomID: room.id)
-        return VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 12) {
-                Image(systemName: "speaker.wave.2.fill")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(joined ? model.palette.onAccent : model.palette.accent)
-                    .frame(width: 36, height: 36)
-                    .background(joined ? model.palette.accent : model.palette.accent.opacity(0.14))
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                Text(room.name)
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(model.palette.text)
-                    .lineLimit(1)
-                    .onLongPressGesture {
-                        if model.showsVoiceDebug { showVoiceDebug.toggle() }
-                    }
-                Spacer(minLength: 8)
-                if joined {
-                    Button("Ayrıl") { model.endCall() }
-                        .buttonStyle(KODEPillButtonStyle(role: .destructiveFilled))
-                } else {
-                    Button("Sese katıl") { model.startAlanRoomCall(alan: alan, room: room) }
-                        .buttonStyle(KODEPillButtonStyle(role: .primary))
-                }
-            }
-            .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity, minHeight: 58)
-            .contentShape(Rectangle())
-            .onTapGesture {
-                // Tapping anywhere on the voice room row joins, like the "Sese katıl" button.
-                if !joined { model.startAlanRoomCall(alan: alan, room: room) }
-            }
-            if showVoiceDebug, joined {
-                Text(model.voiceDebugLine)
-                    .font(.caption2.monospaced())
-                    .foregroundStyle(model.palette.secondary)
-                    .padding(.horizontal, 14)
-                    .padding(.bottom, 8)
-            }
-            let identities = voiceIdentities(summary)
-            if !identities.isEmpty {
-                ForEach(orderedVoiceMembers(identities), id: \.self) { identity in
-                    voiceMemberRow(identity: identity, alan: alan, joinedHere: joined)
-                }
-            } else if let summary, summary.count > 0 {
-                Text("\(summary.count) kişi seste")
-                    .font(.caption)
-                    .foregroundStyle(model.palette.secondary)
-                    .padding(.horizontal, 14)
-                    .padding(.bottom, 8)
-            }
-        }
-        .background(model.palette.elevated.opacity(0.7))
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(joined ? model.palette.accent.opacity(0.55) : model.palette.hairline.opacity(0.7), lineWidth: 1)
-        )
-    }
-
-    private func inviteButtons(_ alan: KodeAlan) -> some View {
-        HStack(spacing: 10) {
-            if isAdmin(alan) {
-                Button { showFriendInvite = true } label: {
-                    Label("Arkadaş davet et", systemImage: "person.badge.plus")
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                }
-                .buttonStyle(KODEPrimaryButtonStyle())
-            }
-            ShareLink(item: model.alanShareLink(alan)) {
-                Label("Davet bağlantısını paylaş", systemImage: "square.and.arrow.up")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(model.palette.text)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .padding(.horizontal, 14)
-                    .frame(maxWidth: .infinity, minHeight: 46)
-                    .background(model.palette.elevated)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .stroke(model.palette.hairline, lineWidth: 1)
-                    )
-                    .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            }
-            .buttonStyle(KODEPressButtonStyle())
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, 16)
-        .padding(.top, 4)
-    }
-
-    private func membersDropdown(_ alan: KodeAlan) -> some View {
-        let admins = alan.members.filter { $0.role == .admin }
-        let members = alan.members.filter { $0.role != .admin }
-        return VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("Üyeler")
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(model.palette.text)
-                Spacer()
-                Text("\(alan.members.count) üye")
-                    .font(.caption)
-                    .foregroundStyle(model.palette.secondary)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            Rectangle().fill(model.palette.hairline).frame(height: 1)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    if !admins.isEmpty {
-                        dropdownSectionTitle("YÖNETİCİ")
-                        ForEach(admins) { member in
-                            memberRow(member, alan: alan)
-                        }
-                    }
-                    if !members.isEmpty {
-                        dropdownSectionTitle("ÜYELER")
-                        ForEach(members) { member in
-                            memberRow(member, alan: alan)
-                        }
-                    }
-                }
-                .padding(.bottom, 6)
-            }
-        }
-        .frame(width: min(320, UIScreen.main.bounds.width - 24))
-        .frame(height: min(membersDropdownHeight(admins: admins.count, members: members.count), min(UIScreen.main.bounds.height * 0.55, 440)))
-        .background(model.palette.background)
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(model.palette.hairline, lineWidth: 1)
-        )
-        .shadow(color: .black.opacity(0.35), radius: 16, y: 8)
-    }
-
-    private func membersDropdownHeight(admins: Int, members: Int) -> CGFloat {
-        var height: CGFloat = 45 + 6
-        if admins > 0 { height += 26 + CGFloat(admins) * KODESpace.listMinRow }
-        if members > 0 { height += 26 + CGFloat(members) * KODESpace.listMinRow }
-        return height
-    }
-
-    private func dropdownSectionTitle(_ title: String) -> some View {
-        Text(title)
-            .font(.caption2.weight(.bold))
-            .tracking(0.8)
-            .foregroundStyle(model.palette.secondary)
-            .padding(.horizontal, 14)
-            .padding(.top, 10)
-            .padding(.bottom, 2)
-    }
-
-    private func voiceIdentities(_ summary: RosterSummary?) -> [String] {
-        if let summary, !summary.identities.isEmpty { return summary.identities }
-        return []
-    }
-
-    private func orderedVoiceMembers(_ identities: [String]) -> [String] {
-        let mine = identities.filter { $0 == model.localCallIdentity }
-        let others = identities.filter { $0 != model.localCallIdentity }
-        return mine + others
-    }
-
-    private func voiceMemberRow(identity: String, alan: KodeAlan, joinedHere: Bool) -> some View {
-        let name = participantHandle(identity, alan: alan)
-        let isSelf = identity == model.localCallIdentity
-        return HStack(spacing: 8) {
-            KAvatar(name: name, callIdentity: identity, size: 22, speaking: model.speakingIDs.contains(identity))
-            Text(name)
-                .font(.caption)
-                .foregroundStyle(model.palette.text)
-                .lineLimit(1)
-            if isSelf && model.callMuted {
-                Image(systemName: "mic.slash.fill")
-                    .font(.caption2)
-                    .foregroundStyle(model.palette.danger)
-            }
-            Spacer()
-            if isSelf && joinedHere {
-                Button {
-                    model.setCallMuted(!model.callMuted)
-                } label: {
-                    Image(systemName: model.callMuted ? "mic.slash.fill" : "mic.fill")
-                        .font(.caption)
-                        .foregroundStyle(model.palette.text)
-                        .frame(width: 28, height: 28)
-                }
-                .buttonStyle(KODEPressButtonStyle())
-                .accessibilityLabel("Mikrofon")
-                Button {
-                    model.setCallDeafened(!model.callDeafened)
-                } label: {
-                    Image(systemName: model.callDeafened ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                        .font(.caption)
-                        .foregroundStyle(model.palette.text)
-                        .frame(width: 28, height: 28)
-                }
-                .buttonStyle(KODEPressButtonStyle())
-                .accessibilityLabel("Hoparlör")
-            }
-        }
-        .padding(.leading, 28)
-        .padding(.trailing, 14)
-        .padding(.vertical, 6)
-    }
-
-    private func memberRow(_ member: GroupMember, alan: KodeAlan) -> some View {
-        Button {
-            showMembersMenu = false
-            selectedMember = member
-        } label: {
-            HStack(spacing: 10) {
-                KAvatar(name: member.displayName, personID: member.id, size: 34, online: true)
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Text(member.displayName)
-                            .foregroundStyle(member.role == .admin ? model.palette.accent : model.palette.text)
-                        if member.role == .admin {
-                            Image(systemName: "crown.fill")
-                                .font(.caption2)
-                                .foregroundStyle(model.palette.accent)
-                        }
-                    }
-                    Text(model.memberActivity(for: member))
-                        .font(.caption)
-                        .foregroundStyle(model.palette.secondary)
-                        .lineLimit(1)
-                }
-                Spacer()
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, KODESpace.listRow)
-            .frame(minHeight: KODESpace.listMinRow)
-        }
-        .buttonStyle(KODEPressButtonStyle())
-        .contextMenu {
-            if isAdmin(alan), member.id != model.kodeID {
-                Button("Üyeyi çıkar", role: .destructive) { pendingKick = member }
-            }
-        }
-    }
-
-    private func isAdmin(_ alan: KodeAlan) -> Bool {
-        alan.members.first(where: { $0.id == model.kodeID })?.role == .admin
-    }
-
-    private func participantName(_ identity: String, alan: KodeAlan) -> String {
-        if let member = alan.members.first(where: { member in
-            member.id == identity || model.relayIdentity(for: member.signingPub) == identity
-        }) {
-            return member.displayName
-        }
-        return model.callDisplayName(for: identity)
-    }
-
-    private func participantHandle(_ identity: String, alan: KodeAlan) -> String {
-        if identity == model.localCallIdentity || identity == model.kodeID {
-            let username = UserDefaults.standard.string(forKey: "kode.username") ?? ""
-            if !username.isEmpty { return "@\(username)" }
-        }
-        if let member = alan.members.first(where: { model.relayIdentity(for: $0.signingPub) == identity || $0.id == identity }),
-           let username = model.contacts.first(where: { $0.id == member.id })?.username,
-           !username.isEmpty {
-            return "@\(username)"
-        }
-        return participantName(identity, alan: alan)
-    }
-
-    private func refreshSummaries() async {
-        guard let alan else { return }
-        for room in alan.rooms {
-            summaries[room.id] = await model.refreshRoomSummary(alanID: alan.id, roomID: room.id)
-        }
+        AlanCanliSahneView()
     }
 }
 
@@ -944,6 +162,10 @@ struct AlanRoomChatScreen: View {
     let roomID: String
     var showsMemberToggle = false
     var showMembers: Binding<Bool>? = nil
+    var embedded = false
+    var selectedRoomID: Binding<String?>? = nil
+    var onAddRoom: (() -> Void)? = nil
+    @State private var showPollComposer = false
     @State private var voiceRoom: KodeAlanRoom?
     @State private var voiceCount = 0
     @State private var showInfo = false
@@ -974,9 +196,11 @@ struct AlanRoomChatScreen: View {
     var body: some View {
         if let alan, let room {
             VStack(spacing: 0) {
-                header(alan: alan, room: room)
+                if !embedded {
+                    header(alan: alan, room: room)
+                }
                 pinnedStrip
-                if let voiceRoom, voiceCount > 0 {
+                if !embedded, let voiceRoom, voiceCount > 0 {
                     voiceBanner(alan: alan, room: voiceRoom, count: voiceCount)
                 }
                 messageList(alan: alan)
@@ -1016,20 +240,33 @@ struct AlanRoomChatScreen: View {
                             showGIF = false
                         }
                     }
+                    if embedded {
+                        roomStrip(alan: alan)
+                    }
                     composer(room: room, alan: alan)
                 }
             }
-            .background(model.palette.background.ignoresSafeArea())
+            .background((embedded ? AlanSahneTheme.background : model.palette.background).ignoresSafeArea())
             .navigationBarBackButtonHidden(true)
             .toolbar(.hidden, for: .navigationBar)
-            .toolbar(.hidden, for: .tabBar)
+            .toolbar(embedded ? .visible : .hidden, for: .tabBar)
             .onAppear {
-                model.enterConversationChrome("alan:\(threadID)")
+                if !embedded { model.enterConversationChrome("alan:\(threadID)") }
                 model.viewingAlanID = alanID
                 model.viewingAlanDetail = false
                 model.activeChatID = threadID
                 model.markChatRead(threadID)
                 if draft.isEmpty { draft = model.chatDrafts[threadID] ?? "" }
+                model.requestHistoryIfNeeded(
+                    threadID: threadID,
+                    mailbox: model.alanRoomMailbox(alan: alan, roomID: room.id),
+                    key: GroupCrypto.alanRoomKey(alanKey: alan.key, roomID: room.id)
+                )
+            }
+            .onChange(of: roomID) { _, _ in
+                model.activeChatID = threadID
+                model.markChatRead(threadID)
+                draft = model.chatDrafts[threadID] ?? ""
                 model.requestHistoryIfNeeded(
                     threadID: threadID,
                     mailbox: model.alanRoomMailbox(alan: alan, roomID: room.id),
@@ -1051,9 +288,12 @@ struct AlanRoomChatScreen: View {
                 }
             }
             .onDisappear {
-                model.leaveConversationChrome("alan:\(threadID)")
+                if !embedded { model.leaveConversationChrome("alan:\(threadID)") }
                 if model.activeChatID == threadID { model.activeChatID = nil }
                 model.markChatRead(threadID)
+            }
+            .sheet(isPresented: $showPollComposer) {
+                PollComposerSheet(threadID: threadID)
             }
             .onChange(of: composerFocused) { _, focused in
                 if focused { alanKeyboardTick += 1 }
@@ -1130,10 +370,10 @@ struct AlanRoomChatScreen: View {
                 .accessibilityLabel(alan.name)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text("#\(room.name)")
+                Text(alanRoomDisplayName(room.name))
                     .font(.headline)
                     .foregroundStyle(model.palette.text)
-                Text("\(alan.name) › #\(room.name)")
+                Text("\(alan.name) › \(alanRoomDisplayName(room.name))")
                     .font(.caption2)
                     .foregroundStyle(model.palette.secondary)
             }
@@ -1155,9 +395,46 @@ struct AlanRoomChatScreen: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-        .background(.ultraThinMaterial)
+        .background(AlanSahneTheme.surface)
         .contentShape(Rectangle())
         .zIndex(2)
+    }
+
+    private func roomStrip(alan: KodeAlan) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(alan.rooms.filter { !$0.isVoice || $0.id == roomID }) { item in
+                    Button {
+                        selectedRoomID?.wrappedValue = item.id
+                    } label: {
+                        Text(alanRoomDisplayName(item.name))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(item.id == roomID ? Color.black : AlanSahneTheme.text)
+                            .padding(.horizontal, 14)
+                            .frame(height: 34)
+                            .background(item.id == roomID ? AlanSahneTheme.accent : AlanSahneTheme.elevated)
+                            .clipShape(Capsule())
+                            .overlay(Capsule().stroke(AlanSahneTheme.hairline, lineWidth: item.id == roomID ? 0 : 1))
+                    }
+                    .buttonStyle(.plain)
+                }
+                if let onAddRoom {
+                    Button(action: onAddRoom) {
+                        Image(systemName: "plus")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(AlanSahneTheme.accent)
+                            .frame(width: 34, height: 34)
+                            .background(AlanSahneTheme.elevated)
+                            .clipShape(Circle())
+                            .overlay(Circle().stroke(AlanSahneTheme.hairline, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Oda ekle")
+                }
+            }
+            .padding(.horizontal, 12)
+        }
+        .padding(.top, 6)
     }
 
     private var pinnedStrip: some View {
@@ -1298,7 +575,9 @@ struct AlanRoomChatScreen: View {
 
     @ViewBuilder
     private func roomBody(_ message: ChatMessage) -> some View {
-        if message.kind == .destructedVoice {
+        if let pollState = model.pollState(for: message.id) {
+            PollBubbleCard(state: pollState)
+        } else if message.kind == .destructedVoice {
             Text(TelsizLifecycle.destroyedCopy)
                 .italic()
                 .foregroundStyle(model.palette.secondary)
@@ -1352,45 +631,50 @@ struct AlanRoomChatScreen: View {
                 .padding(.horizontal, 4)
             }
             HStack(spacing: 8) {
-                Button { showAttach = true } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 18, weight: .semibold))
-                        .frame(width: 32, height: 32)
+                if telsizSession.phase == .idle {
+                    TelsizInlineButton(session: telsizSession)
+                        .accessibilityLabel("Ses İzi")
                 }
-                .accessibilityLabel("Ekle")
-                Button { showDrawer.toggle(); showGIF = false } label: {
-                    Image(systemName: "face.smiling")
-                }
-                TextField("#\(room.name) kanalına yaz…", text: $draft, axis: .vertical)
+                TextField("Mesaj yaz", text: $draft, axis: .vertical)
                     .focused($composerFocused)
                 Button { showGIF.toggle(); showDrawer = false } label: {
                     Text("GIF")
                         .font(KODEType.micro.weight(.bold))
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
-                        .overlay(Capsule().stroke(model.palette.hairline))
+                        .overlay(Capsule().stroke(embedded ? AlanSahneTheme.hairline : model.palette.hairline))
                 }
-                if telsizSession.phase == .idle {
-                    TelsizInlineButton(session: telsizSession)
+                Button { showPollComposer = true } label: {
+                    Text("Anket")
+                        .font(KODEType.micro.weight(.bold))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .overlay(Capsule().stroke(embedded ? AlanSahneTheme.hairline : model.palette.hairline))
                 }
+                .accessibilityLabel("Anket")
                 Button {
                     model.sendAlanRoomText(draft, alan: alan, room: room, replyTo: replyTo?.id)
                     draft = ""
                     replyTo = nil
                 } label: {
-                    Image(systemName: "paperplane.fill")
-                        .foregroundStyle(model.palette.accent)
+                    Text("Sparkla")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Color.black)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(embedded ? AlanSahneTheme.accent : model.palette.accent)
+                        .clipShape(Capsule())
                 }
                 .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
-            .foregroundStyle(model.palette.text)
+            .foregroundStyle(embedded ? AlanSahneTheme.text : model.palette.text)
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
-            .background(.ultraThinMaterial)
+            .background(embedded ? AlanSahneTheme.surface : model.palette.surface)
             .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .stroke(model.palette.hairline, lineWidth: 1)
+                    .stroke(embedded ? AlanSahneTheme.hairline : model.palette.hairline, lineWidth: 1)
             )
             .padding(.horizontal, 12)
             if telsizSession.phase != .idle {
@@ -1829,7 +1113,7 @@ struct AlanSettingsView: View {
                 List {
                     ForEach(alan.rooms) { room in
                         HStack {
-                            Image(systemName: room.isVoice ? "speaker.wave.2.fill" : "number")
+                            Image(systemName: room.isVoice ? "speaker.wave.2.fill" : "bubble.left")
                                 .foregroundStyle(model.palette.accent)
                                 .frame(width: 22)
                             Text(room.name).foregroundStyle(model.palette.text)
