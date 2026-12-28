@@ -5721,6 +5721,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             kind = .feedVideo
             text = card.title
             let incomingFeedID = payload.messageID ?? UUID().uuidString
+            if messages.contains(where: { $0.id == incomingFeedID }) { return }
             transmit(kind: .receipt, body: Data(incomingFeedID.utf8), to: contact, replyTo: nil, messageID: nil)
             messages.append(
                 ChatMessage(
@@ -5829,6 +5830,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             unhideChat(for: contact.id)
         }
         let incomingID = payload.messageID ?? UUID().uuidString
+        if messages.contains(where: { $0.id == incomingID }) { return }
         transmit(kind: .receipt, body: Data(incomingID.utf8), to: contact, replyTo: nil, messageID: nil)
         messages.append(hydrateMediaMessage(
             ChatMessage(

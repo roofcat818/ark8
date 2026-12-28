@@ -266,7 +266,6 @@ struct KodeFeedView: View {
                             .font(.system(size: 8, weight: .bold))
                             .foregroundStyle(Color(hex: "22C55E"))
                     }
-                    }
                     Text(shownName)
                         .font(KODEType.micro.weight(hasUnseen ? .semibold : .regular))
                         .foregroundStyle(hasUnseen ? model.palette.text : model.palette.secondary)

@@ -160,6 +160,25 @@ public enum NotificationContentRules {
         return String(collapsed.prefix(maxChars - 1)) + "…"
     }
 
+    /// Maximum age (seconds) for a drained message to trigger a new on-device local notification.
+    /// Prevents old/replayed messages from shared or un-acked mailboxes from flooding the user.
+    public static let maxLocalNotificationAge: TimeInterval = 300
+
+    public static func shouldPostLocalNotification(
+        messageID: String,
+        createdAt: Date,
+        alreadyNotifiedIDs: Set<String>,
+        now: Date = Date(),
+        maxAge: TimeInterval = maxLocalNotificationAge
+    ) -> Bool {
+        let trimmed = messageID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        if alreadyNotifiedIDs.contains(trimmed) { return false }
+        let age = now.timeIntervalSince(createdAt)
+        if age > maxAge { return false }
+        return true
+    }
+
     public static func parseQuickReplyTarget(userInfo: [AnyHashable: Any]) -> QuickReplyTarget? {
         guard let rawKind = userInfo["kodeTargetType"] as? String,
               let kind = TargetKind(rawValue: rawKind) else {

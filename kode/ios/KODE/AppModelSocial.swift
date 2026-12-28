@@ -2056,7 +2056,8 @@ extension AppModel {
             senderID: senderID,
             senderName: senderName,
             preview: threadNotifPreview,
-            isMention: isMention
+            isMention: isMention,
+            createdAt: created
         )
         if settings.notifyMentions, isMention {
             feedActivity.insert(FeedActivityItem(

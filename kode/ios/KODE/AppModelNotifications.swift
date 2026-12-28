@@ -71,7 +71,9 @@ extension AppModel {
                     return
                 }
             case .alan:
-                selectedTab = 1
+                selectedTab = 3
+                pendingOpenAlanID = target.alanID
+                pendingOpenRoomID = target.roomID
                 return
             }
         }
@@ -122,9 +124,33 @@ extension AppModel {
         persist()
     }
 
+    private static let notifiedMessageIDsKey = "kode.notifiedMessageIDs.v1"
+    private static let maxPersistedNotifiedIDs = 500
+
+    private func claimLocalNotificationSlot(messageID: String, createdAt: Date) -> Bool {
+        let defaults = UserDefaults.standard
+        var ordered = defaults.stringArray(forKey: Self.notifiedMessageIDsKey) ?? []
+        let existing = Set(ordered)
+        guard NotificationContentRules.shouldPostLocalNotification(
+            messageID: messageID,
+            createdAt: createdAt,
+            alreadyNotifiedIDs: existing
+        ) else {
+            return false
+        }
+        let trimmed = messageID.trimmingCharacters(in: .whitespacesAndNewlines)
+        ordered.append(trimmed)
+        if ordered.count > Self.maxPersistedNotifiedIDs {
+            ordered.removeFirst(ordered.count - Self.maxPersistedNotifiedIDs)
+        }
+        defaults.set(ordered, forKey: Self.notifiedMessageIDsKey)
+        return true
+    }
+
     /// Posts a decrypted on-device local notification when the app is not active, replacing the generic APNs banner.
-    func postDecryptedDMNotification(from contact: Contact, messageID: String, preview: String, isMention: Bool, allowQuickReply: Bool = true) {
+    func postDecryptedDMNotification(from contact: Contact, messageID: String, preview: String, isMention: Bool, allowQuickReply: Bool = true, createdAt: Date = Date()) {
         guard UIApplication.shared.applicationState != .active else { return }
+        guard claimLocalNotificationSlot(messageID: messageID, createdAt: createdAt) else { return }
         let policy = NotificationContentRules.PolicyInput(
             notificationsEnabled: PresenceRules.shouldNotify(local: profile.presence.kind),
             quietHoursEnabled: settings.quietHours,
@@ -159,9 +185,11 @@ extension AppModel {
         senderID: String?,
         senderName: String,
         preview: String,
-        isMention: Bool
+        isMention: Bool,
+        createdAt: Date = Date()
     ) {
         guard UIApplication.shared.applicationState != .active else { return }
+        guard claimLocalNotificationSlot(messageID: messageID, createdAt: createdAt) else { return }
         if let senderID, senderID == kodeID { return }
         let senderBlocked = senderID.flatMap { sid in contacts.first(where: { $0.id == sid })?.blocked } ?? false
 

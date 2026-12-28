@@ -383,10 +383,14 @@ struct QuestsHubView: View {
                         Text(isClassicReward ? "Klasik Spark'ı Aç" : "Ödülü Al")
                             .font(.caption.weight(.bold))
                     }
-                    .foregroundStyle(Color(hex: "081018"))
+                    .foregroundStyle(Color.white)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 9)
-                    .background(Color(hex: "22C55E"))
+                    .background(
+                        (isClassicReward || quest.rewardSparks > 0)
+                            ? AnyShapeStyle(KODESparkPalette.gradient)
+                            : AnyShapeStyle(Color(hex: "22C55E"))
+                    )
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
                 .disabled(busy)
@@ -596,15 +600,10 @@ struct QuestsHubView: View {
                                 }
                             } label: {
                                 Text(buyingItemID == itemID ? "…" : "Al")
-                                    .font(.caption.weight(.bold))
-                                    .foregroundStyle(Color(hex: "081018"))
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 7)
-                                    .background(Color(hex: "F5B544"))
-                                    .clipShape(Capsule())
+                                    .lineLimit(1)
                             }
                             .disabled(buyingItemID != nil)
-                            .buttonStyle(KODEPressButtonStyle())
+                            .buttonStyle(KODESparkPillButtonStyle(active: true))
                         }
                         Button {
                             model.toggleSparkWishlist(itemID: itemID)

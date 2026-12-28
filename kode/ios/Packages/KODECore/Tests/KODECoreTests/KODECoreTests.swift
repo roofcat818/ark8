@@ -2485,4 +2485,44 @@ final class KODECoreTests: XCTestCase {
             itemKey
         )
     }
+
+    func testNotificationContentRulesSuppressesOldAndDuplicateMessages() {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        // Fresh unseen message passes
+        XCTAssertTrue(
+            NotificationContentRules.shouldPostLocalNotification(
+                messageID: "msg-1",
+                createdAt: now.addingTimeInterval(-30),
+                alreadyNotifiedIDs: [],
+                now: now
+            )
+        )
+        // Duplicate message ID is suppressed
+        XCTAssertFalse(
+            NotificationContentRules.shouldPostLocalNotification(
+                messageID: "msg-1",
+                createdAt: now.addingTimeInterval(-5),
+                alreadyNotifiedIDs: ["msg-1"],
+                now: now
+            )
+        )
+        // Old message beyond 5-minute window is suppressed (prevents replay flood from mailbox drain)
+        XCTAssertFalse(
+            NotificationContentRules.shouldPostLocalNotification(
+                messageID: "msg-old",
+                createdAt: now.addingTimeInterval(-600),
+                alreadyNotifiedIDs: [],
+                now: now
+            )
+        )
+        // Empty message ID is suppressed
+        XCTAssertFalse(
+            NotificationContentRules.shouldPostLocalNotification(
+                messageID: "   ",
+                createdAt: now,
+                alreadyNotifiedIDs: [],
+                now: now
+            )
+        )
+    }
 }

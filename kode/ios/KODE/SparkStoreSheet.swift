@@ -87,7 +87,7 @@ struct SparkStoreSheet: View {
                             Text(model.sparkWishlist.isEmpty ? "Geçmiş" : "İstek (\(model.sparkWishlist.count))")
                                 .font(.caption.weight(.bold))
                         }
-                        .foregroundStyle(Color(hex: "F5B544"))
+                        .foregroundStyle(KODESparkPalette.gradient)
                     }
                     .buttonStyle(KODEPressButtonStyle())
                 }
@@ -611,18 +611,13 @@ struct SparkStoreSheet: View {
                     .buttonStyle(KODEPressButtonStyle())
                     Button {
                         buyClassicSpark()
-                } label: {
-                    Text("\(price) Spark")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(canAfford ? Color(hex: "081018") : model.palette.secondary)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(canAfford ? Color(hex: "F5B544") : model.palette.elevated)
-                        .clipShape(Capsule())
-                        .contentShape(Capsule())
-                }
-                .disabled(busyID != nil || !canAfford)
-                .buttonStyle(KODEPressButtonStyle())
+                    } label: {
+                        Text("\(price) Spark")
+                            .lineLimit(1)
+                    }
+                    .disabled(busyID != nil || !canAfford)
+                    .buttonStyle(KODESparkPillButtonStyle(active: canAfford))
+                    .opacity(canAfford ? 1 : 0.65)
                 }
             }
         }

@@ -164,12 +164,14 @@ struct MainTabView: View {
         let onTab = model.selectedTab == 2
         let offersWorld = onTab && !model.showWorldViewer
         let label = offersWorld ? "K-WORLD" : "Akış"
-        let icon = offersWorld ? "globe.europe.africa.fill" : "house.fill"
+        let reduceMotion = model.settings.reduceMotion || UIAccessibility.isReduceMotionEnabled
         return Button {
             KODEHaptics.selection()
             if !onTab {
                 model.showWorldViewer = false
                 model.selectedTab = 2
+            } else if reduceMotion {
+                model.showWorldViewer.toggle()
             } else {
                 withAnimation(.easeInOut(duration: 0.22)) {
                     model.showWorldViewer.toggle()
@@ -177,24 +179,34 @@ struct MainTabView: View {
             }
         } label: {
             VStack(spacing: 3) {
-                Image(systemName: icon)
-                    .font(.system(size: 18, weight: .semibold))
-                    .frame(height: 20)
-                    .id(icon)
-                    .transition(.opacity.combined(with: .scale(scale: 0.85)))
+                Group {
+                    if offersWorld {
+                        KWorldTabIcon(cutoutColor: model.palette.surface)
+                            .frame(width: 24, height: 20)
+                            .id("kworld-custom")
+                            .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.86)))
+                    } else {
+                        Image(systemName: "house.fill")
+                            .font(.system(size: 18, weight: .semibold))
+                            .frame(height: 20)
+                            .foregroundStyle(onTab ? model.palette.accent : model.palette.secondary)
+                            .id("house.fill")
+                            .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.86)))
+                    }
+                }
                 Text(label)
                     .font(.caption2.weight(offersWorld ? .bold : .regular))
+                    .foregroundStyle(
+                        offersWorld
+                            ? AnyShapeStyle(KWorldTabIcon.labelGradient)
+                            : AnyShapeStyle(onTab ? model.palette.accent : model.palette.secondary)
+                    )
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
                     .id(label)
                     .transition(.opacity)
             }
-            .animation(.easeInOut(duration: 0.2), value: offersWorld)
-            .foregroundStyle(
-                onTab
-                    ? (offersWorld ? KODESparkPalette.cyan : model.palette.accent)
-                    : model.palette.secondary
-            )
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: offersWorld)
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
         }
@@ -537,5 +549,105 @@ struct TabReselectHook: UIViewRepresentable {
             walk(window)
             return found
         }
+    }
+}
+
+/// Custom colorful K-WORLD tab icon: vibrant violet/pink/gold/cyan globe with a tilted orbit ring and sparkles.
+private struct KWorldTabIcon: View {
+    var cutoutColor: Color = Color(hex: "131B29")
+
+    static let globeGradient = LinearGradient(
+        colors: [
+            KODESparkPalette.violet,
+            KODESparkPalette.pink,
+            KODESparkPalette.gold,
+            KODESparkPalette.cyan,
+        ],
+        startPoint: .topLeading,
+        endPoint: .bottomTrailing
+    )
+
+    static let orbitGradient = LinearGradient(
+        colors: [
+            KODESparkPalette.pink,
+            KODESparkPalette.gold,
+            KODESparkPalette.cyan,
+        ],
+        startPoint: .leading,
+        endPoint: .trailing
+    )
+
+    static let labelGradient = LinearGradient(
+        colors: [
+            KODESparkPalette.pink,
+            KODESparkPalette.violet,
+            KODESparkPalette.gold,
+            KODESparkPalette.cyan,
+        ],
+        startPoint: .leading,
+        endPoint: .trailing
+    )
+
+    var body: some View {
+        ZStack {
+            // Vibrant globe with carved latitude/longitude grid
+            ZStack {
+                Circle()
+                    .fill(Self.globeGradient)
+                // Central meridian oval + equator & parallels
+                Ellipse()
+                    .stroke(cutoutColor, lineWidth: 1.15)
+                    .frame(width: 7.2, height: 14.2)
+                Rectangle()
+                    .fill(cutoutColor)
+                    .frame(width: 14.5, height: 1.1)
+                Ellipse()
+                    .stroke(cutoutColor, lineWidth: 1.0)
+                    .frame(width: 15.5, height: 7.0)
+                    .offset(y: -4.8)
+                Ellipse()
+                    .stroke(cutoutColor, lineWidth: 1.0)
+                    .frame(width: 15.5, height: 7.0)
+                    .offset(y: 4.8)
+            }
+            .frame(width: 14.5, height: 14.5)
+            .clipShape(Circle())
+
+            // Tilted diagonal orbit ring (dark halo for separation + bright gradient arc)
+            Capsule()
+                .stroke(cutoutColor, lineWidth: 3.4)
+                .frame(width: 21.5, height: 5.4)
+                .rotationEffect(.degrees(-28))
+                .mask(
+                    Rectangle()
+                        .frame(width: 24, height: 12)
+                        .offset(y: 3.5)
+                        .rotationEffect(.degrees(-28))
+                )
+            Ellipse()
+                .stroke(Self.orbitGradient, lineWidth: 1.75)
+                .frame(width: 21.2, height: 5.8)
+                .rotationEffect(.degrees(-28))
+                .mask(
+                    Rectangle()
+                        .frame(width: 24, height: 12)
+                        .offset(y: 3.2)
+                        .rotationEffect(.degrees(-28))
+                )
+
+            // Upper-right gold sparkle
+            SparkEmblemShape()
+                .fill(KODESparkPalette.gold)
+                .frame(width: 6.5, height: 6.5)
+                .offset(x: 8.0, y: -6.4)
+
+            // Lower-left pink sparkle
+            SparkEmblemShape()
+                .fill(KODESparkPalette.pink)
+                .frame(width: 4.6, height: 4.6)
+                .offset(x: -8.2, y: 6.8)
+        }
+        .frame(width: 24, height: 20)
+        .drawingGroup()
     }
 }

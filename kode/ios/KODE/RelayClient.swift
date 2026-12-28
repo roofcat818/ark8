@@ -730,7 +730,35 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
             }
             if !passDelivered { break }
         }
+        await flushAcksAsync()
         return deliveredAny
+    }
+
+    /// Awaits HTTP /v1/ack for all queued acknowledgments before background suspension.
+    func flushAcksAsync() async {
+        let batch: [(mailbox: String, id: String)] = await MainActor.run {
+            self.ackFlush?.cancel()
+            self.ackFlush = nil
+            let items = self.pendingAcks
+            self.pendingAcks.removeAll()
+            return items
+        }
+        guard !batch.isEmpty else { return }
+        guard let base = httpBase ?? URL(string: RelayConfig.baseURL) else { return }
+        let url = base.appendingPathComponent("v1/ack")
+        for item in batch {
+            var request = URLRequest(url: url)
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.timeoutInterval = 8
+            let payload = (try? JSONSerialization.data(withJSONObject: [
+                "mailbox": item.mailbox,
+                "id": item.id,
+            ])) ?? Data()
+            request.httpBody = payload
+            RelayAuth.apply(to: &request, body: payload)
+            _ = try? await KODEHTTP.session.data(for: request)
+        }
     }
 
     private func pollOnce(mailbox: String, wait: Bool = true) async -> PollBackoff.Outcome {
