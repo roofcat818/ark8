@@ -70,7 +70,11 @@ struct KODEAppShell: View {
         }
         .background(Color(hex: "07080C").ignoresSafeArea())
         .safeAreaPadding(.top)
-        .onChange(of: model.selectedTab) { _, _ in KODEKeyboard.dismiss() }
+        .onAppear { restoreChromeIfIdle() }
+        .onChange(of: model.selectedTab) { _, _ in
+            KODEKeyboard.dismiss()
+            restoreChromeIfIdle()
+        }
         .sheet(isPresented: $model.showNowPlaying) {
             NavigationStack { NowPlayingSettings() }
         }
@@ -167,5 +171,21 @@ struct KODEAppShell: View {
             .frame(maxWidth: .infinity)
         }
         .buttonStyle(.plain)
+    }
+
+    private func restoreChromeIfIdle() {
+        let chatPresented = model.selectedTab == 0 && (
+            model.pendingOpenChatID.map { id in model.contacts.contains(where: { $0.id == id }) } == true
+            || model.pendingOpenGroupID.map { id in model.groups.contains(where: { $0.id == id }) } == true
+        )
+        let overlayOpen = model.showWorldViewer
+            || model.showsExpandedAlanMasa
+            || (model.activeCall != nil && !model.callMinimized && !model.isAlanHangout)
+        guard !chatPresented && !overlayOpen else { return }
+        if !model.conversationChromeIDs.isEmpty {
+            model.conversationChromeIDs.removeAll()
+        }
+        if model.pendingOpenChatID != nil { model.pendingOpenChatID = nil }
+        if model.pendingOpenGroupID != nil { model.pendingOpenGroupID = nil }
     }
 }

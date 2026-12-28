@@ -30,9 +30,10 @@ struct HowKODEWorksView: View {
     var body: some View {
         VStack(spacing: 22) {
             HStack {
-                Spacer()
                 Button(english ? "Skip" : "Atla", action: onFinished)
-                    .foregroundStyle(model.palette.secondary)
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Color(hex: "2DD4BF"))
+                Spacer()
             }
             Spacer()
             Text(cards[page].0)

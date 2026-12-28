@@ -147,13 +147,6 @@ struct KodeWorldScreen: View {
                     scopeChip("Arkadaşlar", on: !kworld) { kworld = false }
                     scopeChip("KODE World", on: kworld) { kworld = true }
                     Spacer()
-                    Button("Paylaş", action: openComposer)
-                        .font(.caption.weight(.heavy))
-                        .foregroundStyle(Color(hex: "042423"))
-                        .padding(.horizontal, 12)
-                        .frame(height: 32)
-                        .background(Color(hex: "2DD4BF"))
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
                 storyStrip
                 if kworld {

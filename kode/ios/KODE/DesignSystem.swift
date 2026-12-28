@@ -942,7 +942,7 @@ struct KSheet<Content: View>: View {
             content
                 .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
+                .toolbar { ToolbarItem(placement: .topBarLeading) { KCloseButton() } }
         }
         .presentationDragIndicator(.visible)
     }

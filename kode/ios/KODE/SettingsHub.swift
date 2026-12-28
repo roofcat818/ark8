@@ -651,7 +651,7 @@ struct DestroyAccountSheet: View {
             .navigationTitle("Hesabı imha et")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .topBarLeading) {
                     Button("Vazgeç") { dismiss() }
                 }
             }
@@ -728,7 +728,7 @@ struct ChangePasswordSheet: View {
             .background(model.palette.background)
             .foregroundStyle(model.palette.text)
             .navigationTitle("Parolayı değiştir")
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
+            .toolbar { ToolbarItem(placement: .topBarLeading) { KCloseButton() } }
         }
     }
 
@@ -827,7 +827,7 @@ struct ProfileNotePickerSheet: View {
             .navigationTitle("Not")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .topBarLeading) {
                     KCloseButton {
                         model.saveOwnNotes(notes, selected: selected)
                         dismiss()

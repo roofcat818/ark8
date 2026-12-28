@@ -168,7 +168,7 @@ struct ReportSheet: View {
             .background(model.palette.background)
             .navigationTitle(title)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .topBarLeading) {
                     KCloseButton()
                 }
                 ToolbarItem(placement: .confirmationAction) {

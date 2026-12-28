@@ -700,7 +700,7 @@ struct NowPlayingSettings: View {
         .background(model.palette.background)
         .navigationTitle("Müzik")
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .topBarLeading) {
                 KCloseButton { model.showNowPlaying = false }
             }
         }

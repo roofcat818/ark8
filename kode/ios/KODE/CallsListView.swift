@@ -41,6 +41,7 @@ struct CallsHistoryView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     HStack(spacing: 12) {
+                        KCloseButton()
                         Button {
                             showNewCall = true
                         } label: {
@@ -59,9 +60,6 @@ struct CallsHistoryView: View {
                             .accessibilityLabel("Arama geçmişini temizle")
                         }
                     }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    KCloseButton()
                 }
             }
             .alert("Arama geçmişi temizlensin mi?", isPresented: $confirmClearHistory) {
@@ -651,7 +649,7 @@ struct VoiceCallView: View {
                     }
                 }
                 .navigationTitle("Katılımcı ekle")
-                .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton { showAddParticipant = false } } }
+                .toolbar { ToolbarItem(placement: .topBarLeading) { KCloseButton { showAddParticipant = false } } }
             }
             .presentationDetents([.medium])
         }
@@ -666,7 +664,7 @@ struct VoiceCallView: View {
                     }
                 }
                 .navigationTitle("Katılımcılar")
-                .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton { showParticipants = false } } }
+                .toolbar { ToolbarItem(placement: .topBarLeading) { KCloseButton { showParticipants = false } } }
             }
             .presentationDetents([.medium])
         }

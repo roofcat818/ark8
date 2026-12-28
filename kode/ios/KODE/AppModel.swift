@@ -186,13 +186,15 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var activeCall: CallRecord?
     @Published var conversationChromeIDs: Set<String> = []
     var hidesTabBar: Bool {
-        let conversationOpen = pendingOpenChatID != nil || pendingOpenGroupID != nil || activeChatID != nil
+        let chatPresented = selectedTab == 0 && (
+            pendingOpenChatID.map { id in contacts.contains(where: { $0.id == id }) } == true
+            || pendingOpenGroupID.map { id in groups.contains(where: { $0.id == id }) } == true
+        )
         let overlayOpen = showWorldViewer
             || showsExpandedAlanMasa
             || (activeCall != nil && !callMinimized && !isAlanHangout)
-        // Safety net: a stale conversation flag must not hide chrome when nothing is presented.
-        if !conversationOpen && !overlayOpen { return false }
-        return conversationOpen || overlayOpen || !conversationChromeIDs.isEmpty
+        // Safety net: hide chrome only while a real conversation or overlay is on screen.
+        return chatPresented || overlayOpen
     }
 
     func enterConversationChrome(_ id: String) {

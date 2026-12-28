@@ -67,6 +67,9 @@ struct WelcomeAuthView: View {
                         .background(Color(hex: "101218"))
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 } else {
+                    Button("Geri") { regStep = 1 }
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Color(hex: "2DD4BF"))
                     Text("Son dokunuş")
                         .font(.headline.weight(.heavy))
                         .foregroundStyle(.white)

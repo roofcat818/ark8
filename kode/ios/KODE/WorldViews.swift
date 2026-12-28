@@ -53,7 +53,7 @@ struct WorldRulesSheet: View {
             }
             .padding(24)
             .background(model.palette.background.ignoresSafeArea())
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton { model.showWorldRules = false } } }
+            .toolbar { ToolbarItem(placement: .topBarLeading) { KCloseButton { model.showWorldRules = false } } }
         }
     }
 }

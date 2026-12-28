@@ -605,7 +605,7 @@ struct NewPostView: View {
             .navigationTitle(FeedShareCopy.newPostTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .topBarLeading) {
                     Button(FeedShareCopy.cancel) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
@@ -1179,7 +1179,7 @@ struct StoryCreatorView: View {
                 .background(model.palette.background)
                 .navigationTitle("Emoji ve Çıkartma")
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton { showStickers = false } } }
+                .toolbar { ToolbarItem(placement: .topBarLeading) { KCloseButton { showStickers = false } } }
             }
             .presentationDetents([.medium, .large])
         }
@@ -1755,6 +1755,7 @@ struct StoryViewer: View {
                 }
                 .padding(.horizontal, 12)
                 HStack(spacing: 10) {
+                    KCloseButton { dismiss() }
                     if let live {
                         FeedAuthorAvatar(item: live, size: 32)
                         VStack(alignment: .leading, spacing: 1) {
@@ -1783,7 +1784,6 @@ struct StoryViewer: View {
                         }
                     }
                     Spacer()
-                    KCloseButton { dismiss() }
                 }
                 .padding(.horizontal, 16)
                 Spacer()
@@ -2010,8 +2010,8 @@ struct StoryViewer: View {
             .padding(.horizontal, 28)
             VStack {
                 HStack {
-                    Spacer()
                     KCloseButton { dismiss() }
+                    Spacer()
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 12)
@@ -2054,7 +2054,7 @@ struct StoryAudienceView: View {
             .listStyle(.insetGrouped)
             .task { await model.refreshFeedReactions(item) }
             .navigationTitle("Görüntüleyenler")
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
+            .toolbar { ToolbarItem(placement: .topBarLeading) { KCloseButton() } }
         }
     }
 
@@ -2250,7 +2250,7 @@ struct FeedLikesSheet: View {
             .background(model.palette.background)
             .listStyle(.insetGrouped)
             .navigationTitle("Spark")
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
+            .toolbar { ToolbarItem(placement: .topBarLeading) { KCloseButton() } }
             .task { await model.refreshFeedReactions(item) }
         }
     }
@@ -2274,6 +2274,7 @@ struct FeedActivityView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
+                KCloseButton { model.showFeedActivity = false }
                 Text("Bildirimler")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(model.palette.text)
@@ -2282,7 +2283,6 @@ struct FeedActivityView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(model.palette.accent)
                     .disabled(model.feedActivity.isEmpty)
-                KCloseButton { model.showFeedActivity = false }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)

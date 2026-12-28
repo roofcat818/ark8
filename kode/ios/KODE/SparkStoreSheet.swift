@@ -106,6 +106,14 @@ struct SparkStoreSheet: View {
                 }
             }
             .toolbar {
+                if !embedded {
+                    ToolbarItem(placement: .topBarLeading) {
+                        KCloseButton {
+                            stopRingtonePreview()
+                            dismiss()
+                        }
+                    }
+                }
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
                         showSparkHistory = true
@@ -121,12 +129,6 @@ struct SparkStoreSheet: View {
                     }
                     .buttonStyle(KODEPressButtonStyle())
                 }
-                ToolbarItem(placement: .topBarLeading) {
-                    KCloseButton {
-                        stopRingtonePreview()
-                        dismiss()
-                    }
-                }
             }
             .task {
                 if let active = model.activeSparkCharacter {
@@ -140,7 +142,7 @@ struct SparkStoreSheet: View {
                 NavigationStack {
                     QuestsHubView(initialTab: .sparkHistory)
                         .toolbar {
-                            ToolbarItem(placement: .topBarTrailing) {
+                            ToolbarItem(placement: .topBarLeading) {
                                 KCloseButton { showSparkHistory = false }
                             }
                         }

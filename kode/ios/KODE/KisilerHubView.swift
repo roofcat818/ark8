@@ -316,32 +316,32 @@ struct KisilerHubView: View {
                 .font(.caption)
                 .foregroundStyle(Color(hex: "A1A7B5"))
                 .multilineTextAlignment(.center)
-            if filter == .all || filter == .groups {
-                HStack(spacing: 10) {
-                    Button("Arkadaş ekle") { showAddFriend = true }
-                        .font(.caption.weight(.heavy))
-                        .foregroundStyle(Color(hex: "042423"))
-                        .padding(.horizontal, 14)
-                        .frame(height: 36)
-                        .background(Color(hex: "2DD4BF"))
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    Button("KODE Kimlik QR") { showIdentityQR = true }
-                        .font(.caption.weight(.heavy))
-                        .foregroundStyle(Color(hex: "2DD4BF"))
-                        .padding(.horizontal, 14)
-                        .frame(height: 36)
-                        .background(Color(hex: "112A2B"))
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .stroke(Color(hex: "1E5654"), lineWidth: 1)
-                        )
-                }
+            if filter == .all {
+                emptyIdentityQRButton
             }
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 36)
         .padding(.horizontal, 12)
+    }
+
+    private var emptyIdentityQRButton: some View {
+        Button { showIdentityQR = true } label: {
+            Text("KODE Kimlik QR")
+                .font(.caption.weight(.heavy))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .foregroundStyle(Color(hex: "2DD4BF"))
+                .padding(.horizontal, 14)
+                .frame(height: 36)
+                .background(Color(hex: "112A2B"))
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(Color(hex: "1E5654"), lineWidth: 1)
+                )
+        }
+        .buttonStyle(.plain)
     }
 
     private var recordingBar: some View {
@@ -861,7 +861,7 @@ struct KisilerHubView: View {
         case .unread: return "Tüm Zaman İzi satırları okundu."
         case .groups: return "Yeni bir şifreli grup kurduğunda burada durur."
         case .archive: return "Arşive taşıdığın kişiler ve gruplar burada durur."
-        case .all: return "KODE ADI veya Kimlik QR ile arkadaş ekle."
+        case .all: return "Sağ üstteki + ile ya da Kimlik QR ile arkadaş ekle."
         }
     }
 

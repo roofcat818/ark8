@@ -16,7 +16,7 @@ struct IdentityView: View {
             .navigationTitle("Kimliğim")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .topBarLeading) {
                     KCloseButton { model.showIdentity = false }
                 }
             }
