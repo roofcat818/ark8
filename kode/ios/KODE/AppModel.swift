@@ -41,6 +41,13 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var showNewPost = false
     @Published var showStoryCreator = false
     @Published var storyAudienceWorld = false
+    @Published var storyAudienceCloseFriends = false
+    @Published var pinnedMessageIDs: [String: String] = [:]
+    @Published var threadPolls: [String: KodePollState] = [:]
+    @Published var closeFriendIDs: Set<String> = []
+    var feedItemKeys: [String: Data] = [:]
+    var pendingBackgroundPushEventID: String? = nil
+    var pendingBackgroundPushKind: String? = nil
     @Published var showWorldViewer = false
     @Published var showWorldRules = false
     @Published var worldRulesAccepted = UserDefaults.standard.bool(forKey: "kode.worldRulesAccepted")
@@ -645,6 +652,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 self?.handlePushNotificationTap(kind: kind)
             }
         }
+        wireRichNotificationCallbacks()
         if !PushNotificationBridge.shared.latestToken.isEmpty {
             apnsToken = PushNotificationBridge.shared.latestToken
             registerAPNsTokenIfNeeded()
@@ -960,7 +968,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             feedKeys: feedKeys,
             outbox: outbox,
             pendingInvites: pendingInvites,
-            feedActivity: feedActivity
+            feedActivity: feedActivity,
+            pinnedMessageIDs: pinnedMessageIDs,
+            threadPolls: threadPolls,
+            closeFriendIDs: Array(closeFriendIDs),
+            feedItemKeys: feedItemKeys
         )
         persistWork?.cancel()
         let names = Dictionary(uniqueKeysWithValues: contacts.map { ($0.id, $0.username) })
@@ -3164,6 +3176,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func tombstone(_ id: String, contactID: String) {
+        if pinnedMessageIDs[contactID] == id { pinnedMessageIDs.removeValue(forKey: contactID) }
+        threadPolls.removeValue(forKey: id)
         guard let idx = messages.firstIndex(where: { $0.id == id && $0.contactID == contactID }) else { return }
         if let file = messages[idx].audioFile { vault.deleteBlob(file) }
         if let file = messages[idx].mediaFile { vault.deleteBlob(file) }
@@ -5703,8 +5717,13 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 )
             )
             presentIncoming(from: contact, preview: card.title)
+            postDecryptedDMNotification(from: contact, messageID: incomingFeedID, preview: card.title, isMention: false)
             return
         case .receipt:
+            if let control = MessageControl.decode(payload.body), (control.op == "pin" || control.op == "unpin") {
+                applyIncomingPin(conversationID: contact.id, messageID: control.id, pinned: control.op == "pin")
+                return
+            }
             if let control = MessageControl.decode(payload.body), control.op == "read" {
                 if PrivacyShare.canSeePeer(localEnabled: settings.readReceipts),
                    let idx = messages.firstIndex(where: { $0.id == control.id && $0.outgoing }) {
@@ -5818,9 +5837,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 haptics.playMistikEffectSound()
             }
             let mentioned = MentionParse.mentioned(text: text, myName: profile.displayName)
+            let notifPreview = kind == .voice ? "🎤 Telsiz mesajı" : (stickerPreview ?? text)
             if mentioned || !isChatMuted(contact.id) {
                 presentIncoming(from: contact, preview: stickerPreview ?? text)
             }
+            postDecryptedDMNotification(from: contact, messageID: incomingID, preview: notifPreview, isMention: mentioned)
         }
     }
 
@@ -6227,6 +6248,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             if let file = msg.mediaFile { vault.deleteBlob(file) }
         }
         messages.removeAll { !keepsMessage($0, now: now) }
+        pruneStalePinsAndPolls()
         calls.removeAll { !Self.shouldRecordInCallHistory(contactID: $0.contactID) }
         if settings.callLogRule == .twentyFourHours {
             calls.removeAll { now >= $0.expiresAt }

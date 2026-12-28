@@ -2375,4 +2375,114 @@ final class KODECoreTests: XCTestCase {
             .allowed
         )
     }
+
+    func testNotificationContentRulesRespectPrivacyMuteBlockAndQuickReply() {
+        let day = Date(timeIntervalSince1970: 1_798_455_600) // 2026-12-28 14:00 Istanbul (UTC+3)
+        let night = Date(timeIntervalSince1970: 1_798_493_400) // 2026-12-29 00:30 Istanbul (UTC+3)
+
+        // Normal DM with previews shown enables quick reply and shows sender + decrypted message
+        let dm = NotificationContentRules.buildContent(
+            target: .dm,
+            senderName: "Ece",
+            messageBody: "Selam, akşam buluşalım mı?",
+            threadIdentifier: "dm:ece",
+            policy: .init(hidePreview: false, now: day)
+        )
+        XCTAssertEqual(dm?.title, "Ece")
+        XCTAssertEqual(dm?.body, "Selam, akşam buluşalım mı?")
+        XCTAssertEqual(dm?.categoryIdentifier, NotificationContentRules.quickReplyCategoryID)
+
+        // Hide preview strips sender & content and disables quick reply
+        let hidden = NotificationContentRules.buildContent(
+            target: .dm,
+            senderName: "Ece",
+            messageBody: "Gizli mesaj",
+            threadIdentifier: "dm:ece",
+            policy: .init(hidePreview: true, now: day)
+        )
+        XCTAssertEqual(hidden?.title, "KODE")
+        XCTAssertEqual(hidden?.body, "Yeni şifreli mesaj")
+        XCTAssertEqual(hidden?.categoryIdentifier, NotificationContentRules.messageCategoryID)
+
+        // Blocked, muted, quiet hours suppress notifications; @mention overrides mute when notifyMentions=true
+        XCTAssertNil(NotificationContentRules.buildContent(
+            target: .dm, senderName: "Ece", messageBody: "hi", threadIdentifier: "dm:ece",
+            policy: .init(isBlocked: true, now: day)
+        ))
+        XCTAssertNil(NotificationContentRules.buildContent(
+            target: .group, senderName: "Ece", threadTitle: "Ekip", messageBody: "hi", threadIdentifier: "g:1",
+            policy: .init(isMuted: true, isMention: false, now: day)
+        ))
+        let mentioned = NotificationContentRules.buildContent(
+            target: .group, senderName: "Ece", threadTitle: "Ekip", messageBody: "@Kaan bak", threadIdentifier: "g:1",
+            policy: .init(hidePreview: false, isMuted: true, isMention: true, notifyMentions: true, now: day)
+        )
+        XCTAssertEqual(mentioned?.title, "Ekip")
+        XCTAssertEqual(mentioned?.subtitle, "Ece")
+        XCTAssertNil(NotificationContentRules.buildContent(
+            target: .dm, senderName: "Ece", messageBody: "hi", threadIdentifier: "dm:ece",
+            policy: .init(quietHoursEnabled: true, now: night)
+        ))
+
+        // Quick reply target parsing
+        let target = NotificationContentRules.parseQuickReplyTarget(userInfo: [
+            "kodeTargetType": "alan",
+            "kodeAlanID": "a1",
+            "kodeRoomID": "r1",
+        ])
+        XCTAssertEqual(target, .init(kind: .alan, alanID: "a1", roomID: "r1"))
+    }
+
+    func testPollsPinnedMessagesStoryEmojisAndCloseFriendsRules() {
+        let poll = KodePollWire(
+            id: "p1",
+            question: "Akşam nereye?",
+            options: [.init(id: "o1", text: "Kadıköy"), .init(id: "o2", text: "Beşiktaş")],
+            allowsMultiple: false
+        )
+        XCTAssertTrue(poll.isValid)
+        XCTAssertTrue(poll.fallbackText().contains("Kadıköy"))
+
+        var state = KodePollState(poll: poll, threadID: "g:1", creatorID: "me", expiresAt: Date().addingTimeInterval(3600))
+        state = state.applyingToggle(voterID: "me", optionID: "o1")
+        state = state.applyingWireVote(KodePollVoteWire(pollID: "p1", optionIDs: ["o2"], voterID: "u2", voterName: "Ali"))
+        XCTAssertEqual(state.totalVoters, 2)
+        let tallies = state.tallies(selfID: "me")
+        XCTAssertEqual(tallies.first(where: { $0.optionID == "o1" })?.votes, 1)
+        XCTAssertEqual(tallies.first(where: { $0.optionID == "o1" })?.selectedByMe, true)
+        XCTAssertEqual(tallies.first(where: { $0.optionID == "o2" })?.votes, 1)
+        // Closing poll stops further votes
+        state = state.applyingWireVote(KodePollVoteWire(pollID: "p1", optionIDs: [], voterID: "me", voterName: "Kaan", closePoll: true))
+        XCTAssertTrue(state.poll.closed)
+        XCTAssertEqual(state.applyingToggle(voterID: "u3", optionID: "o1").totalVoters, 2)
+
+        // Pinned message pruning
+        let pruned = PinnedMessageRules.prune(pins: ["c1": "m1", "g:1": "m2"], liveMessageIDs: ["m1"])
+        XCTAssertEqual(pruned, ["c1": "m1"])
+
+        // Story emoji reactions: latest per author wins
+        let agg = StoryEmojiReactionRules.aggregate([
+            .init(authorID: "u1", authorName: "Ali", emoji: "🔥"),
+            .init(authorID: "u1", authorName: "Ali", emoji: "❤️"),
+            .init(authorID: "me", authorName: "Kaan", emoji: "❤️"),
+        ], selfID: "me")
+        XCTAssertEqual(agg.latestPerAuthor.count, 2)
+        XCTAssertEqual(agg.summaries.first?.emoji, "❤️")
+        XCTAssertEqual(agg.summaries.first?.count, 2)
+        XCTAssertEqual(agg.summaries.first?.reactedByMe, true)
+
+        // Close-friends story recipient filtering & key resolution
+        let peers = [
+            FeedVisibility.Peer(id: "f1", friendship: "friends", blocked: false),
+            FeedVisibility.Peer(id: "f2", friendship: "friends", blocked: true),
+            FeedVisibility.Peer(id: "f3", friendship: "pendingIn", blocked: false),
+        ]
+        XCTAssertEqual(CloseFriendsStoryRules.eligibleRecipients(closeFriendIDs: ["f1", "f2", "f3"], peers: peers), ["f1"])
+        let itemKey = Data(repeating: 0xAA, count: 32)
+        let authorKey = Data(repeating: 0xBB, count: 32)
+        XCTAssertEqual(
+            CloseFriendsStoryRules.resolveKey(itemID: "s1", authorID: "f1", itemKeys: ["s1": itemKey], authorKey: authorKey),
+            itemKey
+        )
+    }
 }

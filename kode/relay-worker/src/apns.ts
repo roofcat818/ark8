@@ -287,6 +287,7 @@ export async function sendAlertPush(
       },
       sound: "default",
       "thread-id": copy.threadId,
+      "content-available": 1,
     },
     kodeKind: payload.kind,
   };

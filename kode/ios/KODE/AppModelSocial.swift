@@ -57,7 +57,12 @@ extension AppModel {
         alanlar = snap.alanlar
         feedItems = snap.feedItems.filter { !$0.isExpired }
         feedKeys = snap.feedKeys
+        pinnedMessageIDs = snap.pinnedMessageIDs
+        threadPolls = snap.threadPolls
+        closeFriendIDs = Set(snap.closeFriendIDs)
+        feedItemKeys = snap.feedItemKeys
         pendingInvites = snap.pendingInvites.filter { !$0.isExpired }
+        pruneStalePinsAndPolls()
         let shrunkAlanIcons = normalizeStoredAlanIcons()
         feedActivity = snap.feedActivity.filter { NotificationCopy.belongsInInbox(kind: $0.kind) }
         if shrunkAlanIcons || feedActivity.count != snap.feedActivity.count {
@@ -309,10 +314,13 @@ extension AppModel {
         alanID: String? = nil,
         roomID: String? = nil,
         targetID: String? = nil,
-        storeLocal: Bool = true
+        storeLocal: Bool = true,
+        customMessageID: String? = nil,
+        poll: KodePollWire? = nil,
+        pollVote: KodePollVoteWire? = nil
     ) {
         let now = Date()
-        let messageID = UUID().uuidString
+        let messageID = customMessageID ?? UUID().uuidString
         let senderName = profile.displayName.isEmpty ? kodeID : profile.displayName
         let item = SignedHistoryItem(
             messageID: messageID,
@@ -348,10 +356,10 @@ extension AppModel {
         }
         let blobPlain: Data?
         if let groupID {
-            let wire = GroupWireMessage(groupID: groupID, messageID: messageID, text: text, senderName: senderName, senderID: kodeID, kind: kind, replyTo: replyTo, targetID: targetID, createdAt: now.timeIntervalSince1970, signature: signature)
+            let wire = GroupWireMessage(groupID: groupID, messageID: messageID, text: text, senderName: senderName, senderID: kodeID, kind: kind, replyTo: replyTo, targetID: targetID, createdAt: now.timeIntervalSince1970, signature: signature, poll: poll, pollVote: pollVote)
             blobPlain = try? JSONEncoder().encode(wire)
         } else {
-            let wire = AlanRoomWireMessage(alanID: alanID ?? "", roomID: roomID ?? "", messageID: messageID, text: text, senderName: senderName, senderID: kodeID, kind: kind, replyTo: replyTo, targetID: targetID, createdAt: now.timeIntervalSince1970, signature: signature)
+            let wire = AlanRoomWireMessage(alanID: alanID ?? "", roomID: roomID ?? "", messageID: messageID, text: text, senderName: senderName, senderID: kodeID, kind: kind, replyTo: replyTo, targetID: targetID, createdAt: now.timeIntervalSince1970, signature: signature, poll: poll, pollVote: pollVote)
             blobPlain = try? JSONEncoder().encode(wire)
         }
         guard let blobPlain, let sealed = try? GroupCrypto.seal(blobPlain, groupKey: key) else {
@@ -361,14 +369,16 @@ extension AppModel {
         relay.put(mailbox: mailbox, id: Hex.encode(Data((0..<16).map { _ in UInt8.random(in: 0...255) })), blob: sealed) { [weak self] ok in
             if storeLocal { self?.markStatus(messageID, ok ? .sent : .failed) }
         }
-        notifyThreadPush(
-            threadID: threadID,
-            messageID: messageID,
-            messageKind: kind,
-            text: text,
-            groupID: groupID,
-            alanID: alanID
-        )
+        if kind != "pin" && kind != "unpin" && kind != "pollVote" && kind != "reaction" && kind != "edit" && kind != "delete" && kind != "voiceListened" && kind != "avatar" {
+            notifyThreadPush(
+                threadID: threadID,
+                messageID: messageID,
+                messageKind: kind,
+                text: text,
+                groupID: groupID,
+                alanID: alanID
+            )
+        }
     }
 
     private func notifyThreadPush(
@@ -1010,7 +1020,7 @@ extension AppModel {
         return true
     }
 
-    private func feedUploadError(_ code: String?, story: Bool) -> String {
+    func feedUploadError(_ code: String?, story: Bool) -> String {
         switch code {
         case "too_large": return "Fotoğraf sunucu sınırını aşıyor"
         case "feed_unavailable": return "Akış şu an kullanılamıyor"
@@ -1353,17 +1363,27 @@ extension AppModel {
 
     func refreshFeedReactions(_ item: KodeFeedItem) async {
         let ids = await relay.listFeed(parent: item.id)
-        guard let key = feedKey(for: item.authorID) else {
+        guard let key = resolvedFeedKey(for: item) else {
             if item.authorID != kodeID { noteFeedRepair(authorID: item.authorID) }
             return
         }
         var events: [FeedReactionMath.Event] = []
+        var emojiEntries: [StoryEmojiEntry] = []
         for id in ids {
             guard let blob = await relay.getFeed(id: id),
                   let plain = try? FeedCrypto.open(blob, feedKey: key) else { continue }
             let wire = try? JSONDecoder().decode(FeedReactWire.self, from: plain)
             let text = wire?.kind ?? String(data: plain, encoding: .utf8) ?? ""
             let name = shownFeedName(authorID: wire?.authorID ?? "", stored: wire?.authorName ?? "Arkadaş")
+            if text == "emoji", let emoji = wire?.text, !emoji.isEmpty {
+                emojiEntries.append(StoryEmojiEntry(
+                    authorID: wire?.authorID ?? name,
+                    authorName: name,
+                    emoji: emoji,
+                    createdAt: wire?.createdAt
+                ))
+                continue
+            }
             events.append(FeedReactionMath.Event(
                 authorID: wire?.authorID ?? name,
                 authorName: name,
@@ -1372,6 +1392,7 @@ extension AppModel {
             ))
         }
         let snap = FeedReactionMath.aggregate(events, selfID: kodeID)
+        let emojiAgg = StoryEmojiReactionRules.aggregate(emojiEntries, selfID: kodeID)
         let sparkers = snap.sparkerIDs.compactMap { id -> StorySparkPerson? in
             guard let event = events.last(where: { $0.authorID == id && $0.kind == "spark" }) else { return nil }
             return StorySparkPerson(id: id, name: event.authorName, createdAt: event.createdAt)
@@ -1379,11 +1400,16 @@ extension AppModel {
         let viewerPeople = snap.viewerIDs.map { id in
             StoryViewerPerson(id: id, name: events.last(where: { $0.authorID == id && $0.kind == "view" })?.authorName ?? id)
         }
+        let emojiPeople = emojiAgg.latestPerAuthor.map {
+            StoryEmojiPerson(id: $0.authorID, name: $0.authorName, emoji: $0.emoji, createdAt: $0.createdAt)
+        }
         storyAudience[item.id] = StoryAudience(
             viewers: snap.viewers,
             likers: item.kind == "story" ? sparkers.map(\.name) : snap.likers,
             sparkers: sparkers,
-            viewerPeople: viewerPeople
+            viewerPeople: viewerPeople,
+            emojiReactions: emojiPeople,
+            emojiSummaries: emojiAgg.summaries
         )
         guard let idx = feedItems.firstIndex(where: { $0.id == item.id }) else { return }
         let merged = FeedReactionMath.mergeItemReactions(
@@ -1616,7 +1642,7 @@ extension AppModel {
         await relay.addScore(author: author, item: item.id, kind: kind)
     }
 
-    private func notifyFeedAuthor(_ item: KodeFeedItem, kind: String, text: String) {
+    func notifyFeedAuthor(_ item: KodeFeedItem, kind: String, text: String) {
         guard item.authorID != kodeID, let contact = contacts.first(where: { $0.id == item.authorID }) else { return }
         let notice = FeedActivityNotice(postID: item.id, kind: kind, text: "\(profile.displayName) \(text)")
         if let data = try? JSONEncoder().encode(notice) {
@@ -1809,7 +1835,9 @@ extension AppModel {
             replyTo: wire.replyTo,
             targetID: wire.targetID,
             createdAt: wire.createdAt,
-            signature: wire.signature
+            signature: wire.signature,
+            poll: wire.poll,
+            pollVote: wire.pollVote
         )
         return true
     }
@@ -1870,7 +1898,9 @@ extension AppModel {
                     replyTo: wire.replyTo,
                     targetID: wire.targetID,
                     createdAt: wire.createdAt,
-                    signature: wire.signature
+                    signature: wire.signature,
+                    poll: wire.poll,
+                    pollVote: wire.pollVote
                 )
                 return true
             }
@@ -1925,8 +1955,20 @@ extension AppModel {
         replyTo: String?,
         targetID: String?,
         createdAt: Double?,
-        signature: Data?
+        signature: Data?,
+        poll: KodePollWire? = nil,
+        pollVote: KodePollVoteWire? = nil
     ) {
+        if kind == "pin" || kind == "unpin" {
+            if let targetID {
+                applyIncomingPin(conversationID: threadID, messageID: targetID, pinned: kind == "pin")
+            }
+            return
+        }
+        if kind == "pollVote", let pollVote {
+            ingestIncomingPollVote(pollVote)
+            return
+        }
         if kind == "edit", let targetID = targetID ?? Optional(messageID) {
             if let idx = messages.firstIndex(where: { $0.id == (targetID) }) {
                 messages[idx].text = text
@@ -1965,6 +2007,9 @@ extension AppModel {
             let item = SignedHistoryItem(messageID: messageID, senderID: senderID, senderName: senderName, text: text, createdAt: stamp, replyTo: replyTo, kind: kind ?? "text", signature: signature)
             guard RoomHistoryAuth.verifyMessage(item, senderPublicKey: pub) else { return }
         }
+        if kind == "poll", let poll {
+            ingestIncomingPoll(poll, threadID: threadID, creatorID: senderID ?? "", createdAt: created, retention: retention)
+        }
         let meta = GroupSenderMeta(senderID: senderID ?? "", senderName: senderName)
         messages.append(hydrateMediaMessage(ChatMessage(
             id: messageID,
@@ -1991,7 +2036,24 @@ extension AppModel {
         } else {
             refreshAppBadge()
         }
-        if settings.notifyMentions, MentionParse.mentioned(text: text, myName: profile.displayName) {
+        let isMention = MentionParse.mentioned(text: text, myName: profile.displayName)
+        let threadNotifPreview: String
+        if let poll {
+            threadNotifPreview = "📊 Anket: \(poll.question)"
+        } else if ChatRenderRules.isVoiceMedia(text) {
+            threadNotifPreview = "🎤 Telsiz mesajı"
+        } else {
+            threadNotifPreview = KODEStickerWire.previewText(for: text) ?? text
+        }
+        postDecryptedThreadNotification(
+            threadID: threadID,
+            messageID: messageID,
+            senderID: senderID,
+            senderName: senderName,
+            preview: threadNotifPreview,
+            isMention: isMention
+        )
+        if settings.notifyMentions, isMention {
             feedActivity.insert(FeedActivityItem(
                 id: UUID().uuidString,
                 postID: threadID,
@@ -2554,7 +2616,16 @@ extension AppModel {
         let friendship = contacts.first(where: { $0.id == notice.authorID })?.friendship
         let blocked = contacts.first(where: { $0.id == notice.authorID })?.blocked ?? false
         guard FeedVisibility.canShow(authorID: notice.authorID, viewerID: kodeID, friendship: friendship, blocked: blocked) else { return }
-        let key = feedKeys[notice.authorID] ?? (notice.authorID == kodeID ? localFeedKey() : nil)
+        if let itemKey = notice.itemKey {
+            feedItemKeys[notice.postID] = itemKey
+        }
+        let authorKey = feedKeys[notice.authorID] ?? (notice.authorID == kodeID ? localFeedKey() : nil)
+        let key = CloseFriendsStoryRules.resolveKey(
+            itemID: notice.postID,
+            authorID: notice.authorID,
+            itemKeys: feedItemKeys,
+            authorKey: authorKey
+        )
         guard let blob = await relay.getFeed(id: notice.postID) else { return }
         guard let key else {
             noteFeedRepair(authorID: notice.authorID)
@@ -2565,7 +2636,10 @@ extension AppModel {
         }
         guard let plain = try? FeedCrypto.open(blob, feedKey: key),
               let item = try? JSONDecoder().decode(KodeFeedItem.self, from: plain) else {
-            noteFeedRepair(authorID: notice.authorID)
+            // Close-friends stories use a per-story key; do not spam friendship repair when a general friend cannot decrypt them.
+            if authorKey == nil {
+                noteFeedRepair(authorID: notice.authorID)
+            }
             return
         }
         guard !item.isExpired else { return }
@@ -2604,26 +2678,30 @@ extension AppModel {
     }
 
     @discardableResult
-    private func putFeedReact(parent: String, text: String) async -> (ok: Bool, code: String?) {
+    func putFeedReact(parent: String, text: String) async -> (ok: Bool, code: String?) {
         guard let item = feedItems.first(where: { $0.id == parent }) else {
             return (false, "feed_missing")
         }
-        guard let key = feedKey(for: item.authorID) else {
+        guard let key = resolvedFeedKey(for: item) else {
             noteFeedRepair(authorID: item.authorID)
             return (false, "missing_key")
         }
+        let isComment = text.hasPrefix("comment:")
+        let isEmoji = text.hasPrefix("emoji:")
+        let wireKind = isComment ? "comment" : (isEmoji ? "emoji" : text)
+        let wireText = isComment ? String(text.dropFirst(8)) : (isEmoji ? String(text.dropFirst(6)) : nil)
         guard let payload = try? JSONEncoder().encode(FeedReactWire(
-                kind: text.hasPrefix("comment:") ? "comment" : text,
+                kind: wireKind,
                 authorID: kodeID,
                 authorName: ownFeedAuthorName(),
-                text: text.hasPrefix("comment:") ? String(text.dropFirst(8)) : nil,
+                text: wireText,
                 createdAt: Date()
               )),
               let sealed = try? FeedCrypto.seal(payload, feedKey: key) else {
             return (false, "seal_failed")
         }
         let id = UUID().uuidString.replacingOccurrences(of: "-", with: "")
-        let reactKind = text.hasPrefix("comment") ? nil : text
+        let reactKind = (isComment || isEmoji) ? nil : text
         return await relay.putFeedDetailed(id: id, kind: "react", blob: sealed, parent: parent, reactKind: reactKind)
     }
 

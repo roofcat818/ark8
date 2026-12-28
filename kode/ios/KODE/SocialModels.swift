@@ -208,8 +208,10 @@ struct KodeFeedItem: Identifiable, Codable, Equatable {
     var comments: [KodeFeedComment]
     var viewCount: Int
     var likeCount: Int? = nil
+    var audience: String? = nil
 
     var isExpired: Bool { Date() >= expiresAt }
+    var isCloseFriendsStory: Bool { CloseFriendsStoryRules.isCloseFriendsAudience(audience) }
 }
 
 struct KodeFeedComment: Identifiable, Codable, Equatable {
@@ -296,11 +298,20 @@ struct StoryViewerPerson: Equatable, Identifiable {
     var name: String
 }
 
+struct StoryEmojiPerson: Equatable, Identifiable {
+    var id: String
+    var name: String
+    var emoji: String
+    var createdAt: Date?
+}
+
 struct StoryAudience: Equatable {
     var viewers: [String]
     var likers: [String]
     var sparkers: [StorySparkPerson] = []
     var viewerPeople: [StoryViewerPerson] = []
+    var emojiReactions: [StoryEmojiPerson] = []
+    var emojiSummaries: [StoryEmojiSummary] = []
 }
 
 struct GroupWireMessage: Codable {
@@ -314,6 +325,8 @@ struct GroupWireMessage: Codable {
     var targetID: String? = nil
     var createdAt: Double? = nil
     var signature: Data? = nil
+    var poll: KodePollWire? = nil
+    var pollVote: KodePollVoteWire? = nil
 }
 
 struct AlanRoomWireMessage: Codable {
@@ -328,6 +341,8 @@ struct AlanRoomWireMessage: Codable {
     var targetID: String? = nil
     var createdAt: Double? = nil
     var signature: Data? = nil
+    var poll: KodePollWire? = nil
+    var pollVote: KodePollVoteWire? = nil
 }
 
 struct HistoryRequestWire: Codable {
@@ -357,4 +372,5 @@ struct FeedNotice: Codable {
     var postID: String
     var authorID: String
     var kind: String
+    var itemKey: Data? = nil
 }

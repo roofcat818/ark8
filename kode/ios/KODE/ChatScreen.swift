@@ -61,6 +61,13 @@ struct ChatScreen: View {
                 .background(model.palette.elevated)
             }
             securityPill
+            if let pinned = model.pinnedMessage(for: contact.id) {
+                PinnedMessageBanner(
+                    message: pinned,
+                    onTap: { jumpID = pinned.id },
+                    onUnpin: { model.unpinMessage(in: contact.id) }
+                )
+            }
             ScrollViewReader { proxy in
                 ScrollView {
                     threadStack
@@ -765,6 +772,14 @@ struct ChatScreen: View {
             }
             .contextMenu {
                 Button("Yanıtla") { replyTo = message }
+                Button {
+                    model.togglePin(message: message)
+                } label: {
+                    Label(
+                        model.isMessagePinned(message) ? "Sabitlemeyi Kaldır" : "Sabitle",
+                        systemImage: model.isMessagePinned(message) ? "pin.slash" : "pin"
+                    )
+                }
                 if message.kind == .text {
                     Button("Kopyala") {
                         UIPasteboard.general.string = message.text
@@ -1803,6 +1818,13 @@ struct MessageActionBar: View {
                     Button("Yanıtla", action: onReply)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)
+                    Divider()
+                    Button(model.isMessagePinned(message) ? "Sabitlemeyi Kaldır" : "Sabitle") {
+                        model.togglePin(message: message)
+                        onDismiss()
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
                     if message.kind == .text {
                         Divider()
                         Button("Kopyala", action: onCopy)
