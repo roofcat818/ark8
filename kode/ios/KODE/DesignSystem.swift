@@ -49,7 +49,7 @@ struct KODEBubbleShape: Shape {
 struct KODEAurora: View {
     var body: some View {
         LinearGradient(
-            colors: [Color(hex: "22C55E").opacity(0.16), Color(hex: "14B8A6").opacity(0.08), Color.clear],
+            colors: [Color(hex: "2DD4BF").opacity(0.16), Color(hex: "14B8A6").opacity(0.08), Color.clear],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )
@@ -267,14 +267,14 @@ struct KCloseButton: View {
                 .frame(width: 32, height: 32)
                 .background(
                     LinearGradient(
-                        colors: [Color(hex: "6EE7A8"), Color(hex: "22C55E")],
+                        colors: [Color(hex: "6EE7A8"), Color(hex: "2DD4BF")],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )
                 )
                 .clipShape(Circle())
                 .overlay(Circle().stroke(Color.white.opacity(0.35), lineWidth: 1))
-                .shadow(color: Color(hex: "22C55E").opacity(0.45), radius: 6)
+                .shadow(color: Color(hex: "2DD4BF").opacity(0.45), radius: 6)
         }
         .buttonStyle(KODEPressButtonStyle())
         .accessibilityLabel("Kapat")
@@ -828,7 +828,7 @@ struct KAvatar: View {
                         Circle()
                             .stroke(
                                 LinearGradient(
-                                    colors: [Color(hex: "6EE7A8"), Color(hex: "22C55E")],
+                                    colors: [Color(hex: "6EE7A8"), Color(hex: "2DD4BF")],
                                     startPoint: .topLeading,
                                     endPoint: .bottomTrailing
                                 ),
@@ -837,7 +837,7 @@ struct KAvatar: View {
                             .padding(-max(2, size * 0.05))
                     }
                 }
-                .shadow(color: speaking ? Color(hex: "22C55E").opacity(glow ? 0.92 : 0.62) : .clear, radius: speaking ? max(8, size * 0.24) : 0)
+                .shadow(color: speaking ? Color(hex: "2DD4BF").opacity(glow ? 0.92 : 0.62) : .clear, radius: speaking ? max(8, size * 0.24) : 0)
             } else {
             if !staticRender {
                 AvatarFrameRing(frameID: model.avatarFrame(personID: personID, name: name, callIdentity: callIdentity), size: size, animated: shouldAnimateFrame)
@@ -868,12 +868,12 @@ struct KAvatar: View {
                     RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
                         .stroke(
                             speaking
-                                ? AnyShapeStyle(LinearGradient(colors: [Color(hex: "6EE7A8"), Color(hex: "22C55E")], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                ? AnyShapeStyle(LinearGradient(colors: [Color(hex: "6EE7A8"), Color(hex: "2DD4BF")], startPoint: .topLeading, endPoint: .bottomTrailing))
                                 : AnyShapeStyle(model.palette.accent.opacity(0.35)),
                             lineWidth: speaking ? max(2.8, size * 0.08) : 1.5
                         )
                 )
-                .shadow(color: speaking ? Color(hex: "22C55E").opacity(glow ? 0.9 : 0.55) : .clear, radius: speaking ? max(10, size * 0.24) : 0)
+                .shadow(color: speaking ? Color(hex: "2DD4BF").opacity(glow ? 0.9 : 0.55) : .clear, radius: speaking ? max(10, size * 0.24) : 0)
             }
             if let online {
                 KODEPulseDot(active: online, size: max(8, size * 0.28))

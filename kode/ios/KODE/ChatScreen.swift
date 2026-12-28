@@ -77,6 +77,15 @@ struct ChatScreen: View {
                     })
                 }
                 .coordinateSpace(name: "chat-scroll")
+                .scrollDismissesKeyboard(.interactively)
+                .background(
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            composerFocused = false
+                            KODEKeyboard.dismiss()
+                        }
+                )
                 .onPreferenceChange(ChatScrollOffsetKey.self) { maxY in
                     scroll.distanceFromBottom = max(0, maxY - 1)
                     scroll.follow = ChatScrollPolicy.isNearBottom(distanceFromBottom: Double(scroll.distanceFromBottom))
@@ -177,7 +186,15 @@ struct ChatScreen: View {
             model.consumePendingNudge(for: contact.id)
             if draft.isEmpty { draft = model.chatDrafts[contact.id] ?? "" }
         }
+        .onChange(of: showDrawer) { _, open in
+            if open {
+                composerFocused = false
+                KODEKeyboard.dismiss()
+            }
+        }
         .onDisappear {
+            composerFocused = false
+            KODEKeyboard.dismiss()
             model.leaveConversationChrome("chat:\(contact.id)")
             model.saveDraft(draft, threadID: contact.id)
             model.activeChatID = nil
@@ -396,7 +413,7 @@ struct ChatScreen: View {
             model.palette.accent.opacity(0.35)
         } else if message.outgoing {
             LinearGradient(
-                colors: [Color(hex: "22C55E"), Color(hex: "14B8A6")],
+                colors: [Color(hex: "2DD4BF"), Color(hex: "14B8A6")],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
@@ -537,7 +554,7 @@ struct ChatScreen: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-        .background(.ultraThinMaterial)
+        .background(Color(hex: "101218"))
         .contentShape(Rectangle())
         .zIndex(2)
     }
@@ -549,7 +566,7 @@ struct ChatScreen: View {
             .multilineTextAlignment(.center)
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .background(.ultraThinMaterial)
+            .background(Color(hex: "101218"))
             .clipShape(Capsule())
             .overlay(Capsule().stroke(model.palette.hairline, lineWidth: 1))
             .padding(.vertical, 8)
@@ -831,10 +848,13 @@ struct ChatScreen: View {
                 .buttonStyle(KODEPressButtonStyle())
                 .padding(.horizontal)
             }
+            KODEKeyboardDismissButton(visible: composerFocused) {
+                composerFocused = false
+                KODEKeyboard.dismiss()
+            }
             HStack(spacing: 8) {
                 PhotosPicker(selection: $pickerItems, maxSelectionCount: 8, matching: .any(of: [.images, .videos])) {
-                    Image(systemName: "plus")
-                        .font(.system(size: 18, weight: .semibold))
+                    KODEIcon(kind: .plus, size: 18)
                         .frame(width: 36, height: 36)
                 }
                 Button { showDrawer.toggle(); showGIF = false } label: {
@@ -861,7 +881,7 @@ struct ChatScreen: View {
             .foregroundStyle(model.palette.text)
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
-            .background(.ultraThinMaterial)
+            .background(Color(hex: "101218"))
             .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 22, style: .continuous)
@@ -940,7 +960,7 @@ struct ChatScreen: View {
             Image(systemName: icon)
                 .font(.system(size: 20, weight: .semibold))
                 .frame(width: 42, height: 42)
-                .background(.ultraThinMaterial)
+                .background(Color(hex: "101218"))
                 .clipShape(Circle())
         }
     }
@@ -1424,7 +1444,7 @@ struct EmojiStickerDrawer: View {
             .font(.caption)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .background(category == title ? Color(hex: "22C55E").opacity(0.25) : Color.clear)
+            .background(category == title ? Color(hex: "2DD4BF").opacity(0.25) : Color.clear)
             .clipShape(Capsule())
     }
 
@@ -1598,7 +1618,7 @@ struct ContactDetailSheet: View {
                     Circle()
                         .fill(model.palette.elevated)
                         .frame(width: 118, height: 118)
-                        .shadow(color: Color(hex: "22C55E").opacity(0.22), radius: 18)
+                        .shadow(color: Color(hex: "2DD4BF").opacity(0.22), radius: 18)
                     KAvatar(
                         name: live.shownName,
                         personID: live.id,
@@ -1701,7 +1721,7 @@ struct ContactDetailSheet: View {
                     Circle().fill(
                         disabled
                         ? model.palette.elevated
-                        : (sparkVibration != nil ? model.palette.surface : Color(hex: "22C55E"))
+                        : (sparkVibration != nil ? model.palette.surface : Color(hex: "2DD4BF"))
                     )
                 )
                 .overlay(
@@ -1710,7 +1730,7 @@ struct ContactDetailSheet: View {
                         lineWidth: 1
                     )
                 )
-                .shadow(color: disabled ? .clear : Color(hex: "22C55E").opacity(0.35), radius: 10)
+                .shadow(color: disabled ? .clear : Color(hex: "2DD4BF").opacity(0.35), radius: 10)
                 Text(title)
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(model.palette.text)

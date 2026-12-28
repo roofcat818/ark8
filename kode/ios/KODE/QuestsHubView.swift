@@ -18,7 +18,7 @@ struct ProfileLevelCard: View {
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .fill(
                                 LinearGradient(
-                                    colors: [Color(hex: "F5B544").opacity(0.26), Color(hex: "22C55E").opacity(0.18)],
+                                    colors: [Color(hex: "F5B544").opacity(0.26), Color(hex: "2DD4BF").opacity(0.18)],
                                     startPoint: .topLeading,
                                     endPoint: .bottomTrailing
                                 )
@@ -49,7 +49,7 @@ struct ProfileLevelCard: View {
                                     .foregroundStyle(Color(hex: "081018"))
                                     .padding(.horizontal, 7)
                                     .padding(.vertical, 2)
-                                    .background(Color(hex: "22C55E"))
+                                    .background(Color(hex: "2DD4BF"))
                                     .clipShape(Capsule())
                             }
                         }
@@ -73,7 +73,7 @@ struct ProfileLevelCard: View {
                         Capsule()
                             .fill(
                                 LinearGradient(
-                                    colors: [Color(hex: "22C55E"), Color(hex: "6EE7A8"), Color(hex: "F5B544")],
+                                    colors: [Color(hex: "2DD4BF"), Color(hex: "6EE7A8"), Color(hex: "F5B544")],
                                     startPoint: .leading,
                                     endPoint: .trailing
                                 )
@@ -89,7 +89,7 @@ struct ProfileLevelCard: View {
             .overlay(
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .stroke(
-                        state.claimableCount > 0 ? Color(hex: "22C55E").opacity(0.45) : model.palette.hairline,
+                        state.claimableCount > 0 ? Color(hex: "2DD4BF").opacity(0.45) : model.palette.hairline,
                         lineWidth: 1
                     )
             )
@@ -176,7 +176,7 @@ struct QuestsHubView: View {
                     Circle()
                         .fill(
                             RadialGradient(
-                                colors: [Color(hex: "F5B544").opacity(0.32), Color(hex: "22C55E").opacity(0.12)],
+                                colors: [Color(hex: "F5B544").opacity(0.32), Color(hex: "2DD4BF").opacity(0.12)],
                                 center: .center,
                                 startRadius: 6,
                                 endRadius: 30
@@ -216,7 +216,7 @@ struct QuestsHubView: View {
                     Capsule()
                         .fill(
                             LinearGradient(
-                                colors: [Color(hex: "22C55E"), Color(hex: "6EE7A8"), Color(hex: "F5B544")],
+                                colors: [Color(hex: "2DD4BF"), Color(hex: "6EE7A8"), Color(hex: "F5B544")],
                                 startPoint: .leading,
                                 endPoint: .trailing
                             )
@@ -327,7 +327,7 @@ struct QuestsHubView: View {
                                 .foregroundStyle(Color(hex: "6EE7A8"))
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
-                                .background(Color(hex: "22C55E").opacity(0.16))
+                                .background(Color(hex: "2DD4BF").opacity(0.16))
                                 .clipShape(Capsule())
                         }
                     }
@@ -344,7 +344,7 @@ struct QuestsHubView: View {
                     ZStack(alignment: .leading) {
                         Capsule().fill(model.palette.elevated).frame(height: 6)
                         Capsule()
-                            .fill(quest.claimed ? Color(hex: "6EE7A8") : (quest.claimable ? Color(hex: "22C55E") : Color(hex: "F5B544")))
+                            .fill(quest.claimed ? Color(hex: "6EE7A8") : (quest.claimable ? Color(hex: "2DD4BF") : Color(hex: "F5B544")))
                             .frame(width: max(6, geo.size.width * CGFloat(quest.clampedProgressFraction)), height: 6)
                     }
                 }
@@ -360,10 +360,10 @@ struct QuestsHubView: View {
                 HStack(spacing: 5) {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.caption)
-                        .foregroundStyle(Color(hex: "22C55E"))
+                        .foregroundStyle(Color(hex: "2DD4BF"))
                     Text("Tamamlandı")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(Color(hex: "22C55E"))
+                        .foregroundStyle(Color(hex: "2DD4BF"))
                 }
             } else if quest.claimable {
                 Button {
@@ -389,7 +389,7 @@ struct QuestsHubView: View {
                     .background(
                         (isClassicReward || quest.rewardSparks > 0)
                             ? AnyShapeStyle(KODESparkPalette.gradient)
-                            : AnyShapeStyle(Color(hex: "22C55E"))
+                            : AnyShapeStyle(Color(hex: "2DD4BF"))
                     )
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
@@ -403,7 +403,7 @@ struct QuestsHubView: View {
         .overlay(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .stroke(
-                    quest.claimable ? Color(hex: "22C55E").opacity(0.55) : model.palette.hairline,
+                    quest.claimable ? Color(hex: "2DD4BF").opacity(0.55) : model.palette.hairline,
                     lineWidth: 1
                 )
         )
@@ -528,7 +528,7 @@ struct QuestsHubView: View {
                                         .foregroundStyle(active ? Color(hex: "081018") : model.palette.secondary)
                                         .padding(.horizontal, 10)
                                         .padding(.vertical, 6)
-                                        .background(active ? Color(hex: "22C55E") : model.palette.elevated)
+                                        .background(active ? Color(hex: "2DD4BF") : model.palette.elevated)
                                         .clipShape(Capsule())
                                 }
                                 .buttonStyle(KODEPressButtonStyle())
@@ -564,7 +564,7 @@ struct QuestsHubView: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
                 summaryTile(title: "Mevcut", value: "\(model.sparkCount)", accent: Color(hex: "F5B544"))
-                summaryTile(title: "Kazanılan", value: "+\(model.sparkEarnedTotal)", accent: Color(hex: "22C55E"))
+                summaryTile(title: "Kazanılan", value: "+\(model.sparkEarnedTotal)", accent: Color(hex: "2DD4BF"))
                 summaryTile(title: "Harcanan", value: "-\(model.sparkSpentTotal)", accent: Color(hex: "F87171"))
             }
 
@@ -587,7 +587,7 @@ struct QuestsHubView: View {
                                 .foregroundStyle(model.palette.text)
                             Text(canAfford ? "Puanın yeterli! (\(price) Spark)" : "\(price) Spark gerekiyor")
                                 .font(.caption2.weight(.semibold))
-                                .foregroundStyle(canAfford ? Color(hex: "22C55E") : model.palette.secondary)
+                                .foregroundStyle(canAfford ? Color(hex: "2DD4BF") : model.palette.secondary)
                         }
                         Spacer()
                         if canAfford {
@@ -622,7 +622,7 @@ struct QuestsHubView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .overlay(
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .stroke(canAfford ? Color(hex: "22C55E").opacity(0.45) : model.palette.hairline, lineWidth: 1)
+                            .stroke(canAfford ? Color(hex: "2DD4BF").opacity(0.45) : model.palette.hairline, lineWidth: 1)
                     )
                 }
             }
@@ -638,9 +638,9 @@ struct QuestsHubView: View {
                         HStack(spacing: 12) {
                             Image(systemName: historyIcon(for: entry.kind))
                                 .font(.system(size: 13, weight: .bold))
-                                .foregroundStyle(entry.isEarned ? Color(hex: "22C55E") : Color(hex: "F87171"))
+                                .foregroundStyle(entry.isEarned ? Color(hex: "2DD4BF") : Color(hex: "F87171"))
                                 .frame(width: 32, height: 32)
-                                .background((entry.isEarned ? Color(hex: "22C55E") : Color(hex: "F87171")).opacity(0.14))
+                                .background((entry.isEarned ? Color(hex: "2DD4BF") : Color(hex: "F87171")).opacity(0.14))
                                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 
                             VStack(alignment: .leading, spacing: 2) {

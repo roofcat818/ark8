@@ -52,7 +52,7 @@ struct CloseFriendsPickerSheet: View {
                                     Spacer()
                                     Image(systemName: selected ? "star.circle.fill" : "circle")
                                         .font(.title3)
-                                        .foregroundStyle(selected ? Color(hex: "22C55E") : model.palette.secondary)
+                                        .foregroundStyle(selected ? Color(hex: "2DD4BF") : model.palette.secondary)
                                 }
                                 .contentShape(Rectangle())
                             }
@@ -88,7 +88,7 @@ struct StoryCloseFriendsBadge: View {
         .foregroundStyle(Color(hex: "0B111C"))
         .padding(.horizontal, 8)
         .padding(.vertical, 3)
-        .background(Color(hex: "22C55E"))
+        .background(Color(hex: "2DD4BF"))
         .clipShape(Capsule())
     }
 }
@@ -113,7 +113,7 @@ struct StoryEmojiSummaryStrip: View {
                             }
                             .padding(.horizontal, 9)
                             .padding(.vertical, 5)
-                            .background(item.reactedByMe ? Color(hex: "22C55E").opacity(0.28) : Color.black.opacity(0.45))
+                            .background(item.reactedByMe ? Color(hex: "2DD4BF").opacity(0.28) : Color.black.opacity(0.45))
                             .clipShape(Capsule())
                             .overlay(
                                 Capsule().stroke(

@@ -66,7 +66,7 @@ struct IncomingCallView: View {
                 }
                 callButton(
                     title: "Kabul",
-                    colors: [Color(hex: "34D399"), Color(hex: "22C55E")],
+                    colors: [Color(hex: "34D399"), Color(hex: "2DD4BF")],
                     icon: "phone.fill"
                 ) {
                     model.answerIncomingCall()

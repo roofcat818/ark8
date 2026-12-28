@@ -15,7 +15,7 @@ struct PinnedMessageBanner: View {
                         .font(.caption.weight(.bold))
                         .foregroundStyle(Color(hex: "6EE7A8"))
                         .frame(width: 24, height: 24)
-                        .background(Color(hex: "22C55E").opacity(0.16))
+                        .background(Color(hex: "2DD4BF").opacity(0.16))
                         .clipShape(Circle())
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Sabitlenmiş mesaj")
@@ -91,14 +91,14 @@ struct PollBubbleCard: View {
                         ZStack(alignment: .leading) {
                             GeometryReader { geo in
                                 RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                    .fill(selected ? Color(hex: "22C55E").opacity(0.24) : Color(hex: "1A2436"))
+                                    .fill(selected ? Color(hex: "2DD4BF").opacity(0.24) : Color(hex: "1A2436"))
                                     .frame(width: max(0, geo.size.width * fraction))
                                     .animation(KODEMotion.snap, value: fraction)
                             }
                             HStack(spacing: 8) {
                                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                                     .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(selected ? Color(hex: "22C55E") : model.palette.secondary)
+                                    .foregroundStyle(selected ? Color(hex: "2DD4BF") : model.palette.secondary)
                                 Text(option.text)
                                     .font(.subheadline.weight(selected ? .semibold : .regular))
                                     .foregroundStyle(model.palette.text)
@@ -117,7 +117,7 @@ struct PollBubbleCard: View {
                         .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
                         .overlay(
                             RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                .stroke(selected ? Color(hex: "22C55E").opacity(0.7) : model.palette.hairline, lineWidth: 1)
+                                .stroke(selected ? Color(hex: "2DD4BF").opacity(0.7) : model.palette.hairline, lineWidth: 1)
                         )
                     }
                     .buttonStyle(KODEPressButtonStyle())
@@ -203,7 +203,7 @@ struct PollComposerSheet: View {
 
                 Section {
                     Toggle("Birden fazla seçime izin ver", isOn: $allowsMultiple)
-                        .tint(Color(hex: "22C55E"))
+                        .tint(Color(hex: "2DD4BF"))
                         .listRowBackground(model.palette.surface)
                 }
 

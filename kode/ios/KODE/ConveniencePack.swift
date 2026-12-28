@@ -531,7 +531,7 @@ struct InviteCard: View {
         case .mistikPrism:
             return [MistikPalette.turquoise, MistikPalette.hotPink, MistikPalette.gold]
         case .mistikAurora:
-            return [Color(hex: "22C55E"), Color(hex: "6EE7A8"), Color(hex: "38BDF8")]
+            return [Color(hex: "2DD4BF"), Color(hex: "6EE7A8"), Color(hex: "38BDF8")]
         case .mistikStardust:
             return [Color(hex: "F5B544"), Color(hex: "FDE68A"), Color(hex: "FB923C")]
         case .dumanEmber:
@@ -1075,8 +1075,7 @@ struct TelsizInlineButton: View {
 
     var body: some View {
         Button(action: start) {
-            Image(systemName: "wave.3.right.circle.fill")
-                .font(.system(size: 20, weight: .bold))
+            KODEIcon(kind: .voiceWave, size: 20)
                 .foregroundStyle(tint ?? model.palette.accent)
                 .frame(width: 32, height: 32)
                 .contentShape(Rectangle())

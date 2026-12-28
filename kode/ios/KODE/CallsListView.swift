@@ -504,7 +504,7 @@ struct VoiceCallView: View {
                     .background(pillBg)
                     .clipShape(Capsule())
                     .overlay(
-                        Capsule().stroke(localSpeaking ? Color(hex: "22C55E") : pillStroke, lineWidth: localSpeaking ? 1.6 : 1)
+                        Capsule().stroke(localSpeaking ? Color(hex: "2DD4BF") : pillStroke, lineWidth: localSpeaking ? 1.6 : 1)
                     )
                 }
 

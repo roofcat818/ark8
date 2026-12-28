@@ -92,6 +92,7 @@ struct ThreadChatScreen: View {
                     }
                     .padding(KODESpace.md)
                 }
+                .scrollDismissesKeyboard(.interactively)
                 .onChange(of: model.messages.count) { old, new in
                     guard new > old else { return }
                     let last = model.messages(for: threadID).last

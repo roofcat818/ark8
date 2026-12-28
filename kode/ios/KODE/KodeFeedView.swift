@@ -264,7 +264,7 @@ struct KodeFeedView: View {
                     if group.items.contains(where: \.isCloseFriendsStory) {
                         Image(systemName: "star.fill")
                             .font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(Color(hex: "22C55E"))
+                            .foregroundStyle(Color(hex: "2DD4BF"))
                     }
                     Text(shownName)
                         .font(KODEType.micro.weight(hasUnseen ? .semibold : .regular))
@@ -418,7 +418,7 @@ struct FeedShareSheet: View {
                     title: FeedShareCopy.audienceWorld,
                     detail: FeedShareCopy.audienceWorldDetail,
                     icon: "globe.europe.africa.fill",
-                    glow: Color(hex: "22C55E")
+                    glow: Color(hex: "2DD4BF")
                 ) {
                     if model.worldRulesAccepted {
                         model.storyAudienceWorld = true
@@ -464,7 +464,7 @@ struct FeedShareSheet: View {
                     .font(.title2.weight(.semibold))
                     .foregroundStyle(Color(hex: "0B111C"))
                     .frame(width: 52, height: 52)
-                    .background(LinearGradient(colors: [Color(hex: "6EE7A8"), Color(hex: "22C55E")], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .background(LinearGradient(colors: [Color(hex: "6EE7A8"), Color(hex: "2DD4BF")], startPoint: .topLeading, endPoint: .bottomTrailing))
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title).font(.title3.weight(.bold)).foregroundStyle(model.palette.text)
@@ -479,7 +479,7 @@ struct FeedShareSheet: View {
                 RoundedRectangle(cornerRadius: 22, style: .continuous)
                     .stroke(Color(hex: "6EE7A8").opacity(0.35), lineWidth: 1)
             )
-            .shadow(color: Color(hex: "22C55E").opacity(0.18), radius: 16, y: 8)
+            .shadow(color: Color(hex: "2DD4BF").opacity(0.18), radius: 16, y: 8)
         }
         .buttonStyle(KODEPressButtonStyle())
     }
@@ -968,7 +968,7 @@ struct StoryCreatorView: View {
                 VStack(spacing: KODESpace.md) {
                     ZStack {
                         Circle()
-                            .fill(Color(hex: "22C55E").opacity(0.16))
+                            .fill(Color(hex: "2DD4BF").opacity(0.16))
                             .frame(width: 82, height: 82)
                         Image(systemName: model.storyAudienceWorld ? "globe.europe.africa.fill" : "sparkles.rectangle.stack")
                             .font(.system(size: 34, weight: .semibold))
@@ -1109,7 +1109,7 @@ struct StoryCreatorView: View {
                             .padding(.vertical, 12)
                             .background(
                                 LinearGradient(
-                                    colors: [Color(hex: "6EE7A8"), Color(hex: "22C55E")],
+                                    colors: [Color(hex: "6EE7A8"), Color(hex: "2DD4BF")],
                                     startPoint: .topLeading,
                                     endPoint: .bottomTrailing
                                 )
@@ -1244,7 +1244,7 @@ struct StoryCreatorView: View {
                 .clipShape(Capsule())
                 .overlay(
                     Capsule().stroke(
-                        (model.storyAudienceWorld || model.storyAudienceCloseFriends) ? Color(hex: "22C55E").opacity(0.75) : Color.white.opacity(0.2),
+                        (model.storyAudienceWorld || model.storyAudienceCloseFriends) ? Color(hex: "2DD4BF").opacity(0.75) : Color.white.opacity(0.2),
                         lineWidth: 1
                     )
                 )
@@ -1261,7 +1261,7 @@ struct StoryCreatorView: View {
                         .frame(width: 36, height: 36)
                         .background(Color(hex: "1A2436").opacity(0.92))
                         .clipShape(Circle())
-                        .overlay(Circle().stroke(Color(hex: "22C55E").opacity(0.6), lineWidth: 1))
+                        .overlay(Circle().stroke(Color(hex: "2DD4BF").opacity(0.6), lineWidth: 1))
                 }
                 .buttonStyle(KODEPressButtonStyle())
                 .accessibilityLabel("Yakın arkadaşları düzenle")
@@ -1953,7 +1953,7 @@ struct StoryViewer: View {
                     KAvatar(name: model.ownFeedAuthorName(), personID: model.kodeID, size: 92, animated: true)
                     Image(systemName: "plus.circle.fill")
                         .font(.system(size: 28, weight: .bold))
-                        .foregroundStyle(Color(hex: "22C55E"))
+                        .foregroundStyle(Color(hex: "2DD4BF"))
                         .background(Circle().fill(Color(hex: "0B111C")).padding(3))
                         .offset(x: 4, y: 4)
                 }

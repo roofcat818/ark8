@@ -24,7 +24,7 @@ struct WorldRulesSheet: View {
                 HStack(spacing: 10) {
                     ZStack {
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(Color(hex: "22C55E").opacity(0.16))
+                            .fill(Color(hex: "2DD4BF").opacity(0.16))
                             .frame(width: 44, height: 44)
                         Image(systemName: "globe.europe.africa.fill")
                             .font(.title2.weight(.bold))
@@ -309,7 +309,7 @@ struct WorldStoryViewer: View {
                         Capsule()
                             .fill(
                                 LinearGradient(
-                                    colors: [Color(hex: "6EE7A8"), Color(hex: "22C55E")],
+                                    colors: [Color(hex: "6EE7A8"), Color(hex: "2DD4BF")],
                                     startPoint: .leading,
                                     endPoint: .trailing
                                 )
@@ -514,7 +514,7 @@ struct WorldStoryViewer: View {
 
             ZStack {
                 Circle()
-                    .fill(Color(hex: "22C55E").opacity(0.15))
+                    .fill(Color(hex: "2DD4BF").opacity(0.15))
                     .frame(width: 88, height: 88)
                 Image(systemName: "globe.europe.africa.fill")
                     .font(.system(size: 38, weight: .bold))

@@ -65,11 +65,11 @@ struct SettingsHubView: View {
                     settingsFooter("KODE ADI, parola ve kimlik kartın burada durur.")
 
                     settingsCard("Gizlilik") {
-                        hubLink("Gizlilik ve kilit", "lock.shield", value: model.settings.biometricLock ? "Face ID" : "Kapalı", tone: "22C55E") { PrivacySettings() }
+                        hubLink("Gizlilik ve kilit", "lock.shield", value: model.settings.biometricLock ? "Face ID" : "Kapalı", tone: "2DD4BF") { PrivacySettings() }
                         KODEHairline()
-                        hubLink("Engellenenler", "hand.raised", value: "\(model.blockedContacts.count)", tone: "22C55E") { BlockedContactsSettings() }
+                        hubLink("Engellenenler", "hand.raised", value: "\(model.blockedContacts.count)", tone: "2DD4BF") { BlockedContactsSettings() }
                         KODEHairline()
-                        hubLink("Davetler ve imha", "timer", value: model.settings.defaultDestruct.turkishLabel, tone: "22C55E") { DestructSettings() }
+                        hubLink("Davetler ve imha", "timer", value: model.settings.defaultDestruct.turkishLabel, tone: "2DD4BF") { DestructSettings() }
                     }
                     settingsFooter("Kilit, okundu bilgisi ve son görülme bu karttan yönetilir.")
 

@@ -70,30 +70,29 @@ struct MainTabView: View {
                         MiniMasaBar()
                     }
                     HStack(spacing: 2) {
-                        tabButton(0, "Sohbetler", "bubble.left.and.bubble.right.fill", badge: model.chatsUnreadTotal)
-                        tabButton(1, "Kişiler", "person.2.fill")
+                        tabButton(0, "Sohbetler", .sohbetler, badge: model.chatsUnreadTotal)
+                        tabButton(1, "Kişiler", .kisiler)
                         feedWorldTabButton
-                        tabButton(3, "Alanlar", "square.grid.2x2.fill", badge: model.alanUnreadTotal)
-                        tabButton(4, "Profil", "person.fill")
+                        tabButton(3, "Alanlar", .alanlar, badge: model.alanUnreadTotal)
+                        tabButton(4, "Profil", .profil)
                     }
                     .padding(.horizontal, 8)
                     .padding(.top, 8)
                     .padding(.bottom, 6)
-                    .background {
-                        ZStack {
-                            Rectangle().fill(.ultraThinMaterial)
-                            Color(hex: "131B29").opacity(0.85)
-                        }
-                    }
+                    .background(Color(hex: "101218"))
                     .overlay(alignment: .top) {
                         Rectangle()
-                            .fill(Color(hex: "243047"))
+                            .fill(Color(hex: "242938"))
                             .frame(height: 1)
                     }
                 }
             }
         }
         .tint(Color(hex: "2DD4BF"))
+        .ignoresSafeArea(.keyboard, edges: .bottom)
+        .onChange(of: model.selectedTab) { _, _ in
+            KODEKeyboard.dismiss()
+        }
         .onAppear { KODETabChrome.apply() }
         .background(model.palette.background.ignoresSafeArea())
         .background(TabReselectHook {
@@ -187,11 +186,10 @@ struct MainTabView: View {
                             .id("kworld-custom")
                             .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.86)))
                     } else {
-                        Image(systemName: "house.fill")
-                            .font(.system(size: 18, weight: .semibold))
+                        KODEIcon(kind: .akis, size: 20)
                             .frame(height: 20)
                             .foregroundStyle(onTab ? Color(hex: "2DD4BF") : model.palette.secondary)
-                            .id("house.fill")
+                            .id("akis-icon")
                             .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.86)))
                     }
                 }
@@ -215,8 +213,9 @@ struct MainTabView: View {
         .accessibilityLabel(offersWorld ? "KODE World" : "Akış")
     }
 
-    private func tabButton(_ index: Int, _ title: String, _ icon: String, badge: Int = 0) -> some View {
+    private func tabButton(_ index: Int, _ title: String, _ icon: KODEIconKind, badge: Int = 0) -> some View {
         Button {
+            KODEKeyboard.dismiss()
             if model.selectedTab == index {
                 model.scrollToTopTick += 1
             } else if model.showWorldViewer {
@@ -226,8 +225,7 @@ struct MainTabView: View {
         } label: {
             VStack(spacing: 3) {
                 ZStack(alignment: .topTrailing) {
-                    Image(systemName: icon)
-                        .font(.system(size: 18, weight: .semibold))
+                    KODEIcon(kind: icon, size: 20)
                         .frame(height: 20)
                     if badge > 0 {
                         Text(badge > 99 ? "99+" : "\(badge)")
@@ -308,10 +306,10 @@ struct KODEPersistentTopBar: View {
             GucModuTopButton(compact: compact || width <= 393)
             HStack(spacing: width <= 393 ? 2 : iconSpacing) {
                 FeedCreateTopButton(side: iconSide)
-                topIcon("phone", label: "Aramalar", badge: model.missedCallCount) {
+                topIcon(.phone, label: "Aramalar", badge: model.missedCallCount) {
                     model.showCallHistory = true
                 }
-                topIcon("bell", label: "Bildirimler", badge: model.unreadActivityCount, dotOnly: true) {
+                topIcon(.bell, label: "Bildirimler", badge: model.unreadActivityCount, dotOnly: true) {
                     model.showFeedActivity.toggle()
                 }
                 NowPlayingTopButton(side: iconSide)
@@ -319,12 +317,7 @@ struct KODEPersistentTopBar: View {
             }
             .padding(.horizontal, 6)
             .padding(.vertical, 5)
-            .background {
-                ZStack {
-                    Capsule().fill(.ultraThinMaterial)
-                    Capsule().fill(Color(hex: "101218").opacity(0.92))
-                }
-            }
+            .background(Capsule().fill(Color(hex: "101218")))
             .clipShape(Capsule())
             .overlay(Capsule().stroke(Color(hex: "2DD4BF").opacity(0.42), lineWidth: 1))
             .shadow(color: Color(hex: "2DD4BF").opacity(0.18), radius: 8, y: 1)
@@ -332,24 +325,21 @@ struct KODEPersistentTopBar: View {
         .padding(.horizontal, 16)
         .frame(maxWidth: .infinity)
         .frame(height: barHeight)
-        .background {
-            ZStack {
-                Rectangle().fill(.ultraThinMaterial)
-                Color(hex: "131B29").opacity(0.85)
-            }
-        }
+        .background(Color(hex: "101218"))
         .overlay(alignment: .bottom) {
             Rectangle()
-                .fill(Color(hex: "243047"))
+                .fill(Color(hex: "242938"))
                 .frame(height: 1)
         }
     }
 
-    private func topIcon(_ systemName: String, label: String, badge: Int, dotOnly: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+    private func topIcon(_ icon: KODEIconKind, label: String, badge: Int, dotOnly: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: {
+            KODEKeyboard.dismiss()
+            action()
+        }) {
             ZStack(alignment: .topTrailing) {
-                Image(systemName: systemName)
-                    .font(.system(size: compact ? 15 : 16, weight: .semibold))
+                KODEIcon(kind: icon, size: compact ? 16 : 18)
                     .foregroundStyle(model.palette.text)
                     .frame(width: iconSide, height: iconSide)
                 if badge > 0 {
@@ -385,8 +375,7 @@ struct GucModuTopButton: View {
             model.togglePowerMode()
         } label: {
             HStack(spacing: 4) {
-                Image(systemName: model.powerModeEnabled ? "bolt.fill" : "bolt")
-                    .font(.system(size: 12, weight: .bold))
+                KODEIcon(kind: .bolt, size: 13, stroke: 1.7)
                 if !compact {
                     Text("Güç Modu")
                         .font(.caption2.weight(.semibold))
@@ -438,8 +427,7 @@ struct FeedCreateTopButton: View {
                         .shadow(color: Color(hex: "2DD4BF").opacity(0.38), radius: 4, y: 1)
                         .scaleEffect(bounce && !quiet ? 1.07 : 1)
                 }
-                Image(systemName: "plus")
-                    .font(.system(size: side > 34 ? 15 : 13.5, weight: .bold))
+                KODEIcon(kind: .plus, size: side > 34 ? 16 : 14, stroke: 1.9)
                     .foregroundStyle(onFeed ? Color(hex: "081018") : model.palette.text)
             }
             .frame(width: side, height: side)

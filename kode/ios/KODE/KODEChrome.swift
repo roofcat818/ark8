@@ -19,7 +19,7 @@ struct KODEHeaderChrome: ViewModifier {
                             .foregroundStyle(model.palette.text)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 6)
-                            .background(.ultraThinMaterial)
+                            .background(Color(hex: "101218"))
                             .clipShape(Capsule())
                             .overlay(Capsule().stroke(model.palette.hairline.opacity(0.7), lineWidth: 0.6))
                     }

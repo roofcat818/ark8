@@ -770,7 +770,7 @@ struct AppearanceChatPreview: View {
                             .foregroundStyle(model.palette.onAccent)
                             .padding(pad)
                             .background(
-                                LinearGradient(colors: [Color(hex: "22C55E"), Color(hex: "14B8A6")], startPoint: .topLeading, endPoint: .bottomTrailing)
+                                LinearGradient(colors: [Color(hex: "2DD4BF"), Color(hex: "14B8A6")], startPoint: .topLeading, endPoint: .bottomTrailing)
                             )
                             .clipShape(KODEBubbleShape(outgoing: true))
                         HStack(spacing: 4) {

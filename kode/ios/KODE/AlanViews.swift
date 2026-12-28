@@ -286,6 +286,8 @@ struct AlanRoomChatScreen: View {
                 )
             }
             .onChange(of: roomID) { _, _ in
+                composerFocused = false
+                KODEKeyboard.dismiss()
                 model.activeChatID = threadID
                 model.markChatRead(threadID)
                 draft = model.chatDrafts[threadID] ?? ""
@@ -310,12 +312,20 @@ struct AlanRoomChatScreen: View {
                 }
             }
             .onDisappear {
+                composerFocused = false
+                KODEKeyboard.dismiss()
                 if !embedded { model.leaveConversationChrome("alan:\(threadID)") }
                 if model.activeChatID == threadID { model.activeChatID = nil }
                 model.markChatRead(threadID)
             }
             .sheet(isPresented: $showPollComposer) {
                 PollComposerSheet(threadID: threadID)
+            }
+            .onChange(of: showPollComposer) { _, open in
+                if open {
+                    composerFocused = false
+                    KODEKeyboard.dismiss()
+                }
             }
             .onChange(of: composerFocused) { _, focused in
                 if focused { alanKeyboardTick += 1 }
@@ -527,6 +537,15 @@ struct AlanRoomChatScreen: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
             }
+            .scrollDismissesKeyboard(.interactively)
+            .background(
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        composerFocused = false
+                        KODEKeyboard.dismiss()
+                    }
+            )
             .onAppear { ChatScroll.scrollToBottom(proxy) }
             .onChange(of: alanKeyboardTick) { _, _ in
                 ChatScroll.scrollToBottom(proxy)
@@ -653,6 +672,10 @@ struct AlanRoomChatScreen: View {
                     Button("Kapat") { self.replyTo = nil }
                 }
                 .padding(.horizontal, 4)
+            }
+            KODEKeyboardDismissButton(visible: composerFocused) {
+                composerFocused = false
+                KODEKeyboard.dismiss()
             }
             HStack(spacing: 8) {
                 if telsizSession.phase == .idle {

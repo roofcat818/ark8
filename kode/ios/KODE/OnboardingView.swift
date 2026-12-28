@@ -247,13 +247,13 @@ struct AccountOnboardingView: View {
                         .padding(.vertical, 14)
                         .background(
                             LinearGradient(
-                                colors: [Color(hex: "6EE7A8"), Color(hex: "22C55E"), Color(hex: "14B8A6")],
+                                colors: [Color(hex: "6EE7A8"), Color(hex: "2DD4BF"), Color(hex: "14B8A6")],
                                 startPoint: .leading,
                                 endPoint: .trailing
                             )
                         )
                         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .shadow(color: Color(hex: "22C55E").opacity(0.45), radius: 12, y: 4)
+                        .shadow(color: Color(hex: "2DD4BF").opacity(0.45), radius: 12, y: 4)
                         .disabled(busy || (mode == 1 && (!passwordReady || availability == "Alınmış")))
                     }
                     .padding(18)
@@ -277,7 +277,7 @@ struct AccountOnboardingView: View {
         ZStack {
             model.palette.background
             Circle()
-                .fill(Color(hex: "22C55E").opacity(0.28))
+                .fill(Color(hex: "2DD4BF").opacity(0.28))
                 .frame(width: 280, height: 280)
                 .blur(radius: 50)
                 .offset(x: aurora ? 70 : -40, y: aurora ? -180 : -120)
@@ -345,7 +345,7 @@ struct KODEPrimaryButton: ButtonStyle {
             .padding(.horizontal, 18)
             .background(
                 LinearGradient(
-                    colors: [Color(hex: "34D399"), Color(hex: "22C55E")],
+                    colors: [Color(hex: "34D399"), Color(hex: "2DD4BF")],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
@@ -355,7 +355,7 @@ struct KODEPrimaryButton: ButtonStyle {
                 RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous)
                     .stroke(Color(hex: "6EE7A8").opacity(0.42), lineWidth: 1)
             )
-            .shadow(color: Color(hex: "22C55E").opacity(0.24), radius: 10, y: 4)
+            .shadow(color: Color(hex: "2DD4BF").opacity(0.24), radius: 10, y: 4)
             .contentShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
             .opacity(configuration.isPressed ? 0.88 : 1)

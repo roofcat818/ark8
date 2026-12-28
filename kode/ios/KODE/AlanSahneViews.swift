@@ -78,7 +78,16 @@ struct AlanCanliSahneView: View {
         .onChange(of: model.pendingOpenRoomID) { _, id in
             if let id { selectedRoomID = id }
         }
+        .onChange(of: selectedRoomID) { _, _ in
+            KODEKeyboard.dismiss()
+        }
+        .onChange(of: showSettings) { _, open in if open { KODEKeyboard.dismiss() } }
+        .onChange(of: showMembers) { _, open in if open { KODEKeyboard.dismiss() } }
+        .onChange(of: showRooms) { _, open in if open { KODEKeyboard.dismiss() } }
+        .onChange(of: showInvite) { _, open in if open { KODEKeyboard.dismiss() } }
+        .onChange(of: showOverview) { _, open in if open { KODEKeyboard.dismiss() } }
         .onChange(of: selectedAlanID) { _, id in
+            KODEKeyboard.dismiss()
             model.viewingAlanID = id
             if let alan, let preferred = alan.chatRooms.first ?? alan.rooms.first {
                 if selectedRoomID == nil || alan.chatRooms.contains(where: { $0.id == selectedRoomID }) == false {
@@ -268,8 +277,7 @@ struct AlanCanliSahneView: View {
                         Button("Bağlantı ile Katıl") { showJoin = true }
                     } label: {
                         VStack(spacing: 4) {
-                            Image(systemName: "plus")
-                                .font(.system(size: 16, weight: .bold))
+                            KODEIcon(kind: .plus, size: 16)
                                 .foregroundStyle(AlanSahneTheme.accent)
                                 .frame(width: 44, height: 44)
                                 .background(AlanSahneTheme.elevated)
@@ -285,7 +293,10 @@ struct AlanCanliSahneView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 8) {
                 Button { showInvite = true } label: {
-                    Label("Davet", systemImage: "envelope")
+                    HStack(spacing: 6) {
+                        KODEIcon(kind: .invite, size: 14)
+                        Text("Davet")
+                    }
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(AlanSahneTheme.text)
                         .padding(.horizontal, 10)
@@ -311,8 +322,7 @@ struct AlanCanliSahneView: View {
                         model.toast = "Davet bağlantısı kopyalandı"
                     }
                 } label: {
-                    Image(systemName: "gearshape")
-                        .font(.system(size: 15, weight: .semibold))
+                    KODEIcon(kind: .settings, size: 16)
                         .foregroundStyle(AlanSahneTheme.text)
                         .frame(width: 34, height: 34)
                         .background(AlanSahneTheme.elevated)
@@ -855,24 +865,24 @@ struct MasaLiveControls: View {
             HStack(spacing: 8) {
                 labeledButton(
                     title: model.callMuted ? "Mikrofon kapalı" : "Mikrofon açık",
-                    icon: model.callMuted ? "mic.slash.fill" : "mic.fill",
+                    icon: model.callMuted ? .micOff : .mic,
                     active: !model.callMuted
                 ) { model.setCallMuted(!model.callMuted) }
                 labeledButton(
                     title: model.callDeafened ? "Hoparlör kapalı" : "Hoparlör açık",
-                    icon: model.callDeafened ? "speaker.slash.fill" : "speaker.wave.2.fill",
+                    icon: model.callDeafened ? .speakerOff : .speaker,
                     active: !model.callDeafened
                 ) { model.toggleMasaSpeaker() }
             }
             HStack(spacing: 8) {
                 labeledButton(
                     title: model.callCameraOn ? "Kamera açık" : "Kamera kapalı",
-                    icon: model.callCameraOn ? "video.fill" : "video.slash",
+                    icon: model.callCameraOn ? .camera : .cameraOff,
                     active: model.callCameraOn
                 ) { model.toggleCallCamera() }
                 labeledButton(
                     title: "Masadan Ayrıl",
-                    icon: "phone.down.fill",
+                    icon: .leave,
                     active: false,
                     destructive: true
                 ) { model.endCall() }
@@ -882,16 +892,16 @@ struct MasaLiveControls: View {
 
     private var expandedRow: some View {
         HStack(spacing: 8) {
-            compactButton(icon: model.callMuted ? "mic.slash.fill" : "mic.fill", label: "Mikrofon") {
+            compactButton(icon: model.callMuted ? .micOff : .mic, label: "Mikrofon") {
                 model.setCallMuted(!model.callMuted)
             }
-            compactButton(icon: model.callDeafened ? "speaker.slash.fill" : "speaker.wave.2.fill", label: "Hoparlör") {
+            compactButton(icon: model.callDeafened ? .speakerOff : .speaker, label: "Hoparlör") {
                 model.toggleMasaSpeaker()
             }
-            compactButton(icon: model.callCameraOn ? "video.fill" : "video.slash", label: "Kamera") {
+            compactButton(icon: model.callCameraOn ? .camera : .cameraOff, label: "Kamera") {
                 model.toggleCallCamera()
             }
-            compactButton(icon: "phone.down.fill", label: "Masadan Ayrıl", destructive: true) {
+            compactButton(icon: .leave, label: "Masadan Ayrıl", destructive: true) {
                 model.endCall()
             }
         }
@@ -907,28 +917,28 @@ struct MasaLiveControls: View {
 
     private var compactRow: some View {
         HStack(spacing: 6) {
-            compactButton(icon: model.callMuted ? "mic.slash.fill" : "mic.fill", label: "Mikrofon") {
+            compactButton(icon: model.callMuted ? .micOff : .mic, label: "Mikrofon") {
                 model.setCallMuted(!model.callMuted)
             }
-            compactButton(icon: model.callDeafened ? "speaker.slash.fill" : "speaker.wave.2.fill", label: "Hoparlör") {
+            compactButton(icon: model.callDeafened ? .speakerOff : .speaker, label: "Hoparlör") {
                 model.toggleMasaSpeaker()
             }
-            compactButton(icon: model.callCameraOn ? "video.fill" : "video.slash", label: "Kamera") {
+            compactButton(icon: model.callCameraOn ? .camera : .cameraOff, label: "Kamera") {
                 model.toggleCallCamera()
             }
             compactButton(icon: "arrow.up.left.and.arrow.down.right", label: "Büyüt") {
                 model.expandAlanMasa()
             }
-            compactButton(icon: "phone.down.fill", label: "Ayrıl", destructive: true) {
+            compactButton(icon: .leave, label: "Ayrıl", destructive: true) {
                 model.endCall()
             }
         }
     }
 
-    private func labeledButton(title: String, icon: String, active: Bool, destructive: Bool = false, action: @escaping () -> Void) -> some View {
+    private func labeledButton(title: String, icon: KODEIconKind, active: Bool, destructive: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                Image(systemName: icon)
+                KODEIcon(kind: icon, size: 16)
                 Text(title)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
@@ -947,11 +957,23 @@ struct MasaLiveControls: View {
         .accessibilityLabel(title)
     }
 
+    private func compactButton(icon: KODEIconKind, label: String, destructive: Bool = false, action: @escaping () -> Void) -> some View {
+        compactButton(label: label, destructive: destructive, action: action) {
+            KODEIcon(kind: icon, size: 16)
+        }
+    }
+
     private func compactButton(icon: String, label: String, destructive: Bool = false, action: @escaping () -> Void) -> some View {
+        compactButton(label: label, destructive: destructive, action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 13, weight: .semibold))
+        }
+    }
+
+    private func compactButton<Icon: View>(label: String, destructive: Bool = false, action: @escaping () -> Void, @ViewBuilder icon: () -> Icon) -> some View {
         Button(action: action) {
             VStack(spacing: 2) {
-                Image(systemName: icon)
-                    .font(.system(size: 13, weight: .semibold))
+                icon()
                 Text(label)
                     .font(.system(size: 9, weight: .semibold))
                     .lineLimit(1)

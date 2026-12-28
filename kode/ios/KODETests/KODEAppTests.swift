@@ -7,7 +7,7 @@ final class KODEAppTests: XCTestCase {
     func testDefaultThemeIsGraphiteAndCrimson() {
         let settings = KODESettings()
         XCTAssertEqual(settings.theme, .graphite)
-        XCTAssertEqual(settings.accentHex, "22C55E")
+        XCTAssertEqual(settings.accentHex, "2DD4BF")
         XCTAssertEqual(AccentChoice.crimson.rawValue, "C81E32")
         XCTAssertEqual(AccentChoice.crimson.pressedHex, "A81628")
         XCTAssertEqual(AppThemeKind.allCases.count, 4)

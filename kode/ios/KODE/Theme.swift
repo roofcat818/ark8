@@ -16,21 +16,21 @@ struct KODEPalette {
     var onAccent: Color
 
     static func make(theme: AppThemeKind, accentHex: String) -> KODEPalette {
-        let accent = Color(hex: "22C55E")
-        let accentPressed = Color(hex: "16A34A")
-        let onAccent = Color.black
+        let choice = AccentChoice(rawValue: accentHex)
+        let accent = Color(hex: choice?.rawValue ?? "2DD4BF")
+        let accentPressed = Color(hex: choice?.pressedHex ?? "14B8A6")
+        let onAccent = (choice?.prefersDarkLabel ?? true) ? Color.black : Color.white
         _ = theme
-        _ = accentHex
         return KODEPalette(
-            background: Color(hex: "0B111C"),
-            surface: Color(hex: "131B29"),
-            elevated: Color(hex: "1A2436"),
-            text: Color(hex: "E6EDF7"),
-            secondary: Color(hex: "8A97AD"),
-            hairline: Color(hex: "243047"),
+            background: Color(hex: "07080C"),
+            surface: Color(hex: "101218"),
+            elevated: Color(hex: "181C26"),
+            text: Color(hex: "F4F7FB"),
+            secondary: Color(hex: "8B93A7"),
+            hairline: Color(hex: "242938"),
             danger: Color(hex: "F87171"),
             bubbleMine: accent,
-            bubbleTheirs: Color(hex: "131B29"),
+            bubbleTheirs: Color(hex: "101218"),
             accent: accent,
             accentPressed: accentPressed,
             onAccent: onAccent
