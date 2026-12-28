@@ -45,6 +45,11 @@ struct ChatScreen: View {
     var body: some View {
         VStack(spacing: 0) {
             header
+            ChatHizliGecisStrip(currentID: contact.id) {
+                if model.pendingOpenChatID == contact.id { model.pendingOpenChatID = nil }
+                if model.activeChatID == contact.id { model.activeChatID = nil }
+                if let onLeave { onLeave() } else { dismiss() }
+            }
             if model.friendshipNeedsRepair(contact.id) {
                 HStack {
                     Text("Arkadaşlık yenilenmeli")
@@ -228,10 +233,7 @@ struct ChatScreen: View {
             Button("Vazgeç", role: .cancel) {}
         }
         .sheet(isPresented: $showContactDetail) {
-            ContactDetailSheet(contact: liveContact) {
-                nicknameDraft = liveContact.localNickname
-                editingNickname = true
-            }
+            ContactProfileSheet(contact: liveContact)
         }
         .overlay {
             if let actionMessage {
@@ -412,13 +414,9 @@ struct ChatScreen: View {
         if searchHit(message) {
             model.palette.accent.opacity(0.35)
         } else if message.outgoing {
-            LinearGradient(
-                colors: [Color(hex: "2DD4BF"), Color(hex: "14B8A6")],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
+            ChatZamanIzi.ownCard
         } else {
-            model.palette.bubbleTheirs
+            ChatZamanIzi.incomingCard
         }
     }
 
@@ -546,15 +544,36 @@ struct ChatScreen: View {
                 }
             }
             .buttonStyle(KODEPressButtonStyle())
-            KODEIconButton(systemName: "phone") { model.startCall(with: contact) }
-            KODEIconButton(systemName: "video") {
+            Button { model.startCall(with: contact) } label: {
+                KODEIcon(kind: .phone, size: 18, stroke: 1.8)
+                    .foregroundStyle(model.palette.accent)
+                    .frame(width: 34, height: 34)
+                    .background(Color(hex: "181C26"))
+                    .clipShape(Circle())
+            }
+            .accessibilityLabel("Sesli Ara")
+            Button {
                 model.startCall(with: contact)
                 model.toggleCallCamera()
+            } label: {
+                KODEIcon(kind: .camera, size: 18, stroke: 1.8)
+                    .foregroundStyle(model.palette.accent)
+                    .frame(width: 34, height: 34)
+                    .background(Color(hex: "181C26"))
+                    .clipShape(Circle())
             }
+            .accessibilityLabel("Görüntülü Ara")
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
         .background(Color(hex: "101218"))
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(Color(hex: "242938"), lineWidth: 1)
+        )
+        .padding(.horizontal, 12)
+        .padding(.top, 8)
         .contentShape(Rectangle())
         .zIndex(2)
     }
@@ -587,9 +606,13 @@ struct ChatScreen: View {
 
     @ViewBuilder
     private func bubble(_ message: ChatMessage, showTicks: Bool) -> some View {
-        HStack {
-            if message.outgoing { Spacer(minLength: 48) }
-            VStack(alignment: message.outgoing ? .trailing : .leading, spacing: 4) {
+        ChatZamanIziRow(
+            message: message,
+            senderName: message.outgoing
+                ? (model.profile.displayName.isEmpty ? "Sen" : model.profile.displayName)
+                : model.displayName(for: liveContact)
+        ) {
+            VStack(alignment: .leading, spacing: 4) {
                 if let quote = model.quotedPreview(for: message) {
                     Button {
                         jumpID = message.replyTo
@@ -693,7 +716,8 @@ struct ChatScreen: View {
                                 text: extra,
                                 outgoing: message.outgoing,
                                 fontSize: model.settings.fontSize,
-                                bold: model.settings.boldText
+                                bold: model.settings.boldText,
+                                baseColor: model.palette.text
                             )
                             .padding(model.settings.bubbleDensity == "compact" ? 8 : 12)
                             .background(bubbleFill(message))
@@ -711,10 +735,11 @@ struct ChatScreen: View {
                             text: preview.text,
                             outgoing: message.outgoing,
                             fontSize: model.settings.fontSize,
-                            bold: false
+                            bold: false,
+                            baseColor: model.palette.text
                         )
                             .padding(12)
-                            .background(message.outgoing ? model.palette.bubbleMine : model.palette.bubbleTheirs)
+                            .background(message.outgoing ? ChatZamanIzi.ownCard : ChatZamanIzi.incomingCard)
                             .clipShape(RoundedRectangle(cornerRadius: 18))
                         LinkPreviewCard(card: preview.preview)
                     }
@@ -735,7 +760,8 @@ struct ChatScreen: View {
                             text: message.text,
                             outgoing: message.outgoing,
                             fontSize: model.settings.fontSize,
-                            bold: model.settings.boldText
+                            bold: model.settings.boldText,
+                            baseColor: model.palette.text
                         )
                             .padding(model.settings.bubbleDensity == "compact" ? 8 : 12)
                         .background(bubbleFill(message))
@@ -816,7 +842,6 @@ struct ChatScreen: View {
                 }
             })
             .animation(KODEMotion.fade, value: message.collapsed)
-            if !message.outgoing { Spacer(minLength: 48) }
         }
     }
 

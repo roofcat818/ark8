@@ -321,6 +321,7 @@ extension AppModel {
         notify: Bool = true
     ) {
         let now = Date()
+        SparkSignatureEngine.shared.playSendTick()
         let messageID = customMessageID ?? UUID().uuidString
         let senderName = profile.displayName.isEmpty ? kodeID : profile.displayName
         let item = SignedHistoryItem(

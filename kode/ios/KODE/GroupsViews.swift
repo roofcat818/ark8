@@ -33,7 +33,13 @@ struct GroupChatScreen: View {
                 }
             )
             .safeAreaInset(edge: .top, spacing: 0) {
-                groupHeader(group)
+                VStack(spacing: 0) {
+                    groupHeader(group)
+                    ChatHizliGecisStrip(currentID: "g:\(group.id)") {
+                        if model.pendingOpenGroupID == group.id { model.pendingOpenGroupID = nil }
+                        dismiss()
+                    }
+                }
             }
             .safeAreaInset(edge: .top, spacing: 0) {
                 let voice = model.voiceCount(for: "g:\(group.id)")
@@ -140,20 +146,28 @@ struct GroupChatScreen: View {
             .accessibilityLabel("Grup bilgisi")
             Spacer(minLength: 4)
             HStack(spacing: 2) {
-                capsuleIcon("phone.fill", "Ara") { model.startGroupCall(group) }
+                capsuleIcon("phone.fill", "Sesli Ara") { model.startGroupCall(group) }
+                capsuleIcon("video.fill", "Görüntülü Ara") { model.startGroupCall(group) }
                 capsuleIcon("magnifyingglass", "Ara") { searchTick += 1 }
                 capsuleIcon("slider.horizontal.3", "Grup ayarları") { showInfo = true }
                 capsuleIcon("person.badge.plus", "Arkadaş davet et") { showFriendInvite = true }
             }
             .padding(.horizontal, 6)
             .padding(.vertical, 4)
-            .background(model.palette.elevated)
+            .background(Color(hex: "181C26"))
             .clipShape(Capsule())
-            .overlay(Capsule().stroke(model.palette.hairline, lineWidth: 1))
+            .overlay(Capsule().stroke(Color(hex: "242938"), lineWidth: 1))
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background(model.palette.background)
+        .background(Color(hex: "101218"))
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(Color(hex: "242938"), lineWidth: 1)
+        )
+        .padding(.horizontal, 12)
+        .padding(.top, 8)
         .contentShape(Rectangle())
         .zIndex(2)
     }

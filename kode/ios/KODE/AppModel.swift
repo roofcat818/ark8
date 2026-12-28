@@ -2683,6 +2683,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         persist()
         noteUserActivity()
         haptics.softTick()
+        SparkSignatureEngine.shared.playSendTick()
         let sendStarted = Date()
         let body = payloadJSON.flatMap { Data($0.utf8) } ?? Data(trimmed.utf8)
         transmit(kind: .text, body: body, to: contact, replyTo: replyTo, messageID: message.id, suppressPush: suppressPush)
@@ -2722,6 +2723,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         )
         messages.append(message)
         persist()
+        SparkSignatureEngine.shared.playSendTick()
         transmit(kind: .voice, body: data, to: contact, replyTo: replyTo, messageID: message.id)
         sendActivity(.idle, to: contact)
         if contact.isDemo {
@@ -2762,6 +2764,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         noteUserActivity()
         nudgeBurst = nil
         emojiFX = nil
+        SparkSignatureEngine.shared.playSparkla(character: activeSparkCharacter)
         if let senderChar = activeSparkCharacter {
             playClassicNudge(spark: true, mistik: senderChar == .mistik, character: senderChar, from: contact)
         } else {

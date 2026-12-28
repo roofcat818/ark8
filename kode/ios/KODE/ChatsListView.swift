@@ -17,6 +17,7 @@ struct ChatsListView: View {
     @State private var groupsOnly = false
     @State private var showCreateGroup = false
     @State private var groupNameDraft = ""
+    @State private var showGroupCreate = false
 
     private var filteredContacts: [Contact] {
         let q = chatQuery.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -114,11 +115,26 @@ struct ChatsListView: View {
 
     private var chatList: some View {
             VStack(alignment: .leading, spacing: KODESpace.listSection) {
+                HStack {
+                    Text("Sohbetler")
+                        .font(KODEType.title)
+                        .foregroundStyle(model.palette.text)
+                    Spacer()
+                    Button("Grup Kur") { showGroupCreate = true }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color(hex: "07080C"))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background(model.palette.accent)
+                        .clipShape(Capsule())
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, KODESpace.sm)
+                KisilerHizliSohbetStrip()
                 KTextField(placeholder: "Sohbetlerde ara", text: $chatQuery)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .padding(.horizontal, 16)
-                    .padding(.top, KODESpace.sm)
                 ViewThatFits(in: .horizontal) {
                     chatFilterRow(compact: false)
                     chatFilterRow(compact: true)
@@ -286,6 +302,9 @@ struct ChatsListView: View {
                     groupNameDraft = ""
                 }
                 Button("Vazgeç", role: .cancel) {}
+            }
+            .sheet(isPresented: $showGroupCreate) {
+                GrupKurSheet()
             }
             .alert("Takma ad ver", isPresented: $editingNickname) {
                 TextField("Takma ad", text: $nicknameDraft)

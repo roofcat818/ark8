@@ -267,12 +267,8 @@ struct ThreadChatScreen: View {
         let meta = message.payloadJSON.flatMap { $0.data(using: .utf8) }.flatMap { try? JSONDecoder().decode(GroupSenderMeta.self, from: $0) }
         let sender = message.outgoing ? "Siz" : (meta?.senderName.isEmpty == false ? meta!.senderName : "Üye")
         let color = MemberChrome.color(for: meta?.senderID.isEmpty == false ? meta!.senderID : sender)
-        return HStack(alignment: .bottom, spacing: 8) {
-            if message.outgoing { Spacer(minLength: 36) }
-            if !message.outgoing {
-                KAvatar(name: sender, personID: meta?.senderID, size: 28)
-            }
-            VStack(alignment: message.outgoing ? .trailing : .leading, spacing: 4) {
+        return ChatZamanIziRow(message: message, senderName: sender) {
+            VStack(alignment: .leading, spacing: 4) {
                 if !message.outgoing {
                     Text(sender)
                         .font(.caption2.weight(.semibold))
@@ -346,8 +342,8 @@ struct ThreadChatScreen: View {
                                 accent: message.outgoing ? model.palette.onAccent : model.palette.accent
                             )
                             .padding(12)
-                            .background(message.outgoing ? model.palette.bubbleMine : model.palette.bubbleTheirs)
-                            .foregroundStyle(message.outgoing ? model.palette.onAccent : model.palette.text)
+                            .background(message.outgoing ? ChatZamanIzi.ownCard : ChatZamanIzi.incomingCard)
+                            .foregroundStyle(model.palette.text)
                             .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
                         }
                         AlanLinkInviteCard(message: message, code: code, persistStatus: false)
@@ -355,12 +351,12 @@ struct ThreadChatScreen: View {
                 } else if ChatRenderRules.showsAsPlainText(kind: message.kind.rawValue, text: message.text) {
                     MentionText(
                         text: message.text,
-                        color: message.outgoing ? model.palette.onAccent : model.palette.text,
-                        accent: message.outgoing ? model.palette.onAccent : model.palette.accent
+                        color: model.palette.text,
+                        accent: model.palette.accent
                     )
                         .padding(12)
-                        .background(message.outgoing ? model.palette.bubbleMine : model.palette.bubbleTheirs)
-                        .foregroundStyle(message.outgoing ? model.palette.onAccent : model.palette.text)
+                        .background(message.outgoing ? ChatZamanIzi.ownCard : ChatZamanIzi.incomingCard)
+                        .foregroundStyle(model.palette.text)
                         .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
                 } else {
                     Text("Medya")
@@ -419,7 +415,6 @@ struct ThreadChatScreen: View {
                     KODEHaptics.soft()
                 }
             })
-            if !message.outgoing { Spacer(minLength: 36) }
         }
         .modifier(ChatEmojiFXHost(message: message, effect: $chatEmojiFX, trigger: $chatEmojiFXTick))
     }
