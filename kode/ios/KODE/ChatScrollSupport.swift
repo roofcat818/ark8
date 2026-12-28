@@ -194,6 +194,8 @@ struct KODEScrollChrome: ViewModifier {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .allowsHitTesting(false)
             )
+            .overlay(alignment: .top) { KODEEdgeFade(edge: .top) }
+            .overlay(alignment: .bottom) { KODEEdgeFade(edge: .bottom) }
             .overlay(alignment: .bottomTrailing) {
                 KODEScrollButtons(handle: handle, unread: unread, chat: chat, awayFromLatest: awayFromLatest)
             }

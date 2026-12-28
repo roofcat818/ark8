@@ -113,7 +113,7 @@ struct RootView: View {
                         .padding(.vertical, 8)
                         .background(model.palette.elevated)
                         .clipShape(Capsule())
-                        .padding(.bottom, 28)
+                        .padding(.bottom, model.hidesTabBar ? 28 : 88)
                 }
                 .onAppear {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
