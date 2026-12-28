@@ -32,6 +32,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var groupRemoteVideoByIdentity: [String: RTCVideoTrack] = [:]
     @Published var alanMasaPresentation: AlanMasaPresentation = .orta
     @Published var masaSeatJoinedAt: [String: Date] = [:]
+    @Published var masaPreferredSeat: Int?
+    @Published var previewAlanMasaID: String?
     var rosterSummaries: [String: (RosterSummary, Date)] = [:]
     @Published var demoRoomOccupancy: [String: RosterSummary] = [:]
     @Published var pinnedThreadMessages: [String: [String]] = [:]
@@ -4188,7 +4190,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     var showsExpandedAlanMasa: Bool {
-        isAlanHangout && selectedTab == 3 && alanMasaPresentation == .buyuk
+        selectedTab == 3 && alanMasaPresentation == .buyuk && (isAlanHangout || previewAlanMasaID != nil)
     }
 
     var showsMiniMasaBar: Bool {
@@ -4209,35 +4211,123 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         hangoutAlanID == alanID
     }
 
-    func sitAtMasa(alan: KodeAlan) {
+    func sitAtMasa(alan: KodeAlan, seat: Int? = nil) {
         guard let room = masaRoom(for: alan) else {
             toast = "Masaya oturmak için bir oda gerekli"
             return
         }
+        if let seat, (0...7).contains(seat) {
+            masaPreferredSeat = seat
+        } else if masaPreferredSeat == nil {
+            masaPreferredSeat = firstOpenMasaSeat(identities: masaPreviewIdentities(for: alan))
+        }
+        let keepExpanded = alanMasaPresentation == .buyuk || previewAlanMasaID == alan.id
         startAlanRoomCall(alan: alan, room: room)
-        alanMasaPresentation = .orta
+        alanMasaPresentation = keepExpanded ? .buyuk : .orta
+        previewAlanMasaID = nil
         selectedTab = 3
         pendingOpenAlanID = alan.id
         if !callSpeaker { setCallSpeaker(true) }
     }
 
     func minimizeAlanMasa() {
-        guard isAlanHangout else { return }
-        alanMasaPresentation = .kucuk
+        if isAlanHangout {
+            alanMasaPresentation = .kucuk
+        } else {
+            previewAlanMasaID = nil
+            alanMasaPresentation = .orta
+        }
     }
 
-    func expandAlanMasa() {
-        guard isAlanHangout else { return }
+    func expandAlanMasa(alan: KodeAlan? = nil) {
         selectedTab = 3
-        if let alanID = hangoutAlanID { pendingOpenAlanID = alanID }
+        if isAlanHangout {
+            if let alanID = hangoutAlanID { pendingOpenAlanID = alanID }
+            previewAlanMasaID = nil
+        } else if let alanID = alan?.id ?? previewAlanMasaID ?? viewingAlanID {
+            previewAlanMasaID = alanID
+            pendingOpenAlanID = alanID
+        } else {
+            return
+        }
         alanMasaPresentation = .buyuk
     }
 
     func restoreAlanMasaOrta() {
-        guard isAlanHangout else { return }
         selectedTab = 3
-        if let alanID = hangoutAlanID { pendingOpenAlanID = alanID }
-        alanMasaPresentation = .orta
+        if isAlanHangout {
+            if let alanID = hangoutAlanID { pendingOpenAlanID = alanID }
+            alanMasaPresentation = .orta
+        } else {
+            previewAlanMasaID = nil
+            alanMasaPresentation = .orta
+        }
+    }
+
+    func moveMasaSeat(to seat: Int) {
+        guard isAlanHangout, (0...7).contains(seat) else { return }
+        let identities = currentMasaIdentities()
+        let occupied = masaSeatAssignments(identities: identities).filter { index, identity in
+            index != masaPreferredSeat && !isLocalMasaIdentity(identity)
+        }
+        guard occupied[seat] == nil else { return }
+        masaPreferredSeat = seat
+        KODEHaptics.light()
+    }
+
+    func tapMasaSeat(_ seat: Int, alan: KodeAlan) {
+        guard (0...7).contains(seat) else { return }
+        if isSeatedAtMasa(alanID: alan.id) {
+            if masaPreferredSeat == seat { return }
+            moveMasaSeat(to: seat)
+        } else {
+            KODEHaptics.light()
+            sitAtMasa(alan: alan, seat: seat)
+        }
+    }
+
+    func masaPreviewIdentities(for alan: KodeAlan) -> [String] {
+        if isSeatedAtMasa(alanID: alan.id) {
+            return currentMasaIdentities()
+        }
+        guard let room = masaRoom(for: alan) else { return [] }
+        return rosterSummaries[room.id]?.0.identities ?? demoRoomOccupancy[room.id]?.identities ?? []
+    }
+
+    func currentMasaIdentities() -> [String] {
+        if let roster = sfuRoster?.participants.map(\.identity), !roster.isEmpty {
+            return Array(roster.prefix(KodeLimits.voiceParticipantsMax))
+        }
+        return [localCallIdentity]
+    }
+
+    func masaSeatAssignments(identities: [String]) -> [Int: String] {
+        var assigned: [Int: String] = [:]
+        var remaining = identities
+        if let local = remaining.first(where: isLocalMasaIdentity),
+           let preferred = masaPreferredSeat,
+           (0...7).contains(preferred) {
+            assigned[preferred] = local
+            remaining.removeAll { $0 == local }
+        }
+        remaining.sort()
+        var seat = 0
+        for identity in remaining {
+            while assigned[seat] != nil { seat += 1 }
+            guard seat <= 7 else { break }
+            assigned[seat] = identity
+            seat += 1
+        }
+        return assigned
+    }
+
+    func firstOpenMasaSeat(identities: [String]) -> Int {
+        let taken = Set(masaSeatAssignments(identities: identities).keys)
+        return (0...7).first(where: { !taken.contains($0) }) ?? 0
+    }
+
+    func isLocalMasaIdentity(_ identity: String) -> Bool {
+        identity == localCallIdentity || identity == kodeID
     }
 
     func toggleMasaSpeaker() {
@@ -4932,6 +5022,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         groupRemoteVideoTracks = []
         groupRemoteVideoByIdentity = [:]
         masaSeatJoinedAt = [:]
+        masaPreferredSeat = nil
+        previewAlanMasaID = nil
         alanMasaPresentation = .orta
         webrtcRemoteTrack = nil
         webrtcLocalTrack = nil

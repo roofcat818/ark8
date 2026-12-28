@@ -31,6 +31,7 @@ struct AlanCanliSahneView: View {
     @State private var showSettings = false
     @State private var showMembers = false
     @State private var showRooms = false
+    @State private var showInvite = false
     @State private var showAddRoom = false
     @State private var roomName = ""
     @State private var voicePresence: [String: Int] = [:]
@@ -61,7 +62,7 @@ struct AlanCanliSahneView: View {
             } else {
                 emptyWelcome
             }
-            if model.showsExpandedAlanMasa, let alan = seatedAlan ?? self.alan {
+            if model.showsExpandedAlanMasa, let alan = expandedAlan {
                 CanliMasaExpandedView(alan: alan, summary: masaSummaries[model.masaRoom(for: alan)?.id ?? ""])
                     .transition(.opacity)
                     .zIndex(4)
@@ -128,6 +129,9 @@ struct AlanCanliSahneView: View {
         .sheet(isPresented: $showRooms) {
             if let alan { AlanSahneRoomsSheet(alan: alan, selectedRoomID: $selectedRoomID) }
         }
+        .sheet(isPresented: $showInvite) {
+            if let alan { AlanFriendInviteSheet(alan: alan) }
+        }
     }
 
     private var seatedAlan: KodeAlan? {
@@ -135,12 +139,20 @@ struct AlanCanliSahneView: View {
         return model.alanlar.first(where: { $0.id == id })
     }
 
+    private var expandedAlan: KodeAlan? {
+        if let seatedAlan { return seatedAlan }
+        if let id = model.previewAlanMasaID {
+            return model.alanlar.first(where: { $0.id == id })
+        }
+        return alan
+    }
+
     private func sahne(alan: KodeAlan, room: KodeAlanRoom) -> some View {
         VStack(spacing: 0) {
             spaceRail(alan: alan)
             if model.isSeatedAtMasa(alanID: alan.id), model.alanMasaPresentation != .kucuk {
                 CanliMasaOrtaCard(alan: alan, summary: currentMasaSummary(alan))
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, 16)
                     .padding(.top, 8)
             } else {
                 CanliMasaIdleCard(
@@ -149,7 +161,7 @@ struct AlanCanliSahneView: View {
                     seatedCount: seatedCount(alan),
                     alreadySeated: model.isSeatedAtMasa(alanID: alan.id)
                 )
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 16)
                 .padding(.top, 8)
             }
             Text("Masa İçi Sohbet · \(alanRoomDisplayName(room.name))")
@@ -168,10 +180,11 @@ struct AlanCanliSahneView: View {
             )
             .id("\(alan.id)-\(room.id)")
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     private func spaceRail(alan: KodeAlan) -> some View {
-        HStack(alignment: .center, spacing: 10) {
+        HStack(alignment: .center, spacing: 8) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
                     ForEach(model.alanlar) { item in
@@ -183,10 +196,9 @@ struct AlanCanliSahneView: View {
                                 ZStack(alignment: .bottomTrailing) {
                                     AlanIconView(alan: item, size: 44)
                                         .overlay(
-                                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                            Circle()
                                                 .stroke(item.id == alan.id ? AlanSahneTheme.accent : AlanSahneTheme.hairline, lineWidth: item.id == alan.id ? 2 : 1)
                                         )
-                                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                                     if (voicePresence[item.id] ?? 0) > 0 {
                                         Circle()
                                             .fill(AlanSahneTheme.accent)
@@ -214,21 +226,18 @@ struct AlanCanliSahneView: View {
                                 .foregroundStyle(AlanSahneTheme.accent)
                                 .frame(width: 44, height: 44)
                                 .background(AlanSahneTheme.elevated)
-                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                        .stroke(AlanSahneTheme.hairline, lineWidth: 1)
-                                )
+                                .clipShape(Circle())
+                                .overlay(Circle().stroke(AlanSahneTheme.hairline, lineWidth: 1))
                             Text("Yeni")
                                 .font(.caption2)
                                 .foregroundStyle(AlanSahneTheme.secondary)
                         }
                     }
                 }
-                .padding(.leading, 14)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 8) {
-                ShareLink(item: model.alanShareLink(alan)) {
+                Button { showInvite = true } label: {
                     Label("Davet", systemImage: "envelope")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(AlanSahneTheme.text)
@@ -238,6 +247,8 @@ struct AlanCanliSahneView: View {
                         .clipShape(Capsule())
                         .overlay(Capsule().stroke(AlanSahneTheme.hairline, lineWidth: 1))
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Davet")
                 Menu {
                     Button("Üyeler") { showMembers = true }
                     Button("Odalar") { showRooms = true }
@@ -263,10 +274,12 @@ struct AlanCanliSahneView: View {
                 }
                 .accessibilityLabel("Alan menüsü")
             }
-            .padding(.trailing, 12)
+            .fixedSize()
         }
+        .padding(.horizontal, 16)
         .padding(.top, 8)
         .padding(.bottom, 4)
+        .frame(maxWidth: .infinity)
     }
 
     private var emptyWelcome: some View {
@@ -373,19 +386,20 @@ struct CanliMasaIdleCard: View {
                         .font(.caption)
                         .foregroundStyle(AlanSahneTheme.secondary)
                 }
-                Spacer()
-                if alreadySeated {
-                    Button("Büyüt") { model.expandAlanMasa() }
+                Spacer(minLength: 8)
+                HStack(spacing: 8) {
+                    Button("Büyüt") { model.expandAlanMasa(alan: alan) }
                         .font(.caption.weight(.bold))
                         .foregroundStyle(AlanSahneTheme.accent)
-                } else {
-                    Button("Masaya Otur") { model.sitAtMasa(alan: alan) }
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(Color.black)
-                        .padding(.horizontal, 12)
-                        .frame(height: 32)
-                        .background(AlanSahneTheme.accent)
-                        .clipShape(Capsule())
+                    if !alreadySeated {
+                        Button("Masaya Otur") { model.sitAtMasa(alan: alan) }
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(Color.black)
+                            .padding(.horizontal, 12)
+                            .frame(height: 32)
+                            .background(AlanSahneTheme.accent)
+                            .clipShape(Capsule())
+                    }
                 }
             }
             if let identities = summary?.identities, !identities.isEmpty {
@@ -396,9 +410,11 @@ struct CanliMasaIdleCard: View {
                         }
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(AlanSahneTheme.surface)
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(
@@ -459,6 +475,7 @@ struct CanliMasaOrtaCard: View {
                 }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var seatedIdentities: [String] {
@@ -508,7 +525,7 @@ struct CanliMasaExpandedView: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
-            VStack(spacing: 16) {
+            VStack(spacing: 12) {
                 HStack {
                     Button("Orta") { model.restoreAlanMasaOrta() }
                         .font(.subheadline.weight(.semibold))
@@ -517,6 +534,7 @@ struct CanliMasaExpandedView: View {
                     Text("\(alan.name) · Canlı Masa")
                         .font(.headline)
                         .foregroundStyle(AlanSahneTheme.text)
+                        .lineLimit(1)
                     Spacer()
                     Button("Küçült") { model.minimizeAlanMasa() }
                         .font(.subheadline.weight(.semibold))
@@ -525,8 +543,8 @@ struct CanliMasaExpandedView: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 12)
                 expandedTables(now: context.date)
-                Spacer(minLength: 8)
-                MasaLiveControls(style: .labeled)
+                Spacer(minLength: 4)
+                expandedFooter
                     .padding(.horizontal, 16)
                     .padding(.bottom, 18)
             }
@@ -535,57 +553,112 @@ struct CanliMasaExpandedView: View {
         }
     }
 
+    private var seated: Bool { model.isSeatedAtMasa(alanID: alan.id) }
+
     @ViewBuilder
-    private func expandedTables(now: Date) -> some View {
-        let people = seatedIdentities
-        if people.count >= 5 {
-            VStack(spacing: 16) {
-                masaTable(title: "Masa 1", identities: Array(people.prefix(4)), now: now)
-                masaTable(title: "Masa 2", identities: Array(people.dropFirst(4).prefix(4)), now: now)
-            }
-            .padding(.horizontal, 12)
+    private var expandedFooter: some View {
+        if seated {
+            MasaLiveControls(style: .expanded)
         } else {
-            masaTable(title: "Masa", identities: people, now: now)
-                .padding(.horizontal, 12)
+            VStack(spacing: 10) {
+                Text("Boş bir koltuğa dokun")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AlanSahneTheme.secondary)
+                Button("Masaya Otur") {
+                    model.sitAtMasa(alan: alan, seat: model.firstOpenMasaSeat(identities: seatedIdentities))
+                }
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(Color.black)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(AlanSahneTheme.accent)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
         }
     }
 
-    private func masaTable(title: String, identities: [String], now: Date) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title)
-                .font(.caption.weight(.bold))
-                .foregroundStyle(AlanSahneTheme.secondary)
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                ForEach(0..<4, id: \.self) { index in
-                    if index < identities.count {
-                        MasaPersonCard(alan: alan, identity: identities[index], compact: false, now: now)
-                    } else {
+    private func expandedTables(now: Date) -> some View {
+        let seats = model.masaSeatAssignments(identities: seatedIdentities)
+        return VStack(spacing: 10) {
+            masaTable(title: "Masa 1", seatOffset: 0, seats: seats, now: now)
+            masaTable(title: "Masa 2", seatOffset: 4, seats: seats, now: now)
+        }
+        .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func masaTable(title: String, seatOffset: Int, seats: [Int: String], now: Date) -> some View {
+        VStack(spacing: 8) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(AlanSahneTheme.elevated)
+                    .overlay(
                         RoundedRectangle(cornerRadius: 18, style: .continuous)
                             .stroke(AlanSahneTheme.hairline, lineWidth: 1)
-                            .frame(height: 148)
-                            .overlay(
-                                Text("Boş")
-                                    .font(.caption)
-                                    .foregroundStyle(AlanSahneTheme.secondary)
-                            )
+                    )
+                VStack(spacing: 8) {
+                    HStack(spacing: 8) {
+                        seatSlot(index: seatOffset, seats: seats, now: now)
+                        seatSlot(index: seatOffset + 1, seats: seats, now: now)
+                    }
+                    HStack {
+                        Rectangle()
+                            .fill(AlanSahneTheme.hairline)
+                            .frame(height: 1)
+                        Text(title)
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(AlanSahneTheme.accent)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(AlanSahneTheme.surface)
+                            .clipShape(Capsule())
+                            .overlay(Capsule().stroke(AlanSahneTheme.hairline, lineWidth: 1))
+                        Rectangle()
+                            .fill(AlanSahneTheme.hairline)
+                            .frame(height: 1)
+                    }
+                    HStack(spacing: 8) {
+                        seatSlot(index: seatOffset + 2, seats: seats, now: now)
+                        seatSlot(index: seatOffset + 3, seats: seats, now: now)
                     }
                 }
+                .padding(10)
             }
         }
-        .padding(12)
-        .background(AlanSahneTheme.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(AlanSahneTheme.hairline, lineWidth: 1)
-        )
+    }
+
+    @ViewBuilder
+    private func seatSlot(index: Int, seats: [Int: String], now: Date) -> some View {
+        if let identity = seats[index] {
+            MasaPersonCard(alan: alan, identity: identity, compact: true, dense: true, now: now)
+                .frame(maxWidth: .infinity)
+        } else {
+            Button {
+                model.tapMasaSeat(index, alan: alan)
+            } label: {
+                VStack(spacing: 6) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(AlanSahneTheme.accent)
+                        .frame(width: 44, height: 44)
+                        .overlay(Circle().stroke(AlanSahneTheme.accent.opacity(0.7), lineWidth: 1.4))
+                    Text("Otur")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(AlanSahneTheme.accent)
+                }
+                .frame(maxWidth: .infinity, minHeight: 86)
+                .background(AlanSahneTheme.surface.opacity(0.55))
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Koltuk \(index + 1), Otur")
+        }
     }
 
     private var seatedIdentities: [String] {
-        if let roster = model.sfuRoster?.participants.map(\.identity), !roster.isEmpty {
-            return Array(roster.prefix(KodeLimits.voiceParticipantsMax))
+        if seated {
+            return model.currentMasaIdentities()
         }
-        return Array((summary?.identities ?? [model.localCallIdentity]).prefix(KodeLimits.voiceParticipantsMax))
+        return Array((summary?.identities ?? model.masaPreviewIdentities(for: alan)).prefix(KodeLimits.voiceParticipantsMax))
     }
 }
 
@@ -594,12 +667,13 @@ struct MasaPersonCard: View {
     let alan: KodeAlan
     let identity: String
     var compact: Bool
+    var dense: Bool = false
     var now: Date = Date()
 
     var body: some View {
         let name = displayName
-        let size: CGFloat = compact ? 56 : 78
-        VStack(spacing: 6) {
+        let size: CGFloat = dense ? 40 : (compact ? 56 : 78)
+        VStack(spacing: dense ? 4 : 6) {
             ZStack(alignment: .bottom) {
                 masaAvatar(name: name, size: size)
                 if cameraOn {
@@ -614,16 +688,18 @@ struct MasaPersonCard: View {
                 }
             }
             Text(name)
-                .font(.caption.weight(.semibold))
+                .font((dense ? Font.caption2 : Font.caption).weight(.semibold))
                 .foregroundStyle(AlanSahneTheme.text)
                 .lineLimit(1)
-            Text(model.masaSeatDurationLabel(for: identity, now: now))
-                .font(.caption2)
-                .foregroundStyle(AlanSahneTheme.secondary)
+            if !dense {
+                Text(model.masaSeatDurationLabel(for: identity, now: now))
+                    .font(.caption2)
+                    .foregroundStyle(AlanSahneTheme.secondary)
+            }
         }
-        .frame(width: compact ? 84 : nil)
-        .frame(maxWidth: compact ? 84 : .infinity)
-        .padding(.vertical, compact ? 8 : 12)
+        .frame(width: compact && !dense ? 84 : nil)
+        .frame(maxWidth: compact && !dense ? 84 : .infinity)
+        .padding(.vertical, dense ? 6 : (compact ? 8 : 12))
         .background(AlanSahneTheme.elevated)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(
@@ -701,6 +777,7 @@ struct MasaPersonCard: View {
 enum MasaControlStyle {
     case labeled
     case compact
+    case expanded
 }
 
 struct MasaLiveControls: View {
@@ -711,6 +788,8 @@ struct MasaLiveControls: View {
         Group {
             if style == .compact {
                 compactRow
+            } else if style == .expanded {
+                expandedRow
             } else {
                 labeledGrid
             }
@@ -745,6 +824,31 @@ struct MasaLiveControls: View {
                 ) { model.endCall() }
             }
         }
+    }
+
+    private var expandedRow: some View {
+        HStack(spacing: 8) {
+            compactButton(icon: model.callMuted ? "mic.slash.fill" : "mic.fill", label: "Mikrofon") {
+                model.setCallMuted(!model.callMuted)
+            }
+            compactButton(icon: model.callDeafened ? "speaker.slash.fill" : "speaker.wave.2.fill", label: "Hoparlör") {
+                model.toggleMasaSpeaker()
+            }
+            compactButton(icon: model.callCameraOn ? "video.fill" : "video.slash", label: "Kamera") {
+                model.toggleCallCamera()
+            }
+            compactButton(icon: "phone.down.fill", label: "Masadan Ayrıl", destructive: true) {
+                model.endCall()
+            }
+        }
+        .padding(.vertical, 6)
+        .padding(.horizontal, 4)
+        .background(AlanSahneTheme.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(AlanSahneTheme.hairline, lineWidth: 1)
+        )
     }
 
     private var compactRow: some View {

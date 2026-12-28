@@ -1071,12 +1071,13 @@ struct TelsizInlineButton: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject var session: TelsizComposerSession
     var contact: Contact? = nil
+    var tint: Color? = nil
 
     var body: some View {
         Button(action: start) {
             Image(systemName: "wave.3.right.circle.fill")
                 .font(.system(size: 20, weight: .bold))
-                .foregroundStyle(model.palette.accent)
+                .foregroundStyle(tint ?? model.palette.accent)
                 .frame(width: 32, height: 32)
                 .contentShape(Rectangle())
         }

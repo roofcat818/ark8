@@ -93,7 +93,7 @@ struct MainTabView: View {
                 }
             }
         }
-        .tint(model.palette.accent)
+        .tint(Color(hex: "2DD4BF"))
         .onAppear { KODETabChrome.apply() }
         .background(model.palette.background.ignoresSafeArea())
         .background(TabReselectHook {
@@ -190,7 +190,7 @@ struct MainTabView: View {
                         Image(systemName: "house.fill")
                             .font(.system(size: 18, weight: .semibold))
                             .frame(height: 20)
-                            .foregroundStyle(onTab ? model.palette.accent : model.palette.secondary)
+                            .foregroundStyle(onTab ? Color(hex: "2DD4BF") : model.palette.secondary)
                             .id("house.fill")
                             .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.86)))
                     }
@@ -200,7 +200,7 @@ struct MainTabView: View {
                     .foregroundStyle(
                         offersWorld
                             ? AnyShapeStyle(KWorldTabIcon.labelGradient)
-                            : AnyShapeStyle(onTab ? model.palette.accent : model.palette.secondary)
+                            : AnyShapeStyle(onTab ? Color(hex: "2DD4BF") : model.palette.secondary)
                     )
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
@@ -234,7 +234,7 @@ struct MainTabView: View {
                             .font(.system(size: 9, weight: .bold))
                             .foregroundStyle(model.palette.onAccent)
                             .padding(.horizontal, 4)
-                            .background(model.palette.accent)
+                            .background(Color(hex: "2DD4BF"))
                             .clipShape(Capsule())
                             .offset(x: 10, y: -6)
                     }
@@ -244,7 +244,7 @@ struct MainTabView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
-            .foregroundStyle(model.selectedTab == index ? model.palette.accent : model.palette.secondary)
+            .foregroundStyle(model.selectedTab == index ? Color(hex: "2DD4BF") : model.palette.secondary)
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
         }
@@ -279,7 +279,7 @@ struct KODEPersistentTopBar: View {
     private var headerAvatarSide: CGFloat { width <= 320 ? 32 : (compact ? 36 : 40) }
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             Button { model.showSettings = true } label: {
                 HStack(spacing: compact ? 8 : 10) {
                     KODELogo(size: logoSide)
@@ -294,19 +294,19 @@ struct KODEPersistentTopBar: View {
                     )
                     .allowsHitTesting(false)
                 }
-                .padding(.horizontal, 11)
+                .padding(.horizontal, 10)
                 .padding(.vertical, 6)
-                .background(Color(hex: "1A2436").opacity(0.92))
+                .background(Color(hex: "181C26").opacity(0.94))
                 .clipShape(Capsule())
-                .overlay(Capsule().stroke(Color(hex: "243047"), lineWidth: 1))
+                .overlay(Capsule().stroke(Color(hex: "242938"), lineWidth: 1))
                 .contentShape(Capsule())
             }
             .buttonStyle(KODEPressButtonStyle())
             .accessibilityLabel("Ayarlar")
             .fixedSize()
-            Spacer(minLength: 8)
-            GucModuTopButton(compact: compact || width <= 390)
-            HStack(spacing: iconSpacing) {
+            Spacer(minLength: 6)
+            GucModuTopButton(compact: compact || width <= 393)
+            HStack(spacing: width <= 393 ? 2 : iconSpacing) {
                 FeedCreateTopButton(side: iconSide)
                 topIcon("phone", label: "Aramalar", badge: model.missedCallCount) {
                     model.showCallHistory = true
@@ -317,27 +317,17 @@ struct KODEPersistentTopBar: View {
                 NowPlayingTopButton(side: iconSide)
                 SparkTopButton(side: iconSide)
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 6)
             .padding(.vertical, 5)
             .background {
                 ZStack {
                     Capsule().fill(.ultraThinMaterial)
-                    Capsule().fill(
-                        LinearGradient(
-                            colors: [
-                                Color(hex: "064E3B").opacity(0.78),
-                                Color(hex: "0F766E").opacity(0.62),
-                                Color(hex: "134E4A").opacity(0.72)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
+                    Capsule().fill(Color(hex: "101218").opacity(0.92))
                 }
             }
             .clipShape(Capsule())
-            .overlay(Capsule().stroke(Color(hex: "34D399").opacity(0.45), lineWidth: 1))
-            .shadow(color: Color(hex: "14B8A6").opacity(0.28), radius: 8, y: 1)
+            .overlay(Capsule().stroke(Color(hex: "2DD4BF").opacity(0.42), lineWidth: 1))
+            .shadow(color: Color(hex: "2DD4BF").opacity(0.18), radius: 8, y: 1)
         }
         .padding(.horizontal, 16)
         .frame(maxWidth: .infinity)
@@ -436,7 +426,7 @@ struct FeedCreateTopButton: View {
                     Circle()
                         .fill(
                             LinearGradient(
-                                colors: [Color(hex: "6EE7A8"), Color(hex: "22C55E"), Color(hex: "14B8A6")],
+                                colors: [Color(hex: "5EEAD4"), Color(hex: "2DD4BF"), Color(hex: "14B8A6")],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             )
@@ -445,7 +435,7 @@ struct FeedCreateTopButton: View {
                         .overlay(
                             Circle().stroke(Color.white.opacity(0.32), lineWidth: 1)
                         )
-                        .shadow(color: Color(hex: "22C55E").opacity(0.38), radius: 4, y: 1)
+                        .shadow(color: Color(hex: "2DD4BF").opacity(0.38), radius: 4, y: 1)
                         .scaleEffect(bounce && !quiet ? 1.07 : 1)
                 }
                 Image(systemName: "plus")
@@ -508,7 +498,7 @@ enum KODETabChrome {
         let appearance = UITabBarAppearance()
         appearance.configureWithDefaultBackground()
         let muted = UIColor(red: 0.54, green: 0.59, blue: 0.68, alpha: 1)
-        let selected = UIColor(red: 0.13, green: 0.77, blue: 0.37, alpha: 1)
+        let selected = UIColor(red: 0.176, green: 0.831, blue: 0.749, alpha: 1)
         for item in [appearance.stackedLayoutAppearance, appearance.inlineLayoutAppearance, appearance.compactInlineLayoutAppearance] {
             item.normal.iconColor = muted
             item.normal.titleTextAttributes = [.foregroundColor: muted]

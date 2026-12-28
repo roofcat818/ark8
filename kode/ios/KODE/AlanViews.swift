@@ -26,10 +26,11 @@ struct AlanFriendInviteSheet: View {
 
     var body: some View {
         FriendInvitePicker(
-            title: "Arkadaş davet et",
+            title: "Arkadaşlarını Davet Et",
             remaining: remaining,
             candidates: candidates,
             selected: $selected,
+            shareLink: model.alanShareLink(alan),
             onSend: {
                 let chosen = candidates.filter { selected.contains($0.id) }
                 model.inviteFriendsToAlan(chosen, alan: alan)
@@ -47,6 +48,7 @@ struct FriendInvitePicker: View {
     let remaining: Int
     let candidates: [Contact]
     @Binding var selected: Set<String>
+    var shareLink: String? = nil
     var onSend: () -> Void
 
     var body: some View {
@@ -91,6 +93,25 @@ struct FriendInvitePicker: View {
             .background(model.palette.background.ignoresSafeArea())
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if let shareLink {
+                    ShareLink(
+                        item: "Alan daveti · KODE\n\(shareLink)",
+                        subject: Text("Alan daveti · KODE"),
+                        message: Text(shareLink)
+                    ) {
+                        Text("Link ile davet et")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(Color.black)
+                            .frame(maxWidth: .infinity, minHeight: 46)
+                            .background(AlanSahneTheme.accent)
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    .background(model.palette.background)
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     HStack(spacing: 12) {
@@ -246,6 +267,7 @@ struct AlanRoomChatScreen: View {
                     composer(room: room, alan: alan)
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background((embedded ? AlanSahneTheme.background : model.palette.background).ignoresSafeArea())
             .navigationBarBackButtonHidden(true)
             .toolbar(.hidden, for: .navigationBar)
@@ -432,8 +454,9 @@ struct AlanRoomChatScreen: View {
                     .accessibilityLabel("Oda ekle")
                 }
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 16)
         }
+        .frame(maxWidth: .infinity)
         .padding(.top, 6)
     }
 
@@ -501,7 +524,8 @@ struct AlanRoomChatScreen: View {
                     }
                     ChatBottomAnchor()
                 }
-                .padding(12)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
             }
             .onAppear { ChatScroll.scrollToBottom(proxy) }
             .onChange(of: alanKeyboardTick) { _, _ in
@@ -632,7 +656,7 @@ struct AlanRoomChatScreen: View {
             }
             HStack(spacing: 8) {
                 if telsizSession.phase == .idle {
-                    TelsizInlineButton(session: telsizSession)
+                    TelsizInlineButton(session: telsizSession, tint: embedded ? AlanSahneTheme.accent : nil)
                         .accessibilityLabel("Ses İzi")
                 }
                 TextField("Mesaj yaz", text: $draft, axis: .vertical)
@@ -676,7 +700,7 @@ struct AlanRoomChatScreen: View {
                 RoundedRectangle(cornerRadius: 22, style: .continuous)
                     .stroke(embedded ? AlanSahneTheme.hairline : model.palette.hairline, lineWidth: 1)
             )
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 16)
             if telsizSession.phase != .idle {
                 TelsizComposerPanel(threadID: threadID, replyTo: replyTo?.id, onSent: {
                     replyTo = nil
@@ -791,9 +815,9 @@ struct AlanIconView: View {
             } else {
                 Text(String(alan.name.prefix(1)).uppercased())
                     .font(.system(size: max(12, size * 0.42), weight: .bold))
-                    .foregroundStyle(model.palette.onAccent)
+                    .foregroundStyle(Color.black)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(model.palette.accent)
+                    .background(AlanSahneTheme.accent)
             }
         }
         .frame(width: size, height: size)
