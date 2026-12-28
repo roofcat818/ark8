@@ -92,10 +92,11 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
             keyRingSize: 16,
             discardFrameWhenCryptorNotReady: true
         )
-        let initialKeyIndex = CallMediaKey.keyIndex(for: 1)
-        provider.setSharedKey(mediaKey, with: initialKeyIndex)
+        // Build 16 clients always encrypt and store the media key at key-ring slot 0.
+        // Keep slot 0 as the active index so mixed build 16 / build 17 calls stay decryptable.
+        provider.setSharedKey(mediaKey, with: 0)
         keyProvider = provider
-        currentKeyIndex = initialKeyIndex
+        currentKeyIndex = 0
 
         let audioConstraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         let source = Self.factory.audioSource(with: audioConstraints)
@@ -161,13 +162,19 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
     }
 
     func rotateMediaKey(_ mediaKey: Data, epoch: UInt32 = 1) {
+        // Keep the active cryptor index at 0 for build 16 compatibility.
+        // Also place the rotated key in the epoch slot so in-flight frames that
+        // still name that slot can be decrypted by build 17 peers.
         let idx = CallMediaKey.keyIndex(for: epoch)
-        keyProvider?.setSharedKey(mediaKey, with: idx)
+        keyProvider?.setSharedKey(mediaKey, with: 0)
+        if idx != 0 {
+            keyProvider?.setSharedKey(mediaKey, with: idx)
+        }
         cryptorLock.lock()
-        currentKeyIndex = idx
+        currentKeyIndex = 0
         let snapshot = cryptors
         cryptorLock.unlock()
-        snapshot.forEach { $0.keyIndex = idx }
+        snapshot.forEach { $0.keyIndex = 0 }
     }
 
     func setCameraEnabled(_ enabled: Bool) async -> Bool {
