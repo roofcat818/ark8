@@ -290,8 +290,13 @@ struct VoiceCallView: View {
         let contact = model.contacts.first(where: { $0.id == call.contactID })
         let videoActive = model.callCameraOn || model.remoteWebRTCVideo || model.remoteCallJPEG != nil
         let groupCall = call.contactID.hasPrefix("g:")
+        let mistikCall = !groupCall && !videoActive && model.callUsesMistikAnimation(contactID: call.contactID)
         ZStack {
-            model.palette.background.ignoresSafeArea()
+            if mistikCall {
+                MistikCallBackdrop(quiet: model.settings.reduceMotion)
+            } else {
+                model.palette.background.ignoresSafeArea()
+            }
             if model.groupRemoteVideoTracks.count > 1 {
                 cameraGrid
                     .padding(.top, 72)
@@ -329,7 +334,9 @@ struct VoiceCallView: View {
                 if groupCall, !videoActive {
                     groupCallGrid
                 } else {
-                if !videoActive {
+                if mistikCall {
+                    MistikCallStageView(size: 182, quiet: model.settings.reduceMotion, ringing: model.callPhase == "ringing")
+                } else if !videoActive {
                     Image(systemName: "lock.shield.fill")
                         .font(.system(size: 36))
                         .foregroundStyle(model.palette.accent)

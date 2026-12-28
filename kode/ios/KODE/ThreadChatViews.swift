@@ -125,10 +125,20 @@ struct ThreadChatScreen: View {
                         .padding(.horizontal, KODESpace.md)
                 }
                 if showDrawer {
-                    EmojiStickerDrawer { emoji in
+                    EmojiStickerDrawer(onEmoji: { emoji in
                         draft += emoji
                         showDrawer = false
-                    }
+                    }, onMistikSticker: { sticker in
+                        guard KODEStickerWire.canSend(pack: MistikSticker.packID, ownedItems: model.ownedSparkItems) else {
+                            model.toast = "Bu çıkartmalar Sparkle Mıstık paketiyle açılır"
+                            model.showSpark = true
+                            return
+                        }
+                        model.haptics.playMistikEffectSound()
+                        onSend(KODEStickerWire.encode(sticker), replyTo?.id, false)
+                        replyTo = nil
+                        showDrawer = false
+                    })
                 }
                 if showGIF {
                     GIFDrawer { gif in
@@ -286,6 +296,8 @@ struct ThreadChatScreen: View {
                     )
                 } else if let username = ChatRenderRules.contactCardUsername(kind: message.kind.rawValue, payloadJSON: message.payloadJSON) {
                     ProfileLinkCard(username: username)
+                } else if let sticker = KODEStickerWire.parse(message.text) {
+                    MistikStickerBubble(sticker: sticker, outgoing: message.outgoing)
                 } else if let card = MediaCard.parse(message.text) {
                     MediaBubble(message: message)
                         .accessibilityLabel(card.name)

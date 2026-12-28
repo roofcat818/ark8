@@ -87,7 +87,18 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var sparkCount = 0
     @Published var ownedSparkItems: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "kode.ownedSparkItems") ?? [])
     @Published var sparkCatalog: [SparkStoreItem] = [
-        SparkStoreItem(id: SparkStoreCatalog.sparkAvatarItemID, title: "Spark avatar", detail: "Animasyonlu profil ve kendi çerçevesi", price: SparkStoreCatalog.sparkAvatarPrice)
+        SparkStoreItem(
+            id: SparkStoreCatalog.mistikAvatarItemID,
+            title: "Sparkle Mıstık",
+            detail: "Canlı Chibi karakter, özel çerçeve, 10 çıkartma, arama animasyonu, zil sesi ve Sparkle titreşim baskını",
+            price: SparkStoreCatalog.mistikAvatarPrice
+        ),
+        SparkStoreItem(
+            id: SparkStoreCatalog.sparkAvatarItemID,
+            title: "Spark avatar",
+            detail: "Animasyonlu profil ve kendi çerçevesi",
+            price: SparkStoreCatalog.sparkAvatarPrice
+        ),
     ]
     var memberAvatarFiles: [String: String] = UserDefaults.standard.dictionary(forKey: "kode.memberAvatarFiles") as? [String: String] ?? [:]
     var memberAvatarPreset: [String: String] = UserDefaults.standard.dictionary(forKey: "kode.memberAvatarPreset") as? [String: String] ?? [:]
@@ -268,7 +279,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         var cleaned = Self.compressProfilePhotoForBackup(MediaSanitizer.stripEXIF(from: data), maxBytes: 240_000)
             ?? MediaSanitizer.stripEXIF(from: data)
         if let old = profile.photoFile { vault.deleteBlob(old) }
-        if profile.avatarPreset == .spark {
+        if profile.avatarPreset.isSparkPremium {
             profile.avatarPreset = .classicOne
             profile.avatarSymbol = AvatarPreset.classicOne.symbol
         }
@@ -288,18 +299,18 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func contactImage(_ contact: Contact) -> UIImage? {
-        guard !contact.avatarHidden, contact.avatarPreset != AvatarPreset.spark.rawValue,
+        guard !contact.avatarHidden, !SparkStoreCatalog.isSparkPremiumPreset(contact.avatarPreset),
               let file = contact.photoFile, let data = vault.readBlob(file) else { return nil }
         return UIImage(data: data)
     }
 
     func profileThumbnail() -> Data? {
-        guard profile.avatarPreset != .spark, let image = profileImage(), let data = image.jpegData(compressionQuality: 0.72) else { return nil }
+        guard !profile.avatarPreset.isSparkPremium, let image = profileImage(), let data = image.jpegData(compressionQuality: 0.72) else { return nil }
         return MediaSanitizer.squareThumbnail(from: data, side: 96)
     }
 
     func profileImage() -> UIImage? {
-        guard profile.avatarPreset != .spark, let file = profile.photoFile, let data = vault.readBlob(file) else { return nil }
+        guard !profile.avatarPreset.isSparkPremium, let file = profile.photoFile, let data = vault.readBlob(file) else { return nil }
         return UIImage(data: data)
     }
 
@@ -356,11 +367,24 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         if let resolved = resolvedPersonID(personID: personID, name: name, callIdentity: callIdentity) {
             if resolved == kodeID { return profile.avatarPreset.frameID }
             if let contact = contacts.first(where: { $0.id == resolved }) {
-                return contact.avatarFrame ?? (contact.avatarPreset == AvatarPreset.spark.rawValue ? "spark" : nil)
+                return contact.avatarFrame ?? AvatarPreset.parse(contact.avatarPreset).frameID
             }
-            return memberAvatarFrame[resolved]
+            return memberAvatarFrame[resolved] ?? memberAvatarPreset[resolved].flatMap { AvatarPreset.parse($0).frameID }
         }
         return nil
+    }
+
+    func avatarAnimated(personID: String? = nil, name: String = "", callIdentity: String? = nil) -> Bool {
+        if let resolved = resolvedPersonID(personID: personID, name: name, callIdentity: callIdentity) {
+            if resolved == kodeID { return profile.avatarAnimated }
+            if let contact = contacts.first(where: { $0.id == resolved }) { return contact.avatarAnimated }
+        }
+        return true
+    }
+
+    func setAvatarAnimated(_ animated: Bool) {
+        updateProfile { $0.avatarAnimated = animated }
+        toast = animated ? "Animasyonlu profil avatarı açıldı" : "Hareketsiz profil avatarı seçildi"
     }
 
     private func resolvedPersonID(personID: String?, name: String, callIdentity: String?) -> String? {
@@ -387,7 +411,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     private func memberAvatarImage(_ personID: String) -> UIImage? {
-        guard memberAvatarPreset[personID] != AvatarPreset.spark.rawValue,
+        guard !SparkStoreCatalog.isSparkPremiumPreset(memberAvatarPreset[personID] ?? ""),
               let file = memberAvatarFiles[personID], let data = vault.readBlob(file) else { return nil }
         return UIImage(data: data)
     }
@@ -1544,7 +1568,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         profile.bio = ProfileNotes.shown(notes: profile.notes, selected: profile.selectedNoteIndex, bio: profile.bio)
         profile.presence = .online
         profile.statusText = profile.presence.turkishLabel
-        if profile.avatarPreset == .spark && !ownedSparkItems.contains(SparkStoreCatalog.sparkAvatarItemID) {
+        if let req = profile.avatarPreset.requiredStoreItemID, !ownedSparkItems.contains(req) {
             profile.avatarPreset = .classicOne
         }
         profile.avatarSymbol = profile.avatarPreset.symbol
@@ -1650,8 +1674,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             if let style = shared.avatarStyle, !style.isEmpty {
                 contact.avatarPreset = style
             }
-            contact.avatarFrame = shared.avatarFrame ?? (contact.avatarPreset == AvatarPreset.spark.rawValue ? "spark" : nil)
-            if contact.avatarPreset == AvatarPreset.spark.rawValue {
+            contact.avatarFrame = shared.avatarFrame ?? AvatarPreset.parse(contact.avatarPreset).frameID
+            if let animated = shared.avatarAnimated {
+                contact.avatarAnimated = animated
+            }
+            if SparkStoreCatalog.isSparkPremiumPreset(contact.avatarPreset) {
                 if let old = contact.photoFile { vault.deleteBlob(old) }
                 contact.photoFile = nil
             } else if let jpeg = shared.photoJPEG {
@@ -2297,6 +2324,18 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         return try? GroupCrypto.open(sealed, groupKey: card.key)
     }
 
+    func sendMistikSticker(_ sticker: MistikSticker, to contact: Contact, replyTo: String? = nil) {
+        guard KODEStickerWire.canSend(pack: MistikSticker.packID, ownedItems: ownedSparkItems) else {
+            toast = "Bu çıkartmalar Sparkle Mıstık paketiyle açılır"
+            showSpark = true
+            return
+        }
+        if !isChatMuted(contact.id) {
+            haptics.playMistikEffectSound()
+        }
+        sendTextPlain(KODEStickerWire.encode(sticker), to: contact, replyTo: replyTo)
+    }
+
     func sendText(_ text: String, to contact: Contact, replyTo: String?) {
         destructListenedVoiceIfNeeded(contactID: contact.id, replyStarted: true)
         if let quote = pendingFeedQuote, pendingOpenChatID == contact.id || activeChatID == contact.id {
@@ -2417,13 +2456,18 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         noteUserActivity()
         nudgeBurst = nil
         emojiFX = nil
-        playClassicNudge(spark: false)
+        let senderIsMistik = usesMistikAvatar()
+        if senderIsMistik {
+            playClassicNudge(spark: true, mistik: true, from: contact)
+        } else {
+            playClassicNudge(spark: false, mistik: false)
+        }
         messages.append(
             ChatMessage(
                 id: UUID().uuidString,
                 contactID: contact.id,
                 kind: .nudge,
-                text: usesSparkAvatar() ? "Spark titreşim gönderdin" : "Titreşim gönderdin",
+                text: senderIsMistik ? "Sparkle Mıstık titreşim gönderdin" : (usesSparkAvatar() ? "Spark titreşim gönderdin" : "Titreşim gönderdin"),
                 audioFile: nil,
                 mediaFile: nil,
                 outgoing: true,
@@ -5382,9 +5426,13 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             if kind == .voice, activeChatID == contact.id, let incoming = messages.last, incoming.kind == .voice {
                 playVoice(incoming)
             }
+            let stickerPreview = KODEStickerWire.previewText(for: text)
+            if stickerPreview != nil, !isChatMuted(contact.id) {
+                haptics.playMistikEffectSound()
+            }
             let mentioned = MentionParse.mentioned(text: text, myName: profile.displayName)
             if mentioned || !isChatMuted(contact.id) {
-                presentIncoming(from: contact, preview: text)
+                presentIncoming(from: contact, preview: stickerPreview ?? text)
             }
         }
     }
@@ -5438,7 +5486,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             callPhase = "incoming"
             relay.setPollWait(200)
             if PresenceRules.shouldRingIncomingCall(local: profile.presence.kind) {
-                haptics.playCallTone("kode-ringtone", loop: true)
+                let ringtone = callUsesMistikAnimation(contactID: contact.id) ? "mistik-ringtone" : "kode-ringtone"
+                haptics.playCallTone(ringtone, loop: true)
                 haptics.nudgeBurst()
                 reportIncomingCallIfNeeded(callID: callID, name: contact.shownName)
             } else if let missed = incomingCall {
@@ -5574,17 +5623,44 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     func usesSparkAvatar(personID: String? = nil, contact: Contact? = nil) -> Bool {
         if let contact {
-            return contact.avatarPreset == AvatarPreset.spark.rawValue
+            return SparkStoreCatalog.isSparkPremiumPreset(contact.avatarPreset)
         }
         if personID == nil || personID == kodeID {
-            return profile.avatarPreset == .spark
+            return profile.avatarPreset.isSparkPremium
         }
-        return avatarPreset(personID: personID) == AvatarPreset.spark.rawValue
+        return SparkStoreCatalog.isSparkPremiumPreset(avatarPreset(personID: personID))
     }
 
-    private func playClassicNudge(spark: Bool, from contact: Contact? = nil) {
-        if settings.hapticPattern || settings.nudgeEnabled { haptics.nudgeBurst() }
-        haptics.playNudgeSound()
+    func usesMistikAvatar(personID: String? = nil, contact: Contact? = nil) -> Bool {
+        if let contact {
+            return SparkStoreCatalog.isMistikPreset(contact.avatarPreset)
+        }
+        if personID == nil || personID == kodeID {
+            return profile.avatarPreset == .mistik
+        }
+        return SparkStoreCatalog.isMistikPreset(avatarPreset(personID: personID))
+    }
+
+    /// True for normal 1:1 calls when either caller or local user equips Sparkle Mıstık.
+    /// Intentionally independent of the profile avatar static/animated toggle.
+    func callUsesMistikAnimation(contactID: String) -> Bool {
+        if contactID.hasPrefix("g:") || contactID.hasPrefix("a:") { return false }
+        return usesMistikAvatar(personID: contactID) || usesMistikAvatar()
+    }
+
+    private func playClassicNudge(spark: Bool, mistik: Bool = false, from contact: Contact? = nil) {
+        let chatMuted = contact.map { isChatMuted($0.id) || isNudgeMuted($0.id) } ?? false
+        if mistik {
+            let allowSound = !chatMuted && !CallAudioController.sessionHeld
+            if settings.hapticPattern || settings.nudgeEnabled {
+                haptics.playMistikNudgeBurst(playSound: allowSound)
+            } else if allowSound {
+                haptics.playEffectSound("fx-mistik-nudge")
+            }
+        } else {
+            if settings.hapticPattern || settings.nudgeEnabled { haptics.nudgeBurst() }
+            haptics.playNudgeSound()
+        }
         if settings.shakeAnimation, !settings.reduceMotion {
             nudgeShake = true
             nudgeShakeTrigger += 1
@@ -5592,18 +5668,29 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 self.nudgeShake = false
             }
         }
-        guard spark, let contact else {
+        guard (spark || mistik), let contact else {
             nudgeBurst = nil
             return
         }
-        nudgeBurst = NudgeBurstState(contactID: contact.id, name: contact.shownName, trigger: (nudgeBurst?.trigger ?? 0) + 1, spark: true)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.7) { [weak self] in
-            self?.nudgeBurst = nil
+        let duration: TimeInterval = mistik ? 2.25 : 1.7
+        nudgeBurst = NudgeBurstState(
+            contactID: contact.id,
+            name: mistik && contact.id != kodeID ? contact.shownName : (mistik ? (profile.displayName.isEmpty ? SparkStoreCatalog.mistikCharacterName : profile.displayName) : contact.shownName),
+            trigger: (nudgeBurst?.trigger ?? 0) + 1,
+            spark: true,
+            mistik: mistik
+        )
+        let currentTrigger = nudgeBurst?.trigger
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak self] in
+            if self?.nudgeBurst?.trigger == currentTrigger {
+                self?.nudgeBurst = nil
+            }
         }
     }
 
     private func playNudgeBurst(from contact: Contact) {
-        playClassicNudge(spark: usesSparkAvatar(contact: contact), from: contact)
+        let mistik = usesMistikAvatar(contact: contact)
+        playClassicNudge(spark: usesSparkAvatar(contact: contact), mistik: mistik, from: contact)
     }
 
     func openIncomingBanner() {

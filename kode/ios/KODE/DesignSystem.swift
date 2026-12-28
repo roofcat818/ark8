@@ -571,9 +571,13 @@ struct KAvatar: View {
     @State private var glow = false
 
     var body: some View {
+        let presetRaw = model.avatarPreset(personID: personID, name: name, callIdentity: callIdentity)
+        let avatarMotionAllowed = model.avatarAnimated(personID: personID, name: name, callIdentity: callIdentity)
+        let shouldAnimateAvatar = !staticRender && avatarMotionAllowed && !model.settings.reduceMotion && (animated || presetRaw == AvatarPreset.spark.rawValue || presetRaw == AvatarPreset.mistik.rawValue)
+        let shouldAnimateFrame = !staticRender && avatarMotionAllowed && !model.settings.reduceMotion && (animated || presetRaw == AvatarPreset.mistik.rawValue)
         ZStack(alignment: .bottomTrailing) {
             if !staticRender {
-                AvatarFrameRing(frameID: model.avatarFrame(personID: personID, name: name, callIdentity: callIdentity), size: size, animated: animated && !model.settings.reduceMotion)
+                AvatarFrameRing(frameID: model.avatarFrame(personID: personID, name: name, callIdentity: callIdentity), size: size, animated: shouldAnimateFrame)
             }
             RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
                 .fill(model.palette.elevated)
@@ -585,10 +589,10 @@ struct KAvatar: View {
                             .scaledToFill()
                     } else if !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         KODEMascotAvatar(
-                            style: KODEAvatarStyle.from(preset: model.avatarPreset(personID: personID, name: name, callIdentity: callIdentity)),
+                            style: KODEAvatarStyle.from(preset: presetRaw),
                             size: size,
                             accent: model.palette.accent,
-                            animated: !staticRender && (animated || model.avatarPreset(personID: personID, name: name, callIdentity: callIdentity) == AvatarPreset.spark.rawValue) && !model.settings.reduceMotion
+                            animated: shouldAnimateAvatar
                         )
                     } else {
                         Text("?")
@@ -824,6 +828,7 @@ enum ChatPreview {
             return "Bağlantı"
         }
         if ChatRenderRules.isVoiceMedia(text) { return "Telsiz" }
+        if let stickerPreview = KODEStickerWire.previewText(for: text) { return stickerPreview }
         if MediaCard.parse(text) != nil { return "Fotoğraf" }
         return text
     }
@@ -837,6 +842,14 @@ struct SparkCollectOverlay: View {
     @State private var glow = false
 
     var body: some View {
+        if burst.mistik {
+            MistikNudgeFloodOverlay(burst: burst, reduceMotionSetting: model.settings.reduceMotion)
+        } else {
+            sparkBurstBody
+        }
+    }
+
+    private var sparkBurstBody: some View {
         GeometryReader { geo in
             let target = CGPoint(x: 36, y: 28)
             ZStack {

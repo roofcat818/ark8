@@ -3,27 +3,40 @@ import KODECore
 
 struct SparkStoreSheet: View {
     @EnvironmentObject var model: AppModel
-    @State private var buying = false
+    @State private var buyingItemID: String? = nil
+    @State private var showMistikUnlock = false
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 22) {
-                    balanceHero
-                    Text("Gönderi ve hikâye Spark’ları bu bakiyede birikir. Mağazadan aldığın ürünler Spark harcar ve sende kalır.")
-                        .font(KODEType.caption)
-                        .foregroundStyle(model.palette.secondary)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 8)
-                    storeSection
+        ZStack {
+            NavigationStack {
+                ScrollView {
+                    VStack(spacing: 22) {
+                        balanceHero
+                        Text("Gönderi ve hikâye Spark’ları bu bakiyede birikir. Mağazadan aldığın ürünler Spark harcar ve sende kalır.")
+                            .font(KODEType.caption)
+                            .foregroundStyle(model.palette.secondary)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 8)
+                        storeSection
+                    }
+                    .padding(20)
                 }
-                .padding(20)
+                .background(model.palette.background.ignoresSafeArea())
+                .navigationTitle("Spark")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton { model.showSpark = false } } }
+                .task { await model.refreshSparkStore() }
             }
-            .background(model.palette.background.ignoresSafeArea())
-            .navigationTitle("Spark")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton { model.showSpark = false } } }
-            .task { await model.refreshSparkStore() }
+
+            if showMistikUnlock {
+                MistikUnlockCelebrationOverlay(reduceMotionSetting: model.settings.reduceMotion) {
+                    withAnimation(.easeOut(duration: 0.25)) {
+                        showMistikUnlock = false
+                    }
+                }
+                .transition(.opacity)
+                .zIndex(20)
+            }
         }
     }
 
@@ -52,15 +65,110 @@ struct SparkStoreSheet: View {
     }
 
     private var storeSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
             Text("Mağaza")
                 .font(KODEType.headline)
                 .foregroundStyle(model.palette.text)
             ForEach(model.sparkCatalog) { item in
-                storeRow(item)
+                if item.id == SparkStoreCatalog.mistikAvatarItemID {
+                    mistikStoreCard(item)
+                } else {
+                    storeRow(item)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func mistikStoreCard(_ item: SparkStoreItem) -> some View {
+        let owned = model.ownedSparkItems.contains(item.id)
+        let using = owned && model.profile.avatarPreset == .mistik && model.profile.photoFile == nil
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 14) {
+                ZStack {
+                    MistikCharacterAvatar(size: 74, animated: !model.settings.reduceMotion, interactive: true)
+                    MistikFrameRing(size: 74, animated: !model.settings.reduceMotion)
+                }
+                .frame(width: 92, height: 92)
+
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(spacing: 6) {
+                        Text(item.title)
+                            .font(.headline.weight(.bold))
+                            .foregroundStyle(model.palette.text)
+                        Text("YENİ")
+                            .font(.system(size: 10, weight: .heavy))
+                            .foregroundStyle(Color(hex: "0B111C"))
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(
+                                LinearGradient(
+                                    colors: [MistikPalette.turquoise, MistikPalette.orange],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .clipShape(Capsule())
+                    }
+                    Text(item.detail)
+                        .font(.caption)
+                        .foregroundStyle(model.palette.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("\(item.price) Spark")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(MistikPalette.turquoise)
+                }
+                Spacer(minLength: 4)
+            }
+
+            HStack(spacing: 8) {
+                perkPill("10 Çıkartma", color: MistikPalette.turquoise)
+                perkPill("Arama Anim.", color: MistikPalette.orange)
+                perkPill("Titreşim & Zil", color: MistikPalette.hotPink)
+                Spacer()
+                Button {
+                    Task { await act(on: item, owned: owned, using: using) }
+                } label: {
+                    Text(buttonTitle(owned: owned, using: using))
+                        .font(.caption.weight(.bold))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .background(
+                            using
+                            ? AnyShapeStyle(model.palette.elevated)
+                            : AnyShapeStyle(LinearGradient(colors: [MistikPalette.turquoise, MistikPalette.orange], startPoint: .leading, endPoint: .trailing))
+                        )
+                        .foregroundStyle(using ? model.palette.text : Color.white)
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(KODEPressButtonStyle())
+                .disabled(buyingItemID != nil || using)
+            }
+        }
+        .padding(14)
+        .background(model.palette.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .stroke(
+                    LinearGradient(
+                        colors: [MistikPalette.turquoise.opacity(0.6), MistikPalette.orange.opacity(0.55), MistikPalette.hotPink.opacity(0.5)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1.2
+                )
+        )
+    }
+
+    private func perkPill(_ text: String, color: Color) -> some View {
+        Text(text)
+            .font(.system(size: 10, weight: .semibold))
+            .foregroundStyle(color)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 4)
+            .background(color.opacity(0.14))
+            .clipShape(Capsule())
     }
 
     private func storeRow(_ item: SparkStoreItem) -> some View {
@@ -96,7 +204,7 @@ struct SparkStoreSheet: View {
                     .clipShape(Capsule())
             }
             .buttonStyle(KODEPressButtonStyle())
-            .disabled(buying || using)
+            .disabled(buyingItemID != nil || using)
         }
         .padding(14)
         .background(model.palette.surface)
@@ -111,12 +219,17 @@ struct SparkStoreSheet: View {
 
     private func act(on item: SparkStoreItem, owned: Bool, using: Bool) async {
         guard !using else { return }
-        buying = true
-        defer { buying = false }
+        buyingItemID = item.id
+        defer { buyingItemID = nil }
         if owned {
-            model.equipSparkAvatar()
+            model.equipSparkAvatar(itemID: item.id)
         } else {
-            await model.purchaseSparkItem(item.id)
+            let unlocked = await model.purchaseSparkItem(item.id)
+            if unlocked && item.id == SparkStoreCatalog.mistikAvatarItemID {
+                withAnimation(.easeOut(duration: 0.25)) {
+                    showMistikUnlock = true
+                }
+            }
         }
     }
 }

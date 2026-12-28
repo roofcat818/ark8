@@ -147,9 +147,25 @@ struct IdentityProfileSettings: View {
                 settingsFooter("Profil fotoğrafı eklediğinde konum ve cihaz bilgileri (EXIF) otomatik silinir. İstediğin zaman değiştirebilir veya silebilirsin.")
 
                 KODEGroupedCard(title: "Avatar Seç") {
-                    VStack(spacing: 10) {
+                    VStack(spacing: 12) {
                         AvatarPresetPicker { preset in
                             model.chooseAvatarPreset(preset)
+                        }
+                        if model.profile.avatarPreset == .mistik && model.profile.photoFile == nil {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Picker("Profil avatarı", selection: Binding(
+                                    get: { model.profile.avatarAnimated },
+                                    set: { model.setAvatarAnimated($0) }
+                                )) {
+                                    Text("Animasyonlu").tag(true)
+                                    Text("Hareketsiz").tag(false)
+                                }
+                                .pickerStyle(.segmented)
+                                Text("Yalnızca profil avatarının hareketini açar veya kapatır; arama, titreşim ve çıkartmalar her zaman çalışır.")
+                                    .font(KODEType.caption)
+                                    .foregroundStyle(model.palette.secondary)
+                            }
+                            .padding(.top, 4)
                         }
                     }
                     .padding(14)

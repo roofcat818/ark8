@@ -846,10 +846,14 @@ struct AlanRoomChatScreen: View {
                         .padding(.vertical, 6)
                     }
                     if showDrawer {
-                        EmojiStickerDrawer { emoji in
+                        EmojiStickerDrawer(onEmoji: { emoji in
                             draft += emoji
                             showDrawer = false
-                        }
+                        }, onMistikSticker: { sticker in
+                            model.sendAlanMistikSticker(sticker, alan: alan, room: room, replyTo: replyTo?.id)
+                            replyTo = nil
+                            showDrawer = false
+                        })
                     }
                     if showGIF {
                         GIFDrawer { gif in
@@ -1156,6 +1160,8 @@ struct AlanRoomChatScreen: View {
                 .foregroundStyle(model.palette.secondary)
         } else if message.kind == .voice || ChatRenderRules.isVoiceMedia(message.text) {
             VoiceNoteBubble(message: message)
+        } else if let sticker = KODEStickerWire.parse(message.text) {
+            MistikStickerBubble(sticker: sticker, outgoing: message.outgoing)
         } else if MediaCard.parse(message.text) != nil {
             MediaBubble(message: message)
         } else if ChatKodeLink.isRemoteMediaMessage(message.text) {

@@ -82,6 +82,17 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
         playEffectSound("fx-nudge")
     }
 
+    func playMistikEffectSound() {
+        playEffectSound("fx-mistik")
+    }
+
+    func playMistikNudgeBurst(playSound: Bool = true) {
+        nudgeBurst()
+        if playSound && !CallAudioController.sessionHeld {
+            playEffectSound("fx-mistik-nudge")
+        }
+    }
+
     func playCallTone(_ name: String, loop: Bool) {
         stopCallTone()
         let url = Bundle.main.url(forResource: name, withExtension: "caf")

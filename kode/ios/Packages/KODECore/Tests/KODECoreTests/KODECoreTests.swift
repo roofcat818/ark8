@@ -1341,6 +1341,29 @@ final class KODECoreTests: XCTestCase {
         XCTAssertEqual(SparkStoreCatalog.sparkAvatarFinalPrice, 50)
         XCTAssertEqual(SparkStoreCatalog.sparkAvatarTestPrice, 1)
         XCTAssertEqual(SparkStoreCatalog.sparkAvatarPrice, SparkStoreCatalog.sparkAvatarTestPrice)
+        XCTAssertEqual(SparkStoreCatalog.mistikAvatarItemID, "spark_avatar_mistik")
+        XCTAssertEqual(SparkStoreCatalog.mistikAvatarPrice, 1)
+        XCTAssertEqual(SparkStoreCatalog.requiredItemID(forAvatarPreset: "spark"), "spark_avatar")
+        XCTAssertEqual(SparkStoreCatalog.requiredItemID(forAvatarPreset: "mistik"), "spark_avatar_mistik")
+        XCTAssertNil(SparkStoreCatalog.requiredItemID(forAvatarPreset: "classic_1"))
+        XCTAssertTrue(SparkStoreCatalog.isSparkPremiumPreset("mistik"))
+        XCTAssertTrue(SparkStoreCatalog.isMistikPreset("mistik"))
+        XCTAssertFalse(SparkStoreCatalog.isMistikPreset("spark"))
+    }
+
+    func testMistikStickerWireAndOwnershipEnforcement() {
+        XCTAssertEqual(MistikSticker.all.count, 10)
+        XCTAssertEqual(Set(MistikSticker.all.map(\.id)).count, 10)
+        for sticker in MistikSticker.all {
+            let encoded = KODEStickerWire.encode(sticker)
+            XCTAssertEqual(KODEStickerWire.parse(encoded), sticker)
+            XCTAssertEqual(KODEStickerWire.previewText(for: encoded), "Sparkle Mıstık · \(sticker.caption)")
+        }
+        XCTAssertNil(KODEStickerWire.parse("merhaba"))
+        XCTAssertNil(KODEStickerWire.parse("[[kode:sticker:mistik:olmayan]]"))
+        XCTAssertFalse(KODEStickerWire.canSend(pack: MistikSticker.packID, ownedItems: []))
+        XCTAssertFalse(KODEStickerWire.canSend(pack: MistikSticker.packID, ownedItems: [SparkStoreCatalog.sparkAvatarItemID]))
+        XCTAssertTrue(KODEStickerWire.canSend(pack: MistikSticker.packID, ownedItems: [SparkStoreCatalog.mistikAvatarItemID]))
     }
 
     func testWorldStoryGroupingAndNavigation() {

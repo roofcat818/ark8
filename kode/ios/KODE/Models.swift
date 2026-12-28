@@ -23,6 +23,7 @@ struct Contact: Identifiable, Codable, Equatable {
     var blocked: Bool = false
     var avatarPreset: String = "classic_1"
     var avatarFrame: String? = nil
+    var avatarAnimated: Bool = true
     var isInitiator: Bool = true
     var inboxToken: String = ""
     var bio: String = ""
@@ -49,7 +50,7 @@ struct Contact: Identifiable, Codable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case id, displayName, statusText, agreementPub, signingPub, verified, blockedUnknown, isDemo
-        case localNickname, archived, blocked, avatarPreset, avatarFrame, isInitiator, inboxToken
+        case localNickname, archived, blocked, avatarPreset, avatarFrame, avatarAnimated, isInitiator, inboxToken
         case bio, presence, photoFile, avatarHidden, aboutHidden, nowPlaying, lastSeenAt, keyChanged
         case username, hideUsername, chatHidden, friendship
     }
@@ -90,7 +91,7 @@ struct Contact: Identifiable, Codable, Equatable {
         self.archived = archived
         self.blocked = blocked
         self.avatarPreset = avatarPreset
-        self.avatarFrame = avatarPreset == AvatarPreset.spark.rawValue ? "spark" : nil
+        self.avatarFrame = AvatarPreset.parse(avatarPreset).frameID
         self.isInitiator = isInitiator
         self.inboxToken = inboxToken.isEmpty ? BlindMailbox.inboxTokenHex(agreementPublic: agreementPub) : inboxToken
         self.bio = bio
@@ -117,7 +118,8 @@ struct Contact: Identifiable, Codable, Equatable {
         archived = try c.decodeIfPresent(Bool.self, forKey: .archived) ?? false
         blocked = try c.decodeIfPresent(Bool.self, forKey: .blocked) ?? false
         avatarPreset = try c.decodeIfPresent(String.self, forKey: .avatarPreset) ?? "classic_1"
-        avatarFrame = try c.decodeIfPresent(String.self, forKey: .avatarFrame)
+        avatarFrame = try c.decodeIfPresent(String.self, forKey: .avatarFrame) ?? AvatarPreset.parse(avatarPreset).frameID
+        avatarAnimated = try c.decodeIfPresent(Bool.self, forKey: .avatarAnimated) ?? true
         isInitiator = try c.decodeIfPresent(Bool.self, forKey: .isInitiator) ?? true
         let storedInbox = try c.decodeIfPresent(String.self, forKey: .inboxToken) ?? ""
         inboxToken = storedInbox.isEmpty ? BlindMailbox.inboxTokenHex(agreementPublic: agreementPub) : storedInbox
@@ -426,6 +428,7 @@ struct NudgeBurstState: Equatable {
     var name: String
     var trigger: Int
     var spark: Bool = false
+    var mistik: Bool = false
 }
 
 enum EmojiEffect: String, Equatable {
@@ -560,16 +563,26 @@ enum AvatarPreset: String, Codable, CaseIterable, Identifiable {
     case classicOne = "classic_1"
     case classicTwo = "classic_2"
     case spark = "spark"
+    case mistik = "mistik"
 
     static let standart = AvatarPreset.classicOne
 
     var id: String { rawValue }
-    var isFree: Bool { self != .spark }
+    var isFree: Bool { self != .spark && self != .mistik }
+    var isSparkPremium: Bool { self == .spark || self == .mistik }
+    var requiredStoreItemID: String? {
+        switch self {
+        case .spark: return SparkStoreCatalog.sparkAvatarItemID
+        case .mistik: return SparkStoreCatalog.mistikAvatarItemID
+        default: return nil
+        }
+    }
     var turkishLabel: String {
         switch self {
         case .classicOne: return "Klasik"
         case .classicTwo: return "Gece"
         case .spark: return "Spark"
+        case .mistik: return SparkStoreCatalog.mistikCharacterName
         }
     }
     var symbol: String {
@@ -577,9 +590,16 @@ enum AvatarPreset: String, Codable, CaseIterable, Identifiable {
         case .classicOne: return "person.crop.circle"
         case .classicTwo: return "moon.circle"
         case .spark: return "sparkle"
+        case .mistik: return "sparkles"
         }
     }
-    var frameID: String? { self == .spark ? "spark" : nil }
+    var frameID: String? {
+        switch self {
+        case .spark: return "spark"
+        case .mistik: return "mistik"
+        default: return nil
+        }
+    }
 
     init(from decoder: Decoder) throws {
         let raw = try decoder.singleValueContainer().decode(String.self)
@@ -588,6 +608,7 @@ enum AvatarPreset: String, Codable, CaseIterable, Identifiable {
 
     static func parse(_ raw: String) -> AvatarPreset {
         switch raw {
+        case AvatarPreset.mistik.rawValue, "mistik": return .mistik
         case AvatarPreset.spark.rawValue, "spark": return .spark
         case AvatarPreset.classicTwo.rawValue, "gece": return .classicTwo
         default: return .classicOne
@@ -615,12 +636,13 @@ struct ProfileState: Codable, Equatable {
     var photoFile: String? = nil
     var presence: PresenceStatus = .online
     var avatarPreset: AvatarPreset = .classicOne
+    var avatarAnimated: Bool = true
     var setupComplete: Bool = false
     var nowPlaying: NowPlayingTrack? = nil
     var lastSeenAt: Date? = nil
 
     enum CodingKeys: String, CodingKey {
-        case displayName, statusText, bio, avatarSymbol, photoFile, presence, avatarPreset, setupComplete, nowPlaying, lastSeenAt
+        case displayName, statusText, bio, avatarSymbol, photoFile, presence, avatarPreset, avatarAnimated, setupComplete, nowPlaying, lastSeenAt
         case presenceNote, presenceManual, presenceExpiresAt, notes, selectedNoteIndex
     }
 
@@ -641,6 +663,7 @@ struct ProfileState: Codable, Equatable {
         photoFile = try c.decodeIfPresent(String.self, forKey: .photoFile)
         presence = try c.decodeIfPresent(PresenceStatus.self, forKey: .presence) ?? .online
         avatarPreset = try c.decodeIfPresent(AvatarPreset.self, forKey: .avatarPreset) ?? .classicOne
+        avatarAnimated = try c.decodeIfPresent(Bool.self, forKey: .avatarAnimated) ?? true
         setupComplete = try c.decodeIfPresent(Bool.self, forKey: .setupComplete) ?? false
         nowPlaying = try c.decodeIfPresent(NowPlayingTrack.self, forKey: .nowPlaying)
         lastSeenAt = try c.decodeIfPresent(Date.self, forKey: .lastSeenAt)
@@ -653,6 +676,7 @@ struct ProfileState: Codable, Equatable {
             presence: PresenceRules.visibleToOthers(presence.kind).rawValue,
             avatarStyle: avatarPreset.rawValue,
             avatarFrame: avatarPreset.frameID,
+            avatarAnimated: avatarAnimated,
             photoJPEG: photoJPEG,
             shareAvatar: shareAvatar,
             shareAbout: shareAbout,

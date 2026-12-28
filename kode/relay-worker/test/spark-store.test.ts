@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SPARK_AVATAR_ITEM, SPARK_AVATAR_PRICE } from "../src/sparkstore";
+import { SPARK_AVATAR_ITEM, SPARK_AVATAR_MISTIK_ITEM, SPARK_AVATAR_MISTIK_PRICE, SPARK_AVATAR_PRICE } from "../src/sparkstore";
 import { makeIdentity, signedJson } from "./helpers";
 
 async function identityHex(publicKey: Uint8Array): Promise<string> {
@@ -33,7 +33,10 @@ describe("Spark store purchases", () => {
     const empty = (await inventory.json()) as { balance: number; owned: string[]; catalog: { id: string; price: number }[] };
     expect(empty.balance).toBe(0);
     expect(empty.owned).toEqual([]);
-    expect(empty.catalog).toEqual([{ id: SPARK_AVATAR_ITEM, price: SPARK_AVATAR_PRICE }]);
+    expect(empty.catalog).toEqual([
+      { id: SPARK_AVATAR_ITEM, price: SPARK_AVATAR_PRICE },
+      { id: SPARK_AVATAR_MISTIK_ITEM, price: SPARK_AVATAR_MISTIK_PRICE },
+    ]);
 
     const broke = await signedJson(buyer, "/v1/store/purchase", { item: SPARK_AVATAR_ITEM, requestId: "req-broke-01" });
     expect(broke.status).toBe(402);
@@ -73,5 +76,30 @@ describe("Spark store purchases", () => {
 
     const unknown = await signedJson(author, "/v1/store/purchase", { item: "gold_frame", requestId: "req-buy-0003" });
     expect(unknown.status).toBe(400);
+  });
+
+  it("enforces Sparks and persists ownership for Mıstık animated avatar bundle", async () => {
+    const buyer = await makeIdentity();
+    const actor = await makeIdentity();
+
+    const broke = await signedJson(buyer, "/v1/store/purchase", { item: SPARK_AVATAR_MISTIK_ITEM, requestId: "req-mistik-broke" });
+    if (broke.status === 503) return;
+    expect(broke.status).toBe(402);
+
+    const ready = await grantSpark(buyer, actor, "mistikparent0001");
+    if (!ready) return;
+
+    const buy = await signedJson(buyer, "/v1/store/purchase", { item: SPARK_AVATAR_MISTIK_ITEM, requestId: "req-mistik-0001" });
+    expect(buy.status).toBe(200);
+    const bought = (await buy.json()) as { alreadyOwned: boolean; balance: number; owned: string[] };
+    expect(bought.alreadyOwned).toBe(false);
+    expect(bought.balance).toBe(0);
+    expect(bought.owned).toContain(SPARK_AVATAR_MISTIK_ITEM);
+
+    const inv = await signedJson(buyer, "/v1/store/inventory", {});
+    expect(inv.status).toBe(200);
+    const snap = (await inv.json()) as { balance: number; owned: string[] };
+    expect(snap.owned).toContain(SPARK_AVATAR_MISTIK_ITEM);
+    expect(snap.balance).toBe(0);
   });
 });

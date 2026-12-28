@@ -4,9 +4,11 @@ enum KODEAvatarStyle {
     case classicOne
     case classicTwo
     case spark
+    case mistik
 
     static func from(preset: String) -> KODEAvatarStyle {
         switch AvatarPreset.parse(preset) {
+        case .mistik: return .mistik
         case .spark: return .spark
         case .classicTwo: return .classicTwo
         case .classicOne: return .classicOne
@@ -25,6 +27,14 @@ struct KODEMascotAvatar: View {
     var animated: Bool = true
 
     var body: some View {
+        if style == .mistik {
+            MistikCharacterAvatar(size: size, animated: animated)
+        } else {
+            mascotBody
+        }
+    }
+
+    private var mascotBody: some View {
         TimelineView(.animation(minimumInterval: style == .spark && animated ? 1.0 / 24.0 : 10, paused: style != .spark || !animated)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
             let pulse = style == .spark && animated ? 0.5 + 0.5 * sin(t * 1.7) : 0.5
@@ -70,6 +80,8 @@ struct KODEMascotAvatar: View {
             return [Color(hex: "93C5FD"), Color(hex: "1E3A8A"), Color(hex: "0B111C")]
         case .spark:
             return [Color(hex: "FFF4C2"), Color(hex: "F5B544"), Color(hex: "7C3AED")]
+        case .mistik:
+            return [MistikPalette.turquoise, MistikPalette.stageBg, MistikPalette.deepBg]
         }
     }
 
@@ -77,7 +89,7 @@ struct KODEMascotAvatar: View {
         switch style {
         case .classicOne: return "person.fill"
         case .classicTwo: return "moon.fill"
-        case .spark: return "sparkles"
+        case .spark, .mistik: return "sparkles"
         }
     }
 }
@@ -88,7 +100,9 @@ struct AvatarFrameRing: View {
     var animated: Bool = true
 
     var body: some View {
-        if frameID == "spark" {
+        if frameID == "mistik" {
+            MistikFrameRing(size: size, animated: animated)
+        } else if frameID == "spark" {
             TimelineView(.animation(minimumInterval: animated ? 1.0 / 20.0 : 10, paused: !animated)) { context in
                 let t = context.date.timeIntervalSinceReferenceDate
                 Circle()
@@ -114,13 +128,13 @@ struct AvatarPresetPicker: View {
     var onPick: (AvatarPreset) -> Void
 
     private var shownPresets: [AvatarPreset] {
-        includeSpark ? AvatarPreset.allCases : AvatarPreset.allCases.filter { $0 != .spark }
+        includeSpark ? AvatarPreset.allCases : AvatarPreset.allCases.filter { $0.isFree }
     }
 
     var body: some View {
         HStack(spacing: 10) {
             ForEach(shownPresets) { preset in
-                let locked = preset == .spark && !model.ownedSparkItems.contains("spark_avatar")
+                let locked = preset.requiredStoreItemID.map { !model.ownedSparkItems.contains($0) } ?? false
                 Button {
                     if locked {
                         model.showSpark = true
@@ -130,7 +144,7 @@ struct AvatarPresetPicker: View {
                 } label: {
                     VStack(spacing: 6) {
                         ZStack {
-                            KODEMascotAvatar(style: KODEAvatarStyle.from(preset: preset), size: 54, accent: model.palette.accent, animated: preset == .spark && !model.settings.reduceMotion)
+                            KODEMascotAvatar(style: KODEAvatarStyle.from(preset: preset), size: 54, accent: model.palette.accent, animated: preset.isSparkPremium && !model.settings.reduceMotion)
                             AvatarFrameRing(frameID: preset.frameID, size: 54, animated: !model.settings.reduceMotion)
                             if locked {
                                 Circle().fill(Color.black.opacity(0.45)).frame(width: 54, height: 54)

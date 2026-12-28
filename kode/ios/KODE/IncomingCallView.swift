@@ -10,8 +10,12 @@ struct IncomingCallView: View {
         model.contacts.first(where: { $0.id == call.contactID })
     }
 
+    private var mistikCall: Bool {
+        model.callUsesMistikAnimation(contactID: call.contactID)
+    }
+
     private var sparkCaller: Bool {
-        model.usesSparkAvatar(personID: call.contactID)
+        !mistikCall && model.usesSparkAvatar(personID: call.contactID)
     }
 
     private var quiet: Bool { reduceMotion || model.settings.reduceMotion }
@@ -58,7 +62,9 @@ struct IncomingCallView: View {
 
     @ViewBuilder
     private var background: some View {
-        if sparkCaller {
+        if mistikCall {
+            MistikCallBackdrop(quiet: quiet)
+        } else if sparkCaller {
             TimelineView(.animation(minimumInterval: quiet ? 10 : 1.0 / 24.0, paused: quiet)) { context in
                 let t = context.date.timeIntervalSinceReferenceDate
                 LinearGradient(
@@ -83,6 +89,16 @@ struct IncomingCallView: View {
     }
 
     private var avatarStage: some View {
+        Group {
+            if mistikCall {
+                MistikCallStageView(size: 186, quiet: quiet, ringing: true)
+            } else {
+                standardAvatarStage
+            }
+        }
+    }
+
+    private var standardAvatarStage: some View {
         ZStack {
             if !quiet {
                 ForEach(0..<3, id: \.self) { index in

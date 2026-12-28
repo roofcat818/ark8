@@ -1118,16 +1118,25 @@ extension AppModel {
             ownedSparkItems = Set(inventory.owned)
             UserDefaults.standard.set(Array(ownedSparkItems), forKey: "kode.ownedSparkItems")
             if !inventory.catalog.isEmpty {
-                sparkCatalog = inventory.catalog.map {
-                    SparkStoreItem(
-                        id: $0.id,
-                        title: $0.id == SparkStoreCatalog.sparkAvatarItemID ? "Spark avatar" : $0.id,
+                let mapped = inventory.catalog.map { entry -> SparkStoreItem in
+                    if entry.id == SparkStoreCatalog.mistikAvatarItemID {
+                        return SparkStoreItem(
+                            id: entry.id,
+                            title: SparkStoreCatalog.mistikCharacterName,
+                            detail: "Canlı Chibi karakter, sparklı özel çerçeve, 10 çıkartma, arama animasyonu, zil sesi ve Sparkle titreşim baskını",
+                            price: entry.price
+                        )
+                    }
+                    return SparkStoreItem(
+                        id: entry.id,
+                        title: entry.id == SparkStoreCatalog.sparkAvatarItemID ? "Spark avatar" : entry.id,
                         detail: "Animasyonlu profil ve kendi çerçevesi",
-                        price: $0.price
+                        price: entry.price
                     )
                 }
+                sparkCatalog = mapped.sorted { a, _ in a.id == SparkStoreCatalog.mistikAvatarItemID }
             }
-            if profile.avatarPreset == .spark && !ownedSparkItems.contains(SparkStoreCatalog.sparkAvatarItemID) {
+            if let req = profile.avatarPreset.requiredStoreItemID, !ownedSparkItems.contains(req) {
                 profile.avatarPreset = .classicOne
                 persist()
             }
@@ -1136,44 +1145,53 @@ extension AppModel {
         sparkCount = FeedScore.sparkCount(from: await relay.fetchScore())
     }
 
-    func purchaseSparkItem(_ itemID: String) async {
+    @discardableResult
+    func purchaseSparkItem(_ itemID: String) async -> Bool {
         let requestId = UUID().uuidString.replacingOccurrences(of: "-", with: "")
         guard let result = await relay.purchaseStoreItem(item: itemID, requestId: requestId) else {
             toast = "Satın alma tamamlanamadı"
-            return
+            return false
         }
         if result.code == "insufficient_sparks" {
             toast = "Yeterli Spark yok"
             await refreshSparkStore()
-            return
+            return false
         }
         guard result.ok else {
             toast = "Satın alma tamamlanamadı"
-            return
+            return false
         }
         sparkCount = FeedScore.sparkCount(from: result.balance)
         ownedSparkItems = Set(result.owned)
         UserDefaults.standard.set(Array(ownedSparkItems), forKey: "kode.ownedSparkItems")
-        if itemID == SparkStoreCatalog.sparkAvatarItemID {
-            equipSparkAvatar()
+        if itemID == SparkStoreCatalog.mistikAvatarItemID {
+            equipSparkAvatar(itemID: itemID)
+            haptics.playMistikNudgeBurst()
+            return true
         }
+        if itemID == SparkStoreCatalog.sparkAvatarItemID {
+            equipSparkAvatar(itemID: itemID)
+            return true
+        }
+        return true
     }
 
-    func equipSparkAvatar() {
-        guard ownedSparkItems.contains(SparkStoreCatalog.sparkAvatarItemID) else {
+    func equipSparkAvatar(itemID: String = SparkStoreCatalog.sparkAvatarItemID) {
+        guard ownedSparkItems.contains(itemID) else {
             showSpark = true
             return
         }
+        let targetPreset: AvatarPreset = itemID == SparkStoreCatalog.mistikAvatarItemID ? .mistik : .spark
         updateProfile {
-            $0.avatarPreset = .spark
-            $0.avatarSymbol = AvatarPreset.spark.symbol
+            $0.avatarPreset = targetPreset
+            $0.avatarSymbol = targetPreset.symbol
             $0.photoFile = nil
         }
-        toast = "Spark avatar kullanılıyor"
+        toast = targetPreset == .mistik ? "Sparkle Mıstık kullanılıyor" : "Spark avatar kullanılıyor"
     }
 
     func chooseAvatarPreset(_ preset: AvatarPreset) {
-        if preset == .spark && !ownedSparkItems.contains(SparkStoreCatalog.sparkAvatarItemID) {
+        if let req = preset.requiredStoreItemID, !ownedSparkItems.contains(req) {
             showSpark = true
             return
         }
@@ -1182,6 +1200,26 @@ extension AppModel {
             $0.avatarSymbol = preset.symbol
             $0.photoFile = nil
         }
+    }
+
+    func sendGroupMistikSticker(_ sticker: MistikSticker, group: KodeGroup, replyTo: String? = nil) {
+        guard KODEStickerWire.canSend(pack: MistikSticker.packID, ownedItems: ownedSparkItems) else {
+            toast = "Bu çıkartmalar Sparkle Mıstık paketiyle açılır"
+            showSpark = true
+            return
+        }
+        haptics.playMistikEffectSound()
+        sendGroupText(KODEStickerWire.encode(sticker), group: group, replyTo: replyTo)
+    }
+
+    func sendAlanMistikSticker(_ sticker: MistikSticker, alan: KodeAlan, room: KodeAlanRoom, replyTo: String? = nil) {
+        guard KODEStickerWire.canSend(pack: MistikSticker.packID, ownedItems: ownedSparkItems) else {
+            toast = "Bu çıkartmalar Sparkle Mıstık paketiyle açılır"
+            showSpark = true
+            return
+        }
+        haptics.playMistikEffectSound()
+        sendAlanRoomText(KODEStickerWire.encode(sticker), alan: alan, room: room, replyTo: replyTo)
     }
 
     func ownFeedAuthorName() -> String {

@@ -107,10 +107,14 @@ struct ChatScreen: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
-                if showDrawer { EmojiStickerDrawer { emoji in
+                if showDrawer { EmojiStickerDrawer(onEmoji: { emoji in
                     draft += emoji
                     showDrawer = false
-                } }
+                }, onMistikSticker: { sticker in
+                    model.sendMistikSticker(sticker, to: contact, replyTo: replyTo?.id)
+                    replyTo = nil
+                    showDrawer = false
+                }) }
                 if showGIF { GIFDrawer { gif in
                     model.sendGIF(gif, to: contact)
                     showGIF = false
@@ -567,6 +571,8 @@ struct ChatScreen: View {
                     }
                 } else if message.kind == .videoNote {
                     VideoNoteBubble(message: message)
+                } else if message.kind == .text, let sticker = KODEStickerWire.parse(message.text) {
+                    MistikStickerBubble(sticker: sticker, outgoing: message.outgoing)
                 } else if message.kind == .text, ChatKodeLink.isRemoteMediaMessage(message.text) {
                     GIFBubble(url: GIFProxy.displayURL(message.text))
                 } else if message.kind == .feedVideo, let card = message.feedCard {
@@ -1268,24 +1274,30 @@ struct GIFBubble: View {
 
 struct EmojiStickerDrawer: View {
     var onEmoji: (String) -> Void
+    var onMistikSticker: ((MistikSticker) -> Void)? = nil
     @State private var query = ""
     @State private var category = "Yüzler"
     @State private var recents: [String] = UserDefaults.standard.stringArray(forKey: "kode.emoji.recents") ?? []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            TextField("Emoji ara", text: $query)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-            Text("Efektli Emojiler").font(.caption.weight(.semibold))
-            HStack(spacing: 10) {
-                ForEach(["❤️","💔","💦","💋","😡","❄️","🎄","🌧️"], id: \.self) { item in
-                    Button(item) { onEmoji(item) }
-                        .font(.title)
+            if category != "Sparkle Mıstık" {
+                TextField("Emoji ara", text: $query)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                Text("Efektli Emojiler").font(.caption.weight(.semibold))
+                HStack(spacing: 10) {
+                    ForEach(["❤️","💔","💦","💋","😡","❄️","🎄","🌧️"], id: \.self) { item in
+                        Button(item) { onEmoji(item) }
+                            .font(.title)
+                    }
                 }
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack {
+                    if onMistikSticker != nil {
+                        chip("Sparkle Mıstık")
+                    }
                     chip("Son Kullanılanlar")
                     ForEach(EmojiCatalog.categories, id: \.0) { item in
                         chip(item.0)
@@ -1293,17 +1305,21 @@ struct EmojiStickerDrawer: View {
                 }
             }
             ScrollView {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 8), spacing: 8) {
-                    ForEach(visibleEmojis, id: \.self) { item in
-                        Button(item) {
-                            remember(item)
-                            onEmoji(item)
+                if category == "Sparkle Mıstık", let onMistikSticker {
+                    MistikStickerPackGrid(onSelect: onMistikSticker)
+                } else {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 8), spacing: 8) {
+                        ForEach(visibleEmojis, id: \.self) { item in
+                            Button(item) {
+                                remember(item)
+                                onEmoji(item)
+                            }
+                            .font(.title3)
                         }
-                        .font(.title3)
                     }
                 }
             }
-            .frame(maxHeight: 220)
+            .frame(maxHeight: 230)
         }
         .padding(12)
     }
