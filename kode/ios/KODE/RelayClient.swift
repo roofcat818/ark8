@@ -709,6 +709,30 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         return .empty
     }
 
+    /// One-shot non-blocking drain across the user's inbox and all watched group/Alan mailboxes (used on background APNs wake).
+    func drainAllMailboxesOnce(fallbackURLString: String? = nil, maxPasses: Int = 2) async -> Bool {
+        if httpBase == nil, let url = fallbackURLString, let endpoint = Self.normalized(url) {
+            httpBase = endpoint.httpBase
+        } else if httpBase == nil {
+            httpBase = URL(string: RelayConfig.baseURL)
+        }
+        let boxes = watchedMailboxes()
+        guard !boxes.isEmpty else { return false }
+        var deliveredAny = false
+        for _ in 0..<max(1, maxPasses) {
+            var passDelivered = false
+            for box in boxes {
+                let outcome = await pollOnce(mailbox: box, wait: false)
+                if outcome == .deliveredNew {
+                    passDelivered = true
+                    deliveredAny = true
+                }
+            }
+            if !passDelivered { break }
+        }
+        return deliveredAny
+    }
+
     private func pollOnce(mailbox: String, wait: Bool = true) async -> PollBackoff.Outcome {
         guard let base = httpBase else { return .failed }
         var request = URLRequest(url: base.appendingPathComponent("v1/poll"))

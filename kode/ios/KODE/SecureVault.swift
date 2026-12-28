@@ -43,10 +43,15 @@ final class SecureVault {
         var outbox: [OutboxItem] = []
         var pendingInvites: [PendingInvite] = []
         var feedActivity: [FeedActivityItem] = []
+        var pinnedMessageIDs: [String: String] = [:]
+        var threadPolls: [String: KodePollState] = [:]
+        var closeFriendIDs: [String] = []
+        var feedItemKeys: [String: Data] = [:]
 
         enum CodingKeys: String, CodingKey {
             case contacts, messages, calls, profile, settings, sessions, onboarded
             case groups, alanlar, feedItems, feedKeys, outbox, pendingInvites, feedActivity
+            case pinnedMessageIDs, threadPolls, closeFriendIDs, feedItemKeys
         }
 
         init(
@@ -63,7 +68,11 @@ final class SecureVault {
             feedKeys: [String: Data] = [:],
             outbox: [OutboxItem] = [],
             pendingInvites: [PendingInvite] = [],
-            feedActivity: [FeedActivityItem] = []
+            feedActivity: [FeedActivityItem] = [],
+            pinnedMessageIDs: [String: String] = [:],
+            threadPolls: [String: KodePollState] = [:],
+            closeFriendIDs: [String] = [],
+            feedItemKeys: [String: Data] = [:]
         ) {
             self.contacts = contacts
             self.messages = messages
@@ -79,6 +88,10 @@ final class SecureVault {
             self.outbox = outbox
             self.pendingInvites = pendingInvites
             self.feedActivity = feedActivity
+            self.pinnedMessageIDs = pinnedMessageIDs
+            self.threadPolls = threadPolls
+            self.closeFriendIDs = closeFriendIDs
+            self.feedItemKeys = feedItemKeys
         }
 
         init(from decoder: Decoder) throws {
@@ -97,6 +110,10 @@ final class SecureVault {
             outbox = try c.decodeIfPresent([OutboxItem].self, forKey: .outbox) ?? []
             pendingInvites = try c.decodeIfPresent([PendingInvite].self, forKey: .pendingInvites) ?? []
             feedActivity = try c.decodeIfPresent([FeedActivityItem].self, forKey: .feedActivity) ?? []
+            pinnedMessageIDs = try c.decodeIfPresent([String: String].self, forKey: .pinnedMessageIDs) ?? [:]
+            threadPolls = try c.decodeIfPresent([String: KodePollState].self, forKey: .threadPolls) ?? [:]
+            closeFriendIDs = try c.decodeIfPresent([String].self, forKey: .closeFriendIDs) ?? []
+            feedItemKeys = try c.decodeIfPresent([String: Data].self, forKey: .feedItemKeys) ?? [:]
         }
     }
 

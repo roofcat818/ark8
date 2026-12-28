@@ -46,6 +46,8 @@ struct ThreadChatScreen: View {
     @StateObject private var telsizSession = TelsizComposerSession()
     @State private var preparingMedia = false
     @State private var revealID: String?
+    @State private var showPollComposer = false
+    @State private var jumpID: String?
 
     private var visibleMessages: [ChatMessage] {
         let thread = (model.messages(for: threadID) + model.callTimelineMessages(for: threadID)).sorted { $0.createdAt < $1.createdAt }
@@ -57,6 +59,13 @@ struct ThreadChatScreen: View {
     var body: some View {
         VStack(spacing: 0) {
             if let headerAccessory { headerAccessory }
+            if let pinned = model.pinnedMessage(for: threadID) {
+                PinnedMessageBanner(
+                    message: pinned,
+                    onTap: { jumpID = pinned.id },
+                    onUnpin: { model.unpinMessage(in: threadID) }
+                )
+            }
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: KODESpace.sm) {
@@ -113,6 +122,11 @@ struct ThreadChatScreen: View {
                 }
                 .onChange(of: keyboardScrollTick) { _, _ in
                     ChatScroll.scrollToBottom(proxy)
+                }
+                .onChange(of: jumpID) { _, id in
+                    guard let id else { return }
+                    ChatScroll.scrollTo(proxy, id: id)
+                    jumpID = nil
                 }
             }
         }
@@ -273,6 +287,8 @@ struct ThreadChatScreen: View {
                 }
                 if let call = model.callRecord(forTimelineMessage: message) {
                     CallSystemLine(call: call)
+                } else if let pollState = model.pollState(for: message.id) {
+                    PollBubbleCard(state: pollState)
                 } else if message.kind == .destructedVoice {
                     Text(TelsizLifecycle.destroyedCopy)
                         .italic()
@@ -381,6 +397,14 @@ struct ThreadChatScreen: View {
             }
             .contextMenu {
                 Button("Yanıtla") { replyTo = message }
+                Button {
+                    model.togglePin(message: message)
+                } label: {
+                    Label(
+                        model.isMessagePinned(message) ? "Sabitlemeyi Kaldır" : "Sabitle",
+                        systemImage: model.isMessagePinned(message) ? "pin.slash" : "pin"
+                    )
+                }
                 Button("Kopyala") {
                     UIPasteboard.general.string = message.text
                     model.toast = "Kopyalandı"
@@ -435,6 +459,11 @@ struct ThreadChatScreen: View {
                     Image(systemName: "face.smiling")
                         .font(.system(size: 18, weight: .semibold))
                 }
+                Button { showPollComposer = true } label: {
+                    Image(systemName: "chart.bar.xaxis")
+                        .font(.system(size: 17, weight: .semibold))
+                }
+                .accessibilityLabel("Anket oluştur")
                 TextField("Mesaj yaz...", text: $draft, axis: .vertical)
                     .onChange(of: draft) { _, value in
                         model.saveDraft(value, threadID: threadID)
@@ -484,6 +513,10 @@ struct ThreadChatScreen: View {
             preparingMedia = true
             showMediaPreview = true
             Task { await loadPicked(items) }
+        }
+        .sheet(isPresented: $showPollComposer) {
+            PollComposerSheet(threadID: threadID)
+                .environmentObject(model)
         }
         .sheet(isPresented: $showMediaPreview) {
             MediaSendPreview(items: $pendingMedia, preparing: preparingMedia) { prepared in

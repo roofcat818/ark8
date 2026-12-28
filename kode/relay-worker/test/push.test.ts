@@ -158,10 +158,11 @@ describe("sendAlertPush APNs wire format", () => {
       expect(headers["apns-priority"]).toBe("10");
       expect(headers["apns-collapse-id"]).toBe("evt-42");
       expect(headers.authorization?.startsWith("bearer ")).toBe(true);
-      const sentBody = JSON.parse(String(calls[0]?.init?.body)) as { aps: { alert: { title: string; body: string }; sound: string }; kodeKind: string };
+      const sentBody = JSON.parse(String(calls[0]?.init?.body)) as { aps: { alert: { title: string; body: string }; sound: string; "content-available"?: number }; kodeKind: string };
       expect(sentBody.aps.alert.title).toBe("KODE");
       expect(sentBody.aps.alert.body).toContain("titreşim");
       expect(sentBody.aps.sound).toBe("default");
+      expect(sentBody.aps["content-available"]).toBe(1);
       expect(sentBody.kodeKind).toBe("nudge");
 
       const gone = await sendAlertPush(fakeEnv, token, { kind: "dm" });

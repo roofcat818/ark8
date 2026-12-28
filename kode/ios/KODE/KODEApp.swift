@@ -9,15 +9,53 @@ final class PushNotificationBridge: NSObject, UNUserNotificationCenterDelegate {
     private(set) var latestToken = ""
     var onToken: ((String) -> Void)?
     var onTap: ((String?) -> Void)?
+    var onTapUserInfo: (([AnyHashable: Any]) -> Void)?
+    var onQuickReply: (([AnyHashable: Any], String, @escaping () -> Void) -> Void)?
+    var onBackgroundPush: (([AnyHashable: Any], @escaping (UIBackgroundFetchResult) -> Void) -> Void)?
 
     func configure(application: UIApplication) {
         let center = UNUserNotificationCenter.current()
         center.delegate = self
+        registerCategories(on: center)
         center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
             guard granted else { return }
             DispatchQueue.main.async {
                 application.registerForRemoteNotifications()
             }
+        }
+    }
+
+    private func registerCategories(on center: UNUserNotificationCenter) {
+        let replyAction = UNTextInputNotificationAction(
+            identifier: NotificationContentRules.quickReplyActionID,
+            title: "Yanıtla",
+            options: [],
+            textInputButtonTitle: "Gönder",
+            textInputPlaceholder: "Mesaj yaz..."
+        )
+        let replyCategory = UNNotificationCategory(
+            identifier: NotificationContentRules.quickReplyCategoryID,
+            actions: [replyAction],
+            intentIdentifiers: [],
+            options: [.customDismissAction]
+        )
+        let messageCategory = UNNotificationCategory(
+            identifier: NotificationContentRules.messageCategoryID,
+            actions: [],
+            intentIdentifiers: [],
+            options: []
+        )
+        center.setNotificationCategories([replyCategory, messageCategory])
+    }
+
+    func handleBackgroundRemoteNotification(
+        userInfo: [AnyHashable: Any],
+        completionHandler: @escaping (UIBackgroundFetchResult) -> Void
+    ) {
+        if let onBackgroundPush {
+            onBackgroundPush(userInfo, completionHandler)
+        } else {
+            completionHandler(.noData)
         }
     }
 
@@ -59,8 +97,23 @@ final class PushNotificationBridge: NSObject, UNUserNotificationCenterDelegate {
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
-        let kind = response.notification.request.content.userInfo["kodeKind"] as? String
-        onTap?(kind)
+        let userInfo = response.notification.request.content.userInfo
+        if response.actionIdentifier == NotificationContentRules.quickReplyActionID,
+           let textResponse = response as? UNTextInputNotificationResponse {
+            let trimmed = textResponse.userText.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty, let onQuickReply {
+                onQuickReply(userInfo, trimmed, completionHandler)
+                return
+            }
+            completionHandler()
+            return
+        }
+        let kind = userInfo["kodeKind"] as? String
+        if let onTapUserInfo {
+            onTapUserInfo(userInfo)
+        } else {
+            onTap?(kind)
+        }
         completionHandler()
     }
 }
@@ -78,6 +131,17 @@ final class KODEAppDelegate: NSObject, UIApplicationDelegate {
 
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
         _ = error
+    }
+
+    func application(
+        _ application: UIApplication,
+        didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+        fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
+    ) {
+        PushNotificationBridge.shared.handleBackgroundRemoteNotification(
+            userInfo: userInfo,
+            completionHandler: completionHandler
+        )
     }
 }
 

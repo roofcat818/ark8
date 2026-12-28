@@ -261,6 +261,12 @@ struct KodeFeedView: View {
                             .fill(KODESparkPalette.gradient)
                             .frame(width: 6, height: 6)
                     }
+                    if group.items.contains(where: \.isCloseFriendsStory) {
+                        Image(systemName: "star.fill")
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundStyle(Color(hex: "22C55E"))
+                    }
+                    }
                     Text(shownName)
                         .font(KODEType.micro.weight(hasUnseen ? .semibold : .regular))
                         .foregroundStyle(hasUnseen ? model.palette.text : model.palette.secondary)
@@ -831,6 +837,7 @@ struct StoryCreatorView: View {
     @State private var brushColorIndex = 0
     @State private var brushWidth: CGFloat = 5
     @State private var showWorldRulesGate = false
+    @State private var showCloseFriendsPicker = false
     @State private var filteredPreview: UIImage?
     private var textColor: Color { colors[colorIndex] }
     private var brushColor: Color { colors[brushColorIndex] }
@@ -1095,7 +1102,7 @@ struct StoryCreatorView: View {
                                 if publishing {
                                     ProgressView().tint(Color(hex: "0B111C"))
                                 }
-                                Text(publishing ? "Yükleniyor…" : (model.storyAudienceWorld ? "World’de paylaş" : "Hikâyende paylaş"))
+                                Text(publishing ? "Yükleniyor…" : (model.storyAudienceWorld ? "World’de paylaş" : (model.storyAudienceCloseFriends ? "Yakın Arkadaşlarla paylaş" : "Hikâyende paylaş")))
                                     .font(.subheadline.weight(.bold))
                             }
                             .foregroundStyle(Color(hex: "0B111C"))
@@ -1118,6 +1125,10 @@ struct StoryCreatorView: View {
                 .padding(.bottom, 12)
                 .background(.ultraThinMaterial)
             }
+        }
+        .sheet(isPresented: $showCloseFriendsPicker) {
+            CloseFriendsPickerSheet()
+                .environmentObject(model)
         }
         .sheet(isPresented: $showStickers) {
             NavigationStack {
@@ -1202,34 +1213,61 @@ struct StoryCreatorView: View {
     }
 
     private var audienceTogglePill: some View {
-        Button {
-            if model.storyAudienceWorld {
-                model.storyAudienceWorld = false
-            } else if model.worldRulesAccepted {
-                model.storyAudienceWorld = true
-            } else {
-                showWorldRulesGate = true
-            }
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: model.storyAudienceWorld ? "globe.europe.africa.fill" : "person.2.fill")
-                    .font(.caption.weight(.bold))
-                Text(model.storyAudienceWorld ? "KODE World" : "Arkadaşlar")
-                    .font(.caption.weight(.bold))
-            }
-            .foregroundStyle(model.storyAudienceWorld ? Color(hex: "6EE7A8") : .white)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 11)
-            .background(Color(hex: "1A2436").opacity(0.92))
-            .clipShape(Capsule())
-            .overlay(
-                Capsule().stroke(
-                    model.storyAudienceWorld ? Color(hex: "22C55E").opacity(0.75) : Color.white.opacity(0.2),
-                    lineWidth: 1
+        HStack(spacing: 6) {
+            Button {
+                if model.storyAudienceWorld {
+                    model.storyAudienceWorld = false
+                    model.storyAudienceCloseFriends = false
+                } else if model.storyAudienceCloseFriends {
+                    model.storyAudienceCloseFriends = false
+                    if model.worldRulesAccepted {
+                        model.storyAudienceWorld = true
+                    } else {
+                        showWorldRulesGate = true
+                    }
+                } else {
+                    model.storyAudienceCloseFriends = true
+                    if model.eligibleCloseFriends().isEmpty {
+                        showCloseFriendsPicker = true
+                    }
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: model.storyAudienceWorld ? "globe.europe.africa.fill" : (model.storyAudienceCloseFriends ? "star.fill" : "person.2.fill"))
+                        .font(.caption.weight(.bold))
+                    Text(model.storyAudienceWorld ? "World" : (model.storyAudienceCloseFriends ? "Yakın (\(model.eligibleCloseFriends().count))" : "Arkadaşlar"))
+                        .font(.caption.weight(.bold))
+                }
+                .foregroundStyle((model.storyAudienceWorld || model.storyAudienceCloseFriends) ? Color(hex: "6EE7A8") : .white)
+                .padding(.horizontal, 11)
+                .padding(.vertical, 11)
+                .background(Color(hex: "1A2436").opacity(0.92))
+                .clipShape(Capsule())
+                .overlay(
+                    Capsule().stroke(
+                        (model.storyAudienceWorld || model.storyAudienceCloseFriends) ? Color(hex: "22C55E").opacity(0.75) : Color.white.opacity(0.2),
+                        lineWidth: 1
+                    )
                 )
-            )
+            }
+            .buttonStyle(KODEPressButtonStyle())
+
+            if model.storyAudienceCloseFriends && !model.storyAudienceWorld {
+                Button {
+                    showCloseFriendsPicker = true
+                } label: {
+                    Image(systemName: "person.badge.plus")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Color(hex: "6EE7A8"))
+                        .frame(width: 36, height: 36)
+                        .background(Color(hex: "1A2436").opacity(0.92))
+                        .clipShape(Circle())
+                        .overlay(Circle().stroke(Color(hex: "22C55E").opacity(0.6), lineWidth: 1))
+                }
+                .buttonStyle(KODEPressButtonStyle())
+                .accessibilityLabel("Yakın arkadaşları düzenle")
+            }
         }
-        .buttonStyle(KODEPressButtonStyle())
     }
 
     private var storyTools: some View {
@@ -1422,9 +1460,14 @@ struct StoryCreatorView: View {
         publishError = nil
         Task {
             let rendered = renderStory(photoJPEG) ?? photoJPEG
-            let ok = model.storyAudienceWorld
-                ? await model.publishWorldStory(caption: overlay, imageJPEG: rendered)
-                : await model.publishFeed(caption: overlay, imageJPEG: rendered, story: true)
+            let ok: Bool
+            if model.storyAudienceWorld {
+                ok = await model.publishWorldStory(caption: overlay, imageJPEG: rendered)
+            } else if model.storyAudienceCloseFriends {
+                ok = await model.publishCloseFriendsStory(caption: overlay, imageJPEG: rendered)
+            } else {
+                ok = await model.publishFeed(caption: overlay, imageJPEG: rendered, story: true)
+            }
             publishing = false
             if ok { dismiss() }
             else { publishError = model.toast ?? "Hikâye yüklenemedi. Yeniden deneyin." }
@@ -1638,7 +1681,8 @@ struct StoryViewer: View {
     @State private var showAudience = false
     @State private var reply = ""
     @State private var showEmojiTray = false
-    private let storyEmojis = ["😍", "🔥", "😂", "❤️"]
+    @State private var floatingEmoji: String? = nil
+    private let storyEmojis = StoryEmojiReactionRules.defaultEmojis
 
     private var stories: [KodeFeedItem] {
         let active = model.feedItems.filter { $0.kind == "story" && !$0.isExpired }
@@ -1718,9 +1762,14 @@ struct StoryViewer: View {
                                         .clipShape(Capsule())
                                 }
                             }
-                            Text(WorldStories.relativeAgeTurkish(createdAt: live.createdAt))
-                                .font(.caption2)
-                                .foregroundStyle(.white.opacity(0.72))
+                            HStack(spacing: 6) {
+                                Text(WorldStories.relativeAgeTurkish(createdAt: live.createdAt))
+                                    .font(.caption2)
+                                    .foregroundStyle(.white.opacity(0.72))
+                                if live.isCloseFriendsStory {
+                                    StoryCloseFriendsBadge()
+                                }
+                            }
                         }
                     }
                     Spacer()
@@ -1728,6 +1777,17 @@ struct StoryViewer: View {
                 }
                 .padding(.horizontal, 16)
                 Spacer()
+                if let live, let summaries = model.storyAudience[live.id]?.emojiSummaries, !summaries.isEmpty {
+                    StoryEmojiSummaryStrip(summaries: summaries) { emoji in
+                        if live.authorID != model.kodeID {
+                            model.reactStoryEmoji(emoji, on: live)
+                            floatingEmoji = emoji
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
+                                if floatingEmoji == emoji { floatingEmoji = nil }
+                            }
+                        }
+                    }
+                }
                 HStack(spacing: 12) {
                     TextField("Yanıtla", text: $reply)
                         .padding(10)
@@ -1779,6 +1839,13 @@ struct StoryViewer: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 18)
             }
+            if let floatingEmoji {
+                Text(floatingEmoji)
+                    .font(.system(size: 76))
+                    .shadow(color: .black.opacity(0.45), radius: 12)
+                    .transition(.scale.combined(with: .opacity))
+                    .allowsHitTesting(false)
+            }
             if showOwnEndCard {
                 ownStoryEndCard
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
@@ -1787,8 +1854,12 @@ struct StoryViewer: View {
                 HStack(spacing: 18) {
                     ForEach(storyEmojis, id: \.self) { emoji in
                         Button {
-                            model.sendStoryEmoji(emoji, about: live)
+                            model.reactStoryEmoji(emoji, on: live)
+                            floatingEmoji = emoji
                             showEmojiTray = false
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
+                                if floatingEmoji == emoji { floatingEmoji = nil }
+                            }
                         } label: {
                             Text(emoji)
                                 .font(.system(size: 34))
@@ -1950,6 +2021,7 @@ struct StoryAudienceView: View {
         NavigationStack {
             List {
                 sparkSection
+                emojiSection
                 Section("Görenler") {
                     let people = model.storyAudience[item.id]?.viewerPeople ?? []
                     let sparkIDs = Set((model.storyAudience[item.id]?.sparkers ?? []).map(\.id))
@@ -1973,6 +2045,24 @@ struct StoryAudienceView: View {
             .task { await model.refreshFeedReactions(item) }
             .navigationTitle("Görüntüleyenler")
             .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
+        }
+    }
+
+    @ViewBuilder
+    private var emojiSection: some View {
+        let reactions = model.storyAudience[item.id]?.emojiReactions ?? []
+        if !reactions.isEmpty {
+            Section("Emoji Tepkileri") {
+                ForEach(reactions) { reaction in
+                    HStack(spacing: 10) {
+                        KAvatar(name: reaction.name, personID: reaction.id, size: 32)
+                        Text(reaction.name).foregroundStyle(model.palette.text)
+                        Spacer()
+                        Text(reaction.emoji).font(.title3)
+                    }
+                    .listRowBackground(model.palette.surface)
+                }
+            }
         }
     }
 
