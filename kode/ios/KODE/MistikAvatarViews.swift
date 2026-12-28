@@ -462,7 +462,7 @@ struct MistikUnlockCelebrationOverlay: View {
                         .font(.title.weight(.bold))
                         .foregroundStyle(.white)
                         .shadow(color: MistikPalette.turquoise.opacity(0.65), radius: 10)
-                    Text("Hareketli Sparkle Mıstık avatarı, seçilebilir çerçeveler, özel hareketli Alan avatarı, özel Alan davet kartları, özel titreşim simgesi, 10 çıkartma, arama animasyonu, zil sesi ve ekranı basan Sparkle titreşimi hazır! Çerçeve ve davet kartı tasarımlarını Profil > Sparkle Mıstık ayarlarından seçebilirsin.")
+                    Text("Hareketli Sparkle Mıstık avatarı, seçilebilir çerçeveler, özel hareketli Alan avatarı, özel Alan davet kartları, özel Lightning simgesi, 10 çıkartma, arama animasyonu, zil sesi ve ekranı basan Sparkle Lightning hazır! Çerçeve ve davet kartı tasarımlarını Profil > Sparkle Mıstık ayarlarından seçebilirsin.")
                         .font(.subheadline)
                         .foregroundStyle(Color(hex: "E6EDF7").opacity(0.92))
                         .multilineTextAlignment(.center)
@@ -870,7 +870,7 @@ struct MistikNudgeFloodOverlay: View {
     }
 
     private var bannerPill: some View {
-        Text("\(burst.name) · Sparkle Mıstık titreşim!")
+        Text("\(burst.name) · Sparkle Mıstık Lightning!")
             .font(.subheadline.weight(.bold))
             .foregroundStyle(.white)
             .padding(.horizontal, 18)

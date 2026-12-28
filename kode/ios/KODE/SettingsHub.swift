@@ -83,7 +83,7 @@ struct SettingsHubView: View {
                     settingsCard("Bildirimler") {
                         hubLink("Bildirimler", "bell", value: model.settings.hideNotificationPreview ? "Gizli önizleme" : "Açık", tone: "F5B544") { NotificationSettings() }
                         KODEHairline()
-                        hubLink("Sesler ve titreşim", "waveform", value: model.settings.hapticPattern ? "Açık" : "Kapalı", tone: "F5B544") { HapticSettings() }
+                        hubLink("Sesler ve Lightning", "waveform", value: model.settings.hapticPattern ? "Açık" : "Kapalı", tone: "F5B544") { HapticSettings() }
                         KODEHairline()
                         hubLink("Arama ve telsiz", "dot.radiowaves.left.and.right", value: model.settings.preferSpeaker ? "Hoparlör" : "Ahize", tone: "F5B544") { CallRadioSettings() }
                     }
@@ -297,7 +297,6 @@ struct SettingsHubView: View {
                     } label: {
                         ZStack(alignment: .bottomTrailing) {
                             ProfileAvatarView(size: 88)
-                                .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
                             Image(systemName: "pencil")
                                 .font(.system(size: 11, weight: .bold))
                                 .foregroundStyle(model.palette.onAccent)

@@ -1508,7 +1508,7 @@ struct ContactDetailSheet: View {
                             get: { model.isNudgeMuted(live.id) },
                             set: { model.setNudgeMuted(live.id, muted: $0) }
                         )) {
-                            detailLabel("Titreşimleri sessize al", icon: "bell.slash")
+                            detailLabel("Lightning'i sessize al", icon: "bell.slash")
                         }
                         .padding(.horizontal, 16)
                         .padding(.vertical, 12)
@@ -1649,7 +1649,7 @@ struct ContactDetailSheet: View {
                 model.toggleCallCamera()
             }
             quickAction(
-                "Titreşim",
+                "Lightning",
                 icon: "iphone.radiowaves.left.and.right",
                 disabled: live.blocked,
                 sparkVibration: model.activeSparkCharacter

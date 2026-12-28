@@ -177,7 +177,7 @@ struct IdentityProfileSettings: View {
                                     Text("Hareketsiz").tag(false)
                                 }
                                 .pickerStyle(.segmented)
-                                Text("Yalnızca profil avatarı ve kapağının hareketini açar veya kapatır; arama, titreşim ve çıkartmalar her zaman çalışır.")
+                                Text("Yalnızca profil avatarı ve kapağının hareketini açar veya kapatır; arama, Lightning ve çıkartmalar her zaman çalışır.")
                                     .font(KODEType.caption)
                                     .foregroundStyle(model.palette.secondary)
 
@@ -472,8 +472,8 @@ struct HapticSettings: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                KODEGroupedCard(title: "Titreşim") {
-                    Toggle("Titreşim izni", isOn: bind(\.nudgeEnabled)).padding(14)
+                KODEGroupedCard(title: "Lightning") {
+                    Toggle("Lightning izni", isOn: bind(\.nudgeEnabled)).padding(14)
                     KODEHairline()
                     Toggle("1/dk spam koruması", isOn: bind(\.nudgeSpamGuard)).padding(14)
                     KODEHairline()
@@ -494,7 +494,7 @@ struct HapticSettings: View {
             .foregroundStyle(model.palette.text)
         }
         .background(model.palette.background.ignoresSafeArea())
-        .navigationTitle("Sesler ve titreşim")
+        .navigationTitle("Sesler ve Lightning")
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -704,7 +704,7 @@ struct AppearanceSettings: View {
                     .tint(model.palette.accent)
                     .foregroundStyle(model.palette.text)
                 }
-                settingsFooter("Hareket azaltılınca geçişler sakinleşir. Dokunsal geri bildirim gönderim ve tepkilerde kısa bir titreşim verir.")
+                settingsFooter("Hareket azaltılınca geçişler sakinleşir. Dokunsal geri bildirim gönderim ve tepkilerde kısa bir Lightning verir.")
             }
             .padding(.vertical, 12)
         }

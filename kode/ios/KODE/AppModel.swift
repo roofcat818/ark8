@@ -2733,7 +2733,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         guard settings.nudgeEnabled else { return }
         let decision = nudgeDecision(for: contact.id)
         guard decision.allowed else {
-            toast = "Titreşim \(NudgePolicy.countdownLabel(decision.retryAfter)) sn sonra"
+            toast = "Lightning \(NudgePolicy.countdownLabel(decision.retryAfter)) sn sonra"
             return
         }
         let now = Date()
@@ -6286,7 +6286,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             incomingBanner = IncomingBanner(
                 contactID: contact.id,
                 name: contact.shownName,
-                preview: usesSparkAvatar(contact: contact) ? "Spark titreşim" : "Titreşim",
+                preview: "Lightning",
                 isNudge: true
             )
             if usesSparkAvatar(contact: contact) {

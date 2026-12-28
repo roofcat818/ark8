@@ -8,7 +8,7 @@ struct KlasikSparkRingOverlay: View {
     var size: CGFloat
     var animated: Bool = true
 
-    @State private var onScreen = false
+    @State private var onScreen = true
 
     private var motion: Bool {
         animated

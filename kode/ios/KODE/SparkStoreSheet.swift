@@ -721,7 +721,7 @@ struct SparkStoreSheet: View {
                             Text("Hareketsiz").tag(false)
                         }
                         .pickerStyle(.segmented)
-                        Text("Yalnızca profil avatarı ve kapağının hareketini açar veya kapatır; özel Alan avatarı, arama sahnesi, titreşim ve çıkartmalar her zaman çalışır.")
+                        Text("Yalnızca profil avatarı ve kapağının hareketini açar veya kapatır; özel Alan avatarı, arama sahnesi, Lightning ve çıkartmalar her zaman çalışır.")
                             .font(.caption2)
                             .foregroundStyle(model.palette.secondary)
 
@@ -842,7 +842,7 @@ Alan Arması: \(ch.alanEmblemTitle)
                             model.haptics.playSparkCharacterNudgeSound(ch)
                         }
                     } label: {
-                        Label("Titreşim", systemImage: "iphone.radiowaves.left.and.right")
+                        Label("Lightning", systemImage: "iphone.radiowaves.left.and.right")
                             .lineLimit(1)
                     }
                     .buttonStyle(KODEPillButtonStyle(role: .secondary))

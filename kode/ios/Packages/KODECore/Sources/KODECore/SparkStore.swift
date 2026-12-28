@@ -75,15 +75,15 @@ public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Senda
     public var bundleDetail: String {
         switch self {
         case .mistik:
-            return "Büyük hareketli profil avatarı, özel profil kapağı (Kozmik Gece), ek özel hareketli Alan avatarı (Kozmik Arma), 6 özel çerçeve, 3 özel davet kartı, özel titreşim animasyonu, 10 çıkartma, hareketli arama ekranı + sabit arama duvar kâğıdı ve zil sesi"
+            return "Büyük hareketli profil avatarı, özel profil kapağı (Kozmik Gece), ek özel hareketli Alan avatarı (Kozmik Arma), 6 özel çerçeve, 3 özel davet kartı, özel Lightning animasyonu, 10 çıkartma, hareketli arama ekranı + sabit arama duvar kâğıdı ve zil sesi"
         case .duman:
-            return "Büyük alevli-dumanlı profil avatarı, özel profil kapağı (Gece Kabaresi), ek özel hareketli Alan avatarı (Alev Arması), 6 özel çerçeve, 3 kabare davet kartı, kibrit-duman titreşim animasyonu, 10 özgün çıkartma, hareketli arama sahnesi + sabit kabare duvar kâğıdı ve caz zil sesi"
+            return "Büyük alevli-dumanlı profil avatarı, özel profil kapağı (Gece Kabaresi), ek özel hareketli Alan avatarı (Alev Arması), 6 özel çerçeve, 3 kabare davet kartı, kibrit-duman Lightning animasyonu, 10 özgün çıkartma, hareketli arama sahnesi + sabit kabare duvar kâğıdı ve caz zil sesi"
         case .pera:
-            return "Büyük çift yüz animasyonlu profil avatarı, özel profil kapağı (Ayna Rüyası), ek özel hareketli Alan avatarı (Porselen Ayna), 6 özel çerçeve, 3 kurdele davet kartı, tersyüz ayna titreşim animasyonu, 10 özgün çıkartma, hareketli salıncak sahnesi + sabit kurdele duvar kâğıdı ve müzik kutusu zil sesi"
+            return "Büyük çift yüz animasyonlu profil avatarı, özel profil kapağı (Ayna Rüyası), ek özel hareketli Alan avatarı (Porselen Ayna), 6 özel çerçeve, 3 kurdele davet kartı, tersyüz ayna Lightning animasyonu, 10 özgün çıkartma, hareketli salıncak sahnesi + sabit kurdele duvar kâğıdı ve müzik kutusu zil sesi"
         case .kaptan:
-            return "NADİR PAKET · Dokununca kayıktan piyano sahnesine geçen büyük etkileşimli profil avatarı, özel profil kapağı (Kâğıt Liman), ek özel hareketli Alan avatarı (Kâğıt Kaptan Arması), 6 gösterişli çerçeve, 3 özel davet kartı, çok aşamalı uçan eller + kâğıt kayık + uzun dil titreşim şovu, 10 özgün çıkartma, tam ekran hareketli arama sahnesi + sabit Kâğıt Liman duvar kâğıdı ve çılgın piyano zil sesi"
+            return "NADİR PAKET · Dokununca kayıktan piyano sahnesine geçen büyük etkileşimli profil avatarı, özel profil kapağı (Kâğıt Liman), ek özel hareketli Alan avatarı (Kâğıt Kaptan Arması), 6 gösterişli çerçeve, 3 özel davet kartı, çok aşamalı uçan eller + kâğıt kayık + uzun dil Lightning şovu, 10 özgün çıkartma, tam ekran hareketli arama sahnesi + sabit Kâğıt Liman duvar kâğıdı ve çılgın piyano zil sesi"
         case .yanki:
-            return "NADİR PAKET · Sürekli dalgalanan su yansımalı ve dokununca siyah kedinin gözlerini açtığı büyük etkileşimli profil avatarı, özel profil kapağı (Mavi Su Aynası), ek özel hareketli Alan avatarı (Ayna Suyu Arması), 6 gösterişli çerçeve, 3 özel davet kartı, çok aşamalı fırça darbesi + yürüyen siyah kedi + yükselen yansıma + kızıl yaprak titreşim şovu, 10 özgün çıkartma, tam ekran hareketli arama sahnesi + sabit Mavi Su Aynası duvar kâğıdı ve gizemli su-yaylı zil sesi"
+            return "NADİR PAKET · Sürekli dalgalanan su yansımalı ve dokununca siyah kedinin gözlerini açtığı büyük etkileşimli profil avatarı, özel profil kapağı (Mavi Su Aynası), ek özel hareketli Alan avatarı (Ayna Suyu Arması), 6 gösterişli çerçeve, 3 özel davet kartı, çok aşamalı fırça darbesi + yürüyen siyah kedi + yükselen yansıma + kızıl yaprak Lightning şovu, 10 özgün çıkartma, tam ekran hareketli arama sahnesi + sabit Mavi Su Aynası duvar kâğıdı ve gizemli su-yaylı zil sesi"
         }
     }
 

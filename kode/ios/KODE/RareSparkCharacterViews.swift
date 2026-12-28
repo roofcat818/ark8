@@ -1334,7 +1334,7 @@ struct RareSparkIntroBanner: View {
                             .foregroundStyle(Color(hex: "E6EDF7"))
                             .lineLimit(2)
 
-                        Text("Dokununca değişen profil sahnesi, 6 çerçeve ve tam ekran titreşim şovu")
+                        Text("Dokununca değişen profil sahnesi, 6 çerçeve ve tam ekran Lightning şovu")
                             .font(.caption2)
                             .foregroundStyle(Color(hex: "8A97AD"))
                             .lineLimit(2)

@@ -1163,7 +1163,7 @@ struct TelsizComposerPanel: View {
             Spacer()
             if let contact {
                 NudgeComposerButton(contact: contact)
-                Text("Titreşim")
+                Text("Lightning")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(model.palette.secondary)
             }
@@ -1331,7 +1331,7 @@ struct NudgeComposerButton: View {
                         if let ch = model.activeSparkCharacter {
                             SparkVibrationIcon(character: ch, side: 30)
                         } else {
-                            Image(systemName: "iphone.radiowaves.left.and.right")
+                            Image(systemName: "bolt.fill")
                                 .font(.system(size: 18, weight: .bold))
                                 .foregroundStyle(model.palette.accent)
                                 .symbolEffect(.variableColor.iterative, isActive: !model.settings.reduceMotion)

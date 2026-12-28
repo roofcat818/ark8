@@ -886,7 +886,7 @@ struct SparkUnlockCelebrationOverlay: View {
                             .font(.title.weight(.bold))
                             .foregroundStyle(Color(hex: "E6EDF7"))
 
-                        Text("Hareketli avatar, \(SparkFrameStyle.styles(for: .duman).count) çerçeve, 10 çıkartma, kabare davet kartları, arama sahnesi, caz zil sesi ve alevli titreşim hazır!")
+                        Text("Hareketli avatar, \(SparkFrameStyle.styles(for: .duman).count) çerçeve, 10 çıkartma, kabare davet kartları, arama sahnesi, caz zil sesi ve alevli Lightning hazır!")
                             .font(.caption)
                             .foregroundStyle(Color(hex: "8A97AD"))
                             .multilineTextAlignment(.center)

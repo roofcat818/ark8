@@ -806,7 +806,7 @@ struct KAvatar: View {
         let avatarMotionAllowed = model.avatarAnimated(personID: personID, name: name, callIdentity: callIdentity)
         let sparkChar = SparkStoreCatalog.character(forPreset: presetRaw)
         let shouldAnimateAvatar = !staticRender && avatarMotionAllowed && !model.settings.reduceMotion && (animated || presetRaw == AvatarPreset.spark.rawValue || sparkChar != nil)
-        let shouldAnimateFrame = !staticRender && avatarMotionAllowed && !model.settings.reduceMotion && (animated || sparkChar != nil)
+        let shouldAnimateFrame = !staticRender && avatarMotionAllowed && !model.settings.reduceMotion && (animated || presetRaw == AvatarPreset.spark.rawValue || sparkChar != nil)
         let avatarImage = model.avatarImage(personID: personID, name: name, callIdentity: callIdentity)
         // Spark characters (Mıstık, Kibritçi Duman, Tersyüz Pera) render as circular
         // badges inside the exact same avatar footprint everywhere (chats, feed, world, Alanlar).

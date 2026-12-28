@@ -8,9 +8,9 @@ public enum ChatRenderRules {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed == "Titreşim" || trimmed == "Titreşim gönderdin" { return true }
         if trimmed == "Spark titreşim" || trimmed == "Spark titreşim gönderdin" { return true }
-        if trimmed == "Lightning gönderdin" || trimmed == "Lightning gönderdi" { return true }
+        if trimmed == "Lightning" || trimmed == "Lightning gönderdin" || trimmed == "Lightning gönderdi" { return true }
         let lower = trimmed.lowercased()
-        return lower.hasSuffix("titreşim gönderdi") || lower.hasSuffix("sana titreşim gönderdi") || lower.contains("spark titreşim") || lower.hasSuffix("lightning gönderdi") || lower.hasSuffix("lightning gönderdin")
+        return lower.hasSuffix("titreşim gönderdi") || lower.hasSuffix("sana titreşim gönderdi") || lower.contains("spark titreşim") || lower.hasSuffix("lightning gönderdi") || lower.hasSuffix("lightning gönderdin") || lower == "lightning"
     }
 
     /// Contact cards render only when the payload itself is a contact card.
