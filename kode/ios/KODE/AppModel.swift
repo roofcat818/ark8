@@ -136,13 +136,32 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var lastNudgeAt: [String: Date] = [:]
     @Published var dissolving = false
     @Published var signingOut = false
+    @Published var backupPendingRestore: Bool = UserDefaults.standard.bool(forKey: "kode.backup.pendingRestore")
     private var backupDebounceTask: Task<Void, Never>?
-    private var backupSyncInFlight = false
-    private var backupRestoreCompleted = false
+    private var activeBackupTask: Task<Bool, Never>?
+    private var backupSyncNeedsFollowUp = false
+    private var lastBackupUploadAt: Date = .distantPast
     var circleRecoveryNotified = false
+    private var backupRestoreCompleted: Bool {
+        onboarded && !backupPendingRestore
+    }
+    private func setBackupPendingRestore(_ pending: Bool) {
+        backupPendingRestore = pending
+        UserDefaults.standard.set(pending, forKey: "kode.backup.pendingRestore")
+    }
     private var backupRev: Int {
         get { UserDefaults.standard.integer(forKey: "kode.backup.rev") }
         set { UserDefaults.standard.set(newValue, forKey: "kode.backup.rev") }
+    }
+    private var lastBackupDigest: String? {
+        get { UserDefaults.standard.string(forKey: "kode.backup.lastDigest") }
+        set {
+            if let newValue {
+                UserDefaults.standard.set(newValue, forKey: "kode.backup.lastDigest")
+            } else {
+                UserDefaults.standard.removeObject(forKey: "kode.backup.lastDigest")
+            }
+        }
     }
     @Published var typingContactID: String?
     @Published var typingState: TypingState = .idle
@@ -486,8 +505,13 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         if onboarded { noteUserActivity() }
         ensureProfileIdentity()
         if onboarded && !vault.storeUnreadable {
-            backupRestoreCompleted = true
-            scheduleBackupSync(immediate: true)
+            if backupPendingRestore {
+                Task { @MainActor [weak self] in
+                    _ = await self?.retryPendingBackupRestore()
+                }
+            } else {
+                scheduleBackupSync(immediate: false)
+            }
         }
     }
 
@@ -793,7 +817,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             KeychainStore.set(backupKey, account: "account.backup.key")
             UserDefaults.standard.set(normalized, forKey: "kode.username")
             backupRev = 0
-            backupRestoreCompleted = true
+            lastBackupDigest = nil
+            setBackupPendingRestore(false)
             profile.displayName = ProfileNickname.needsFill(displayName)
                 ? ProfileNickname.generated(username: normalized, salt: Int.random(in: 0...2))
                 : displayName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -838,7 +863,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 toast = "Giriş yapılamadı"
                 return false
             }
-            backupRestoreCompleted = false
+            setBackupPendingRestore(true)
+            lastBackupDigest = nil
             circleRecoveryNotified = false
             identity.replace(LocalIdentity(agreementPrivate: agreement, signingPrivate: signing))
             RelayAuth.configure(privateKey: signing)
@@ -865,23 +891,25 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                     ),
                        let payload = try? JSONDecoder().decode(SecureVault.CloudBackupPayload.self, from: decrypted.plaintext) {
                         applyCloudBackup(payload, serverRev: fetched.rev)
-                        backupRestoreCompleted = true
+                        setBackupPendingRestore(false)
                         upgradeToPasswordMode = (decrypted.mode == .identity)
+                        lastBackupDigest = upgradeToPasswordMode ? nil : payload.contentDigest()
                     } else {
                         restore()
                         backupRev = fetched.rev
-                        backupRestoreCompleted = false
+                        setBackupPendingRestore(true)
                         toast = "Şifreli yedek açılamadı. Mevcut yedek korunuyor."
                     }
                 } else {
                     restore()
                     backupRev = 0
-                    backupRestoreCompleted = true
+                    lastBackupDigest = nil
+                    setBackupPendingRestore(false)
                 }
             } else {
                 restore()
-                backupRestoreCompleted = false
-                toast = "Yedek indirilemedi. Bağlantı düzelince tekrar giriş yapın."
+                setBackupPendingRestore(true)
+                toast = "Yedek indirilemedi. Bağlantı düzelince otomatik denenecek veya Ayarlar'dan tekrar deneyebilirsin."
             }
 
             onboarded = true
@@ -917,6 +945,13 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 toast = "Mevcut parola hatalı"
                 return false
             }
+            if backupPendingRestore {
+                _ = await retryPendingBackupRestore()
+            }
+            guard VaultBackupGuard.canChangePassword(summary: currentBackupStateSummary()) else {
+                toast = "Parola değiştirilmeden önce şifreli yedeğin indirilmesi gerekiyor. Bağlantını kontrol edip tekrar dene."
+                return false
+            }
             let keys = try AccountCrypto.derive(password: next, username: username)
             let newBackupKey = try AccountCrypto.deriveBackupKey(password: next, username: username)
             let blob = try AccountCrypto.sealIdentity(
@@ -924,7 +959,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 signingPrivate: identity.identity.signingPrivate.rawRepresentation,
                 wrapKey: keys.wrapKey
             )
-            let sealedBackup = try? sealCurrentBackup(username: username, mode: .password, rootKey: newBackupKey)
+            let payload = buildCloudBackupPayload(username: username)
+            let payloadDigest = payload.contentDigest()
+            let sealedBackup = try? sealBackupPayload(payload, username: username, mode: .password, rootKey: newBackupKey)
             let result = await AccountClient.changePassword(
                 authKey: keys.authKey,
                 blob: blob,
@@ -935,7 +972,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 KeychainStore.set(newBackupKey, account: "account.backup.key")
                 if let rev = result.backupRev {
                     backupRev = rev
+                    lastBackupDigest = payloadDigest
+                    lastBackupUploadAt = Date()
                 } else {
+                    lastBackupDigest = nil
                     scheduleBackupSync(immediate: true)
                 }
             }
@@ -1004,9 +1044,12 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         var cleanProfile = profile
         var photoData: Data? = nil
         if let photoFile = profile.photoFile,
-           let raw = vault.readBlob(photoFile),
-           raw.count <= 262_144 {
-            photoData = raw
+           let raw = vault.readBlob(photoFile) {
+            if let fit = Self.compressProfilePhotoForBackup(raw, maxBytes: 240_000) {
+                photoData = fit
+            } else {
+                cleanProfile.photoFile = nil
+            }
         } else {
             cleanProfile.photoFile = nil
         }
@@ -1046,8 +1089,33 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         )
     }
 
-    private func sealCurrentBackup(username: String, mode: VaultBackupMode, rootKey: Data) throws -> Data {
-        let payload = buildCloudBackupPayload(username: username)
+    private static func compressProfilePhotoForBackup(_ raw: Data, maxBytes: Int = 240_000) -> Data? {
+        if raw.count <= maxBytes { return raw }
+        guard let image = UIImage(data: raw) else { return nil }
+        let maxSides: [CGFloat] = [512, 384, 256, 192]
+        let qualities: [CGFloat] = [0.80, 0.65, 0.50, 0.35]
+        for maxSide in maxSides {
+            let scale = min(1.0, maxSide / max(image.size.width, image.size.height, 1))
+            let target = CGSize(
+                width: max(1, (image.size.width * scale).rounded()),
+                height: max(1, (image.size.height * scale).rounded())
+            )
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            format.opaque = true
+            let rendered = UIGraphicsImageRenderer(size: target, format: format).image { _ in
+                image.draw(in: CGRect(origin: .zero, size: target))
+            }
+            for quality in qualities {
+                if let jpeg = rendered.jpegData(compressionQuality: quality), jpeg.count <= maxBytes {
+                    return jpeg
+                }
+            }
+        }
+        return nil
+    }
+
+    private func sealBackupPayload(_ payload: SecureVault.CloudBackupPayload, username: String, mode: VaultBackupMode, rootKey: Data) throws -> Data {
         let plain = try JSONEncoder().encode(payload)
         return try VaultBackupCrypto.seal(
             plaintext: plain,
@@ -1056,6 +1124,75 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             username: username,
             identityHex: ownRelayIdentity
         )
+    }
+
+    private func openCloudBackupBlob(_ blob: Data, username: String) -> (payload: SecureVault.CloudBackupPayload, mode: VaultBackupMode)? {
+        let passwordKey = KeychainStore.get("account.backup.key")
+        let identityKey = try? AccountCrypto.deriveIdentityBackupKey(
+            agreementPrivate: identity.identity.agreementPrivate.rawRepresentation,
+            signingPrivate: identity.identity.signingPrivate.rawRepresentation,
+            username: username
+        )
+        guard let decrypted = try? VaultBackupCrypto.openAuto(
+            blob: blob,
+            username: username,
+            identityHex: ownRelayIdentity,
+            passwordKey: passwordKey,
+            identityKey: identityKey
+        ),
+              let payload = try? JSONDecoder().decode(SecureVault.CloudBackupPayload.self, from: decrypted.plaintext) else {
+            return nil
+        }
+        return (payload, decrypted.mode)
+    }
+
+    @discardableResult
+    func retryPendingBackupRestore(showToast: Bool = false) async -> Bool {
+        guard onboarded, !vault.storeUnreadable, backupPendingRestore else { return !backupPendingRestore }
+        guard let username = UserDefaults.standard.string(forKey: "kode.username"),
+              let normalized = AccountUsername.normalize(username) else {
+            return false
+        }
+        guard let fetched = await AccountClient.getBackup() else {
+            if showToast {
+                toast = "Yedek indirilemedi. Bağlantını kontrol edip tekrar dene."
+            }
+            return false
+        }
+        if !fetched.exists {
+            backupRev = 0
+            lastBackupDigest = nil
+            setBackupPendingRestore(false)
+            scheduleBackupSync(immediate: false)
+            if showToast { toast = "Sunucuda eski yedek yok; mevcut verilerin yedeklenecek." }
+            return true
+        }
+        guard let sealed = fetched.blob,
+              let opened = openCloudBackupBlob(sealed, username: normalized) else {
+            backupRev = max(backupRev, fetched.rev)
+            setBackupPendingRestore(true)
+            if showToast { toast = "Şifreli yedek açılamadı. Mevcut yedek korunuyor." }
+            return false
+        }
+
+        let localPayload = buildCloudBackupPayload(username: normalized)
+        let merged = SecureVault.CloudBackupPayload.merged(local: localPayload, server: opened.payload)
+        applyCloudBackup(merged, serverRev: fetched.rev)
+        setBackupPendingRestore(false)
+        persist()
+        watchSocialMailboxes()
+        syncCirclesFromServer()
+
+        let serverDigest = opened.payload.contentDigest()
+        let mergedDigest = merged.contentDigest()
+        if opened.mode == .identity || mergedDigest != serverDigest {
+            lastBackupDigest = nil
+            scheduleBackupSync(immediate: true)
+        } else {
+            lastBackupDigest = serverDigest
+        }
+        if showToast { toast = "Şifreli yedek geri yüklendi." }
+        return true
     }
 
     private func applyCloudBackup(_ payload: SecureVault.CloudBackupPayload, serverRev: Int) {
@@ -1143,11 +1280,14 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         guard onboarded, !vault.storeUnreadable, backupRestoreCompleted else { return }
         backupDebounceTask?.cancel()
         backupDebounceTask = Task { @MainActor [weak self] in
+            guard let self else { return }
             if !immediate {
-                try? await Task.sleep(nanoseconds: 8_000_000_000)
+                let sinceLast = Date().timeIntervalSince(self.lastBackupUploadAt)
+                let delaySeconds = max(20.0, 30.0 - sinceLast)
+                try? await Task.sleep(nanoseconds: UInt64(delaySeconds * 1_000_000_000))
                 guard !Task.isCancelled else { return }
             }
-            _ = await self?.syncBackupToServer(isSignOut: false)
+            _ = await self.syncBackupToServer(isSignOut: false)
         }
     }
 
@@ -1169,21 +1309,58 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
     }
 
-    func syncBackupToServer(isSignOut: Bool) async -> Bool {
+    func syncBackupToServer(isSignOut: Bool, forceReupload: Bool = false) async -> Bool {
+        if isSignOut {
+            backupDebounceTask?.cancel()
+            backupDebounceTask = nil
+        }
+        if let running = activeBackupTask {
+            if !isSignOut {
+                backupSyncNeedsFollowUp = true
+                return false
+            }
+            _ = await running.value
+        }
+
+        let task = Task<Bool, Never> { @MainActor [weak self] in
+            guard let self else { return false }
+            return await self.performBackupUpload(isSignOut: isSignOut, forceReupload: forceReupload)
+        }
+        activeBackupTask = task
+        let outcome = await task.value
+        if activeBackupTask == task {
+            activeBackupTask = nil
+        }
+        if !isSignOut && backupSyncNeedsFollowUp {
+            backupSyncNeedsFollowUp = false
+            scheduleBackupSync(immediate: false)
+        }
+        return outcome
+    }
+
+    private func performBackupUpload(isSignOut: Bool, forceReupload: Bool) async -> Bool {
         guard let username = UserDefaults.standard.string(forKey: "kode.username"),
               let normalized = AccountUsername.normalize(username) else {
             return false
         }
         let summary = currentBackupStateSummary()
         guard VaultBackupGuard.canAutoUpload(summary: summary, knownServerRev: backupRev, isSignOut: isSignOut) else {
-            return isSignOut && !backupRestoreCompleted && backupRev > 0
+            return false
         }
-        if backupSyncInFlight && !isSignOut { return false }
-        backupSyncInFlight = true
-        defer { backupSyncInFlight = false }
+        guard let resolved = resolveBackupKey(username: normalized) else { return false }
 
-        guard let resolved = resolveBackupKey(username: normalized),
-              let sealed = try? sealCurrentBackup(username: normalized, mode: resolved.mode, rootKey: resolved.key) else {
+        let payload = buildCloudBackupPayload(username: normalized)
+        let digest = payload.contentDigest()
+        if VaultBackupGuard.shouldSkipUpload(
+            currentDigest: digest,
+            lastUploadedDigest: lastBackupDigest,
+            knownServerRev: backupRev,
+            forceReupload: forceReupload
+        ) {
+            return true
+        }
+
+        guard let sealed = try? sealBackupPayload(payload, username: normalized, mode: resolved.mode, rootKey: resolved.key) else {
             return false
         }
 
@@ -1196,21 +1373,41 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         switch result {
         case .ok(let rev):
             backupRev = rev
+            lastBackupDigest = digest
+            lastBackupUploadAt = Date()
             return true
         case .conflict(let serverRev):
-            if summary.isEmpty {
-                // Never overwrite a newer non-empty server backup with empty local state.
-                backupRev = serverRev
-                return isSignOut
+            // Never blindly overwrite a newer server revision: fetch, decrypt, merge, then upload merged state.
+            guard let fetched = await AccountClient.getBackup(),
+                  fetched.exists,
+                  let serverBlob = fetched.blob,
+                  let opened = openCloudBackupBlob(serverBlob, username: normalized) else {
+                if serverRev > backupRev { backupRev = serverRev }
+                return false
+            }
+            let merged = SecureVault.CloudBackupPayload.merged(local: payload, server: opened.payload)
+            applyCloudBackup(merged, serverRev: fetched.rev)
+            persist()
+
+            let serverDigest = opened.payload.contentDigest()
+            let mergedDigest = merged.contentDigest()
+            if mergedDigest == serverDigest && opened.mode == resolved.mode {
+                lastBackupDigest = mergedDigest
+                return true
+            }
+            guard let mergedSealed = try? sealBackupPayload(merged, username: normalized, mode: resolved.mode, rootKey: resolved.key) else {
+                return false
             }
             let retry = await AccountClient.putBackup(
-                blob: sealed,
-                expectedRev: serverRev,
+                blob: mergedSealed,
+                expectedRev: fetched.rev,
                 force: false,
                 mode: resolved.mode
             )
             if case .ok(let rev) = retry {
                 backupRev = rev
+                lastBackupDigest = mergedDigest
+                lastBackupUploadAt = Date()
                 return true
             }
             return false
@@ -4178,11 +4375,31 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
     }
 
-    func signOut() async -> Bool {
+    func signOut(allowSkipWhenRestorePending: Bool = false) async -> Bool {
         guard !signingOut else { return false }
         signingOut = true
         defer { signingOut = false }
+        backupDebounceTask?.cancel()
+        backupDebounceTask = nil
         flushPersist()
+
+        if backupPendingRestore {
+            let restored = await retryPendingBackupRestore()
+            if !restored {
+                if allowSkipWhenRestorePending && VaultBackupGuard.shouldAllowSafeSignOutWithoutUpload(summary: currentBackupStateSummary()) {
+                    showSettings = false
+                    showIdentity = false
+                    selectedTab = 0
+                    conversationChromeIDs = []
+                    activeChatID = nil
+                    silentWipe(reinitialize: true)
+                    return true
+                }
+                toast = "Şifreli yedek henüz indirilemedi. Mevcut yedeğini korumak için tekrar dene veya yedeği koruyarak çıkış yap."
+                return false
+            }
+        }
+
         let backedUp = await syncBackupToServer(isSignOut: true)
         guard backedUp else {
             toast = "Yedekleme tamamlanamadı. Veri kaybını önlemek için oturum kapatılmadı. Bağlantını kontrol edip tekrar dene."
@@ -4232,7 +4449,12 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     func silentWipe(reinitialize: Bool) {
         backupDebounceTask?.cancel()
         backupDebounceTask = nil
-        backupRestoreCompleted = false
+        activeBackupTask?.cancel()
+        activeBackupTask = nil
+        backupSyncNeedsFollowUp = false
+        setBackupPendingRestore(false)
+        lastBackupDigest = nil
+        backupRev = 0
         circleRecoveryNotified = false
         relay.disconnect()
         if let photo = profile.photoFile { vault.deleteBlob(photo) }

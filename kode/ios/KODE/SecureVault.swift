@@ -216,6 +216,192 @@ final class SecureVault {
             worldRulesAccepted = try c.decodeIfPresent(Bool.self, forKey: .worldRulesAccepted) ?? false
             ownedSparkItems = try c.decodeIfPresent([String].self, forKey: .ownedSparkItems) ?? []
         }
+
+        func contentDigest() -> String {
+            var normalized = self
+            normalized.createdAt = Date(timeIntervalSince1970: 0)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys]
+            guard let data = try? encoder.encode(normalized) else { return "" }
+            return VaultBackupGuard.contentDigest(canonicalJSON: data)
+        }
+
+        static func merged(local: CloudBackupPayload, server: CloudBackupPayload) -> CloudBackupPayload {
+            var mergedContactsByID: [String: Contact] = Dictionary(uniqueKeysWithValues: server.contacts.map { ($0.id, $0) })
+            for contact in local.contacts {
+                if var existing = mergedContactsByID[contact.id] {
+                    var combined = contact
+                    if combined.displayName.isEmpty { combined.displayName = existing.displayName }
+                    if combined.localNickname.isEmpty { combined.localNickname = existing.localNickname }
+                    if combined.photoFile == nil { combined.photoFile = existing.photoFile }
+                    if combined.inboxToken.isEmpty { combined.inboxToken = existing.inboxToken }
+                    existing = combined
+                    mergedContactsByID[contact.id] = existing
+                } else {
+                    mergedContactsByID[contact.id] = contact
+                }
+            }
+            let contactOrder = VaultBackupGuard.mergeOrderedIDs(
+                local: local.contacts.map(\.id),
+                server: server.contacts.map(\.id)
+            )
+            let mergedContacts = contactOrder.compactMap { mergedContactsByID[$0] }
+
+            var mergedGroupsByID: [String: KodeGroup] = Dictionary(uniqueKeysWithValues: server.groups.map { ($0.id, $0) })
+            for group in local.groups {
+                if let existing = mergedGroupsByID[group.id] {
+                    var combined = group.configEpoch >= existing.configEpoch ? group : existing
+                    var memberByID = Dictionary(uniqueKeysWithValues: existing.members.map { ($0.id, $0) })
+                    for member in group.members { memberByID[member.id] = member }
+                    let memberOrder = VaultBackupGuard.mergeOrderedIDs(
+                        local: group.members.map(\.id),
+                        server: existing.members.map(\.id)
+                    )
+                    combined.members = memberOrder.compactMap { memberByID[$0] }
+                    mergedGroupsByID[group.id] = combined
+                } else {
+                    mergedGroupsByID[group.id] = group
+                }
+            }
+            let groupOrder = VaultBackupGuard.mergeOrderedIDs(
+                local: local.groups.map(\.id),
+                server: server.groups.map(\.id)
+            )
+            let mergedGroups = groupOrder.compactMap { mergedGroupsByID[$0] }
+
+            var mergedAlanByID: [String: KodeAlan] = Dictionary(uniqueKeysWithValues: server.alanlar.map { ($0.id, $0) })
+            for alan in local.alanlar {
+                if let existing = mergedAlanByID[alan.id] {
+                    var combined = alan
+                    var memberByID = Dictionary(uniqueKeysWithValues: existing.members.map { ($0.id, $0) })
+                    for member in alan.members { memberByID[member.id] = member }
+                    let memberOrder = VaultBackupGuard.mergeOrderedIDs(
+                        local: alan.members.map(\.id),
+                        server: existing.members.map(\.id)
+                    )
+                    combined.members = memberOrder.compactMap { memberByID[$0] }
+                    var roomByID = Dictionary(uniqueKeysWithValues: existing.rooms.map { ($0.id, $0) })
+                    for room in alan.rooms { roomByID[room.id] = room }
+                    let roomOrder = VaultBackupGuard.mergeOrderedIDs(
+                        local: alan.rooms.map(\.id),
+                        server: existing.rooms.map(\.id)
+                    )
+                    combined.rooms = roomOrder.compactMap { roomByID[$0] }
+                    if combined.iconJPEG == nil { combined.iconJPEG = existing.iconJPEG }
+                    mergedAlanByID[alan.id] = combined
+                } else {
+                    mergedAlanByID[alan.id] = alan
+                }
+            }
+            let alanOrder = VaultBackupGuard.mergeOrderedIDs(
+                local: local.alanlar.map(\.id),
+                server: server.alanlar.map(\.id)
+            )
+            let mergedAlanlar = alanOrder.compactMap { mergedAlanByID[$0] }
+
+            var msgByID: [String: ChatMessage] = Dictionary(uniqueKeysWithValues: server.messages.map { ($0.id, $0) })
+            for msg in local.messages {
+                msgByID[msg.id] = msg
+            }
+            let mergedMessages = msgByID.values.sorted { $0.createdAt < $1.createdAt }
+            let validMsgIDs = Set(mergedMessages.map(\.id))
+            let mergedKept = Array(Set(local.keptMessageIDs).union(server.keptMessageIDs).intersection(validMsgIDs)).sorted()
+
+            var callByID: [String: CallRecord] = Dictionary(uniqueKeysWithValues: server.calls.map { ($0.id, $0) })
+            for call in local.calls { callByID[call.id] = call }
+            let mergedCalls = callByID.values.sorted { $0.startedAt > $1.startedAt }
+
+            var feedByID: [String: KodeFeedItem] = Dictionary(uniqueKeysWithValues: server.feedItems.map { ($0.id, $0) })
+            for item in local.feedItems {
+                if let existing = feedByID[item.id] {
+                    var combined = item
+                    combined.liked = item.liked || existing.liked
+                    combined.viewCount = max(item.viewCount, existing.viewCount)
+                    if let lc = item.likeCount, let ec = existing.likeCount {
+                        combined.likeCount = max(lc, ec)
+                    } else {
+                        combined.likeCount = item.likeCount ?? existing.likeCount
+                    }
+                    var commentByID = Dictionary(uniqueKeysWithValues: existing.comments.map { ($0.id, $0) })
+                    for c in item.comments { commentByID[c.id] = c }
+                    combined.comments = commentByID.values.sorted { $0.createdAt < $1.createdAt }
+                    feedByID[item.id] = combined
+                } else {
+                    feedByID[item.id] = item
+                }
+            }
+            let mergedFeed = feedByID.values.sorted { $0.createdAt > $1.createdAt }
+
+            var mergedFeedKeys = server.feedKeys
+            for (k, v) in local.feedKeys where v.count == 32 {
+                mergedFeedKeys[k] = v
+            }
+            let mergedOwnFeedKey = (local.ownFeedKey?.count == 32 ? local.ownFeedKey : nil)
+                ?? (server.ownFeedKey?.count == 32 ? server.ownFeedKey : nil)
+
+            var inviteByID: [String: PendingInvite] = Dictionary(uniqueKeysWithValues: server.pendingInvites.map { ($0.id, $0) })
+            for inv in local.pendingInvites { inviteByID[inv.id] = inv }
+            let mergedInvites = inviteByID.values.sorted { $0.createdAt > $1.createdAt }
+
+            var activityByID: [String: FeedActivityItem] = Dictionary(uniqueKeysWithValues: server.feedActivity.map { ($0.id, $0) })
+            for act in local.feedActivity {
+                if let existing = activityByID[act.id] {
+                    var combined = act
+                    combined.read = act.read || existing.read
+                    activityByID[act.id] = combined
+                } else {
+                    activityByID[act.id] = act
+                }
+            }
+            let mergedActivity = activityByID.values.sorted { $0.createdAt > $1.createdAt }
+
+            var mergedSessions = server.sessions
+            for (peer, state) in local.sessions {
+                mergedSessions[peer] = state
+            }
+
+            var mergedProfile = local.profile
+            if mergedProfile.displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                mergedProfile.displayName = server.profile.displayName
+            }
+            let mergedPhotoData: Data?
+            if let localPhoto = local.profilePhotoData, !localPhoto.isEmpty {
+                mergedPhotoData = localPhoto
+            } else if mergedProfile.photoFile == nil, let serverPhoto = server.profilePhotoData, !serverPhoto.isEmpty {
+                mergedPhotoData = serverPhoto
+                mergedProfile.photoFile = server.profile.photoFile
+            } else {
+                mergedPhotoData = local.profilePhotoData
+            }
+
+            return CloudBackupPayload(
+                schemaVersion: max(local.schemaVersion, server.schemaVersion),
+                createdAt: Date(),
+                username: local.username.isEmpty ? server.username : local.username,
+                contacts: mergedContacts,
+                messages: mergedMessages,
+                calls: mergedCalls,
+                profile: mergedProfile,
+                profilePhotoData: mergedPhotoData,
+                settings: local.settings,
+                sessions: mergedSessions,
+                groups: mergedGroups,
+                alanlar: mergedAlanlar,
+                feedItems: mergedFeed,
+                feedKeys: mergedFeedKeys,
+                ownFeedKey: mergedOwnFeedKey,
+                pendingInvites: mergedInvites,
+                feedActivity: mergedActivity,
+                keptMessageIDs: mergedKept,
+                seenStoryIDs: Array(Set(local.seenStoryIDs).union(server.seenStoryIDs).prefix(200)).sorted(),
+                pinnedChatIDs: VaultBackupGuard.mergeOrderedIDs(local: local.pinnedChatIDs, server: server.pinnedChatIDs),
+                nudgeMutedChatIDs: Array(Set(local.nudgeMutedChatIDs).union(server.nudgeMutedChatIDs)).sorted(),
+                mutedChats: VaultBackupGuard.mergeTimestamps(local: local.mutedChats, server: server.mutedChats),
+                chatLastRead: VaultBackupGuard.mergeTimestamps(local: local.chatLastRead, server: server.chatLastRead),
+                worldRulesAccepted: local.worldRulesAccepted || server.worldRulesAccepted,
+                ownedSparkItems: Array(Set(local.ownedSparkItems).union(server.ownedSparkItems)).sorted()
+            )
+        }
     }
 
         func load() -> Snapshot? {

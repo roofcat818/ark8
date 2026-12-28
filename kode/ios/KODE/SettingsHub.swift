@@ -48,6 +48,12 @@ struct SettingsHubView: View {
                         KODEHairline()
                         hubLink("Kimliğim", "qrcode", value: kodeAdi.isEmpty ? "" : "@\(kodeAdi)", tone: "64748B") { IdentityView() }
                         KODEHairline()
+                        if model.backupPendingRestore {
+                            hubButton("Şifreli yedeği tekrar indir", "icloud.and.arrow.down", tone: "F5B544") {
+                                Task { _ = await model.retryPendingBackupRestore(showToast: true) }
+                            }
+                            KODEHairline()
+                        }
                         hubButton("Parolayı değiştir", "key", tone: "64748B") { showPassword = true }
                         KODEHairline()
                         hubButton(model.signingOut ? "Yedekleniyor…" : "Oturumu kapat", "rectangle.portrait.and.arrow.right", tone: "64748B") {
@@ -145,12 +151,23 @@ struct SettingsHubView: View {
                 DestroyAccountSheet()
             }
             .confirmationDialog("Oturumu kapat", isPresented: $confirmSignOut, titleVisibility: .visible) {
-                Button("Oturumu kapat", role: .destructive) {
-                    Task { _ = await model.signOut() }
+                if model.backupPendingRestore {
+                    Button("Yedeği koruyarak oturumu kapat", role: .destructive) {
+                        Task { _ = await model.signOut(allowSkipWhenRestorePending: true) }
+                    }
+                    Button("Önce yedeği tekrar indir") {
+                        Task { _ = await model.retryPendingBackupRestore(showToast: true) }
+                    }
+                } else {
+                    Button("Oturumu kapat", role: .destructive) {
+                        Task { _ = await model.signOut() }
+                    }
                 }
                 Button("Vazgeç", role: .cancel) {}
             } message: {
-                Text("Verilerin şifreli olarak yedeklendikten sonra bu cihazdaki oturum kapanır. Yedekleme tamamlanmazsa oturum açık kalır.")
+                Text(model.backupPendingRestore
+                     ? "Önceki şifreli yedeğin henüz indirilemedi. Çıkış yaparsan sunucudaki mevcut yedeğine dokunulmaz, bu cihazdaki oturum kapanır."
+                     : "Verilerin şifreli olarak yedeklendikten sonra bu cihazdaki oturum kapanır. Yedekleme tamamlanmazsa oturum açık kalır.")
             }
             .sheet(isPresented: $showPassword) {
                 ChangePasswordSheet()

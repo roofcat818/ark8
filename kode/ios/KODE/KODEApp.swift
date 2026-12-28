@@ -63,6 +63,9 @@ struct KODEApp: App {
                     } else if phase == .active, !model.locked {
                         model.switcherShield = false
                     }
+                    if phase == .active, model.onboarded, model.backupPendingRestore {
+                        Task { _ = await model.retryPendingBackupRestore() }
+                    }
                 }
         }
     }

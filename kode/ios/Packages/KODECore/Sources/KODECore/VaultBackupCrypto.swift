@@ -237,4 +237,53 @@ public enum VaultBackupGuard {
         }
         return true
     }
+
+    public static func contentDigest(canonicalJSON: Data) -> String {
+        let digest = SHA256.hash(data: canonicalJSON)
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    public static func shouldSkipUpload(
+        currentDigest: String,
+        lastUploadedDigest: String?,
+        knownServerRev: Int,
+        forceReupload: Bool
+    ) -> Bool {
+        guard !forceReupload, knownServerRev > 0, let last = lastUploadedDigest, !last.isEmpty else {
+            return false
+        }
+        return last == currentDigest
+    }
+
+    public static func canChangePassword(summary: StateSummary) -> Bool {
+        summary.onboarded && !summary.storeUnreadable && summary.restoreCompleted
+    }
+
+    public static func shouldAllowSafeSignOutWithoutUpload(summary: StateSummary) -> Bool {
+        summary.onboarded && !summary.restoreCompleted
+    }
+
+    public static func mergeOrderedIDs(local: [String], server: [String]) -> [String] {
+        var result: [String] = []
+        var seen = Set<String>()
+        for id in local where seen.insert(id).inserted {
+            result.append(id)
+        }
+        for id in server where seen.insert(id).inserted {
+            result.append(id)
+        }
+        return result
+    }
+
+    public static func mergeTimestamps(local: [String: Double], server: [String: Double]) -> [String: Double] {
+        var merged = server
+        for (key, value) in local {
+            if let existing = merged[key] {
+                merged[key] = max(existing, value)
+            } else {
+                merged[key] = value
+            }
+        }
+        return merged
+    }
 }

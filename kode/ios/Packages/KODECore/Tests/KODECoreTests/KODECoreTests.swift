@@ -1693,6 +1693,31 @@ final class KODECoreTests: XCTestCase {
         XCTAssertFalse(VaultBackupGuard.shouldPreserveMessage(isExpired: false, isKept: false, kindRaw: "destructedVoice", listened: true, playbackEnded: true, viewOnceOpened: false, hasLocalAudioFile: false))
         XCTAssertFalse(VaultBackupGuard.shouldPreserveMessage(isExpired: false, isKept: false, kindRaw: "voice", listened: true, playbackEnded: false, viewOnceOpened: false, hasLocalAudioFile: false))
         XCTAssertFalse(VaultBackupGuard.shouldPreserveMessage(isExpired: false, isKept: false, kindRaw: "voice", listened: false, playbackEnded: false, viewOnceOpened: false, hasLocalAudioFile: true))
+
+        // Digest deduplication, password-change guard, safe sign-out when pending restore, and merge helpers
+        let d1 = VaultBackupGuard.contentDigest(canonicalJSON: Data("{\"a\":1}".utf8))
+        let d2 = VaultBackupGuard.contentDigest(canonicalJSON: Data("{\"a\":1}".utf8))
+        let d3 = VaultBackupGuard.contentDigest(canonicalJSON: Data("{\"a\":2}".utf8))
+        XCTAssertEqual(d1, d2)
+        XCTAssertNotEqual(d1, d3)
+        XCTAssertTrue(VaultBackupGuard.shouldSkipUpload(currentDigest: d1, lastUploadedDigest: d2, knownServerRev: 1, forceReupload: false))
+        XCTAssertFalse(VaultBackupGuard.shouldSkipUpload(currentDigest: d1, lastUploadedDigest: d3, knownServerRev: 1, forceReupload: false))
+        XCTAssertFalse(VaultBackupGuard.shouldSkipUpload(currentDigest: d1, lastUploadedDigest: d2, knownServerRev: 0, forceReupload: false))
+        XCTAssertFalse(VaultBackupGuard.shouldSkipUpload(currentDigest: d1, lastUploadedDigest: d2, knownServerRev: 1, forceReupload: true))
+
+        XCTAssertFalse(VaultBackupGuard.canChangePassword(summary: notRestored))
+        XCTAssertTrue(VaultBackupGuard.shouldAllowSafeSignOutWithoutUpload(summary: notRestored))
+        XCTAssertTrue(VaultBackupGuard.canChangePassword(summary: emptyAfterRestore))
+        XCTAssertFalse(VaultBackupGuard.shouldAllowSafeSignOutWithoutUpload(summary: emptyAfterRestore))
+
+        XCTAssertEqual(
+            VaultBackupGuard.mergeOrderedIDs(local: ["b", "a"], server: ["a", "c", "b"]),
+            ["b", "a", "c"]
+        )
+        XCTAssertEqual(
+            VaultBackupGuard.mergeTimestamps(local: ["a": 100, "b": 200], server: ["a": 150, "c": 50]),
+            ["a": 150, "b": 200, "c": 50]
+        )
         XCTAssertFalse(VaultBackupGuard.shouldPreserveMessage(isExpired: false, isKept: false, kindRaw: "viewOncePhoto", listened: false, playbackEnded: false, viewOnceOpened: true, hasLocalAudioFile: false))
         XCTAssertTrue(VaultBackupGuard.shouldPreserveMessage(isExpired: false, isKept: false, kindRaw: "text", listened: false, playbackEnded: false, viewOnceOpened: false, hasLocalAudioFile: false))
     }
