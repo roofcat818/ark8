@@ -1857,6 +1857,7 @@ struct SparkHeroProfileAvatar: View {
     var size: CGFloat = 124
     var animated: Bool = true
     var interactive: Bool = false
+    var unlockedUpgradeIDs: Set<String> = []
 
     var body: some View {
         let stageSize = size + 36
@@ -1959,6 +1960,13 @@ struct SparkHeroProfileAvatar: View {
                 .scaleEffect(breathe)
                 .offset(y: floatY)
                 .shadow(color: primary.opacity(0.45), radius: 16, y: 4)
+
+                SparkCharacterUpgradeOverlay(
+                    character: character,
+                    activeUpgradeIDs: unlockedUpgradeIDs,
+                    size: size,
+                    animated: animated
+                )
             }
             .frame(width: stageSize, height: stageSize)
         }

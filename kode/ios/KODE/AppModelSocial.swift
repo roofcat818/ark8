@@ -445,6 +445,7 @@ extension AppModel {
         }
         alanlar.insert(alan, at: 0)
         persist()
+        reportQuestEvent("alan_created")
         publishAlanInvite(alan)
         publishCircle(alan)
         watchSocialMailboxes()
@@ -802,6 +803,7 @@ extension AppModel {
             }
         }
         updateInvite(invite.id, status: "accepted")
+        reportQuestEvent("social_invite_completed")
         persist()
     }
 
@@ -1048,6 +1050,7 @@ extension AppModel {
             toast = worldUploadError(result.code)
             return false
         }
+        reportQuestEvent("world_story")
         await refreshWorldStories(reset: true)
         return true
     }
@@ -1408,6 +1411,7 @@ extension AppModel {
             sparkBalanceFifths = inventory.balanceFifths ?? sparkCount * SparkPoints.fifthsPerPoint
             ownedSparkItems = Set(inventory.owned)
             UserDefaults.standard.set(Array(ownedSparkItems), forKey: "kode.ownedSparkItems")
+            syncWishlistFromServer(inventory.wishlist)
             if !inventory.catalog.isEmpty {
                 let mapped = inventory.catalog.map { entry -> SparkStoreItem in
                     if let ch = SparkStoreCatalog.character(forItemID: entry.id) {
@@ -1463,6 +1467,7 @@ extension AppModel {
         sparkBalanceFifths = result.balanceFifths ?? sparkCount * SparkPoints.fifthsPerPoint
         ownedSparkItems = Set(result.owned)
         UserDefaults.standard.set(Array(ownedSparkItems), forKey: "kode.ownedSparkItems")
+        syncWishlistFromServer(result.wishlist)
         if let ch = SparkStoreCatalog.character(forItemID: itemID) {
             equipSparkAvatar(itemID: itemID)
             if ch == .mistik {

@@ -43,6 +43,7 @@ struct SettingsHubView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     profileHero
+                    ProfileLevelCard()
                     settingsCard("Hesap") {
                         hubLink("Profil", "person.crop.square", value: "", tone: "64748B") { IdentityProfileSettings() }
                         KODEHairline()
@@ -179,6 +180,7 @@ struct SettingsHubView: View {
             .task {
                 model.ensureProfileIdentity()
                 await model.refreshSparkCount()
+                await model.refreshQuestState()
             }
         }
     }
@@ -269,7 +271,8 @@ struct SettingsHubView: View {
                             character: sparkChar,
                             frameStyle: model.profile.frameStyle(for: sparkChar),
                             size: 124,
-                            animated: motionAllowed
+                            animated: motionAllowed,
+                            unlockedUpgradeIDs: model.activeUpgradeIDs(for: sparkChar)
                         )
                         Image(systemName: "pencil")
                             .font(.system(size: 12, weight: .bold))

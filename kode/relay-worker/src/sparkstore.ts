@@ -1,5 +1,6 @@
 import type { Env } from "./env";
 import { readScore, WORLD_SPARKS_PER_POINT } from "./score";
+import { readQuestBonusSparks } from "./quests";
 
 const AUTHOR_RE = /^[0-9a-f]{64}$/;
 const REQUEST_RE = /^[A-Za-z0-9_-]{8,64}$/;
@@ -37,7 +38,9 @@ export type StoreSnapshot = {
   balanceFifths: number;
   earnedFifths: number;
   worldSparks: number;
+  questSparks: number;
   owned: string[];
+  wishlist: string[];
   catalog: { id: string; price: number }[];
 };
 
@@ -55,6 +58,65 @@ function requestKey(identity: string, requestId: string): string {
 
 function lockKey(identity: string): string {
   return `store/lock/${identity}`;
+}
+
+function wishlistKey(identity: string): string {
+  return `store/wishlist/${identity}`;
+}
+
+export async function readWishlist(env: Env, identity: string): Promise<string[]> {
+  if (!env.FEED_BUCKET || !AUTHOR_RE.test(identity)) return [];
+  const obj = await env.FEED_BUCKET.get(wishlistKey(identity));
+  if (!obj) return [];
+  try {
+    const raw = (await obj.json()) as unknown;
+    if (!Array.isArray(raw)) return [];
+    const seen = new Set<string>();
+    const clean: string[] = [];
+    for (const item of raw) {
+      if (typeof item === "string" && item in CATALOG && !seen.has(item)) {
+        seen.add(item);
+        clean.push(item);
+      }
+    }
+    return clean;
+  } catch {
+    return [];
+  }
+}
+
+export async function updateWishlist(
+  env: Env,
+  identity: string,
+  action: string,
+  item?: string,
+): Promise<{ ok: true; wishlist: string[] } | { ok: false; status: number; c: string }> {
+  if (!env.FEED_BUCKET) return { ok: false, status: 503, c: "feed_unavailable" };
+  if (!AUTHOR_RE.test(identity)) return { ok: false, status: 400, c: "bad_store" };
+  const [current, owned] = await Promise.all([readWishlist(env, identity), readOwned(env, identity)]);
+  const ownedSet = new Set(owned);
+  if (action === "get") {
+    return { ok: true, wishlist: current.filter((id) => !ownedSet.has(id)) };
+  }
+  if (!item || !(item in CATALOG)) return { ok: false, status: 400, c: "bad_store" };
+  let next = current.filter((id) => !ownedSet.has(id));
+  if (action === "add") {
+    if (!ownedSet.has(item) && !next.includes(item)) next.push(item);
+  } else if (action === "remove") {
+    next = next.filter((id) => id !== item);
+  } else if (action === "toggle") {
+    if (next.includes(item)) {
+      next = next.filter((id) => id !== item);
+    } else if (!ownedSet.has(item)) {
+      next.push(item);
+    }
+  } else {
+    return { ok: false, status: 400, c: "bad_store" };
+  }
+  await env.FEED_BUCKET.put(wishlistKey(identity), JSON.stringify(next), {
+    customMetadata: { updatedAt: String(Date.now()) },
+  });
+  return { ok: true, wishlist: next };
 }
 
 async function listPrefix(env: Env, prefix: string): Promise<R2Object[]> {
@@ -99,20 +161,29 @@ export async function readStore(env: Env, identity: string): Promise<{ ok: true 
   if (!AUTHOR_RE.test(identity)) return { ok: false, status: 400, c: "bad_store" };
   const score = await readScore(env, identity);
   if (!score.ok) return score;
-  const spent = await readSpent(env, identity);
-  const owned = await readOwned(env, identity);
-  const earnedFifths = score.fifths;
+  const [spent, owned, questSparks, rawWishlist] = await Promise.all([
+    readSpent(env, identity),
+    readOwned(env, identity),
+    readQuestBonusSparks(env, identity),
+    readWishlist(env, identity),
+  ]);
+  const ownedSet = new Set(owned);
+  const wishlist = rawWishlist.filter((id) => !ownedSet.has(id));
+  const earnedFifths = score.fifths + questSparks * WORLD_SPARKS_PER_POINT;
+  const earned = Math.floor(earnedFifths / WORLD_SPARKS_PER_POINT);
   const balanceFifths = Math.max(0, earnedFifths - spent * WORLD_SPARKS_PER_POINT);
   return {
     ok: true,
-    earned: score.points,
+    earned,
     spent,
     // Whole spendable points only; the fractional remainder is reported in balanceFifths.
     balance: Math.floor(balanceFifths / WORLD_SPARKS_PER_POINT),
     balanceFifths,
     earnedFifths,
     worldSparks: score.worldSparks,
+    questSparks,
     owned,
+    wishlist,
     catalog: Object.entries(CATALOG).map(([id, price]) => ({ id, price })),
   };
 }
@@ -207,7 +278,10 @@ export async function purchaseItem(
     await env.FEED_BUCKET.put(requestKey(identity, requestId), JSON.stringify({ alreadyOwned: false, item }), {
       customMetadata: { item, requestId },
     });
-    return { ok: true, alreadyOwned: false, snapshot: after };
+    if (after.wishlist.includes(item)) {
+      await updateWishlist(env, identity, "remove", item).catch(() => undefined);
+    }
+    return { ok: true, alreadyOwned: false, snapshot: { ...after, wishlist: after.wishlist.filter((id) => id !== item) } };
   } finally {
     await releaseLock(env, identity);
   }

@@ -26,6 +26,7 @@ struct SparkStoreSheet: View {
     @State private var celebratingCharacter: SparkCharacterID?
     @State private var expandedBundle: SparkCharacterID?
     @State private var previewingRingtone: SparkCharacterID?
+    @State private var showSparkHistory = false
 
     private var ownedCharacterCount: Int {
         SparkCharacterID.allCases.filter { model.ownsSparkCharacter($0) }.count
@@ -76,6 +77,20 @@ struct SparkStoreSheet: View {
             .navigationTitle("Spark")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        showSparkHistory = true
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "clock.arrow.circlepath")
+                                .font(.caption.weight(.bold))
+                            Text(model.sparkWishlist.isEmpty ? "Geçmiş" : "İstek (\(model.sparkWishlist.count))")
+                                .font(.caption.weight(.bold))
+                        }
+                        .foregroundStyle(Color(hex: "F5B544"))
+                    }
+                    .buttonStyle(KODEPressButtonStyle())
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     KCloseButton {
                         stopRingtonePreview()
@@ -90,6 +105,16 @@ struct SparkStoreSheet: View {
                     studioCharacter = firstOwned
                 }
                 await model.refreshSparkStore()
+            }
+            .sheet(isPresented: $showSparkHistory) {
+                NavigationStack {
+                    QuestsHubView(initialTab: .sparkHistory)
+                        .toolbar {
+                            ToolbarItem(placement: .topBarTrailing) {
+                                KCloseButton { showSparkHistory = false }
+                            }
+                        }
+                }
             }
             .onDisappear {
                 stopRingtonePreview()
@@ -372,21 +397,36 @@ struct SparkStoreSheet: View {
                     .buttonStyle(KODEPillButtonStyle(role: .primary))
                 }
             } else {
-                Button {
-                    buyCharacter(character)
-                } label: {
-                    HStack(spacing: 6) {
-                        if busyID == itemID {
-                            ProgressView().scaleEffect(0.75)
-                        }
-                        Text(canAfford ? "\(catalogPrice) Spark ile Al" : "\(catalogPrice) Spark Gerekli")
-                            .lineLimit(1)
+                HStack(spacing: 8) {
+                    Button {
+                        model.toggleSparkWishlist(itemID: itemID)
+                    } label: {
+                        Image(systemName: model.isWishlisted(itemID) ? "heart.fill" : "heart")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(model.isWishlisted(itemID) ? Color(hex: "F87171") : model.palette.secondary)
+                            .padding(10)
+                            .background(model.palette.elevated)
+                            .clipShape(Circle())
                     }
-                    .frame(maxWidth: .infinity)
+                    .buttonStyle(KODEPressButtonStyle())
+                    .accessibilityLabel(model.isWishlisted(itemID) ? "İstek listesinden çıkar" : "İstek listesine ekle")
+
+                    Button {
+                        buyCharacter(character)
+                    } label: {
+                        HStack(spacing: 6) {
+                            if busyID == itemID {
+                                ProgressView().scaleEffect(0.75)
+                            }
+                            Text(canAfford ? "\(catalogPrice) Spark ile Al" : "\(catalogPrice) Spark Gerekli")
+                                .lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .disabled(busyID != nil || !canAfford)
+                    .buttonStyle(KODESparkPillButtonStyle(active: canAfford))
+                    .opacity(canAfford ? 1 : 0.65)
                 }
-                .disabled(busyID != nil || !canAfford)
-                .buttonStyle(KODESparkPillButtonStyle(active: canAfford))
-                .opacity(canAfford ? 1 : 0.65)
             }
 
             if isExpanded {
@@ -536,7 +576,7 @@ struct SparkStoreSheet: View {
                 Text("Klasik Spark Avatarı")
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(model.palette.text)
-                Text("Animasyonlu altın Spark profil avatarı ve kendi ışıltılı çerçevesi.")
+                Text("Animasyonlu altın Spark profil avatarı. Bir arkadaşını davet ederek Görevler'den ücretsiz de açabilirsin.")
                     .font(KODEType.caption)
                     .foregroundStyle(model.palette.secondary)
             }
@@ -557,8 +597,20 @@ struct SparkStoreSheet: View {
                 .disabled(using)
                 .buttonStyle(KODEPressButtonStyle())
             } else {
-                Button {
-                    buyClassicSpark()
+                HStack(spacing: 6) {
+                    Button {
+                        model.toggleSparkWishlist(itemID: itemID)
+                    } label: {
+                        Image(systemName: model.isWishlisted(itemID) ? "heart.fill" : "heart")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(model.isWishlisted(itemID) ? Color(hex: "F87171") : model.palette.secondary)
+                            .padding(8)
+                            .background(model.palette.elevated)
+                            .clipShape(Circle())
+                    }
+                    .buttonStyle(KODEPressButtonStyle())
+                    Button {
+                        buyClassicSpark()
                 } label: {
                     Text("\(price) Spark")
                         .font(.caption.weight(.bold))
@@ -571,6 +623,7 @@ struct SparkStoreSheet: View {
                 }
                 .disabled(busyID != nil || !canAfford)
                 .buttonStyle(KODEPressButtonStyle())
+                }
             }
         }
         .padding(14)

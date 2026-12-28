@@ -30,8 +30,8 @@ enum AccountClient {
         case failed(code: String?)
     }
 
-    static func register(username: String, authKey: Data, blob: Data, identity: String, agreementPub: Data, signingPub: Data, displayName: String, inbox: String) async -> Bool {
-        let body: [String: Any] = [
+    static func register(username: String, authKey: Data, blob: Data, identity: String, agreementPub: Data, signingPub: Data, displayName: String, inbox: String, invitedBy: String? = nil) async -> Bool {
+        var body: [String: Any] = [
             "username": username,
             "auth": authKey.base64EncodedString(),
             "blob": blob.base64EncodedString(),
@@ -41,6 +41,9 @@ enum AccountClient {
             "displayName": displayName,
             "inbox": inbox,
         ]
+        if let inv = invitedBy?.trimmingCharacters(in: .whitespacesAndNewlines), !inv.isEmpty {
+            body["invitedBy"] = inv
+        }
         guard let base = URL(string: RelayConfig.baseURL),
               let url = URL(string: "/v1/account/register", relativeTo: base)?.absoluteURL,
               let payload = try? JSONSerialization.data(withJSONObject: body) else { return false }
