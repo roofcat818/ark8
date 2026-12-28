@@ -62,6 +62,7 @@ final class CallAudioController {
             configureSession(activate: false)
             applyOverride()
         } else {
+            // 1:1 fallback, group calls, and Alan voice never wait for CallKit.
             rtc.isAudioEnabled = false
             configureSession(activate: true)
             applyOverride()

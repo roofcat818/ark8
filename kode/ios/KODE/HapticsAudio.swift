@@ -87,6 +87,7 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
         let url = Bundle.main.url(forResource: name, withExtension: "caf")
             ?? Bundle.main.url(forResource: name, withExtension: "wav")
         guard let url else { return }
+        prepareMixableToneSession()
         tonePlayer = try? AVAudioPlayer(contentsOf: url)
         tonePlayer?.numberOfLoops = loop ? -1 : 0
         toneLoop = loop
@@ -101,8 +102,17 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
 
     func playEffectSound(_ name: String) {
         guard let url = Bundle.main.url(forResource: name, withExtension: "wav") else { return }
+        prepareMixableToneSession()
         player = try? AVAudioPlayer(contentsOf: url)
         player?.play()
+    }
+
+    /// Nudge and ringtone playback must not take the call session or deactivate it.
+    private func prepareMixableToneSession() {
+        guard !CallAudioController.sessionHeld else { return }
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
+        try? session.setActive(true)
     }
 
     private func playSustainedRumble() {

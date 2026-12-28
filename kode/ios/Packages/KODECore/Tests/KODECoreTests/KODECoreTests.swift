@@ -1499,6 +1499,7 @@ final class KODECoreTests: XCTestCase {
         XCTAssertTrue(CallAudioRouteLogic.shouldEnableWebRTCAudio(callKitExpected: false, callKitActivated: false))
         XCTAssertFalse(CallAudioRouteLogic.shouldActivateSessionOurselves(callKitExpected: true, callKitActivated: false))
         XCTAssertTrue(CallAudioRouteLogic.shouldActivateSessionOurselves(callKitExpected: false, callKitActivated: false))
+        XCTAssertTrue(CallAudioRouteLogic.shouldEnableWebRTCAudio(callKitExpected: false, callKitActivated: false), "group and Alan voice")
     }
 
     func testFeedShareCopyAndStoryOverlay() {
