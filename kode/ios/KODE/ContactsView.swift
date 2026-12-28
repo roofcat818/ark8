@@ -71,10 +71,9 @@ struct ContactsView: View {
                                     Text(contact.shownName).foregroundStyle(model.palette.text)
                                     Spacer()
                                     Button("Kabul et") { model.acceptFriend(contact) }
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(model.palette.accent)
+                                        .buttonStyle(KODEPillButtonStyle(role: .primary))
                                     Button("Reddet", role: .destructive) { model.declineFriend(contact) }
-                                        .font(.caption.weight(.semibold))
+                                        .buttonStyle(KODEPillButtonStyle(role: .destructive))
                                 }
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, KODESpace.listRow)

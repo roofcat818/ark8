@@ -823,21 +823,9 @@ struct SparkUnlockCelebrationOverlay: View {
                     onDismiss()
                 } label: {
                     Text("Harika!")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(Color(hex: "0B111C"))
-                        .frame(minWidth: 160)
-                        .padding(.vertical, 12)
-                        .background(
-                            Capsule().fill(
-                                LinearGradient(
-                                    colors: isKaptan ? [KaptanPalette.paperGold, KaptanPalette.turquoise] : [YankiPalette.cobalt, YankiPalette.roseHair],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                            )
-                        )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(KODEPrimaryButtonStyle())
+                .frame(maxWidth: 220)
                 .padding(.top, 6)
             }
             .padding(24)
@@ -1857,6 +1845,7 @@ struct SparkHeroProfileAvatar: View {
     var frameStyle: SparkFrameStyle
     var size: CGFloat = 124
     var animated: Bool = true
+    var interactive: Bool = false
 
     var body: some View {
         let stageSize = size + 36
@@ -1943,7 +1932,8 @@ struct SparkHeroProfileAvatar: View {
                             character: character,
                             frameStyle: frameStyle,
                             size: size,
-                            animated: animated
+                            animated: animated,
+                            interactive: interactive
                         )
                     } else {
                         SparkCharacterBadge(
@@ -1962,7 +1952,7 @@ struct SparkHeroProfileAvatar: View {
             .frame(width: stageSize, height: stageSize)
         }
         .frame(width: stageSize, height: stageSize)
-        .allowsHitTesting(character.isRare)
+        .allowsHitTesting(interactive)
     }
 }
 

@@ -198,14 +198,8 @@ struct KODEChip: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(selected ? model.palette.onAccent : model.palette.text)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 7)
-                .background(selected ? model.palette.accent : model.palette.elevated)
-                .clipShape(Capsule())
         }
-        .buttonStyle(KODEPressButtonStyle())
+        .buttonStyle(KODEPillButtonStyle(role: selected ? .primary : .secondary))
     }
 }
 

@@ -110,7 +110,8 @@ struct IdentityProfileSettings: View {
                                     character: activeChar,
                                     frameStyle: model.profile.frameStyle(for: activeChar),
                                     size: 102,
-                                    animated: !model.settings.reduceMotion && model.profile.avatarAnimated
+                                    animated: !model.settings.reduceMotion && model.profile.avatarAnimated,
+                                    interactive: true
                                 )
                             }
                         } else {
@@ -126,39 +127,34 @@ struct IdentityProfileSettings: View {
                                     systemImage: "photo.badge.plus"
                                 )
                                 .font(KODEType.caption.weight(.semibold))
-                                .foregroundStyle(model.palette.onAccent)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 10)
-                                .background(model.palette.accent)
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .foregroundStyle(Color(hex: "07120C"))
+                                .frame(maxWidth: .infinity, minHeight: 38)
+                                .padding(.horizontal, 14)
+                                .background(
+                                    LinearGradient(
+                                        colors: [Color(hex: "34D399"), model.palette.accent],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
+                                .clipShape(Capsule())
+                                .overlay(Capsule().stroke(Color(hex: "6EE7A8").opacity(0.45), lineWidth: 1))
                             }
                             Button {
                                 showCamera = true
                             } label: {
                                 Label("Kamera", systemImage: "camera")
-                                    .font(KODEType.caption.weight(.semibold))
-                                    .foregroundStyle(model.palette.text)
-                                    .padding(.horizontal, 14)
-                                    .padding(.vertical, 10)
-                                    .background(model.palette.elevated)
-                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(model.palette.hairline, lineWidth: 1))
                             }
-                            .buttonStyle(KODEPressButtonStyle())
+                            .buttonStyle(KODEPillButtonStyle(role: .secondary))
                         }
                         if model.profile.photoFile != nil {
                             Button(role: .destructive) {
                                 model.removeProfilePhoto()
                             } label: {
                                 Label("Profil fotoğrafını sil", systemImage: "trash")
-                                    .font(KODEType.caption.weight(.semibold))
-                                    .foregroundStyle(model.palette.danger)
                                     .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 10)
-                                    .background(model.palette.danger.opacity(0.12))
-                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                             }
-                            .buttonStyle(KODEPressButtonStyle())
+                            .buttonStyle(KODEPillButtonStyle(role: .destructive))
                         }
                     }
                     .padding(14)
@@ -973,21 +969,8 @@ struct SparkleMistikProfileSection: View {
                         model.ownsAnySparkCharacter ? "Spark Mağazası ve Stüdyom’u Aç" : "Spark Mağazası’nı Aç",
                         systemImage: "sparkles"
                     )
-                    .font(KODEType.caption.weight(.bold))
-                    .foregroundStyle(Color(hex: "081018"))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 11)
-                    .background(
-                        LinearGradient(
-                            colors: [MistikPalette.turquoise, Color(hex: "F5B544")],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
-                .buttonStyle(KODEPressButtonStyle())
+                .buttonStyle(KODEPrimaryButtonStyle())
             }
             .padding(14)
         }

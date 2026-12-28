@@ -639,18 +639,25 @@ struct NewPostView: View {
                         postPhotoPreview(image)
                         postPhotoRatioBar()
                     }
-                    HStack(spacing: KODESpace.md) {
+                    HStack(spacing: 10) {
                         PhotosPicker(selection: $pickerItem, matching: .images) {
                             Label(FeedShareCopy.photo, systemImage: "photo")
+                                .font(KODEType.caption.weight(.semibold))
+                                .foregroundStyle(Color(hex: "6EE7A8"))
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
+                                .frame(minHeight: 36)
+                                .background(model.palette.accent.opacity(0.16))
+                                .clipShape(Capsule())
+                                .overlay(Capsule().stroke(model.palette.accent.opacity(0.4), lineWidth: 1))
                         }
                         Button {
                             showCamera = true
                         } label: {
                             Label(FeedShareCopy.camera, systemImage: "camera")
                         }
+                        .buttonStyle(KODEPillButtonStyle(role: .secondary))
                     }
-                    .font(KODEType.caption.weight(.semibold))
-                    .foregroundStyle(model.palette.accent)
                     Text(FeedShareCopy.postTTL)
                         .font(KODEType.caption)
                         .foregroundStyle(model.palette.secondary)
@@ -668,8 +675,7 @@ struct NewPostView: View {
                                 .font(KODEType.caption)
                                 .foregroundStyle(model.palette.danger)
                             Button("Yeniden dene") { sharePost() }
-                                .font(KODEType.caption.weight(.semibold))
-                                .foregroundStyle(model.palette.accent)
+                                .buttonStyle(KODEPillButtonStyle(role: .accentTint))
                         }
                     }
                 }
@@ -805,7 +811,7 @@ struct NewPostView: View {
 
     private func postPhotoRatioBar() -> some View {
         HStack(spacing: 8) {
-            HStack(spacing: 4) {
+            HStack(spacing: 6) {
                 ForEach(PostPhotoRatio.allCases) { ratio in
                     let selected = ratio == photoRatio
                     Button {
@@ -816,23 +822,13 @@ struct NewPostView: View {
                         }
                     } label: {
                         Text(ratio.title)
-                            .font(KODEType.caption.weight(.semibold))
-                            .foregroundStyle(selected ? model.palette.onAccent : model.palette.text)
-                            .padding(.horizontal, 14)
-                            .frame(minWidth: 52, minHeight: 36)
-                            .background(selected ? model.palette.accent : Color.clear)
-                            .clipShape(Capsule())
-                            .contentShape(Capsule())
+                            .frame(minWidth: 34)
                     }
-                    .buttonStyle(KODEPressButtonStyle())
+                    .buttonStyle(KODEPillButtonStyle(role: selected ? .primary : .secondary))
                     .accessibilityLabel("Oran \(ratio.title)")
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
-            .padding(3)
-            .background(model.palette.elevated)
-            .clipShape(Capsule())
-            .overlay(Capsule().stroke(model.palette.hairline, lineWidth: 1))
             Spacer(minLength: 8)
             Button {
                 photoJPEG = nil
@@ -840,13 +836,8 @@ struct NewPostView: View {
                 resetPhotoRatio()
             } label: {
                 Text("Kaldır")
-                    .font(KODEType.caption.weight(.semibold))
-                    .foregroundStyle(model.palette.danger)
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 36)
-                    .contentShape(Capsule())
             }
-            .buttonStyle(KODEPressButtonStyle())
+            .buttonStyle(KODEPillButtonStyle(role: .destructive))
         }
     }
 
@@ -1078,22 +1069,25 @@ struct StoryCreatorView: View {
                     HStack(spacing: KODESpace.md) {
                         PhotosPicker(selection: $pickerItem, matching: .images) {
                             Label("Galeri", systemImage: "photo.on.rectangle")
-                                .font(KODEType.headline)
-                                .foregroundStyle(Color(hex: "0B111C"))
-                                .padding(.horizontal, 20)
-                                .padding(.vertical, 12)
-                                .background(Color(hex: "22C55E"))
+                                .font(KODEType.caption.weight(.semibold))
+                                .foregroundStyle(Color(hex: "07120C"))
+                                .padding(.horizontal, 18)
+                                .padding(.vertical, 10)
+                                .frame(minHeight: 40)
+                                .background(
+                                    LinearGradient(
+                                        colors: [Color(hex: "34D399"), model.palette.accent],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
                                 .clipShape(Capsule())
+                                .overlay(Capsule().stroke(Color(hex: "6EE7A8").opacity(0.45), lineWidth: 1))
                         }
                         Button { showCamera = true } label: {
                             Label("Kamera", systemImage: "camera.fill")
-                                .font(KODEType.headline)
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 20)
-                                .padding(.vertical, 12)
-                                .background(Color(hex: "1A2436"))
-                                .clipShape(Capsule())
                         }
+                        .buttonStyle(KODEPillButtonStyle(role: .secondary))
                     }
                     .padding(.top, 6)
                 }
@@ -1447,27 +1441,17 @@ struct StoryCreatorView: View {
             if let publishError {
                 Text(publishError).font(.caption).foregroundStyle(.white)
                 Button("Yeniden dene") { shareStory() }
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(model.palette.accent)
+                    .buttonStyle(KODEPillButtonStyle(role: .accentTint))
             }
             Button(action: shareStory) {
                 Text(publishing ? "Yükleniyor" : "Hikayende paylaş")
-                    .font(.headline)
-                    .foregroundStyle(model.palette.onAccent)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-                    .background(publishing ? model.palette.accent.opacity(0.45) : model.palette.accent)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
+            .buttonStyle(KODEPrimaryButtonStyle())
+            .opacity(publishing ? 0.55 : 1)
             .disabled(photoJPEG == nil || publishing)
             .padding(.horizontal, 20)
             Button("Vazgeç") { dismiss() }
-                .font(.headline)
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
-                .background(.white.opacity(0.12))
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .buttonStyle(KODESecondaryButtonStyle())
                 .padding(.horizontal, 20)
                 .padding(.bottom, 16)
         }
@@ -1480,15 +1464,11 @@ struct StoryCreatorView: View {
                 if title.contains(".") {
                     Image(systemName: title)
                 } else {
-                    Text(title).font(.caption.weight(.bold))
+                    Text(title)
                 }
             }
-            .foregroundStyle(active ? Color(hex: "0B111C") : .white)
-            .padding(.horizontal, 10)
-            .frame(height: 36)
-            .background(active ? Color(hex: "6EE7A8") : Color.black.opacity(0.55))
-            .clipShape(Capsule())
         }
+        .buttonStyle(KODEPillButtonStyle(role: active ? .primary : .secondary))
     }
 
     private var textDrag: some Gesture {
@@ -2011,32 +1991,14 @@ struct StoryViewer: View {
                         }
                     } label: {
                         Label("Yeni hikâye ekle", systemImage: "plus")
-                            .font(.headline.weight(.semibold))
-                            .foregroundStyle(Color(hex: "0B111C"))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
-                            .background(
-                                LinearGradient(
-                                    colors: [Color(hex: "6EE7A8"), Color(hex: "22C55E")],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
-                            .clipShape(Capsule())
                     }
-                    .buttonStyle(KODEPressButtonStyle())
+                    .buttonStyle(KODEPrimaryButtonStyle())
                     Button {
                         dismiss()
                     } label: {
                         Text("Kapat")
-                            .font(.headline.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
-                            .background(Color.white.opacity(0.12))
-                            .clipShape(Capsule())
                     }
-                    .buttonStyle(KODEPressButtonStyle())
+                    .buttonStyle(KODESecondaryButtonStyle())
                 }
                 .padding(.top, 4)
             }

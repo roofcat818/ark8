@@ -523,22 +523,10 @@ struct AlanDetailView: View {
                 Spacer(minLength: 8)
                 if joined {
                     Button("Ayrıl") { model.endCall() }
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Color.white)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(model.palette.danger)
-                        .clipShape(Capsule())
-                        .buttonStyle(KODEPressButtonStyle())
+                        .buttonStyle(KODEPillButtonStyle(role: .destructiveFilled))
                 } else {
                     Button("Sese katıl") { model.startAlanRoomCall(alan: alan, room: room) }
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(model.palette.onAccent)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(model.palette.accent)
-                        .clipShape(Capsule())
-                        .buttonStyle(KODEPressButtonStyle())
+                        .buttonStyle(KODEPillButtonStyle(role: .primary))
                 }
             }
             .padding(.horizontal, 12)
@@ -581,17 +569,10 @@ struct AlanDetailView: View {
             if isAdmin(alan) {
                 Button { showFriendInvite = true } label: {
                     Label("Arkadaş davet et", systemImage: "person.badge.plus")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(model.palette.onAccent)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
-                        .padding(.horizontal, 14)
-                        .frame(maxWidth: .infinity, minHeight: 46)
-                        .background(model.palette.accent)
-                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
-                .buttonStyle(KODEPressButtonStyle())
+                .buttonStyle(KODEPrimaryButtonStyle())
             }
             ShareLink(item: model.alanShareLink(alan)) {
                 Label("Davet bağlantısını paylaş", systemImage: "square.and.arrow.up")
@@ -1209,12 +1190,7 @@ struct AlanRoomChatScreen: View {
             Button(model.activeCall?.contactID == CallChrome.alanRoomContactID(alanID: alan.id, roomID: room.id) ? "Bağlı" : "Katıl") {
                 model.startAlanRoomCall(alan: alan, room: room)
             }
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(model.palette.onAccent)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(model.palette.accent)
-                .clipShape(Capsule())
+            .buttonStyle(KODEPillButtonStyle(role: .primary))
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
@@ -1715,11 +1691,18 @@ struct AlanSettingsView: View {
                                 systemImage: "photo.badge.plus"
                             )
                             .font(KODEType.caption.weight(.semibold))
-                            .foregroundStyle(model.palette.onAccent)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 10)
-                            .background(model.palette.accent)
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .foregroundStyle(Color(hex: "07120C"))
+                            .frame(maxWidth: .infinity, minHeight: 38)
+                            .padding(.horizontal, 14)
+                            .background(
+                                LinearGradient(
+                                    colors: [Color(hex: "34D399"), model.palette.accent],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                            .clipShape(Capsule())
+                            .overlay(Capsule().stroke(Color(hex: "6EE7A8").opacity(0.45), lineWidth: 1))
                         }
                     }
                     if iconJPEG != nil {
@@ -1727,14 +1710,9 @@ struct AlanSettingsView: View {
                             iconJPEG = nil
                         } label: {
                             Label("Alan fotoğrafını sil", systemImage: "trash")
-                                .font(KODEType.caption.weight(.semibold))
-                                .foregroundStyle(model.palette.danger)
                                 .frame(maxWidth: .infinity)
-                                .padding(.vertical, 10)
-                                .background(model.palette.danger.opacity(0.12))
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         }
-                        .buttonStyle(KODEPressButtonStyle())
+                        .buttonStyle(KODEPillButtonStyle(role: .destructive))
                     }
                     KODEHairline()
                     ScrollView(.horizontal, showsIndicators: false) {

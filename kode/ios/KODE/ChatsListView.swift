@@ -97,11 +97,17 @@ struct ChatsListView: View {
                 .font(.caption.weight(.semibold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
-                .foregroundStyle(selected ? model.palette.onAccent : model.palette.text)
-                .padding(.horizontal, 7)
+                .foregroundStyle(selected ? Color(hex: "07120C") : model.palette.text)
+                .padding(.horizontal, 9)
                 .padding(.vertical, 7)
-                .background(selected ? model.palette.accent : model.palette.elevated)
+                .background(
+                    selected
+                        ? AnyShapeStyle(LinearGradient(colors: [Color(hex: "34D399"), model.palette.accent], startPoint: .topLeading, endPoint: .bottomTrailing))
+                        : AnyShapeStyle(model.palette.elevated)
+                )
                 .clipShape(Capsule())
+                .overlay(Capsule().stroke(selected ? Color(hex: "6EE7A8").opacity(0.45) : model.palette.hairline, lineWidth: 1))
+                .contentShape(Capsule())
         }
         .buttonStyle(KODEPressButtonStyle())
     }
@@ -240,11 +246,18 @@ struct ChatsListView: View {
                 } label: {
                     Image(systemName: "plus")
                         .font(.title2.weight(.bold))
-                        .foregroundStyle(model.palette.onAccent)
+                        .foregroundStyle(Color(hex: "07120C"))
                         .frame(width: 56, height: 56)
-                        .background(model.palette.accent)
+                        .background(
+                            LinearGradient(
+                                colors: [Color(hex: "34D399"), model.palette.accent],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
                         .clipShape(Circle())
-                        .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
+                        .overlay(Circle().stroke(Color(hex: "6EE7A8").opacity(0.45), lineWidth: 1))
+                        .shadow(color: model.palette.accent.opacity(0.32), radius: 12, y: 4)
                 }
                 .padding(.trailing, 18)
                 .padding(.bottom, 96)
@@ -594,16 +607,9 @@ struct ArchivedChatsList: View {
                         model.setGroupArchived(group, false)
                     } label: {
                         Text("Çıkar")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(model.palette.accent)
                             .lineLimit(1)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(model.palette.accent.opacity(0.14))
-                            .clipShape(Capsule())
-                            .contentShape(Capsule())
                     }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(KODEPillButtonStyle(role: .accentTint))
                     .accessibilityLabel("\(group.name) grubunu arşivden çıkar")
                 }
                 .padding(.vertical, KODESpace.sm)
@@ -660,16 +666,9 @@ struct ArchivedChatsList: View {
                         unarchive(contact)
                     } label: {
                         Text("Çıkar")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(model.palette.accent)
                             .lineLimit(1)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(model.palette.accent.opacity(0.14))
-                            .clipShape(Capsule())
-                            .contentShape(Capsule())
                     }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(KODEPillButtonStyle(role: .accentTint))
                     .accessibilityLabel("\(contact.shownName) sohbetini arşivden çıkar")
                 }
                 .padding(.vertical, KODESpace.sm)

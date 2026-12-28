@@ -293,15 +293,9 @@ struct SparkStoreSheet: View {
                     toggleRingtonePreview(character)
                 } label: {
                     Label(isPlaying ? "Durdur" : "Zil Sesi", systemImage: isPlaying ? "stop.fill" : "speaker.wave.2.fill")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(isPlaying ? Color(hex: "081018") : model.palette.text)
-                        .padding(.horizontal, 11)
-                        .padding(.vertical, 9)
-                        .background(isPlaying ? borderCol : model.palette.elevated)
-                        .clipShape(Capsule())
-                        .contentShape(Capsule())
+                        .lineLimit(1)
                 }
-                .buttonStyle(KODEPressButtonStyle())
+                .buttonStyle(KODEPillButtonStyle(role: isPlaying ? .accentTint : .secondary))
 
                 Button {
                     withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
@@ -309,15 +303,9 @@ struct SparkStoreSheet: View {
                     }
                 } label: {
                     Label(isExpanded ? "Gizle" : "İncele", systemImage: isExpanded ? "chevron.up" : "eye.fill")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(model.palette.text)
-                        .padding(.horizontal, 11)
-                        .padding(.vertical, 9)
-                        .background(model.palette.elevated)
-                        .clipShape(Capsule())
-                        .contentShape(Capsule())
+                        .lineLimit(1)
                 }
-                .buttonStyle(KODEPressButtonStyle())
+                .buttonStyle(KODEPillButtonStyle(role: .secondary))
 
                 Spacer(minLength: 0)
 
@@ -329,31 +317,18 @@ struct SparkStoreSheet: View {
                         }
                     } label: {
                         Label("Özelleştir", systemImage: "slider.horizontal.3")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(Color(hex: "081018"))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 9)
-                            .background(accent)
-                            .clipShape(Capsule())
-                            .contentShape(Capsule())
+                            .lineLimit(1)
                     }
-                    .buttonStyle(KODEPressButtonStyle())
+                    .buttonStyle(KODEPillButtonStyle(role: .primary))
 
                     if !using {
                         Button {
                             model.equipSparkAvatar(itemID: itemID)
                         } label: {
                             Text("Kullan")
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(model.palette.text)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 9)
-                                .background(model.palette.elevated)
-                                .clipShape(Capsule())
-                                .overlay(Capsule().stroke(borderCol.opacity(0.6), lineWidth: 1))
-                                .contentShape(Capsule())
+                                .lineLimit(1)
                         }
-                        .buttonStyle(KODEPressButtonStyle())
+                        .buttonStyle(KODEPillButtonStyle(role: .accentTint))
                     }
                 } else {
                     Button {
@@ -364,17 +339,12 @@ struct SparkStoreSheet: View {
                                 ProgressView().scaleEffect(0.75)
                             }
                             Text(canAfford ? "\(catalogPrice) Spark ile Al" : "\(catalogPrice) Spark Gerekli")
-                                .font(.caption.weight(.bold))
+                                .lineLimit(1)
                         }
-                        .foregroundStyle(canAfford ? Color(hex: "081018") : model.palette.secondary)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 9)
-                        .background(canAfford ? AnyShapeStyle(accent) : AnyShapeStyle(model.palette.elevated))
-                        .clipShape(Capsule())
-                        .contentShape(Capsule())
                     }
                     .disabled(busyID != nil || !canAfford)
-                    .buttonStyle(KODEPressButtonStyle())
+                    .buttonStyle(KODEPillButtonStyle(role: canAfford ? .primary : .secondary))
+                    .opacity(canAfford ? 1 : 0.65)
                 }
             }
 
@@ -660,13 +630,23 @@ struct SparkStoreSheet: View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 14) {
                     VStack(spacing: 4) {
-                        SparkCharacterBadge(
-                            character: ch,
-                            size: 68,
-                            animated: !model.settings.reduceMotion && model.profile.avatarAnimated,
-                            interactive: true,
-                            frameStyle: selectedFrame
-                        )
+                        if ch.isRare {
+                            RareHeroProfileScene(
+                                character: ch,
+                                frameStyle: selectedFrame,
+                                size: 74,
+                                animated: !model.settings.reduceMotion && model.profile.avatarAnimated,
+                                interactive: true
+                            )
+                        } else {
+                            SparkCharacterBadge(
+                                character: ch,
+                                size: 68,
+                                animated: !model.settings.reduceMotion && model.profile.avatarAnimated,
+                                interactive: true,
+                                frameStyle: selectedFrame
+                            )
+                        }
                         Text("Profil Avatarı")
                             .font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(model.palette.secondary)
@@ -708,44 +688,26 @@ Alan Arması: \(ch.alanEmblemTitle)
                             model.equipSparkAvatar(itemID: ch.storeItemID)
                         } label: {
                             Text("Avatar Olarak Seç")
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(Color(hex: "081018"))
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                                .background(accent)
-                                .clipShape(Capsule())
-                                .contentShape(Capsule())
+                                .lineLimit(1)
                         }
-                        .buttonStyle(KODEPressButtonStyle())
+                        .buttonStyle(KODEPillButtonStyle(role: .primary))
                     } else if !owned {
                         Button {
                             withAnimation { activeTab = .store }
                         } label: {
                             Label("Mağazada Aç", systemImage: "sparkles")
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(Color(hex: "081018"))
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                                .background(accent)
-                                .clipShape(Capsule())
-                                .contentShape(Capsule())
+                                .lineLimit(1)
                         }
-                        .buttonStyle(KODEPressButtonStyle())
+                        .buttonStyle(KODEPillButtonStyle(role: .primary))
                     }
 
                     Button {
                         toggleRingtonePreview(ch)
                     } label: {
                         Label(isPlaying ? "Durdur" : "Zil Sesi", systemImage: isPlaying ? "stop.fill" : "music.note")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(model.palette.text)
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 8)
-                            .background(model.palette.elevated)
-                            .clipShape(Capsule())
-                            .contentShape(Capsule())
+                            .lineLimit(1)
                     }
-                    .buttonStyle(KODEPressButtonStyle())
+                    .buttonStyle(KODEPillButtonStyle(role: isPlaying ? .accentTint : .secondary))
 
                     Button {
                         if ch == .mistik {
@@ -756,15 +718,9 @@ Alan Arması: \(ch.alanEmblemTitle)
                         }
                     } label: {
                         Label("Titreşim", systemImage: "iphone.radiowaves.left.and.right")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(model.palette.text)
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 8)
-                            .background(model.palette.elevated)
-                            .clipShape(Capsule())
-                            .contentShape(Capsule())
+                            .lineLimit(1)
                     }
-                    .buttonStyle(KODEPressButtonStyle())
+                    .buttonStyle(KODEPillButtonStyle(role: .secondary))
                 }
             }
             .padding(14)

@@ -245,12 +245,7 @@ struct MediaSendPreview: View {
         .padding(.horizontal, KODESpace.md)
         .overlay(alignment: .topTrailing) {
             Button(overlay.isEmpty ? "Yazı ekle" : "Yazıyı düzenle") { editingOverlay = true }
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(model.palette.onAccent)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(model.palette.accent)
-                .clipShape(Capsule())
+                .buttonStyle(KODEPillButtonStyle(role: .primary))
                 .padding(22)
         }
     }
@@ -973,15 +968,10 @@ struct RadioComposer: View {
             HStack(spacing: 16) {
                 if locked {
                     Button("İptal") { onFinish(false) }
-                        .foregroundStyle(model.palette.danger)
+                        .buttonStyle(KODEPillButtonStyle(role: .destructive))
                     Spacer()
                     Button("Gönder") { onFinish(true) }
-                        .font(.headline)
-                        .foregroundStyle(model.palette.onAccent)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                        .background(model.palette.accent)
-                        .clipShape(Capsule())
+                        .buttonStyle(KODEPillButtonStyle(role: .primary))
                 } else {
                     talkButton
                 }
@@ -1212,25 +1202,14 @@ struct TelsizComposerPanel: View {
                 }
                 HStack(spacing: 12) {
                     Button("İptal") { cancel() }
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(model.palette.danger)
+                        .buttonStyle(KODEPillButtonStyle(role: .destructive))
                     Spacer()
                     if session.phase == .recording {
                         Button("Durdur") { stop() }
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(model.palette.onAccent)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                            .background(model.palette.accent)
-                            .clipShape(Capsule())
+                            .buttonStyle(KODEPillButtonStyle(role: .primary))
                     } else {
                         Button("Gönder") { send() }
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(model.palette.onAccent)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                            .background(model.palette.accent)
-                            .clipShape(Capsule())
+                            .buttonStyle(KODEPillButtonStyle(role: .primary))
                     }
                 }
             }

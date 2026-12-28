@@ -51,12 +51,7 @@ struct GroupChatScreen: View {
                                 model.callMinimized = false
                             }
                         }
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(model.palette.onAccent)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(model.palette.accent)
-                        .clipShape(Capsule())
+                        .buttonStyle(KODEPillButtonStyle(role: .primary))
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)

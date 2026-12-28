@@ -42,10 +42,10 @@ struct KaptanCharacterAvatar: View {
     @State private var tapModePiano = false
     @State private var tapBounce = false
 
-    private static let frameNames = (0..<8).map { "KaptanAvatar_($0)" }
+    private static let frameNames = (0..<8).map { "KaptanAvatar_\($0)" }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: animated ? 1.0 / 12.0 : 10, paused: !animated)) { context in
+        let base = TimelineView(.animation(minimumInterval: animated ? 1.0 / 12.0 : 10, paused: !animated)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
             let idx = animated ? Int((t * 8.0).truncatingRemainder(dividingBy: 8)) : 0
             let bob = animated ? sin(t * 2.6) * (size * 0.025) : 0
@@ -87,15 +87,20 @@ struct KaptanCharacterAvatar: View {
             .clipShape(Circle())
         }
         .frame(width: size, height: size)
-        .contentShape(Circle())
-        .onTapGesture {
-            guard interactive else { return }
-            KODEHaptics.light()
-            tapModePiano.toggle()
-            tapBounce = true
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
-                tapBounce = false
-            }
+
+        if interactive {
+            base
+                .contentShape(Circle())
+                .onTapGesture {
+                    KODEHaptics.light()
+                    tapModePiano.toggle()
+                    tapBounce = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
+                        tapBounce = false
+                    }
+                }
+        } else {
+            base
         }
     }
 }
@@ -279,10 +284,10 @@ struct YankiCharacterAvatar: View {
 
     @State private var catEyesWide = false
 
-    private static let frameNames = (0..<8).map { "YankiAvatar_($0)" }
+    private static let frameNames = (0..<8).map { "YankiAvatar_\($0)" }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: animated ? 1.0 / 12.0 : 10, paused: !animated)) { context in
+        let base = TimelineView(.animation(minimumInterval: animated ? 1.0 / 12.0 : 10, paused: !animated)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
             let idx = animated ? Int((t * 7.0).truncatingRemainder(dividingBy: 8)) : 0
             let drift = animated ? sin(t * 1.8) * (size * 0.022) : 0
@@ -337,18 +342,23 @@ struct YankiCharacterAvatar: View {
             .clipShape(Circle())
         }
         .frame(width: size, height: size)
-        .contentShape(Circle())
-        .onTapGesture {
-            guard interactive else { return }
-            KODEHaptics.soft()
-            withAnimation(.spring(response: 0.26, dampingFraction: 0.6)) {
-                catEyesWide = true
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.35) {
-                withAnimation(.easeOut(duration: 0.3)) {
-                    catEyesWide = false
+
+        if interactive {
+            base
+                .contentShape(Circle())
+                .onTapGesture {
+                    KODEHaptics.soft()
+                    withAnimation(.spring(response: 0.26, dampingFraction: 0.6)) {
+                        catEyesWide = true
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.35) {
+                        withAnimation(.easeOut(duration: 0.3)) {
+                            catEyesWide = false
+                        }
+                    }
                 }
-            }
+        } else {
+            base
         }
     }
 }
@@ -510,13 +520,14 @@ struct RareHeroProfileScene: View {
     var frameStyle: SparkFrameStyle
     var size: CGFloat
     var animated: Bool = true
+    var interactive: Bool = true
 
     @State private var kaptanAtPiano = false
     @State private var yankiCatAwake = false
     @State private var tapPulse = false
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: animated ? 1.0 / 24.0 : 10, paused: !animated)) { context in
+        let scene = TimelineView(.animation(minimumInterval: animated ? 1.0 / 24.0 : 10, paused: !animated)) { context in
             let t = animated ? context.date.timeIntervalSinceReferenceDate : 0
             ZStack {
                 if character == .kaptan {
@@ -535,50 +546,58 @@ struct RareHeroProfileScene: View {
                 }
             }
             .overlay(alignment: .bottom) {
-                Text(character == .kaptan ? (kaptanAtPiano ? "Piyano · Dokun" : "Kayık · Dokun") : (yankiCatAwake ? "Kedi Bakıyor" : "Dokun"))
-                    .font(.system(size: max(9, size * 0.085), weight: .bold))
-                    .foregroundStyle(Color(hex: "0B111C"))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 2.5)
-                    .background(
-                        Capsule().fill(
-                            LinearGradient(
-                                colors: character == .kaptan
-                                    ? [KaptanPalette.sunYellow, KaptanPalette.paperGold]
-                                    : [YankiPalette.waterGlow, YankiPalette.roseHair],
-                                startPoint: .leading,
-                                endPoint: .trailing
+                if interactive {
+                    Text(character == .kaptan ? (kaptanAtPiano ? "Piyano · Dokun" : "Kayık · Dokun") : (yankiCatAwake ? "Kedi Bakıyor" : "Dokun"))
+                        .font(.system(size: max(9, size * 0.085), weight: .bold))
+                        .foregroundStyle(Color(hex: "0B111C"))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2.5)
+                        .background(
+                            Capsule().fill(
+                                LinearGradient(
+                                    colors: character == .kaptan
+                                        ? [KaptanPalette.sunYellow, KaptanPalette.paperGold]
+                                        : [YankiPalette.waterGlow, YankiPalette.roseHair],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
                             )
                         )
-                    )
-                    .shadow(color: .black.opacity(0.45), radius: 4, y: 2)
-                    .offset(y: size * 0.08)
+                        .shadow(color: .black.opacity(0.45), radius: 4, y: 2)
+                        .offset(y: size * 0.08)
+                }
             }
             .scaleEffect(tapPulse ? 1.05 : 1.0)
             .animation(.spring(response: 0.28, dampingFraction: 0.58), value: tapPulse)
         }
         .frame(width: size, height: size)
-        .contentShape(Circle())
-        .onTapGesture {
-            KODEHaptics.light()
-            tapPulse = true
-            if character == .kaptan {
-                withAnimation(.spring(response: 0.4, dampingFraction: 0.72)) {
-                    kaptanAtPiano.toggle()
-                }
-            } else {
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.62)) {
-                    yankiCatAwake = true
-                }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
-                    withAnimation(.easeOut(duration: 0.35)) {
-                        yankiCatAwake = false
+
+        if interactive {
+            scene
+                .contentShape(Circle())
+                .onTapGesture {
+                    KODEHaptics.light()
+                    tapPulse = true
+                    if character == .kaptan {
+                        withAnimation(.spring(response: 0.4, dampingFraction: 0.72)) {
+                            kaptanAtPiano.toggle()
+                        }
+                    } else {
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.62)) {
+                            yankiCatAwake = true
+                        }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                            withAnimation(.easeOut(duration: 0.35)) {
+                                yankiCatAwake = false
+                            }
+                        }
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                        tapPulse = false
                     }
                 }
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                tapPulse = false
-            }
+        } else {
+            scene
         }
     }
 
