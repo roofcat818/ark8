@@ -119,6 +119,7 @@ export class RelayHubV3 extends DurableObject<Env> {
   private nextSocketId = 1;
   private readonly durable: DurableEnvelopeStore;
   private restored = false;
+  private lastOrphanSweepAt = 0;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -141,6 +142,7 @@ export class RelayHubV3 extends DurableObject<Env> {
     }
     const circles = await this.ctx.storage.list<CircleRecord>({ prefix: "cir:" });
     for (const [key, rec] of circles) this.circles.set(key.slice(4), rec);
+    this.lastOrphanSweepAt = (await this.ctx.storage.get<number>("meta:lastOrphanSweep")) ?? 0;
     const pairInvites = await this.ctx.storage.list<{ slot: string; blob: Uint8Array; storedAt: number; expiresAt: number }>({
       prefix: "inv:",
     });
@@ -1085,6 +1087,11 @@ export class RelayHubV3 extends DurableObject<Env> {
         void this.ctx.storage.delete(`alan:${slot}`);
       }
     }
+    for (const [mailbox, rows] of this.ephemeral) {
+      const live = rows.filter((item) => item.expiresAt > now);
+      if (live.length === 0) this.ephemeral.delete(mailbox);
+      else if (live.length !== rows.length) this.ephemeral.set(mailbox, live);
+    }
     for (const [room, slot] of this.callAudioRooms) {
       this.pruneCallAudio(slot, now);
       if (slot.frames.length === 0 && slot.waiters.size === 0) this.callAudioRooms.delete(room);
@@ -1202,10 +1209,21 @@ export class RelayHubV3 extends DurableObject<Env> {
     }
   }
 
-  private async sweepOrphans(): Promise<void> {
+  private async sweepOrphans(force = false): Promise<void> {
+    if (this.circles.size === 0) return;
+    const now = Date.now();
+    if (!force && now - this.lastOrphanSweepAt < 15 * 60 * 1000) return;
+    this.lastOrphanSweepAt = now;
     try {
+      await this.ctx.storage.put("meta:lastOrphanSweep", now);
+      const checked = new Map<string, boolean>();
       for (const circle of [...this.circles.values()]) {
-        if (await this.accountExists(circle.owner)) continue;
+        let exists = checked.get(circle.owner);
+        if (exists === undefined) {
+          exists = await this.accountExists(circle.owner);
+          checked.set(circle.owner, exists);
+        }
+        if (exists) continue;
         await this.deleteCircle(circle, circle.kind === "alan" ? "alan_deleted" : "group_deleted");
       }
     } catch {

@@ -317,7 +317,8 @@ extension AppModel {
         storeLocal: Bool = true,
         customMessageID: String? = nil,
         poll: KodePollWire? = nil,
-        pollVote: KodePollVoteWire? = nil
+        pollVote: KodePollVoteWire? = nil,
+        notify: Bool = true
     ) {
         let now = Date()
         let messageID = customMessageID ?? UUID().uuidString
@@ -1701,6 +1702,10 @@ extension AppModel {
                 } else if card.group.members.contains(where: { $0.id == kodeID }) {
                     groups.insert(card.group, at: 0)
                 }
+                if let inviteID = card.inviteID, card.group.members.contains(where: { $0.id == contact.id }) {
+                    updateInvite(inviteID, status: "accepted")
+                }
+                markMatchingOutgoingInvitesAccepted(kind: "group", circleID: card.group.id, members: card.group.members)
                 persist()
                 watchSocialMailboxes()
                 return true
@@ -1807,6 +1812,7 @@ extension AppModel {
         if let card = try? JSONDecoder().decode(GroupInviteCard.self, from: plain), card.group.id == group.id {
             if let idx = groups.firstIndex(where: { $0.id == card.group.id }) {
                 groups[idx] = card.group
+                markMatchingOutgoingInvitesAccepted(kind: "group", circleID: card.group.id, members: card.group.members)
                 persist()
             }
             return true
@@ -2050,14 +2056,16 @@ extension AppModel {
         } else {
             threadNotifPreview = KODEStickerWire.previewText(for: text) ?? text
         }
-        postDecryptedThreadNotification(
-            threadID: threadID,
-            messageID: messageID,
-            senderID: senderID,
-            senderName: senderName,
-            preview: threadNotifPreview,
-            isMention: isMention
-        )
+        if notify {
+            postDecryptedThreadNotification(
+                threadID: threadID,
+                messageID: messageID,
+                senderID: senderID,
+                senderName: senderName,
+                preview: threadNotifPreview,
+                isMention: isMention
+            )
+        }
         if settings.notifyMentions, isMention {
             feedActivity.insert(FeedActivityItem(
                 id: UUID().uuidString,
@@ -2202,7 +2210,8 @@ extension AppModel {
                 replyTo: item.replyTo,
                 targetID: nil,
                 createdAt: item.createdAt,
-                signature: item.signature
+                signature: item.signature,
+                notify: false
             )
         }
     }
@@ -2220,12 +2229,52 @@ extension AppModel {
         }
     }
 
-    func retryPendingInvites() {
-        pendingInvites.removeAll { $0.isExpired && $0.status == "pending" }
-        for invite in pendingInvites where invite.outgoing && invite.status == "pending" {
-            if let contact = contacts.first(where: { $0.id == invite.peerID }) {
-                sendInviteCard(invite, to: contact)
+    private func markMatchingOutgoingInvitesAccepted(kind: String, circleID: String, members: [GroupMember]) {
+        let memberIDs = Set(members.map(\.id))
+        for invite in pendingInvites where invite.outgoing && invite.status == "pending" && invite.kind == kind {
+            let matchesCircle = (kind == "group" && invite.group?.id == circleID)
+                || (kind == "alan" && invite.alan?.id == circleID)
+            if matchesCircle && memberIDs.contains(invite.peerID) {
+                updateInvite(invite.id, status: "accepted")
             }
+        }
+    }
+
+    func retryPendingInvites() {
+        let beforeCount = pendingInvites.count
+        pendingInvites.removeAll { $0.isExpired && $0.status == "pending" }
+        var changed = pendingInvites.count != beforeCount
+        for invite in pendingInvites where invite.outgoing && invite.status == "pending" {
+            if invite.kind == "group", let groupID = invite.group?.id {
+                guard let liveGroup = groups.first(where: { $0.id == groupID }) else {
+                    updateInvite(invite.id, status: "expired")
+                    changed = true
+                    continue
+                }
+                if liveGroup.members.contains(where: { $0.id == invite.peerID }) {
+                    updateInvite(invite.id, status: "accepted")
+                    changed = true
+                    continue
+                }
+            } else if invite.kind == "alan", let alanID = invite.alan?.id {
+                guard let liveAlan = alanlar.first(where: { $0.id == alanID }) else {
+                    updateInvite(invite.id, status: "expired")
+                    changed = true
+                    continue
+                }
+                if liveAlan.members.contains(where: { $0.id == invite.peerID }) {
+                    updateInvite(invite.id, status: "accepted")
+                    changed = true
+                    continue
+                }
+            }
+            if let contact = contacts.first(where: { $0.id == invite.peerID }), !contact.blocked {
+                // Automatic resends keep E2EE delivery reliable without re-triggering push alerts.
+                sendInviteCard(invite, to: contact, sendPush: false)
+            }
+        }
+        if changed {
+            persist()
         }
         for alan in alanlar where alan.members.contains(where: { $0.id == kodeID && $0.role == .admin }) {
             publishAlanInvite(alan)
@@ -2334,7 +2383,7 @@ extension AppModel {
                 messages[mIdx].payloadJSON = invite.status
             }
             markStatus(message.id, .sending)
-            sendInviteCard(invite, to: contact)
+            sendInviteCard(invite, to: contact, sendPush: true, pushEventIDOverride: "\(invite.id):retry:\(Int(Date().timeIntervalSince1970))")
             if invite.kind == "alan", let alan = invite.alan {
                 publishAlanInvite(alan)
             }
@@ -2369,7 +2418,7 @@ extension AppModel {
                     messages[mIdx].payloadJSON = "pending"
                 }
                 markStatus(message.id, .sending)
-                sendInviteCard(recovered, to: contact)
+                sendInviteCard(recovered, to: contact, sendPush: true, pushEventIDOverride: "\(recovered.id):retry:\(Int(Date().timeIntervalSince1970))")
                 publishAlanInvite(safeAlan)
                 persist()
                 return
@@ -2378,13 +2427,36 @@ extension AppModel {
         toast = "Bu davet artık geçerli değil, yeni davet gönder"
     }
 
-    private func sendInviteCard(_ invite: PendingInvite, to contact: Contact) {
+    private func sendInviteCard(
+        _ invite: PendingInvite,
+        to contact: Contact,
+        sendPush: Bool = true,
+        pushEventIDOverride: String? = nil
+    ) {
         if invite.kind == "group", let group = invite.group,
            let data = try? JSONEncoder().encode(GroupInviteCard(group: group, inviteID: invite.id, expiresAt: invite.expiresAt)) {
-            transmit(kind: .group, body: data, to: contact, replyTo: nil, messageID: invite.id, pushKindOverride: .invite)
+            transmit(
+                kind: .group,
+                body: data,
+                to: contact,
+                replyTo: nil,
+                messageID: invite.id,
+                pushKindOverride: sendPush ? .invite : nil,
+                suppressPush: !sendPush,
+                pushEventIDOverride: pushEventIDOverride
+            )
         } else if invite.kind == "alan", let alan = invite.alan,
                   let data = try? JSONEncoder().encode(AlanInviteCard(alan: styledAlanForOutgoing(alan), inviteID: invite.id, expiresAt: invite.expiresAt)) {
-            transmit(kind: .alan, body: data, to: contact, replyTo: nil, messageID: invite.id, pushKindOverride: .invite)
+            transmit(
+                kind: .alan,
+                body: data,
+                to: contact,
+                replyTo: nil,
+                messageID: invite.id,
+                pushKindOverride: sendPush ? .invite : nil,
+                suppressPush: !sendPush,
+                pushEventIDOverride: pushEventIDOverride
+            )
         }
     }
 

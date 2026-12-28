@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import type { Env } from "./env";
-import { normalizePushPrefs, type PushPrefs } from "./apns";
+import { isPushKind, normalizePushPrefs, shouldDeliverPush, type PushPrefs } from "./apns";
 
 const USERNAME_RE = /^[a-z0-9_.]{3,20}$/;
 const RESERVED = new Set([
@@ -30,6 +30,10 @@ const RESERVED = new Set([
 const LOCK_AFTER = 5;
 const LOCK_MS = 15 * 60 * 1000;
 const WINDOW_MS = 15 * 60 * 1000;
+const INVITE_PUSH_DEDUP_MS = 7 * 24 * 60 * 60 * 1000;
+const DEFAULT_PUSH_DEDUP_MS = 24 * 60 * 60 * 1000;
+const PUSH_DEDUP_PRUNE_MS = 60 * 60 * 1000;
+const PUSH_DEDUP_MEM_CAP = 2000;
 
 interface AccountRecord {
   username: string;
@@ -59,6 +63,9 @@ export function normalizeUsername(raw: string): string | null {
 }
 
 export class AccountDirectory extends DurableObject<Env> {
+  private pushDedupReady = false;
+  private readonly pushDedupMem = new Map<string, number>();
+  private lastPushDedupPruneAt = 0;
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const body = await readJson(request);
@@ -324,10 +331,71 @@ export class AccountDirectory extends DurableObject<Env> {
     return json(200, { ok: true });
   }
 
+  private ensurePushDedupTable(): void {
+    if (this.pushDedupReady) return;
+    this.ctx.storage.sql.exec(
+      "CREATE TABLE IF NOT EXISTS push_dedup (k TEXT PRIMARY KEY, exp INTEGER NOT NULL)",
+    );
+    this.ctx.storage.sql.exec(
+      "CREATE INDEX IF NOT EXISTS idx_push_dedup_exp ON push_dedup (exp)",
+    );
+    this.pushDedupReady = true;
+  }
+
+  private claimPushDedup(key: string, ttlMs: number, nowMs: number): boolean {
+    const memExp = this.pushDedupMem.get(key);
+    if (memExp !== undefined && memExp > nowMs) return false;
+
+    this.ensurePushDedupTable();
+    const existing = this.ctx.storage.sql
+      .exec<{ exp: number }>("SELECT exp FROM push_dedup WHERE k = ?", key)
+      .toArray()[0];
+    if (existing && existing.exp > nowMs) {
+      this.rememberPushDedupMem(key, existing.exp, nowMs);
+      return false;
+    }
+
+    const exp = nowMs + ttlMs;
+    this.ctx.storage.sql.exec("INSERT OR REPLACE INTO push_dedup (k, exp) VALUES (?, ?)", key, exp);
+    this.rememberPushDedupMem(key, exp, nowMs);
+
+    if (nowMs - this.lastPushDedupPruneAt >= PUSH_DEDUP_PRUNE_MS) {
+      this.lastPushDedupPruneAt = nowMs;
+      this.ctx.storage.sql.exec("DELETE FROM push_dedup WHERE exp <= ?", nowMs);
+    }
+    return true;
+  }
+
+  private rememberPushDedupMem(key: string, exp: number, nowMs: number): void {
+    if (this.pushDedupMem.size >= PUSH_DEDUP_MEM_CAP) {
+      for (const [k, v] of this.pushDedupMem) {
+        if (v <= nowMs) this.pushDedupMem.delete(k);
+      }
+      if (this.pushDedupMem.size >= PUSH_DEDUP_MEM_CAP) {
+        const drop = Math.floor(PUSH_DEDUP_MEM_CAP / 4);
+        let removed = 0;
+        for (const k of this.pushDedupMem.keys()) {
+          this.pushDedupMem.delete(k);
+          if (++removed >= drop) break;
+        }
+      }
+    }
+    this.pushDedupMem.set(key, exp);
+  }
+
   private async getApnsTargets(body: Record<string, unknown>): Promise<Response> {
     const raw = Array.isArray(body.identities) ? body.identities : [];
+    const sender = typeof body.sender === "string" && /^[0-9a-f]{64}$/.test(body.sender.toLowerCase())
+      ? body.sender.toLowerCase()
+      : "";
+    const kind = typeof body.kind === "string" && isPushKind(body.kind) ? body.kind : null;
+    const eventId = typeof body.eventId === "string" ? body.eventId.trim().slice(0, 128) : "";
+    const threadId = typeof body.threadId === "string" ? body.threadId.trim().slice(0, 128) : undefined;
+    const nowMs = Date.now();
+    const ttlMs = kind === "invite" ? INVITE_PUSH_DEDUP_MS : DEFAULT_PUSH_DEDUP_MS;
+
     const seen = new Set<string>();
-    const targets: Array<{ identity: string; token: string; prefs: PushPrefs | null }> = [];
+    const targets: Array<{ identity: string; token: string; prefs: PushPrefs | null; deduped?: boolean }> = [];
     for (const item of raw) {
       if (typeof item !== "string") continue;
       const id = item.toLowerCase();
@@ -338,7 +406,22 @@ export class AccountDirectory extends DurableObject<Env> {
         this.ctx.storage.get<string>(`apns:${id}`),
         this.ctx.storage.get<PushPrefs>(`pushprefs:${id}`),
       ]);
-      targets.push({ identity: id, token: token ?? "", prefs: prefs ?? null });
+      const resolvedToken = token ?? "";
+      const resolvedPrefs = prefs ?? null;
+      let deduped = false;
+      if (
+        resolvedToken &&
+        sender &&
+        kind &&
+        eventId &&
+        shouldDeliverPush(resolvedPrefs, { sender, kind, threadId, nowMs })
+      ) {
+        const dedupKey = `${sender}:${id}:${kind}:${eventId}`;
+        if (!this.claimPushDedup(dedupKey, ttlMs, nowMs)) {
+          deduped = true;
+        }
+      }
+      targets.push({ identity: id, token: resolvedToken, prefs: resolvedPrefs, ...(deduped ? { deduped: true } : {}) });
     }
     return json(200, { ok: true, targets });
   }

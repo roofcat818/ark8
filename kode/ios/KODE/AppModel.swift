@@ -5136,7 +5136,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                     flushPersist()
                     return true
                 }
-                ingest(payload, from: contact)
+                ingest(payload, from: contact, envelopeID: id)
                 notePeerTraffic(contact.id)
                 noteFriendshipHealed(contact.id, decrypted: true)
                 if !Self.isEphemeral(payload) {
@@ -5471,7 +5471,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         mailboxOverride: String? = nil,
         ephemeral: Bool = false,
         pushKindOverride: PushNotificationKind? = nil,
-        suppressPush: Bool = false
+        suppressPush: Bool = false,
+        pushEventIDOverride: String? = nil
     ) {
         let payload = InnerPayload(
             kind: kind,
@@ -5512,7 +5513,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                         self.flushPersist()
                         let resolvedPushKind = pushKindOverride ?? PushNotificationRules.kind(for: kind, suppress: suppressPush)
                         if !suppressPush, let resolvedPushKind, let toIdentity = self.relayIdentity(for: contact.signingPub) {
-                            let eventId = messageID ?? packet.envelopeID
+                            let eventId = pushEventIDOverride ?? messageID ?? packet.envelopeID
                             Task { await self.relay.sendPushNotify(to: [toIdentity], kind: resolvedPushKind.rawValue, eventId: eventId) }
                         }
                     }
@@ -5632,7 +5633,15 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         persist()
     }
 
-    private func ingest(_ payload: InnerPayload, from contact: Contact) {
+    private static func deterministicIncomingID(contactID: String, kind: PayloadKind, body: Data) -> String {
+        var hasher = SHA256()
+        hasher.update(data: Data(contactID.utf8))
+        hasher.update(data: Data(kind.rawValue.utf8))
+        hasher.update(data: body)
+        return "det-" + hasher.finalize().prefix(16).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private func ingest(_ payload: InnerPayload, from contact: Contact, envelopeID: String? = nil) {
         if payload.kind == .dummy { return }
         if contacts.first(where: { $0.id == contact.id })?.blocked == true { return }
         let now = Date()
@@ -5720,7 +5729,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             guard let card = try? JSONDecoder().decode(FeedVideoCard.self, from: payload.body) else { return }
             kind = .feedVideo
             text = card.title
-            let incomingFeedID = payload.messageID ?? UUID().uuidString
+            let incomingFeedID = payload.messageID ?? envelopeID ?? Self.deterministicIncomingID(contactID: contact.id, kind: payload.kind, body: payload.body)
+            if messages.contains(where: { $0.id == incomingFeedID }) { return }
             transmit(kind: .receipt, body: Data(incomingFeedID.utf8), to: contact, replyTo: nil, messageID: nil)
             messages.append(
                 ChatMessage(
@@ -5828,7 +5838,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         if let live = contacts.first(where: { $0.id == contact.id }), !live.blocked, live.friendship == "friends" || live.friendship.isEmpty {
             unhideChat(for: contact.id)
         }
-        let incomingID = payload.messageID ?? UUID().uuidString
+        let incomingID = payload.messageID ?? envelopeID ?? Self.deterministicIncomingID(contactID: contact.id, kind: payload.kind, body: payload.body)
+        if messages.contains(where: { $0.id == incomingID }) { return }
         transmit(kind: .receipt, body: Data(incomingID.utf8), to: contact, replyTo: nil, messageID: nil)
         messages.append(hydrateMediaMessage(
             ChatMessage(

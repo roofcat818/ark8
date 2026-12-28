@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import KODECore
 import UIKit
@@ -219,11 +220,35 @@ extension AppModel {
         scheduleDecryptedLocalNotification(identifier: "kode-msg-\(messageID)", built: built, userInfo: userInfo)
     }
 
+    private static let localNotifDedupKey = "kode.notifiedLocalIDs.v1"
+    private static let localNotifDedupTTL: TimeInterval = 14 * 24 * 3600
+    private static let localNotifDedupCap = 500
+
+    private static func claimLocalNotificationID(_ identifier: String) -> Bool {
+        let digest = SHA256.hash(data: Data(identifier.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
+        let now = Date().timeIntervalSince1970
+        let cutoff = now - localNotifDedupTTL
+        let defaults = UserDefaults.standard
+        var stored = (defaults.dictionary(forKey: localNotifDedupKey) as? [String: TimeInterval]) ?? [:]
+        stored = stored.filter { $0.value >= cutoff }
+        if stored[digest] != nil {
+            return false
+        }
+        stored[digest] = now
+        if stored.count > localNotifDedupCap {
+            let trimmed = stored.sorted { $0.value > $1.value }.prefix(localNotifDedupCap)
+            stored = Dictionary(uniqueKeysWithValues: trimmed.map { ($0.key, $0.value) })
+        }
+        defaults.set(stored, forKey: localNotifDedupKey)
+        return true
+    }
+
     private func scheduleDecryptedLocalNotification(
         identifier: String,
         built: NotificationContentRules.DecryptedContent,
         userInfo: [AnyHashable: Any]
     ) {
+        guard Self.claimLocalNotificationID(identifier) else { return }
         let center = UNUserNotificationCenter.current()
         let expectedEventID = (userInfo["eventId"] as? String) ?? pendingBackgroundPushEventID
         let expectedKind = (userInfo["kodeKind"] as? String) ?? pendingBackgroundPushKind
