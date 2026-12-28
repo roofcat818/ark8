@@ -24,6 +24,8 @@ struct Contact: Identifiable, Codable, Equatable {
     var avatarPreset: String = "classic_1"
     var avatarFrame: String? = nil
     var avatarAnimated: Bool = true
+    var mistikFrameStyle: String = MistikFrameStyle.prismatic.rawValue
+    var mistikInviteCardStyle: String = MistikInviteCardStyle.prism.rawValue
     var isInitiator: Bool = true
     var inboxToken: String = ""
     var bio: String = ""
@@ -50,7 +52,7 @@ struct Contact: Identifiable, Codable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case id, displayName, statusText, agreementPub, signingPub, verified, blockedUnknown, isDemo
-        case localNickname, archived, blocked, avatarPreset, avatarFrame, avatarAnimated, isInitiator, inboxToken
+        case localNickname, archived, blocked, avatarPreset, avatarFrame, avatarAnimated, mistikFrameStyle, mistikInviteCardStyle, isInitiator, inboxToken
         case bio, presence, photoFile, avatarHidden, aboutHidden, nowPlaying, lastSeenAt, keyChanged
         case username, hideUsername, chatHidden, friendship
     }
@@ -676,6 +678,8 @@ struct ProfileState: Codable, Equatable {
         presence = try c.decodeIfPresent(PresenceStatus.self, forKey: .presence) ?? .online
         avatarPreset = try c.decodeIfPresent(AvatarPreset.self, forKey: .avatarPreset) ?? .classicOne
         avatarAnimated = try c.decodeIfPresent(Bool.self, forKey: .avatarAnimated) ?? true
+        mistikFrameStyle = try c.decodeIfPresent(String.self, forKey: .mistikFrameStyle) ?? MistikFrameStyle.prismatic.rawValue
+        mistikInviteCardStyle = try c.decodeIfPresent(String.self, forKey: .mistikInviteCardStyle) ?? MistikInviteCardStyle.prism.rawValue
         setupComplete = try c.decodeIfPresent(Bool.self, forKey: .setupComplete) ?? false
         nowPlaying = try c.decodeIfPresent(NowPlayingTrack.self, forKey: .nowPlaying)
         lastSeenAt = try c.decodeIfPresent(Date.self, forKey: .lastSeenAt)

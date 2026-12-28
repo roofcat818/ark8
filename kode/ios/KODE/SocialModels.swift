@@ -1,6 +1,11 @@
 import Foundation
 import KODECore
 
+enum AlanDefaults {
+    static let mistikIconStyle = "mistik"
+    static let welcomeDescription = "Bu Alan'a hoş geldiniz."
+}
+
 struct KodeGroup: Identifiable, Codable, Equatable {
     var id: String
     var name: String
