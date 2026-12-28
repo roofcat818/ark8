@@ -1513,8 +1513,11 @@ struct AlanIconView: View {
     var body: some View {
         Group {
             if let ch = alan.sparkAvatarCharacter {
-                // Animated, framed Spark character Alan avatar, fitted inside the exact same circle.
-                SparkCharacterBadge(character: ch, size: size, animated: !model.settings.reduceMotion, frameStyle: SparkFrameStyle.resolved(alan.iconFrameStyle, for: ch))
+                SparkAlanEmblemBadge(
+                    character: ch,
+                    size: size,
+                    animated: !model.settings.reduceMotion
+                )
             } else if let data = alan.iconJPEG, let image = UIImage(data: data) {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
@@ -1767,26 +1770,25 @@ struct AlanSettingsView: View {
                                     locked: !ownsChar
                                 ) {
                                     if ownsChar {
-                                        iconStyle = ch.avatarPresetRaw
+                                        iconStyle = ch.alanIconStyle
                                     } else {
                                         model.showSpark = true
                                     }
                                 } icon: {
-                                    SparkCharacterBadge(
+                                    SparkAlanEmblemBadge(
                                         character: ch,
                                         size: 54,
-                                        animated: !model.settings.reduceMotion,
-                                        frameStyle: model.profile.frameStyle(for: ch)
+                                        animated: !model.settings.reduceMotion
                                     )
                                 }
-                                .frame(width: 108)
+                                .frame(width: 112)
                             }
                         }
                         .padding(.vertical, 2)
                     }
                     Text(model.ownsAnySparkCharacter
-                         ? "Sahip olduğun Spark karakterlerinin hareketli Alan avatarlarını seçebilirsin. Kaydetmek için Kaydet'e dokun."
-                         : "Hareketli Alan avatarları Spark karakter paketleriyle açılır.")
+                         ? "Her Spark karakter paketi kendi ek özel hareketli Alan avatarıyla gelir. Seçimini kaydetmek için Kaydet'e dokun."
+                         : "Ek özel hareketli Alan avatarları Spark Mağazası'ndaki karakter paketleriyle açılır.")
                         .font(KODEType.caption)
                         .foregroundStyle(model.palette.secondary)
                         .multilineTextAlignment(.center)
@@ -1829,6 +1831,7 @@ struct AlanSettingsView: View {
             .padding(8)
             .background(selected ? model.palette.accent.opacity(0.22) : model.palette.elevated)
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(KODEPressButtonStyle())
     }

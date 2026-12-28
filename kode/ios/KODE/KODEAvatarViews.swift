@@ -149,8 +149,14 @@ struct AvatarPresetPicker: View {
                 } label: {
                     VStack(spacing: 6) {
                         ZStack {
-                            if preset == .mistik {
-                                MistikProfileBadge(size: 54, animated: !model.settings.reduceMotion)
+                            if let ch = preset.sparkCharacter {
+                                SparkCharacterBadge(
+                                    character: ch,
+                                    size: 54,
+                                    animated: !model.settings.reduceMotion,
+                                    interactive: false,
+                                    frameStyle: model.profile.frameStyle(for: ch)
+                                )
                             } else {
                                 KODEMascotAvatar(style: KODEAvatarStyle.from(preset: preset), size: 54, accent: model.palette.accent, animated: preset.isSparkPremium && !model.settings.reduceMotion)
                                 AvatarFrameRing(frameID: preset.frameID, size: 54, animated: !model.settings.reduceMotion)
@@ -162,6 +168,7 @@ struct AvatarPresetPicker: View {
                                     .shadow(color: Color(hex: "F5B544").opacity(0.8), radius: 6)
                             }
                         }
+                        .allowsHitTesting(false)
                         Text(preset.turkishLabel).font(.caption2.weight(.semibold))
                         if locked {
                             Text("Mağaza")
@@ -172,6 +179,7 @@ struct AvatarPresetPicker: View {
                     .padding(8)
                     .background(model.profile.avatarPreset == preset && model.profile.photoFile == nil ? model.palette.accent.opacity(0.22) : model.palette.elevated)
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
                 .buttonStyle(KODEPressButtonStyle())
                 }

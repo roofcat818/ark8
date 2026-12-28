@@ -421,9 +421,9 @@ extension AppModel {
         alanlar[idx].name = trimmed
         alanlar[idx].detail = String(detail.trimmingCharacters(in: .whitespacesAndNewlines).prefix(140))
         alanlar[idx].iconJPEG = normalizedAlanIcon(iconJPEG)
-        if iconStyle == "mistik" {
-            // The animated Alan avatar is included with the Sparkle Mıstık purchase.
-            alanlar[idx].iconStyle = ownsSparkleMistik ? "mistik" : alanlar[idx].iconStyle
+        if let ch = SparkCharacterID.from(presetRaw: iconStyle) {
+            // Each Spark character pack includes its own exclusive animated Alan avatar.
+            alanlar[idx].iconStyle = ownsSparkCharacter(ch) ? ch.alanIconStyle : alanlar[idx].iconStyle
         } else {
             alanlar[idx].iconStyle = nil
         }
@@ -1340,7 +1340,7 @@ extension AppModel {
             $0.avatarSymbol = targetPreset.symbol
             $0.photoFile = nil
         }
-        toast = targetPreset == .mistik ? "Sparkle Mıstık kullanılıyor" : "Spark avatar kullanılıyor"
+        toast = targetPreset.sparkCharacter.map { "\($0.displayName) kullanılıyor" } ?? "Spark avatar kullanılıyor"
     }
 
     func chooseAvatarPreset(_ preset: AvatarPreset) {

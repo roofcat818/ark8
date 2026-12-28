@@ -25,6 +25,7 @@ enum PeraPalette {
     static let amber = Color(hex: "F5B544")
     static let sky = Color(hex: "38BDF8")
     static let porcelain = Color(hex: "FFF1E6")
+    static let roseGold = Color(hex: "F59E8B")
     static let stageBg = Color(hex: "1F1326")
     static let deepBg = Color(hex: "100A16")
 
@@ -171,7 +172,7 @@ struct DumanCharacterAvatar: View {
                     }
                 }
         } else {
-            view
+            view.allowsHitTesting(false)
         }
     }
 }
@@ -365,7 +366,7 @@ struct PeraCharacterAvatar: View {
                     }
                 }
         } else {
-            view
+            view.allowsHitTesting(false)
         }
     }
 }
@@ -1152,5 +1153,67 @@ struct SparkStickerPackGrid: View {
             .frame(maxWidth: .infinity)
             .padding(16)
         }
+    }
+}
+
+
+/// Exclusive, elevated animated Alan guild emblem avatar for each Spark character.
+/// Distinct from the circular profile avatar — rendered as an ornate crest emblem.
+struct SparkAlanEmblemBadge: View {
+    let character: SparkCharacterID
+    var size: CGFloat
+    var animated: Bool = true
+
+    private var frameNames: [String] {
+        switch character {
+        case .mistik: return (0..<4).map { "MistikAlanAvatar_\($0)" }
+        case .duman: return (0..<4).map { "DumanAlanAvatar_\($0)" }
+        case .pera: return (0..<4).map { "PeraAlanAvatar_\($0)" }
+        }
+    }
+
+    private var staticName: String {
+        switch character {
+        case .mistik: return "MistikAlanAvatar_static"
+        case .duman: return "DumanAlanAvatar_static"
+        case .pera: return "PeraAlanAvatar_static"
+        }
+    }
+
+    private var rimColors: [Color] {
+        switch character {
+        case .mistik: return [MistikPalette.turquoise, MistikPalette.gold, MistikPalette.hotPink, MistikPalette.turquoise]
+        case .duman: return [DumanPalette.flame, DumanPalette.lime, DumanPalette.violet, DumanPalette.flame]
+        case .pera: return [PeraPalette.crimson, PeraPalette.roseGold, PeraPalette.sky, PeraPalette.crimson]
+        }
+    }
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: animated ? 1.0 / 16.0 : 60, paused: !animated)) { context in
+            let t = animated ? context.date.timeIntervalSinceReferenceDate : 0
+            let idx = animated ? Int((t * 4.5).rounded(.down)) % frameNames.count : 0
+            let pulse = animated ? 1.0 + 0.022 * sin(t * 2.6) : 1.0
+            let ringWidth = max(1.8, size * 0.055)
+
+            ZStack {
+                Image(animated ? frameNames[idx] : staticName)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: size - ringWidth, height: size - ringWidth)
+                    .scaleEffect(pulse)
+                    .clipShape(Circle())
+                Circle()
+                    .strokeBorder(
+                        AngularGradient(colors: rimColors, center: .center, angle: .degrees(animated ? t * 38 : 0)),
+                        lineWidth: ringWidth
+                    )
+                    .frame(width: size, height: size)
+                    .shadow(color: rimColors[0].opacity(0.45), radius: max(2, size * 0.08))
+            }
+            .frame(width: size, height: size)
+            .clipShape(Circle())
+        }
+        .frame(width: size, height: size)
+        .allowsHitTesting(false)
     }
 }

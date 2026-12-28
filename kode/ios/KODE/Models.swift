@@ -24,6 +24,8 @@ struct Contact: Identifiable, Codable, Equatable {
     var avatarPreset: String = "classic_1"
     var avatarFrame: String? = nil
     var avatarAnimated: Bool = true
+    var mistikFrameStyle: String = MistikFrameStyle.prismatic.rawValue
+    var mistikInviteCardStyle: String = MistikInviteCardStyle.prism.rawValue
     var isInitiator: Bool = true
     var inboxToken: String = ""
     var bio: String = ""
@@ -50,7 +52,7 @@ struct Contact: Identifiable, Codable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case id, displayName, statusText, agreementPub, signingPub, verified, blockedUnknown, isDemo
-        case localNickname, archived, blocked, avatarPreset, avatarFrame, avatarAnimated, isInitiator, inboxToken
+        case localNickname, archived, blocked, avatarPreset, avatarFrame, avatarAnimated, mistikFrameStyle, mistikInviteCardStyle, isInitiator, inboxToken
         case bio, presence, photoFile, avatarHidden, aboutHidden, nowPlaying, lastSeenAt, keyChanged
         case username, hideUsername, chatHidden, friendship
     }

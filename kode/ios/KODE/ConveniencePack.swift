@@ -635,13 +635,7 @@ struct InviteCard: View {
                 HStack(spacing: 12) {
                     Group {
                         if let ch = effectiveAvatarCharacter {
-                            let resolvedFrame = sparkFrameStyle ?? SparkFrameStyle.resolved(mistikFrameStyle.rawValue, for: ch)
-                            SparkCharacterBadge(
-                                character: ch,
-                                size: 52,
-                                animated: !model.settings.reduceMotion,
-                                frameStyle: resolvedFrame
-                            )
+                            SparkAlanEmblemBadge(character: ch, size: 52, animated: !model.settings.reduceMotion)
                         } else if let iconJPEG, let image = UIImage(data: iconJPEG) {
                             Image(uiImage: image)
                                 .resizable()

@@ -32,14 +32,24 @@ public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Senda
         }
     }
 
+    public var alanIconStyle: String { rawValue }
+
+    public var alanEmblemTitle: String {
+        switch self {
+        case .mistik: return "Kozmik Arma"
+        case .duman: return "Alev Arması"
+        case .pera: return "Porselen Ayna"
+        }
+    }
+
     public var bundleDetail: String {
         switch self {
         case .mistik:
-            return "Hareketli Sparkle Mıstık avatarı, 4 özel çerçeve, hareketli Alan avatarı, 3 özel davet kartı, özel titreşim simgesi, 10 çıkartma, arama animasyonu, zil sesi, titreşim baskını ve Spark Stüdyosu ayarları"
+            return "Hareketli profil avatarı, ek özel hareketli Alan avatarı (Kozmik Arma), 4 özel çerçeve, 3 özel davet kartı, özel titreşim simgesi, 10 çıkartma, arama animasyonu ve zil sesi"
         case .duman:
-            return "Alevli kibrit ve duman animasyonlu avatar, 4 özel çerçeve, hareketli Alan avatarı, 3 kabare davet kartı, kibrit titreşim simgesi, 10 çıkartma, dumanlı arama sahnesi, caz zil sesi ve alevli titreşim baskını"
+            return "Alevli kibrit ve duman animasyonlu avatar, ek özel hareketli Alan avatarı (Alev Arması), 4 özel çerçeve, 3 kabare davet kartı, kibrit titreşim simgesi, 10 özgün çıkartma, dumanlı arama sahnesi ve caz zil sesi"
         case .pera:
-            return "Dört gözlü çift yüz animasyonlu avatar, 4 özel çerçeve, hareketli Alan avatarı, 3 kurdele davet kartı, ikiz göz titreşim simgesi, 10 çıkartma (3 orijinal poz), salıncak arama sahnesi, müzik kutusu zil sesi ve tersyüz titreşim baskını"
+            return "Dört gözlü çift yüz animasyonlu avatar, ek özel hareketli Alan avatarı (Porselen Ayna), 4 özel çerçeve, 3 kurdele davet kartı, ikiz göz titreşim simgesi, 10 özgün çıkartma, salıncak arama sahnesi ve müzik kutusu zil sesi"
         }
     }
 

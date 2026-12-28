@@ -113,9 +113,7 @@ struct MistikCharacterAvatar: View {
             .clipShape(Circle())
         }
         .frame(width: size, height: size)
-        .contentShape(Circle())
-        .onTapGesture {
-            guard interactive else { return }
+        .modifier(ConditionalTapModifier(enabled: interactive) {
             KODEHaptics.soft()
             tapBurstTick += 1
             let choices = [2, 3, 4, 1]
@@ -124,6 +122,22 @@ struct MistikCharacterAvatar: View {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
                 if tapBurstTick == currentTick { tapEmoteIndex = nil }
             }
+        })
+    }
+}
+
+private struct ConditionalTapModifier: ViewModifier {
+    let enabled: Bool
+    let action: () -> Void
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if enabled {
+            content
+                .contentShape(Circle())
+                .onTapGesture(perform: action)
+        } else {
+            content.allowsHitTesting(false)
         }
     }
 }
@@ -148,6 +162,7 @@ struct MistikProfileBadge: View {
         }
         .frame(width: size, height: size)
         .clipShape(Circle())
+        .allowsHitTesting(interactive)
     }
 }
 

@@ -1723,7 +1723,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     func applyMemberAvatar(_ wire: MemberAvatarWire) {
         memberAvatarPreset[wire.id] = wire.preset
         if let frame = wire.frame { memberAvatarFrame[wire.id] = frame } else { memberAvatarFrame.removeValue(forKey: wire.id) }
-        if wire.preset == AvatarPreset.spark.rawValue {
+        if SparkStoreCatalog.isSparkPremiumPreset(wire.preset) {
             if let old = memberAvatarFiles[wire.id] { vault.deleteBlob(old) }
             memberAvatarFiles.removeValue(forKey: wire.id)
         } else if let b64 = wire.photoB64 {
@@ -1766,6 +1766,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 contact.avatarPreset = style
             }
             contact.avatarFrame = shared.avatarFrame ?? AvatarPreset.parse(contact.avatarPreset).frameID
+            if let frame = shared.avatarFrame, !frame.isEmpty {
+                contact.mistikFrameStyle = frame
+            }
             if let animated = shared.avatarAnimated {
                 contact.avatarAnimated = animated
             }
