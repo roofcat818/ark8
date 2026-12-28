@@ -365,7 +365,7 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
 
     func playSparkCharacterNudgeSound(_ character: SparkCharacterID) {
         if character == .mistik {
-            playMistikNudgeSound()
+            playMistikNudgeBurst()
             return
         }
         playBundledSound(named: character.nudgeSoundResource, ext: "wav", volume: 0.85)
@@ -382,7 +382,7 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
             nudgeBurst()
         case .duman:
             // Distinct double match-strike crisp tap + warm flame rumble
-            guard enabled else { return }
+            guard KODEHaptics.enabled else { return }
             let rigid = UIImpactFeedbackGenerator(style: .rigid)
             let heavy = UIImpactFeedbackGenerator(style: .heavy)
             rigid.prepare()
@@ -399,7 +399,7 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
             }
         case .pera:
             // Distinct whimsical 3-beat music-box waltz tap pattern
-            guard enabled else { return }
+            guard KODEHaptics.enabled else { return }
             let light = UIImpactFeedbackGenerator(style: .light)
             let med = UIImpactFeedbackGenerator(style: .medium)
             light.prepare()

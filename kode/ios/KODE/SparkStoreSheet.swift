@@ -106,7 +106,7 @@ struct SparkStoreSheet: View {
                         .foregroundStyle(Color(hex: "F5B544"))
                 }
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(SparkPoints.formatted(fifths: model.sparkBalanceFifths))
+                    Text(SparkPoints.displayText(fifths: model.sparkBalanceFifths))
                         .font(.system(size: 30, weight: .bold, design: .rounded))
                         .foregroundStyle(model.palette.text)
                     Text("Toplam Spark bakiyen")
@@ -384,13 +384,13 @@ struct SparkStoreSheet: View {
                         .font(.caption2.weight(.bold))
                         .foregroundStyle(model.palette.secondary)
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 8) {
-                        ForEach(SparkSticker.stickers(for: character)) { sticker in
+                        ForEach(SparkSticker.all(for: character)) { sticker in
                             VStack(spacing: 3) {
                                 Image(sticker.assetName)
                                     .resizable()
                                     .scaledToFit()
                                     .frame(width: 48, height: 48)
-                                Text(sticker.label)
+                                Text(sticker.caption)
                                     .font(.system(size: 9, weight: .medium))
                                     .foregroundStyle(model.palette.secondary)
                                     .lineLimit(1)
@@ -605,9 +605,11 @@ struct SparkStoreSheet: View {
                             .font(.headline.weight(.bold))
                             .foregroundStyle(model.palette.text)
                         Text(owned
-                             ? "Çerçeve: \(selectedFrame.title)
+                             ? """
+Çerçeve: \(selectedFrame.title)
 Davet Kartı: \(selectedCard.title)
-Alan Arması: \(ch.alanEmblemTitle)"
+Alan Arması: \(ch.alanEmblemTitle)
+"""
                              : "Bu karakterin çerçeve, kart, özel Alan arması ve çıkartmalarını açmak için Mağaza’dan satın al.")
                             .font(.caption)
                             .foregroundStyle(model.palette.secondary)
@@ -817,13 +819,13 @@ Alan Arması: \(ch.alanEmblemTitle)"
                     .tracking(0.8)
 
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 8) {
-                    ForEach(SparkSticker.stickers(for: ch)) { sticker in
+                    ForEach(SparkSticker.all(for: ch)) { sticker in
                         VStack(spacing: 4) {
                             Image(sticker.assetName)
                                 .resizable()
                                 .scaledToFit()
                                 .frame(width: 50, height: 50)
-                            Text(sticker.label)
+                            Text(sticker.caption)
                                 .font(.system(size: 9, weight: .semibold))
                                 .foregroundStyle(model.palette.secondary)
                                 .lineLimit(1)
@@ -890,13 +892,13 @@ Alan Arması: \(ch.alanEmblemTitle)"
         }
         stopRingtonePreview()
         previewingRingtone = character
-        model.haptics.startSparkCharacterRingtone(character)
+        model.haptics.playSparkCharacterRingtonePreview(character)
     }
 
     private func stopRingtonePreview() {
         guard previewingRingtone != nil else { return }
         previewingRingtone = nil
-        model.haptics.stopRingtone()
+        model.haptics.stopPlayback()
     }
 
     private func buyCharacter(_ character: SparkCharacterID) {
@@ -924,4 +926,11 @@ Alan Arması: \(ch.alanEmblemTitle)"
             busyID = nil
         }
     }
+}
+
+struct SparkStoreItem: Identifiable, Equatable {
+    var id: String
+    var title: String
+    var detail: String
+    var price: Int
 }

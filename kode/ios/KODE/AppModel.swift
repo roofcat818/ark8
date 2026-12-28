@@ -2572,7 +2572,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 id: UUID().uuidString,
                 contactID: contact.id,
                 kind: .nudge,
-                text: senderIsMistik ? "Sparkle Mıstık titreşim gönderdin" : (usesSparkAvatar() ? "Spark titreşim gönderdin" : "Titreşim gönderdin"),
+                text: activeSparkCharacter == .mistik ? "Sparkle Mıstık titreşim gönderdin" : (usesSparkAvatar() ? "Spark titreşim gönderdin" : "Titreşim gönderdin"),
                 audioFile: nil,
                 mediaFile: nil,
                 outgoing: true,

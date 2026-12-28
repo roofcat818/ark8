@@ -1,14 +1,19 @@
 import SwiftUI
+import KODECore
 
 enum KODEAvatarStyle {
     case classicOne
     case classicTwo
     case spark
     case mistik
+    case duman
+    case pera
 
     static func from(preset: String) -> KODEAvatarStyle {
         switch AvatarPreset.parse(preset) {
         case .mistik: return .mistik
+        case .duman: return .duman
+        case .pera: return .pera
         case .spark: return .spark
         case .classicTwo: return .classicTwo
         case .classicOne: return .classicOne
@@ -30,6 +35,10 @@ struct KODEMascotAvatar: View {
         if style == .mistik {
             // Circular character with its even circular frame, same as everywhere else.
             MistikProfileBadge(size: size, animated: animated)
+        } else if style == .duman {
+            SparkCharacterBadge(character: .duman, size: size, animated: animated)
+        } else if style == .pera {
+            SparkCharacterBadge(character: .pera, size: size, animated: animated)
         } else {
             mascotBody
         }
@@ -83,6 +92,10 @@ struct KODEMascotAvatar: View {
             return [Color(hex: "FFF4C2"), Color(hex: "F5B544"), Color(hex: "7C3AED")]
         case .mistik:
             return [MistikPalette.turquoise, MistikPalette.stageBg, MistikPalette.deepBg]
+        case .duman:
+            return [DumanPalette.amber, DumanPalette.flame, DumanPalette.deepBg]
+        case .pera:
+            return [PeraPalette.pink, PeraPalette.crimson, PeraPalette.deepBg]
         }
     }
 
