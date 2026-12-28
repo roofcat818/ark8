@@ -88,4 +88,24 @@ public enum WorldStories {
         let hours = mins / 60
         return "\(hours) sa"
     }
+
+    public static func normalizedIdentity(_ id: String) -> String {
+        id.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    /// Reliably recognizes whether a story belongs to the current user, using
+    /// case-insensitive normalized IDs and an optional server-verified flag.
+    public static func isOwnStory(authorID: String, ownIdentity: String, serverIsOwn: Bool? = nil) -> Bool {
+        if serverIsOwn == true { return true }
+        let author = normalizedIdentity(authorID)
+        let own = normalizedIdentity(ownIdentity)
+        guard !author.isEmpty, !own.isEmpty else { return false }
+        return author == own
+    }
+
+    /// Users may only send Spark to other people's stories and at most once.
+    public static func canSpark(authorID: String, ownIdentity: String, sparkedByMe: Bool, serverIsOwn: Bool? = nil) -> Bool {
+        guard !sparkedByMe else { return false }
+        return !isOwnStory(authorID: authorID, ownIdentity: ownIdentity, serverIsOwn: serverIsOwn)
+    }
 }

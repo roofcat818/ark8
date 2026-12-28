@@ -11,6 +11,7 @@ struct WorldStory: Identifiable, Equatable {
     var expiresAt: Date
     var sparkCount: Int = 0
     var sparkedByMe: Bool = false
+    var isOwn: Bool? = nil
 }
 
 struct WorldRulesSheet: View {
@@ -473,17 +474,7 @@ struct WorldStoryViewer: View {
     private func worldSparkControl(_ story: WorldStory) -> some View {
         let live = model.worldStories.first(where: { $0.id == story.id }) ?? story
         if model.isOwnWorldStory(live) {
-            HStack(spacing: 5) {
-                SparkGlowMark(size: 20)
-                Text("\(live.sparkCount)")
-                    .font(.caption.weight(.bold).monospacedDigit())
-                    .foregroundStyle(.white)
-            }
-            .padding(.horizontal, 10)
-            .frame(height: 36)
-            .background(.black.opacity(0.35))
-            .clipShape(Capsule())
-            .accessibilityLabel("Hikâyene gelen Spark: \(live.sparkCount)")
+            EmptyView()
         } else {
             Button {
                 model.sparkWorldStory(live)

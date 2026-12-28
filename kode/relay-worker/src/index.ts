@@ -806,9 +806,15 @@ async function handleWorld(path: string, bodyBuf: ArrayBuffer, env: Env, identit
     const listed = await listWorldStories(env, identity, cursor, Math.min(20, Math.max(1, limit)));
     if (!listed.ok) return json(listed.status, { ok: false, c: listed.c });
     const items = [];
+    const viewerNorm = identity.trim().toLowerCase();
     for (const item of listed.items) {
       const info = await worldSparkInfo(env, identity, item.author, item.id);
-      items.push({ ...item, sparkCount: info.sparkCount, sparkedByMe: info.sparkedByMe });
+      items.push({
+        ...item,
+        sparkCount: info.sparkCount,
+        sparkedByMe: info.sparkedByMe,
+        isOwn: item.author.trim().toLowerCase() === viewerNorm,
+      });
     }
     return jsonBody(200, { ok: true, items, nextCursor: listed.nextCursor });
   }
@@ -819,7 +825,8 @@ async function handleWorld(path: string, bodyBuf: ArrayBuffer, env: Env, identit
     let binary = "";
     for (const byte of got.bytes) binary += String.fromCharCode(byte);
     const sparkInfo = await worldSparkInfo(env, identity, got.item.author, got.item.id);
-    return jsonBody(200, { ok: true, item: { ...got.item, ...sparkInfo }, b: btoa(binary) });
+    const isOwn = got.item.author.trim().toLowerCase() === identity.trim().toLowerCase();
+    return jsonBody(200, { ok: true, item: { ...got.item, ...sparkInfo, isOwn }, b: btoa(binary) });
   }
   if (path === "/v1/world/spark") {
     const id = typeof body.id === "string" ? body.id : "";

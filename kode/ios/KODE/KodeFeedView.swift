@@ -220,6 +220,7 @@ struct KodeFeedView: View {
                     .lineLimit(1)
                     .frame(width: 74)
             }
+            .contentShape(Rectangle())
         }
         .buttonStyle(KODEPressButtonStyle())
         .accessibilityLabel("KODE World hikâyeleri")
@@ -227,11 +228,12 @@ struct KodeFeedView: View {
 
     private var ownStoryBubble: some View {
         Button {
+            KODEHaptics.tap()
             if let own = ownActiveStory {
                 model.showWorldViewer = false
                 selected = StoryPresentation(storyID: own.id, opensOwnStories: true)
             } else {
-                model.showFeedCreateSheet = true
+                model.showStoryCreator = true
             }
         } label: {
             VStack(spacing: 6) {
@@ -246,6 +248,7 @@ struct KodeFeedView: View {
                                 size: 56,
                                 staticRender: true
                             )
+                            .allowsHitTesting(false)
                         }
                     if ownActiveStory == nil {
                         Image(systemName: "plus.circle.fill")
@@ -269,6 +272,7 @@ struct KodeFeedView: View {
     private func friendStoryBubble(_ story: KodeFeedItem) -> some View {
         let seen = model.seenStoryIDs.contains(story.id)
         return Button {
+            KODEHaptics.tap()
             model.markStorySeen(story.id)
             model.markFeedViewed(story)
             model.showWorldViewer = false
@@ -285,6 +289,7 @@ struct KodeFeedView: View {
                         size: 56,
                         staticRender: true
                     )
+                    .allowsHitTesting(false)
                 }
                 Text(model.shownFeedName(authorID: story.authorID, stored: story.authorName))
                     .font(KODEType.micro)
@@ -297,6 +302,7 @@ struct KodeFeedView: View {
                     .lineLimit(1)
                     .frame(width: 66)
             }
+            .contentShape(Rectangle())
         }
         .buttonStyle(KODEPressButtonStyle())
     }
@@ -1584,20 +1590,20 @@ struct StoryViewer: View {
                             model.sendStoryEmoji(reply, about: live)
                             reply = ""
                         }
-                    if live?.authorID != model.kodeID {
+                    if let live, WorldStories.canSpark(authorID: live.authorID, ownIdentity: model.kodeID, sparkedByMe: false) {
                         Button {
-                            if let live { model.sparkStory(live) }
+                            model.sparkStory(live)
                         } label: {
                             HStack(spacing: 6) {
                                 SparkGlowMark(size: 26)
-                                Text(live?.liked == true ? "Spark’landı" : "Spark")
+                                Text(live.liked ? "Spark’landı" : "Spark")
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(.white)
                             }
                         }
-                        .disabled(live?.liked == true)
-                        .accessibilityLabel(live?.liked == true ? "Spark’landı" : "Spark")
-                    } else if let live {
+                        .disabled(live.liked)
+                        .accessibilityLabel(live.liked ? "Spark’landı" : "Spark")
+                    } else if let live, (live.likeCount ?? 0) > 0 {
                         FeedSparkCount(count: live.likeCount ?? 0, prominent: true)
                     }
                     if live?.authorID != model.kodeID {
@@ -1743,7 +1749,7 @@ struct StoryViewer: View {
                         KODEHaptics.tap()
                         dismiss()
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
-                            model.showFeedCreateSheet = true
+                            model.showStoryCreator = true
                         }
                     } label: {
                         Label("Yeni hikâye ekle", systemImage: "plus")

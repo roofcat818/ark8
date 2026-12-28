@@ -995,7 +995,8 @@ extension AppModel {
                     createdAt: Self.worldDate(row["createdAt"]),
                     expiresAt: Self.worldDate(row["expiresAt"]),
                     sparkCount: RelayClient.jsonInt(row["sparkCount"]) ?? 0,
-                    sparkedByMe: row["sparkedByMe"] as? Bool ?? false
+                    sparkedByMe: row["sparkedByMe"] as? Bool ?? false,
+                    isOwn: row["isOwn"] as? Bool
                 )
             )
         }
@@ -1027,14 +1028,14 @@ extension AppModel {
     }
 
     func isOwnWorldStory(_ story: WorldStory) -> Bool {
-        story.authorID == ownRelayIdentity
+        WorldStories.isOwnStory(authorID: story.authorID, ownIdentity: ownRelayIdentity, serverIsOwn: story.isOwn)
     }
 
     /// Sends one Spark to another person's KODE World story. Each World Spark is worth 0,2 Spark point.
     func sparkWorldStory(_ story: WorldStory) {
-        guard !isOwnWorldStory(story) else { return }
         guard let idx = worldStories.firstIndex(where: { $0.id == story.id }) else { return }
-        guard !worldStories[idx].sparkedByMe else { return }
+        let live = worldStories[idx]
+        guard WorldStories.canSpark(authorID: live.authorID, ownIdentity: ownRelayIdentity, sparkedByMe: live.sparkedByMe, serverIsOwn: live.isOwn) else { return }
         worldStories[idx].sparkedByMe = true
         worldStories[idx].sparkCount += 1
         haptics.softTick()
@@ -1160,9 +1161,8 @@ extension AppModel {
     }
 
     func sparkFeed(_ item: KodeFeedItem) {
-        guard item.authorID != kodeID else { return }
         guard let idx = feedItems.firstIndex(where: { $0.id == item.id }) else { return }
-        if feedItems[idx].liked { return }
+        guard WorldStories.canSpark(authorID: feedItems[idx].authorID, ownIdentity: kodeID, sparkedByMe: feedItems[idx].liked) else { return }
         feedItems[idx].liked = true
         feedItems[idx].likeCount = (feedItems[idx].likeCount ?? 0) + 1
         haptics.softTick()

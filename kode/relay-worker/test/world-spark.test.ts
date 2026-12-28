@@ -57,10 +57,16 @@ describe("KODE World story Sparks", () => {
     expect(Number.isInteger(s.points)).toBe(true);
 
     const listed = await signedJson(fans[1]!, "/v1/world/list", { limit: 20 });
-    const page = (await listed.json()) as { items: { id: string; sparkCount: number; sparkedByMe: boolean }[] };
+    const page = (await listed.json()) as { items: { id: string; sparkCount: number; sparkedByMe: boolean; isOwn?: boolean }[] };
     const row = page.items.find((item) => item.id === "worldsparkstory0001");
     expect(row?.sparkCount).toBe(3);
     expect(row?.sparkedByMe).toBe(true);
+    expect(row?.isOwn).toBe(false);
+
+    const authorListed = await signedJson(author, "/v1/world/list", { limit: 20 });
+    const authorPage = (await authorListed.json()) as { items: { id: string; isOwn?: boolean }[] };
+    const authorRow = authorPage.items.find((item) => item.id === "worldsparkstory0001");
+    expect(authorRow?.isOwn).toBe(true);
 
     // Deleting the stories must not remove earned World Sparks.
     expect((await signedJson(author, "/v1/world/delete", { id: "worldsparkstory0001" })).status).toBe(200);
