@@ -64,7 +64,10 @@ final class CallAudioController {
             }
             return
         }
-        self.callKitExpected = callKitExpected || callKitActive
+        if !callKitExpected {
+            callKitActive = false
+        }
+        self.callKitExpected = callKitExpected
         callActive = true
         Self.sessionHeld = true
         userPickedOutput = false
@@ -92,14 +95,23 @@ final class CallAudioController {
     }
 
     func callKitDidActivate(_ session: AVAudioSession) {
-        callKitActive = true
         let rtc = RTCAudioSession.sharedInstance()
+        guard callActive || callKitExpected else {
+            callKitActive = false
+            rtc.isAudioEnabled = false
+            return
+        }
+        callKitActive = true
         rtc.audioSessionDidActivate(session)
         configureSession(activate: false)
         enableAudio()
         applyOverride()
         refreshRoute(followSystem: true)
         onAudioRestored?()
+    }
+
+    func resetFromProviderReset() {
+        endCall()
     }
 
     func callKitDidDeactivate(_ session: AVAudioSession) {

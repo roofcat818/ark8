@@ -70,7 +70,13 @@ final class CallKitBridge: NSObject, CXProviderDelegate {
         provider.reportCall(with: uuid, endedAt: Date(), reason: .remoteEnded)
     }
 
-    func providerDidReset(_ provider: CXProvider) {}
+    func providerDidReset(_ provider: CXProvider) {
+        reported.removeAll()
+        answeredInApp.removeAll()
+        Task { @MainActor in
+            CallAudioController.shared.resetFromProviderReset()
+        }
+    }
 
     func provider(_ provider: CXProvider, perform action: CXEndCallAction) {
         onEnd?(action.callUUID)

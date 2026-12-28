@@ -4665,6 +4665,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             callConnectedAt = Date()
             haptics.stopCallTone()
             let shared = activeCall?.contactID.hasPrefix("g:") == true || activeCall?.contactID.hasPrefix("a:") == true
+            if let call = activeCall, call.outgoing, !shared, let uuid = UUID(uuidString: call.id) {
+                callsBridge.reportOutgoingConnected(uuid: uuid)
+            }
             if (shared || settings.preferSpeaker),
                !CallAudioController.shared.userChoseOutput,
                CallAudioController.shared.output != .headset {
@@ -5968,6 +5971,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         case "decline":
             ringTimeout?.cancel()
             haptics.stopCallTone()
+            if let uuid = UUID(uuidString: callID) {
+                callsBridge.end(uuid: uuid)
+            }
             stopCallAudio()
             haptics.playCallTone("tone-ended", loop: false)
             if incomingCall?.id == callID { incomingCall = nil }
@@ -5985,6 +5991,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             ringTimeout?.cancel()
             haptics.stopCallTone()
             callConnectedAt = nil
+            if let uuid = UUID(uuidString: callID) {
+                callsBridge.end(uuid: uuid)
+            }
             stopCallAudio()
             haptics.playCallTone("tone-ended", loop: false)
             if incomingCall?.id == callID { incomingCall = nil }
