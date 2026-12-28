@@ -42,6 +42,23 @@ struct SparkStoreSheet: View {
                 GeometryReader { proxy in
                     ScrollView {
                         VStack(alignment: .leading, spacing: 18) {
+                        if embedded {
+                            HStack {
+                                Button {
+                                    showSparkHistory = true
+                                } label: {
+                                    Text(model.sparkWishlist.isEmpty ? "Geçmiş" : "İstek (\(model.sparkWishlist.count))")
+                                        .font(.caption.weight(.bold))
+                                        .kodeFitLabel()
+                                        .foregroundStyle(KODESparkPalette.gradient)
+                                        .padding(.horizontal, 10)
+                                        .frame(minWidth: 72, minHeight: 32)
+                                }
+                                .buttonStyle(KODEPressButtonStyle())
+                                Spacer()
+                            }
+                        }
+
                         if !embedded {
                             balanceHeader
                         }

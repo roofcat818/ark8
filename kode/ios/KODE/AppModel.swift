@@ -2815,6 +2815,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             SparkSignatureEngine.shared.playSparkla(character: senderChar)
             playClassicNudge(spark: true, mistik: senderChar == .mistik, character: senderChar, from: contact)
         } else {
+            SparkSignatureEngine.shared.playSparkla(character: nil)
             playClassicNudge(spark: true, mistik: false, from: contact)
         }
         messages.append(

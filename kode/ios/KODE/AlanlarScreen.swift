@@ -105,7 +105,7 @@ struct AlanlarScreen: View {
             Menu {
                 Button("Alan kur") { showCreate = true }
                 Button("Alana katıl") { showJoin = true }
-                Button("Davet") { showInvite = true }
+                Button("Arkadaşlarını Davet Et") { showInvite = true }
             } label: {
                 KODEIcon(kind: .plus, size: 16, stroke: 1.9, style: .chrome)
                     .frame(width: 36, height: 36)
