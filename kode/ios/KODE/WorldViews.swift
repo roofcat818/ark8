@@ -91,7 +91,7 @@ struct WorldStoryViewer: View {
     }
 
     private var storiesByID: [String: WorldStory] {
-        Dictionary(uniqueKeysWithValues: model.worldStories.map { ($0.id, $0) })
+        Dictionary(model.worldStories.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
     private var currentSlot: WorldStories.AuthorSlot? {
@@ -663,7 +663,7 @@ struct WorldStoryViewer: View {
             progress = 0
             return
         }
-        if authorIndex >= slots.count {
+        if authorIndex < 0 || authorIndex >= slots.count {
             authorIndex = max(0, slots.count - 1)
             storyIndex = 0
             progress = 0

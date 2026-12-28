@@ -620,7 +620,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     private func resolvedPersonID(personID: String?, name: String, callIdentity: String?) -> String? {
-        if let personID, !personID.isEmpty { return personID }
+        if let personID, !personID.isEmpty {
+            if personID == kodeID { return personID }
+            if contacts.contains(where: { $0.id == personID }) { return personID }
+            if memberAvatarPreset[personID] != nil || memberAvatarFiles[personID] != nil { return personID }
+        }
         if let callIdentity {
             if callIdentity == localCallIdentity { return kodeID }
             if let contact = contacts.first(where: { callIdentityHex($0.signingPub) == callIdentity }) { return contact.id }

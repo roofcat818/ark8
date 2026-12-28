@@ -138,7 +138,7 @@ struct KodeWorldScreen: View {
                 }
                 storyStrip
                 if kworld {
-                    ForEach(model.worldStories) { story in
+                    ForEach(worldStoryCards) { story in
                         worldCard(story)
                     }
                 } else {
@@ -277,6 +277,17 @@ struct KodeWorldScreen: View {
                 .clipShape(Capsule())
         }
         .buttonStyle(KODEPressButtonStyle())
+    }
+
+    private var worldStoryCards: [WorldStory] {
+        var order: [String] = []
+        var latest: [String: WorldStory] = [:]
+        for story in model.worldStories where story.expiresAt > Date() {
+            if latest[story.authorID] == nil { order.append(story.authorID) }
+            if let existing = latest[story.authorID], existing.createdAt >= story.createdAt { continue }
+            latest[story.authorID] = story
+        }
+        return order.compactMap { latest[$0] }
     }
 
     private var worldStoryAuthors: [(authorID: String, name: String)] {

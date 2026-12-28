@@ -1232,13 +1232,18 @@ extension AppModel {
 
     func prefetchWorld(around id: String) async {
         guard let index = worldStories.firstIndex(where: { $0.id == id }) else { return }
-        let targets = [index, index + 1, index + 2].filter { worldStories.indices.contains($0) }
-        for target in targets where worldStories[target].imageJPEG == nil {
-            if let data = await relay.getWorldStory(id: worldStories[target].id) {
-                worldStories[target].imageJPEG = data
+        let targetIDs = [index, index + 1, index + 2].compactMap { offset -> String? in
+            worldStories.indices.contains(offset) ? worldStories[offset].id : nil
+        }
+        for storyID in targetIDs {
+            guard worldStories.first(where: { $0.id == storyID })?.imageJPEG == nil else { continue }
+            if let data = await relay.getWorldStory(id: storyID),
+               let live = worldStories.firstIndex(where: { $0.id == storyID }) {
+                worldStories[live].imageJPEG = data
             }
         }
-        if index >= worldStories.count - 2, worldCursor != nil, !worldLoading {
+        if let liveIndex = worldStories.firstIndex(where: { $0.id == id }),
+           liveIndex >= worldStories.count - 2, worldCursor != nil, !worldLoading {
             await refreshWorldStories(reset: false)
         }
     }
