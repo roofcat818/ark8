@@ -599,8 +599,10 @@ struct NewPostView: View {
     @State private var showCamera = false
     @State private var publishing = false
     @State private var publishError: String?
-    @State private var photoRotation = 0
-    @State private var photoScale: CGFloat = 1
+    @State private var photoRatio: PostPhotoRatio = .original
+    /// Where the crop sits along the overflowing axis (0...1, 0.5 = centered).
+    @State private var cropFocus = CGPoint(x: 0.5, y: 0.5)
+    @State private var cropDragStart: CGPoint?
     @FocusState private var captionFocused: Bool
 
     private var canShare: Bool {
@@ -634,29 +636,8 @@ struct NewPostView: View {
                         .contentShape(Rectangle())
                         .onTapGesture { captionFocused = true }
                     if let photoJPEG, let image = UIImage(data: photoJPEG) {
-                        Image(uiImage: image)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(maxWidth: .infinity)
-                            .frame(maxHeight: 280)
-                            .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
-                        HStack(spacing: 8) {
-                            ForEach(["1:1", "4:5", "Orijinal"], id: \.self) { ratio in
-                                Button(ratio) { photoScale = 1 }
-                                    .font(KODEType.caption.weight(.semibold))
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 6)
-                                    .background(model.palette.elevated)
-                                    .clipShape(Capsule())
-                            }
-                            Spacer()
-                            Button("Kaldır") {
-                                self.photoJPEG = nil
-                                pickerItem = nil
-                            }
-                            .font(KODEType.caption.weight(.semibold))
-                        }
-                        .foregroundStyle(model.palette.accent)
+                        postPhotoPreview(image)
+                        postPhotoRatioBar()
                     }
                     HStack(spacing: KODESpace.md) {
                         PhotosPicker(selection: $pickerItem, matching: .images) {
@@ -713,16 +694,166 @@ struct NewPostView: View {
                 Task {
                     guard let item, let data = try? await item.loadTransferable(type: Data.self) else { return }
                     photoJPEG = MediaSanitizer.feedJPEG(from: data) ?? MediaSanitizer.stripEXIF(from: data)
+                    resetPhotoRatio()
                 }
             }
             .fullScreenCover(isPresented: $showCamera) {
                 CameraPicker(allowsEditing: false) { data in
                     photoJPEG = MediaSanitizer.feedJPEG(from: data) ?? MediaSanitizer.stripEXIF(from: data)
+                    resetPhotoRatio()
                 }
                 .ignoresSafeArea()
             }
             .onAppear { captionFocused = true }
         }
+    }
+
+    // MARK: - Post photo ratio (1:1, 4:5, Orijinal)
+
+    private func uprightSize(_ image: UIImage) -> CGSize {
+        CGSize(width: max(image.size.width, 1), height: max(image.size.height, 1))
+    }
+
+    private func cropRect(for image: UIImage) -> PostPhotoCropRect {
+        let size = uprightSize(image)
+        return PostPhotoCrop.rect(
+            imageWidth: Double(size.width),
+            imageHeight: Double(size.height),
+            ratio: photoRatio,
+            focusX: Double(cropFocus.x),
+            focusY: Double(cropFocus.y)
+        )
+    }
+
+    private func canReframe(_ image: UIImage) -> Bool {
+        let size = uprightSize(image)
+        return PostPhotoCrop.canReframe(imageWidth: Double(size.width), imageHeight: Double(size.height), ratio: photoRatio)
+    }
+
+    /// Lays the photo out so that exactly the crop rect fills the preview frame.
+    /// Uses the same rect as `renderedPostPhoto()`, so the preview matches the upload.
+    private func postPhotoPreview(_ image: UIImage) -> some View {
+        let crop = cropRect(for: image)
+        let aspect = CGFloat(crop.width / max(crop.height, 1))
+        let reframe = canReframe(image)
+        let size = uprightSize(image)
+        return Color.clear
+            .aspectRatio(aspect, contentMode: .fit)
+            .frame(maxWidth: .infinity)
+            .frame(maxHeight: Self.previewMaxHeight)
+            .overlay {
+        GeometryReader { outer in
+            let width = outer.size.width
+            let height = outer.size.height
+            let scale = width / CGFloat(max(crop.width, 1))
+            ZStack(alignment: .topLeading) {
+                Image(uiImage: image)
+                    .resizable()
+                    .frame(width: size.width * scale, height: size.height * scale)
+                    .offset(x: -CGFloat(crop.x) * scale, y: -CGFloat(crop.y) * scale)
+            }
+            .frame(width: width, height: height, alignment: .topLeading)
+            .clipped()
+            .overlay(alignment: .bottom) {
+                if reframe {
+                    Label("Konumu ayarlamak için sürükle", systemImage: "hand.draw")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(Color(hex: "E6EDF7"))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color(hex: "0B111C").opacity(0.72))
+                        .clipShape(Capsule())
+                        .padding(.bottom, 10)
+                        .allowsHitTesting(false)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous)
+                    .stroke(model.palette.hairline, lineWidth: 1)
+            )
+            .contentShape(Rectangle())
+            .gesture(cropDragGesture(image: image, previewScale: scale), including: reframe ? .all : .none)
+            .frame(width: outer.size.width, height: outer.size.height)
+            .animation(.spring(response: 0.3, dampingFraction: 0.85), value: photoRatio)
+        }
+            }
+        .frame(maxWidth: .infinity, alignment: .center)
+        .accessibilityLabel("Gönderi fotoğrafı, \(photoRatio.title)")
+    }
+
+    private static let previewMaxHeight: CGFloat = 380
+
+    private func cropDragGesture(image: UIImage, previewScale: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 4)
+            .onChanged { value in
+                let start = cropDragStart ?? cropFocus
+                if cropDragStart == nil { cropDragStart = start }
+                let size = uprightSize(image)
+                let next = PostPhotoCrop.focus(
+                    afterDraggingFrom: (x: Double(start.x), y: Double(start.y)),
+                    translation: (x: Double(value.translation.width), y: Double(value.translation.height)),
+                    imageWidth: Double(size.width),
+                    imageHeight: Double(size.height),
+                    ratio: photoRatio,
+                    previewScale: Double(previewScale)
+                )
+                cropFocus = CGPoint(x: next.x, y: next.y)
+            }
+            .onEnded { _ in cropDragStart = nil }
+    }
+
+    private func postPhotoRatioBar() -> some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 4) {
+                ForEach(PostPhotoRatio.allCases) { ratio in
+                    let selected = ratio == photoRatio
+                    Button {
+                        guard ratio != photoRatio else { return }
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                            photoRatio = ratio
+                            cropFocus = CGPoint(x: 0.5, y: 0.5)
+                        }
+                    } label: {
+                        Text(ratio.title)
+                            .font(KODEType.caption.weight(.semibold))
+                            .foregroundStyle(selected ? model.palette.onAccent : model.palette.text)
+                            .padding(.horizontal, 14)
+                            .frame(minWidth: 52, minHeight: 36)
+                            .background(selected ? model.palette.accent : Color.clear)
+                            .clipShape(Capsule())
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(KODEPressButtonStyle())
+                    .accessibilityLabel("Oran \(ratio.title)")
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
+            .padding(3)
+            .background(model.palette.elevated)
+            .clipShape(Capsule())
+            .overlay(Capsule().stroke(model.palette.hairline, lineWidth: 1))
+            Spacer(minLength: 8)
+            Button {
+                photoJPEG = nil
+                pickerItem = nil
+                resetPhotoRatio()
+            } label: {
+                Text("Kaldır")
+                    .font(KODEType.caption.weight(.semibold))
+                    .foregroundStyle(model.palette.danger)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 36)
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(KODEPressButtonStyle())
+        }
+    }
+
+    private func resetPhotoRatio() {
+        photoRatio = .original
+        cropFocus = CGPoint(x: 0.5, y: 0.5)
+        cropDragStart = nil
     }
 
     private func sharePost() {
@@ -741,20 +872,27 @@ struct NewPostView: View {
         }
     }
 
+    /// Crops the photo to the selected ratio. `UIImage.draw` applies EXIF orientation,
+    /// and the crop rect is computed in that upright coordinate space.
     private func renderedPostPhoto() -> Data? {
         guard let photoJPEG, let image = UIImage(data: photoJPEG) else { return photoJPEG }
-        if photoRotation == 0, photoScale == 1 { return photoJPEG }
-        let radians = CGFloat(photoRotation) * .pi / 180
-        let rotated = abs(photoRotation % 180) == 90
-        let size = rotated ? CGSize(width: image.size.height, height: image.size.width) : image.size
-        let renderer = UIGraphicsImageRenderer(size: size)
-        let rendered = renderer.image { ctx in
-            ctx.cgContext.translateBy(x: size.width / 2, y: size.height / 2)
-            ctx.cgContext.rotate(by: radians)
-            ctx.cgContext.scaleBy(x: photoScale, y: photoScale)
-            image.draw(in: CGRect(x: -image.size.width / 2, y: -image.size.height / 2, width: image.size.width, height: image.size.height))
+        guard photoRatio != .original else { return photoJPEG }
+        let crop = cropRect(for: image)
+        let output = CGSize(width: max(1, crop.width.rounded()), height: max(1, crop.height.rounded()))
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = image.scale
+        format.opaque = true
+        let size = uprightSize(image)
+        let rendered = UIGraphicsImageRenderer(size: output, format: format).image { _ in
+            image.draw(in: CGRect(
+                x: -CGFloat(crop.x),
+                y: -CGFloat(crop.y),
+                width: size.width,
+                height: size.height
+            ))
         }
-        return MediaSanitizer.feedJPEG(from: rendered.jpegData(compressionQuality: 0.86) ?? photoJPEG) ?? photoJPEG
+        guard let jpeg = rendered.jpegData(compressionQuality: 0.9) else { return photoJPEG }
+        return MediaSanitizer.feedJPEG(from: jpeg) ?? jpeg
     }
 }
 
