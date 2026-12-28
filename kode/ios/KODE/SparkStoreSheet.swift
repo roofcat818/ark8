@@ -4,6 +4,8 @@ import KODECore
 struct SparkStoreSheet: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
+    var embedded: Bool = false
+    var initialTab: StoreTab = .store
 
     enum StoreTab: String, CaseIterable, Identifiable {
         case store = "Mağaza"
@@ -20,6 +22,7 @@ struct SparkStoreSheet: View {
     }
 
     @State private var activeTab: StoreTab = .store
+    @State private var didApplyInitialTab = false
     @State private var storeFilter: StoreFilter = .all
     @State private var studioCharacter: SparkCharacterID = .mistik
     @State private var busyID: String?
@@ -74,8 +77,14 @@ struct SparkStoreSheet: View {
                     .zIndex(50)
                 }
             }
-            .navigationTitle("Spark")
+            .navigationTitle(embedded ? "" : "Spark")
             .navigationBarTitleDisplayMode(.inline)
+            .onAppear {
+                if !didApplyInitialTab {
+                    activeTab = initialTab
+                    didApplyInitialTab = true
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {

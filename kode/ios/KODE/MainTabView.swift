@@ -17,7 +17,7 @@ struct MainTabView: View {
                 tabPage(1) { ContactsView() }
                 tabPage(2) {
                     ZStack {
-                        KodeFeedView()
+                        KWorldHubView()
                             .opacity(model.showWorldViewer ? 0 : 1)
                             .allowsHitTesting(!model.showWorldViewer)
                         if model.showWorldViewer {
@@ -170,12 +170,10 @@ struct MainTabView: View {
             if !onTab {
                 model.showWorldViewer = false
                 model.selectedTab = 2
-            } else if reduceMotion {
-                model.showWorldViewer.toggle()
+            } else if model.showWorldViewer {
+                model.showWorldViewer = false
             } else {
-                withAnimation(.easeInOut(duration: 0.22)) {
-                    model.showWorldViewer.toggle()
-                }
+                model.worldHubScopeKWorld.toggle()
             }
         } label: {
             VStack(spacing: 3) {

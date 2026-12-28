@@ -219,6 +219,8 @@ struct KodeFeedItem: Identifiable, Codable, Equatable {
 
     var isExpired: Bool { Date() >= expiresAt }
     var isCloseFriendsStory: Bool { CloseFriendsStoryRules.isCloseFriendsAudience(audience) }
+    var visibleCaption: String { CommunityCardWire.visibleCaption(caption) }
+    var communityCard: CommunityCardPayload? { CommunityCardWire.card(from: caption) }
 }
 
 struct KodeFeedComment: Identifiable, Codable, Equatable {

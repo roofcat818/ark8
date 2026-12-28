@@ -339,8 +339,11 @@ struct KodeFeedView: View {
                         .contentShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
                         .allowsHitTesting(false)
                 }
-                if !item.caption.isEmpty {
-                    Text(item.caption).font(KODEType.body).foregroundStyle(model.palette.text)
+                if !item.visibleCaption.isEmpty {
+                    Text(item.visibleCaption).font(KODEType.body).foregroundStyle(model.palette.text)
+                }
+                if let card = item.communityCard {
+                    CommunityCardActionRow(card: card, authorID: item.authorID)
                 }
                 let liveItem = model.feedItems.first(where: { $0.id == item.id }) ?? item
                 HStack(spacing: 10) {
@@ -1657,7 +1660,7 @@ private enum FeedFullScreenCover: Identifiable {
 
 /// One presentation of the story viewer. A fresh UUID gives each opening a
 /// distinct identity for fullScreenCover(item:).
-private struct StoryPresentation: Identifiable {
+struct StoryPresentation: Identifiable {
     let id = UUID()
     let storyID: String
     let opensOwnStories: Bool
@@ -1722,6 +1725,14 @@ struct StoryViewer: View {
                     .resizable()
                     .scaledToFit()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            if let live, let card = live.communityCard {
+                VStack {
+                    Spacer()
+                    CommunityCardActionRow(card: card, authorID: live.authorID)
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 120)
+                }
             }
             HStack(spacing: 0) {
                 Color.clear.contentShape(Rectangle()).onTapGesture { step(-1) }

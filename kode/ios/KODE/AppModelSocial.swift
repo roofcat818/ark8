@@ -979,6 +979,103 @@ extension AppModel {
     }
 
     @discardableResult
+    func communitySeatCount(for alan: KodeAlan) -> Int {
+        masaPreviewIdentities(for: alan).count
+    }
+
+    func sparkHelperContext() -> SparkHelperContext {
+        let remaining = questState.quests.filter { !$0.claimed }.map(\.title)
+        let snapshots = alanlar.map { alan in
+            SparkHelperAlanSnapshot(
+                name: alan.name,
+                memberCount: alan.members.count,
+                roomCount: alan.rooms.count,
+                seatedCount: communitySeatCount(for: alan),
+                seatMax: 8
+            )
+        }
+        return SparkHelperContext(
+            remainingQuestTitles: remaining,
+            claimableQuestCount: questState.claimableCount,
+            sparkBalanceText: SparkPoints.displayText(fifths: sparkBalanceFifths),
+            alanlar: snapshots,
+            ownedAlanCount: alanlar.count
+        )
+    }
+
+    func openCommunityCard(_ card: CommunityCardPayload, authorID: String) {
+        showWorldViewer = false
+        if card.kind == .preFind, card.alanID == nil, card.inviteCode == nil {
+            messageCommunityAuthor(authorID)
+            return
+        }
+        if let alanID = card.alanID, let alan = alanlar.first(where: { $0.id == alanID }) {
+            selectedTab = 3
+            pendingOpenAlanID = alan.id
+            if card.kind == .masaJump {
+                sitAtMasa(alan: alan)
+            }
+            return
+        }
+        if let code = card.inviteCode, !code.isEmpty {
+            joinAlan(code: code)
+            selectedTab = 3
+            return
+        }
+        toast = "Bu kartın Alanı şu an açılamadı"
+    }
+
+    func messageCommunityAuthor(_ authorID: String) {
+        let item = KodeFeedItem(
+            id: "community-\(authorID)",
+            authorID: authorID,
+            authorName: "",
+            kind: "post",
+            caption: "",
+            imageJPEG: nil,
+            createdAt: Date(),
+            expiresAt: Date().addingTimeInterval(60),
+            liked: false,
+            comments: [],
+            viewCount: 0
+        )
+        messageAuthor(about: item)
+    }
+
+    func publishCommunityCard(caption: String, card: CommunityCardPayload, world: Bool) async -> Bool {
+        let wired = CommunityCardWire.encode(caption: caption, card: card)
+        if world {
+            guard let jpeg = Self.communityCardJPEG(title: card.title, caption: caption) else {
+                toast = "Kart görseli hazırlanamadı"
+                return false
+            }
+            return await publishWorldStory(caption: wired, imageJPEG: jpeg)
+        }
+        let posted = await publishFeed(caption: wired, imageJPEG: Self.communityCardJPEG(title: card.title, caption: caption), story: false)
+        _ = await publishFeed(caption: wired, imageJPEG: Self.communityCardJPEG(title: card.title, caption: caption), story: true)
+        return posted
+    }
+
+    static func communityCardJPEG(title: String, caption: String) -> Data? {
+        let size = CGSize(width: 1080, height: 1920)
+        let renderer = UIGraphicsImageRenderer(size: size)
+        let image = renderer.image { ctx in
+            UIColor(red: 7 / 255, green: 8 / 255, blue: 12 / 255, alpha: 1).setFill()
+            ctx.fill(CGRect(origin: .zero, size: size))
+            let titleAttrs: [NSAttributedString.Key: Any] = [
+                .font: UIFont.systemFont(ofSize: 64, weight: .heavy),
+                .foregroundColor: UIColor.white
+            ]
+            let bodyAttrs: [NSAttributedString.Key: Any] = [
+                .font: UIFont.systemFont(ofSize: 36, weight: .medium),
+                .foregroundColor: UIColor(white: 0.82, alpha: 1)
+            ]
+            (title as NSString).draw(in: CGRect(x: 80, y: 760, width: 920, height: 180), withAttributes: titleAttrs)
+            (caption as NSString).draw(in: CGRect(x: 80, y: 960, width: 920, height: 280), withAttributes: bodyAttrs)
+        }
+        return image.jpegData(compressionQuality: 0.84)
+    }
+
     func publishFeed(caption: String, imageJPEG: Data?, story: Bool) async -> Bool {
         let kind = story ? "story" : "post"
         let item = KodeFeedItem(
@@ -1620,7 +1717,7 @@ extension AppModel {
         return FeedQuoteWire(
             body: body,
             postID: item.id,
-            caption: item.caption,
+            caption: item.visibleCaption,
             story: item.kind == "story",
             spark: spark,
             thumbB64: thumb

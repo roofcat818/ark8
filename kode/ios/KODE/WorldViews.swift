@@ -12,6 +12,8 @@ struct WorldStory: Identifiable, Equatable {
     var sparkCount: Int = 0
     var sparkedByMe: Bool = false
     var isOwn: Bool? = nil
+    var visibleCaption: String { CommunityCardWire.visibleCaption(caption) }
+    var communityCard: CommunityCardPayload? { CommunityCardWire.card(from: caption) }
 }
 
 struct WorldRulesSheet: View {
@@ -408,8 +410,11 @@ struct WorldStoryViewer: View {
     private func bottomOverlay(_ story: WorldStory) -> some View {
         let pos = globalStoryPosition
         return VStack(alignment: .leading, spacing: 10) {
-            if !story.caption.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Text(story.caption)
+            if let card = story.communityCard {
+                CommunityCardActionRow(card: card, authorID: story.authorID)
+            }
+            if !story.visibleCaption.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text(story.visibleCaption)
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.white)
                     .lineLimit(captionExpanded ? 8 : 2)

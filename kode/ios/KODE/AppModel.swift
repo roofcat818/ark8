@@ -55,6 +55,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     var pendingBackgroundPushEventID: String? = nil
     var pendingBackgroundPushKind: String? = nil
     @Published var showWorldViewer = false
+    @Published var worldHubScopeKWorld = false
     @Published var showWorldRules = false
     @Published var worldRulesAccepted = UserDefaults.standard.bool(forKey: "kode.worldRulesAccepted")
     @Published var powerModeEnabled = UserDefaults.standard.bool(forKey: "kode.powerModeEnabled")
