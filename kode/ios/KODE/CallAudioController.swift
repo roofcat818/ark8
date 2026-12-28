@@ -19,6 +19,8 @@ final class CallAudioController {
     private var video = false
     private var callKitActive = false
     private var callKitExpected = false
+    private var selfActivated = false
+    private var notifiedManualActivation = false
     private var userPickedOutput = false
     var userChoseOutput: Bool { userPickedOutput }
     private var observers: [NSObjectProtocol] = []
@@ -105,25 +107,51 @@ final class CallAudioController {
         onRouteChange?(output, headsetAvailable)
     }
 
-    func ensureAlive() {
+    func ensureAlive(forceTakeover: Bool = false) {
         guard callActive else { return }
-        if callKitExpected && !callKitActive {
-            // CallKit never activated, so take the session back rather than stay silent.
+        if CallAudioRouteLogic.shouldTakeOverFromCallKit(
+            callKitExpected: callKitExpected,
+            callKitActivated: callKitActive,
+            forceTakeover: forceTakeover
+        ) {
+            // CallKit fallback timer expired without activation; take ownership rather than stay silent.
             callKitExpected = false
         }
-        configureSession(activate: CallAudioRouteLogic.shouldActivateSessionOurselves(callKitExpected: callKitExpected, callKitActivated: callKitActive) || !callKitActive)
+        if callKitExpected && !callKitActive {
+            // CallKit is still activating the session; configure category/mode only and wait for didActivate.
+            configureSession(activate: false)
+            applyOverride()
+            return
+        }
+        configureSession(activate: CallAudioRouteLogic.shouldActivateSessionOurselves(callKitExpected: callKitExpected, callKitActivated: callKitActive))
         enableAudio()
         applyOverride()
     }
 
     func endCall() {
+        let shouldDeactivate = CallAudioRouteLogic.shouldDeactivateOnEnd(
+            selfActivated: selfActivated,
+            callKitActivated: callKitActive
+        )
+        let hadManualNotice = notifiedManualActivation
         callActive = false
         Self.sessionHeld = false
         callKitActive = false
         callKitExpected = false
+        selfActivated = false
+        notifiedManualActivation = false
         userPickedOutput = false
         let rtc = RTCAudioSession.sharedInstance()
         rtc.isAudioEnabled = false
+        if shouldDeactivate {
+            rtc.lockForConfiguration()
+            if hadManualNotice {
+                rtc.audioSessionDidDeactivate(AVAudioSession.sharedInstance())
+            }
+            try? rtc.setActive(false)
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            rtc.unlockForConfiguration()
+        }
         rtc.useManualAudio = true
         observers.forEach { NotificationCenter.default.removeObserver($0) }
         observers.removeAll()
@@ -140,11 +168,19 @@ final class CallAudioController {
         try? rtc.setCategory(.playAndRecord, with: options)
         try? rtc.setMode(video ? .videoChat : .voiceChat)
         if activate {
-            try? rtc.setActive(true)
-            // The app activated the session itself (no CallKit activation).
-            // Tell WebRTC the session is active so a missed interruption-end cannot
-            // leave the voice audio unit stopped. CallKit activations notify separately.
-            rtc.audioSessionDidActivate(AVAudioSession.sharedInstance())
+            if !selfActivated {
+                try? rtc.setActive(true)
+                selfActivated = true
+            } else {
+                // Re-assert AVAudioSession activity without double-incrementing RTCAudioSession activationCount.
+                try? AVAudioSession.sharedInstance().setActive(true)
+            }
+            if !notifiedManualActivation {
+                // The app activated the session itself (no CallKit activation).
+                // Notify WebRTC once so a missed interruption-end cannot leave the audio unit stopped.
+                rtc.audioSessionDidActivate(AVAudioSession.sharedInstance())
+                notifiedManualActivation = true
+            }
         }
     }
 
@@ -176,11 +212,19 @@ final class CallAudioController {
         let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
         let type = raw.flatMap(AVAudioSession.InterruptionType.init(rawValue:))
         if type == .began {
-            RTCAudioSession.sharedInstance().isAudioEnabled = false
+            if CallAudioRouteLogic.shouldDisableAudioOnInterruptionBegan(
+                callKitExpected: callKitExpected,
+                callKitActivated: callKitActive
+            ) {
+                RTCAudioSession.sharedInstance().isAudioEnabled = false
+            }
             return
         }
         let ended = type == .ended
         guard CallAudioRouteLogic.shouldReactivateAfterInterruption(ended: ended, callActive: callActive) else { return }
+        if !callKitActive {
+            notifiedManualActivation = false
+        }
         ensureAlive()
         refreshRoute(followSystem: true)
         onAudioRestored?()

@@ -70,17 +70,20 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
             throw NSError(domain: "KODECall", code: 10, userInfo: [NSLocalizedDescriptionKey: "WebRTC kurulamadı"])
         }
         self.peer = peer
-        if let pending = pendingRemoteSDP {
-            pendingRemoteSDP = nil
-            applyRemote(sdp: pending.0, expectedFingerprint: pending.1)
-        }
 
+        // Add the local audio track BEFORE applying any queued remote offer so the
+        // generated SDP answer negotiates sendrecv audio instead of recvonly.
         let audioConstraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         let source = Self.factory.audioSource(with: audioConstraints)
         let track = Self.factory.audioTrack(with: source, trackId: "kode-audio")
         track.isEnabled = !muted
         peer.add(track, streamIds: ["kode"])
         audioTrack = track
+
+        if let pending = pendingRemoteSDP {
+            pendingRemoteSDP = nil
+            applyRemote(sdp: pending.0, expectedFingerprint: pending.1)
+        }
     }
 
     func createOffer() {
@@ -323,6 +326,9 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
     func peerConnection(_ peerConnection: RTCPeerConnection, didOpen dataChannel: RTCDataChannel) {}
 
     func peerConnection(_ peerConnection: RTCPeerConnection, didAdd rtpReceiver: RTCRtpReceiver, streams: [RTCMediaStream]) {
+        if let audio = rtpReceiver.track as? RTCAudioTrack {
+            audio.isEnabled = true
+        }
         if let track = rtpReceiver.track as? RTCVideoTrack {
             DispatchQueue.main.async { self.onRemoteVideo?(track) }
         }

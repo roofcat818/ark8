@@ -20,6 +20,14 @@ public enum SFUPullPlan {
         !(contactID.hasPrefix("a:") || contactID.hasPrefix("g:"))
     }
 
+    /// On 1:1 SFU calls, both peers already share a fresh per-call key at epoch 1.
+    /// Rotating when the second peer joins causes an immediate key desync while
+    /// media is starting; only rotate when a participant departs.
+    public static func shouldRotateMediaKey(contactID: String, previousCount: Int, currentCount: Int) -> Bool {
+        guard rotatesMediaKeyOnRosterChange(contactID: contactID) else { return false }
+        return previousCount > 0 && currentCount < previousCount
+    }
+
     public static func remoteTracks(in snapshot: SFURosterSnapshot, excluding identity: String) -> [TrackRef] {
         snapshot.remoteTracks(excluding: identity).map {
             TrackRef(sessionId: $0.sessionId, trackName: $0.track.trackName)

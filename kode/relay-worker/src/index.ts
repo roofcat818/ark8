@@ -492,8 +492,8 @@ async function handleSfu(
       const mid = typeof rec.mid === "string" ? rec.mid : undefined;
       return trackName ? [{ trackName, kind, mid }] : [];
     });
-    const claimed = await rosterFetch(env, room, identity, "/tracks", { room, tracks: rosterTracks });
-    if (claimed.status !== 200) return claimed;
+    // Publish to Cloudflare SFU before advertising tracks in CALL_ROSTER so
+    // concurrent peers never try to pull a track before SFU has registered it.
     const pushed = await sfuRequest(env, "POST", `/sessions/${encodeURIComponent(sessionId)}/tracks/new`, {
       sessionDescription: body.sessionDescription,
       tracks: tracks.map((item) => {
@@ -502,6 +502,9 @@ async function handleSfu(
       }),
     });
     const out = sfuPublicError(pushed.status, pushed.json);
+    if (out.status !== 200) return jsonBody(out.status, out.body);
+    const claimed = await rosterFetch(env, room, identity, "/tracks", { room, tracks: rosterTracks });
+    if (claimed.status !== 200) return claimed;
     return jsonBody(out.status, out.body);
   }
 

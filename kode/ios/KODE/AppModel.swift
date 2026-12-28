@@ -3369,7 +3369,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             "callKey": callKey.base64EncodedString(),
         ])
         relay.setPollWait(200)
-        haptics.playCallTone("tone-connected", loop: false)
+        // Stop ringtone before CallAudioController claims .playAndRecord; playing an .ambient
+        // tone here triggers an AVAudioSession interruption(.began) right as CallKit activates.
+        haptics.stopCallTone()
         haptics.softTick()
         startCallAudio(with: contact)
     }
@@ -4065,8 +4067,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                     self.webrtcRemoteTrack = nil
                     self.remoteCallJPEG = nil
                 }
-                if snapshot.participants.count != previous, previous != 0,
-                   SFUPullPlan.rotatesMediaKeyOnRosterChange(contactID: self.callContactID ?? "") {
+                if SFUPullPlan.shouldRotateMediaKey(
+                    contactID: self.callContactID ?? "",
+                    previousCount: previous,
+                    currentCount: snapshot.participants.count
+                ) {
                     self.rotateCallMediaKey()
                 }
                 self.refreshSpeaking()
@@ -4144,7 +4149,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         guard callKey.count == 32, !callRoom.isEmpty else { return }
         let rotated = CallMediaKey.rotate(callKey: callKey, room: callRoom, epoch: mediaEpoch)
         mediaEpoch = rotated.epoch
-        sfu.rotateMediaKey(rotated.key)
+        sfu.rotateMediaKey(rotated.key, epoch: mediaEpoch)
         restoreCallAudio()
         if let contact = contacts.first(where: { $0.id == callContactID }), let callID = activeCall?.id {
             sendCallSignal(type: "media-key", callID: callID, to: contact, extra: [
@@ -4509,11 +4514,12 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
         let callKitExpected = !shared && (uuid.map { callsBridge.owns($0) } ?? false)
         CallAudioController.shared.beginCall(video: callCameraOn, shared: shared, callKitExpected: callKitExpected)
-        // Sideloaded builds may never receive CallKit activation. Keep a short fallback.
+        // Sideloaded builds may never receive CallKit activation. Keep a fallback
+        // that only forces takeover after CallKit has had time to activate.
         Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 800_000_000)
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
             if self.activeCall != nil {
-                CallAudioController.shared.ensureAlive()
+                CallAudioController.shared.ensureAlive(forceTakeover: true)
             }
         }
     }
@@ -5621,8 +5627,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             callConnectedAt = nil
             callSession.markAnsweredByCaller()
             relay.setPollWait(200)
+            // Stop ringback before CallKit/CallAudioController activates .playAndRecord.
             haptics.stopCallTone()
-            haptics.playCallTone("tone-connected", loop: false)
             haptics.softTick()
             startCallAudio(with: contact)
         case "decline":
@@ -5654,10 +5660,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             }
             callPhase = ""
         case "media-key":
-            if let raw = json["epoch"], let epoch = UInt32(raw), callKey.count == 32 {
+            if let raw = json["epoch"], let epoch = UInt32(raw), callKey.count == 32,
+               (json["room"] == nil || json["room"] == callRoom) {
                 mediaEpoch = epoch
                 let key = CallMediaKey.derive(callKey: callKey, room: callRoom, epoch: epoch)
-                sfu.rotateMediaKey(key)
+                sfu.rotateMediaKey(key, epoch: epoch)
             }
         default:
             break

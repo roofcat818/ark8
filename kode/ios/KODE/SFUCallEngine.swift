@@ -30,6 +30,8 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
     private let broadcastShare = BroadcastScreenShareReceiver()
     private var keyProvider: RTCFrameCryptorKeyProvider?
     private var cryptors: [RTCFrameCryptor] = []
+    private let cryptorLock = NSLock()
+    private var currentKeyIndex: Int32 = 0
     private var room = ""
     private var sessionId = ""
     private var localIdentity = ""
@@ -90,8 +92,10 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
             keyRingSize: 16,
             discardFrameWhenCryptorNotReady: true
         )
-        provider.setSharedKey(mediaKey, with: 0)
+        let initialKeyIndex = CallMediaKey.keyIndex(for: 1)
+        provider.setSharedKey(mediaKey, with: initialKeyIndex)
         keyProvider = provider
+        currentKeyIndex = initialKeyIndex
 
         let audioConstraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         let source = Self.factory.audioSource(with: audioConstraints)
@@ -99,9 +103,18 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
         track.isEnabled = !muted
         audioTrack = track
         let audioInit = RTCRtpTransceiverInit()
-        audioInit.direction = .sendRecv
+        // Cloudflare Calls SFU local publications must use sendOnly transceivers;
+        // remote tracks are added on separate recvOnly m-lines during pull.
+        audioInit.direction = .sendOnly
         guard peer.addTransceiver(with: track, init: audioInit) != nil else {
             throw NSError(domain: "KODECall", code: 21, userInfo: [NSLocalizedDescriptionKey: "Ses kanalı açılamadı"])
+        }
+
+        // Attach sender frame encryption BEFORE SDP publication so no unencrypted
+        // frames can leak while media starts up.
+        attachSenderCryptors()
+        guard e2eeReady else {
+            throw NSError(domain: "KODECall", code: 23, userInfo: [NSLocalizedDescriptionKey: "Kare şifreleme kurulamadı"])
         }
 
         guard let joined = await SFUClient.join(room: room) else {
@@ -111,10 +124,6 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
         onRoster?(joined.roster)
 
         try await publishLocalTracks()
-        attachSenderCryptors()
-        guard e2eeReady else {
-            throw NSError(domain: "KODECall", code: 23, userInfo: [NSLocalizedDescriptionKey: "Kare şifreleme kurulamadı"])
-        }
         await pullMissing(joined.roster)
         startRosterLoop()
         startLevelLoop()
@@ -151,9 +160,14 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
         speaking = next
     }
 
-    func rotateMediaKey(_ mediaKey: Data) {
-        keyProvider?.setSharedKey(mediaKey, with: 0)
-        cryptors.forEach { $0.keyIndex = 0 }
+    func rotateMediaKey(_ mediaKey: Data, epoch: UInt32 = 1) {
+        let idx = CallMediaKey.keyIndex(for: epoch)
+        keyProvider?.setSharedKey(mediaKey, with: idx)
+        cryptorLock.lock()
+        currentKeyIndex = idx
+        let snapshot = cryptors
+        cryptorLock.unlock()
+        snapshot.forEach { $0.keyIndex = idx }
     }
 
     func setCameraEnabled(_ enabled: Bool) async -> Bool {
@@ -211,8 +225,12 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
         stopScreenCapture()
         screenShare.onFrame = nil
         broadcastShare.onFrame = nil
-        cryptors.forEach { $0.enabled = false }
+        cryptorLock.lock()
+        let oldCryptors = cryptors
         cryptors.removeAll()
+        currentKeyIndex = 0
+        cryptorLock.unlock()
+        oldCryptors.forEach { $0.enabled = false }
         keyProvider = nil
         videoTrack = nil
         videoSource = nil
@@ -286,7 +304,9 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
     }
 
     private func pullMissing(_ snapshot: SFURosterSnapshot) async {
-        guard let peer, !sessionId.isEmpty else { return }
+        guard let peer, !sessionId.isEmpty, !mutating else { return }
+        mutating = true
+        defer { mutating = false }
         let departed = SFUPullPlan.tracksToClose(snapshot: snapshot, localIdentity: localIdentity, alreadyPulled: pulled)
         if !departed.isEmpty {
             _ = await SFUClient.closeTracks(
@@ -303,6 +323,16 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
               let desc = response["sessionDescription"] as? [String: Any],
               let sdp = desc["sdp"] as? String
         else { return }
+        var failedKeys = Set<String>()
+        if let returnedTracks = response["tracks"] as? [[String: Any]] {
+            for item in returnedTracks {
+                if item["errorCode"] != nil,
+                   let sid = item["sessionId"] as? String,
+                   let name = item["trackName"] as? String {
+                    failedKeys.insert("\(sid)|\(name)")
+                }
+            }
+        }
         do {
             try await setRemote(peer, RTCSessionDescription(type: .offer, sdp: sdp))
             let answer = try await createAnswer(peer)
@@ -311,7 +341,9 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
             guard let local = peer.localDescription else { return }
             guard let negotiated = await SFUClient.renegotiate(room: room, sessionId: sessionId, sdp: local.sdp),
                   negotiated["ok"] as? Bool != false else { return }
-            wanted.forEach { pulled.insert($0.key) }
+            for ref in wanted where !failedKeys.contains(ref.key) {
+                pulled.insert(ref.key)
+            }
             attachReceiverCryptors()
         } catch {
             await MainActor.run { self.onFailed?() }
@@ -323,19 +355,23 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
             e2eeReady = false
             return
         }
+        cryptorLock.lock()
+        defer { cryptorLock.unlock() }
         var attached = 0
         for sender in peer.senders where sender.track != nil {
-            if cryptors.contains(where: { $0.participantId == "local-\(sender.senderId)" }) {
+            let pid = "local-\(sender.senderId)"
+            if cryptors.contains(where: { $0.participantId == pid }) {
                 attached += 1
                 continue
             }
             guard let cryptor = RTCFrameCryptor(
                 factory: Self.factory,
                 rtpSender: sender,
-                participantId: "local-\(sender.senderId)",
+                participantId: pid,
                 algorithm: .aesGcm,
                 keyProvider: keyProvider
             ) else { continue }
+            cryptor.keyIndex = currentKeyIndex
             cryptor.enabled = true
             cryptors.append(cryptor)
             attached += 1
@@ -345,7 +381,12 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
 
     private func attachReceiverCryptors() {
         guard let peer, let keyProvider else { return }
+        cryptorLock.lock()
+        defer { cryptorLock.unlock() }
         for receiver in peer.receivers {
+            if let audio = receiver.track as? RTCAudioTrack {
+                audio.isEnabled = true
+            }
             let pid = "remote-\(receiver.receiverId)"
             if cryptors.contains(where: { $0.participantId == pid }) { continue }
             guard let cryptor = RTCFrameCryptor(
@@ -355,6 +396,7 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
                 algorithm: .aesGcm,
                 keyProvider: keyProvider
             ) else { continue }
+            cryptor.keyIndex = currentKeyIndex
             cryptor.enabled = true
             cryptors.append(cryptor)
         }
