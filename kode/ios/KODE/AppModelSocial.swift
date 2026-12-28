@@ -1014,16 +1014,8 @@ extension AppModel {
         let admins = adminAlanlar()
         if lower.hasPrefix("yeni oda aç") || lower.hasPrefix("yeni oda ac") {
             guard !admins.isEmpty else { return ("Oda açmak için bir Alan yöneticisi olmalısın.", false, nil, nil) }
-            let name = text.drop(while: { $0 != " " }).dropFirst().trimmingCharacters(in: .whitespacesAndNewlines)
-            let roomName: String
-            if lower.hasPrefix("yeni oda aç ") {
-                roomName = String(text.dropFirst("yeni oda aç ".count)).trimmingCharacters(in: .whitespacesAndNewlines)
-            } else if lower.hasPrefix("yeni oda ac ") {
-                roomName = String(text.dropFirst("yeni oda ac ".count)).trimmingCharacters(in: .whitespacesAndNewlines)
-            } else {
-                roomName = ""
-            }
-            _ = name
+            let prefixCount = lower.hasPrefix("yeni oda aç") ? "yeni oda aç".count : "yeni oda ac".count
+            let roomName = String(text.dropFirst(prefixCount)).trimmingCharacters(in: .whitespacesAndNewlines)
             guard !roomName.isEmpty else { return ("Oda adı yaz: yeni oda aç <ad>", false, nil, nil) }
             if alanID == nil && admins.count > 1 { return ("Hangi Alan için oda açayım?", true, nil, nil) }
             guard let alan = admins.first(where: { $0.id == (alanID ?? admins[0].id) }) else {
@@ -1161,7 +1153,7 @@ extension AppModel {
         if let alanInvite {
             publishAlanInvite(alanInvite)
             let link = AlanInvite.link(for: alanInvite.inviteCode)
-            worldCaption = worldCaption.isEmpty ? link : String((worldCaption + "\n" + link).prefix(280))
+            worldCaption = worldCaption.isEmpty ? link : String((link + "\n" + worldCaption).prefix(280))
         }
         let result = await relay.putWorldStory(
             id: id,
