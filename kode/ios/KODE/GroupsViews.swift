@@ -138,6 +138,8 @@ struct GroupChatScreen: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(model.palette.background)
+        .contentShape(Rectangle())
+        .zIndex(2)
     }
 
     private func capsuleIcon(_ systemName: String, _ label: String, action: @escaping () -> Void) -> some View {

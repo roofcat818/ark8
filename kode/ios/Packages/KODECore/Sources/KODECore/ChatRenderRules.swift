@@ -7,8 +7,9 @@ public enum ChatRenderRules {
         if kind == "nudge" { return true }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed == "Titreşim" || trimmed == "Titreşim gönderdin" { return true }
+        if trimmed == "Spark titreşim" || trimmed == "Spark titreşim gönderdin" { return true }
         let lower = trimmed.lowercased()
-        return lower.hasSuffix("titreşim gönderdi") || lower.hasSuffix("sana titreşim gönderdi")
+        return lower.hasSuffix("titreşim gönderdi") || lower.hasSuffix("sana titreşim gönderdi") || lower.contains("spark titreşim")
     }
 
     /// Contact cards render only when the payload itself is a contact card.

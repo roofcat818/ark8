@@ -1263,6 +1263,8 @@ final class KODECoreTests: XCTestCase {
         XCTAssertTrue(ChatRenderRules.isLegacyNudge(kind: "nudge", text: "Titreşim"))
         XCTAssertTrue(ChatRenderRules.isLegacyNudge(kind: "text", text: "Titreşim"))
         XCTAssertTrue(ChatRenderRules.isLegacyNudge(kind: "text", text: "Yo-yo sana titreşim gönderdi"))
+        XCTAssertTrue(ChatRenderRules.isLegacyNudge(kind: "nudge", text: "Spark titreşim"))
+        XCTAssertTrue(ChatRenderRules.isLegacyNudge(kind: "text", text: "Spark titreşim gönderdin"))
         XCTAssertFalse(ChatRenderRules.isLegacyNudge(kind: "text", text: "naber"))
         XCTAssertNil(ChatKodeLink.alanCode(in: "Hikayene Spark gönderdi"))
         XCTAssertNil(ChatKodeLink.profileUsername(in: "https://example.com/naber"))

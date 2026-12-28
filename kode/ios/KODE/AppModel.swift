@@ -1854,7 +1854,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 id: UUID().uuidString,
                 contactID: contact.id,
                 kind: .nudge,
-                text: "Titreşim gönderdin",
+                text: usesSparkAvatar() ? "Spark titreşim gönderdin" : "Titreşim gönderdin",
                 audioFile: nil,
                 mediaFile: nil,
                 outgoing: true,
@@ -2211,7 +2211,42 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             messages[idx].duration = HapticsAudio.duration(of: data)
             messages[idx].listened = true
             persist()
+        } else if ChatRenderRules.isVoiceMedia(card), let threadID = threadID ?? contact?.id,
+                  let idx = messages.lastIndex(where: { $0.contactID == threadID && $0.text == card }) {
+            messages[idx].kind = .voice
+            if messages[idx].audioFile == nil {
+                messages[idx].audioFile = vault.writeBlob(data, name: "voice-\(messages[idx].id).m4a")
+            }
+            if messages[idx].duration <= 0 {
+                messages[idx].duration = HapticsAudio.duration(of: data)
+            }
+            persist()
         }
+    }
+
+    func resolveVoiceDuration(_ message: ChatMessage) {
+        guard message.duration <= 0 else { return }
+        if let file = message.audioFile, let data = vault.readBlob(file) {
+            applyVoiceDuration(message.id, data: data)
+            return
+        }
+        guard let card = MediaCard.parse(message.text), ChatRenderRules.isVoiceMedia(message.text) else { return }
+        Task {
+            guard let data = await loadMedia(card) else { return }
+            applyVoiceDuration(message.id, data: data)
+        }
+    }
+
+    private func applyVoiceDuration(_ id: String, data: Data) {
+        guard let idx = messages.firstIndex(where: { $0.id == id }), messages[idx].duration <= 0 else { return }
+        let duration = HapticsAudio.duration(of: data)
+        guard duration > 0 else { return }
+        if messages[idx].audioFile == nil {
+            messages[idx].audioFile = vault.writeBlob(data, name: "voice-\(id).m4a")
+        }
+        messages[idx].kind = .voice
+        messages[idx].duration = duration
+        persist()
     }
 
     func editMessage(_ message: ChatMessage, text: String) {
@@ -2290,6 +2325,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             guard let data = await loadMedia(card), let idx = messages.firstIndex(where: { $0.id == message.id }) else { return }
             messages[idx].audioFile = vault.writeBlob(data, name: "voice-\(message.id).m4a")
             messages[idx].kind = .voice
+            messages[idx].duration = HapticsAudio.duration(of: data)
             persist()
             playVoice(messages[idx])
         }
@@ -3789,6 +3825,15 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
     }
 
+    func signOut() {
+        showSettings = false
+        showIdentity = false
+        selectedTab = 0
+        conversationChromeIDs = []
+        activeChatID = nil
+        silentWipe(reinitialize: true)
+    }
+
     func destroyAccount() {
         haptics.softTick()
         withAnimation(KODEMotion.dissolve) { dissolving = true }
@@ -4538,7 +4583,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             waveform = VoiceNoteFormat.fallbackBars(seed: audio ?? payload.senderKodeID)
         case .nudge:
             kind = .nudge
-            text = "\(contact.shownName) titreşim gönderdi"
+            text = usesSparkAvatar(contact: contact) ? "Spark titreşim" : "\(contact.shownName) titreşim gönderdi"
         case .viewOnce:
             if let wire = try? JSONDecoder().decode(ViewOncePhotoWire.self, from: payload.body) {
                 Task { await self.ingestViewOncePhoto(wire, from: contact, messageID: payload.messageID) }
@@ -4891,7 +4936,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             incomingBanner = IncomingBanner(
                 contactID: contact.id,
                 name: contact.shownName,
-                preview: "Titreşim",
+                preview: usesSparkAvatar(contact: contact) ? "Spark titreşim" : "Titreşim",
                 isNudge: true
             )
             if usesSparkAvatar(contact: contact) {

@@ -255,7 +255,18 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
     var isPlaying: Bool { player?.isPlaying == true }
 
     static func duration(of data: Data) -> TimeInterval {
-        (try? AVAudioPlayer(data: data))?.duration ?? 0
+        if let player = try? AVAudioPlayer(data: data) {
+            player.prepareToPlay()
+            if player.duration > 0 { return player.duration }
+        }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("kode-dur-\(UUID().uuidString).m4a")
+        defer { try? FileManager.default.removeItem(at: url) }
+        do {
+            try data.write(to: url)
+            let seconds = CMTimeGetSeconds(AVURLAsset(url: url).duration)
+            if seconds.isFinite, seconds > 0 { return seconds }
+        } catch {}
+        return 0
     }
 
     func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {

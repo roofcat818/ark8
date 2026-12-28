@@ -281,7 +281,7 @@ struct ThreadChatScreen: View {
                 } else if ChatRenderRules.isLegacyNudge(kind: message.kind.rawValue, text: message.text) {
                     NudgeSystemLine(
                         message: message,
-                        personID: message.outgoing ? model.kodeID : nil,
+                        personID: message.outgoing ? model.kodeID : meta?.senderID,
                         name: sender
                     )
                 } else if let username = ChatRenderRules.contactCardUsername(kind: message.kind.rawValue, payloadJSON: message.payloadJSON) {

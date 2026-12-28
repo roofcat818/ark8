@@ -809,7 +809,9 @@ enum ChatPreview {
         case .viewOncePhoto, .viewOnceVideo: return "Tek seferlik fotoğraf"
         case .feedVideo: return message.text.isEmpty ? "Video" : message.text
         case .invite: return message.text.localizedCaseInsensitiveContains("grup") ? "Grup daveti" : "Alan daveti"
-        case .nudge: return message.outgoing ? "Titreşim gönderdin" : (message.text.isEmpty ? "Titreşim" : message.text)
+        case .nudge:
+            if message.text.localizedCaseInsensitiveContains("spark") { return "Spark titreşim" }
+            return message.outgoing ? "Titreşim gönderdin" : (message.text.isEmpty ? "Titreşim" : message.text)
         default: break
         }
         let text = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -926,11 +928,13 @@ struct NudgeSystemLine: View {
     }
 
     private var sparkLine: Bool {
-        model.usesSparkAvatar(personID: personID)
+        if message.text.localizedCaseInsensitiveContains("spark") { return true }
+        return model.usesSparkAvatar(personID: personID)
     }
 
     private var nudgeCaption: String {
-        if message.outgoing { return sparkLine ? "Spark titreşim gönderdin" : "Titreşim gönderdin" }
+        if sparkLine { return message.outgoing ? "Spark titreşim gönderdin" : "Spark titreşim" }
+        if message.outgoing { return "Titreşim gönderdin" }
         return "\(name) titreşim gönderdi"
     }
 }

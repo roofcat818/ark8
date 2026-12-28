@@ -1624,6 +1624,9 @@ extension AppModel {
             collapsed: false,
             payloadJSON: (try? JSONEncoder().encode(meta)).flatMap { String(data: $0, encoding: .utf8) }
         )))
+        if ChatRenderRules.isVoiceMedia(text) {
+            resolveVoiceDuration(messages[messages.count - 1])
+        }
         if activeChatID == threadID {
             markChatRead(threadID)
         } else {

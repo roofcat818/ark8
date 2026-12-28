@@ -999,6 +999,8 @@ struct AlanRoomChatScreen: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
         .background(.ultraThinMaterial)
+        .contentShape(Rectangle())
+        .zIndex(2)
     }
 
     private var pinnedStrip: some View {

@@ -23,6 +23,7 @@ struct SettingsHubView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showGuide = false
     @State private var confirmDestroy = false
+    @State private var confirmSignOut = false
     @State private var showPassword = false
     @State private var route: String?
     @State private var showPresence = false
@@ -48,6 +49,8 @@ struct SettingsHubView: View {
                         hubLink("Kimliğim", "qrcode", value: kodeAdi.isEmpty ? "" : "@\(kodeAdi)", tone: "64748B") { IdentityView() }
                         KODEHairline()
                         hubButton("Parolayı değiştir", "key", tone: "64748B") { showPassword = true }
+                        KODEHairline()
+                        hubButton("Oturumu kapat", "rectangle.portrait.and.arrow.right", tone: "64748B") { confirmSignOut = true }
                     }
                     settingsFooter("KODE ADI, parola ve kimlik kartın burada durur.")
 
@@ -137,6 +140,12 @@ struct SettingsHubView: View {
             }
             .sheet(isPresented: $confirmDestroy) {
                 DestroyAccountSheet()
+            }
+            .confirmationDialog("Oturumu kapat", isPresented: $confirmSignOut, titleVisibility: .visible) {
+                Button("Oturumu kapat", role: .destructive) { model.signOut() }
+                Button("Vazgeç", role: .cancel) {}
+            } message: {
+                Text("Bu cihazdaki oturum kapanır. Başka bir hesapla giriş yapabilirsin.")
             }
             .sheet(isPresented: $showPassword) {
                 ChangePasswordSheet()

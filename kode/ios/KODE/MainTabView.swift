@@ -5,37 +5,49 @@ struct MainTabView: View {
     @EnvironmentObject var model: AppModel
 
     var body: some View {
-        ZStack {
-            tabPage(0) { ChatsListView() }
-            tabPage(1) { ContactsView() }
-            tabPage(2) { KodeFeedView() }
-            tabPage(3) { AlanlarView() }
-            tabPage(4) { SettingsHubView(embedded: true) }
-            if model.showFeedActivity, !model.hidesTabBar {
-                Color.black.opacity(0.18)
-                    .ignoresSafeArea()
-                    .onTapGesture { model.showFeedActivity = false }
-                VStack {
-                    HStack {
-                        Spacer()
-                        FeedActivityView()
-                            .frame(
-                                width: min(320, UIScreen.main.bounds.width - 24),
-                                height: min(UIScreen.main.bounds.height * 0.6, 460)
-                            )
-                            .background(model.palette.background)
-                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                    .stroke(model.palette.hairline, lineWidth: 1)
-                            )
-                            .shadow(color: .black.opacity(0.35), radius: 16, y: 8)
-                            .padding(.trailing, 16)
-                    }
-                    Spacer()
-                }
-                .padding(.top, 8)
+        VStack(spacing: 0) {
+            if !model.hidesTabBar {
+                KODEPersistentTopBar()
             }
+            if model.showsAlanHangoutBar, let call = model.activeCall {
+                AlanHangoutBar(title: call.contactName)
+            } else if model.callMinimized, let call = model.activeCall, !model.isAlanHangout {
+                CallMinimizedBar(call: call)
+            }
+            ZStack {
+                tabPage(0) { ChatsListView() }
+                tabPage(1) { ContactsView() }
+                tabPage(2) { KodeFeedView() }
+                tabPage(3) { AlanlarView() }
+                tabPage(4) { SettingsHubView(embedded: true) }
+                if model.showFeedActivity, !model.hidesTabBar {
+                    Color.black.opacity(0.18)
+                        .ignoresSafeArea()
+                        .onTapGesture { model.showFeedActivity = false }
+                    VStack {
+                        HStack {
+                            Spacer()
+                            FeedActivityView()
+                                .frame(
+                                    width: min(320, UIScreen.main.bounds.width - 24),
+                                    height: min(UIScreen.main.bounds.height * 0.6, 460)
+                                )
+                                .background(model.palette.background)
+                                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                        .stroke(model.palette.hairline, lineWidth: 1)
+                                )
+                                .shadow(color: .black.opacity(0.35), radius: 16, y: 8)
+                                .padding(.trailing, 16)
+                        }
+                        Spacer()
+                    }
+                    .padding(.top, 8)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
         }
         .animation(KODEMotion.fade, value: model.selectedTab)
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -68,18 +80,6 @@ struct MainTabView: View {
         .tint(model.palette.accent)
         .onAppear { KODETabChrome.apply() }
         .background(model.palette.background.ignoresSafeArea())
-        .safeAreaInset(edge: .top, spacing: 0) {
-            VStack(spacing: 0) {
-                if !model.hidesTabBar {
-                    KODEPersistentTopBar()
-                }
-                if model.showsAlanHangoutBar, let call = model.activeCall {
-                    AlanHangoutBar(title: call.contactName)
-                } else if model.callMinimized, let call = model.activeCall, !model.isAlanHangout {
-                    CallMinimizedBar(call: call)
-                }
-            }
-        }
         .background(TabReselectHook {
             model.scrollToTopTick += 1
         })
