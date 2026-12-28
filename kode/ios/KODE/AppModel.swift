@@ -6095,7 +6095,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 haptics.playMistikEffectSound()
             }
             let mentioned = MentionParse.mentioned(text: text, myName: profile.displayName)
-            let notifPreview = kind == .voice ? "🎤 Telsiz mesajı" : (stickerPreview ?? text)
+            let notifPreview = kind == .voice ? "🎤 Ses İzi mesajı" : (stickerPreview ?? text)
             if mentioned || !isChatMuted(contact.id) {
                 presentIncoming(from: contact, preview: stickerPreview ?? text)
             }

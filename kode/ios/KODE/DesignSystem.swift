@@ -1367,7 +1367,7 @@ enum ChatPreview {
             if lower.contains(".jpg") || lower.contains(".png") || lower.contains("photo") { return "Fotoğraf" }
             return "Bağlantı"
         }
-        if ChatRenderRules.isVoiceMedia(text) { return "Telsiz" }
+        if ChatRenderRules.isVoiceMedia(text) { return "Ses İzi" }
         if let stickerPreview = KODEStickerWire.previewText(for: text) { return stickerPreview }
         if MediaCard.parse(text) != nil { return "Fotoğraf" }
         return text

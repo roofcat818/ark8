@@ -462,6 +462,26 @@ extension AppModel {
         watchSocialMailboxes()
     }
 
+    func sparkHelperContext() -> SparkHelperContext {
+        let remaining = questState.quests.filter { !$0.claimed }.map(\.title)
+        let snapshots = alanlar.map { alan in
+            SparkHelperAlanSnapshot(
+                name: alan.name,
+                memberCount: alan.members.count,
+                roomCount: alan.rooms.count,
+                seatedCount: masaPreviewIdentities(for: alan).count,
+                seatMax: 8
+            )
+        }
+        return SparkHelperContext(
+            remainingQuestTitles: remaining,
+            claimableQuestCount: questState.claimableCount,
+            sparkBalanceText: SparkPoints.displayText(fifths: sparkBalanceFifths),
+            alanlar: snapshots,
+            ownedAlanCount: alanlar.count
+        )
+    }
+
     func addAlanRoom(alanID: String, name: String, kind: String = "text") {
         guard let idx = alanlar.firstIndex(where: { $0.id == alanID }) else { return }
         guard alanlar[idx].members.first(where: { $0.id == kodeID })?.role == .admin else { return }
@@ -2053,7 +2073,7 @@ extension AppModel {
         if let poll {
             threadNotifPreview = "📊 Anket: \(poll.question)"
         } else if ChatRenderRules.isVoiceMedia(text) {
-            threadNotifPreview = "🎤 Telsiz mesajı"
+            threadNotifPreview = "🎤 Ses İzi mesajı"
         } else {
             threadNotifPreview = KODEStickerWire.previewText(for: text) ?? text
         }

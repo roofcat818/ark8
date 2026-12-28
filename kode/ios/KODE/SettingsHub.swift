@@ -85,7 +85,7 @@ struct SettingsHubView: View {
                         KODEHairline()
                         hubLink("Sesler ve Lightning", "waveform", value: model.settings.hapticPattern ? "Açık" : "Kapalı", tone: "F5B544") { HapticSettings() }
                         KODEHairline()
-                        hubLink("Arama ve telsiz", "dot.radiowaves.left.and.right", value: model.settings.preferSpeaker ? "Hoparlör" : "Ahize", tone: "F5B544") { CallRadioSettings() }
+                        hubLink("Arama ve Ses İzi", "dot.radiowaves.left.and.right", value: model.settings.preferSpeaker ? "Hoparlör" : "Ahize", tone: "F5B544") { CallRadioSettings() }
                     }
                     settingsFooter("Önizleme kapalıyken kilit ekranında yalnızca yeni şifreli mesaj yazar.")
 
@@ -763,21 +763,21 @@ struct CallRadioSettings: View {
                     Toggle("Görüntülü aramada kamerayı aç", isOn: bind(\.cameraDefaultOn)).padding(14)
                 }
                 settingsFooter("Arama sohbetin içinden başlar. Geçmiş ayrı sekmede durmaz.")
-                KODEGroupedCard(title: "Telsiz") {
+                KODEGroupedCard(title: "Ses İzi") {
                     Toggle("Klipleri sırayla oynat", isOn: bind(\.radioAutoPlay)).padding(14)
                     KODEHairline()
                     Toggle("Yakınlık sensörüyle ahize", isOn: bind(\.proximityEarpiece)).padding(14)
                     KODEHairline()
-                    Toggle("Canlı telsiz", isOn: bind(\.liveRadio)).padding(14)
+                    Toggle("Canlı Ses İzi", isOn: bind(\.liveRadio)).padding(14)
                 }
-                settingsFooter("Canlı telsiz, basılı tutarken sesi karşı tarafa anlık iletir.")
+                settingsFooter("Canlı Ses İzi, basılı tutarken sesi karşı tarafa anlık iletir.")
             }
             .padding(.vertical, 12)
             .tint(model.palette.accent)
             .foregroundStyle(model.palette.text)
         }
         .background(model.palette.background.ignoresSafeArea())
-        .navigationTitle("Arama ve telsiz")
+        .navigationTitle("Arama ve Ses İzi")
         .navigationBarTitleDisplayMode(.inline)
     }
 

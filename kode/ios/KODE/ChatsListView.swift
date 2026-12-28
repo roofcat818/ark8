@@ -38,6 +38,30 @@ struct ChatsListView: View {
                 || model.messages(for: thread).contains { $0.text.localizedCaseInsensitiveContains(q) }
         }
     }
+    private var showsSparkHelperChat: Bool {
+        guard model.usesSparkAvatar(), !groupsOnly, !unreadOnly else { return false }
+        let q = chatQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        return q.isEmpty || "Spark".localizedCaseInsensitiveContains(q)
+    }
+
+    private var sparkHelperRow: some View {
+        HStack(spacing: 12) {
+            KODEMascotAvatar(style: .spark, size: 44, accent: model.palette.accent, animated: false)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Spark")
+                    .foregroundStyle(model.palette.text)
+                Text("Görevler, seviye ve Spark")
+                    .font(.caption)
+                    .foregroundStyle(model.palette.secondary)
+                    .lineLimit(1)
+            }
+            Spacer()
+            Image(systemName: "pin.fill")
+                .font(.caption2)
+                .foregroundStyle(model.palette.secondary)
+        }
+    }
+
     var body: some View {
         NavigationStack {
             chatList
@@ -125,6 +149,15 @@ struct ChatsListView: View {
                 }
                 .padding(.horizontal, 16)
                 List {
+                    if showsSparkHelperChat {
+                        NavigationLink {
+                            SparkHelperChatView()
+                        } label: {
+                            sparkHelperRow
+                        }
+                        .listRowBackground(model.palette.surface)
+                        .listRowInsets(EdgeInsets(top: KODESpace.sm, leading: 14, bottom: KODESpace.sm, trailing: 14))
+                    }
                     if model.totalArchivedChatsCount > 0 {
                         NavigationLink {
                             ArchivedChatsList()
@@ -748,6 +781,83 @@ struct ArchivedChatsList: View {
         withAnimation {
             model.setArchived(contact, false)
         }
+    }
+}
+
+struct SparkHelperChatView: View {
+    @EnvironmentObject var model: AppModel
+    @State private var draft = ""
+    @State private var log: [(cmd: String, reply: String)] = []
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(SparkHelper.privacyLine)
+                        .font(.caption)
+                        .foregroundStyle(model.palette.secondary)
+                    ForEach(SparkHelper.commands, id: \.cmd) { item in
+                        Button {
+                            ask(item.cmd)
+                        } label: {
+                            HStack {
+                                Text(item.cmd)
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(model.palette.accent)
+                                Text(item.label)
+                                    .font(.caption)
+                                    .foregroundStyle(model.palette.secondary)
+                                Spacer()
+                            }
+                            .padding(10)
+                            .background(model.palette.surface)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+                        .buttonStyle(KODEPressButtonStyle())
+                    }
+                    ForEach(Array(log.enumerated()), id: \.offset) { _, entry in
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(entry.cmd)
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(model.palette.accent)
+                            Text(entry.reply)
+                                .font(.subheadline)
+                                .foregroundStyle(model.palette.text)
+                        }
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(model.palette.surface)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+                }
+                .padding(16)
+            }
+            HStack(spacing: 8) {
+                TextField("/gorevler", text: $draft)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                Button("Sor") { ask(draft) }
+                    .font(.subheadline.weight(.semibold))
+                    .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            .padding(12)
+            .background(model.palette.surface)
+        }
+        .background(model.palette.background.ignoresSafeArea())
+        .navigationTitle("Spark")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func ask(_ raw: String) {
+        let cmd = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cmd.isEmpty else { return }
+        let reply = SparkHelper.reply(
+            command: cmd,
+            voice: SparkHelperVoice.from(character: model.activeSparkCharacter),
+            context: model.sparkHelperContext()
+        )
+        log.append((cmd, reply))
+        draft = ""
     }
 }
 

@@ -73,7 +73,7 @@ public enum ChatRenderRules {
 public enum TelsizLifecycle {
     public static let maxDuration: TimeInterval = 120
     public static let replayWindow: TimeInterval = 5
-    public static let destroyedCopy = "Telsiz mesajı imha edildi"
+    public static let destroyedCopy = "Ses İzi mesajı imha edildi"
     public static let listenedCopy = "Dinlendi"
 
     public static func shouldAutoStop(duration: TimeInterval) -> Bool {

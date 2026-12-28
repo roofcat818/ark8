@@ -1066,7 +1066,7 @@ final class TelsizComposerSession: ObservableObject {
     var readyClip: (data: Data, duration: TimeInterval, samples: [Float])?
 }
 
-/// Compact Telsiz button meant to sit inside a message composer, next to GIF.
+/// Compact Ses İzi button meant to sit inside a message composer, next to GIF.
 struct TelsizInlineButton: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject var session: TelsizComposerSession
@@ -1081,7 +1081,7 @@ struct TelsizInlineButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(KODEPressButtonStyle())
-        .accessibilityLabel("Telsiz")
+        .accessibilityLabel("Ses İzi")
     }
 
     private func start() {
@@ -1101,7 +1101,7 @@ struct TelsizInlineButton: View {
     }
 }
 
-/// Standalone Telsiz row (1:1 and group chats). Owns its recording state.
+/// Standalone Ses İzi row (1:1 and group chats). Owns its recording state.
 struct TelsizComposerBar: View {
     var contact: Contact? = nil
     var threadID: String? = nil
@@ -1149,15 +1149,15 @@ struct TelsizComposerPanel: View {
     private var idleRow: some View {
         HStack(spacing: 10) {
             Button(action: start) {
-                Image(systemName: "wave.3.right.circle.fill")
+                Image(systemName: "waveform")
                     .font(.system(size: 18, weight: .bold))
                     .foregroundStyle(model.palette.accent)
                     .frame(width: 44, height: 44)
                     .background(Circle().fill(model.palette.accent.opacity(0.18)))
                     .overlay(Circle().stroke(model.palette.accent.opacity(0.85), lineWidth: 1.2))
             }
-            .accessibilityLabel("Telsiz")
-            Text("Telsiz")
+            .accessibilityLabel("Ses İzi")
+            Text("Ses İzi")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(model.palette.secondary)
             Spacer()
@@ -1308,7 +1308,7 @@ struct WalkieHoldButton: View {
                         .fill(holding ? model.palette.accent : model.palette.accent.opacity(0.18))
                 )
         }
-        .accessibilityLabel("Telsiz")
+        .accessibilityLabel("Ses İzi")
     }
 }
 

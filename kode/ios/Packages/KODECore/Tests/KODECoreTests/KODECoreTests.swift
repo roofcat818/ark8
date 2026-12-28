@@ -1301,7 +1301,7 @@ final class KODECoreTests: XCTestCase {
         XCTAssertFalse(TelsizLifecycle.shouldDestructAfterPlayback(playbackEndedAt: ended, lastReplayAt: nil, now: ended.addingTimeInterval(4)))
         XCTAssertTrue(TelsizLifecycle.shouldDestructAfterPlayback(playbackEndedAt: ended, lastReplayAt: nil, now: ended.addingTimeInterval(5)))
         XCTAssertFalse(TelsizLifecycle.shouldDestructAfterPlayback(playbackEndedAt: ended, lastReplayAt: ended.addingTimeInterval(1), now: ended.addingTimeInterval(6)))
-        XCTAssertEqual(TelsizLifecycle.destroyedCopy, "Telsiz mesajı imha edildi")
+        XCTAssertEqual(TelsizLifecycle.destroyedCopy, "Ses İzi mesajı imha edildi")
         XCTAssertEqual(TelsizLifecycle.listenedCopy, "Dinlendi")
         XCTAssertEqual(CallTimelineCopy.line(missed: false, outgoing: false, duration: 120), "Gelen arama · 2 dk")
         XCTAssertEqual(CallTimelineCopy.line(missed: false, outgoing: true, duration: 118), "Giden arama · 2 dk")
@@ -1763,7 +1763,7 @@ final class KODECoreTests: XCTestCase {
         )
         XCTAssertFalse(VaultBackupGuard.canAutoUpload(summary: notRestored, knownServerRev: 0, isSignOut: true))
 
-        // Message retention & Telsiz rules
+        // Message retention & Ses İzi rules
         XCTAssertFalse(VaultBackupGuard.shouldPreserveMessage(isExpired: true, isKept: false, kindRaw: "text", listened: false, playbackEnded: false, viewOnceOpened: false, hasLocalAudioFile: false))
         XCTAssertTrue(VaultBackupGuard.shouldPreserveMessage(isExpired: true, isKept: true, kindRaw: "text", listened: false, playbackEnded: false, viewOnceOpened: false, hasLocalAudioFile: false))
         XCTAssertFalse(VaultBackupGuard.shouldPreserveMessage(isExpired: false, isKept: false, kindRaw: "destructedVoice", listened: true, playbackEnded: true, viewOnceOpened: false, hasLocalAudioFile: false))
