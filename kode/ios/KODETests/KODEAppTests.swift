@@ -29,7 +29,7 @@ final class KODEAppTests: XCTestCase {
         XCTAssertEqual(MeetCode.normalize("kode://meet/KIZIL-482-KURT"), "KIZIL-482-KURT")
         XCTAssertEqual(PresenceStatus.online.pillLabel, "Çevrimiçi")
         XCTAssertEqual(PresenceStatus.away.pillLabel, "Uzakta")
-        XCTAssertEqual(PresenceStatus.online.semanticHex, "22C55E")
+        XCTAssertEqual(PresenceStatus.online.semanticHex, "2DD4BF")
         XCTAssertEqual(PresenceStatus.away.semanticHex, "F59E0B")
         XCTAssertEqual(PresenceStatus.dnd.semanticHex, "EF4444")
         XCTAssertEqual(PresenceStatus.invisible.semanticHex, "71717A")

@@ -46,7 +46,7 @@ public enum PresenceKind: String, Codable, Sendable, CaseIterable {
 
     public var semanticHex: String {
         switch self {
-        case .online: return "22C55E"
+        case .online: return "2DD4BF"
         case .away: return "F59E0B"
         case .dnd: return "EF4444"
         case .invisible, .offline: return "71717A"

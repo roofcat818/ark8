@@ -142,15 +142,23 @@ private struct ZamanIziChatScaffold: View {
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .navigationBar)
         .onAppear {
-            model.enterConversationChrome("chat:\(threadID)")
+            // Embedded Alan chat stays mounted on every tab. Hiding chrome here
+            // removed the shell top bar and tab bar from the Kişiler launch screen.
+            if !hidesChrome {
+                model.enterConversationChrome("chat:\(threadID)")
+            }
             if let contact {
                 model.unhideChat(for: contact.id)
                 model.activeChatID = contact.id
             }
-            model.markChatRead(threadID)
+            if !hidesChrome || model.selectedTab == 2 {
+                model.markChatRead(threadID)
+            }
         }
         .onDisappear {
-            model.leaveConversationChrome("chat:\(threadID)")
+            if !hidesChrome {
+                model.leaveConversationChrome("chat:\(threadID)")
+            }
             if model.activeChatID == threadID { model.activeChatID = nil }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
