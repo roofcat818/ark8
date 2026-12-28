@@ -28,7 +28,8 @@ struct KODEMascotAvatar: View {
 
     var body: some View {
         if style == .mistik {
-            MistikCharacterAvatar(size: size, animated: animated)
+            // Circular character with its even circular frame, same as everywhere else.
+            MistikProfileBadge(size: size, animated: animated)
         } else {
             mascotBody
         }
@@ -101,7 +102,8 @@ struct AvatarFrameRing: View {
 
     var body: some View {
         if frameID == "mistik" {
-            MistikFrameRing(size: size, animated: animated)
+            // The Mistik frame is drawn inside MistikProfileBadge.
+            EmptyView()
         } else if frameID == "spark" {
             TimelineView(.animation(minimumInterval: animated ? 1.0 / 20.0 : 10, paused: !animated)) { context in
                 let t = context.date.timeIntervalSinceReferenceDate
@@ -144,8 +146,12 @@ struct AvatarPresetPicker: View {
                 } label: {
                     VStack(spacing: 6) {
                         ZStack {
-                            KODEMascotAvatar(style: KODEAvatarStyle.from(preset: preset), size: 54, accent: model.palette.accent, animated: preset.isSparkPremium && !model.settings.reduceMotion)
-                            AvatarFrameRing(frameID: preset.frameID, size: 54, animated: !model.settings.reduceMotion)
+                            if preset == .mistik {
+                                MistikProfileBadge(size: 54, animated: !model.settings.reduceMotion)
+                            } else {
+                                KODEMascotAvatar(style: KODEAvatarStyle.from(preset: preset), size: 54, accent: model.palette.accent, animated: preset.isSparkPremium && !model.settings.reduceMotion)
+                                AvatarFrameRing(frameID: preset.frameID, size: 54, animated: !model.settings.reduceMotion)
+                            }
                             if locked {
                                 Circle().fill(Color.black.opacity(0.45)).frame(width: 54, height: 54)
                                 Image(systemName: "lock.fill")

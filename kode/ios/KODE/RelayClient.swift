@@ -354,6 +354,43 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         }
     }
 
+    /// Reads an integer JSON field that may arrive as Int, Double or NSNumber.
+    static func jsonInt(_ value: Any?) -> Int? {
+        if let n = value as? Int { return n }
+        if let n = value as? NSNumber { return n.intValue }
+        if let n = value as? Double { return Int(n) }
+        return nil
+    }
+
+    /// Exact Spark balance in fifths of a point. Older relays without fifths fall back to whole points.
+    func fetchScoreFifths(author: String? = nil) async -> Int? {
+        await withCheckedContinuation { continuation in
+            var body: [String: Any] = [:]
+            if let author { body["author"] = author }
+            postJSON(path: "/v1/score/get", body: body) { ok, json in
+                guard ok, let json else {
+                    continuation.resume(returning: nil)
+                    return
+                }
+                if let fifths = RelayClient.jsonInt(json["fifths"]) {
+                    continuation.resume(returning: fifths)
+                } else if let points = RelayClient.jsonInt(json["points"]) {
+                    continuation.resume(returning: points * SparkPoints.fifthsPerPoint)
+                } else {
+                    continuation.resume(returning: nil)
+                }
+            }
+        }
+    }
+
+    func sparkWorldStory(id: String) async -> (ok: Bool, code: String?, sparkCount: Int?) {
+        await withCheckedContinuation { continuation in
+            postJSON(path: "/v1/world/spark", body: ["id": id]) { ok, json in
+                continuation.resume(returning: (ok, json?["c"] as? String, RelayClient.jsonInt(json?["sparkCount"])))
+            }
+        }
+    }
+
     struct StoreCatalogEntry {
         var id: String
         var price: Int
@@ -361,6 +398,8 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
 
     struct StoreInventory {
         var balance: Int
+        /// Exact balance in fifths of a point; nil when the relay does not report it.
+        var balanceFifths: Int?
         var owned: [String]
         var catalog: [StoreCatalogEntry]
     }
@@ -369,6 +408,7 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         var ok: Bool
         var code: String?
         var balance: Int
+        var balanceFifths: Int?
         var owned: [String]
     }
 
@@ -385,6 +425,7 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
                 }
                 continuation.resume(returning: StoreInventory(
                     balance: json["balance"] as? Int ?? 0,
+                    balanceFifths: RelayClient.jsonInt(json["balanceFifths"]),
                     owned: json["owned"] as? [String] ?? [],
                     catalog: catalog
                 ))
@@ -399,6 +440,7 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
                     ok: ok,
                     code: json?["c"] as? String,
                     balance: json?["balance"] as? Int ?? 0,
+                    balanceFifths: RelayClient.jsonInt(json?["balanceFifths"]),
                     owned: json?["owned"] as? [String] ?? []
                 ))
             }

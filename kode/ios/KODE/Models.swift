@@ -120,6 +120,8 @@ struct Contact: Identifiable, Codable, Equatable {
         avatarPreset = try c.decodeIfPresent(String.self, forKey: .avatarPreset) ?? "classic_1"
         avatarFrame = try c.decodeIfPresent(String.self, forKey: .avatarFrame) ?? AvatarPreset.parse(avatarPreset).frameID
         avatarAnimated = try c.decodeIfPresent(Bool.self, forKey: .avatarAnimated) ?? true
+        mistikFrameStyle = try c.decodeIfPresent(String.self, forKey: .mistikFrameStyle) ?? MistikFrameStyle.prismatic.rawValue
+        mistikInviteCardStyle = try c.decodeIfPresent(String.self, forKey: .mistikInviteCardStyle) ?? MistikInviteCardStyle.prism.rawValue
         isInitiator = try c.decodeIfPresent(Bool.self, forKey: .isInitiator) ?? true
         let storedInbox = try c.decodeIfPresent(String.self, forKey: .inboxToken) ?? ""
         inboxToken = storedInbox.isEmpty ? BlindMailbox.inboxTokenHex(agreementPublic: agreementPub) : storedInbox
@@ -637,13 +639,23 @@ struct ProfileState: Codable, Equatable {
     var presence: PresenceStatus = .online
     var avatarPreset: AvatarPreset = .classicOne
     var avatarAnimated: Bool = true
+    var mistikFrameStyle: String = MistikFrameStyle.prismatic.rawValue
+    var mistikInviteCardStyle: String = MistikInviteCardStyle.prism.rawValue
     var setupComplete: Bool = false
+
+    var effectiveAvatarFrame: String? {
+        if avatarPreset == .mistik {
+            return MistikFrameStyle.resolved(mistikFrameStyle).rawValue
+        }
+        return avatarPreset.frameID
+    }
     var nowPlaying: NowPlayingTrack? = nil
     var lastSeenAt: Date? = nil
 
     enum CodingKeys: String, CodingKey {
         case displayName, statusText, bio, avatarSymbol, photoFile, presence, avatarPreset, avatarAnimated, setupComplete, nowPlaying, lastSeenAt
         case presenceNote, presenceManual, presenceExpiresAt, notes, selectedNoteIndex
+        case mistikFrameStyle, mistikInviteCardStyle
     }
 
     init() {}
@@ -675,7 +687,7 @@ struct ProfileState: Codable, Equatable {
             bio: ProfileNotes.shown(notes: notes, selected: selectedNoteIndex, bio: bio),
             presence: PresenceRules.visibleToOthers(presence.kind).rawValue,
             avatarStyle: avatarPreset.rawValue,
-            avatarFrame: avatarPreset.frameID,
+            avatarFrame: effectiveAvatarFrame,
             avatarAnimated: avatarAnimated,
             photoJPEG: photoJPEG,
             shareAvatar: shareAvatar,

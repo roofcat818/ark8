@@ -293,7 +293,7 @@ struct VoiceCallView: View {
         let mistikCall = !groupCall && !videoActive && model.callUsesMistikAnimation(contactID: call.contactID)
         ZStack {
             if mistikCall {
-                MistikCallBackdrop(quiet: model.settings.reduceMotion)
+                MistikCallBackdrop(quiet: model.settings.reduceMotion || model.callPhase != "ringing")
             } else {
                 model.palette.background.ignoresSafeArea()
             }
@@ -335,7 +335,7 @@ struct VoiceCallView: View {
                     groupCallGrid
                 } else {
                 if mistikCall {
-                    MistikCallStageView(size: 182, quiet: model.settings.reduceMotion, ringing: model.callPhase == "ringing")
+                    MistikCallStageView(size: 182, quiet: model.settings.reduceMotion, ringing: model.callPhase == "ringing", settled: model.callPhase != "ringing")
                 } else if !videoActive {
                     Image(systemName: "lock.shield.fill")
                         .font(.system(size: 36))

@@ -274,3 +274,76 @@ export async function listWorldBlocks(
   } while (cursor);
   return { ok: true, blocked };
 }
+
+// ---- KODE World story Sparks -------------------------------------------------
+// Each World Spark is stored on its own, keyed by the story author, so it keeps
+// counting after the story expires, is deleted or is hidden by reports.
+// 5 World Sparks = 1 Spark point (see score.ts).
+
+export type WorldSparkInfo = { sparkCount: number; sparkedByMe: boolean };
+
+function worldSparkPrefix(author: string, id?: string): string {
+  return id ? `worldspark/${author}/${id}/` : `worldspark/${author}/`;
+}
+
+function worldSparkKey(author: string, id: string, actor: string): string {
+  return `worldspark/${author}/${id}/${actor}`;
+}
+
+export async function countWorldSparks(env: Env, author: string): Promise<number> {
+  if (!env.FEED_BUCKET || !AUTHOR_RE.test(author)) return 0;
+  let count = 0;
+  let cursor: string | undefined;
+  do {
+    const listed = await listPrefix(env, worldSparkPrefix(author), cursor, 500);
+    for (const object of listed.objects) {
+      const actor = object.key.split("/").pop() ?? "";
+      if (!AUTHOR_RE.test(actor) || actor === author) continue;
+      count += 1;
+    }
+    cursor = listed.truncated ? listed.cursor : undefined;
+  } while (cursor);
+  return count;
+}
+
+export async function worldSparkInfo(env: Env, viewer: string, author: string, id: string): Promise<WorldSparkInfo> {
+  if (!env.FEED_BUCKET || !AUTHOR_RE.test(author) || !WORLD_ID_RE.test(id)) return { sparkCount: 0, sparkedByMe: false };
+  let sparkCount = 0;
+  let sparkedByMe = false;
+  let cursor: string | undefined;
+  do {
+    const listed = await listPrefix(env, worldSparkPrefix(author, id), cursor, 500);
+    for (const object of listed.objects) {
+      const actor = object.key.split("/").pop() ?? "";
+      if (!AUTHOR_RE.test(actor) || actor === author) continue;
+      sparkCount += 1;
+      if (actor === viewer) sparkedByMe = true;
+    }
+    cursor = listed.truncated ? listed.cursor : undefined;
+  } while (cursor);
+  return { sparkCount, sparkedByMe };
+}
+
+export async function addWorldSpark(
+  env: Env,
+  actor: string,
+  id: string,
+): Promise<{ ok: true; author: string; sparkCount: number; sparkedByMe: true } | { ok: false; status: number; c: string }> {
+  if (!env.FEED_BUCKET) return { ok: false, status: 503, c: "feed_unavailable" };
+  if (!AUTHOR_RE.test(actor) || !WORLD_ID_RE.test(id)) return { ok: false, status: 400, c: "bad_world" };
+  const meta = await readMeta(env, id);
+  if (!meta) return { ok: false, status: 404, c: "world_missing" };
+  if (meta.author === actor) return { ok: false, status: 403, c: "self_spark" };
+  if ((await isWorldBlocked(env, actor, meta.author)) || (await isWorldBlocked(env, meta.author, actor))) {
+    return { ok: false, status: 404, c: "world_missing" };
+  }
+  const key = worldSparkKey(meta.author, id, actor);
+  if (await env.FEED_BUCKET.head(key)) return { ok: false, status: 409, c: "duplicate_spark" };
+  const wrote = await env.FEED_BUCKET.put(key, new Uint8Array([1]), {
+    onlyIf: { etagDoesNotMatch: "*" },
+    customMetadata: { kind: "world_spark", actor, author: meta.author, item: id, at: String(Date.now()) },
+  });
+  if (!wrote) return { ok: false, status: 409, c: "duplicate_spark" };
+  const info = await worldSparkInfo(env, actor, meta.author, id);
+  return { ok: true, author: meta.author, sparkCount: info.sparkCount, sparkedByMe: true };
+}

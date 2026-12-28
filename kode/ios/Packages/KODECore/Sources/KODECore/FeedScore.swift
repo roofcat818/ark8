@@ -157,3 +157,45 @@ public enum FeedAuthorName {
         )
     }
 }
+
+/// Spark point totals kept in fifths of a point.
+/// Friends-feed Sparks are worth 5 fifths (1 point); KODE World story Sparks are worth 1 fifth (0.2 point).
+/// Remainders carry over: 7 World Sparks = 1 full point + 2/5 toward the next.
+public enum SparkPoints {
+    public static let fifthsPerPoint = 5
+    public static let worldSparksPerPoint = 5
+
+    public static func earnedFifths(feedSparks: Int, worldSparks: Int) -> Int {
+        max(0, feedSparks) * fifthsPerPoint + max(0, worldSparks)
+    }
+
+    public static func balanceFifths(earnedFifths: Int, spent: Int) -> Int {
+        max(0, earnedFifths - max(0, spent) * fifthsPerPoint)
+    }
+
+    /// Whole points only; used for spending and for older displays.
+    public static func wholePoints(fifths: Int) -> Int {
+        max(0, fifths) / fifthsPerPoint
+    }
+
+    /// Progress (0..<5 fifths) toward the next whole point.
+    public static func remainderFifths(fifths: Int) -> Int {
+        max(0, fifths) % fifthsPerPoint
+    }
+
+    public static func progressFraction(fifths: Int) -> Double {
+        Double(remainderFifths(fifths: fifths)) / Double(fifthsPerPoint)
+    }
+
+    public static func canSpend(balanceFifths: Int, price: Int) -> Bool {
+        price >= 0 && max(0, balanceFifths) >= price * fifthsPerPoint
+    }
+
+    /// Turkish display: "3" for whole totals, "1,4" when a World remainder exists.
+    public static func displayText(fifths: Int) -> String {
+        let safe = max(0, fifths)
+        let whole = safe / fifthsPerPoint
+        let rest = safe % fifthsPerPoint
+        return rest == 0 ? "\(whole)" : "\(whole),\(rest * 2)"
+    }
+}

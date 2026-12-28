@@ -33,6 +33,68 @@ struct ChatsListView: View {
         }
     }
 
+    @ViewBuilder
+    private func chatFilterRow(compact: Bool) -> some View {
+        HStack(spacing: compact ? 5 : 8) {
+            if compact {
+                compactChatFilter("Tümü", selected: !unreadOnly && !groupsOnly) { unreadOnly = false; groupsOnly = false }
+                compactChatFilter("Okunmamış", selected: unreadOnly) { unreadOnly = true; groupsOnly = false }
+                compactChatFilter("Gruplar", selected: groupsOnly) { unreadOnly = false; groupsOnly = true }
+            } else {
+                KODEChip(title: "Tümü", selected: !unreadOnly && !groupsOnly) { unreadOnly = false; groupsOnly = false }
+                KODEChip(title: "Okunmamış", selected: unreadOnly) { unreadOnly = true; groupsOnly = false }
+                KODEChip(title: "Gruplar", selected: groupsOnly) { unreadOnly = false; groupsOnly = true }
+            }
+            Spacer(minLength: 4)
+            NavigationLink {
+                ArchivedChatsList()
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "archivebox")
+                        .font(.caption.weight(.semibold))
+                    Text("Arşiv")
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                    if !model.archivedContacts.isEmpty {
+                        Text(model.archivedContacts.count > 99 ? "99+" : "\(model.archivedContacts.count)")
+                            .font(.caption2.weight(.bold))
+                            .lineLimit(1)
+                            .monospacedDigit()
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(model.palette.accent.opacity(0.22))
+                            .foregroundStyle(model.palette.accent)
+                            .clipShape(Capsule())
+                    }
+                }
+                .foregroundStyle(model.palette.secondary)
+                .fixedSize(horizontal: true, vertical: false)
+                .padding(.horizontal, compact ? 7 : 10)
+                .padding(.vertical, 7)
+                .background(model.palette.elevated)
+                .clipShape(Capsule())
+                .overlay(Capsule().stroke(model.palette.hairline, lineWidth: 1))
+            }
+            .buttonStyle(KODEPressButtonStyle())
+            .accessibilityLabel("Arşivlenmiş mesajlar")
+        }
+    }
+
+    private func compactChatFilter(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .foregroundStyle(selected ? model.palette.onAccent : model.palette.text)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 7)
+                .background(selected ? model.palette.accent : model.palette.elevated)
+                .clipShape(Capsule())
+        }
+        .buttonStyle(KODEPressButtonStyle())
+    }
+
     private var chatList: some View {
             VStack(alignment: .leading, spacing: KODESpace.listSection) {
                 KTextField(placeholder: "Sohbetlerde ara", text: $chatQuery)
@@ -40,38 +102,9 @@ struct ChatsListView: View {
                     .autocorrectionDisabled()
                     .padding(.horizontal, 16)
                     .padding(.top, KODESpace.sm)
-                HStack(spacing: 8) {
-                    KODEChip(title: "Tümü", selected: !unreadOnly && !groupsOnly) { unreadOnly = false; groupsOnly = false }
-                    KODEChip(title: "Okunmamış", selected: unreadOnly) { unreadOnly = true; groupsOnly = false }
-                    KODEChip(title: "Gruplar", selected: groupsOnly) { groupsOnly = true; unreadOnly = false }
-                    Spacer(minLength: 4)
-                    NavigationLink {
-                        ArchivedChatsList()
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: "archivebox")
-                                .font(.caption.weight(.semibold))
-                            Text("Arşiv")
-                                .font(.caption.weight(.semibold))
-                            if !model.archivedContacts.isEmpty {
-                                Text("\(model.archivedContacts.count)")
-                                    .font(.caption2.weight(.bold))
-                                    .padding(.horizontal, 5)
-                                    .padding(.vertical, 1)
-                                    .background(model.palette.accent.opacity(0.22))
-                                    .foregroundStyle(model.palette.accent)
-                                    .clipShape(Capsule())
-                            }
-                        }
-                        .foregroundStyle(model.palette.secondary)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
-                        .background(model.palette.elevated)
-                        .clipShape(Capsule())
-                        .overlay(Capsule().stroke(model.palette.hairline, lineWidth: 1))
-                    }
-                    .buttonStyle(KODEPressButtonStyle())
-                    .accessibilityLabel("Arşivlenmiş mesajlar")
+                ViewThatFits(in: .horizontal) {
+                    chatFilterRow(compact: false)
+                    chatFilterRow(compact: true)
                 }
                 .padding(.horizontal, 16)
                 List {
@@ -399,6 +432,8 @@ struct ChatsListView: View {
 
 struct ArchivedChatsList: View {
     @EnvironmentObject var model: AppModel
+    @State private var pendingDelete: Contact?
+    @State private var confirmDelete = false
 
     var body: some View {
         List {
@@ -411,32 +446,57 @@ struct ArchivedChatsList: View {
                 .listRowBackground(Color.clear)
             }
             ForEach(model.archivedContacts) { contact in
-                NavigationLink {
-                    ChatScreen(contact: contact)
-                } label: {
-                    HStack {
-                        ContactAvatarView(contact: contact, size: 40, isAnimated: false, showsOnlineDot: false)
-                        Text(contact.shownName)
-                        Spacer()
-                        let unread = model.unreadCount(for: contact.id)
-                        if unread > 0 {
-                            Text("\(unread)")
-                                .font(.caption2.weight(.bold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 6)
-                                .background(model.palette.accent)
-                                .clipShape(Capsule())
+                // "Çıkar" NavigationLink etiketinin içindeyken dokunuş satıra gidip sohbeti açıyordu.
+                // Bu yüzden düğme bağlantının dışında, ayrı bir düğme olarak duruyor.
+                HStack(spacing: 10) {
+                    NavigationLink {
+                        ChatScreen(contact: contact)
+                    } label: {
+                        HStack {
+                            ContactAvatarView(contact: contact, size: 40, isAnimated: false, showsOnlineDot: false)
+                            Text(contact.shownName)
+                            Spacer(minLength: 8)
+                            let unread = model.unreadCount(for: contact.id)
+                            if unread > 0 {
+                                Text("\(unread)")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 6)
+                                    .background(model.palette.accent)
+                                    .clipShape(Capsule())
+                            }
                         }
-                        Button("Çıkar") { model.setArchived(contact, false) }
+                        .frame(maxWidth: .infinity, minHeight: KODESpace.listMinRow, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu { archivedChatMenu(contact) }
+
+                    Button {
+                        unarchive(contact)
+                    } label: {
+                        Text("Çıkar")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(model.palette.accent)
+                            .lineLimit(1)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(model.palette.accent.opacity(0.14))
+                            .clipShape(Capsule())
+                            .contentShape(Capsule())
                     }
-                    .padding(.vertical, KODESpace.sm)
-                    .frame(minHeight: KODESpace.listMinRow)
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("\(contact.shownName) sohbetini arşivden çıkar")
                 }
+                .padding(.vertical, KODESpace.sm)
+                .frame(minHeight: KODESpace.listMinRow)
                 .listRowBackground(model.palette.surface)
-                .swipeActions {
-                    Button("Arşivden çıkar") { model.setArchived(contact, false) }
+                .contextMenu { archivedChatMenu(contact) }
+                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                    unarchiveSwipeButton(contact)
+                }
+                .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                    unarchiveSwipeButton(contact)
                 }
             }
         }
@@ -445,6 +505,51 @@ struct ArchivedChatsList: View {
         .background(model.palette.background)
         .navigationTitle("Arşiv")
         .kodeScrollChrome()
+        .confirmationDialog("Sohbeti sil", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Sohbeti sil", role: .destructive) {
+                if let pendingDelete { model.deleteChat(pendingDelete) }
+                pendingDelete = nil
+            }
+        }
+    }
+
+    /// Normal sohbet satırındaki basılı tutma menüsüyle aynı seçenekler; arşivde "Arşivden çıkar" en üstte.
+    @ViewBuilder
+    private func archivedChatMenu(_ contact: Contact) -> some View {
+        Button {
+            unarchive(contact)
+        } label: {
+            Label("Arşivden çıkar", systemImage: "tray.and.arrow.up")
+        }
+        Button(model.pinnedChatIDs.contains(contact.id) ? "Sabiti kaldır" : "Sabitle") { model.togglePin(contact.id) }
+        Menu("Sessize al") {
+            Button("1 saat") { model.muteChat(contact.id, option: "1h") }
+            Button("8 saat") { model.muteChat(contact.id, option: "8h") }
+            Button("Her zaman") { model.muteChat(contact.id, option: "forever") }
+            if model.isChatMuted(contact.id) {
+                Button("Sesi aç") { model.muteChat(contact.id, option: "off") }
+            }
+        }
+        Button(model.unreadCount(for: contact.id) > 0 ? "Okundu" : "Okunmadı") {
+            if model.unreadCount(for: contact.id) > 0 { model.markChatRead(contact.id) }
+            else { model.markChatUnread(contact.id) }
+        }
+        Button("Sil", role: .destructive) { pendingDelete = contact; confirmDelete = true }
+    }
+
+    private func unarchiveSwipeButton(_ contact: Contact) -> some View {
+        Button {
+            unarchive(contact)
+        } label: {
+            Label("Arşivden çıkar", systemImage: "tray.and.arrow.up")
+        }
+        .tint(model.palette.accent)
+    }
+
+    private func unarchive(_ contact: Contact) {
+        withAnimation {
+            model.setArchived(contact, false)
+        }
     }
 }
 

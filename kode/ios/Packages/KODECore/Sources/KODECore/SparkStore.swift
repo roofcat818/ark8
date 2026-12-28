@@ -96,3 +96,88 @@ public enum KODEStickerWire {
         return false
     }
 }
+
+/// Exclusive circular avatar frames included with Sparkle Mıstık.
+/// Raw values are synced via SharedProfile.avatarFrame / MemberAvatarWire.frame.
+public enum MistikFrameStyle: String, CaseIterable, Codable, Identifiable, Sendable {
+    case prismatic = "mistik_orbit"
+    case aurora = "mistik_aurora"
+    case starlight = "mistik_starlight"
+    case neonRose = "mistik_rose"
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .prismatic: return "Prizma Yörünge"
+        case .aurora: return "Gece Aurora"
+        case .starlight: return "Yıldız Tozu"
+        case .neonRose: return "Neon Pembe"
+        }
+    }
+
+    public var subtitle: String {
+        switch self {
+        case .prismatic: return "Gökkuşağı prizma halkası ve dönen kıvılcımlar"
+        case .aurora: return "KODE Gece zümrüt-nane aurora ışıltısı"
+        case .starlight: return "Altın ve kehribar yıldız tozu çerçevesi"
+        case .neonRose: return "Pembe-mor elektrikli çift halka"
+        }
+    }
+
+    public static func resolved(_ raw: String?) -> MistikFrameStyle {
+        guard let raw, let match = MistikFrameStyle(rawValue: raw) else { return .prismatic }
+        return match
+    }
+}
+
+/// Exclusive Alan invitation card designs included with Sparkle Mıstık.
+public enum MistikInviteCardStyle: String, CaseIterable, Codable, Identifiable, Sendable {
+    case classic = "classic"
+    case prism = "mistik_prism"
+    case aurora = "mistik_aurora"
+    case stardust = "mistik_stardust"
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .classic: return "Klasik"
+        case .prism: return "Prizma Işıltı"
+        case .aurora: return "Gece Aurora"
+        case .stardust: return "Yıldız Tozu"
+        }
+    }
+
+    public var isPremium: Bool { self != .classic }
+
+    public static func resolved(_ raw: String?) -> MistikInviteCardStyle {
+        guard let raw, let match = MistikInviteCardStyle(rawValue: raw) else { return .classic }
+        return match
+    }
+
+    /// Only Sparkle Mıstık owners can send premium invite cards.
+    /// Recipients always render the card style carried by the invitation.
+    public static func effectiveForSender(
+        selected: String?,
+        ownsMistik: Bool,
+        alanUsesMistikAvatar: Bool
+    ) -> MistikInviteCardStyle {
+        guard ownsMistik else { return .classic }
+        let chosen = resolved(selected)
+        if chosen.isPremium { return chosen }
+        return alanUsesMistikAvatar ? .prism : .classic
+    }
+
+    /// Resolves the card style to render for an Alan invite or shared Alan link card.
+    public static func resolvedForDisplay(cardStyle: String?, alanUsesMistikAvatar: Bool) -> MistikInviteCardStyle {
+        if let cardStyle {
+            let parsed = resolved(cardStyle)
+            if parsed.isPremium { return parsed }
+            if cardStyle == MistikInviteCardStyle.classic.rawValue {
+                return alanUsesMistikAvatar ? .prism : .classic
+            }
+        }
+        return alanUsesMistikAvatar ? .prism : .classic
+    }
+}

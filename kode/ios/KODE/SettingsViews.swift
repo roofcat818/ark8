@@ -172,6 +172,14 @@ struct IdentityProfileSettings: View {
                     .frame(maxWidth: .infinity)
                 }
                 settingsFooter("Fotoğraf yerine avatar kullanmak istersen buradan seçebilirsin.")
+
+                SparkleMistikProfileSection()
+                settingsFooter(
+                    model.ownsSparkleMistik
+                        ? "Seçtiğin çerçeve profil avatarında, davet kartı tasarımın ise gönderdiğin Alan davetlerinde ve paylaştığın davet bağlantılarında görünür."
+                        : "Özel çerçeveler ve Alan davet kartları Sparkle Mıstık paketini alınca açılır."
+                )
+
                 KODEGroupedCard(title: "Kimlik") {
                     VStack(alignment: .leading, spacing: 10) {
                         if let username = UserDefaults.standard.string(forKey: "kode.username") {
@@ -875,6 +883,205 @@ struct NowPlayingSettings: View {
             ToolbarItem(placement: .topBarTrailing) {
                 KCloseButton { model.showNowPlaying = false }
             }
+        }
+    }
+}
+
+struct SparkleMistikProfileSection: View {
+    @EnvironmentObject var model: AppModel
+
+    private var owned: Bool { model.ownsSparkleMistik }
+    private var selectedFrame: MistikFrameStyle {
+        MistikFrameStyle.resolved(model.profile.mistikFrameStyle)
+    }
+    private var selectedCard: MistikInviteCardStyle {
+        owned ? MistikInviteCardStyle.resolved(model.profile.mistikInviteCardStyle) : .classic
+    }
+
+    var body: some View {
+        KODEGroupedCard(title: "Sparkle Mıstık") {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(spacing: 14) {
+                    MistikProfileBadge(
+                        size: 64,
+                        animated: !model.settings.reduceMotion && model.profile.avatarAnimated,
+                        frameStyle: selectedFrame
+                    )
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 6) {
+                            Text("Sparkle Mıstık Özel")
+                                .font(KODEType.headline)
+                                .foregroundStyle(model.palette.text)
+                            if !owned {
+                                Image(systemName: "lock.fill")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(Color(hex: "F5B544"))
+                            }
+                        }
+                        Text(
+                            owned
+                                ? "Çerçeve: \(selectedFrame.title) · Kart: \(selectedCard.title)\nHareketli avatar, özel Alan avatarı, özel titreşim simgesi, 10 çıkartma, arama animasyonu ve zil sesi aktif."
+                                : "Hareketli avatar, seçilebilir çerçeveler, özel Alan avatarı, özel Alan davet kartları, özel titreşim simgesi, 10 çıkartma, arama animasyonu ve zil sesi bu pakette."
+                        )
+                        .font(KODEType.caption)
+                        .foregroundStyle(model.palette.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                }
+
+                // Live invitation card preview
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Canlı Davet Kartı Önizlemesi")
+                        .font(KODEType.micro.weight(.semibold))
+                        .foregroundStyle(model.palette.secondary)
+                    InviteCard(
+                        title: "KODE Alanı",
+                        detail: "12/\(KodeLimits.alanMembersMax) üye",
+                        initial: "K",
+                        mistikAvatar: true,
+                        mistikFrameStyle: selectedFrame,
+                        cardStyle: selectedCard,
+                        statusText: "Yanıt bekleniyor",
+                        showsActions: false
+                    )
+                }
+
+                // Circular avatar frame picker
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Avatar Çerçevesi")
+                        .font(KODEType.caption.weight(.semibold))
+                        .foregroundStyle(model.palette.text)
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                        ForEach(MistikFrameStyle.allCases) { frame in
+                            let active = owned && selectedFrame == frame
+                            Button {
+                                model.setMistikFrameStyle(frame)
+                            } label: {
+                                HStack(spacing: 10) {
+                                    MistikProfileBadge(
+                                        size: 34,
+                                        animated: false,
+                                        frameStyle: frame
+                                    )
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(frame.title)
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(model.palette.text)
+                                            .lineLimit(1)
+                                        Text(owned ? (active ? "Seçili" : "Kullan") : "Kilitli")
+                                            .font(.caption2)
+                                            .foregroundStyle(active ? model.palette.accent : model.palette.secondary)
+                                    }
+                                    Spacer(minLength: 0)
+                                    if !owned {
+                                        Image(systemName: "lock.fill")
+                                            .font(.caption2)
+                                            .foregroundStyle(Color(hex: "F5B544"))
+                                    } else if active {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .font(.subheadline)
+                                            .foregroundStyle(model.palette.accent)
+                                    }
+                                }
+                                .padding(10)
+                                .background(model.palette.elevated)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .stroke(active ? model.palette.accent : model.palette.hairline, lineWidth: active ? 1.5 : 0.8)
+                                )
+                            }
+                            .buttonStyle(KODEPressButtonStyle())
+                        }
+                    }
+                }
+
+                // Invitation card style picker
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Alan Davet Kartı Tasarımı")
+                        .font(KODEType.caption.weight(.semibold))
+                        .foregroundStyle(model.palette.text)
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                        ForEach(MistikInviteCardStyle.allCases) { style in
+                            let locked = style.isPremium && !owned
+                            let active = selectedCard == style
+                            Button {
+                                model.setMistikInviteCardStyle(style)
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Circle()
+                                        .fill(swatch(for: style))
+                                        .frame(width: 18, height: 18)
+                                        .overlay(Circle().stroke(Color.white.opacity(0.25), lineWidth: 0.8))
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(style.title)
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(model.palette.text)
+                                            .lineLimit(1)
+                                        Text(locked ? "Kilitli" : (active ? "Seçili" : "Kullan"))
+                                            .font(.caption2)
+                                            .foregroundStyle(active ? model.palette.accent : model.palette.secondary)
+                                    }
+                                    Spacer(minLength: 0)
+                                    if locked {
+                                        Image(systemName: "lock.fill")
+                                            .font(.caption2)
+                                            .foregroundStyle(Color(hex: "F5B544"))
+                                    } else if active {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .font(.subheadline)
+                                            .foregroundStyle(model.palette.accent)
+                                    }
+                                }
+                                .padding(10)
+                                .background(model.palette.elevated)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .stroke(active ? model.palette.accent : model.palette.hairline, lineWidth: active ? 1.5 : 0.8)
+                                )
+                            }
+                            .buttonStyle(KODEPressButtonStyle())
+                        }
+                    }
+                }
+
+                if !owned {
+                    Button {
+                        model.showSpark = true
+                    } label: {
+                        Label("Spark Mağazası’nda Sparkle Mıstık’ı Aç", systemImage: "sparkles")
+                            .font(KODEType.caption.weight(.semibold))
+                            .foregroundStyle(Color(hex: "0B111C"))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(
+                                LinearGradient(
+                                    colors: [MistikPalette.turquoise, MistikPalette.gold],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    .buttonStyle(KODEPressButtonStyle())
+                }
+            }
+            .padding(14)
+        }
+    }
+
+    private func swatch(for style: MistikInviteCardStyle) -> LinearGradient {
+        switch style {
+        case .classic:
+            return LinearGradient(colors: [Color(hex: "243047"), Color(hex: "131B29")], startPoint: .topLeading, endPoint: .bottomTrailing)
+        case .prism:
+            return LinearGradient(colors: [MistikPalette.turquoise, MistikPalette.hotPink, MistikPalette.gold], startPoint: .topLeading, endPoint: .bottomTrailing)
+        case .aurora:
+            return LinearGradient(colors: [Color(hex: "22C55E"), Color(hex: "6EE7A8"), Color(hex: "38BDF8")], startPoint: .topLeading, endPoint: .bottomTrailing)
+        case .stardust:
+            return LinearGradient(colors: [Color(hex: "F5B544"), Color(hex: "FDE68A"), Color(hex: "FB923C")], startPoint: .topLeading, endPoint: .bottomTrailing)
         }
     }
 }

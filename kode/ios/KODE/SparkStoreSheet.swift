@@ -12,7 +12,7 @@ struct SparkStoreSheet: View {
                 ScrollView {
                     VStack(spacing: 22) {
                         balanceHero
-                        Text("Gönderi ve hikâye Spark’ları bu bakiyede birikir. Mağazadan aldığın ürünler Spark harcar ve sende kalır.")
+                        Text("Gönderi ve hikâye Spark’ları bu bakiyede birikir. KODE World hikâyelerine gelen her 5 Spark 1 puan olarak eklenir; kalanlar bir sonraki puan için birikir. Mağazadan yalnızca tam puanlar harcanır ve aldığın ürünler sende kalır.")
                             .font(KODEType.caption)
                             .foregroundStyle(model.palette.secondary)
                             .multilineTextAlignment(.center)
@@ -43,13 +43,21 @@ struct SparkStoreSheet: View {
     private var balanceHero: some View {
         VStack(spacing: 10) {
             SparkGlowMark(size: 84)
-            Text("\(model.sparkCount)")
+            Text(SparkPoints.displayText(fifths: model.sparkBalanceFifths))
                 .font(.system(size: 44, weight: .bold, design: .rounded))
                 .foregroundStyle(model.palette.text)
+                .monospacedDigit()
                 .shadow(color: Color(hex: "F5B544").opacity(0.7), radius: 16)
             Text("Spark bakiyen")
                 .font(KODEType.caption.weight(.semibold))
                 .foregroundStyle(model.palette.secondary)
+            if SparkPoints.remainderFifths(fifths: model.sparkBalanceFifths) > 0 {
+                SparkPointProgressBar(fifths: model.sparkBalanceFifths, width: 160, height: 7)
+                Text("Sonraki puana \(SparkPoints.remainderFifths(fifths: model.sparkBalanceFifths))/5 · KODE World’den gelen her 5 Spark 1 puan")
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(model.palette.secondary)
+                    .multilineTextAlignment(.center)
+            }
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 22)
@@ -85,11 +93,8 @@ struct SparkStoreSheet: View {
         let using = owned && model.profile.avatarPreset == .mistik && model.profile.photoFile == nil
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 14) {
-                ZStack {
-                    MistikCharacterAvatar(size: 74, animated: !model.settings.reduceMotion, interactive: true)
-                    MistikFrameRing(size: 74, animated: !model.settings.reduceMotion)
-                }
-                .frame(width: 92, height: 92)
+                MistikProfileBadge(size: 88, animated: !model.settings.reduceMotion, interactive: true, frameStyle: MistikFrameStyle.resolved(model.profile.mistikFrameStyle))
+                    .frame(width: 92, height: 92)
 
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 6) {
@@ -121,10 +126,23 @@ struct SparkStoreSheet: View {
                 Spacer(minLength: 4)
             }
 
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    perkPill("10 Çıkartma", color: MistikPalette.turquoise)
+                    perkPill("Alan Avatarı", color: Color(hex: "6EE7A8"))
+                    perkPill("Davet Kartları", color: MistikPalette.gold)
+                }
+                HStack(spacing: 6) {
+                    perkPill("Özel Çerçeveler", color: MistikPalette.skyBlue)
+                    perkPill("Titreşim Simgesi", color: MistikPalette.hotPink)
+                    perkPill("Arama & Zil", color: MistikPalette.orange)
+                }
+            }
+
             HStack(spacing: 8) {
-                perkPill("10 Çıkartma", color: MistikPalette.turquoise)
-                perkPill("Arama Anim.", color: MistikPalette.orange)
-                perkPill("Titreşim & Zil", color: MistikPalette.hotPink)
+                Text("Profil > Sparkle Mıstık’tan özelleştir")
+                    .font(.caption2)
+                    .foregroundStyle(model.palette.secondary)
                 Spacer()
                 Button {
                     Task { await act(on: item, owned: owned, using: using) }

@@ -85,12 +85,14 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var pendingOpenChatID: String?
     @Published var pendingFeedQuote: FeedQuoteWire?
     @Published var sparkCount = 0
+    /// Exact Spark balance in fifths of a point (KODE World Sparks add 1 fifth = 0,2 each).
+    @Published var sparkBalanceFifths = 0
     @Published var ownedSparkItems: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "kode.ownedSparkItems") ?? [])
     @Published var sparkCatalog: [SparkStoreItem] = [
         SparkStoreItem(
             id: SparkStoreCatalog.mistikAvatarItemID,
             title: "Sparkle Mıstık",
-            detail: "Canlı Chibi karakter, özel çerçeve, 10 çıkartma, arama animasyonu, zil sesi ve Sparkle titreşim baskını",
+            detail: "Hareketli Sparkle Mıstık avatarı ve seçilebilir çerçeveler, özel hareketli Alan avatarı, özel Alan davet kartları, özel titreşim simgesi, 10 çıkartma, arama animasyonu, zil sesi, Sparkle titreşim baskını ve Profil’de özel Sparkle Mıstık ayarları",
             price: SparkStoreCatalog.mistikAvatarPrice
         ),
         SparkStoreItem(
@@ -365,7 +367,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     func avatarFrame(personID: String? = nil, name: String = "", callIdentity: String? = nil) -> String? {
         if let resolved = resolvedPersonID(personID: personID, name: name, callIdentity: callIdentity) {
-            if resolved == kodeID { return profile.avatarPreset.frameID }
+            if resolved == kodeID { return profile.effectiveAvatarFrame }
             if let contact = contacts.first(where: { $0.id == resolved }) {
                 return contact.avatarFrame ?? AvatarPreset.parse(contact.avatarPreset).frameID
             }
@@ -382,9 +384,35 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         return true
     }
 
+    var ownsSparkleMistik: Bool {
+        ownedSparkItems.contains(SparkStoreCatalog.mistikAvatarItemID)
+    }
+
     func setAvatarAnimated(_ animated: Bool) {
         updateProfile { $0.avatarAnimated = animated }
         toast = animated ? "Animasyonlu profil avatarı açıldı" : "Hareketsiz profil avatarı seçildi"
+    }
+
+    func setMistikFrameStyle(_ style: MistikFrameStyle) {
+        guard ownsSparkleMistik else {
+            toast = "Bu çerçeve Sparkle Mıstık paketiyle açılır"
+            showSpark = true
+            return
+        }
+        updateProfile { $0.mistikFrameStyle = style.rawValue }
+        refreshAdminAlanMistikStyles()
+        toast = "Çerçeve: \(style.title)"
+    }
+
+    func setMistikInviteCardStyle(_ style: MistikInviteCardStyle) {
+        if style.isPremium && !ownsSparkleMistik {
+            toast = "Özel davet kartları Sparkle Mıstık paketiyle açılır"
+            showSpark = true
+            return
+        }
+        updateProfile { $0.mistikInviteCardStyle = style.rawValue }
+        refreshAdminAlanMistikStyles()
+        toast = "Davet kartı: \(style.title)"
     }
 
     private func resolvedPersonID(personID: String?, name: String, callIdentity: String?) -> String? {
@@ -1266,6 +1294,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             ensureFeedKey()
         }
         pendingInvites = payload.pendingInvites.filter { !$0.isExpired }
+        _ = normalizeStoredAlanIcons()
         feedActivity = payload.feedActivity.filter { NotificationCopy.belongsInInbox(kind: $0.kind) }
 
         profile = payload.profile
@@ -1614,7 +1643,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         let card = MemberAvatarWire(
             id: kodeID,
             preset: profile.avatarPreset.rawValue,
-            frame: profile.avatarPreset.frameID,
+            frame: profile.effectiveAvatarFrame,
             photoB64: settings.shareAvatar ? (profileThumbnail()?.base64EncodedString() ?? "") : nil
         )
         guard let data = try? JSONEncoder().encode(card), let text = String(data: data, encoding: .utf8) else { return }
@@ -4262,6 +4291,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
         startSpeakingLoop()
         mailboxSignalRetry?.cancel()
+        // Media is up: re-assert the call session and WebRTC audio in case
+        // activation or an interruption left the audio unit disabled.
+        restoreCallAudio()
     }
 
     private func sendWebRTCSignal(
@@ -5141,6 +5173,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             return
         }
         guard message.status == .failed, let contact = contacts.first(where: { $0.id == message.contactID }) else { return }
+        if message.kind == .invite {
+            retryInviteMessage(message, to: contact)
+            return
+        }
         markStatus(message.id, .sending)
         let kind: PayloadKind
         let body: Data
@@ -5629,6 +5665,14 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             return profile.avatarPreset.isSparkPremium
         }
         return SparkStoreCatalog.isSparkPremiumPreset(avatarPreset(personID: personID))
+    }
+
+    /// Vibration send buttons use the Sparkle Mıstık icon only while the local user
+    /// owns Sparkle Mıstık and is actively showing it as the profile avatar.
+    var usesSparkleMistikVibrationIcon: Bool {
+        ownedSparkItems.contains(SparkStoreCatalog.mistikAvatarItemID)
+            && profile.avatarPreset == .mistik
+            && profile.photoFile == nil
     }
 
     func usesMistikAvatar(personID: String? = nil, contact: Contact? = nil) -> Bool {

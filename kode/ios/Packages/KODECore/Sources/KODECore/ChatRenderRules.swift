@@ -175,3 +175,105 @@ public enum NotificationCopy {
         return value.isEmpty ? fallback : value
     }
 }
+
+/// Pure display and sizing rules for Alan / group invite cards in chat timelines.
+public enum InviteCardDisplay {
+    /// Max byte size for an Alan icon JPEG so double-base64 sealed invites stay well within PacketBucket limits.
+    public static let maxAlanIconBytes = 80_000
+
+    /// Infers "alan" or "group" when the PendingInvite record is missing.
+    public static func inferredKind(inviteKind: String?, messageText: String) -> String {
+        if let inviteKind, inviteKind == "alan" || inviteKind == "group" {
+            return inviteKind
+        }
+        let lower = messageText.lowercased()
+        if lower.contains("grup") && !lower.contains("alan") {
+            return "group"
+        }
+        return "alan"
+    }
+
+    /// Strips the synthetic " Alan daveti" / " grup daveti" suffix when falling back to message.text.
+    public static func cleanTitle(explicitTitle: String?, messageText: String) -> String {
+        if let explicitTitle {
+            let trimmed = explicitTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty { return trimmed }
+        }
+        var value = messageText.trimmingCharacters(in: .whitespacesAndNewlines)
+        for suffix in [" Alan daveti", " alan daveti", " Grup daveti", " grup daveti"] {
+            if value.hasSuffix(suffix) {
+                value = String(value.dropLast(suffix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+                break
+            }
+        }
+        return value.isEmpty ? messageText : value
+    }
+
+    public static func detail(kind: String, memberCount: Int?, maxMembers: Int) -> String {
+        if let memberCount {
+            return "\(memberCount)/\(maxMembers) üye"
+        }
+        return kind == "group" ? "Grup daveti" : "Alan daveti"
+    }
+
+    public static func statusText(
+        outgoing: Bool,
+        messageStatus: String,
+        inviteStatus: String?,
+        alreadyMember: Bool
+    ) -> String? {
+        let resolved = inviteStatus ?? "pending"
+        if outgoing {
+            if messageStatus == "failed" { return "Gönderilemedi" }
+            if messageStatus == "sending" { return "Gönderiliyor..." }
+            switch resolved {
+            case "accepted": return "Kabul edildi"
+            case "declined": return "Reddedildi"
+            case "expired": return "Süresi doldu"
+            case "superseded": return "Yenisi gönderildi"
+            case "pending": return "Yanıt bekleniyor"
+            default: return "Kapatıldı"
+            }
+        }
+        if alreadyMember {
+            return resolved == "accepted" ? "Katıldın" : "Zaten üyesin"
+        }
+        switch resolved {
+        case "accepted": return "Katıldın"
+        case "declined": return "Reddedildi"
+        case "expired": return "Süresi doldu"
+        case "superseded": return "Geçersiz"
+        case "pending": return nil
+        default: return "Kapatıldı"
+        }
+    }
+
+    public static func showsActions(
+        outgoing: Bool,
+        inviteStatus: String?,
+        hasInvite: Bool,
+        alreadyMember: Bool
+    ) -> Bool {
+        !outgoing && hasInvite && !alreadyMember && (inviteStatus ?? "pending") == "pending"
+    }
+
+    /// Status text for a shared Alan link card embedded in a text message.
+    public static func linkCardStatusText(
+        outgoing: Bool,
+        messageStatus: String,
+        resolvedStatus: String?,
+        alreadyMember: Bool
+    ) -> String? {
+        if outgoing {
+            if messageStatus == "failed" { return "Gönderilemedi" }
+            if messageStatus == "sending" { return "Gönderiliyor..." }
+            return "Davet bağlantısı"
+        }
+        if alreadyMember {
+            return resolvedStatus == "accepted" ? "Katıldın" : "Zaten üyesin"
+        }
+        if resolvedStatus == "accepted" { return "Katıldın" }
+        if resolvedStatus == "declined" { return "Reddedildi" }
+        return nil
+    }
+}

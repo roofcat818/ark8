@@ -1770,4 +1770,140 @@ final class KODECoreTests: XCTestCase {
         XCTAssertFalse(VaultBackupGuard.shouldPreserveMessage(isExpired: false, isKept: false, kindRaw: "viewOncePhoto", listened: false, playbackEnded: false, viewOnceOpened: true, hasLocalAudioFile: false))
         XCTAssertTrue(VaultBackupGuard.shouldPreserveMessage(isExpired: false, isKept: false, kindRaw: "text", listened: false, playbackEnded: false, viewOnceOpened: false, hasLocalAudioFile: false))
     }
+    func testAlanInviteCardDisplayAndLinkTextExtraction() throws {
+        // Missing PendingInvite metadata infers "alan" from "X Alan daveti", never "Grup daveti"
+        XCTAssertEqual(InviteCardDisplay.inferredKind(inviteKind: nil, messageText: "KODE Alanı Alan daveti"), "alan")
+        XCTAssertEqual(InviteCardDisplay.inferredKind(inviteKind: nil, messageText: "Ekip grup daveti"), "group")
+        XCTAssertEqual(InviteCardDisplay.cleanTitle(explicitTitle: nil, messageText: "KODE Alanı Alan daveti"), "KODE Alanı")
+        XCTAssertEqual(InviteCardDisplay.detail(kind: "alan", memberCount: nil, maxMembers: 50), "Alan daveti")
+        XCTAssertEqual(InviteCardDisplay.detail(kind: "alan", memberCount: 4, maxMembers: 50), "4/50 üye")
+
+        // Outgoing invites never show "Zaten üyesin", and clearly show failure/superseded states
+        XCTAssertEqual(
+            InviteCardDisplay.statusText(outgoing: true, messageStatus: "failed", inviteStatus: "pending", alreadyMember: true),
+            "Gönderilemedi"
+        )
+        XCTAssertEqual(
+            InviteCardDisplay.statusText(outgoing: true, messageStatus: "sent", inviteStatus: "pending", alreadyMember: true),
+            "Yanıt bekleniyor"
+        )
+        XCTAssertEqual(
+            InviteCardDisplay.statusText(outgoing: true, messageStatus: "sent", inviteStatus: "superseded", alreadyMember: true),
+            "Yenisi gönderildi"
+        )
+        XCTAssertEqual(
+            InviteCardDisplay.statusText(outgoing: false, messageStatus: "delivered", inviteStatus: "pending", alreadyMember: true),
+            "Zaten üyesin"
+        )
+        XCTAssertNil(
+            InviteCardDisplay.statusText(outgoing: false, messageStatus: "delivered", inviteStatus: "pending", alreadyMember: false)
+        )
+        XCTAssertEqual(
+            InviteCardDisplay.linkCardStatusText(outgoing: true, messageStatus: "sent", resolvedStatus: nil, alreadyMember: true),
+            "Davet bağlantısı"
+        )
+        XCTAssertEqual(
+            InviteCardDisplay.linkCardStatusText(outgoing: true, messageStatus: "failed", resolvedStatus: nil, alreadyMember: true),
+            "Gönderilemedi"
+        )
+
+        // Shared Alan link text extraction preserves surrounding text and strips pure links
+        XCTAssertEqual(ChatKodeLink.textWithoutAlanLink(in: "https://k.kode-relay.workers.dev/a/AB12CD34"), "")
+        XCTAssertEqual(
+            ChatKodeLink.textWithoutAlanLink(in: "Gel buraya https://k.kode-relay.workers.dev/a/AB12CD34 bekliyorum"),
+            "Gel buraya bekliyorum"
+        )
+        XCTAssertEqual(
+            ChatKodeLink.textWithoutAlanLink(in: "Normal link https://example.com/a/123"),
+            "Normal link https://example.com/a/123"
+        )
+
+        // Sparkle Mıstık frame & invite card styles: owner-gated sending, recipient always displays
+        XCTAssertEqual(MistikFrameStyle.resolved(nil), .prismatic)
+        XCTAssertEqual(MistikFrameStyle.prismatic.rawValue, "mistik_orbit")
+        XCTAssertEqual(MistikFrameStyle.resolved("mistik_aurora"), .aurora)
+        XCTAssertEqual(
+            MistikInviteCardStyle.effectiveForSender(selected: "mistik_stardust", ownsMistik: false, alanUsesMistikAvatar: true),
+            .classic
+        )
+        XCTAssertEqual(
+            MistikInviteCardStyle.effectiveForSender(selected: "mistik_stardust", ownsMistik: true, alanUsesMistikAvatar: false),
+            .stardust
+        )
+        XCTAssertEqual(
+            MistikInviteCardStyle.resolvedForDisplay(cardStyle: "mistik_aurora", alanUsesMistikAvatar: false),
+            .aurora
+        )
+        XCTAssertEqual(
+            MistikInviteCardStyle.resolvedForDisplay(cardStyle: nil, alanUsesMistikAvatar: true),
+            .prism
+        )
+
+        // Normalized Alan icon (<= maxAlanIconBytes) seals cleanly through double-base64 SealedSender
+        let alice = LocalIdentity.generate()
+        let shared = SymmetricKey(data: Data(repeating: 0x42, count: 32))
+        var sendState = SymmetricRatchet.initialize(root: shared, initiator: true)
+        var recvState = SymmetricRatchet.initialize(root: shared, initiator: false)
+
+        let safeIcon = Data(repeating: 0xAB, count: InviteCardDisplay.maxAlanIconBytes)
+        let innerCardJSON = try JSONSerialization.data(withJSONObject: ["iconJPEG": safeIcon.base64EncodedString(), "name": "KODE"])
+        let safePayload = InnerPayload(
+            kind: .alan,
+            senderKodeID: "KODE-ALICE",
+            senderAgreementPub: alice.publicIdentity.agreement,
+            senderSigningPub: alice.publicIdentity.signing,
+            body: innerCardJSON
+        )
+        let packet = try SealedSender.seal(payload: safePayload, state: &sendState, mailboxHex: "00112233")
+        let opened = try SealedSender.open(blob: packet.blob, state: &recvState)
+        XCTAssertEqual(opened.body, innerCardJSON)
+
+        // Oversized unresized photo (~1.5 MB) fails SealedSender.seal with payloadTooLarge
+        let hugeIcon = Data(repeating: 0xCD, count: 1_500_000)
+        let hugeJSON = try JSONSerialization.data(withJSONObject: ["iconJPEG": hugeIcon.base64EncodedString()])
+        let hugePayload = InnerPayload(
+            kind: .alan,
+            senderKodeID: "KODE-ALICE",
+            senderAgreementPub: alice.publicIdentity.agreement,
+            senderSigningPub: alice.publicIdentity.signing,
+            body: hugeJSON
+        )
+        XCTAssertThrowsError(try SealedSender.seal(payload: hugePayload, state: &sendState, mailboxHex: "00112233")) { err in
+            XCTAssertEqual(err as? KODECryptoError, .payloadTooLarge)
+        }
+    }
+
+
+    func testWorldSparksFillSparkPointsProportionallyAndAccumulate() {
+        XCTAssertEqual(SparkPoints.earnedFifths(feedSparks: 0, worldSparks: 7), 7)
+        XCTAssertEqual(SparkPoints.wholePoints(fifths: 7), 1)
+        XCTAssertEqual(SparkPoints.remainderFifths(fifths: 7), 2)
+        XCTAssertEqual(SparkPoints.progressFraction(fifths: 7), 0.4, accuracy: 0.0001)
+        XCTAssertEqual(SparkPoints.displayText(fifths: 7), "1,4")
+
+        // Remainders carry across stories: 3 + 2 = 5 World Sparks = exactly 1 point.
+        let afterFirstStory = SparkPoints.earnedFifths(feedSparks: 0, worldSparks: 3)
+        let afterSecondStory = afterFirstStory + 2
+        XCTAssertEqual(SparkPoints.displayText(fifths: afterFirstStory), "0,6")
+        XCTAssertEqual(SparkPoints.wholePoints(fifths: afterSecondStory), 1)
+        XCTAssertEqual(SparkPoints.remainderFifths(fifths: afterSecondStory), 0)
+
+        // Friends-feed Sparks stay full points and add on top.
+        let mixed = SparkPoints.earnedFifths(feedSparks: 2, worldSparks: 7)
+        XCTAssertEqual(SparkPoints.displayText(fifths: mixed), "3,4")
+        XCTAssertEqual(SparkPoints.displayText(fifths: 10), "2")
+        XCTAssertEqual(SparkPoints.displayText(fifths: 1), "0,2")
+    }
+
+    func testFractionalSparkBalanceOnlySpendsWholePoints() {
+        // 7 World Sparks earned, 1 point spent: 0,4 left, nothing whole to spend.
+        let left = SparkPoints.balanceFifths(earnedFifths: 7, spent: 1)
+        XCTAssertEqual(left, 2)
+        XCTAssertEqual(SparkPoints.wholePoints(fifths: left), 0)
+        XCTAssertFalse(SparkPoints.canSpend(balanceFifths: left, price: 1))
+        XCTAssertTrue(SparkPoints.canSpend(balanceFifths: 7, price: 1))
+        XCTAssertFalse(SparkPoints.canSpend(balanceFifths: 4, price: 1))
+        XCTAssertEqual(SparkPoints.balanceFifths(earnedFifths: 3, spent: 2), 0)
+    }
+
 }

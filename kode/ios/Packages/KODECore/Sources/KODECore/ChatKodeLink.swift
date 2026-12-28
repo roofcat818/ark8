@@ -12,6 +12,26 @@ public enum ChatKodeLink {
         return nil
     }
 
+
+    /// Returns any surrounding message text after removing explicit Alan invite link tokens.
+    public static func textWithoutAlanLink(in text: String) -> String {
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map { line -> String in
+            let kept = line.split(whereSeparator: { $0 == " " || $0 == "\t" || $0 == "\r" }).filter { token in
+                let raw = String(token)
+                let cleaned = raw.trimmingCharacters(in: CharacterSet(charactersIn: ".,;:!?()[]<>\"'"))
+                guard looksLikeExplicitLink(cleaned) else { return true }
+                if case .alan = KodeLink.parse(cleaned) { return false }
+                if looksLikeInviteLink(cleaned), AlanInvite.code(from: cleaned) != nil { return false }
+                return true
+            }
+            return kept.joined(separator: " ")
+        }
+        return lines
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n")
+    }
+
     public static func profileUsername(in text: String) -> String? {
         for candidate in candidates(in: text) {
             guard looksLikeProfileLink(candidate) else { continue }

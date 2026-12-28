@@ -110,6 +110,36 @@ enum MediaSanitizer {
         return stripEXIF(from: jpeg)
     }
 
+    /// Downscales and recompresses an Alan icon so it stays well within SealedSender packet limits.
+    static func alanIconJPEG(from imageData: Data, maxSide: CGFloat = 360, maxBytes: Int = InviteCardDisplay.maxAlanIconBytes) -> Data? {
+        guard let image = UIImage(data: imageData) else { return nil }
+        let sideSteps: [CGFloat] = [maxSide, 256, 192]
+        let qualities: [CGFloat] = [0.76, 0.62, 0.48, 0.36]
+        for sideLimit in sideSteps {
+            let longest = max(image.size.width, image.size.height, 1)
+            let scale = longest > sideLimit ? sideLimit / longest : 1
+            let size = CGSize(
+                width: max(1, floor(image.size.width * scale)),
+                height: max(1, floor(image.size.height * scale))
+            )
+            let format = UIGraphicsImageRendererFormat.default()
+            format.scale = 1
+            format.opaque = true
+            let rendered = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+                image.draw(in: CGRect(origin: .zero, size: size))
+            }
+            for quality in qualities {
+                if let jpeg = rendered.jpegData(compressionQuality: quality) {
+                    let stripped = stripEXIF(from: jpeg)
+                    if stripped.count <= maxBytes {
+                        return stripped
+                    }
+                }
+            }
+        }
+        return nil
+    }
+
     /// Crops the framed photo and burns the draggable text overlay into the JPEG.
     static func ghostJPEG(
         from imageData: Data,

@@ -58,8 +58,9 @@ extension AppModel {
         feedItems = snap.feedItems.filter { !$0.isExpired }
         feedKeys = snap.feedKeys
         pendingInvites = snap.pendingInvites.filter { !$0.isExpired }
+        let shrunkAlanIcons = normalizeStoredAlanIcons()
         feedActivity = snap.feedActivity.filter { NotificationCopy.belongsInInbox(kind: $0.kind) }
-        if feedActivity.count != snap.feedActivity.count {
+        if shrunkAlanIcons || feedActivity.count != snap.feedActivity.count {
             persist()
         }
         messages.removeAll { $0.kind == .notice && $0.text.contains("beğendi") }
@@ -255,7 +256,9 @@ extension AppModel {
             alan: nil,
             status: "pending"
         )
-        pendingInvites.removeAll { $0.kind == "group" && $0.peerID == contact.id && $0.group?.id == group.id && $0.status == "pending" }
+        for old in pendingInvites where old.kind == "group" && old.peerID == contact.id && old.group?.id == group.id && old.status == "pending" {
+            updateInvite(old.id, status: "superseded")
+        }
         pendingInvites.insert(invite, at: 0)
         appendInviteMessage(invite, contactID: contact.id, outgoing: true)
         sendInviteCard(invite, to: contact)
@@ -370,6 +373,7 @@ extension AppModel {
         let alan = KodeAlan(
             id: UUID().uuidString,
             name: trimmed,
+            detail: AlanDefaults.welcomeDescription,
             key: GroupCrypto.freshKey(),
             inviteCode: Self.freshInviteCode(),
             members: [GroupMember(id: kodeID, role: .admin, displayName: profile.displayName.isEmpty ? kodeID : profile.displayName, signingPub: identity.publicIdentity.signing)],
@@ -406,7 +410,7 @@ extension AppModel {
         watchSocialMailboxes()
     }
 
-    func updateAlanProfile(alanID: String, name: String, detail: String, iconJPEG: Data?) {
+    func updateAlanProfile(alanID: String, name: String, detail: String, iconJPEG: Data?, iconStyle: String? = nil) {
         guard let idx = alanlar.firstIndex(where: { $0.id == alanID }) else { return }
         guard alanlar[idx].members.first(where: { $0.id == kodeID })?.role == .admin else { return }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -416,7 +420,14 @@ extension AppModel {
         }
         alanlar[idx].name = trimmed
         alanlar[idx].detail = String(detail.trimmingCharacters(in: .whitespacesAndNewlines).prefix(140))
-        alanlar[idx].iconJPEG = iconJPEG
+        alanlar[idx].iconJPEG = normalizedAlanIcon(iconJPEG)
+        if iconStyle == "mistik" {
+            // The animated Alan avatar is included with the Sparkle Mıstık purchase.
+            alanlar[idx].iconStyle = ownsSparkleMistik ? "mistik" : alanlar[idx].iconStyle
+        } else {
+            alanlar[idx].iconStyle = nil
+        }
+        alanlar[idx] = styledAlanForOutgoing(alanlar[idx])
         persist()
         publishAlanInvite(alanlar[idx])
         syncAlanCard(alanlar[idx])
@@ -479,10 +490,78 @@ extension AppModel {
         alan.rooms.contains { isChatMuted(CallChrome.alanRoomContactID(alanID: alan.id, roomID: $0.id)) }
     }
 
+    func normalizedAlanIcon(_ data: Data?) -> Data? {
+        guard let data, !data.isEmpty else { return nil }
+        if data.count <= InviteCardDisplay.maxAlanIconBytes { return data }
+        return MediaSanitizer.alanIconJPEG(from: data)
+    }
+
+    func normalizedAlan(_ alan: KodeAlan) -> KodeAlan {
+        var copy = alan
+        copy.iconJPEG = normalizedAlanIcon(alan.iconJPEG)
+        return copy
+    }
+
+    func styledAlanForOutgoing(_ alan: KodeAlan) -> KodeAlan {
+        var copy = normalizedAlan(alan)
+        let isAdmin = copy.members.contains(where: { $0.id == kodeID && $0.role == .admin })
+        guard isAdmin else { return copy }
+        if ownsSparkleMistik {
+            let card = MistikInviteCardStyle.effectiveForSender(
+                selected: profile.mistikInviteCardStyle,
+                ownsMistik: true,
+                alanUsesMistikAvatar: copy.usesMistikAvatar
+            )
+            copy.inviteCardStyle = card.isPremium ? card.rawValue : nil
+            copy.iconFrameStyle = copy.usesMistikAvatar ? MistikFrameStyle.resolved(profile.mistikFrameStyle).rawValue : nil
+        } else {
+            copy.inviteCardStyle = nil
+            copy.iconFrameStyle = nil
+        }
+        return copy
+    }
+
+    func refreshAdminAlanMistikStyles() {
+        var updated: [KodeAlan] = []
+        for idx in alanlar.indices {
+            guard alanlar[idx].members.contains(where: { $0.id == kodeID && $0.role == .admin }) else { continue }
+            let styled = styledAlanForOutgoing(alanlar[idx])
+            if styled != alanlar[idx] {
+                alanlar[idx] = styled
+                updated.append(styled)
+            }
+        }
+        guard !updated.isEmpty else { return }
+        persist()
+        for alan in updated {
+            publishAlanInvite(alan)
+            syncAlanCard(alan)
+        }
+    }
+
+    @discardableResult
+    func normalizeStoredAlanIcons() -> Bool {
+        var changed = false
+        for idx in alanlar.indices {
+            if let data = alanlar[idx].iconJPEG, data.count > InviteCardDisplay.maxAlanIconBytes {
+                alanlar[idx].iconJPEG = MediaSanitizer.alanIconJPEG(from: data)
+                changed = true
+            }
+        }
+        for idx in pendingInvites.indices {
+            if let data = pendingInvites[idx].alan?.iconJPEG, data.count > InviteCardDisplay.maxAlanIconBytes {
+                pendingInvites[idx].alan?.iconJPEG = MediaSanitizer.alanIconJPEG(from: data)
+                changed = true
+            }
+        }
+        return changed
+    }
+
     private func syncAlanCard(_ alan: KodeAlan) {
-        for member in alan.members where member.id != kodeID {
+        let safeAlan = styledAlanForOutgoing(alan)
+        for member in safeAlan.members where member.id != kodeID {
             if let contact = contacts.first(where: { $0.id == member.id }),
-               let data = try? JSONEncoder().encode(AlanInviteCard(alan: alan)) {
+               let data = try? JSONEncoder().encode(AlanInviteCard(alan: safeAlan)) {
                 transmit(kind: .alan, body: data, to: contact, replyTo: nil, messageID: nil)
             }
         }
@@ -541,24 +620,32 @@ extension AppModel {
             toast = "Alan dolu"
             return
         }
+        let safeAlan = styledAlanForOutgoing(alan)
+        if let idx = alanlar.firstIndex(where: { $0.id == safeAlan.id }) {
+            alanlar[idx].iconJPEG = safeAlan.iconJPEG
+            alanlar[idx].iconFrameStyle = safeAlan.iconFrameStyle
+            alanlar[idx].inviteCardStyle = safeAlan.inviteCardStyle
+        }
         let invite = PendingInvite(
             id: UUID().uuidString,
             kind: "alan",
-            title: alan.name,
+            title: safeAlan.name,
             peerID: contact.id,
             peerName: contact.shownName,
             outgoing: true,
             createdAt: Date(),
             expiresAt: Date().addingTimeInterval(7 * 24 * 3600),
             group: nil,
-            alan: alan,
+            alan: safeAlan,
             status: "pending"
         )
-        pendingInvites.removeAll { $0.kind == "alan" && $0.peerID == contact.id && $0.alan?.id == alan.id && $0.status == "pending" }
+        for old in pendingInvites where old.kind == "alan" && old.peerID == contact.id && old.alan?.id == safeAlan.id && old.status == "pending" {
+            updateInvite(old.id, status: "superseded")
+        }
         pendingInvites.insert(invite, at: 0)
         appendInviteMessage(invite, contactID: contact.id, outgoing: true)
         sendInviteCard(invite, to: contact)
-        publishAlanInvite(alan)
+        publishAlanInvite(safeAlan)
         persist()
         toast = "Davet gönderildi"
     }
@@ -609,7 +696,7 @@ extension AppModel {
             acceptAlan(alan, announce: true)
             if let peer = contacts.first(where: { $0.id == invite.peerID }),
                let latest = alanlar.first(where: { $0.id == alan.id }),
-               let data = try? JSONEncoder().encode(AlanInviteCard(alan: latest, inviteID: invite.id, expiresAt: invite.expiresAt)) {
+               let data = try? JSONEncoder().encode(AlanInviteCard(alan: normalizedAlan(latest), inviteID: invite.id, expiresAt: invite.expiresAt)) {
                 transmit(kind: .alan, body: data, to: peer, replyTo: nil, messageID: invite.id)
             }
             if let latest = alanlar.first(where: { $0.id == alan.id }) {
@@ -630,7 +717,7 @@ extension AppModel {
     }
 
     private func acceptAlan(_ incoming: KodeAlan, announce: Bool) {
-        var alan = incoming
+        var alan = normalizedAlan(incoming)
         if alan.members.count >= KodeLimits.alanMembersMax, !alan.members.contains(where: { $0.id == kodeID }) {
             toast = "Alan dolu"
             return
@@ -657,12 +744,13 @@ extension AppModel {
     }
 
     func broadcastAlanMembership(_ alan: KodeAlan) {
-        guard let blob = try? JSONEncoder().encode(AlanInviteCard(alan: alan, inviteID: nil, expiresAt: Date().addingTimeInterval(7 * 24 * 3600))),
-              let sealed = try? GroupCrypto.seal(blob, groupKey: alan.key) else { return }
-        relay.put(mailbox: alanMembershipMailbox(alan), id: Hex.encode(Data((0..<16).map { _ in UInt8.random(in: 0...255) })), blob: sealed)
-        for member in alan.members where member.id != kodeID {
+        let safeAlan = normalizedAlan(alan)
+        guard let blob = try? JSONEncoder().encode(AlanInviteCard(alan: safeAlan, inviteID: nil, expiresAt: Date().addingTimeInterval(7 * 24 * 3600))),
+              let sealed = try? GroupCrypto.seal(blob, groupKey: safeAlan.key) else { return }
+        relay.put(mailbox: alanMembershipMailbox(safeAlan), id: Hex.encode(Data((0..<16).map { _ in UInt8.random(in: 0...255) })), blob: sealed)
+        for member in safeAlan.members where member.id != kodeID {
             if let contact = contacts.first(where: { $0.id == member.id }),
-               let data = try? JSONEncoder().encode(AlanInviteCard(alan: alan, inviteID: nil, expiresAt: nil)) {
+               let data = try? JSONEncoder().encode(AlanInviteCard(alan: safeAlan, inviteID: nil, expiresAt: nil)) {
                 transmit(kind: .alan, body: data, to: contact, replyTo: nil, messageID: nil)
             }
         }
@@ -899,7 +987,9 @@ extension AppModel {
                     caption: row["caption"] as? String ?? "",
                     imageJPEG: nil,
                     createdAt: Self.worldDate(row["createdAt"]),
-                    expiresAt: Self.worldDate(row["expiresAt"])
+                    expiresAt: Self.worldDate(row["expiresAt"]),
+                    sparkCount: RelayClient.jsonInt(row["sparkCount"]) ?? 0,
+                    sparkedByMe: row["sparkedByMe"] as? Bool ?? false
                 )
             )
         }
@@ -930,8 +1020,46 @@ extension AppModel {
         }
     }
 
+    func isOwnWorldStory(_ story: WorldStory) -> Bool {
+        story.authorID == ownRelayIdentity
+    }
+
+    /// Sends one Spark to another person's KODE World story. Each World Spark is worth 0,2 Spark point.
+    func sparkWorldStory(_ story: WorldStory) {
+        guard !isOwnWorldStory(story) else { return }
+        guard let idx = worldStories.firstIndex(where: { $0.id == story.id }) else { return }
+        guard !worldStories[idx].sparkedByMe else { return }
+        worldStories[idx].sparkedByMe = true
+        worldStories[idx].sparkCount += 1
+        haptics.softTick()
+        playSparkCollect(messageID: "world-spark-\(story.id)", credit: false)
+        Task {
+            let result = await relay.sparkWorldStory(id: story.id)
+            if result.ok || result.code == "duplicate_spark" {
+                if let count = result.sparkCount, let i = worldStories.firstIndex(where: { $0.id == story.id }) {
+                    worldStories[i].sparkCount = max(count, worldStories[i].sparkedByMe ? 1 : 0)
+                }
+                return
+            }
+            if let i = worldStories.firstIndex(where: { $0.id == story.id }) {
+                worldStories[i].sparkedByMe = false
+                worldStories[i].sparkCount = max(0, worldStories[i].sparkCount - 1)
+            }
+            switch result.code {
+            case "self_spark":
+                break
+            case "world_missing":
+                toast = "Bu hikâye artık kullanılamıyor"
+            case "rate_limited":
+                toast = "Çok hızlı denendi. Biraz sonra yeniden deneyin."
+            default:
+                toast = "Spark gönderilemedi. Yeniden deneyin."
+            }
+        }
+    }
+
     func deleteWorldStory(_ story: WorldStory) async {
-        guard story.authorID == kodeID else { return }
+        guard isOwnWorldStory(story) else { return }
         if await relay.deleteWorldStory(id: story.id) {
             worldStories.removeAll { $0.id == story.id }
         }
@@ -1115,6 +1243,7 @@ extension AppModel {
     func refreshSparkStore() async {
         if let inventory = await relay.fetchStoreInventory() {
             sparkCount = FeedScore.sparkCount(from: inventory.balance)
+            sparkBalanceFifths = inventory.balanceFifths ?? sparkCount * SparkPoints.fifthsPerPoint
             ownedSparkItems = Set(inventory.owned)
             UserDefaults.standard.set(Array(ownedSparkItems), forKey: "kode.ownedSparkItems")
             if !inventory.catalog.isEmpty {
@@ -1123,7 +1252,7 @@ extension AppModel {
                         return SparkStoreItem(
                             id: entry.id,
                             title: SparkStoreCatalog.mistikCharacterName,
-                            detail: "Canlı Chibi karakter, sparklı özel çerçeve, 10 çıkartma, arama animasyonu, zil sesi ve Sparkle titreşim baskını",
+                            detail: "Hareketli Sparkle Mıstık avatarı ve seçilebilir çerçeveler, özel hareketli Alan avatarı, özel Alan davet kartları, özel titreşim simgesi, 10 çıkartma, arama animasyonu, zil sesi, Sparkle titreşim baskını ve Profil’de özel Sparkle Mıstık ayarları",
                             price: entry.price
                         )
                     }
@@ -1142,7 +1271,13 @@ extension AppModel {
             }
             return
         }
-        sparkCount = FeedScore.sparkCount(from: await relay.fetchScore())
+        if let fifths = await relay.fetchScoreFifths() {
+            sparkBalanceFifths = max(0, fifths)
+            sparkCount = SparkPoints.wholePoints(fifths: sparkBalanceFifths)
+        } else {
+            sparkCount = FeedScore.sparkCount(from: await relay.fetchScore())
+            sparkBalanceFifths = sparkCount * SparkPoints.fifthsPerPoint
+        }
     }
 
     @discardableResult
@@ -1162,6 +1297,7 @@ extension AppModel {
             return false
         }
         sparkCount = FeedScore.sparkCount(from: result.balance)
+        sparkBalanceFifths = result.balanceFifths ?? sparkCount * SparkPoints.fifthsPerPoint
         ownedSparkItems = Set(result.owned)
         UserDefaults.standard.set(Array(ownedSparkItems), forKey: "kode.ownedSparkItems")
         if itemID == SparkStoreCatalog.mistikAvatarItemID {
@@ -1401,32 +1537,36 @@ extension AppModel {
                 return true
             }
             if let card = try? JSONDecoder().decode(AlanInviteCard.self, from: payload.body),
-               !card.alan.id.isEmpty, card.inviteID != nil {
-                if !alanlar.contains(where: { $0.id == card.alan.id }) {
+               !card.alan.id.isEmpty {
+                let incomingAlan = normalizedAlan(card.alan)
+                if let inviteID = card.inviteID, !alanlar.contains(where: { $0.id == incomingAlan.id }) {
                     receiveInvite(
                         PendingInvite(
-                            id: card.inviteID ?? UUID().uuidString,
+                            id: inviteID,
                             kind: "alan",
-                            title: card.alan.name,
+                            title: incomingAlan.name,
                             peerID: contact.id,
                             peerName: contact.shownName,
                             outgoing: false,
                             createdAt: Date(),
                             expiresAt: card.expiresAt ?? Date().addingTimeInterval(7 * 24 * 3600),
                             group: nil,
-                            alan: card.alan,
+                            alan: incomingAlan,
                             status: "pending"
                         ),
                         from: contact
                     )
                     return true
                 }
-                if let idx = alanlar.firstIndex(where: { $0.id == card.alan.id }) {
-                    var merged = card.alan
+                if let idx = alanlar.firstIndex(where: { $0.id == incomingAlan.id }) {
+                    var merged = incomingAlan
                     for member in alanlar[idx].members where !merged.members.contains(where: { $0.id == member.id }) {
                         merged.members.append(member)
                     }
                     alanlar[idx] = merged
+                    if let inviteID = card.inviteID, incomingAlan.members.contains(where: { $0.id == contact.id }) {
+                        updateInvite(inviteID, status: "accepted")
+                    }
                     persist()
                     watchSocialMailboxes()
                 }
@@ -1820,7 +1960,8 @@ extension AppModel {
     }
 
     private func publishAlanInvite(_ alan: KodeAlan) {
-        guard let plain = try? JSONEncoder().encode(AlanInviteCard(alan: alan, inviteID: nil, expiresAt: Date().addingTimeInterval(7 * 24 * 3600))),
+        let safeAlan = styledAlanForOutgoing(alan)
+        guard let plain = try? JSONEncoder().encode(AlanInviteCard(alan: safeAlan, inviteID: nil, expiresAt: Date().addingTimeInterval(7 * 24 * 3600))),
               let blob = try? PacketPadding.pad(plain) else { return }
         relay.putAlanInvite(slot: alanSlot(alan.inviteCode), blob: blob) { [weak self] ok in
             if !ok {
@@ -1916,12 +2057,85 @@ extension AppModel {
         }
     }
 
+    func retryInviteMessage(_ message: ChatMessage, to contact: Contact) {
+        if let idx = pendingInvites.firstIndex(where: { $0.id == message.id }) {
+            var invite = pendingInvites[idx]
+            if invite.isExpired {
+                updateInvite(invite.id, status: "expired")
+                markStatus(message.id, .failed)
+                persist()
+                toast = "Davetin süresi dolmuş"
+                return
+            }
+            if invite.kind == "alan", let alanID = invite.alan?.id,
+               let latest = alanlar.first(where: { $0.id == alanID }) {
+                invite.alan = normalizedAlan(latest)
+                invite.title = latest.name
+            } else if invite.kind == "alan", let alan = invite.alan {
+                invite.alan = normalizedAlan(alan)
+            } else if invite.kind == "group", let groupID = invite.group?.id,
+                      let latest = groups.first(where: { $0.id == groupID }) {
+                invite.group = latest
+                invite.title = latest.name
+            }
+            if invite.status == "superseded" {
+                invite.status = "pending"
+            }
+            pendingInvites[idx] = invite
+            if let mIdx = messages.firstIndex(where: { $0.id == message.id }) {
+                messages[mIdx].payloadJSON = invite.status
+            }
+            markStatus(message.id, .sending)
+            sendInviteCard(invite, to: contact)
+            if invite.kind == "alan", let alan = invite.alan {
+                publishAlanInvite(alan)
+            }
+            persist()
+            return
+        }
+        // Recover an older failed Alan invite whose PendingInvite was removed before this fix.
+        let inferredKind = InviteCardDisplay.inferredKind(inviteKind: nil, messageText: message.text)
+        let title = InviteCardDisplay.cleanTitle(explicitTitle: nil, messageText: message.text)
+        if inferredKind == "alan" {
+            let matches = alanlar.filter {
+                $0.name.caseInsensitiveCompare(title) == .orderedSame
+                && $0.members.contains(where: { $0.id == kodeID && $0.role == .admin })
+            }
+            if matches.count == 1, let matched = matches.first {
+                let safeAlan = normalizedAlan(matched)
+                let recovered = PendingInvite(
+                    id: message.id,
+                    kind: "alan",
+                    title: safeAlan.name,
+                    peerID: contact.id,
+                    peerName: contact.shownName,
+                    outgoing: true,
+                    createdAt: message.createdAt,
+                    expiresAt: Date().addingTimeInterval(7 * 24 * 3600),
+                    group: nil,
+                    alan: safeAlan,
+                    status: "pending"
+                )
+                pendingInvites.insert(recovered, at: 0)
+                if let mIdx = messages.firstIndex(where: { $0.id == message.id }) {
+                    messages[mIdx].payloadJSON = "pending"
+                }
+                markStatus(message.id, .sending)
+                sendInviteCard(recovered, to: contact)
+                publishAlanInvite(safeAlan)
+                persist()
+                return
+            }
+        }
+        toast = "Bu davet artık geçerli değil, yeni davet gönder"
+    }
+
     private func sendInviteCard(_ invite: PendingInvite, to contact: Contact) {
         if invite.kind == "group", let group = invite.group,
            let data = try? JSONEncoder().encode(GroupInviteCard(group: group, inviteID: invite.id, expiresAt: invite.expiresAt)) {
             transmit(kind: .group, body: data, to: contact, replyTo: nil, messageID: invite.id)
         } else if invite.kind == "alan", let alan = invite.alan,
-                  let data = try? JSONEncoder().encode(AlanInviteCard(alan: alan, inviteID: invite.id, expiresAt: invite.expiresAt)) {
+                  let data = try? JSONEncoder().encode(AlanInviteCard(alan: styledAlanForOutgoing(alan), inviteID: invite.id, expiresAt: invite.expiresAt)) {
             transmit(kind: .alan, body: data, to: contact, replyTo: nil, messageID: invite.id)
         }
     }
@@ -2117,7 +2331,7 @@ extension AppModel {
            let data = try? JSONEncoder().encode(["kick": alan.id]) {
             transmit(kind: .alan, body: data, to: contact, replyTo: nil, messageID: nil)
         }
-        let updated = alanlar[idx]
+        let updated = normalizedAlan(alanlar[idx])
         for member in updated.members where member.id != kodeID {
             if let contact = contacts.first(where: { $0.id == member.id }),
                let data = try? JSONEncoder().encode(AlanInviteCard(alan: updated)) {
@@ -2332,7 +2546,7 @@ extension AppModel {
               let card = try? JSONDecoder().decode(AlanInviteCard.self, from: plain),
               card.alan.id == alan.id else { return false }
         if let idx = alanlar.firstIndex(where: { $0.id == alan.id }) {
-            var merged = card.alan
+            var merged = normalizedAlan(card.alan)
             for member in alanlar[idx].members where !merged.members.contains(where: { $0.id == member.id }) {
                 merged.members.append(member)
             }

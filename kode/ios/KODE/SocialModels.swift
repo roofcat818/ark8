@@ -119,14 +119,22 @@ struct KodeAlan: Identifiable, Codable, Equatable {
     var name: String
     var detail: String = ""
     var iconJPEG: Data? = nil
+    /// "mistik" when the Alan uses the animated Sparkle Mıstık Alan avatar.
+    var iconStyle: String? = nil
+    /// Optional Sparkle Mıstık circular frame style ID for the Alan avatar.
+    var iconFrameStyle: String? = nil
+    /// Optional Sparkle Mıstık invitation card style ID for direct & link invites.
+    var inviteCardStyle: String? = nil
     var key: Data
     var inviteCode: String
     var members: [GroupMember]
     var rooms: [KodeAlanRoom]
     var createdAt: Date
 
+    var usesMistikAvatar: Bool { iconStyle == "mistik" }
+
     enum CodingKeys: String, CodingKey {
-        case id, name, detail, iconJPEG, key, inviteCode, members, rooms, createdAt
+        case id, name, detail, iconJPEG, iconStyle, iconFrameStyle, inviteCardStyle, key, inviteCode, members, rooms, createdAt
     }
 
     init(id: String, name: String, detail: String = "", iconJPEG: Data? = nil, key: Data, inviteCode: String, members: [GroupMember], rooms: [KodeAlanRoom], createdAt: Date) {
@@ -147,6 +155,9 @@ struct KodeAlan: Identifiable, Codable, Equatable {
         name = try c.decode(String.self, forKey: .name)
         detail = try c.decodeIfPresent(String.self, forKey: .detail) ?? ""
         iconJPEG = try c.decodeIfPresent(Data.self, forKey: .iconJPEG)
+        iconStyle = try c.decodeIfPresent(String.self, forKey: .iconStyle)
+        iconFrameStyle = try c.decodeIfPresent(String.self, forKey: .iconFrameStyle)
+        inviteCardStyle = try c.decodeIfPresent(String.self, forKey: .inviteCardStyle)
         key = try c.decode(Data.self, forKey: .key)
         inviteCode = try c.decode(String.self, forKey: .inviteCode)
         members = try c.decode([GroupMember].self, forKey: .members)
@@ -160,6 +171,9 @@ struct KodeAlan: Identifiable, Codable, Equatable {
         try c.encode(name, forKey: .name)
         try c.encode(detail, forKey: .detail)
         try c.encodeIfPresent(iconJPEG, forKey: .iconJPEG)
+        try c.encodeIfPresent(iconStyle, forKey: .iconStyle)
+        try c.encodeIfPresent(iconFrameStyle, forKey: .iconFrameStyle)
+        try c.encodeIfPresent(inviteCardStyle, forKey: .inviteCardStyle)
         try c.encode(key, forKey: .key)
         try c.encode(inviteCode, forKey: .inviteCode)
         try c.encode(members, forKey: .members)

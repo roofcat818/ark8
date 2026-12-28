@@ -288,6 +288,7 @@ final class SecureVault {
                     )
                     combined.rooms = roomOrder.compactMap { roomByID[$0] }
                     if combined.iconJPEG == nil { combined.iconJPEG = existing.iconJPEG }
+                    if combined.iconStyle == nil { combined.iconStyle = existing.iconStyle }
                     mergedAlanByID[alan.id] = combined
                 } else {
                     mergedAlanByID[alan.id] = alan

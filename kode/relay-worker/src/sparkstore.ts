@@ -1,5 +1,5 @@
 import type { Env } from "./env";
-import { readScore } from "./score";
+import { readScore, WORLD_SPARKS_PER_POINT } from "./score";
 
 const AUTHOR_RE = /^[0-9a-f]{64}$/;
 const REQUEST_RE = /^[A-Za-z0-9_-]{8,64}$/;
@@ -21,6 +21,10 @@ export type StoreSnapshot = {
   balance: number;
   earned: number;
   spent: number;
+  /** Exact totals in fifths of a Spark point (KODE World Sparks count 1 fifth each). */
+  balanceFifths: number;
+  earnedFifths: number;
+  worldSparks: number;
   owned: string[];
   catalog: { id: string; price: number }[];
 };
@@ -85,11 +89,17 @@ export async function readStore(env: Env, identity: string): Promise<{ ok: true 
   if (!score.ok) return score;
   const spent = await readSpent(env, identity);
   const owned = await readOwned(env, identity);
+  const earnedFifths = score.fifths;
+  const balanceFifths = Math.max(0, earnedFifths - spent * WORLD_SPARKS_PER_POINT);
   return {
     ok: true,
     earned: score.points,
     spent,
-    balance: Math.max(0, score.points - spent),
+    // Whole spendable points only; the fractional remainder is reported in balanceFifths.
+    balance: Math.floor(balanceFifths / WORLD_SPARKS_PER_POINT),
+    balanceFifths,
+    earnedFifths,
+    worldSparks: score.worldSparks,
     owned,
     catalog: Object.entries(CATALOG).map(([id, price]) => ({ id, price })),
   };
@@ -177,7 +187,7 @@ export async function purchaseItem(
     });
     const after = await readStore(env, identity);
     if (!after.ok) return after;
-    if (after.spent > after.earned) {
+    if (after.spent * WORLD_SPARKS_PER_POINT > after.earnedFifths) {
       await env.FEED_BUCKET.delete(spendKey(identity, requestId));
       await env.FEED_BUCKET.delete(ownKey(identity, item));
       return { ok: false, status: 402, c: "insufficient_sparks" };

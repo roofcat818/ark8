@@ -27,6 +27,8 @@ import {
   getWorldStory,
   listWorldBlocks,
   listWorldStories,
+  addWorldSpark,
+  worldSparkInfo,
   putWorldStory,
   reportWorldStory,
   setWorldBlock,
@@ -69,7 +71,7 @@ const PUBLIC_GET = new Set([
 
 const FEED_PATHS = new Set(["/v1/feed/put", "/v1/feed/get", "/v1/feed/list", "/v1/score/add", "/v1/score/get", "/v1/store/inventory", "/v1/store/purchase"]);
 
-const WORLD_PATHS = new Set(["/v1/world/put", "/v1/world/get", "/v1/world/list", "/v1/world/delete", "/v1/world/report", "/v1/world/block", "/v1/world/unblock", "/v1/world/blocks"]);
+const WORLD_PATHS = new Set(["/v1/world/put", "/v1/world/get", "/v1/world/list", "/v1/world/delete", "/v1/world/report", "/v1/world/block", "/v1/world/unblock", "/v1/world/blocks", "/v1/world/spark"]);
 
 const SFU_PATHS = new Set([
   "/v1/sfu/status",
@@ -733,12 +735,32 @@ async function handleFeed(path: string, bodyBuf: ArrayBuffer, env: Env, identity
     const store = await readStore(env, author);
     const spent = store.ok ? store.spent : 0;
     const balance = store.ok ? store.balance : score.points;
-    return jsonBody(200, { ok: true, points: balance, likes: score.likes, sparks: score.sparks, earned: score.points, spent });
+    return jsonBody(200, {
+      ok: true,
+      points: balance,
+      likes: score.likes,
+      sparks: score.sparks,
+      earned: score.points,
+      spent,
+      fifths: store.ok ? store.balanceFifths : score.fifths,
+      earnedFifths: score.fifths,
+      worldSparks: score.worldSparks,
+    });
   }
   if (path === "/v1/store/inventory") {
     const store = await readStore(env, identity);
     if (!store.ok) return json(store.status, { ok: false, c: store.c });
-    return jsonBody(200, { ok: true, balance: store.balance, earned: store.earned, spent: store.spent, owned: store.owned, catalog: store.catalog });
+    return jsonBody(200, {
+      ok: true,
+      balance: store.balance,
+      earned: store.earned,
+      spent: store.spent,
+      owned: store.owned,
+      catalog: store.catalog,
+      balanceFifths: store.balanceFifths,
+      earnedFifths: store.earnedFifths,
+      worldSparks: store.worldSparks,
+    });
   }
   if (path === "/v1/store/purchase") {
     const item = typeof body.item === "string" ? body.item : "";
@@ -753,6 +775,9 @@ async function handleFeed(path: string, bodyBuf: ArrayBuffer, env: Env, identity
       spent: bought.snapshot.spent,
       owned: bought.snapshot.owned,
       catalog: bought.snapshot.catalog,
+      balanceFifths: bought.snapshot.balanceFifths,
+      earnedFifths: bought.snapshot.earnedFifths,
+      worldSparks: bought.snapshot.worldSparks,
     });
   }
   return json(404, { ok: false, c: "not_found" });
@@ -780,7 +805,12 @@ async function handleWorld(path: string, bodyBuf: ArrayBuffer, env: Env, identit
     const limit = typeof body.limit === "number" ? body.limit : 8;
     const listed = await listWorldStories(env, identity, cursor, Math.min(20, Math.max(1, limit)));
     if (!listed.ok) return json(listed.status, { ok: false, c: listed.c });
-    return jsonBody(200, { ok: true, items: listed.items, nextCursor: listed.nextCursor });
+    const items = [];
+    for (const item of listed.items) {
+      const info = await worldSparkInfo(env, identity, item.author, item.id);
+      items.push({ ...item, sparkCount: info.sparkCount, sparkedByMe: info.sparkedByMe });
+    }
+    return jsonBody(200, { ok: true, items, nextCursor: listed.nextCursor });
   }
   if (path === "/v1/world/get") {
     const id = typeof body.id === "string" ? body.id : "";
@@ -788,7 +818,14 @@ async function handleWorld(path: string, bodyBuf: ArrayBuffer, env: Env, identit
     if (!got.ok) return json(got.status, { ok: false, c: got.c });
     let binary = "";
     for (const byte of got.bytes) binary += String.fromCharCode(byte);
-    return jsonBody(200, { ok: true, item: got.item, b: btoa(binary) });
+    const sparkInfo = await worldSparkInfo(env, identity, got.item.author, got.item.id);
+    return jsonBody(200, { ok: true, item: { ...got.item, ...sparkInfo }, b: btoa(binary) });
+  }
+  if (path === "/v1/world/spark") {
+    const id = typeof body.id === "string" ? body.id : "";
+    const sparked = await addWorldSpark(env, identity, id);
+    if (!sparked.ok) return json(sparked.status, { ok: false, c: sparked.c });
+    return jsonBody(200, { ok: true, sparkCount: sparked.sparkCount, sparkedByMe: true });
   }
   if (path === "/v1/world/delete") {
     const id = typeof body.id === "string" ? body.id : "";

@@ -193,22 +193,24 @@ struct KODEPersistentTopBar: View {
     private var barHeight: CGFloat { UIDevice.current.userInterfaceIdiom == .pad ? 68 : (compact ? 58 : 62) }
     private var logoSide: CGFloat { compact ? 28 : 32 }
     private var avatarSide: CGFloat { compact ? 34 : 40 }
+    /// Noticeable next to the logo without crowding the bar (bar height 58-62).
+    private var headerAvatarSide: CGFloat { width <= 320 ? 32 : (compact ? 36 : 40) }
 
     var body: some View {
         HStack(spacing: 12) {
             Button { model.showSettings = true } label: {
                 HStack(spacing: compact ? 8 : 10) {
                     KODELogo(size: logoSide)
-                    if model.selectedTab != 2 {
-                        KAvatar(
-                            name: model.ownFeedAuthorName(),
-                            personID: model.kodeID,
-                            size: compact ? 28 : 32,
-                            staticRender: true
-                        )
-                    }
+                    // Own profile avatar on every tab, Akis included. Not staticRender,
+                    // so Sparkle Mistik stays animated (unless the owner chose Hareketsiz).
+                    KAvatar(
+                        name: model.ownFeedAuthorName(),
+                        personID: model.kodeID,
+                        size: headerAvatarSide,
+                        animated: true
+                    )
                 }
-                .padding(.horizontal, model.selectedTab == 2 ? 10 : 11)
+                .padding(.horizontal, 11)
                 .padding(.vertical, 6)
                 .background(Color(hex: "1A2436").opacity(0.92))
                 .clipShape(Capsule())

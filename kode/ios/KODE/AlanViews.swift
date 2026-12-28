@@ -193,12 +193,8 @@ struct AlanlarView: View {
     private func alanRow(_ alan: KodeAlan) -> some View {
         let unread = model.alanUnreadCount(alan)
         return HStack(spacing: 12) {
-            Text(String(alan.name.prefix(1)).uppercased())
-                .font(KODEType.headline)
-                .foregroundStyle(model.palette.onAccent)
-                .frame(width: 44, height: 44)
-                .background(model.palette.accent)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            // Show the Alan's chosen photo; AlanIconView falls back to the letter tile.
+            AlanIconView(alan: alan, size: 44)
             VStack(alignment: .leading, spacing: 4) {
                 Text(alan.name)
                     .font(unread > 0 ? .body.weight(.bold) : .body)
@@ -230,6 +226,10 @@ struct AlanDetailView: View {
     let alanID: String
     var selectedRoomID: Binding<String?>? = nil
     var embedsRoomNavigation = true
+
+    /// Height of the custom bottom tab bar (icons + labels + padding), so bottom
+    /// buttons stay fully visible and tappable above it on every iPhone size.
+    static let bottomTabBarClearance: CGFloat = 64
     @State private var roomName = ""
     @State private var showRoom = false
     @State private var selectedMember: GroupMember?
@@ -310,6 +310,11 @@ struct AlanDetailView: View {
                 inviteButtons(alan)
                     .padding(.top, 10)
                     .padding(.bottom, 12)
+                    // The custom tab bar is drawn by MainTabView below this pushed
+                    // screen and its inset does not reach here, so lift the buttons
+                    // above it while the tab bar is visible.
+                    .padding(.bottom, model.hidesTabBar ? 0 : Self.bottomTabBarClearance)
+                    .frame(maxWidth: .infinity)
                     .background(model.palette.background.opacity(0.96))
             }
         }
@@ -322,7 +327,6 @@ struct AlanDetailView: View {
                     HStack(spacing: 8) {
                         if let alan {
                             AlanIconView(alan: alan, size: 28)
-                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                         }
                         Text(alan?.name ?? "Alan")
                             .font(.headline)
@@ -1322,6 +1326,20 @@ struct AlanRoomChatScreen: View {
             MediaBubble(message: message)
         } else if ChatKodeLink.isRemoteMediaMessage(message.text) {
             GIFBubble(url: GIFProxy.displayURL(message.text))
+        } else if message.payloadJSON?.contains("\"deleted\":true") == true {
+            Text("Bu mesaj silindi")
+                .italic()
+                .foregroundStyle(model.palette.secondary)
+        } else if message.kind == .text, let code = ChatKodeLink.alanCode(in: message.text) {
+            let extra = ChatKodeLink.textWithoutAlanLink(in: message.text)
+            VStack(alignment: .leading, spacing: 6) {
+                if !extra.isEmpty {
+                    Text(extra)
+                        .font(.system(size: model.settings.fontSize))
+                        .foregroundStyle(model.palette.text)
+                }
+                AlanLinkInviteCard(message: message, code: code, persistStatus: false)
+            }
         } else if JumboEmoji.isJumbo(message.text) {
             Text(message.text).font(.system(size: 42))
         } else if ChatRenderRules.showsAsPlainText(kind: message.kind.rawValue, text: message.text) {
@@ -1490,18 +1508,21 @@ struct AlanIconView: View {
 
     var body: some View {
         Group {
-            if let data = alan.iconJPEG, let image = UIImage(data: data) {
+            if alan.usesMistikAvatar {
+                // Animated, framed Sparkle Mistik Alan avatar, fitted inside the same circle.
+                MistikProfileBadge(size: size, animated: !model.settings.reduceMotion, frameStyle: MistikFrameStyle.resolved(alan.iconFrameStyle))
+            } else if let data = alan.iconJPEG, let image = UIImage(data: data) {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
                 Text(String(alan.name.prefix(1)).uppercased())
-                    .font(.title2.weight(.bold))
+                    .font(.system(size: max(12, size * 0.42), weight: .bold))
                     .foregroundStyle(model.palette.onAccent)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(model.palette.accent)
             }
         }
         .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: size * 0.32, style: .continuous))
+        .clipShape(Circle())
     }
 }
 
@@ -1512,6 +1533,7 @@ struct AlanSettingsView: View {
     @State private var nameDraft = ""
     @State private var detailDraft = ""
     @State private var iconJPEG: Data?
+    @State private var iconStyle: String?
     @State private var pickerItem: PhotosPickerItem?
     @State private var roomName = ""
     @State private var roomKind = "text"
@@ -1535,6 +1557,7 @@ struct AlanSettingsView: View {
                     VStack(alignment: .leading, spacing: 0) {
                         headerCard(alan)
                         genelCard(alan)
+                        alanPhotoCard(alan)
                         roomsCard(alan)
                         membersCard(alan)
                         inviteCard(alan)
@@ -1555,7 +1578,7 @@ struct AlanSettingsView: View {
                 if isAdmin {
                     ToolbarItem(placement: .confirmationAction) {
                         KODESaveButton(saved: profileSaved) {
-                            model.updateAlanProfile(alanID: alanID, name: nameDraft, detail: detailDraft, iconJPEG: iconJPEG)
+                            model.updateAlanProfile(alanID: alanID, name: nameDraft, detail: detailDraft, iconJPEG: iconJPEG, iconStyle: iconStyle)
                             profileSaved = true
                         }
                     }
@@ -1565,6 +1588,7 @@ struct AlanSettingsView: View {
             .onChange(of: nameDraft) { _, _ in profileSaved = false }
             .onChange(of: detailDraft) { _, _ in profileSaved = false }
             .onChange(of: iconJPEG) { _, _ in profileSaved = false }
+            .onChange(of: iconStyle) { _, _ in profileSaved = false }
             .onChange(of: pickerItem) { _, item in
                 Task { await loadIcon(item) }
             }
@@ -1656,21 +1680,139 @@ struct AlanSettingsView: View {
                 KODEHairline()
                 TextField("Açıklama", text: $detailDraft, axis: .vertical)
                     .disabled(!isAdmin)
-                KODEHairline()
-                if isAdmin {
-                    PhotosPicker(selection: $pickerItem, matching: .images) {
-                        Label("Simge seç", systemImage: "photo")
-                    }
-                    if iconJPEG != nil {
-                        Button("Simgeyi kaldır", role: .destructive) { iconJPEG = nil }
-                    }
-                } else {
-                    Text("Simge").foregroundStyle(model.palette.secondary)
-                }
             }
             .padding(14)
             .foregroundStyle(model.palette.text)
         }
+    }
+
+    private var ownsMistik: Bool {
+        model.ownedSparkItems.contains(SparkStoreCatalog.mistikAvatarItemID)
+    }
+
+    /// Alan photo + animated Alan avatar. Visible to every member; only admins can change it.
+    private func alanPhotoCard(_ alan: KodeAlan) -> some View {
+        let preview = previewAlan(alan)
+        let mistikSelected = iconStyle == AlanDefaults.mistikIconStyle
+        return KODEGroupedCard(title: "Alan Fotoğrafı") {
+            VStack(spacing: 14) {
+                AlanIconView(alan: preview, size: 96)
+                Text(mistikSelected ? "Hareketli Sparkle Mıstık avatarı kullanılıyor" : (iconJPEG != nil ? "Alan fotoğrafı kullanılıyor" : "Alan fotoğrafı yok"))
+                    .font(KODEType.caption)
+                    .foregroundStyle(model.palette.secondary)
+                if isAdmin {
+                    HStack(spacing: 10) {
+                        PhotosPicker(selection: $pickerItem, matching: .images) {
+                            Label(
+                                iconJPEG != nil ? "Fotoğrafı değiştir" : "Alan fotoğrafı ekle",
+                                systemImage: "photo.badge.plus"
+                            )
+                            .font(KODEType.caption.weight(.semibold))
+                            .foregroundStyle(model.palette.onAccent)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(model.palette.accent)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+                    }
+                    if iconJPEG != nil {
+                        Button(role: .destructive) {
+                            iconJPEG = nil
+                        } label: {
+                            Label("Alan fotoğrafını sil", systemImage: "trash")
+                                .font(KODEType.caption.weight(.semibold))
+                                .foregroundStyle(model.palette.danger)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 10)
+                                .background(model.palette.danger.opacity(0.12))
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+                        .buttonStyle(KODEPressButtonStyle())
+                    }
+                    KODEHairline()
+                    HStack(spacing: 10) {
+                        alanAvatarChoice(
+                            title: "Fotoğraf / harf",
+                            selected: !mistikSelected,
+                            locked: false
+                        ) {
+                            iconStyle = nil
+                        } icon: {
+                            Group {
+                                if let data = iconJPEG, let image = UIImage(data: data) {
+                                    Image(uiImage: image).resizable().scaledToFill()
+                                } else {
+                                    Text(String((nameDraft.isEmpty ? alan.name : nameDraft).prefix(1)).uppercased())
+                                        .font(.title3.weight(.bold))
+                                        .foregroundStyle(model.palette.onAccent)
+                                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                        .background(model.palette.accent)
+                                }
+                            }
+                            .frame(width: 54, height: 54)
+                            .clipShape(Circle())
+                        }
+                        alanAvatarChoice(
+                            title: SparkStoreCatalog.mistikCharacterName,
+                            selected: mistikSelected,
+                            locked: !ownsMistik
+                        ) {
+                            if ownsMistik {
+                                iconStyle = AlanDefaults.mistikIconStyle
+                            } else {
+                                model.showSpark = true
+                            }
+                        } icon: {
+                            MistikProfileBadge(size: 54, animated: !model.settings.reduceMotion, frameStyle: MistikFrameStyle.resolved(model.profile.mistikFrameStyle))
+                        }
+                    }
+                    Text(ownsMistik
+                         ? "Hareketli Alan avatarı Sparkle Mıstık paketine dahil. Seçimini kaydetmek için Kaydet'e dokun."
+                         : "Hareketli Sparkle Mıstık Alan avatarı, Sparkle Mıstık satın alınınca açılır.")
+                        .font(KODEType.caption)
+                        .foregroundStyle(model.palette.secondary)
+                        .multilineTextAlignment(.center)
+                }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    private func alanAvatarChoice<Icon: View>(
+        title: String,
+        selected: Bool,
+        locked: Bool,
+        action: @escaping () -> Void,
+        @ViewBuilder icon: () -> Icon
+    ) -> some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                ZStack {
+                    icon()
+                    if locked {
+                        Circle().fill(Color.black.opacity(0.45)).frame(width: 54, height: 54)
+                        Image(systemName: "lock.fill")
+                            .foregroundStyle(Color(hex: "F5B544"))
+                            .shadow(color: Color(hex: "F5B544").opacity(0.8), radius: 6)
+                    }
+                }
+                Text(title)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(model.palette.text)
+                    .lineLimit(1)
+                if locked {
+                    Text("Mağaza")
+                        .font(.caption2)
+                        .foregroundStyle(model.palette.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(8)
+            .background(selected ? model.palette.accent.opacity(0.22) : model.palette.elevated)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        .buttonStyle(KODEPressButtonStyle())
     }
 
     private func roomsCard(_ alan: KodeAlan) -> some View {
@@ -1851,6 +1993,7 @@ struct AlanSettingsView: View {
         copy.name = nameDraft.isEmpty ? alan.name : nameDraft
         copy.detail = detailDraft
         copy.iconJPEG = iconJPEG
+        copy.iconStyle = iconStyle
         return copy
     }
 
@@ -1859,13 +2002,17 @@ struct AlanSettingsView: View {
         nameDraft = alan.name
         detailDraft = alan.detail
         iconJPEG = alan.iconJPEG
+        iconStyle = alan.iconStyle
         profileSaved = true
     }
 
     private func loadIcon(_ item: PhotosPickerItem?) async {
         guard let item, let data = try? await item.loadTransferable(type: Data.self),
-              let image = UIImage(data: data),
-              let jpeg = image.jpegData(compressionQuality: 0.72) else { return }
-        await MainActor.run { iconJPEG = jpeg }
+              let jpeg = MediaSanitizer.alanIconJPEG(from: data) else { return }
+        await MainActor.run {
+            iconJPEG = jpeg
+            // Choosing a photo switches the Alan back from the animated avatar.
+            iconStyle = nil
+        }
     }
 }

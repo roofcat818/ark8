@@ -6,7 +6,7 @@ import KODECore
 
 struct KodeFeedView: View {
     @EnvironmentObject var model: AppModel
-    @State private var selected: KodeFeedItem?
+    @State private var selected: StoryPresentation?
     @State private var likesItem: KodeFeedItem?
 
     var body: some View {
@@ -42,15 +42,20 @@ struct KodeFeedView: View {
             .kodeReadableWidth()
             .kodeTabRoot()
             .refreshable { await model.refreshFeed() }
-            .fullScreenCover(item: $selected) { item in
-                StoryViewer(startID: item.id)
+            .background {
+                Color.clear
+                    .sheet(item: $likesItem) { item in
+                        FeedLikesSheet(item: item)
+                            .presentationDetents([.medium, .large])
+                    }
             }
-            .fullScreenCover(isPresented: $model.showWorldViewer) {
+        }
+        .fullScreenCover(item: fullScreenCoverBinding) { cover in
+            switch cover {
+            case .story(let item):
+                StoryViewer(startID: item.storyID, offersShareAtOwnEnd: item.opensOwnStories)
+            case .world:
                 WorldStoryViewer()
-            }
-            .sheet(item: $likesItem) { item in
-                FeedLikesSheet(item: item)
-                    .presentationDetents([.medium, .large])
             }
         }
         .task { await model.refreshFeed() }
@@ -61,16 +66,51 @@ struct KodeFeedView: View {
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("kode.openFeed"))) { note in
             guard let id = note.object as? String,
                   let item = model.feedItems.first(where: { $0.id == id }) else { return }
-            if item.kind == "story" { selected = item }
+            if item.kind == "story" {
+                model.showWorldViewer = false
+                selected = StoryPresentation(
+                    storyID: item.id,
+                    opensOwnStories: item.authorID == model.kodeID
+                )
+            }
         }
+    }
+
+    /// Single fullScreenCover binding so SwiftUI never stacks two fullScreenCover
+    /// modifiers on the same view node (which can drop subsequent re-presentations).
+    private var fullScreenCoverBinding: Binding<FeedFullScreenCover?> {
+        Binding(
+            get: {
+                if let selected { return .story(selected) }
+                if model.showWorldViewer { return .world }
+                return nil
+            },
+            set: { newValue in
+                switch newValue {
+                case .story(let presentation):
+                    model.showWorldViewer = false
+                    selected = presentation
+                case .world:
+                    selected = nil
+                    model.showWorldViewer = true
+                case nil:
+                    selected = nil
+                    model.showWorldViewer = false
+                }
+            }
+        )
     }
 
     private var friendStories: [KodeFeedItem] {
         model.feedItems.filter { $0.kind == "story" && !$0.isExpired && $0.authorID != model.kodeID }
     }
 
+    private var ownActiveStories: [KodeFeedItem] {
+        model.feedItems.filter { $0.kind == "story" && !$0.isExpired && $0.authorID == model.kodeID }
+    }
+
     private var ownActiveStory: KodeFeedItem? {
-        model.feedItems.first(where: { $0.kind == "story" && !$0.isExpired && $0.authorID == model.kodeID })
+        ownActiveStories.first
     }
 
     private var stories: some View {
@@ -80,28 +120,15 @@ struct KodeFeedView: View {
                     .font(KODEType.caption.weight(.semibold))
                     .foregroundStyle(model.palette.secondary)
                 Spacer()
-                Button {
-                    model.showFeedCreateSheet = true
-                } label: {
-                    Label("Paylaş", systemImage: "plus")
-                        .font(KODEType.micro.weight(.semibold))
-                        .foregroundStyle(Color(hex: "6EE7A8"))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(Color(hex: "22C55E").opacity(0.14))
-                        .clipShape(Capsule())
-                }
-                .buttonStyle(KODEPressButtonStyle())
             }
 
             // Dedicated 3-column story panel keeping KODE World mathematically dead-center
             HStack(alignment: .top, spacing: 8) {
-                // Left wing: user's own static story bubble
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: KODESpace.sm) {
-                        ownStoryBubble
-                    }
-                    .frame(minWidth: 74, alignment: .trailing)
+                // Left wing: user's own static story bubble (plain container so no
+                // horizontal ScrollView gesture competes with tapping "Sen").
+                HStack(spacing: KODESpace.sm) {
+                    Spacer(minLength: 0)
+                    ownStoryBubble
                 }
                 .frame(maxWidth: .infinity, alignment: .trailing)
 
@@ -111,31 +138,10 @@ struct KodeFeedView: View {
                 // Right wing: friends' static story bubbles (same size as everyone else)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: KODESpace.sm) {
-                        if friendStories.isEmpty {
-                            Button {
-                                model.showFeedCreateSheet = true
-                            } label: {
-                                VStack(spacing: 6) {
-                                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                        .stroke(model.palette.hairline, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
-                                        .frame(width: 62, height: 62)
-                                        .overlay {
-                                            Image(systemName: "plus")
-                                                .font(.title3.weight(.semibold))
-                                                .foregroundStyle(model.palette.secondary)
-                                        }
-                                    Text("Ekle")
-                                        .font(KODEType.micro)
-                                        .foregroundStyle(model.palette.secondary)
-                                        .lineLimit(1)
-                                        .frame(width: 64)
-                                }
-                            }
-                            .buttonStyle(KODEPressButtonStyle())
-                        } else {
-                            ForEach(friendStories) { story in
-                                friendStoryBubble(story)
-                            }
+                        // No add-story placeholder here: stories are shared from the
+                        // top-bar "+" or by tapping the "Sen" bubble.
+                        ForEach(friendStories) { story in
+                            friendStoryBubble(story)
                         }
                     }
                     .frame(minWidth: 74, alignment: .leading)
@@ -167,6 +173,7 @@ struct KodeFeedView: View {
     private var worldCenterBubble: some View {
         Button {
             KODEHaptics.tap()
+            selected = nil
             model.showWorldViewer = true
         } label: {
             VStack(spacing: 6) {
@@ -221,7 +228,8 @@ struct KodeFeedView: View {
     private var ownStoryBubble: some View {
         Button {
             if let own = ownActiveStory {
-                selected = own
+                model.showWorldViewer = false
+                selected = StoryPresentation(storyID: own.id, opensOwnStories: true)
             } else {
                 model.showFeedCreateSheet = true
             }
@@ -253,6 +261,7 @@ struct KodeFeedView: View {
                     .lineLimit(1)
                     .frame(width: 64)
             }
+            .contentShape(Rectangle())
         }
         .buttonStyle(KODEPressButtonStyle())
     }
@@ -262,7 +271,8 @@ struct KodeFeedView: View {
         return Button {
             model.markStorySeen(story.id)
             model.markFeedViewed(story)
-            selected = story
+            model.showWorldViewer = false
+            selected = StoryPresentation(storyID: story.id, opensOwnStories: false)
         } label: {
             VStack(spacing: 6) {
                 ZStack {
@@ -1470,10 +1480,38 @@ struct StorySticker: Identifiable {
     var rotation: Angle = .zero
 }
 
+/// Unified full-screen presentation for KodeFeedView so only one fullScreenCover
+/// modifier is attached to the view hierarchy.
+private enum FeedFullScreenCover: Identifiable {
+    case story(StoryPresentation)
+    case world
+
+    var id: String {
+        switch self {
+        case .story(let presentation): return "story-\(presentation.id.uuidString)"
+        case .world: return "world"
+        }
+    }
+}
+
+/// One presentation of the story viewer. A fresh UUID gives each opening a
+/// distinct identity for fullScreenCover(item:).
+private struct StoryPresentation: Identifiable {
+    let id = UUID()
+    let storyID: String
+    let opensOwnStories: Bool
+}
+
 struct StoryViewer: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
     let startID: String
+    /// True when opened from the "Sen" bubble: after the last own story an end
+    /// card offers sharing a new story instead of closing straight away.
+    var offersShareAtOwnEnd: Bool = false
+    @State private var showOwnEndCard = false
+    @State private var endCardShown = false
+    @State private var replayTick = 0
     @State private var index = 0
     @State private var progress: CGFloat = 0
     @State private var paused = false
@@ -1484,7 +1522,11 @@ struct StoryViewer: View {
     private let storyEmojis = ["😍", "🔥", "😂", "❤️"]
 
     private var stories: [KodeFeedItem] {
-        model.feedItems.filter { $0.kind == "story" && !$0.isExpired }
+        let active = model.feedItems.filter { $0.kind == "story" && !$0.isExpired }
+        if offersShareAtOwnEnd {
+            return active.filter { $0.authorID == model.kodeID }
+        }
+        return active
     }
 
     private var live: KodeFeedItem? {
@@ -1580,6 +1622,10 @@ struct StoryViewer: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 18)
             }
+            if showOwnEndCard {
+                ownStoryEndCard
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            }
             if showEmojiTray, let live, live.authorID != model.kodeID {
                 HStack(spacing: 18) {
                     ForEach(storyEmojis, id: \.self) { emoji in
@@ -1611,11 +1657,19 @@ struct StoryViewer: View {
                 .onEnded { if $0.translation.height > 120 { dismiss() } else { dragDown = 0 } }
         )
         .onLongPressGesture(minimumDuration: 0.15, pressing: { paused = $0 }, perform: {})
+        .animation(.spring(response: 0.42, dampingFraction: 0.86), value: showOwnEndCard)
         .onAppear {
+            showOwnEndCard = false
+            endCardShown = false
+            if stories.isEmpty {
+                dismiss()
+                return
+            }
             index = stories.firstIndex(where: { $0.id == startID }) ?? 0
             if let live { model.markFeedViewed(live) }
         }
-        .task(id: index) {
+        .task(id: "\(index)-\(replayTick)") {
+            guard !showOwnEndCard else { return }
             progress = 0
             if let live {
                 model.markFeedViewed(live)
@@ -1623,9 +1677,9 @@ struct StoryViewer: View {
             }
             while progress < 1, !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 50_000_000)
-                if !paused { progress += 0.01 }
+                if !paused && !showOwnEndCard && !showAudience { progress += 0.01 }
             }
-            if progress >= 1 { step(1) }
+            if !Task.isCancelled, progress >= 1 { step(1) }
         }
         .sheet(isPresented: $showAudience) {
             if let live { StoryAudienceView(item: live) }
@@ -1633,13 +1687,117 @@ struct StoryViewer: View {
     }
 
     private func step(_ delta: Int) {
+        if showOwnEndCard {
+            // Tapping back from the end card returns to the last own story.
+            if delta < 0 {
+                showOwnEndCard = false
+                progress = 0
+                replayTick += 1
+            }
+            return
+        }
         let next = index + delta
+        if delta > 0, shouldOfferShare(after: next) {
+            progress = 1
+            endCardShown = true
+            showOwnEndCard = true
+            return
+        }
         if stories.indices.contains(next) {
             index = next
             progress = 0
         } else if delta > 0 {
             dismiss()
         }
+    }
+
+    private func shouldOfferShare(after next: Int) -> Bool {
+        guard offersShareAtOwnEnd, !endCardShown, live?.authorID == model.kodeID else { return false }
+        guard stories.indices.contains(next) else { return true }
+        return stories[next].authorID != model.kodeID
+    }
+
+    private var ownStoryEndCard: some View {
+        ZStack {
+            Color.black.opacity(0.82).ignoresSafeArea()
+            VStack(spacing: 18) {
+                ZStack(alignment: .bottomTrailing) {
+                    KAvatar(name: model.ownFeedAuthorName(), personID: model.kodeID, size: 92, animated: true)
+                    Image(systemName: "plus.circle.fill")
+                        .font(.system(size: 28, weight: .bold))
+                        .foregroundStyle(Color(hex: "22C55E"))
+                        .background(Circle().fill(Color(hex: "0B111C")).padding(3))
+                        .offset(x: 4, y: 4)
+                }
+                VStack(spacing: 6) {
+                    Text("Hikâyelerin bitti")
+                        .font(.title2.weight(.bold))
+                        .foregroundStyle(.white)
+                    Text("Yeni bir hikâye paylaşmak ister misin?")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.white.opacity(0.72))
+                        .multilineTextAlignment(.center)
+                }
+                VStack(spacing: 10) {
+                    Button {
+                        KODEHaptics.tap()
+                        dismiss()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                            model.showFeedCreateSheet = true
+                        }
+                    } label: {
+                        Label("Yeni hikâye ekle", systemImage: "plus")
+                            .font(.headline.weight(.semibold))
+                            .foregroundStyle(Color(hex: "0B111C"))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                            .background(
+                                LinearGradient(
+                                    colors: [Color(hex: "6EE7A8"), Color(hex: "22C55E")],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                            .clipShape(Capsule())
+                    }
+                    .buttonStyle(KODEPressButtonStyle())
+                    Button {
+                        dismiss()
+                    } label: {
+                        Text("Kapat")
+                            .font(.headline.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                            .background(Color.white.opacity(0.12))
+                            .clipShape(Capsule())
+                    }
+                    .buttonStyle(KODEPressButtonStyle())
+                }
+                .padding(.top, 4)
+            }
+            .padding(26)
+            .frame(maxWidth: 340)
+            .background(
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .fill(Color(hex: "131B29"))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .stroke(Color(hex: "6EE7A8").opacity(0.35), lineWidth: 1)
+            )
+            .padding(.horizontal, 28)
+            VStack {
+                HStack {
+                    Spacer()
+                    KCloseButton { dismiss() }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+                Spacer()
+            }
+        }
+        .contentShape(Rectangle())
     }
 }
 

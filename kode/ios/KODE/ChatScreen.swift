@@ -262,26 +262,53 @@ struct ChatScreen: View {
 
     private func inviteCard(_ message: ChatMessage) -> some View {
         let invite = model.pendingInvites.first(where: { $0.id == message.id })
-        let pending = (message.payloadJSON ?? invite?.status ?? "pending") == "pending"
-        let alan = invite?.alan
-        let already = alan.map { card in model.alanlar.contains(where: { $0.id == card.id }) } ?? false
-        let title = alan?.name ?? invite?.title ?? message.text
-        let detail = alan.map { "\($0.members.count)/\(KodeLimits.alanMembersMax) üye" } ?? (invite?.kind == "alan" ? "Alan daveti" : "Grup daveti")
-        let status: String? = {
-            if already, !pending { return "Katıldın" }
-            if already { return "Zaten üyesin" }
-            if pending, message.outgoing { return "Yanıt bekleniyor" }
-            if message.payloadJSON == "accepted" || invite?.status == "accepted" { return "Katıldın" }
-            if !pending { return "Kapatıldı" }
-            return nil
+        let kind = InviteCardDisplay.inferredKind(inviteKind: invite?.kind, messageText: message.text)
+        let alan = invite?.alan.flatMap { card in
+            model.alanlar.first(where: { $0.id == card.id }) ?? card
+        }
+        let group = invite?.group.flatMap { card in
+            model.groups.first(where: { $0.id == card.id }) ?? card
+        }
+        let already: Bool = {
+            if let alan { return model.alanlar.contains(where: { $0.id == alan.id }) }
+            if let group { return model.groups.contains(where: { $0.id == group.id }) }
+            return false
         }()
+        let title = InviteCardDisplay.cleanTitle(explicitTitle: alan?.name ?? group?.name ?? invite?.title, messageText: message.text)
+        let memberCount = alan?.members.count ?? group?.members.count
+        let maxMembers = kind == "group" ? KodeLimits.groupMembersMax : KodeLimits.alanMembersMax
+        let detail = InviteCardDisplay.detail(kind: kind, memberCount: memberCount, maxMembers: maxMembers)
+        let inviteStatus = message.payloadJSON ?? invite?.status
+        let status = InviteCardDisplay.statusText(
+            outgoing: message.outgoing,
+            messageStatus: message.status.rawValue,
+            inviteStatus: inviteStatus,
+            alreadyMember: already
+        )
+        let showsActions = InviteCardDisplay.showsActions(
+            outgoing: message.outgoing,
+            inviteStatus: inviteStatus,
+            hasInvite: invite != nil,
+            alreadyMember: already
+        )
+        let resolvedCardStyle = alan.map {
+            MistikInviteCardStyle.resolvedForDisplay(
+                cardStyle: $0.inviteCardStyle,
+                alanUsesMistikAvatar: $0.usesMistikAvatar
+            )
+        } ?? .classic
+        let resolvedFrameStyle = MistikFrameStyle.resolved(alan?.iconFrameStyle)
         return InviteCard(
             title: title,
-            detail: alan == nil && invite?.kind == "alan" ? "Alan daveti" : detail,
+            detail: detail,
             initial: String(title.prefix(1)).uppercased(),
             iconJPEG: alan?.iconJPEG,
+            mistikAvatar: alan?.usesMistikAvatar ?? false,
+            mistikFrameStyle: resolvedFrameStyle,
+            cardStyle: resolvedCardStyle,
             statusText: status,
-            showsActions: pending && !message.outgoing && invite != nil && !already,
+            statusIsError: message.outgoing && message.status == .failed,
+            showsActions: showsActions,
             onJoin: { if let invite { model.acceptInvite(invite) } },
             onDecline: { if let invite { model.declineInvite(invite) } }
         )
@@ -623,6 +650,26 @@ struct ChatScreen: View {
                     } else {
                         MediaBubble(message: message)
                             .accessibilityLabel(card.name)
+                    }
+                } else if message.kind == .text, let code = ChatKodeLink.alanCode(in: message.text) {
+                    let extra = ChatKodeLink.textWithoutAlanLink(in: message.text)
+                    VStack(alignment: message.outgoing ? .trailing : .leading, spacing: 6) {
+                        if !extra.isEmpty {
+                            ChatLinkedText(
+                                text: extra,
+                                outgoing: message.outgoing,
+                                fontSize: model.settings.fontSize,
+                                bold: model.settings.boldText
+                            )
+                            .padding(model.settings.bubbleDensity == "compact" ? 8 : 12)
+                            .background(bubbleFill(message))
+                            .clipShape(KODEBubbleShape(outgoing: message.outgoing))
+                            .overlay(
+                                KODEBubbleShape(outgoing: message.outgoing)
+                                    .stroke(message.outgoing ? Color.clear : model.palette.hairline, lineWidth: 1)
+                            )
+                        }
+                        AlanLinkInviteCard(message: message, code: code)
                     }
                 } else if let preview = message.payloadJSON.flatMap({ LinkPreviewWire.unpack(Data($0.utf8)) }) {
                     VStack(alignment: message.outgoing ? .trailing : .leading, spacing: 6) {
@@ -1393,7 +1440,10 @@ struct ContactDetailSheet: View {
                         if let link = live.username.isEmpty || live.hideUsername ? nil : KodeLink.profileURL(username: live.username) {
                             ShareLink(item: link) {
                                 detailLabel("Profil bağlantısı paylaş", icon: "square.and.arrow.up")
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 14)
                             }
+                            .buttonStyle(KODEPressButtonStyle())
                             KODEHairline()
                         }
                         Toggle(isOn: Binding(
@@ -1402,8 +1452,8 @@ struct ContactDetailSheet: View {
                         )) {
                             detailLabel("Bu kişiden KODE ADI’nı gizle", icon: "eye.slash")
                         }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
                         .tint(model.palette.accent)
                     }
                     KODEGroupedCard(title: "Sohbet") {
@@ -1418,8 +1468,8 @@ struct ContactDetailSheet: View {
                         )) {
                             detailLabel("Titreşimleri sessize al", icon: "bell.slash")
                         }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
                         .tint(model.palette.accent)
                         KODEHairline()
                         detailButton("Sohbeti temizle", icon: "eraser") { confirmClear = true }
@@ -1532,7 +1582,12 @@ struct ContactDetailSheet: View {
                 model.startCall(with: live)
                 model.toggleCallCamera()
             }
-            quickAction("Titreşim", icon: "iphone.radiowaves.left.and.right", disabled: live.blocked) {
+            quickAction(
+                "Titreşim",
+                icon: "iphone.radiowaves.left.and.right",
+                disabled: live.blocked,
+                mistikVibration: model.usesSparkleMistikVibrationIcon
+            ) {
                 dismiss()
                 model.sendNudge(to: live)
             }
@@ -1563,21 +1618,30 @@ struct ContactDetailSheet: View {
         }
     }
 
-    private func quickAction(_ title: String, icon: String, disabled: Bool = false, action: @escaping () -> Void) -> some View {
+    private func quickAction(_ title: String, icon: String, disabled: Bool = false, mistikVibration: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 8) {
-                Image(systemName: icon)
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(disabled ? model.palette.secondary : Color(hex: "0B111C"))
-                    .frame(width: 56, height: 56)
-                    .background(
-                        Circle().fill(
-                            disabled
-                            ? model.palette.elevated
-                            : Color(hex: "22C55E")
-                        )
+                Group {
+                    if mistikVibration && !disabled {
+                        MistikVibrationIcon(side: 36)
+                    } else {
+                        Image(systemName: icon)
+                            .font(.system(size: 18, weight: .bold))
+                            .foregroundStyle(disabled ? model.palette.secondary : Color(hex: "0B111C"))
+                    }
+                }
+                .frame(width: 56, height: 56)
+                .background(
+                    Circle().fill(
+                        disabled
+                        ? model.palette.elevated
+                        : (mistikVibration ? model.palette.surface : Color(hex: "22C55E"))
                     )
-                    .shadow(color: disabled ? .clear : Color(hex: "22C55E").opacity(0.35), radius: 10)
+                )
+                .overlay(
+                    Circle().stroke(mistikVibration && !disabled ? MistikPalette.gold.opacity(0.55) : Color.clear, lineWidth: 1)
+                )
+                .shadow(color: disabled ? .clear : Color(hex: "22C55E").opacity(0.35), radius: 10)
                 Text(title)
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(model.palette.text)
@@ -1592,17 +1656,17 @@ struct ContactDetailSheet: View {
     private func detailButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             detailLabel(title, icon: icon)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
         }
         .buttonStyle(KODEPressButtonStyle())
     }
 
     private func detailLabel(_ title: String, icon: String) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 14) {
             Image(systemName: icon)
                 .foregroundStyle(model.palette.accent)
-                .frame(width: 22)
+                .frame(width: 24)
             Text(title)
                 .foregroundStyle(model.palette.text)
             Spacer()

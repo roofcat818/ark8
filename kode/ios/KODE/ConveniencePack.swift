@@ -508,68 +508,198 @@ struct InviteCard: View {
     let detail: String
     let initial: String
     var iconJPEG: Data? = nil
+    var mistikAvatar: Bool = false
+    var mistikFrameStyle: MistikFrameStyle = .prismatic
+    var cardStyle: MistikInviteCardStyle = .classic
     var statusText: String? = nil
+    var statusIsError: Bool = false
     var showsActions: Bool = false
     var joinTitle: String = "Katıl"
     var onJoin: () -> Void = {}
     var onDecline: () -> Void = {}
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                Group {
-                    if let iconJPEG, let image = UIImage(data: iconJPEG) {
-                        Image(uiImage: image)
-                            .resizable()
-                            .scaledToFill()
-                    } else {
-                        Text(initial)
-                            .font(.system(size: 22, weight: .black, design: .rounded))
-                            .foregroundStyle(model.palette.accent)
-                    }
-                }
-                .frame(width: 48, height: 48)
-                .background(model.palette.elevated)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(model.palette.accent.opacity(0.7), lineWidth: 1))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title)
-                        .font(KODEType.headline)
-                        .foregroundStyle(model.palette.text)
-                        .lineLimit(1)
-                    Text(detail)
-                        .font(KODEType.caption)
-                        .foregroundStyle(model.palette.secondary)
-                        .lineLimit(2)
-                }
-            }
-            Divider().overlay(model.palette.hairline)
-            if showsActions {
-                HStack(spacing: 10) {
-                    Button(joinTitle, action: onJoin)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(model.palette.onAccent)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(model.palette.accent)
-                        .clipShape(Capsule())
-                    Button("Reddet", action: onDecline)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(model.palette.text)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .overlay(Capsule().stroke(model.palette.hairline))
-                }
-            } else if let statusText {
-                Text(statusText)
-                    .font(KODEType.caption)
-                    .foregroundStyle(model.palette.secondary)
+    private var accentColors: [Color] {
+        switch cardStyle {
+        case .classic:
+            return [model.palette.accent, model.palette.accent]
+        case .prism:
+            return [MistikPalette.turquoise, MistikPalette.hotPink, MistikPalette.gold]
+        case .aurora:
+            return [Color(hex: "22C55E"), Color(hex: "6EE7A8"), Color(hex: "38BDF8")]
+        case .stardust:
+            return [Color(hex: "F5B544"), Color(hex: "FDE68A"), Color(hex: "FB923C")]
+        }
+    }
+
+    private var cardBackground: some View {
+        Group {
+            switch cardStyle {
+            case .classic:
+                model.palette.surface
+            case .prism:
+                LinearGradient(
+                    colors: [Color(hex: "141D30"), Color(hex: "1E1733"), Color(hex: "131B29")],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            case .aurora:
+                LinearGradient(
+                    colors: [Color(hex: "0E1F21"), Color(hex: "131B29"), Color(hex: "122536")],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            case .stardust:
+                LinearGradient(
+                    colors: [Color(hex: "221B12"), Color(hex: "171D2B"), Color(hex: "131B29")],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
             }
         }
-        .padding(16)
-        .background(model.palette.surface)
+    }
+
+    private var borderStroke: AnyShapeStyle {
+        if statusIsError {
+            return AnyShapeStyle(Color(hex: "F87171").opacity(0.65))
+        }
+        if cardStyle.isPremium {
+            return AnyShapeStyle(
+                LinearGradient(
+                    colors: accentColors.map { $0.opacity(0.85) },
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+        }
+        return AnyShapeStyle(model.palette.hairline)
+    }
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            if cardStyle.isPremium {
+                HStack(spacing: 4) {
+                    Image(systemName: "sparkle")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(accentColors.first ?? MistikPalette.gold)
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(accentColors.last ?? MistikPalette.turquoise)
+                }
+                .padding(.top, 12)
+                .padding(.trailing, 14)
+                .opacity(0.85)
+                .allowsHitTesting(false)
+            }
+
+            VStack(alignment: .leading, spacing: 12) {
+                if cardStyle.isPremium {
+                    HStack(spacing: 5) {
+                        Image(systemName: "sparkle")
+                            .font(.system(size: 9, weight: .bold))
+                        Text("Sparkle Mıstık · \(cardStyle.title)")
+                            .font(.system(size: 10, weight: .semibold, design: .rounded))
+                    }
+                    .foregroundStyle(accentColors.first ?? MistikPalette.gold)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Color(hex: "0B111C").opacity(0.55))
+                    .clipShape(Capsule())
+                    .overlay(
+                        Capsule().stroke((accentColors.first ?? MistikPalette.gold).opacity(0.45), lineWidth: 0.8)
+                    )
+                }
+
+                HStack(spacing: 12) {
+                    Group {
+                        if mistikAvatar {
+                            MistikProfileBadge(
+                                size: 52,
+                                animated: !model.settings.reduceMotion,
+                                frameStyle: mistikFrameStyle
+                            )
+                        } else if let iconJPEG, let image = UIImage(data: iconJPEG) {
+                            Image(uiImage: image)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: 52, height: 52)
+                                .clipShape(Circle())
+                                .overlay(
+                                    Circle().stroke(
+                                        cardStyle.isPremium
+                                            ? AnyShapeStyle(LinearGradient(colors: accentColors, startPoint: .topLeading, endPoint: .bottomTrailing))
+                                            : AnyShapeStyle(model.palette.accent.opacity(0.7)),
+                                        lineWidth: cardStyle.isPremium ? 1.8 : 1.1
+                                    )
+                                )
+                        } else {
+                            Text(initial)
+                                .font(.system(size: 22, weight: .black, design: .rounded))
+                                .foregroundStyle(cardStyle.isPremium ? (accentColors.first ?? model.palette.accent) : model.palette.accent)
+                                .frame(width: 52, height: 52)
+                                .background(model.palette.elevated)
+                                .clipShape(Circle())
+                                .overlay(
+                                    Circle().stroke(
+                                        cardStyle.isPremium
+                                            ? AnyShapeStyle(LinearGradient(colors: accentColors, startPoint: .topLeading, endPoint: .bottomTrailing))
+                                            : AnyShapeStyle(model.palette.accent.opacity(0.7)),
+                                        lineWidth: cardStyle.isPremium ? 1.8 : 1.1
+                                    )
+                                )
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(title)
+                            .font(KODEType.headline)
+                            .foregroundStyle(model.palette.text)
+                            .lineLimit(1)
+                        Text(detail)
+                            .font(KODEType.caption)
+                            .foregroundStyle(model.palette.secondary)
+                            .lineLimit(2)
+                    }
+                }
+                Divider().overlay(cardStyle.isPremium ? (accentColors.first ?? model.palette.hairline).opacity(0.28) : model.palette.hairline)
+                if showsActions {
+                    HStack(spacing: 10) {
+                        Button(joinTitle, action: onJoin)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color(hex: "0B111C"))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(
+                                cardStyle.isPremium
+                                    ? AnyShapeStyle(LinearGradient(colors: accentColors, startPoint: .leading, endPoint: .trailing))
+                                    : AnyShapeStyle(model.palette.accent)
+                            )
+                            .clipShape(Capsule())
+                        Button("Reddet", action: onDecline)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(model.palette.text)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .overlay(Capsule().stroke(model.palette.hairline))
+                    }
+                } else if let statusText {
+                    Text(statusText)
+                        .font(KODEType.caption)
+                        .foregroundStyle(statusIsError ? Color(hex: "F87171") : model.palette.secondary)
+                }
+            }
+            .padding(16)
+        }
+        .frame(maxWidth: 276, alignment: .leading)
+        .background(cardBackground)
         .clipShape(RoundedRectangle(cornerRadius: KODERadius.lg, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: KODERadius.lg, style: .continuous).stroke(model.palette.hairline, lineWidth: 0.6))
+        .overlay(
+            RoundedRectangle(cornerRadius: KODERadius.lg, style: .continuous)
+                .stroke(borderStroke, lineWidth: cardStyle.isPremium ? 1.3 : 0.7)
+        )
+        .shadow(
+            color: cardStyle.isPremium ? (accentColors.first ?? .clear).opacity(0.18) : .clear,
+            radius: 10,
+            y: 3
+        )
     }
 }
 
@@ -582,6 +712,9 @@ struct AlanLinkInviteCard: View {
     @State private var detail = "Alan daveti"
     @State private var initial = "A"
     @State private var iconJPEG: Data?
+    @State private var mistikAvatar = false
+    @State private var mistikFrameStyle: MistikFrameStyle = .prismatic
+    @State private var cardStyle: MistikInviteCardStyle = .classic
     @State private var alanID: String?
     @State private var localStatus: String?
 
@@ -598,7 +731,11 @@ struct AlanLinkInviteCard: View {
             detail: detail,
             initial: initial,
             iconJPEG: iconJPEG,
+            mistikAvatar: mistikAvatar,
+            mistikFrameStyle: mistikFrameStyle,
+            cardStyle: cardStyle,
             statusText: statusText,
+            statusIsError: message.outgoing && message.status == .failed,
             showsActions: showsActions,
             onJoin: {
                 model.joinAlan(code: code)
@@ -614,7 +751,11 @@ struct AlanLinkInviteCard: View {
     }
 
     private var resolvedStatus: String? {
-        localStatus ?? (persistStatus ? message.payloadJSON : nil)
+        if let localStatus { return localStatus }
+        guard persistStatus, let raw = message.payloadJSON, raw == "accepted" || raw == "declined" else {
+            return nil
+        }
+        return raw
     }
 
     private var showsActions: Bool {
@@ -622,21 +763,35 @@ struct AlanLinkInviteCard: View {
     }
 
     private var statusText: String? {
-        if alreadyMember { return resolvedStatus == "accepted" ? "Katıldın" : "Zaten üyesin" }
-        if resolvedStatus == "accepted" { return "Katıldın" }
-        if resolvedStatus == "declined" { return "Reddedildi" }
-        if message.outgoing { return "Davet bağlantısı" }
-        return nil
+        InviteCardDisplay.linkCardStatusText(
+            outgoing: message.outgoing,
+            messageStatus: message.status.rawValue,
+            resolvedStatus: resolvedStatus,
+            alreadyMember: alreadyMember
+        )
+    }
+
+    private func applyAlan(_ alan: KodeAlan) {
+        title = alan.name
+        initial = String(alan.name.prefix(1)).uppercased()
+        iconJPEG = alan.iconJPEG
+        mistikAvatar = alan.usesMistikAvatar
+        mistikFrameStyle = MistikFrameStyle.resolved(alan.iconFrameStyle)
+        cardStyle = MistikInviteCardStyle.resolvedForDisplay(
+            cardStyle: alan.inviteCardStyle,
+            alanUsesMistikAvatar: alan.usesMistikAvatar
+        )
+        alanID = alan.id
+        detail = "\(alan.members.count)/\(KodeLimits.alanMembersMax) üye"
     }
 
     private func load() async {
-        model.relay.peekAlanInvite(code: code) { _ in }
+        let normalized = AlanInvite.normalize(code)
+        if let local = model.alanlar.first(where: { AlanInvite.normalize($0.inviteCode) == normalized }) {
+            applyAlan(local)
+        }
         guard let card = await model.previewAlanInvite(code: code) else { return }
-        title = card.alan.name
-        initial = String(card.alan.name.prefix(1)).uppercased()
-        iconJPEG = card.alan.iconJPEG
-        alanID = card.alan.id
-        detail = "\(card.alan.members.count)/\(KodeLimits.alanMembersMax) üye"
+        applyAlan(card.alan)
     }
 }
 
@@ -1142,10 +1297,14 @@ struct NudgeComposerButton: View {
                         .frame(width: 44, height: 44)
                         .shadow(color: decision.allowed ? model.palette.accent.opacity(0.55) : .clear, radius: 10)
                     if decision.allowed {
-                        Image(systemName: "iphone.radiowaves.left.and.right")
-                            .font(.system(size: 18, weight: .bold))
-                            .foregroundStyle(model.palette.accent)
-                            .symbolEffect(.variableColor.iterative, isActive: !model.settings.reduceMotion)
+                        if model.usesSparkleMistikVibrationIcon {
+                            MistikVibrationIcon(side: 30)
+                        } else {
+                            Image(systemName: "iphone.radiowaves.left.and.right")
+                                .font(.system(size: 18, weight: .bold))
+                                .foregroundStyle(model.palette.accent)
+                                .symbolEffect(.variableColor.iterative, isActive: !model.settings.reduceMotion)
+                        }
                     } else {
                         Text(NudgePolicy.countdownLabel(decision.retryAfter))
                             .font(.caption.weight(.bold).monospacedDigit())

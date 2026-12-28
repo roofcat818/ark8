@@ -575,7 +575,22 @@ struct KAvatar: View {
         let avatarMotionAllowed = model.avatarAnimated(personID: personID, name: name, callIdentity: callIdentity)
         let shouldAnimateAvatar = !staticRender && avatarMotionAllowed && !model.settings.reduceMotion && (animated || presetRaw == AvatarPreset.spark.rawValue || presetRaw == AvatarPreset.mistik.rawValue)
         let shouldAnimateFrame = !staticRender && avatarMotionAllowed && !model.settings.reduceMotion && (animated || presetRaw == AvatarPreset.mistik.rawValue)
-        ZStack(alignment: .bottomTrailing) {
+        let avatarImage = model.avatarImage(personID: personID, name: name, callIdentity: callIdentity)
+        // Sparkle Mistik is a circular badge (character + even circular frame) that
+        // fits inside the avatar size. It is shown everywhere, including feed story
+        // bubbles and posts (staticRender), keeping the same footprint as others.
+        let showsMistikBadge = avatarImage == nil
+            && presetRaw == AvatarPreset.mistik.rawValue
+            && !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let mistikAnimated = avatarMotionAllowed && !model.settings.reduceMotion
+        ZStack {
+            if showsMistikBadge {
+                MistikProfileBadge(
+                    size: size,
+                    animated: mistikAnimated,
+                    frameStyle: MistikFrameStyle.resolved(model.avatarFrame(personID: personID, name: name, callIdentity: callIdentity))
+                )
+            } else {
             if !staticRender {
                 AvatarFrameRing(frameID: model.avatarFrame(personID: personID, name: name, callIdentity: callIdentity), size: size, animated: shouldAnimateFrame)
             }
@@ -583,7 +598,7 @@ struct KAvatar: View {
                 .fill(model.palette.elevated)
                 .frame(width: size, height: size)
                 .overlay {
-                    if let image = model.avatarImage(personID: personID, name: name, callIdentity: callIdentity) {
+                    if let image = avatarImage {
                         Image(uiImage: image)
                             .resizable()
                             .scaledToFill()
@@ -610,8 +625,10 @@ struct KAvatar: View {
                     guard speaking else { return }
                     withAnimation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true)) { glow = true }
                 }
+            }
             if let online {
                 KODEPulseDot(active: online, size: max(8, size * 0.28))
+                    .frame(width: size, height: size, alignment: .bottomTrailing)
             }
         }
     }
@@ -750,16 +767,58 @@ struct SparkGlowMark: View {
     }
 }
 
+/// Thin bar showing how far the next whole Spark point has filled (KODE World Sparks fill it 1/5 at a time).
+struct SparkPointProgressBar: View {
+    @EnvironmentObject var model: AppModel
+    var fifths: Int
+    var width: CGFloat = 120
+    var height: CGFloat = 6
+
+    var body: some View {
+        let fraction = CGFloat(SparkPoints.progressFraction(fifths: fifths))
+        ZStack(alignment: .leading) {
+            Capsule().fill(model.palette.hairline)
+            Capsule()
+                .fill(
+                    LinearGradient(
+                        colors: [Color(hex: "F5B544"), Color(hex: "6EE7A8")],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                )
+                .frame(width: max(0, width * fraction))
+        }
+        .frame(width: width, height: height)
+        .animation(.easeInOut(duration: 0.35), value: fifths)
+        .accessibilityHidden(true)
+    }
+}
+
 struct SparkCountBadge: View {
     @EnvironmentObject var model: AppModel
     var count: Int
 
+    private var fifths: Int {
+        // The badge shows the signed-in user's balance; fall back to whole points if fifths are unknown.
+        model.sparkBalanceFifths > 0 ? model.sparkBalanceFifths : FeedScore.sparkCount(from: count) * SparkPoints.fifthsPerPoint
+    }
+
     var body: some View {
-        HStack(spacing: 8) {
-            SparkGlowMark(size: 26)
-            Text("Spark \(FeedScore.sparkCount(from: count))")
-                .font(KODEType.caption.weight(.semibold))
-                .foregroundStyle(model.palette.text)
+        let remainder = SparkPoints.remainderFifths(fifths: fifths)
+        VStack(spacing: 5) {
+            HStack(spacing: 8) {
+                SparkGlowMark(size: 26)
+                Text("Spark \(SparkPoints.displayText(fifths: fifths))")
+                    .font(KODEType.caption.weight(.semibold))
+                    .foregroundStyle(model.palette.text)
+                    .monospacedDigit()
+            }
+            if remainder > 0 {
+                SparkPointProgressBar(fifths: fifths, width: 84, height: 4)
+                Text("Sonraki puana \(remainder)/5")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(model.palette.secondary)
+            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
@@ -767,7 +826,7 @@ struct SparkCountBadge: View {
         .clipShape(Capsule())
         .overlay(Capsule().stroke(model.palette.accent.opacity(0.45), lineWidth: 1))
         .shadow(color: model.palette.accent.opacity(0.28), radius: 8)
-        .accessibilityLabel("Spark \(FeedScore.sparkCount(from: count))")
+        .accessibilityLabel("Spark \(SparkPoints.displayText(fifths: fifths))")
     }
 }
 
@@ -780,8 +839,8 @@ struct SparkTopButton: View {
             ZStack(alignment: .topTrailing) {
                 SparkGlowMark(size: side - 4)
                     .frame(width: side, height: side)
-                if model.sparkCount > 0 {
-                    Text(model.sparkCount > 99 ? "99+" : "\(model.sparkCount)")
+                if model.sparkCount > 0 || model.sparkBalanceFifths > 0 {
+                    Text(model.sparkCount > 99 ? "99+" : (model.sparkCount == 0 ? SparkPoints.displayText(fifths: model.sparkBalanceFifths) : "\(model.sparkCount)"))
                         .font(.system(size: 8, weight: .bold))
                         .foregroundStyle(model.palette.onAccent)
                         .padding(.horizontal, 3)

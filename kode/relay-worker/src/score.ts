@@ -1,5 +1,9 @@
 import type { Env } from "./env";
 import { FEED_ID_RE } from "./feedstore";
+import { countWorldSparks } from "./world";
+
+/** KODE World Sparks needed for one Spark point. */
+export const WORLD_SPARKS_PER_POINT = 5;
 
 const AUTHOR_RE = /^[0-9a-f]{64}$/;
 const SCORE_KINDS = new Set(["like", "spark", "unlike"]);
@@ -37,7 +41,10 @@ export async function addScore(
 export async function readScore(
   env: Env,
   author: string,
-): Promise<{ ok: true; points: number; likes: number; sparks: number } | { ok: false; status: number; c: string }> {
+): Promise<
+  | { ok: true; points: number; likes: number; sparks: number; fifths: number; feedSparks: number; worldSparks: number }
+  | { ok: false; status: number; c: string }
+> {
   if (!env.FEED_BUCKET) return { ok: false, status: 503, c: "feed_unavailable" };
   if (!AUTHOR_RE.test(author)) return { ok: false, status: 400, c: "bad_score" };
   let sparks = 0;
@@ -53,5 +60,10 @@ export async function readScore(
     }
     cursor = listed.truncated ? listed.cursor : undefined;
   } while (cursor);
-  return { ok: true, points: sparks, likes: 0, sparks };
+  const feedSparks = sparks;
+  const worldSparks = await countWorldSparks(env, author);
+  // Work in fifths of a point so World remainders accumulate exactly.
+  const fifths = feedSparks * WORLD_SPARKS_PER_POINT + worldSparks;
+  const points = Math.floor(fifths / WORLD_SPARKS_PER_POINT);
+  return { ok: true, points, likes: 0, sparks: points, fifths, feedSparks, worldSparks };
 }

@@ -25,7 +25,7 @@ enum MistikPalette {
     }
 }
 
-// MARK: - Mıstık Character Avatar (Small Profile Avatar: Crisp Chibi Motion + Static Option)
+// MARK: - Mıstık Character Avatar (Small Profile Avatar: Crisp Motion + Static Option)
 
 struct MistikCharacterAvatar: View {
     var size: CGFloat
@@ -43,6 +43,13 @@ struct MistikCharacterAvatar: View {
         "MistikAvatar_3",
         "MistikAvatar_4",
     ]
+
+    /// The source art is a full-body Sparkle Mıstık whose widest pixels sit near the
+    /// corners of its square canvas. Drawn at ~0.94 of the circle those corners
+    /// spill outside the circle, so the art is scaled down until its farthest
+    /// opaque pixel (about 0.61 of the canvas width from the centre) stays
+    /// inside the disc, with a little breathing room.
+    static let artFit: CGFloat = 0.72
 
     var body: some View {
         TimelineView(.animation(minimumInterval: animated ? 1.0 / 24.0 : 10, paused: !animated)) { context in
@@ -63,22 +70,23 @@ struct MistikCharacterAvatar: View {
             }()
             let frameIndex = tapEmoteIndex ?? autoIndex
             let bouncePhase = t * 4.2
-            let bob = animated ? -abs(sin(bouncePhase)) * max(1.2, size * 0.045) : 0
-            let squash = animated ? 0.04 * cos(bouncePhase * 2) : 0
-            let tilt = animated ? sin(t * 2.6) * 5.0 : 0
+            // Motion stays small and centred so the fitted character never leaves the circle.
+            let bob = animated ? -abs(sin(bouncePhase)) * max(0.6, size * 0.02) : 0
+            let squash = animated ? 0.025 * cos(bouncePhase * 2) : 0
+            let tilt = animated ? sin(t * 2.6) * 2.5 : 0
 
             ZStack {
                 Circle()
                     .fill(
                         RadialGradient(
                             colors: [
-                                MistikPalette.turquoise.opacity(0.32),
+                                MistikPalette.turquoise.opacity(0.34),
                                 MistikPalette.stageBg,
                                 MistikPalette.deepBg,
                             ],
-                            center: .topLeading,
-                            startRadius: 2,
-                            endRadius: size * 0.95
+                            center: .top,
+                            startRadius: 1,
+                            endRadius: size * 0.8
                         )
                     )
                 if animated {
@@ -86,20 +94,20 @@ struct MistikCharacterAvatar: View {
                         let col: Color = index == 0 ? MistikPalette.turquoise
                             : (index == 1 ? MistikPalette.orange : (index == 2 ? MistikPalette.hotPink : MistikPalette.cream))
                         Image(systemName: index.isMultiple(of: 2) ? "sparkle" : "star.fill")
-                            .font(.system(size: max(5, size * 0.11), weight: .bold))
+                            .font(.system(size: max(4, size * 0.09), weight: .bold))
                             .foregroundStyle(col)
-                            .offset(y: -size * 0.39)
-                            .rotationEffect(.degrees(Double(index) * 90 + t * 42))
+                            .offset(y: -size * 0.40)
+                            .rotationEffect(.degrees(Double(index) * 90 + 45 + t * 42))
                             .opacity(0.9)
                     }
                 }
                 Image(animated ? Self.frameNames[frameIndex] : "MistikAvatar_static")
                     .resizable()
                     .scaledToFit()
-                    .frame(width: size * 0.94, height: size * 0.94)
-                    .scaleEffect(x: 1 + squash, y: 1 - squash, anchor: .bottom)
+                    .frame(width: size * Self.artFit, height: size * Self.artFit)
+                    .scaleEffect(x: 1 + squash, y: 1 - squash, anchor: .center)
                     .rotationEffect(.degrees(tilt))
-                    .offset(y: bob + size * 0.03)
+                    .offset(y: bob + size * 0.015)
             }
             .frame(width: size, height: size)
             .clipShape(Circle())
@@ -117,6 +125,148 @@ struct MistikCharacterAvatar: View {
                 if tapBurstTick == currentTick { tapEmoteIndex = nil }
             }
         }
+    }
+}
+
+/// Sparkle Mıstık profile badge: the character sits centred in a circle and a
+/// dedicated circular frame wraps that circle evenly. Everything, frame and
+/// sparkles included, stays inside the given size, so the badge occupies exactly
+/// the same footprint as any other avatar of that size (feed bubbles, posts, lists).
+struct MistikProfileBadge: View {
+    var size: CGFloat
+    var animated: Bool = true
+    var interactive: Bool = false
+    var frameStyle: MistikFrameStyle = .prismatic
+
+    var body: some View {
+        let ringWidth = max(1.6, size * 0.062)
+        let gap = max(0.8, size * 0.028)
+        let inner = max(4, size - 2 * (ringWidth + gap))
+        ZStack {
+            MistikCharacterAvatar(size: inner, animated: animated, interactive: interactive)
+            MistikOrbitFrame(size: size, ringWidth: ringWidth, animated: animated, frameStyle: frameStyle)
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
+    }
+}
+
+/// Even circular frame for the Mıstık badge: supports the selectable Sparkle Mıstık frame styles.
+struct MistikOrbitFrame: View {
+    var size: CGFloat
+    var ringWidth: CGFloat
+    var animated: Bool = true
+    var frameStyle: MistikFrameStyle = .prismatic
+
+    private var glowColors: [Color] {
+        switch frameStyle {
+        case .prismatic:
+            return [MistikPalette.turquoise, MistikPalette.orange, MistikPalette.hotPink, MistikPalette.gold, MistikPalette.turquoise]
+        case .aurora:
+            return [Color(hex: "22C55E"), Color(hex: "6EE7A8"), Color(hex: "38BDF8"), Color(hex: "22C55E")]
+        case .starlight:
+            return [Color(hex: "F5B544"), Color(hex: "FDE68A"), Color(hex: "FB923C"), Color(hex: "F5B544")]
+        case .neonRose:
+            return [Color(hex: "F43F5E"), Color(hex: "F87171"), Color(hex: "C084FC"), Color(hex: "F43F5E")]
+        }
+    }
+
+    private var ringColors: [Color] {
+        switch frameStyle {
+        case .prismatic:
+            return [MistikPalette.turquoise, MistikPalette.skyBlue, MistikPalette.orange, MistikPalette.hotPink, MistikPalette.gold, MistikPalette.turquoise]
+        case .aurora:
+            return [Color(hex: "22C55E"), Color(hex: "6EE7A8"), Color(hex: "14B8A6"), Color(hex: "38BDF8"), Color(hex: "6EE7A8"), Color(hex: "22C55E")]
+        case .starlight:
+            return [Color(hex: "F5B544"), Color(hex: "FEF3C7"), Color(hex: "F59E0B"), Color(hex: "FB923C"), Color(hex: "FDE68A"), Color(hex: "F5B544")]
+        case .neonRose:
+            return [Color(hex: "FB7185"), Color(hex: "F43F5E"), Color(hex: "E879F9"), Color(hex: "A855F7"), Color(hex: "F87171"), Color(hex: "FB7185")]
+        }
+    }
+
+    private var orbitColors: [Color] {
+        switch frameStyle {
+        case .prismatic:
+            return [MistikPalette.cream, MistikPalette.turquoise, MistikPalette.hotPink, MistikPalette.orange, MistikPalette.cream]
+        case .aurora:
+            return [Color(hex: "E6EDF7"), Color(hex: "6EE7A8"), Color(hex: "22C55E"), Color(hex: "38BDF8"), Color(hex: "E6EDF7")]
+        case .starlight:
+            return [Color(hex: "FFFBEB"), Color(hex: "FDE68A"), Color(hex: "F5B544"), Color(hex: "FBBF24"), Color(hex: "FFFBEB")]
+        case .neonRose:
+            return [Color(hex: "FCE7F3"), Color(hex: "F87171"), Color(hex: "E879F9"), Color(hex: "F43F5E"), Color(hex: "FCE7F3")]
+        }
+    }
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: animated ? 1.0 / 24.0 : 10, paused: !animated)) { context in
+            let t = context.date.timeIntervalSinceReferenceDate
+            let speed: Double = frameStyle == .starlight ? 42 : (frameStyle == .neonRose ? 68 : 56)
+            let angle = animated ? t * speed : 24
+            let pulse = animated ? 0.5 + 0.5 * sin(t * 3.2) : 0.65
+            let ringDiameter = size - ringWidth
+            let sparkleSide = max(3.5, size * 0.13)
+            let sparkleCount = frameStyle == .starlight ? (size >= 30 ? 6 : 4) : (size >= 30 ? 4 : 3)
+
+            ZStack {
+                Circle()
+                    .stroke(
+                        AngularGradient(
+                            colors: glowColors,
+                            center: .center,
+                            angle: .degrees(angle)
+                        ),
+                        lineWidth: ringWidth * 1.6
+                    )
+                    .frame(width: ringDiameter, height: ringDiameter)
+                    .blur(radius: max(1, size * 0.035))
+                    .opacity(0.45 + 0.3 * pulse)
+
+                Circle()
+                    .stroke(
+                        AngularGradient(
+                            colors: ringColors,
+                            center: .center,
+                            angle: .degrees(angle)
+                        ),
+                        lineWidth: ringWidth
+                    )
+                    .frame(width: ringDiameter, height: ringDiameter)
+
+                Circle()
+                    .stroke(Color.white.opacity(frameStyle == .starlight ? 0.7 : 0.55), lineWidth: max(0.5, ringWidth * 0.22))
+                    .frame(width: ringDiameter - ringWidth * 0.7, height: ringDiameter - ringWidth * 0.7)
+
+                Circle()
+                    .stroke(
+                        AngularGradient(
+                            colors: orbitColors,
+                            center: .center,
+                            angle: .degrees(-angle * 0.7)
+                        ),
+                        style: StrokeStyle(lineWidth: max(0.6, size * 0.014), lineCap: .round, dash: [max(1.5, size * 0.035), max(2, size * 0.05)])
+                    )
+                    .frame(width: max(2, size - 2 * ringWidth - max(1, size * 0.02)), height: max(2, size - 2 * ringWidth - max(1, size * 0.02)))
+                    .opacity(0.9)
+
+                ForEach(0..<sparkleCount, id: \.self) { index in
+                    let orbit = Double(index) * (360.0 / Double(sparkleCount)) + (animated ? t * 34 : 30)
+                    let twinkle = animated ? 0.75 + 0.25 * sin(t * 4.1 + Double(index) * 1.7) : 1
+                    let col: Color = index % 3 == 0 ? MistikPalette.cream
+                        : (index % 3 == 1 ? MistikPalette.gold : MistikPalette.hotPink)
+                    Image(systemName: "sparkle")
+                        .font(.system(size: sparkleSide, weight: .black))
+                        .foregroundStyle(col)
+                        .shadow(color: col.opacity(0.9), radius: max(1, size * 0.03))
+                        .scaleEffect(twinkle)
+                        // Keep the sparkle fully inside the badge footprint.
+                        .offset(y: -(size / 2 - sparkleSide * 0.62))
+                        .rotationEffect(.degrees(orbit))
+                }
+            }
+            .frame(width: size, height: size)
+        }
+        .frame(width: size, height: size)
+        .allowsHitTesting(false)
     }
 }
 
@@ -216,7 +366,7 @@ struct MistikFrameRing: View {
     }
 }
 
-// MARK: - Purchase Unlock Celebration Overlay (Collectible Chibi Reveal + Bursting Sparks)
+// MARK: - Purchase Unlock Celebration Overlay (Sparkle Mıstık Reveal + Bursting Sparks)
 
 struct MistikUnlockCelebrationOverlay: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -285,7 +435,7 @@ struct MistikUnlockCelebrationOverlay: View {
                         .font(.title.weight(.bold))
                         .foregroundStyle(.white)
                         .shadow(color: MistikPalette.turquoise.opacity(0.65), radius: 10)
-                    Text("Renkli Chibi avatar, özel çerçeve, 10 çıkartma, özel arama animasyonu, zil sesi ve ekranı basan Sparkle titreşimi hazır!")
+                    Text("Hareketli Sparkle Mıstık avatarı, seçilebilir çerçeveler, özel hareketli Alan avatarı, özel Alan davet kartları, özel titreşim simgesi, 10 çıkartma, arama animasyonu, zil sesi ve ekranı basan Sparkle titreşimi hazır! Çerçeve ve davet kartı tasarımlarını Profil > Sparkle Mıstık ayarlarından seçebilirsin.")
                         .font(.subheadline)
                         .foregroundStyle(Color(hex: "E6EDF7").opacity(0.92))
                         .multilineTextAlignment(.center)
@@ -402,6 +552,8 @@ struct MistikCallStageView: View {
     var size: CGFloat = 190
     var quiet: Bool = false
     var ringing: Bool = true
+    /// After the call is answered, freeze on a static pose and stop timelines.
+    var settled: Bool = false
 
     @State private var tappedEmote: String? = nil
     @State private var tapTick = 0
@@ -423,13 +575,63 @@ struct MistikCallStageView: View {
     ]
 
     var body: some View {
+        Group {
+            if settled {
+                settledStage
+                    .transition(.opacity)
+            } else {
+                animatedStage
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.45), value: settled)
+    }
+
+    private var settledStage: some View {
+        ZStack {
+            ZStack {
+                Circle()
+                    .fill(
+                        RadialGradient(
+                            colors: [
+                                MistikPalette.turquoise.opacity(0.32),
+                                MistikPalette.stageBg.opacity(0.95),
+                                MistikPalette.deepBg,
+                            ],
+                            center: .center,
+                            startRadius: 8,
+                            endRadius: size * 0.56
+                        )
+                    )
+                    .frame(width: size * 0.86, height: size * 0.86)
+                MistikFrameRing(size: size * 0.86, animated: false)
+            }
+
+            Ellipse()
+                .fill(Color.black.opacity(0.35))
+                .frame(width: size * 0.46, height: 14)
+                .blur(radius: 4)
+                .offset(y: size * 0.34)
+
+            Image("MistikAvatar_static")
+                .resizable()
+                .scaledToFit()
+                .frame(width: size * 0.94, height: size * 0.94)
+                .offset(y: -4)
+                .shadow(color: MistikPalette.turquoise.opacity(0.55), radius: 18)
+        }
+        .frame(width: size * 1.45, height: size * 1.45)
+        .allowsHitTesting(false)
+    }
+
+    private var animatedStage: some View {
         TimelineView(.animation(minimumInterval: quiet ? 10 : 1.0 / 30.0, paused: quiet)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
             let poses = ringing ? Self.ringingRoutine : Self.activeRoutine
             let beatRate = ringing ? 1.35 : 0.65
             let poseName = tappedEmote ?? poses[quiet ? 0 : Int(t * beatRate) % poses.count]
 
-            // Lively TFT-Chibi bounce with real squash & stretch
+            // Lively Sparkle Mıstık bounce with real squash & stretch
             let hopFreq = ringing ? 5.6 : 3.0
             let hopSin = abs(sin(t * hopFreq))
             let hopY: CGFloat = quiet ? 0 : -CGFloat(hopSin) * (ringing ? 18 : 8)
@@ -453,7 +655,7 @@ struct MistikCallStageView: View {
                     }
                 }
 
-                // Glowing Chibi stage disc + custom frame
+                // Glowing Sparkle Mıstık stage disc + custom frame
                 ZStack {
                     Circle()
                         .fill(
@@ -479,7 +681,7 @@ struct MistikCallStageView: View {
                     .blur(radius: 4)
                     .offset(y: size * 0.34)
 
-                // Animated Chibi Mıstık
+                // Animated Sparkle Mıstık
                 Image(poseName)
                     .resizable()
                     .scaledToFit()
@@ -529,7 +731,7 @@ struct MistikNudgeFloodOverlay: View {
     }
 
     private static let slots: [FloodSlot] = [
-        // Hero center Chibi
+        // Hero center Sparkle Mıstık
         FloodSlot(id: 0,  pose: "MistikPose_oley",      x: 0.50, y: 0.43, size: 196, rotation: 0,   delay: 0.00, wobbleAmp: 8),
         // Bottom peekers
         FloodSlot(id: 1,  pose: "MistikPose_naber",     x: 0.17, y: 0.86, size: 132, rotation: -8,  delay: 0.04, wobbleAmp: 6),
@@ -822,5 +1024,66 @@ struct MistikStickerPackGrid: View {
                 }
             }
         }
+    }
+}
+
+/// Custom vibration icon for a user who owns Sparkle Mıstık and is using it as the profile avatar.
+/// Sized to the normal vibration glyph footprint so the button itself does not change size.
+struct MistikVibrationIcon: View {
+    var side: CGFloat = 30
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .stroke(
+                    AngularGradient(
+                        colors: [
+                            MistikPalette.turquoise,
+                            MistikPalette.orange,
+                            MistikPalette.hotPink,
+                            MistikPalette.gold,
+                            MistikPalette.turquoise,
+                        ],
+                        center: .center
+                    ),
+                    lineWidth: max(1.4, side * 0.055)
+                )
+                .frame(width: side * 0.92, height: side * 0.92)
+
+            Image("MistikAvatar_static")
+                .resizable()
+                .scaledToFit()
+                .frame(width: side * 0.78, height: side * 0.78)
+
+            Image(systemName: "sparkle")
+                .font(.system(size: side * 0.22, weight: .bold))
+                .foregroundStyle(MistikPalette.gold)
+                .offset(x: side * 0.36, y: -side * 0.34)
+
+            Image(systemName: "sparkle")
+                .font(.system(size: side * 0.16, weight: .bold))
+                .foregroundStyle(MistikPalette.hotPink)
+                .offset(x: -side * 0.38, y: side * 0.30)
+
+            vibrationArc(color: MistikPalette.turquoise)
+                .offset(x: -side * 0.46)
+            vibrationArc(color: MistikPalette.orange)
+                .scaleEffect(x: -1, y: 1)
+                .offset(x: side * 0.46)
+        }
+        .frame(width: side, height: side)
+        .accessibilityHidden(true)
+    }
+
+    private func vibrationArc(color: Color) -> some View {
+        Capsule()
+            .stroke(color, lineWidth: max(1.2, side * 0.05))
+            .frame(width: side * 0.16, height: side * 0.42)
+            .mask(
+                HStack(spacing: 0) {
+                    Rectangle()
+                    Color.clear
+                }
+            )
     }
 }

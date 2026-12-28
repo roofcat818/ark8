@@ -9,6 +9,8 @@ struct WorldStory: Identifiable, Equatable {
     var imageJPEG: Data?
     var createdAt: Date
     var expiresAt: Date
+    var sparkCount: Int = 0
+    var sparkedByMe: Bool = false
 }
 
 struct WorldRulesSheet: View {
@@ -341,7 +343,7 @@ struct WorldStoryViewer: View {
             }
             Spacer(minLength: 4)
             Menu {
-                if story.authorID == model.kodeID {
+                if model.isOwnWorldStory(story) {
                     Button("Hikâyeyi sil", systemImage: "trash", role: .destructive) {
                         Task {
                             await model.deleteWorldStory(story)
@@ -422,6 +424,8 @@ struct WorldStoryViewer: View {
 
                 Spacer(minLength: 4)
 
+                worldSparkControl(story)
+
                 if pos.total > 0 {
                     Text("\(pos.current) / \(pos.total)")
                         .font(.caption.weight(.semibold).monospacedDigit())
@@ -462,6 +466,46 @@ struct WorldStoryViewer: View {
             .background(.ultraThinMaterial)
             .clipShape(Capsule())
             .overlay(Capsule().stroke(.white.opacity(0.14), lineWidth: 1))
+        }
+    }
+
+    @ViewBuilder
+    private func worldSparkControl(_ story: WorldStory) -> some View {
+        let live = model.worldStories.first(where: { $0.id == story.id }) ?? story
+        if model.isOwnWorldStory(live) {
+            HStack(spacing: 5) {
+                SparkGlowMark(size: 20)
+                Text("\(live.sparkCount)")
+                    .font(.caption.weight(.bold).monospacedDigit())
+                    .foregroundStyle(.white)
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 36)
+            .background(.black.opacity(0.35))
+            .clipShape(Capsule())
+            .accessibilityLabel("Hikâyene gelen Spark: \(live.sparkCount)")
+        } else {
+            Button {
+                model.sparkWorldStory(live)
+            } label: {
+                HStack(spacing: 5) {
+                    SparkGlowMark(size: 20)
+                        .opacity(live.sparkedByMe ? 1 : 0.85)
+                    if live.sparkedByMe {
+                        Image(systemName: "checkmark")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(Color(hex: "F5B544"))
+                    }
+                }
+                .padding(.horizontal, 10)
+                .frame(height: 36)
+                .background(live.sparkedByMe ? Color(hex: "F5B544").opacity(0.22) : .black.opacity(0.35))
+                .clipShape(Capsule())
+                .overlay(Capsule().stroke(live.sparkedByMe ? Color(hex: "F5B544").opacity(0.6) : .clear, lineWidth: 1))
+            }
+            .buttonStyle(KODEPressButtonStyle())
+            .disabled(live.sparkedByMe)
+            .accessibilityLabel(live.sparkedByMe ? "Spark’landı" : "Spark gönder")
         }
     }
 

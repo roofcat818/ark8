@@ -141,6 +141,10 @@ final class CallAudioController {
         try? rtc.setMode(video ? .videoChat : .voiceChat)
         if activate {
             try? rtc.setActive(true)
+            // The app activated the session itself (no CallKit activation).
+            // Tell WebRTC the session is active so a missed interruption-end cannot
+            // leave the voice audio unit stopped. CallKit activations notify separately.
+            rtc.audioSessionDidActivate(AVAudioSession.sharedInstance())
         }
     }
 

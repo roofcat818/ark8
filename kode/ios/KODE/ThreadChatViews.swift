@@ -301,6 +301,29 @@ struct ThreadChatScreen: View {
                 } else if let card = MediaCard.parse(message.text) {
                     MediaBubble(message: message)
                         .accessibilityLabel(card.name)
+                } else if message.payloadJSON?.contains("\"deleted\":true") == true {
+                    Text("Bu mesaj silindi")
+                        .italic()
+                        .foregroundStyle(model.palette.secondary)
+                        .padding(10)
+                        .background(model.palette.surface)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                } else if message.kind == .text, let code = ChatKodeLink.alanCode(in: message.text) {
+                    let extra = ChatKodeLink.textWithoutAlanLink(in: message.text)
+                    VStack(alignment: message.outgoing ? .trailing : .leading, spacing: 6) {
+                        if !extra.isEmpty {
+                            MentionText(
+                                text: extra,
+                                color: message.outgoing ? model.palette.onAccent : model.palette.text,
+                                accent: message.outgoing ? model.palette.onAccent : model.palette.accent
+                            )
+                            .padding(12)
+                            .background(message.outgoing ? model.palette.bubbleMine : model.palette.bubbleTheirs)
+                            .foregroundStyle(message.outgoing ? model.palette.onAccent : model.palette.text)
+                            .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
+                        }
+                        AlanLinkInviteCard(message: message, code: code, persistStatus: false)
+                    }
                 } else if ChatRenderRules.showsAsPlainText(kind: message.kind.rawValue, text: message.text) {
                     MentionText(
                         text: message.text,
