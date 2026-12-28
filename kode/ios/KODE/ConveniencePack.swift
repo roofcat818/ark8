@@ -863,30 +863,88 @@ enum TelsizRecordPhase {
     case ready
 }
 
+final class TelsizComposerSession: ObservableObject {
+    @Published var phase: TelsizRecordPhase = .idle
+    @Published var pulse = false
+    var readyClip: (data: Data, duration: TimeInterval, samples: [Float])?
+}
+
+/// Compact Telsiz button meant to sit inside a message composer, next to GIF.
+struct TelsizInlineButton: View {
+    @EnvironmentObject var model: AppModel
+    @ObservedObject var session: TelsizComposerSession
+    var contact: Contact? = nil
+
+    var body: some View {
+        Button(action: start) {
+            Image(systemName: "wave.3.right.circle.fill")
+                .font(.system(size: 20, weight: .bold))
+                .foregroundStyle(model.palette.accent)
+                .frame(width: 32, height: 32)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(KODEPressButtonStyle())
+        .accessibilityLabel("Telsiz")
+    }
+
+    private func start() {
+        if let contact {
+            model.destructListenedVoiceIfNeeded(contactID: contact.id, replyStarted: true)
+            model.sendActivity(.recordingAudio, to: contact)
+        }
+        KODEHaptics.soft()
+        if model.settings.radioChirp { model.haptics.chirp() }
+        do {
+            _ = try model.haptics.startRecording()
+            session.readyClip = nil
+            session.phase = .recording
+        } catch {
+            model.toast = "Kayıt başlatılamadı"
+        }
+    }
+}
+
+/// Standalone Telsiz row (1:1 and group chats). Owns its recording state.
 struct TelsizComposerBar: View {
+    var contact: Contact? = nil
+    var threadID: String? = nil
+    var replyTo: String? = nil
+    var onSent: () -> Void = {}
+
+    @StateObject private var session = TelsizComposerSession()
+
+    var body: some View {
+        TelsizComposerPanel(contact: contact, threadID: threadID, replyTo: replyTo, onSent: onSent, session: session)
+    }
+}
+
+struct TelsizComposerPanel: View {
     @EnvironmentObject var model: AppModel
     var contact: Contact? = nil
     var threadID: String? = nil
     var replyTo: String? = nil
     var onSent: () -> Void = {}
 
-    @State private var phase: TelsizRecordPhase = .idle
-    @State private var readyClip: (data: Data, duration: TimeInterval, samples: [Float])?
-    @State private var pulse = false
+    @ObservedObject var session: TelsizComposerSession
+    /// Renders only the recording controls; the idle button lives elsewhere.
+    var liveOnly = false
+    private var phase: TelsizRecordPhase { session.phase }
 
     var body: some View {
         Group {
-            if phase == .idle {
-                idleRow
+            if session.phase == .idle {
+                if !liveOnly {
+                    idleRow
+                }
             } else {
                 liveRow
             }
         }
         .onDisappear {
-            if phase != .idle {
+            if session.phase != .idle {
                 model.haptics.cancelRecording()
-                phase = .idle
-                readyClip = nil
+                session.phase = .idle
+                session.readyClip = nil
             }
         }
     }
@@ -920,16 +978,16 @@ struct TelsizComposerBar: View {
     private var liveRow: some View {
         TimelineView(.periodic(from: .now, by: 0.08)) { _ in
             let snap = model.haptics.recordingSnapshot()
-            let duration = phase == .ready ? (readyClip?.duration ?? snap.duration) : snap.duration
-            let bars = Array((phase == .ready ? (readyClip?.samples ?? []) : snap.samples).suffix(22))
+            let duration = session.phase == .ready ? (session.readyClip?.duration ?? snap.duration) : snap.duration
+            let bars = Array((session.phase == .ready ? (session.readyClip?.samples ?? []) : snap.samples).suffix(22))
             VStack(spacing: 8) {
                 HStack(spacing: 8) {
                     Circle()
                         .fill(model.palette.danger)
                         .frame(width: 8, height: 8)
-                        .opacity(phase == .recording ? (pulse ? 1 : 0.35) : 0.4)
-                        .scaleEffect(phase == .recording && pulse ? 1.25 : 1)
-                    Text(phase == .recording ? "LIVE" : "Hazır")
+                        .opacity(session.phase == .recording ? (session.pulse ? 1 : 0.35) : 0.4)
+                        .scaleEffect(session.phase == .recording && session.pulse ? 1.25 : 1)
+                    Text(session.phase == .recording ? "LIVE" : "Hazır")
                         .font(.caption2.weight(.bold))
                         .foregroundStyle(model.palette.danger)
                     HStack(alignment: .center, spacing: 2) {
@@ -950,7 +1008,7 @@ struct TelsizComposerBar: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(model.palette.danger)
                     Spacer()
-                    if phase == .recording {
+                    if session.phase == .recording {
                         Button("Durdur") { stop() }
                             .font(.subheadline.weight(.bold))
                             .foregroundStyle(model.palette.onAccent)
@@ -972,14 +1030,14 @@ struct TelsizComposerBar: View {
             .padding(.horizontal, 16)
             .padding(.bottom, 8)
             .onChange(of: duration) { _, value in
-                if phase == .recording, TelsizLifecycle.shouldAutoStop(duration: value) {
+                if session.phase == .recording, TelsizLifecycle.shouldAutoStop(duration: value) {
                     stop()
                 }
             }
         }
         .onAppear {
             withAnimation(.easeInOut(duration: 0.55).repeatForever(autoreverses: true)) {
-                pulse = true
+                session.pulse = true
             }
         }
     }
@@ -993,18 +1051,18 @@ struct TelsizComposerBar: View {
         if model.settings.radioChirp { model.haptics.chirp() }
         do {
             _ = try model.haptics.startRecording()
-            readyClip = nil
-            phase = .recording
+            session.readyClip = nil
+            session.phase = .recording
         } catch {
             model.toast = "Kayıt başlatılamadı"
         }
     }
 
     private func stop() {
-        guard phase == .recording else { return }
+        guard session.phase == .recording else { return }
         if let recorded = model.haptics.stopRecording(), recorded.duration >= 0.28, !recorded.data.isEmpty {
-            readyClip = recorded
-            phase = .ready
+            session.readyClip = recorded
+            session.phase = .ready
         } else {
             cancel()
         }
@@ -1014,13 +1072,13 @@ struct TelsizComposerBar: View {
     private func cancel() {
         model.haptics.cancelRecording()
         if let contact { model.sendActivity(.idle, to: contact) }
-        readyClip = nil
-        phase = .idle
+        session.readyClip = nil
+        session.phase = .idle
         KODEHaptics.soft()
     }
 
     private func send() {
-        guard let clip = readyClip else { return }
+        guard let clip = session.readyClip else { return }
         if let contact {
             model.sendVoice(clip.data, to: contact, duration: clip.duration, waveform: clip.samples, replyTo: replyTo)
         } else if let threadID {
@@ -1028,8 +1086,8 @@ struct TelsizComposerBar: View {
                 await model.sendEncryptedMedia(data: clip.data, name: "voice.m4a", video: false, contact: nil, threadID: threadID)
             }
         }
-        readyClip = nil
-        phase = .idle
+        session.readyClip = nil
+        session.phase = .idle
         onSent()
         KODEHaptics.soft()
     }
