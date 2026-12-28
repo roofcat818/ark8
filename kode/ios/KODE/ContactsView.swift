@@ -58,12 +58,39 @@ struct ContactsView: View {
                             .font(KODEType.title)
                             .foregroundStyle(model.palette.text)
                         Spacer()
+                        Button {
+                            model.showCallHistory = true
+                        } label: {
+                            ZStack(alignment: .topTrailing) {
+                                KODEIcon(kind: .phone, size: 16)
+                                    .foregroundStyle(Color(hex: "F4F7FB"))
+                                    .frame(width: 36, height: 36)
+                                    .background(Color(hex: "101218"))
+                                    .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                            .stroke(Color(hex: "242938"), lineWidth: 1)
+                                    )
+                                if model.missedCallCount > 0 {
+                                    Text(model.missedCallCount > 9 ? "9+" : "\(model.missedCallCount)")
+                                        .font(.system(size: 8, weight: .bold))
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 3)
+                                        .padding(.vertical, 1)
+                                        .background(Color(hex: "F87171"))
+                                        .clipShape(Capsule())
+                                        .offset(x: 4, y: -4)
+                                }
+                            }
+                        }
+                        .buttonStyle(KODEPressButtonStyle())
+                        .accessibilityLabel("Aramalar")
                         Button("Grup Kur") { showGroupCreate = true }
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(Color(hex: "07080C"))
                             .padding(.horizontal, 12)
                             .padding(.vertical, 7)
-                            .background(model.palette.accent)
+                            .background(Color(hex: "2DD4BF"))
                             .clipShape(Capsule())
                     }
                     .padding(.horizontal, 16)
@@ -86,9 +113,9 @@ struct ContactsView: View {
                                         .foregroundStyle(category == item ? Color(hex: "07080C") : model.palette.text)
                                         .padding(.horizontal, 12)
                                         .padding(.vertical, 7)
-                                        .background(category == item ? model.palette.accent : model.palette.elevated)
+                                        .background(category == item ? Color(hex: "2DD4BF") : Color(hex: "101218"))
                                         .clipShape(Capsule())
-                                        .overlay(Capsule().stroke(model.palette.hairline, lineWidth: 1))
+                                        .overlay(Capsule().stroke(category == item ? Color(hex: "2DD4BF") : Color(hex: "242938"), lineWidth: 1))
                                 }
                                 .buttonStyle(KODEPressButtonStyle())
                             }
@@ -108,7 +135,7 @@ struct ContactsView: View {
                                 .foregroundStyle(model.palette.text)
                             Spacer()
                         }
-                        .padding(.horizontal, 14)
+                        .padding(.horizontal, 16)
                         .padding(.vertical, KODESpace.listRow)
                         .background(model.palette.surface)
                         .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
@@ -172,7 +199,7 @@ struct ContactsView: View {
                         Button("Reddet", role: .destructive) { model.declineFriend(contact) }
                             .buttonStyle(KODEPillButtonStyle(role: .destructive))
                     }
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 16)
                     .padding(.vertical, KODESpace.listRow)
                     KODEHairline()
                 }
@@ -192,7 +219,7 @@ struct ContactsView: View {
                         Button("Yeniden gönder") { model.resendFriendRequest(contact) }
                             .font(.caption.weight(.semibold))
                     }
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 16)
                     .padding(.vertical, KODESpace.listRow)
                     KODEHairline()
                 }
@@ -226,7 +253,7 @@ struct ContactsView: View {
                                     .foregroundStyle(model.palette.accent)
                             }
                         }
-                        .padding(.horizontal, 14)
+                        .padding(.horizontal, 16)
                         .padding(.vertical, KODESpace.listRow)
                     }
                     .buttonStyle(KODEPressButtonStyle())
@@ -302,7 +329,7 @@ struct ContactsView: View {
                                     .foregroundStyle(model.palette.accent)
                             }
                         }
-                        .padding(.horizontal, 14)
+                        .padding(.horizontal, 16)
                         .padding(.vertical, KODESpace.listRow)
                     }
                     .buttonStyle(KODEPressButtonStyle())
@@ -328,7 +355,7 @@ struct ContactsView: View {
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(model.palette.accent)
                         }
-                        .padding(.horizontal, 14)
+                        .padding(.horizontal, 16)
                         .padding(.vertical, KODESpace.listRow)
                     }
                     .buttonStyle(KODEPressButtonStyle())
@@ -343,7 +370,7 @@ struct ContactsView: View {
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(model.palette.accent)
                     }
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 16)
                     .padding(.vertical, KODESpace.listRow)
                     KODEHairline()
                 }
@@ -381,7 +408,7 @@ struct ContactsView: View {
             .font(.caption.weight(.semibold))
             .foregroundStyle(model.palette.accent)
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 16)
         .padding(.vertical, KODESpace.listRow)
         .frame(minHeight: KODESpace.listMinRow)
         .opacity(offline ? 0.72 : 1)
@@ -608,7 +635,7 @@ struct QRScannerSheet: View {
                     KCloseButton()
                         .font(.headline)
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 14)
+                        .padding(.horizontal, 16)
                         .padding(.vertical, 8)
                         .background(.black.opacity(0.55))
                         .clipShape(Capsule())

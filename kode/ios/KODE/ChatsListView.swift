@@ -48,15 +48,9 @@ struct ChatsListView: View {
     @ViewBuilder
     private func chatFilterRow(compact: Bool) -> some View {
         HStack(spacing: compact ? 5 : 8) {
-            if compact {
-                compactChatFilter("Tümü", selected: !unreadOnly && !groupsOnly) { unreadOnly = false; groupsOnly = false }
-                compactChatFilter("Okunmamış", selected: unreadOnly) { unreadOnly = true; groupsOnly = false }
-                compactChatFilter("Gruplar", selected: groupsOnly) { unreadOnly = false; groupsOnly = true }
-            } else {
-                KODEChip(title: "Tümü", selected: !unreadOnly && !groupsOnly) { unreadOnly = false; groupsOnly = false }
-                KODEChip(title: "Okunmamış", selected: unreadOnly) { unreadOnly = true; groupsOnly = false }
-                KODEChip(title: "Gruplar", selected: groupsOnly) { unreadOnly = false; groupsOnly = true }
-            }
+            compactChatFilter("Tümü", selected: !unreadOnly && !groupsOnly) { unreadOnly = false; groupsOnly = false }
+            compactChatFilter("Okunmamış", selected: unreadOnly) { unreadOnly = true; groupsOnly = false }
+            compactChatFilter("Gruplar", selected: groupsOnly) { unreadOnly = false; groupsOnly = true }
             Spacer(minLength: 4)
             NavigationLink {
                 ArchivedChatsList()
@@ -83,9 +77,9 @@ struct ChatsListView: View {
                 .fixedSize(horizontal: true, vertical: false)
                 .padding(.horizontal, compact ? 7 : 10)
                 .padding(.vertical, 7)
-                .background(model.palette.elevated)
+                .background(Color(hex: "101218"))
                 .clipShape(Capsule())
-                .overlay(Capsule().stroke(model.palette.hairline, lineWidth: 1))
+                .overlay(Capsule().stroke(Color(hex: "242938"), lineWidth: 1))
             }
             .buttonStyle(KODEPressButtonStyle())
             .accessibilityLabel("Arşivlenmiş mesajlar")
@@ -98,16 +92,12 @@ struct ChatsListView: View {
                 .font(.caption.weight(.semibold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
-                .foregroundStyle(selected ? Color(hex: "07120C") : model.palette.text)
+                .foregroundStyle(selected ? Color(hex: "07080C") : model.palette.text)
                 .padding(.horizontal, 9)
                 .padding(.vertical, 7)
-                .background(
-                    selected
-                        ? AnyShapeStyle(LinearGradient(colors: [Color(hex: "34D399"), model.palette.accent], startPoint: .topLeading, endPoint: .bottomTrailing))
-                        : AnyShapeStyle(model.palette.elevated)
-                )
+                .background(selected ? Color(hex: "2DD4BF") : Color(hex: "101218"))
                 .clipShape(Capsule())
-                .overlay(Capsule().stroke(selected ? Color(hex: "6EE7A8").opacity(0.45) : model.palette.hairline, lineWidth: 1))
+                .overlay(Capsule().stroke(selected ? Color(hex: "2DD4BF") : Color(hex: "242938"), lineWidth: 1))
                 .contentShape(Capsule())
         }
         .buttonStyle(KODEPressButtonStyle())
@@ -125,7 +115,7 @@ struct ChatsListView: View {
                         .foregroundStyle(Color(hex: "07080C"))
                         .padding(.horizontal, 12)
                         .padding(.vertical, 7)
-                        .background(model.palette.accent)
+                        .background(Color(hex: "2DD4BF"))
                         .clipShape(Capsule())
                 }
                 .padding(.horizontal, 16)
@@ -165,7 +155,7 @@ struct ChatsListView: View {
                             }
                         }
                         .listRowBackground(model.palette.surface)
-                        .listRowInsets(EdgeInsets(top: KODESpace.sm, leading: 14, bottom: KODESpace.sm, trailing: 14))
+                        .listRowInsets(EdgeInsets(top: KODESpace.sm, leading: 16, bottom: KODESpace.sm, trailing: 16))
                     }
                     let shownContacts = groupsOnly ? [] : filteredContacts
                     let shownGroups = filteredGroups
@@ -201,11 +191,12 @@ struct ChatsListView: View {
                                         }
                                 }
                                 .listRowBackground(model.palette.surface)
-                                .listRowInsets(EdgeInsets(top: KODESpace.sm, leading: 4, bottom: KODESpace.sm, trailing: 8))
+                                .listRowInsets(EdgeInsets(top: KODESpace.sm, leading: 16, bottom: KODESpace.sm, trailing: 16))
                                 .listRowSeparator(.hidden)
                             } header: {
                                 if !shownGroups.isEmpty {
                                     sectionCategoryHeader(icon: "bubble.left.and.bubble.right.fill", title: "SOHBETLER", count: shownContacts.count)
+                                        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
                                 }
                             }
                         }
@@ -232,10 +223,11 @@ struct ChatsListView: View {
                                         }
                                 }
                                 .listRowBackground(model.palette.surface)
-                                .listRowInsets(EdgeInsets(top: KODESpace.sm, leading: 4, bottom: KODESpace.sm, trailing: 8))
+                                .listRowInsets(EdgeInsets(top: KODESpace.sm, leading: 16, bottom: KODESpace.sm, trailing: 16))
                                 .listRowSeparator(.hidden)
                             } header: {
                                 sectionCategoryHeader(icon: "person.3.fill", title: "GRUPLAR", count: shownGroups.count)
+                                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
                             }
                         }
                     }
@@ -245,6 +237,7 @@ struct ChatsListView: View {
                 .navigationLinkIndicatorVisibility(.hidden)
                 .scrollContentBackground(.hidden)
                 .contentMargins(.top, 0, for: .scrollContent)
+                .contentMargins(.horizontal, 0, for: .scrollContent)
                 .contentMargins(.bottom, 88, for: .scrollContent)
             }
             .background(model.palette.background)
@@ -262,20 +255,14 @@ struct ChatsListView: View {
                 } label: {
                     Image(systemName: "plus")
                         .font(.title2.weight(.bold))
-                        .foregroundStyle(Color(hex: "07120C"))
+                        .foregroundStyle(Color(hex: "07080C"))
                         .frame(width: 56, height: 56)
-                        .background(
-                            LinearGradient(
-                                colors: [Color(hex: "34D399"), model.palette.accent],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
+                        .background(Color(hex: "2DD4BF"))
                         .clipShape(Circle())
-                        .overlay(Circle().stroke(Color(hex: "6EE7A8").opacity(0.45), lineWidth: 1))
-                        .shadow(color: model.palette.accent.opacity(0.32), radius: 12, y: 4)
+                        .overlay(Circle().stroke(Color(hex: "242938"), lineWidth: 1))
+                        .shadow(color: Color(hex: "2DD4BF").opacity(0.28), radius: 12, y: 4)
                 }
-                .padding(.trailing, 18)
+                .padding(.trailing, 16)
                 .padding(.bottom, 96)
                 .accessibilityLabel("Yeni")
             }
@@ -437,7 +424,7 @@ struct ChatsListView: View {
                     .foregroundStyle(model.palette.accent)
             }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 0)
         .padding(.vertical, KODESpace.listRow)
         .frame(maxWidth: .infinity, minHeight: KODESpace.listMinRow, alignment: .leading)
         .contentShape(Rectangle())
@@ -565,7 +552,7 @@ struct ChatsListView: View {
                     Text("Engelli").font(.caption2).foregroundStyle(model.palette.danger)
                 }
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 0)
             .padding(.vertical, KODESpace.listRow)
             .frame(maxWidth: .infinity, minHeight: KODESpace.listMinRow, alignment: .leading)
             .contentShape(Rectangle())

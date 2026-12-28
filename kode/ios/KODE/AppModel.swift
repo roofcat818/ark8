@@ -66,6 +66,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var showCallHistory = false
     @Published var showSettings = false
     @Published var showIdentity = false
+    @Published var showProfileCard = false
+    @Published var worldHubOpenStudio = false
+    @Published var showWelcomeSparkReward = false
     @Published var showFeedActivity = false
     @Published var miniPlayer: FeedVideoCard?
     @Published var incomingBanner: IncomingBanner?
@@ -946,6 +949,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         sessions = snap.sessions
         outbox = snap.outbox
         onboarded = snap.onboarded
+        refreshWelcomeSparkReward()
         restoreSocial(snap)
         if onboarded && !profile.setupComplete && profile.displayName.isEmpty == false {
             profile.setupComplete = true
@@ -1817,6 +1821,37 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         onboarded = true
         persist()
         broadcastProfile()
+        refreshWelcomeSparkReward()
+    }
+
+    private var welcomeSparkKey: String {
+        let name = UserDefaults.standard.string(forKey: "kode.username") ?? kodeID
+        return "kode.welcomeSpark.\(name)"
+    }
+
+    func presentClassicSparkQuestReward() {
+        let seen = UserDefaults.standard.bool(forKey: welcomeSparkKey + ".seen")
+        guard !seen else { return }
+        UserDefaults.standard.set(true, forKey: welcomeSparkKey + ".pending")
+        refreshWelcomeSparkReward()
+    }
+
+    func refreshWelcomeSparkReward() {
+        let pending = UserDefaults.standard.bool(forKey: welcomeSparkKey + ".pending")
+        let seen = UserDefaults.standard.bool(forKey: welcomeSparkKey + ".seen")
+        let owned = ownedSparkItems.contains(SparkStoreCatalog.sparkAvatarItemID)
+        showWelcomeSparkReward = onboarded && pending && !seen && owned
+    }
+
+    func claimWelcomeClassicSpark() {
+        guard ownedSparkItems.contains(SparkStoreCatalog.sparkAvatarItemID) else {
+            showWelcomeSparkReward = false
+            return
+        }
+        equipSparkAvatar()
+        UserDefaults.standard.set(true, forKey: welcomeSparkKey + ".seen")
+        UserDefaults.standard.set(false, forKey: welcomeSparkKey + ".pending")
+        showWelcomeSparkReward = false
     }
 
     func updateProfile(_ mutate: (inout ProfileState) -> Void) {

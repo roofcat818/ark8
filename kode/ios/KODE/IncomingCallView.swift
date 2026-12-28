@@ -1,199 +1,285 @@
 import SwiftUI
 import KODECore
 
+enum CallCardTier {
+    case custom(SparkCharacterID)
+    case classic(Int)
+    case standard
+}
+
 struct IncomingCallView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let call: CallRecord
-    @State private var pulse = false
+
+    var body: some View {
+        FloatingCallCard(
+            call: call,
+            mode: .incoming,
+            quiet: reduceMotion || model.settings.reduceMotion || model.powerModeEnabled
+        )
+        .accessibilityIdentifier("call.incoming")
+    }
+}
+
+struct FloatingCallCard: View {
+    enum Mode { case incoming, active }
+
+    @EnvironmentObject var model: AppModel
+    let call: CallRecord
+    var mode: Mode
+    var quiet: Bool
 
     private var contact: Contact? {
         model.contacts.first(where: { $0.id == call.contactID })
     }
 
-    private var peerCallTheme: SparkCallWallpaperStyle? {
+    private var peerTheme: SparkCallWallpaperStyle? {
         model.resolvedPeerCallTheme(contactID: call.contactID)
     }
 
-    private var sparkCallChar: SparkCharacterID? {
-        peerCallTheme?.character
+    private var tier: CallCardTier {
+        if let character = peerTheme?.character {
+            return .custom(character)
+        }
+        if model.usesSparkAvatar(personID: call.contactID) {
+            let level = model.contacts.first(where: { $0.id == call.contactID }).map { _ in model.questState.level } ?? 1
+            return .classic(max(1, level))
+        }
+        return .standard
     }
 
-    private var sparkCaller: Bool {
-        sparkCallChar == nil && model.usesSparkAvatar(personID: call.contactID)
+    private var border: Color {
+        switch tier {
+        case .custom: return Color(hex: "38BDF8")
+        case .classic(let level): return level >= 5 ? Color(hex: "F5B544") : Color(hex: "2DD4BF")
+        case .standard: return Color(hex: "242938")
+        }
     }
-
-    private var quiet: Bool { reduceMotion || model.settings.reduceMotion }
 
     var body: some View {
-        VStack(spacing: 18) {
-            Text(model.t("call.incoming"))
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 6)
-                .background(Color(hex: "0B111C").opacity(0.62))
-                .clipShape(Capsule())
-                .padding(.top, 16)
-            Spacer(minLength: 8)
-            avatarStage
-            Text(contact?.shownName ?? call.contactName)
-                .font(.largeTitle.weight(.semibold))
-                .foregroundStyle(.white)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 24)
-                .shadow(color: .black.opacity(0.6), radius: 8, y: 2)
-            HStack(spacing: 6) {
-                Image(systemName: "lock.fill")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Color(hex: "6EE7A8"))
-                Text("KODE şifreli arama")
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.white.opacity(0.92))
+        ZStack {
+            Color(hex: "07080C").opacity(0.56)
+                .background(.ultraThinMaterial)
+                .ignoresSafeArea()
+            VStack(spacing: 12) {
+                card
+                Text("Arka plandaki uygulama görünür · Görüşme sırasında küçültülebilir")
+                    .font(.caption2)
+                    .foregroundStyle(Color(hex: "94A3B8"))
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 6)
-            .background(Color(hex: "0B111C").opacity(0.62))
-            .clipShape(Capsule())
-            Spacer(minLength: 8)
-            HStack(spacing: 44) {
-                callButton(
-                    title: "Reddet",
-                    colors: [Color(hex: "F87171"), Color(hex: "DC4C4C")],
-                    icon: "phone.down.fill"
-                ) {
-                    model.declineIncomingCall()
+            .padding(.horizontal, 20)
+        }
+    }
+
+    private var card: some View {
+        VStack(spacing: 0) {
+            headCover
+            VStack(spacing: 8) {
+                avatar
+                    .offset(y: -36)
+                    .padding(.bottom, -28)
+                Text(contact?.shownName ?? call.contactName)
+                    .font(.title2.weight(.heavy))
+                    .foregroundStyle(Color(hex: "F3F4F6"))
+                Text("\((contact?.username).flatMap { $0.isEmpty ? nil : "@\($0)" } ?? "KODE") · KODE uçtan uca şifreli")
+                    .font(.caption)
+                    .foregroundStyle(Color(hex: "94A3B8"))
+                ringtonePill
+                if mode == .active, model.callPhase == "active", let started = model.callConnectedAt {
+                    TimelineView(.periodic(from: started, by: 1)) { context in
+                        Text(Self.clock(context.date.timeIntervalSince(started)))
+                            .font(.title3.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(Color(hex: "F3F4F6"))
+                    }
                 }
-                callButton(
-                    title: "Kabul",
-                    colors: [Color(hex: "34D399"), Color(hex: "2DD4BF")],
-                    icon: "phone.fill"
-                ) {
-                    model.answerIncomingCall()
+                if mode == .incoming {
+                    incomingControls
+                } else {
+                    activeControls
                 }
             }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 16)
-            .background {
-                RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .fill(.ultraThinMaterial)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 28, style: .continuous)
-                            .fill(Color(hex: "0B111C").opacity(0.55))
-                    )
-            }
+            .padding(.horizontal, 16)
             .padding(.bottom, 16)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background {
-            background.ignoresSafeArea()
-        }
-        .onAppear {
-            guard !quiet else { return }
-            withAnimation(.easeOut(duration: 1.4).repeatForever(autoreverses: false)) {
-                pulse = true
+        .background(Color(hex: "101218"))
+        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .stroke(border, lineWidth: 1.5)
+        )
+        .shadow(color: .black.opacity(0.72), radius: 24, y: 12)
+    }
+
+    private var headCover: some View {
+        ZStack(alignment: .top) {
+            coverBackground
+                .frame(height: coverHeight)
+            HStack {
+                Text(mode == .incoming ? "● Arıyor..." : "● Canlı")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(Color(hex: "2DD4BF"))
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(Color(hex: "07080C").opacity(0.68))
+                    .clipShape(Capsule())
+                Spacer()
+                Text(tierLabel)
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(Color(hex: "F3F4F6"))
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(Color(hex: "07080C").opacity(0.68))
+                    .clipShape(Capsule())
             }
+            .padding(10)
         }
-        .accessibilityIdentifier("call.incoming")
+    }
+
+    private var coverHeight: CGFloat {
+        switch tier {
+        case .custom: return 116
+        case .classic: return 96
+        case .standard: return 66
+        }
     }
 
     @ViewBuilder
-    private var background: some View {
-        if let peerCallTheme {
-            SparkCallBackdrop(character: peerCallTheme.character, wallpaperStyle: peerCallTheme, quiet: quiet, settled: false)
-        } else if sparkCaller {
-            TimelineView(.animation(minimumInterval: quiet ? 10 : 1.0 / 24.0, paused: quiet)) { context in
-                let t = context.date.timeIntervalSinceReferenceDate
-                LinearGradient(
-                    colors: [
-                        Color(hex: "1A1208"),
-                        Color(hex: "3B2410"),
-                        Color(hex: "F5B544").opacity(0.55),
-                        Color(hex: "F472B6").opacity(0.35),
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                .hueRotation(.degrees(quiet ? 0 : t * 18))
-            }
-        } else {
+    private var coverBackground: some View {
+        switch tier {
+        case .custom(let character):
+            SparkCallBackdrop(character: character, wallpaperStyle: peerTheme, quiet: quiet, settled: mode == .active)
+        case .classic(let level):
             LinearGradient(
-                colors: [Color(hex: "0B111C"), Color(hex: "132033"), Color(hex: "0B111C")],
-                startPoint: .top,
-                endPoint: .bottom
+                colors: level >= 5
+                    ? [Color(hex: "102028"), Color(hex: "1F1B12")]
+                    : (level >= 3 ? [Color(hex: "0D1B22"), Color(hex: "12262E")] : [Color(hex: "0E1820"), Color(hex: "13222B")]),
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
             )
+        case .standard:
+            LinearGradient(colors: [Color(hex: "131722"), Color(hex: "101218")], startPoint: .top, endPoint: .bottom)
         }
     }
 
-    private var avatarStage: some View {
-        Group {
-            if let sparkCallChar {
-                SparkCallStageView(character: sparkCallChar, size: 186, quiet: quiet, ringing: true, settled: false, speaking: false)
-            } else {
-                standardAvatarStage
-            }
+    private var tierLabel: String {
+        switch tier {
+        case .custom(let character): return character.displayName
+        case .classic(let level): return "Klasik Spark · Sv \(level)"
+        case .standard: return "Şifreli Kart"
         }
     }
 
-    private var standardAvatarStage: some View {
-        ZStack {
-            if !quiet {
-                ForEach(0..<3, id: \.self) { index in
-                    Circle()
-                        .stroke((sparkCaller ? Color(hex: "F5B544") : model.palette.accent).opacity(pulse ? 0 : 0.7), lineWidth: 3)
-                        .frame(width: pulse ? 168 + CGFloat(index) * 42 : 118, height: pulse ? 168 + CGFloat(index) * 42 : 118)
-                        .animation(
-                            .easeOut(duration: 1.4).repeatForever(autoreverses: false).delay(Double(index) * 0.28),
-                            value: pulse
-                        )
+    @ViewBuilder
+    private var avatar: some View {
+        switch tier {
+        case .custom(let character):
+            SparkCallStageView(character: character, size: 92, quiet: quiet, ringing: mode == .incoming, settled: mode == .active, speaking: false)
+        case .classic:
+            KAvatar(name: contact?.shownName ?? call.contactName, personID: call.contactID, size: 84, animated: !quiet)
+                .overlay(Circle().stroke(border, lineWidth: 3))
+        case .standard:
+            KAvatar(name: contact?.shownName ?? call.contactName, personID: call.contactID, size: 84, animated: false)
+                .overlay(Circle().stroke(Color(hex: "242938"), lineWidth: 2))
+        }
+    }
+
+    private var ringtonePill: some View {
+        Text(ringtoneLabel)
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(Color(hex: "94A3B8"))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .background(Color(hex: "181C26"))
+            .clipShape(Capsule())
+            .overlay(Capsule().stroke(Color(hex: "242938"), lineWidth: 1))
+    }
+
+    private var ringtoneLabel: String {
+        switch tier {
+        case .custom(let character): return "♪ \(character.displayName) zili"
+        case .classic(let level): return level >= 3 ? "♪ Kıvılcım Tonu" : "♪ KODE Standart Zil"
+        case .standard: return "♪ KODE Şifreli Zil"
+        }
+    }
+
+    private var incomingControls: some View {
+        HStack(spacing: 8) {
+            Button("Reddet") { model.declineIncomingCall() }
+                .font(.subheadline.weight(.heavy))
+                .foregroundStyle(Color(hex: "F87171"))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .background(Color(hex: "F87171").opacity(0.16))
+                .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 15).stroke(Color(hex: "F87171"), lineWidth: 1))
+            Button("Kabul Et") { model.answerIncomingCall() }
+                .font(.subheadline.weight(.heavy))
+                .foregroundStyle(Color(hex: "042F2E"))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .background(Color(hex: "2DD4BF"))
+                .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+        }
+        .padding(.top, 8)
+    }
+
+    private var activeControls: some View {
+        VStack(spacing: 8) {
+            Button("Küçült") { model.callMinimized = true }
+                .font(.caption.weight(.bold))
+                .foregroundStyle(Color(hex: "94A3B8"))
+            HStack(spacing: 6) {
+                compactControl("Mikrofon", icon: model.callMuted ? .micOff : .mic, on: !model.callMuted) {
+                    model.setCallMuted(!model.callMuted)
                 }
-            }
-            if sparkCaller {
-                ForEach(0..<8, id: \.self) { index in
-                    Image(systemName: "sparkle")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(Color(hex: "FFF4C2"))
-                        .offset(sparkOffset(index))
-                        .opacity(quiet ? 0.8 : (pulse ? 0.25 : 1))
+                compactControl("Hoparlör", icon: model.callSpeaker ? .speaker : .speakerOff, on: model.callSpeaker) {
+                    model.setCallSpeaker(!model.callSpeaker)
                 }
+                compactControl("Kamera", icon: model.callCameraOn ? .camera : .cameraOff, on: model.callCameraOn) {
+                    model.toggleCallCamera()
+                }
+                Button {
+                    model.endCall()
+                } label: {
+                    VStack(spacing: 4) {
+                        KODEIcon(kind: .leave, size: 16)
+                        Text("Bitir").font(.system(size: 9, weight: .bold))
+                    }
+                    .foregroundStyle(Color(hex: "F87171"))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 9)
+                    .background(Color(hex: "F87171").opacity(0.18))
+                    .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                }
+                .accessibilityIdentifier("call.hangup")
             }
-            KAvatar(
-                name: contact?.shownName ?? call.contactName,
-                personID: call.contactID,
-                size: 132,
-                animated: !quiet
-            )
-            .shadow(color: (sparkCaller ? Color(hex: "F5B544") : model.palette.accent).opacity(0.7), radius: 22)
         }
-        .frame(width: 260, height: 260)
+        .padding(.top, 8)
     }
 
-    private func sparkOffset(_ index: Int) -> CGSize {
-        let angle = Double(index) / 8 * .pi * 2 - .pi / 2
-        let radius: CGFloat = pulse && !quiet ? 118 : 92
-        return CGSize(width: CGFloat(cos(angle)) * radius, height: CGFloat(sin(angle)) * radius)
+    private static func clock(_ interval: TimeInterval) -> String {
+        let seconds = max(0, Int(interval))
+        return String(format: "%d:%02d", seconds / 60, seconds % 60)
     }
 
-    private func callButton(title: String, colors: [Color], icon: String, action: @escaping () -> Void) -> some View {
+    private func compactControl(_ title: String, icon: KODEIconKind, on: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(spacing: 10) {
-                Image(systemName: icon)
-                    .font(.title2.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 74, height: 74)
-                    .background(
-                        LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
-                    )
-                    .clipShape(Circle())
-                    .overlay(Circle().stroke(Color.white.opacity(0.24), lineWidth: 1))
-                    .shadow(color: (colors.first ?? .clear).opacity(0.35), radius: 14, y: 6)
-                Text(title)
-                    .font(KODEType.caption.weight(.semibold))
-                    .foregroundStyle(.white)
+            VStack(spacing: 4) {
+                KODEIcon(kind: icon, size: 16)
+                Text(title).font(.system(size: 9, weight: .bold))
             }
+            .foregroundStyle(on ? Color(hex: "2DD4BF") : Color(hex: "94A3B8"))
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 9)
+            .background(on ? Color(hex: "2DD4BF").opacity(0.14) : Color(hex: "181C26"))
+            .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .stroke(on ? Color(hex: "2DD4BF") : Color(hex: "242938"), lineWidth: 1)
+            )
         }
         .buttonStyle(KODEPressButtonStyle())
-        .accessibilityLabel(title)
     }
 }
 

@@ -164,38 +164,23 @@ struct IdentityProfileSettings: View {
 
                 KODEGroupedCard(title: "Avatar Seç") {
                     VStack(spacing: 12) {
-                        AvatarPresetPicker { preset in
+                        AvatarPresetPicker(includeSpark: false) { preset in
                             model.chooseAvatarPreset(preset)
                         }
-                        if model.activeSparkCharacter != nil {
-                            VStack(alignment: .leading, spacing: 10) {
-                                Toggle("Profil kapağı", isOn: Binding(
-                                    get: { model.profile.profileCoverEnabled },
-                                    set: { model.setProfileCoverEnabled($0) }
-                                ))
-                                .font(KODEType.body.weight(.semibold))
-                                .foregroundStyle(model.palette.text)
-                                .tint(model.palette.accent)
-
-                                if model.profile.profileCoverEnabled {
-                                    SparkProfileCoverPickerStrip { style in
-                                        model.setProfileCoverStyle(style)
-                                    }
-                                }
-                                Text("Karaktere özel profil kapağı yalnızca Spark avatar kullanıcılarında aktiftir ve profil kartında arkadaşlarınla paylaşılır.")
-                                    .font(KODEType.caption)
-                                    .foregroundStyle(model.palette.secondary)
-                            }
-                            .padding(.top, 4)
+                        Button("Spark avatar, kapak ve Sesli İmza K-World Stüdyom’da") {
+                            model.selectedTab = 2
+                            model.worldHubOpenStudio = true
+                            model.showSettings = false
                         }
+                        .font(KODEType.caption.weight(.semibold))
+                        .foregroundStyle(model.palette.accent)
                     }
                     .padding(14)
                     .frame(maxWidth: .infinity)
                 }
                 settingsFooter("Fotoğraf yerine avatar kullanmak istersen buradan seçebilirsin.")
 
-                SparkleMistikProfileSection()
-                settingsFooter("Satın aldığın Spark karakterlerini, çerçevelerini, ek özel Alan avatarlarını ve Alan davet kartı tasarımlarını üst çubuktaki Spark menüsünden (Stüdyom) yönetebilirsin.")
+                settingsFooter("Spark avatar, kapak, zil ve Sesli İmza K-World Stüdyom’da durur.")
 
                 KODEGroupedCard(title: "Kimlik") {
                     VStack(alignment: .leading, spacing: 10) {

@@ -69,6 +69,18 @@ struct KWorldHubView: View {
             scope = kworld ? .kworld : .arkadaslar
             tab = .akis
         }
+        .onChange(of: model.worldHubOpenStudio) { _, open in
+            if open {
+                tab = .studyo
+                model.worldHubOpenStudio = false
+            }
+        }
+        .onAppear {
+            if model.worldHubOpenStudio {
+                tab = .studyo
+                model.worldHubOpenStudio = false
+            }
+        }
     }
 
     private var header: some View {
@@ -82,22 +94,39 @@ struct KWorldHubView: View {
                     .foregroundStyle(Color(hex: "A1A7B5"))
             }
             Spacer()
-            Text("\(SparkPoints.displayText(fifths: model.sparkBalanceFifths)) Spark")
-                .font(.caption.weight(.heavy))
-                .foregroundStyle(Color(hex: "FDE68A"))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 7)
-                .background(Color(hex: "140D22"))
-                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(
-                            LinearGradient(colors: [Color(hex: "A855F7"), Color(hex: "EC4899"), Color(hex: "F59E0B")], startPoint: .leading, endPoint: .trailing),
-                            lineWidth: 1.5
+            HStack(spacing: 8) {
+                Text("\(SparkPoints.displayText(fifths: model.sparkBalanceFifths)) Spark")
+                    .font(.caption.weight(.heavy))
+                    .foregroundStyle(Color(hex: "FDE68A"))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .background(Color(hex: "140D22"))
+                    .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .stroke(
+                                LinearGradient(colors: [Color(hex: "A855F7"), Color(hex: "EC4899"), Color(hex: "F59E0B")], startPoint: .leading, endPoint: .trailing),
+                                lineWidth: 1.5
+                            )
+                    )
+                Button {
+                    model.showFeedCreateSheet = true
+                } label: {
+                    KODEIcon(kind: .plus, size: 16, stroke: 1.9)
+                        .foregroundStyle(Color(hex: "F4F7FB"))
+                        .frame(width: 36, height: 36)
+                        .background(Color(hex: "101218"))
+                        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                .stroke(Color(hex: "242938"), lineWidth: 1)
                         )
-                )
+                }
+                .buttonStyle(KODEPressButtonStyle())
+                .accessibilityLabel("Gönderi veya hikaye paylaş")
+            }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 16)
     }
 
     private var tabPills: some View {
@@ -124,7 +153,7 @@ struct KWorldHubView: View {
                     .buttonStyle(KODEPressButtonStyle())
                 }
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 16)
         }
     }
 
@@ -153,7 +182,7 @@ struct KWorldHubView: View {
                     worldFeed
                 }
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 16)
             .padding(.bottom, 88)
         }
     }
@@ -394,6 +423,12 @@ struct KWorldHubView: View {
                     Text("DOKUNSAL & SESLİ İMZA")
                         .font(.caption.weight(.heavy))
                         .foregroundStyle(Color(hex: "2DD4BF"))
+                    Toggle("Sesli İmza", isOn: Binding(
+                        get: { UserDefaults.standard.object(forKey: "kode.sparkSignatureEnabled") as? Bool ?? true },
+                        set: { UserDefaults.standard.set($0, forKey: "kode.sparkSignatureEnabled") }
+                    ))
+                    .tint(Color(hex: "2DD4BF"))
+                    .foregroundStyle(.white)
                     HStack {
                         Button("Sesli İmza") {
                             SparkSignatureEngine.shared.playSparkla(character: model.activeSparkCharacter)
@@ -418,7 +453,7 @@ struct KWorldHubView: View {
                 .background(Color(hex: "101218"))
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 16)
             .padding(.bottom, 88)
         }
     }
@@ -505,7 +540,7 @@ struct KWorldHubView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 16)
             .padding(.bottom, 88)
         }
     }

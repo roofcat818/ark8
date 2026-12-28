@@ -18,6 +18,12 @@ struct RootView: View {
                     .transition(.opacity)
             }
 
+            if model.onboarded, !model.locked, model.showWelcomeSparkReward {
+                WelcomeSparkRewardView()
+                    .zIndex(80)
+                    .transition(.opacity)
+            }
+
             if model.dissolving {
                 model.palette.background
                     .ignoresSafeArea()
@@ -128,17 +134,24 @@ struct RootView: View {
         } message: {
             Text("KODE şifreli arama için mikrofon izni gerekli. Ayarlar’dan mikrofonu açabilirsiniz.")
         }
-        .fullScreenCover(item: Binding(
-            get: { (model.callMinimized || model.isAlanHangout) ? nil : model.activeCall },
-            set: { newValue in
-                if newValue == nil, model.activeCall != nil {
-                    model.callMinimized = true
+        .overlay {
+            if let call = model.activeCall, !model.callMinimized, !model.isAlanHangout {
+                if call.contactID.hasPrefix("g:")
+                    || model.callCameraOn
+                    || model.remoteWebRTCVideo
+                    || model.remoteCallJPEG != nil
+                    || model.remoteScreenShare {
+                    VoiceCallView(call: call)
+                        .transition(.opacity.combined(with: .scale(scale: 0.98)))
+                } else {
+                    FloatingCallCard(
+                        call: call,
+                        mode: .active,
+                        quiet: model.settings.reduceMotion || model.powerModeEnabled
+                    )
+                    .transition(.opacity.combined(with: .scale(scale: 0.98)))
                 }
             }
-        )) { call in
-            VoiceCallView(call: call)
-            .toolbar(.hidden, for: .tabBar)
-            .transition(.opacity.combined(with: .scale(scale: 0.98)))
         }
         .buttonStyle(KODEPressButtonStyle())
     }
@@ -230,119 +243,39 @@ struct KODEPrivacyShieldView: View {
             GeometryReader { geo in
                 let w = geo.size.width
                 let h = geo.size.height
+                let glow = quiet ? 0.18 : (0.16 + 0.05 * sin(t * 1.05))
 
                 ZStack {
-                    // 100% opaque midnight-slate backdrop — zero underlying content bleed
-                    LinearGradient(
-                        colors: [
-                            Color(hex: "080C15"),
-                            Color(hex: "0E1626"),
-                            Color(hex: "121C30"),
-                            Color(hex: "090E18")
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-
-                    // Soft, restful twilight ambient halos (indigo/violet + warm rose-gold, not green-heavy)
+                    Color(hex: "07080C")
                     Circle()
                         .fill(
                             RadialGradient(
-                                colors: [Color(hex: "6366F1").opacity(glowOpacity), Color.clear],
+                                colors: [Color(hex: "2DD4BF").opacity(glow), Color.clear],
                                 center: .center,
-                                startRadius: 10,
-                                endRadius: max(w, h) * 0.42
+                                startRadius: 12,
+                                endRadius: max(w, h) * 0.38
                             )
                         )
-                        .frame(width: w * 0.9, height: w * 0.9)
-                        .offset(x: -w * 0.24, y: -h * 0.22)
-
-                    Circle()
-                        .fill(
-                            RadialGradient(
-                                colors: [Color(hex: "EC4899").opacity(glowOpacity * 0.72), Color.clear],
-                                center: .center,
-                                startRadius: 10,
-                                endRadius: max(w, h) * 0.36
-                            )
-                        )
-                        .frame(width: w * 0.78, height: w * 0.78)
-                        .offset(x: w * 0.28, y: h * 0.24)
-
-                    // Subtle drifting micro-sparks
-                    ForEach(0..<4, id: \.self) { idx in
-                        let offsets: [(CGFloat, CGFloat)] = [(-0.24, -0.11), (0.26, -0.08), (-0.20, 0.13), (0.22, 0.11)]
-                        let driftY = quiet ? 0 : CGFloat(sin(t * 1.1 + Double(idx) * 1.6) * 5.0)
-                        let twinkle = quiet ? 0.55 : (0.35 + 0.40 * (0.5 + 0.5 * sin(t * 1.5 + Double(idx) * 1.3)))
-                        let tint: Color = idx == 0 ? KODESparkPalette.gold : (idx == 1 ? KODESparkPalette.cyan : (idx == 2 ? KODESparkPalette.pink : KODESparkPalette.violet))
-                        SparkEmblemShape(pinch: 0.18)
-                            .fill(tint)
-                            .frame(width: idx.isMultiple(of: 2) ? 8 : 6, height: idx.isMultiple(of: 2) ? 8 : 6)
-                            .position(x: w * (0.5 + offsets[idx].0), y: h * (0.5 + offsets[idx].1) + driftY)
-                            .opacity(twinkle)
-                    }
-
-                    // Centerpiece: KODE emblem + gentle orbital ring + clean wordmark
-                    VStack(spacing: 18) {
-                        ZStack {
-                            Circle()
-                                .fill(
-                                    RadialGradient(
-                                        colors: [
-                                            Color(hex: "38BDF8").opacity(glowOpacity * 0.85),
-                                            Color(hex: "A855F7").opacity(glowOpacity * 0.45),
-                                            Color.clear
-                                        ],
-                                        center: .center,
-                                        startRadius: 16,
-                                        endRadius: 82
-                                    )
-                                )
-                                .frame(width: 164, height: 164)
-                                .scaleEffect(breathe)
-
-                            Circle()
-                                .strokeBorder(
-                                    AngularGradient(
-                                        colors: [
-                                            Color(hex: "38BDF8").opacity(0.42),
-                                            Color(hex: "A855F7").opacity(0.32),
-                                            Color(hex: "EC4899").opacity(0.28),
-                                            Color(hex: "F5B544").opacity(0.32),
-                                            Color(hex: "38BDF8").opacity(0.42)
-                                        ],
-                                        center: .center,
-                                        angle: .degrees(ringAngle)
-                                    ),
-                                    lineWidth: 1.25
-                                )
-                                .frame(width: 108, height: 108)
-
-                            Circle()
-                                .fill(Color(hex: "111827").opacity(0.92))
-                                .frame(width: 92, height: 92)
-                                .overlay(
-                                    Circle().stroke(Color.white.opacity(0.08), lineWidth: 1)
-                                )
-
-                            KODELogo(size: 56)
-                                .scaleEffect(breathe)
+                        .frame(width: w * 0.92, height: w * 0.92)
+                    VStack(spacing: 16) {
+                        KODELogo(size: 72)
+                            .scaleEffect(quiet ? 1 : breathe)
+                        Text("KODE")
+                            .font(.system(size: 22, weight: .bold, design: .rounded))
+                            .tracking(5)
+                            .foregroundStyle(Color(hex: "F3F4F6"))
+                        HStack(spacing: 6) {
+                            Image(systemName: "lock.fill")
+                                .font(.system(size: 10, weight: .semibold))
+                            Text("Uçtan uca şifreli")
+                                .font(.caption.weight(.semibold))
                         }
-
-                        VStack(spacing: 6) {
-                            Text("KODE")
-                                .font(.system(size: 20, weight: .bold, design: .rounded))
-                                .tracking(5)
-                                .foregroundStyle(Color(hex: "E6EDF7"))
-                            HStack(spacing: 5) {
-                                Image(systemName: "lock.fill")
-                                    .font(.system(size: 10, weight: .semibold))
-                                    .foregroundStyle(Color(hex: "8A97AD"))
-                                Text("Uçtan uca şifreli")
-                                    .font(.caption.weight(.medium))
-                                    .foregroundStyle(Color(hex: "8A97AD"))
-                            }
-                        }
+                        .foregroundStyle(Color(hex: "2DD4BF"))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Color(hex: "101218"))
+                        .clipShape(Capsule())
+                        .overlay(Capsule().stroke(Color(hex: "242938"), lineWidth: 1))
                     }
                 }
                 .frame(width: w, height: h)

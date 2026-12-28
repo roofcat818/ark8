@@ -17,6 +17,11 @@ final class SparkSignatureEngine {
     }
 
     func playSparkla(character: SparkCharacterID?) {
+        let enabled = UserDefaults.standard.object(forKey: "kode.sparkSignatureEnabled") as? Bool ?? true
+        guard enabled else {
+            playHapticSendTick()
+            return
+        }
         playSignature(character: character, sendTick: false)
     }
 

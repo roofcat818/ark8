@@ -134,6 +134,9 @@ struct MainTabView: View {
         .sheet(isPresented: $model.showSettings) {
             SettingsHubView()
         }
+        .sheet(isPresented: $model.showProfileCard) {
+            ProfileCardView()
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if model.regionBlocked {
                 Text("KODE şu an yalnızca Türkiye'de kullanılabilir.")
@@ -263,62 +266,34 @@ struct MainTabView: View {
 struct KODEPersistentTopBar: View {
     @EnvironmentObject var model: AppModel
 
-    /// iPhone SE is 320pt wide. Shrink hit targets before anything can overlap.
     private var width: CGFloat { UIScreen.main.bounds.width }
     private var compact: Bool { width <= 375 }
-    private var iconSide: CGFloat { width <= 320 ? 32 : (compact ? 36 : 38) }
-    private var iconSpacing: CGFloat { width <= 320 ? 2 : 4 }
     private var barHeight: CGFloat { UIDevice.current.userInterfaceIdiom == .pad ? 68 : (compact ? 58 : 62) }
-    private var logoSide: CGFloat { compact ? 28 : 32 }
-    private var avatarSide: CGFloat { compact ? 34 : 40 }
-    /// Noticeable next to the logo without crowding the bar (bar height 58-62).
-    private var headerAvatarSide: CGFloat { width <= 320 ? 32 : (compact ? 36 : 40) }
 
     var body: some View {
-        HStack(spacing: 8) {
-            Button { model.showSettings = true } label: {
-                HStack(spacing: compact ? 8 : 10) {
-                    KODELogo(size: logoSide)
-                        .allowsHitTesting(false)
-                    // Own profile avatar on every tab, Akis included. Inner gestures disabled
-                    // inside this capsule so tapping K, the avatar, or between them opens Settings.
-                    KAvatar(
-                        name: model.ownFeedAuthorName(),
-                        personID: model.kodeID,
-                        size: headerAvatarSide,
-                        animated: true
-                    )
-                    .allowsHitTesting(false)
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(Color(hex: "181C26").opacity(0.94))
-                .clipShape(Capsule())
-                .overlay(Capsule().stroke(Color(hex: "242938"), lineWidth: 1))
-                .contentShape(Capsule())
+        HStack(spacing: 10) {
+            KODEHeaderMark()
+            Button {
+                KODEKeyboard.dismiss()
+                model.showProfileCard = true
+            } label: {
+                KAvatar(
+                    name: model.ownFeedAuthorName(),
+                    personID: model.kodeID,
+                    size: 36,
+                    animated: true
+                )
+                .clipShape(Circle())
             }
             .buttonStyle(KODEPressButtonStyle())
-            .accessibilityLabel("Ayarlar")
-            .fixedSize()
-            Spacer(minLength: 6)
-            GucModuTopButton(compact: compact || width <= 393)
-            HStack(spacing: width <= 393 ? 2 : iconSpacing) {
-                FeedCreateTopButton(side: iconSide)
-                topIcon(.phone, label: "Aramalar", badge: model.missedCallCount) {
-                    model.showCallHistory = true
-                }
-                topIcon(.bell, label: "Bildirimler", badge: model.unreadActivityCount, dotOnly: true) {
-                    model.showFeedActivity.toggle()
-                }
-                NowPlayingTopButton(side: iconSide)
-                SparkTopButton(side: iconSide)
+            .accessibilityLabel("Profil Kartı")
+            Spacer(minLength: 8)
+            HStack(spacing: 8) {
+                GucModuTopButton()
+                MusicHeaderButton()
+                NotificationHeaderButton()
+                SparkTopButton(side: 36)
             }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 5)
-            .background(Capsule().fill(Color(hex: "101218")))
-            .clipShape(Capsule())
-            .overlay(Capsule().stroke(Color(hex: "2DD4BF").opacity(0.42), lineWidth: 1))
-            .shadow(color: Color(hex: "2DD4BF").opacity(0.18), radius: 8, y: 1)
         }
         .padding(.horizontal, 16)
         .frame(maxWidth: .infinity)
@@ -330,69 +305,113 @@ struct KODEPersistentTopBar: View {
                 .frame(height: 1)
         }
     }
+}
 
-    private func topIcon(_ icon: KODEIconKind, label: String, badge: Int, dotOnly: Bool = false, action: @escaping () -> Void) -> some View {
+struct KODEHeaderMark: View {
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [Color(hex: "161B26"), Color(hex: "0D1017")],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+            Capsule()
+                .fill(Color.white)
+                .frame(width: 3.2, height: 18)
+                .offset(x: -5.4)
+            Path { path in
+                path.move(to: CGPoint(x: 14.2, y: 9.2))
+                path.addLine(to: CGPoint(x: 23.4, y: 17))
+                path.addLine(to: CGPoint(x: 14.2, y: 24.8))
+            }
+            .stroke(Color(hex: "2DD4BF"), style: StrokeStyle(lineWidth: 3.1, lineCap: .round, lineJoin: .round))
+        }
+        .frame(width: 34, height: 34)
+        .overlay(
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .stroke(Color(hex: "242938"), lineWidth: 1)
+        )
+        .accessibilityHidden(true)
+    }
+}
+
+struct MatteHeaderButton<Content: View>: View {
+    var active: Bool = false
+    var action: () -> Void
+    @ViewBuilder var content: Content
+
+    var body: some View {
         Button(action: {
             KODEKeyboard.dismiss()
             action()
         }) {
-            ZStack(alignment: .topTrailing) {
-                KODEIcon(kind: icon, size: compact ? 16 : 18)
-                    .foregroundStyle(model.palette.text)
-                    .frame(width: iconSide, height: iconSide)
-                if badge > 0 {
-                    if dotOnly {
-                        Circle()
-                            .fill(model.palette.accent)
-                            .frame(width: 7, height: 7)
-                            .padding(3)
-                    } else {
-                        Text(badge > 9 ? "9+" : "\(badge)")
-                            .font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 3)
-                            .padding(.vertical, 1)
-                            .background(model.palette.danger)
-                            .clipShape(Capsule())
-                            .padding(2)
-                    }
-                }
-            }
-            .frame(width: iconSide, height: iconSide)
+            content
+                .frame(width: 36, height: 36)
+                .background(active ? Color(hex: "2DD4BF").opacity(0.16) : Color(hex: "101218"))
+                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .stroke(active ? Color(hex: "2DD4BF") : Color(hex: "242938"), lineWidth: 1)
+                )
         }
-        .accessibilityLabel(label)
+        .buttonStyle(KODEPressButtonStyle())
     }
 }
 
 struct GucModuTopButton: View {
     @EnvironmentObject var model: AppModel
-    var compact: Bool = false
 
     var body: some View {
-        Button {
+        MatteHeaderButton(active: model.powerModeEnabled) {
             model.togglePowerMode()
-        } label: {
-            HStack(spacing: 4) {
-                KODEIcon(kind: .bolt, size: 13, stroke: 1.7)
-                if !compact {
-                    Text("Güç Modu")
-                        .font(.caption2.weight(.semibold))
-                        .lineLimit(1)
-                }
-            }
-            .foregroundStyle(model.powerModeEnabled ? Color.black : model.palette.text)
-            .padding(.horizontal, compact ? 8 : 10)
-            .frame(height: 28)
-            .background(model.powerModeEnabled ? Color(hex: "2DD4BF") : Color(hex: "1A2436"))
-            .clipShape(Capsule())
-            .overlay(
-                Capsule().stroke(model.powerModeEnabled ? Color(hex: "2DD4BF") : Color(hex: "243047"), lineWidth: 1)
-            )
+        } content: {
+            KODEIcon(kind: .bolt, size: 16, stroke: 1.7)
+                .foregroundStyle(model.powerModeEnabled ? Color(hex: "2DD4BF") : Color(hex: "F4F7FB"))
         }
-        .buttonStyle(KODEPressButtonStyle())
         .accessibilityLabel("Güç Modu")
         .accessibilityValue(model.powerModeEnabled ? "Açık" : "Kapalı")
         .accessibilityAddTraits(model.powerModeEnabled ? .isSelected : [])
+    }
+}
+
+struct MusicHeaderButton: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        MatteHeaderButton {
+            model.showNowPlaying = true
+        } content: {
+            Image(systemName: "music.note")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Color(hex: "F4F7FB"))
+        }
+        .accessibilityLabel("Müzik")
+    }
+}
+
+struct NotificationHeaderButton: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        MatteHeaderButton {
+            model.showFeedActivity.toggle()
+        } content: {
+            ZStack(alignment: .topTrailing) {
+                KODEIcon(kind: .bell, size: 16)
+                    .foregroundStyle(Color(hex: "F4F7FB"))
+                    .frame(width: 36, height: 36)
+                if model.unreadActivityCount > 0 {
+                    Circle()
+                        .fill(Color(hex: "2DD4BF"))
+                        .frame(width: 7, height: 7)
+                        .padding(6)
+                }
+            }
+        }
+        .accessibilityLabel("Bildirimler")
     }
 }
 
@@ -411,22 +430,15 @@ struct FeedCreateTopButton: View {
             ZStack {
                 if onFeed {
                     Circle()
-                        .fill(
-                            LinearGradient(
-                                colors: [Color(hex: "5EEAD4"), Color(hex: "2DD4BF"), Color(hex: "14B8A6")],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
+                        .fill(Color(hex: "2DD4BF"))
                         .frame(width: discSide, height: discSide)
                         .overlay(
-                            Circle().stroke(Color.white.opacity(0.32), lineWidth: 1)
+                            Circle().stroke(Color(hex: "242938"), lineWidth: 1)
                         )
-                        .shadow(color: Color(hex: "2DD4BF").opacity(0.38), radius: 4, y: 1)
                         .scaleEffect(bounce && !quiet ? 1.07 : 1)
                 }
                 KODEIcon(kind: .plus, size: side > 34 ? 16 : 14, stroke: 1.9)
-                    .foregroundStyle(onFeed ? Color(hex: "081018") : model.palette.text)
+                    .foregroundStyle(onFeed ? Color(hex: "07080C") : model.palette.text)
             }
             .frame(width: side, height: side)
             .contentShape(Circle())

@@ -1008,7 +1008,7 @@ struct MiniMasaBar: View {
                 }
                 MasaLiveControls(style: .compact)
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 16)
             .padding(.vertical, 10)
             .background(AlanSahneTheme.surface)
             .overlay(alignment: .top) {

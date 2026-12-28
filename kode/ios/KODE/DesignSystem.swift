@@ -71,9 +71,9 @@ struct KODELogo: View {
             .clipShape(RoundedRectangle(cornerRadius: size * 0.223, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: size * 0.223, style: .continuous)
-                    .stroke(Color(hex: "34D399").opacity(0.55), lineWidth: max(0.8, size * 0.035))
+                    .stroke(Color(hex: "2DD4BF").opacity(0.55), lineWidth: max(0.8, size * 0.035))
             )
-            .shadow(color: Color(hex: "34D399").opacity(0.38), radius: size * 0.16, y: 0)
+            .shadow(color: Color(hex: "2DD4BF").opacity(0.28), radius: size * 0.16, y: 0)
             .accessibilityHidden(true)
     }
 }
