@@ -71,6 +71,7 @@ export class AccountDirectory extends DurableObject<Env> {
     if (request.method === "POST" && url.pathname === "/preview") return this.preview(body);
     if (request.method === "POST" && url.pathname === "/voip/put") return this.putVoip(body, request);
     if (request.method === "POST" && url.pathname === "/voip/get") return this.getVoip(body);
+    if (request.method === "POST" && url.pathname === "/resolve-members") return this.resolveMembers(body);
     return json(404, { ok: false, c: "not_found" });
   }
 
@@ -241,7 +242,30 @@ export class AccountDirectory extends DurableObject<Env> {
     return json(200, { ok: true });
   }
 
-  private async getVoip(body: Record<string, unknown>): Promise<Response> {
+  private async resolveMembers(body: Record<string, unknown>): Promise<Response> {
+    const raw = Array.isArray(body.identities) ? body.identities : [];
+    const seen = new Set<string>();
+    const profiles: Array<{ identity: string; username: string; displayName: string }> = [];
+    for (const item of raw) {
+      if (typeof item !== "string") continue;
+      const id = item.toLowerCase();
+      if (!/^[0-9a-f]{64}$/.test(id) || seen.has(id)) continue;
+      seen.add(id);
+      if (seen.size > 100) break;
+      const username = await this.ctx.storage.get<string>(`id:${id}`);
+      if (!username) continue;
+      const record = await this.ctx.storage.get<AccountRecord>(`user:${username}`);
+      if (!record || record.discoverable === false) continue;
+      profiles.push({
+        identity: record.identity,
+        username: record.username,
+        displayName: record.displayName || record.username,
+      });
+    }
+    return json(200, { ok: true, profiles });
+  }
+
+    private async getVoip(body: Record<string, unknown>): Promise<Response> {
     const identity = typeof body.identity === "string" ? body.identity.toLowerCase() : "";
     if (!/^[0-9a-f]{64}$/.test(identity)) return json(400, { ok: false, c: "bad_voip" });
     const token = (await this.ctx.storage.get<string>(`voip:${identity}`)) ?? "";

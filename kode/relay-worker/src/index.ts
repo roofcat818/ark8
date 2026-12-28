@@ -43,6 +43,7 @@ import { statusPage } from "./status";
 import { mintTurnCredentials } from "./turn";
 import { appleAppSiteAssociation, landingPage } from "./landing";
 import { normalizeUsername } from "./accounts";
+import { decodeBackupBlob, deleteVaultBackup, getVaultBackup, putVaultBackup } from "./vaultbackup";
 
 export class RelayHubV4 extends RelayHubV3 {}
 export class CallRosterV4 extends CallRosterV3 {}
@@ -178,7 +179,7 @@ export default {
     const isFeed = request.method === "POST" && FEED_PATHS.has(path);
     const isWorld = request.method === "POST" && WORLD_PATHS.has(path);
     const isHub = HUB_PATHS.has(path) || isWs;
-    const isAccount = request.method === "POST" && (path === "/v1/account/lookup" || path === "/v1/account/password" || path === "/v1/account/delete" || path === "/v1/account/privacy");
+    const isAccount = request.method === "POST" && (path === "/v1/account/lookup" || path === "/v1/account/password" || path === "/v1/account/delete" || path === "/v1/account/privacy" || path === "/v1/account/backup/put" || path === "/v1/account/backup/get" || path === "/v1/account/backup/delete");
     const isVoip = request.method === "POST" && (path === "/v1/voip/register" || path === "/v1/voip/wake");
     if (!isHub && !isTurn && !isSfu && !isFeed && !isWorld && !isAccount && !isVoip) {
       return new Response(null, { status: 404, headers: { "cache-control": "no-store" } });
@@ -224,7 +225,58 @@ export default {
 
     if (isAccount) {
       if (!(await allowIdentity(env, auth.identity))) return json(429, { ok: false, c: "rate_limited" });
+      if (path === "/v1/account/backup/put") {
+        const parsed = parseJson(body);
+        const blob = typeof parsed.blob === "string" ? parsed.blob : "";
+        const expectedRev = typeof parsed.expectedRev === "number" ? parsed.expectedRev : undefined;
+        const force = parsed.force === true;
+        const stored = await putVaultBackup(env, auth.identity, blob, { expectedRev, force, mode: parsed.mode });
+        if (!stored.ok) {
+          return jsonBody(stored.status, {
+            ok: false,
+            c: stored.c,
+            ...(stored.rev !== undefined ? { rev: stored.rev, updatedAt: stored.updatedAt } : {}),
+          });
+        }
+        return jsonBody(200, { ok: true, rev: stored.rev, updatedAt: stored.updatedAt, mode: stored.mode });
+      }
+      if (path === "/v1/account/backup/get") {
+        const got = await getVaultBackup(env, auth.identity);
+        if (!got.ok) return json(got.status, { ok: false, c: got.c });
+        if (!got.exists) return jsonBody(200, { ok: true, exists: false, rev: 0 });
+        return jsonBody(200, {
+          ok: true,
+          exists: true,
+          blob: got.blob,
+          rev: got.rev,
+          updatedAt: got.updatedAt,
+          mode: got.mode,
+        });
+      }
+      if (path === "/v1/account/backup/delete") {
+        await deleteVaultBackup(env, auth.identity);
+        return json(200, { ok: true });
+      }
       const suffix = path.endsWith("/lookup") ? "/lookup" : path.endsWith("/password") ? "/password" : path.endsWith("/privacy") ? "/privacy" : path.endsWith("/available") ? "/available" : "/delete";
+      if (suffix === "/password") {
+        const parsed = parseJson(body);
+        const backupBlob = typeof parsed.backupBlob === "string" ? parsed.backupBlob : "";
+        if (backupBlob && !decodeBackupBlob(backupBlob)) {
+          return json(400, { ok: false, c: "bad_backup" });
+        }
+        const changed = await accountFetch(env, request, suffix, body, auth.identity);
+        if (changed.status === 200 && backupBlob) {
+          const stored = await putVaultBackup(env, auth.identity, backupBlob, {
+            mode: parsed.backupMode ?? "pw",
+            force: true,
+          });
+          if (!stored.ok) {
+            return jsonBody(200, { ok: true, backupUpdated: false, c: stored.c });
+          }
+          return jsonBody(200, { ok: true, backupUpdated: true, rev: stored.rev, updatedAt: stored.updatedAt });
+        }
+        return changed;
+      }
       const deleted = await accountFetch(env, request, suffix, body, auth.identity);
       if (suffix === "/delete" && deleted.status === 200) {
         try {
@@ -237,6 +289,7 @@ export default {
               body: JSON.stringify({ mailbox: payload.mailbox }),
             });
           }
+          await deleteVaultBackup(env, auth.identity);
           await deleteAuthorFeed(env, auth.identity);
           const hub = env.RELAY_HUB.get(env.RELAY_HUB.idFromName("hub"));
           await hub.fetch("https://hub/v1/circle/cascade", {
@@ -266,7 +319,49 @@ export default {
       headers,
       body: isWs || request.method === "GET" || request.method === "HEAD" ? undefined : body,
     });
-    return hub.fetch(forwarded);
+    const hubResponse = await hub.fetch(forwarded);
+    if (path === "/v1/circle/sync" && hubResponse.status === 200) {
+      try {
+        const data = (await hubResponse.clone().json()) as {
+          ok?: boolean;
+          circles?: Array<{ id: string; kind: string; owner: string }>;
+          circleMembers?: Record<string, string[]>;
+          gone?: Array<{ id: string; kind: string }>;
+        };
+        const coMembers = new Set<string>();
+        for (const members of Object.values(data.circleMembers ?? {})) {
+          for (const member of members) {
+            if (member !== auth.identity) coMembers.add(member);
+          }
+        }
+        let memberProfiles: Array<{ identity: string; username: string; displayName: string }> = [];
+        if (coMembers.size > 0) {
+          const resolved = await accountFetch(
+            env,
+            request,
+            "/resolve-members",
+            jsonBytes({ identities: [...coMembers].slice(0, 100) }),
+            auth.identity,
+          );
+          if (resolved.status === 200) {
+            const payload = (await resolved.json()) as {
+              profiles?: Array<{ identity: string; username: string; displayName: string }>;
+            };
+            memberProfiles = payload.profiles ?? [];
+          }
+        }
+        return jsonBody(200, {
+          ok: true,
+          circles: data.circles ?? [],
+          circleMembers: data.circleMembers ?? {},
+          gone: data.gone ?? [],
+          memberProfiles,
+        });
+      } catch {
+        return hubResponse;
+      }
+    }
+    return hubResponse;
   },
 };
 

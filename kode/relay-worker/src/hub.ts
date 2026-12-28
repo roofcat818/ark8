@@ -1183,7 +1183,9 @@ export class RelayHubV3 extends DurableObject<Env> {
     const mine = [...this.circles.values()].filter((circle) => circle.members.includes(identity));
     const goneRaw = await this.ctx.storage.get<Array<{ id: string; kind: string }>>(`gone:${identity}`);
     await this.ctx.storage.delete(`gone:${identity}`);
-    return json(200, { ok: true, circles: mine.map((circle) => ({ id: circle.id, kind: circle.kind, owner: circle.owner })), gone: goneRaw ?? [] });
+    const circleMembers: Record<string, string[]> = {};
+    for (const circle of mine) circleMembers[circle.id] = circle.members;
+    return json(200, { ok: true, circles: mine.map((circle) => ({ id: circle.id, kind: circle.kind, owner: circle.owner })), circleMembers, gone: goneRaw ?? [] });
   }
 
   private async cascadeIdentity(identity: string): Promise<void> {

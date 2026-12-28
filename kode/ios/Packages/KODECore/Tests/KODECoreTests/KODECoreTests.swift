@@ -1612,4 +1612,88 @@ final class KODECoreTests: XCTestCase {
         XCTAssertEqual(ProfileNotes.shown(notes: ["Bir", "İki", "Üç"], selected: 1, bio: ""), "İki")
         XCTAssertEqual(ProfileNotes.clamp(String(repeating: "a", count: 80)).count, 48)
     }
+
+    func testVaultBackupKeySeparationAndRoundTrip() throws {
+        let username = "kaan_1"
+        let identityHex = String(repeating: "a", count: 64)
+        let authKeys = try AccountCrypto.derive(password: "secret1234", username: username, iterations: 1_000)
+        let backupKey = try AccountCrypto.deriveBackupKey(password: "secret1234", username: username, iterations: 1_000)
+        XCTAssertEqual(backupKey.count, 32)
+        XCTAssertNotEqual(backupKey, authKeys.authKey)
+        XCTAssertNotEqual(backupKey, authKeys.wrapKey)
+
+        let plain = Data(#"{"contacts":["alice"],"groups":["g1"]}"#.utf8)
+        let sealed1 = try VaultBackupCrypto.seal(plaintext: plain, mode: .password, rootKey: backupKey, username: username, identityHex: identityHex)
+        let sealed2 = try VaultBackupCrypto.seal(plaintext: plain, mode: .password, rootKey: backupKey, username: username, identityHex: identityHex)
+        XCTAssertNotEqual(sealed1, sealed2)
+        XCTAssertEqual(try VaultBackupCrypto.peekMode(blob: sealed1), .password)
+
+        let opened = try VaultBackupCrypto.openAuto(
+            blob: sealed1,
+            username: username,
+            identityHex: identityHex,
+            passwordKey: backupKey,
+            identityKey: nil
+        )
+        XCTAssertEqual(opened.plaintext, plain)
+        XCTAssertEqual(opened.mode, .password)
+
+        // Wrong password key, wrong username, wrong identity, or tampered byte must fail
+        let wrongKey = try AccountCrypto.deriveBackupKey(password: "wrong1234", username: username, iterations: 1_000)
+        XCTAssertThrowsError(try VaultBackupCrypto.open(blob: sealed1, rootKey: wrongKey, username: username, identityHex: identityHex))
+        XCTAssertThrowsError(try VaultBackupCrypto.open(blob: sealed1, rootKey: backupKey, username: "other_user", identityHex: identityHex))
+        XCTAssertThrowsError(try VaultBackupCrypto.open(blob: sealed1, rootKey: backupKey, username: username, identityHex: String(repeating: "b", count: 64)))
+        var tampered = sealed1
+        tampered[tampered.count - 1] ^= 0xFF
+        XCTAssertThrowsError(try VaultBackupCrypto.open(blob: tampered, rootKey: backupKey, username: username, identityHex: identityHex))
+    }
+
+    func testVaultBackupIdentityMigrationMode() throws {
+        let username = "kaan_1"
+        let identityHex = String(repeating: "c", count: 64)
+        let agreement = Data((0..<32).map { UInt8($0) })
+        let signing = Data((32..<64).map { UInt8($0) })
+        let idKey = try AccountCrypto.deriveIdentityBackupKey(agreementPrivate: agreement, signingPrivate: signing, username: username)
+        let pwKey = try AccountCrypto.deriveBackupKey(password: "secret1234", username: username, iterations: 1_000)
+        XCTAssertNotEqual(idKey, pwKey)
+
+        let plain = Data("migrated-vault".utf8)
+        let sealed = try VaultBackupCrypto.seal(plaintext: plain, mode: .identity, rootKey: idKey, username: username, identityHex: identityHex)
+        XCTAssertEqual(try VaultBackupCrypto.peekMode(blob: sealed), .identity)
+
+        let opened = try VaultBackupCrypto.openAuto(
+            blob: sealed,
+            username: username,
+            identityHex: identityHex,
+            passwordKey: pwKey,
+            identityKey: idKey
+        )
+        XCTAssertEqual(opened.plaintext, plain)
+        XCTAssertEqual(opened.mode, .identity)
+    }
+
+    func testVaultBackupGuardAndMessageRetentionRules() {
+        let emptyAfterRestore = VaultBackupGuard.StateSummary(
+            contacts: 0, groups: 0, alanlar: 0, messages: 0, feedKeys: 1,
+            onboarded: true, storeUnreadable: false, restoreCompleted: true
+        )
+        XCTAssertTrue(VaultBackupGuard.canAutoUpload(summary: emptyAfterRestore, knownServerRev: 0, isSignOut: false))
+        XCTAssertFalse(VaultBackupGuard.canAutoUpload(summary: emptyAfterRestore, knownServerRev: 3, isSignOut: false))
+        XCTAssertTrue(VaultBackupGuard.canAutoUpload(summary: emptyAfterRestore, knownServerRev: 3, isSignOut: true))
+
+        let notRestored = VaultBackupGuard.StateSummary(
+            contacts: 2, groups: 1, alanlar: 0, messages: 5, feedKeys: 2,
+            onboarded: true, storeUnreadable: false, restoreCompleted: false
+        )
+        XCTAssertFalse(VaultBackupGuard.canAutoUpload(summary: notRestored, knownServerRev: 0, isSignOut: true))
+
+        // Message retention & Telsiz rules
+        XCTAssertFalse(VaultBackupGuard.shouldPreserveMessage(isExpired: true, isKept: false, kindRaw: "text", listened: false, playbackEnded: false, viewOnceOpened: false, hasLocalAudioFile: false))
+        XCTAssertTrue(VaultBackupGuard.shouldPreserveMessage(isExpired: true, isKept: true, kindRaw: "text", listened: false, playbackEnded: false, viewOnceOpened: false, hasLocalAudioFile: false))
+        XCTAssertFalse(VaultBackupGuard.shouldPreserveMessage(isExpired: false, isKept: false, kindRaw: "destructedVoice", listened: true, playbackEnded: true, viewOnceOpened: false, hasLocalAudioFile: false))
+        XCTAssertFalse(VaultBackupGuard.shouldPreserveMessage(isExpired: false, isKept: false, kindRaw: "voice", listened: true, playbackEnded: false, viewOnceOpened: false, hasLocalAudioFile: false))
+        XCTAssertFalse(VaultBackupGuard.shouldPreserveMessage(isExpired: false, isKept: false, kindRaw: "voice", listened: false, playbackEnded: false, viewOnceOpened: false, hasLocalAudioFile: true))
+        XCTAssertFalse(VaultBackupGuard.shouldPreserveMessage(isExpired: false, isKept: false, kindRaw: "viewOncePhoto", listened: false, playbackEnded: false, viewOnceOpened: true, hasLocalAudioFile: false))
+        XCTAssertTrue(VaultBackupGuard.shouldPreserveMessage(isExpired: false, isKept: false, kindRaw: "text", listened: false, playbackEnded: false, viewOnceOpened: false, hasLocalAudioFile: false))
+    }
 }

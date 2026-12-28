@@ -1846,6 +1846,22 @@ extension AppModel {
                 guard let id = item["id"], let kind = item["kind"] else { continue }
                 self.relayDidCircle(event: kind == "alan" ? "alan_deleted" : "group_deleted", id: id, kind: kind, member: nil)
             }
+            let serverCircles = json["circles"] as? [[String: Any]] ?? []
+            let localGroupIDs = Set(self.groups.map(\.id))
+            let localAlanIDs = Set(self.alanlar.map(\.id))
+            let missingGroups = serverCircles.filter { ($0["kind"] as? String) == "group" && !localGroupIDs.contains(($0["id"] as? String) ?? "") }
+            let missingAlanlar = serverCircles.filter { ($0["kind"] as? String) == "alan" && !localAlanIDs.contains(($0["id"] as? String) ?? "") }
+            if (!missingGroups.isEmpty || !missingAlanlar.isEmpty) && !self.circleRecoveryNotified {
+                self.circleRecoveryNotified = true
+                let profiles = json["memberProfiles"] as? [[String: Any]] ?? []
+                let handles = profiles.compactMap { $0["username"] as? String }.prefix(3).map { "@\($0)" }
+                let countText = [
+                    missingGroups.isEmpty ? nil : "\(missingGroups.count) grup",
+                    missingAlanlar.isEmpty ? nil : "\(missingAlanlar.count) Alan",
+                ].compactMap { $0 }.joined(separator: " ve ")
+                let who = handles.isEmpty ? "" : " (\(handles.joined(separator: ", ")))"
+                self.toast = "Sunucuda \(countText) üyeliğin bulundu\(who). Şifreli anahtarlar cihazda kaldığı için yeniden davet gerekiyor."
+            }
             for group in self.groups { self.publishCircle(group) }
             for alan in self.alanlar { self.publishCircle(alan) }
         }

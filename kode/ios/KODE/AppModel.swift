@@ -135,6 +135,15 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var pinEntry = ""
     @Published var lastNudgeAt: [String: Date] = [:]
     @Published var dissolving = false
+    @Published var signingOut = false
+    private var backupDebounceTask: Task<Void, Never>?
+    private var backupSyncInFlight = false
+    private var backupRestoreCompleted = false
+    var circleRecoveryNotified = false
+    private var backupRev: Int {
+        get { UserDefaults.standard.integer(forKey: "kode.backup.rev") }
+        set { UserDefaults.standard.set(newValue, forKey: "kode.backup.rev") }
+    }
     @Published var typingContactID: String?
     @Published var typingState: TypingState = .idle
     @Published var threadTyping: [String: [(id: String, name: String)]] = [:]
@@ -476,6 +485,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         loadFailedEnvelopeIDs()
         if onboarded { noteUserActivity() }
         ensureProfileIdentity()
+        if onboarded && !vault.storeUnreadable {
+            backupRestoreCompleted = true
+            scheduleBackupSync(immediate: true)
+        }
     }
 
     var ownUsername: String {
@@ -717,6 +730,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
         persistWork = work
         persistQueue.asyncAfter(deadline: .now() + 0.28, execute: work)
+        if onboarded && backupRestoreCompleted {
+            scheduleBackupSync(immediate: false)
+        }
     }
 
     func flushPersist() {
@@ -753,6 +769,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
         do {
             let keys = try AccountCrypto.derive(password: password, username: normalized)
+            let backupKey = try AccountCrypto.deriveBackupKey(password: password, username: normalized)
             let blob = try AccountCrypto.sealIdentity(
                 agreementPrivate: identity.identity.agreementPrivate.rawRepresentation,
                 signingPrivate: identity.identity.signingPrivate.rawRepresentation,
@@ -773,11 +790,15 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 toast = Self.accountError(AccountClient.lastError, fallback: "Hesap oluşturulamadı. Bağlantıyı kontrol edin.")
                 return false
             }
+            KeychainStore.set(backupKey, account: "account.backup.key")
             UserDefaults.standard.set(normalized, forKey: "kode.username")
+            backupRev = 0
+            backupRestoreCompleted = true
             profile.displayName = ProfileNickname.needsFill(displayName)
                 ? ProfileNickname.generated(username: normalized, salt: Int.random(in: 0...2))
                 : displayName.trimmingCharacters(in: .whitespacesAndNewlines)
             completeOnboarding()
+            scheduleBackupSync(immediate: true)
             return true
         } catch {
             toast = "Hesap oluşturulamadı"
@@ -804,6 +825,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
         do {
             let keys = try AccountCrypto.derive(password: password, username: normalized)
+            let backupPasswordKey = try AccountCrypto.deriveBackupKey(password: password, username: normalized)
             guard let json = await AccountClient.login(username: normalized, authKey: keys.authKey),
                   let blobB64 = json["blob"] as? String,
                   let blob = Data(base64Encoded: blobB64) else {
@@ -816,18 +838,63 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 toast = "Giriş yapılamadı"
                 return false
             }
+            backupRestoreCompleted = false
+            circleRecoveryNotified = false
             identity.replace(LocalIdentity(agreementPrivate: agreement, signingPrivate: signing))
             RelayAuth.configure(privateKey: signing)
+            KeychainStore.set(backupPasswordKey, account: "account.backup.key")
             UserDefaults.standard.set(normalized, forKey: "kode.username")
             if let name = json["displayName"] as? String, !name.isEmpty {
                 profile.displayName = name
             }
-            restore()
+
+            var upgradeToPasswordMode = false
+            if let fetched = await AccountClient.getBackup() {
+                if fetched.exists, let sealed = fetched.blob {
+                    let identityBackupKey = try? AccountCrypto.deriveIdentityBackupKey(
+                        agreementPrivate: opened.agreement,
+                        signingPrivate: opened.signing,
+                        username: normalized
+                    )
+                    if let decrypted = try? VaultBackupCrypto.openAuto(
+                        blob: sealed,
+                        username: normalized,
+                        identityHex: ownRelayIdentity,
+                        passwordKey: backupPasswordKey,
+                        identityKey: identityBackupKey
+                    ),
+                       let payload = try? JSONDecoder().decode(SecureVault.CloudBackupPayload.self, from: decrypted.plaintext) {
+                        applyCloudBackup(payload, serverRev: fetched.rev)
+                        backupRestoreCompleted = true
+                        upgradeToPasswordMode = (decrypted.mode == .identity)
+                    } else {
+                        restore()
+                        backupRev = fetched.rev
+                        backupRestoreCompleted = false
+                        toast = "Şifreli yedek açılamadı. Mevcut yedek korunuyor."
+                    }
+                } else {
+                    restore()
+                    backupRev = 0
+                    backupRestoreCompleted = true
+                }
+            } else {
+                restore()
+                backupRestoreCompleted = false
+                toast = "Yedek indirilemedi. Bağlantı düzelince tekrar giriş yapın."
+            }
+
             onboarded = true
             profile.setupComplete = true
             ensureProfileIdentity()
             watchOwnInbox()
+            watchSocialMailboxes()
             persist()
+            syncCirclesFromServer()
+            Task { await self.refreshSparkStore() }
+            if upgradeToPasswordMode {
+                scheduleBackupSync(immediate: true)
+            }
             return true
         } catch {
             toast = "Giriş yapılamadı"
@@ -851,16 +918,303 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 return false
             }
             let keys = try AccountCrypto.derive(password: next, username: username)
+            let newBackupKey = try AccountCrypto.deriveBackupKey(password: next, username: username)
             let blob = try AccountCrypto.sealIdentity(
                 agreementPrivate: identity.identity.agreementPrivate.rawRepresentation,
                 signingPrivate: identity.identity.signingPrivate.rawRepresentation,
                 wrapKey: keys.wrapKey
             )
-            let ok = await AccountClient.changePassword(authKey: keys.authKey, blob: blob)
-            toast = ok ? "Parola güncellendi" : Self.accountError(AccountClient.lastError, fallback: "Parola değiştirilemedi")
-            return ok
+            let sealedBackup = try? sealCurrentBackup(username: username, mode: .password, rootKey: newBackupKey)
+            let result = await AccountClient.changePassword(
+                authKey: keys.authKey,
+                blob: blob,
+                backupBlob: sealedBackup,
+                backupMode: .password
+            )
+            if result.ok {
+                KeychainStore.set(newBackupKey, account: "account.backup.key")
+                if let rev = result.backupRev {
+                    backupRev = rev
+                } else {
+                    scheduleBackupSync(immediate: true)
+                }
+            }
+            toast = result.ok ? "Parola güncellendi" : Self.accountError(AccountClient.lastError, fallback: "Parola değiştirilemedi")
+            return result.ok
         } catch {
             toast = "Parola değiştirilemedi"
+            return false
+        }
+    }
+
+    // MARK: - Encrypted Cloud Vault Backup
+
+    private func currentBackupStateSummary() -> VaultBackupGuard.StateSummary {
+        VaultBackupGuard.StateSummary(
+            contacts: contacts.count,
+            groups: groups.count,
+            alanlar: alanlar.count,
+            messages: messages.count,
+            feedKeys: feedKeys.count,
+            onboarded: onboarded,
+            storeUnreadable: vault.storeUnreadable,
+            restoreCompleted: backupRestoreCompleted
+        )
+    }
+
+    private func resolveBackupKey(username: String) -> (mode: VaultBackupMode, key: Data)? {
+        if let stored = KeychainStore.get("account.backup.key"), stored.count == 32 {
+            return (.password, stored)
+        }
+        if let idKey = try? AccountCrypto.deriveIdentityBackupKey(
+            agreementPrivate: identity.identity.agreementPrivate.rawRepresentation,
+            signingPrivate: identity.identity.signingPrivate.rawRepresentation,
+            username: username
+        ) {
+            return (.identity, idKey)
+        }
+        return nil
+    }
+
+    private func buildCloudBackupPayload(username: String) -> SecureVault.CloudBackupPayload {
+        let now = Date()
+        let preservedMessages = messages.filter { msg in
+            VaultBackupGuard.shouldPreserveMessage(
+                isExpired: msg.isExpired(now: now),
+                isKept: keptMessageIDs.contains(msg.id),
+                kindRaw: msg.kind.rawValue,
+                listened: msg.listened,
+                playbackEnded: telsizPlaybackEndedAt[msg.id] != nil,
+                viewOnceOpened: msg.viewOnceOpened,
+                hasLocalAudioFile: msg.audioFile != nil
+            )
+        }
+        let preservedIDs = Set(preservedMessages.map(\.id))
+        let keptIDs = Array(keptMessageIDs.intersection(preservedIDs))
+        let validFeed = feedItems.filter { !$0.isExpired }
+        let validInvites = pendingInvites.filter { !$0.isExpired }
+        let validCalls = settings.callLogRule == .twentyFourHours
+            ? calls.filter { now < $0.expiresAt }
+            : calls
+        let activeMutes = Dictionary(uniqueKeysWithValues: mutedUntil.compactMap { id, until -> (String, Double)? in
+            until > now ? (id, until.timeIntervalSince1970) : nil
+        })
+        let reads = Dictionary(uniqueKeysWithValues: chatLastRead.map { ($0.key, $0.value.timeIntervalSince1970) })
+
+        var cleanProfile = profile
+        var photoData: Data? = nil
+        if let photoFile = profile.photoFile,
+           let raw = vault.readBlob(photoFile),
+           raw.count <= 262_144 {
+            photoData = raw
+        } else {
+            cleanProfile.photoFile = nil
+        }
+
+        let ownFeed = KeychainStore.get("feed.key") ?? feedKeys[kodeID]
+        var allFeedKeys = feedKeys
+        if let ownFeed, ownFeed.count == 32 {
+            allFeedKeys[kodeID] = ownFeed
+        }
+
+        return SecureVault.CloudBackupPayload(
+            schemaVersion: 1,
+            createdAt: now,
+            username: username,
+            contacts: contacts,
+            messages: preservedMessages,
+            calls: validCalls,
+            profile: cleanProfile,
+            profilePhotoData: photoData,
+            settings: settings,
+            sessions: sessions,
+            groups: groups,
+            alanlar: alanlar,
+            feedItems: validFeed,
+            feedKeys: allFeedKeys,
+            ownFeedKey: ownFeed,
+            pendingInvites: validInvites,
+            feedActivity: feedActivity.filter { NotificationCopy.belongsInInbox(kind: $0.kind) },
+            keptMessageIDs: keptIDs,
+            seenStoryIDs: Array(seenStoryIDs.prefix(200)),
+            pinnedChatIDs: pinnedChatIDs,
+            nudgeMutedChatIDs: Array(nudgeMutedChatIDs),
+            mutedChats: activeMutes,
+            chatLastRead: reads,
+            worldRulesAccepted: worldRulesAccepted,
+            ownedSparkItems: Array(ownedSparkItems)
+        )
+    }
+
+    private func sealCurrentBackup(username: String, mode: VaultBackupMode, rootKey: Data) throws -> Data {
+        let payload = buildCloudBackupPayload(username: username)
+        let plain = try JSONEncoder().encode(payload)
+        return try VaultBackupCrypto.seal(
+            plaintext: plain,
+            mode: mode,
+            rootKey: rootKey,
+            username: username,
+            identityHex: ownRelayIdentity
+        )
+    }
+
+    private func applyCloudBackup(_ payload: SecureVault.CloudBackupPayload, serverRev: Int) {
+        let now = Date()
+        contacts = payload.contacts
+        groups = payload.groups
+        alanlar = payload.alanlar
+        sessions = payload.sessions
+        keptMessageIDs = Set(payload.keptMessageIDs)
+        messages = payload.messages.compactMap { message -> ChatMessage? in
+            var copy = message
+            copy.expiresAt = MessageExpiry.clamped(
+                createdAt: message.createdAt,
+                expiresAt: message.expiresAt,
+                sharedThread: ConversationRetentionPolicy.isSharedThread(message.contactID)
+            )
+            guard VaultBackupGuard.shouldPreserveMessage(
+                isExpired: copy.isExpired(now: now),
+                isKept: keptMessageIDs.contains(copy.id),
+                kindRaw: copy.kind.rawValue,
+                listened: copy.listened,
+                playbackEnded: false,
+                viewOnceOpened: copy.viewOnceOpened,
+                hasLocalAudioFile: copy.audioFile != nil
+            ) else { return nil }
+            return hydrateMediaMessage(copy)
+        }
+        let validMsgIDs = Set(messages.map(\.id))
+        keptMessageIDs = keptMessageIDs.intersection(validMsgIDs)
+
+        calls = payload.settings.callLogRule == .twentyFourHours
+            ? payload.calls.filter { now < $0.expiresAt }
+            : payload.calls
+        feedItems = payload.feedItems.filter { !$0.isExpired }
+        feedKeys = payload.feedKeys
+        if let ownKey = payload.ownFeedKey ?? payload.feedKeys[kodeID], ownKey.count == 32 {
+            KeychainStore.set(ownKey, account: "feed.key")
+            feedKeys[kodeID] = ownKey
+        } else {
+            ensureFeedKey()
+        }
+        pendingInvites = payload.pendingInvites.filter { !$0.isExpired }
+        feedActivity = payload.feedActivity.filter { NotificationCopy.belongsInInbox(kind: $0.kind) }
+
+        profile = payload.profile
+        if let photoData = payload.profilePhotoData, !photoData.isEmpty {
+            let name = profile.photoFile ?? "profile-avatar.jpg"
+            profile.photoFile = vault.writeBlob(photoData, name: name)
+        } else {
+            profile.photoFile = nil
+        }
+
+        settings = payload.settings
+        settings.relayURL = Self.liveRelayURL
+        settings.demoMode = false
+        if KeychainStore.get("pin.unlock.hash") == nil {
+            settings.pinLock = false
+        }
+        KODEHaptics.enabled = settings.hapticPattern
+        applyInterfaceStyle()
+
+        seenStoryIDs = Set(payload.seenStoryIDs)
+        pinnedChatIDs = payload.pinnedChatIDs
+        nudgeMutedChatIDs = Set(payload.nudgeMutedChatIDs)
+        mutedUntil = Dictionary(uniqueKeysWithValues: payload.mutedChats.compactMap { id, ts -> (String, Date)? in
+            let date = Date(timeIntervalSince1970: ts)
+            return date > now ? (id, date) : nil
+        })
+        chatLastRead = Dictionary(uniqueKeysWithValues: payload.chatLastRead.map { ($0.key, Date(timeIntervalSince1970: $0.value)) })
+        worldRulesAccepted = payload.worldRulesAccepted
+        ownedSparkItems = Set(payload.ownedSparkItems)
+
+        UserDefaults.standard.set(Array(keptMessageIDs), forKey: "kode.keptMessages")
+        UserDefaults.standard.set(Array(seenStoryIDs), forKey: "kode.seenStories")
+        UserDefaults.standard.set(pinnedChatIDs, forKey: "kode.pins")
+        UserDefaults.standard.set(Array(nudgeMutedChatIDs), forKey: "kode.nudgeMutes")
+        UserDefaults.standard.set(payload.mutedChats, forKey: "kode.mutes")
+        UserDefaults.standard.set(payload.chatLastRead, forKey: "kode.chatLastRead")
+        UserDefaults.standard.set(worldRulesAccepted, forKey: "kode.worldRulesAccepted")
+        UserDefaults.standard.set(Array(ownedSparkItems), forKey: "kode.ownedSparkItems")
+        backupRev = serverRev
+    }
+
+    func scheduleBackupSync(immediate: Bool) {
+        guard onboarded, !vault.storeUnreadable, backupRestoreCompleted else { return }
+        backupDebounceTask?.cancel()
+        backupDebounceTask = Task { @MainActor [weak self] in
+            if !immediate {
+                try? await Task.sleep(nanoseconds: 8_000_000_000)
+                guard !Task.isCancelled else { return }
+            }
+            _ = await self?.syncBackupToServer(isSignOut: false)
+        }
+    }
+
+    func syncBackupInBackground() {
+        guard onboarded, !vault.storeUnreadable, backupRestoreCompleted else { return }
+        var bgID: UIBackgroundTaskIdentifier = .invalid
+        bgID = UIApplication.shared.beginBackgroundTask(withName: "kode.vault.backup") {
+            if bgID != .invalid {
+                UIApplication.shared.endBackgroundTask(bgID)
+                bgID = .invalid
+            }
+        }
+        Task { @MainActor [weak self] in
+            _ = await self?.syncBackupToServer(isSignOut: false)
+            if bgID != .invalid {
+                UIApplication.shared.endBackgroundTask(bgID)
+                bgID = .invalid
+            }
+        }
+    }
+
+    func syncBackupToServer(isSignOut: Bool) async -> Bool {
+        guard let username = UserDefaults.standard.string(forKey: "kode.username"),
+              let normalized = AccountUsername.normalize(username) else {
+            return false
+        }
+        let summary = currentBackupStateSummary()
+        guard VaultBackupGuard.canAutoUpload(summary: summary, knownServerRev: backupRev, isSignOut: isSignOut) else {
+            return isSignOut && !backupRestoreCompleted && backupRev > 0
+        }
+        if backupSyncInFlight && !isSignOut { return false }
+        backupSyncInFlight = true
+        defer { backupSyncInFlight = false }
+
+        guard let resolved = resolveBackupKey(username: normalized),
+              let sealed = try? sealCurrentBackup(username: normalized, mode: resolved.mode, rootKey: resolved.key) else {
+            return false
+        }
+
+        let result = await AccountClient.putBackup(
+            blob: sealed,
+            expectedRev: backupRev,
+            force: false,
+            mode: resolved.mode
+        )
+        switch result {
+        case .ok(let rev):
+            backupRev = rev
+            return true
+        case .conflict(let serverRev):
+            if summary.isEmpty {
+                // Never overwrite a newer non-empty server backup with empty local state.
+                backupRev = serverRev
+                return isSignOut
+            }
+            let retry = await AccountClient.putBackup(
+                blob: sealed,
+                expectedRev: serverRev,
+                force: false,
+                mode: resolved.mode
+            )
+            if case .ok(let rev) = retry {
+                backupRev = rev
+                return true
+            }
+            return false
+        case .failed:
             return false
         }
     }
@@ -3824,13 +4178,23 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
     }
 
-    func signOut() {
+    func signOut() async -> Bool {
+        guard !signingOut else { return false }
+        signingOut = true
+        defer { signingOut = false }
+        flushPersist()
+        let backedUp = await syncBackupToServer(isSignOut: true)
+        guard backedUp else {
+            toast = "Yedekleme tamamlanamadı. Veri kaybını önlemek için oturum kapatılmadı. Bağlantını kontrol edip tekrar dene."
+            return false
+        }
         showSettings = false
         showIdentity = false
         selectedTab = 0
         conversationChromeIDs = []
         activeChatID = nil
         silentWipe(reinitialize: true)
+        return true
     }
 
     func destroyAccount() {
@@ -3866,6 +4230,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func silentWipe(reinitialize: Bool) {
+        backupDebounceTask?.cancel()
+        backupDebounceTask = nil
+        backupRestoreCompleted = false
+        circleRecoveryNotified = false
         relay.disconnect()
         if let photo = profile.photoFile { vault.deleteBlob(photo) }
         vault.wipeFiles()
@@ -3887,6 +4255,19 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         feedItems = []
         feedKeys = [:]
         sessions = [:]
+        keptMessageIDs = []
+        seenStoryIDs = []
+        playedEmojiFXIDs = []
+        nudgeMutedChatIDs = []
+        pinnedChatIDs = []
+        mutedUntil = [:]
+        chatLastRead = [:]
+        chatDrafts = [:]
+        ownedSparkItems = []
+        worldRulesAccepted = false
+        memberAvatarFiles = [:]
+        memberAvatarPreset = [:]
+        memberAvatarFrame = [:]
         profile = ProfileState()
         settings = KODESettings()
         invite = nil
@@ -5141,6 +5522,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 self.backgroundedAt = Date()
                 self.refreshPresenceLifecycle()
                 self.flushPersist()
+                self.syncBackupInBackground()
                 if self.settings.hideAppSwitcher { self.switcherShield = true }
             }
         }

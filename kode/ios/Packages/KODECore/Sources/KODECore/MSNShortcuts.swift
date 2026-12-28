@@ -78,10 +78,18 @@ public enum MSNShortcuts {
     }
 
     private static func linkRanges(in text: String) -> [Range<String.Index>] {
+        #if canImport(ObjectiveC)
         guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return [] }
         let full = NSRange(text.startIndex..., in: text)
         return detector.matches(in: text, options: [], range: full).compactMap { match in
             Range(match.range, in: text)
         }
+        #else
+        guard let regex = try? NSRegularExpression(pattern: "https?://\\S+") else { return [] }
+        let full = NSRange(text.startIndex..., in: text)
+        return regex.matches(in: text, options: [], range: full).compactMap { match in
+            Range(match.range, in: text)
+        }
+        #endif
     }
 }

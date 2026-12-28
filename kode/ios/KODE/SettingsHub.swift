@@ -50,7 +50,10 @@ struct SettingsHubView: View {
                         KODEHairline()
                         hubButton("Parolayı değiştir", "key", tone: "64748B") { showPassword = true }
                         KODEHairline()
-                        hubButton("Oturumu kapat", "rectangle.portrait.and.arrow.right", tone: "64748B") { confirmSignOut = true }
+                        hubButton(model.signingOut ? "Yedekleniyor…" : "Oturumu kapat", "rectangle.portrait.and.arrow.right", tone: "64748B") {
+                            guard !model.signingOut else { return }
+                            confirmSignOut = true
+                        }
                     }
                     settingsFooter("KODE ADI, parola ve kimlik kartın burada durur.")
 
@@ -142,10 +145,12 @@ struct SettingsHubView: View {
                 DestroyAccountSheet()
             }
             .confirmationDialog("Oturumu kapat", isPresented: $confirmSignOut, titleVisibility: .visible) {
-                Button("Oturumu kapat", role: .destructive) { model.signOut() }
+                Button("Oturumu kapat", role: .destructive) {
+                    Task { _ = await model.signOut() }
+                }
                 Button("Vazgeç", role: .cancel) {}
             } message: {
-                Text("Bu cihazdaki oturum kapanır. Başka bir hesapla giriş yapabilirsin.")
+                Text("Verilerin şifreli olarak yedeklendikten sonra bu cihazdaki oturum kapanır. Yedekleme tamamlanmazsa oturum açık kalır.")
             }
             .sheet(isPresented: $showPassword) {
                 ChangePasswordSheet()

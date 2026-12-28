@@ -100,7 +100,125 @@ final class SecureVault {
         }
     }
 
-    func load() -> Snapshot? {
+    struct CloudBackupPayload: Codable {
+        var schemaVersion: Int = 1
+        var createdAt: Date = Date()
+        var username: String = ""
+        var contacts: [Contact] = []
+        var messages: [ChatMessage] = []
+        var calls: [CallRecord] = []
+        var profile: ProfileState = ProfileState()
+        var profilePhotoData: Data? = nil
+        var settings: KODESettings = KODESettings()
+        var sessions: [String: RatchetState] = [:]
+        var groups: [KodeGroup] = []
+        var alanlar: [KodeAlan] = []
+        var feedItems: [KodeFeedItem] = []
+        var feedKeys: [String: Data] = [:]
+        var ownFeedKey: Data? = nil
+        var pendingInvites: [PendingInvite] = []
+        var feedActivity: [FeedActivityItem] = []
+        var keptMessageIDs: [String] = []
+        var seenStoryIDs: [String] = []
+        var pinnedChatIDs: [String] = []
+        var nudgeMutedChatIDs: [String] = []
+        var mutedChats: [String: Double] = [:]
+        var chatLastRead: [String: Double] = [:]
+        var worldRulesAccepted: Bool = false
+        var ownedSparkItems: [String] = []
+
+        enum CodingKeys: String, CodingKey {
+            case schemaVersion, createdAt, username, contacts, messages, calls, profile, profilePhotoData
+            case settings, sessions, groups, alanlar, feedItems, feedKeys, ownFeedKey
+            case pendingInvites, feedActivity, keptMessageIDs, seenStoryIDs, pinnedChatIDs
+            case nudgeMutedChatIDs, mutedChats, chatLastRead, worldRulesAccepted, ownedSparkItems
+        }
+
+        init(
+            schemaVersion: Int = 1,
+            createdAt: Date = Date(),
+            username: String = "",
+            contacts: [Contact] = [],
+            messages: [ChatMessage] = [],
+            calls: [CallRecord] = [],
+            profile: ProfileState = ProfileState(),
+            profilePhotoData: Data? = nil,
+            settings: KODESettings = KODESettings(),
+            sessions: [String: RatchetState] = [:],
+            groups: [KodeGroup] = [],
+            alanlar: [KodeAlan] = [],
+            feedItems: [KodeFeedItem] = [],
+            feedKeys: [String: Data] = [:],
+            ownFeedKey: Data? = nil,
+            pendingInvites: [PendingInvite] = [],
+            feedActivity: [FeedActivityItem] = [],
+            keptMessageIDs: [String] = [],
+            seenStoryIDs: [String] = [],
+            pinnedChatIDs: [String] = [],
+            nudgeMutedChatIDs: [String] = [],
+            mutedChats: [String: Double] = [:],
+            chatLastRead: [String: Double] = [:],
+            worldRulesAccepted: Bool = false,
+            ownedSparkItems: [String] = []
+        ) {
+            self.schemaVersion = schemaVersion
+            self.createdAt = createdAt
+            self.username = username
+            self.contacts = contacts
+            self.messages = messages
+            self.calls = calls
+            self.profile = profile
+            self.profilePhotoData = profilePhotoData
+            self.settings = settings
+            self.sessions = sessions
+            self.groups = groups
+            self.alanlar = alanlar
+            self.feedItems = feedItems
+            self.feedKeys = feedKeys
+            self.ownFeedKey = ownFeedKey
+            self.pendingInvites = pendingInvites
+            self.feedActivity = feedActivity
+            self.keptMessageIDs = keptMessageIDs
+            self.seenStoryIDs = seenStoryIDs
+            self.pinnedChatIDs = pinnedChatIDs
+            self.nudgeMutedChatIDs = nudgeMutedChatIDs
+            self.mutedChats = mutedChats
+            self.chatLastRead = chatLastRead
+            self.worldRulesAccepted = worldRulesAccepted
+            self.ownedSparkItems = ownedSparkItems
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            schemaVersion = try c.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 1
+            createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
+            username = try c.decodeIfPresent(String.self, forKey: .username) ?? ""
+            contacts = try c.decodeIfPresent([Contact].self, forKey: .contacts) ?? []
+            messages = try c.decodeIfPresent([ChatMessage].self, forKey: .messages) ?? []
+            calls = try c.decodeIfPresent([CallRecord].self, forKey: .calls) ?? []
+            profile = try c.decodeIfPresent(ProfileState.self, forKey: .profile) ?? ProfileState()
+            profilePhotoData = try c.decodeIfPresent(Data.self, forKey: .profilePhotoData)
+            settings = try c.decodeIfPresent(KODESettings.self, forKey: .settings) ?? KODESettings()
+            sessions = try c.decodeIfPresent([String: RatchetState].self, forKey: .sessions) ?? [:]
+            groups = try c.decodeIfPresent([KodeGroup].self, forKey: .groups) ?? []
+            alanlar = try c.decodeIfPresent([KodeAlan].self, forKey: .alanlar) ?? []
+            feedItems = try c.decodeIfPresent([KodeFeedItem].self, forKey: .feedItems) ?? []
+            feedKeys = try c.decodeIfPresent([String: Data].self, forKey: .feedKeys) ?? [:]
+            ownFeedKey = try c.decodeIfPresent(Data.self, forKey: .ownFeedKey)
+            pendingInvites = try c.decodeIfPresent([PendingInvite].self, forKey: .pendingInvites) ?? []
+            feedActivity = try c.decodeIfPresent([FeedActivityItem].self, forKey: .feedActivity) ?? []
+            keptMessageIDs = try c.decodeIfPresent([String].self, forKey: .keptMessageIDs) ?? []
+            seenStoryIDs = try c.decodeIfPresent([String].self, forKey: .seenStoryIDs) ?? []
+            pinnedChatIDs = try c.decodeIfPresent([String].self, forKey: .pinnedChatIDs) ?? []
+            nudgeMutedChatIDs = try c.decodeIfPresent([String].self, forKey: .nudgeMutedChatIDs) ?? []
+            mutedChats = try c.decodeIfPresent([String: Double].self, forKey: .mutedChats) ?? [:]
+            chatLastRead = try c.decodeIfPresent([String: Double].self, forKey: .chatLastRead) ?? [:]
+            worldRulesAccepted = try c.decodeIfPresent(Bool.self, forKey: .worldRulesAccepted) ?? false
+            ownedSparkItems = try c.decodeIfPresent([String].self, forKey: .ownedSparkItems) ?? []
+        }
+    }
+
+        func load() -> Snapshot? {
         lock.lock()
         defer { lock.unlock() }
         guard let sealed = try? Data(contentsOf: fileURL) else { return nil }

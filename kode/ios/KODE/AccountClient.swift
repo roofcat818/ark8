@@ -17,6 +17,19 @@ enum InstallBootstrap {
 }
 
 enum AccountClient {
+    struct BackupFetchResult {
+        let exists: Bool
+        let blob: Data?
+        let rev: Int
+        let mode: String
+    }
+
+    enum BackupPutResult {
+        case ok(rev: Int)
+        case conflict(rev: Int)
+        case failed(code: String?)
+    }
+
     static func register(username: String, authKey: Data, blob: Data, identity: String, agreementPub: Data, signingPub: Data, displayName: String, inbox: String) async -> Bool {
         let body: [String: Any] = [
             "username": username,
@@ -62,11 +75,63 @@ enum AccountClient {
         await post("/v1/account/lookup", body: ["username": username], signed: true)
     }
 
-    static func changePassword(authKey: Data, blob: Data) async -> Bool {
-        await post("/v1/account/password", body: [
+    static func changePassword(
+        authKey: Data,
+        blob: Data,
+        backupBlob: Data? = nil,
+        backupMode: VaultBackupMode? = nil
+    ) async -> (ok: Bool, backupRev: Int?) {
+        var body: [String: Any] = [
             "auth": authKey.base64EncodedString(),
             "blob": blob.base64EncodedString(),
-        ], signed: true)?["ok"] as? Bool == true
+        ]
+        if let backupBlob {
+            body["backupBlob"] = backupBlob.base64EncodedString()
+            body["backupMode"] = (backupMode ?? .password).wireName
+        }
+        guard let json = await post("/v1/account/password", body: body, signed: true),
+              json["ok"] as? Bool == true else {
+            return (false, nil)
+        }
+        return (true, json["rev"] as? Int)
+    }
+
+    static func putBackup(
+        blob: Data,
+        expectedRev: Int?,
+        force: Bool = false,
+        mode: VaultBackupMode
+    ) async -> BackupPutResult {
+        var body: [String: Any] = [
+            "blob": blob.base64EncodedString(),
+            "mode": mode.wireName,
+        ]
+        if let expectedRev { body["expectedRev"] = expectedRev }
+        if force { body["force"] = true }
+        let res = await postWithStatus("/v1/account/backup/put", body: body, signed: true)
+        if res.status == 200, let json = res.json, json["ok"] as? Bool == true {
+            return .ok(rev: json["rev"] as? Int ?? ((expectedRev ?? 0) + 1))
+        }
+        if res.status == 409, let json = res.json, json["c"] as? String == "backup_conflict" {
+            return .conflict(rev: json["rev"] as? Int ?? 0)
+        }
+        return .failed(code: res.json?["c"] as? String ?? lastError)
+    }
+
+    static func getBackup() async -> BackupFetchResult? {
+        guard let json = await post("/v1/account/backup/get", body: [:], signed: true),
+              json["ok"] as? Bool == true else {
+            return nil
+        }
+        let exists = json["exists"] as? Bool ?? false
+        let rev = json["rev"] as? Int ?? 0
+        let mode = json["mode"] as? String ?? "pw"
+        let blob = (json["blob"] as? String).flatMap { Data(base64Encoded: $0) }
+        return BackupFetchResult(exists: exists, blob: blob, rev: rev, mode: mode)
+    }
+
+    static func deleteBackup() async -> Bool {
+        await post("/v1/account/backup/delete", body: [:], signed: true)?["ok"] as? Bool == true
     }
 
     static func setDiscoverable(_ discoverable: Bool) async -> Bool {
@@ -78,9 +143,15 @@ enum AccountClient {
     }
 
     private static func post(_ path: String, body: [String: Any], signed: Bool) async -> [String: Any]? {
+        let res = await postWithStatus(path, body: body, signed: signed)
+        guard res.status == 200 else { return nil }
+        return res.json
+    }
+
+    private static func postWithStatus(_ path: String, body: [String: Any], signed: Bool) async -> (status: Int, json: [String: Any]?) {
         guard let base = URL(string: RelayConfig.baseURL),
               let url = URL(string: path, relativeTo: base)?.absoluteURL,
-              let payload = try? JSONSerialization.data(withJSONObject: body) else { return nil }
+              let payload = try? JSONSerialization.data(withJSONObject: body) else { return (0, nil) }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -90,11 +161,11 @@ enum AccountClient {
         if signed { RelayAuth.apply(to: &request, body: payload) }
         guard let (data, response) = try? await KODEHTTP.session.data(for: request) else {
             lastError = "network"
-            return nil
+            return (0, nil)
         }
         let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         lastError = json?["c"] as? String
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-        return json
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        return (status, json)
     }
 }

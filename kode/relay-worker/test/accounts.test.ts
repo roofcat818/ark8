@@ -104,7 +104,123 @@ describe("username accounts", () => {
     expect((await signedJson(owner, "/v1/account/lookup", { username: "gizlebeni" })).status).toBe(200);
   });
 
-  it("rejects old clients", async () => {
+  it("stores, retrieves, isolates, and conflict-checks encrypted vault backups", async () => {
+    const alice = await makeIdentity();
+    const bob = await makeIdentity();
+    const aliceDigest = await crypto.subtle.digest("SHA-256", alice.publicKey);
+    const bobDigest = await crypto.subtle.digest("SHA-256", bob.publicKey);
+    const aliceId = [...new Uint8Array(aliceDigest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    const bobId = [...new Uint8Array(bobDigest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    const aliceUser = `bk${aliceId.slice(0, 8)}`;
+    const bobUser = `bk${bobId.slice(0, 8)}`;
+    expect((await accountPost("/v1/account/register", sample(aliceUser, aliceId))).status).toBe(200);
+    expect((await accountPost("/v1/account/register", sample(bobUser, bobId))).status).toBe(200);
+
+    // Initially no backup exists
+    const emptyGet = await signedJson(alice, "/v1/account/backup/get", {});
+    expect(emptyGet.status).toBe(200);
+    expect(await emptyGet.json()).toEqual({ ok: true, exists: false, rev: 0 });
+
+    // Put rev 1
+    const blob1 = btoa("KVB1" + "x".repeat(80));
+    const put1 = await signedJson(alice, "/v1/account/backup/put", { blob: blob1, expectedRev: 0, mode: "pw" });
+    expect(put1.status).toBe(200);
+    const put1Body = (await put1.json()) as { ok: boolean; rev: number; mode: string };
+    expect(put1Body.ok).toBe(true);
+    expect(put1Body.rev).toBe(1);
+    expect(put1Body.mode).toBe("pw");
+
+    // Stale expectedRev: 0 must fail with 409 backup_conflict
+    const blobStale = btoa("KVB1" + "y".repeat(80));
+    const conflict = await signedJson(alice, "/v1/account/backup/put", { blob: blobStale, expectedRev: 0, mode: "pw" });
+    expect(conflict.status).toBe(409);
+    const conflictBody = (await conflict.json()) as { ok: boolean; c: string; rev: number };
+    expect(conflictBody.c).toBe("backup_conflict");
+    expect(conflictBody.rev).toBe(1);
+
+    // Bob cannot see Alice's backup
+    const bobGet = await signedJson(bob, "/v1/account/backup/get", {});
+    expect(bobGet.status).toBe(200);
+    expect(await bobGet.json()).toEqual({ ok: true, exists: false, rev: 0 });
+
+    // Alice reads back exact blob1
+    const aliceGet = await signedJson(alice, "/v1/account/backup/get", {});
+    expect(aliceGet.status).toBe(200);
+    const aliceGetBody = (await aliceGet.json()) as { ok: boolean; exists: boolean; blob: string; rev: number; mode: string };
+    expect(aliceGetBody.exists).toBe(true);
+    expect(aliceGetBody.blob).toBe(blob1);
+    expect(aliceGetBody.rev).toBe(1);
+    expect(aliceGetBody.mode).toBe("pw");
+
+    // Password change atomically rotates backup when backupBlob is included
+    const blob2 = btoa("KVB1" + "z".repeat(90));
+    const pwChange = await signedJson(alice, "/v1/account/password", {
+      auth: "p".repeat(64),
+      blob: "q".repeat(80),
+      backupBlob: blob2,
+      backupMode: "pw",
+    });
+    expect(pwChange.status).toBe(200);
+    const pwBody = (await pwChange.json()) as { ok: boolean; backupUpdated: boolean; rev: number };
+    expect(pwBody.ok).toBe(true);
+    expect(pwBody.backupUpdated).toBe(true);
+    expect(pwBody.rev).toBe(2);
+
+    const afterPw = (await (await signedJson(alice, "/v1/account/backup/get", {})).json()) as { blob: string; rev: number };
+    expect(afterPw.blob).toBe(blob2);
+    expect(afterPw.rev).toBe(2);
+
+    // Account deletion removes the backup
+    const del = await signedJson(alice, "/v1/account/delete", { mailbox: "c".repeat(64) });
+    expect(del.status).toBe(200);
+    const afterDel = await signedJson(alice, "/v1/account/backup/get", {});
+    expect(afterDel.status).toBe(200);
+    expect(await afterDel.json()).toEqual({ ok: true, exists: false, rev: 0 });
+  });
+
+  it("enriches circle sync with discoverable co-member profiles for recovery", async () => {
+    const alice = await makeIdentity();
+    const bob = await makeIdentity();
+    const hidden = await makeIdentity();
+    const hex = async (pub: Uint8Array) =>
+      [...new Uint8Array(await crypto.subtle.digest("SHA-256", pub))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    const aliceId = await hex(alice.publicKey);
+    const bobId = await hex(bob.publicKey);
+    const hiddenId = await hex(hidden.publicKey);
+    const aliceUser = `cr${aliceId.slice(0, 8)}`;
+    const bobUser = `cr${bobId.slice(0, 8)}`;
+    const hiddenUser = `cr${hiddenId.slice(0, 8)}`;
+
+    expect((await accountPost("/v1/account/register", sample(aliceUser, aliceId))).status).toBe(200);
+    expect((await accountPost("/v1/account/register", sample(bobUser, bobId))).status).toBe(200);
+    expect((await accountPost("/v1/account/register", sample(hiddenUser, hiddenId))).status).toBe(200);
+    expect((await signedJson(hidden, "/v1/account/privacy", { discoverable: false })).status).toBe(200);
+
+    const putCircle = await signedJson(alice, "/v1/circle/put", {
+      id: "grp-recover-1",
+      kind: "group",
+      owner: aliceId,
+      members: [aliceId, bobId, hiddenId],
+      slots: [],
+    });
+    expect(putCircle.status).toBe(200);
+
+    const synced = await signedJson(alice, "/v1/circle/sync", {});
+    expect(synced.status).toBe(200);
+    const body = (await synced.json()) as {
+      ok: boolean;
+      circles: Array<{ id: string; kind: string; owner: string }>;
+      circleMembers: Record<string, string[]>;
+      memberProfiles: Array<{ identity: string; username: string; displayName: string }>;
+    };
+    const found = body.circles.find((c) => c.id === "grp-recover-1");
+    expect(found).toBeDefined();
+    expect(body.circleMembers["grp-recover-1"]).toContain(bobId);
+    expect(body.memberProfiles.some((p) => p.identity === bobId && p.username === bobUser)).toBe(true);
+    expect(body.memberProfiles.some((p) => p.identity === hiddenId)).toBe(false);
+  });
+
+    it("rejects old clients", async () => {
     const response = await SELF.fetch("https://kode-relay.test/v1/account/login", {
       method: "POST",
       headers: { "content-type": "application/json", "cf-ipcountry": "TR" },

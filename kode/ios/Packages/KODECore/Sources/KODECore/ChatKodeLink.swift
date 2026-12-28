@@ -70,6 +70,7 @@ public enum ChatKodeLink {
         var found: [String] = []
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty { found.append(trimmed) }
+        #if canImport(ObjectiveC)
         if let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) {
             let full = NSRange(text.startIndex..., in: text)
             for match in detector.matches(in: text, options: [], range: full) {
@@ -79,6 +80,7 @@ public enum ChatKodeLink {
                 if let url = match.url { found.append(url.absoluteString) }
             }
         }
+        #endif
         for token in text.split(whereSeparator: \.isWhitespace) {
             found.append(String(token))
         }
