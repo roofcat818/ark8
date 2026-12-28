@@ -35,14 +35,7 @@ struct KODEBubbleShape: Shape {
     var outgoing: Bool
 
     func path(in rect: CGRect) -> Path {
-        let radius: CGFloat = 20
-        var path = Path(roundedRect: rect, cornerRadius: radius)
-        if outgoing {
-            path.addRect(CGRect(x: rect.maxX - radius, y: rect.minY, width: radius, height: radius))
-        } else {
-            path.addRect(CGRect(x: rect.minX, y: rect.minY, width: radius, height: radius))
-        }
-        return path
+        Path(roundedRect: rect, cornerRadius: 20)
     }
 }
 
@@ -1371,8 +1364,7 @@ enum ChatPreview {
         case .feedVideo: return message.text.isEmpty ? "Video" : message.text
         case .invite: return message.text.localizedCaseInsensitiveContains("grup") ? "Grup daveti" : "Alan daveti"
         case .nudge:
-            if message.text.localizedCaseInsensitiveContains("spark") { return "Spark titreşim" }
-            return message.outgoing ? "Titreşim gönderdin" : (message.text.isEmpty ? "Titreşim" : message.text)
+            return message.outgoing ? "⚡ Lightning gönderdin" : "⚡ Lightning geldi"
         default: break
         }
         let text = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1383,7 +1375,7 @@ enum ChatPreview {
             if lower.contains(".jpg") || lower.contains(".png") || lower.contains("photo") { return "Fotoğraf" }
             return "Bağlantı"
         }
-        if ChatRenderRules.isVoiceMedia(text) { return "Telsiz" }
+        if ChatRenderRules.isVoiceMedia(text) { return "Ses İzi" }
         if let stickerPreview = KODEStickerWire.previewText(for: text) { return stickerPreview }
         if MediaCard.parse(text) != nil { return "Fotoğraf" }
         return text
@@ -1476,9 +1468,8 @@ struct NudgeSystemLine: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: sparkLine ? "sparkles" : "iphone.radiowaves.left.and.right")
-                .font(.caption.weight(.bold))
-                .foregroundStyle(sparkLine ? Color(hex: "F5B544") : model.palette.secondary)
+            KODEIcon(kind: .lightning, size: 14, stroke: 1.8)
+                .foregroundStyle(Color(hex: "2DD4BF"))
             Text(nudgeCaption)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(model.palette.secondary)
@@ -1489,15 +1480,8 @@ struct NudgeSystemLine: View {
         .frame(maxWidth: .infinity)
     }
 
-    private var sparkLine: Bool {
-        if message.text.localizedCaseInsensitiveContains("spark") { return true }
-        return model.usesSparkAvatar(personID: personID)
-    }
-
     private var nudgeCaption: String {
-        if sparkLine { return message.outgoing ? "Spark titreşim gönderdin" : "Spark titreşim" }
-        if message.outgoing { return "Titreşim gönderdin" }
-        return "\(name) titreşim gönderdi"
+        message.outgoing ? "Lightning gönderdin" : "Lightning geldi"
     }
 }
 
@@ -1516,7 +1500,7 @@ struct NudgeBurstOverlay: View {
         if let ch = burst.effectiveCharacter {
             SparkNudgeFloodOverlay(character: ch, burst: burst, reduceMotionSetting: model.settings.reduceMotion)
         } else {
-            sparkNudgeBody
+            LightningFlashOverlay(quiet: quiet || model.powerModeEnabled)
         }
     }
 
@@ -1572,6 +1556,46 @@ struct NudgeBurstOverlay: View {
         withAnimation(.easeOut(duration: 1.05)) { sparks = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.05) {
             withAnimation(.easeIn(duration: 0.45)) { flying = true }
+        }
+    }
+}
+
+struct LightningFlashOverlay: View {
+    var quiet: Bool
+    @State private var flash = false
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: quiet ? 1 : 1.0 / 20.0, paused: quiet)) { context in
+            let t = context.date.timeIntervalSinceReferenceDate
+            Canvas { canvas, size in
+                if quiet {
+                    canvas.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(hex: "2DD4BF").opacity(flash ? 0.18 : 0)))
+                    return
+                }
+                let strikes = 4
+                for i in 0..<strikes {
+                    let phase = (t * 6 + Double(i) * 0.7).truncatingRemainder(dividingBy: 1)
+                    guard phase < 0.28 else { continue }
+                    var bolt = Path()
+                    let x = size.width * (0.18 + CGFloat(i) * 0.2)
+                    bolt.move(to: CGPoint(x: x, y: 0))
+                    bolt.addLine(to: CGPoint(x: x - 18, y: size.height * 0.28))
+                    bolt.addLine(to: CGPoint(x: x + 10, y: size.height * 0.30))
+                    bolt.addLine(to: CGPoint(x: x - 8, y: size.height * 0.62))
+                    bolt.addLine(to: CGPoint(x: x + 16, y: size.height * 0.64))
+                    bolt.addLine(to: CGPoint(x: x - 4, y: size.height))
+                    canvas.stroke(bolt, with: .color(Color(hex: "2DD4BF").opacity(0.95)), lineWidth: 3)
+                    canvas.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color.white.opacity(0.10)))
+                }
+            }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .onAppear {
+            flash = true
+            if quiet {
+                withAnimation(.easeOut(duration: 0.35)) { flash = false }
+            }
         }
     }
 }

@@ -371,30 +371,6 @@ struct SettingsHubView: View {
         switch settingsTab {
         case 0:
             VStack(spacing: 10) {
-                Button {
-                    model.setPowerModeEnabled(!model.powerModeEnabled)
-                } label: {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Güç Modu").font(.subheadline.weight(.heavy))
-                            Text("Uygulama genelinde animasyonları tek dokunuşla durdurur.")
-                                .font(.caption)
-                                .foregroundStyle(Color(hex: "94A3B8"))
-                        }
-                        Spacer()
-                        Text(model.powerModeEnabled ? "AÇIK" : "KAPALI")
-                            .font(.caption2.weight(.heavy))
-                            .foregroundStyle(model.powerModeEnabled ? Color(hex: "042F2E") : Color(hex: "94A3B8"))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(model.powerModeEnabled ? Color(hex: "2DD4BF") : Color(hex: "181C26"))
-                            .clipShape(Capsule())
-                    }
-                    .foregroundStyle(.white)
-                    .padding(14)
-                    .background(Color(hex: "101218"))
-                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                }
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
                     settingsTile("Bildirimler", model.settings.hideNotificationPreview ? "Gizli" : "Açık") { route = "notifications" }
                     settingsTile("Face ID Kilit", model.settings.biometricLock ? "Koruma aktif" : "Kapalı") { route = "privacy" }
@@ -861,21 +837,21 @@ struct CallRadioSettings: View {
                     Toggle("Görüntülü aramada kamerayı aç", isOn: bind(\.cameraDefaultOn)).padding(14)
                 }
                 settingsFooter("Arama sohbetin içinden başlar. Geçmiş ayrı sekmede durmaz.")
-                KODEGroupedCard(title: "Telsiz") {
+                KODEGroupedCard(title: "Ses İzi") {
                     Toggle("Klipleri sırayla oynat", isOn: bind(\.radioAutoPlay)).padding(14)
                     KODEHairline()
                     Toggle("Yakınlık sensörüyle ahize", isOn: bind(\.proximityEarpiece)).padding(14)
                     KODEHairline()
-                    Toggle("Canlı telsiz", isOn: bind(\.liveRadio)).padding(14)
+                    Toggle("Canlı Ses İzi", isOn: bind(\.liveRadio)).padding(14)
                 }
-                settingsFooter("Canlı telsiz, basılı tutarken sesi karşı tarafa anlık iletir.")
+                settingsFooter("Canlı Ses İzi, basılı tutarken sesi karşı tarafa anlık iletir.")
             }
             .padding(.vertical, 12)
             .tint(model.palette.accent)
             .foregroundStyle(model.palette.text)
         }
         .background(model.palette.background.ignoresSafeArea())
-        .navigationTitle("Arama ve telsiz")
+        .navigationTitle("Arama ve Ses İzi")
         .navigationBarTitleDisplayMode(.inline)
     }
 

@@ -72,7 +72,7 @@ extension AppModel {
                     return
                 }
             case .alan:
-                selectedTab = 3
+                selectedTab = 2
                 pendingOpenAlanID = target.alanID
                 pendingOpenRoomID = target.roomID
                 return

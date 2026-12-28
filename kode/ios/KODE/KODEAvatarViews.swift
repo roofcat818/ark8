@@ -36,7 +36,12 @@ struct KODEMascotAvatar: View {
     var accent: Color
     var animated: Bool = true
 
-    private var motion: Bool { animated && model.sparkAvatarMotionEnabled }
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var onScreen = false
+
+    private var motion: Bool {
+        animated && onScreen && model.sparkAvatarMotionEnabled && !reduceMotion
+    }
 
     var body: some View {
         if style == .mistik {
@@ -52,6 +57,8 @@ struct KODEMascotAvatar: View {
             SparkCharacterBadge(character: .yanki, size: size, animated: motion)
         } else {
             mascotBody
+                .onAppear { onScreen = true }
+                .onDisappear { onScreen = false }
         }
     }
 
@@ -89,6 +96,11 @@ struct KODEMascotAvatar: View {
             }
             .frame(width: size, height: size)
             .clipShape(Circle())
+            .overlay {
+                if style == .spark {
+                    KlasikSparkRingOverlay(size: size, animated: motion)
+                }
+            }
         }
         .frame(width: size, height: size)
     }
@@ -133,28 +145,19 @@ struct AvatarFrameRing: View {
     var size: CGFloat
     var animated: Bool = true
 
-    private var motion: Bool { animated && model.sparkAvatarMotionEnabled }
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var onScreen = false
+
+    private var motion: Bool { animated && onScreen && model.sparkAvatarMotionEnabled && !reduceMotion }
 
     var body: some View {
         if SparkCharacterID.from(frameID: frameID) != nil {
             // Spark character frames are drawn inside SparkCharacterBadge.
             EmptyView()
         } else if frameID == "spark" {
-            TimelineView(.animation(minimumInterval: motion ? 1.0 / 20.0 : 10, paused: !motion)) { context in
-                let t = context.date.timeIntervalSinceReferenceDate
-                Circle()
-                    .stroke(
-                        AngularGradient(
-                            colors: [Color(hex: "FFF4C2"), Color(hex: "F5B544"), Color(hex: "F472B6"), Color(hex: "FFF4C2")],
-                            center: .center,
-                            angle: .degrees(motion ? t * 50 : 0)
-                        ),
-                        lineWidth: max(2.5, size * 0.08)
-                    )
-                    .frame(width: size + 8, height: size + 8)
-                    .shadow(color: Color(hex: "F5B544").opacity(0.7), radius: 6)
-            }
-            .frame(width: size + 8, height: size + 8)
+            KlasikSparkRingOverlay(size: size, animated: animated)
+                .onAppear { onScreen = true }
+                .onDisappear { onScreen = false }
         }
     }
 }

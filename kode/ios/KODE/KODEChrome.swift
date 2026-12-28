@@ -93,7 +93,7 @@ struct CallMinimizedBar: View {
             TimelineView(.periodic(from: .now, by: 1)) { _ in
                 HStack(spacing: 8) {
                     Image(systemName: "phone.fill")
-                    Text(CallChrome.minimizedBarText(elapsed: model.minimizedCallElapsed))
+                    Text(model.minimizedCallBarText)
                         .font(.system(size: 13, weight: .semibold).monospacedDigit())
                     Text(call.contactName)
                         .font(.system(size: 13, weight: .medium))
@@ -133,7 +133,7 @@ struct IncomingBannerView: View {
                     }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(banner.name).font(.subheadline.weight(.semibold))
-                        Text(banner.isNudge ? (banner.preview.localizedCaseInsensitiveContains("spark") ? "Spark titreşim" : "Titreşim gönderdi") : banner.preview).font(.caption).lineLimit(1)
+                        Text(banner.isNudge ? "⚡ Lightning geldi" : banner.preview).font(.caption).lineLimit(1)
                     }
                     Spacer(minLength: 4)
                 }
@@ -176,7 +176,7 @@ struct MiniPlayerOverlay: View {
                 .frame(width: 168, height: 96)
             HStack {
                 Button {
-                    model.selectedTab = 2
+                    model.selectedTab = 1
                     model.miniPlayer = nil
                 } label: {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")

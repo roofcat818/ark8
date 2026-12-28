@@ -17,7 +17,9 @@ struct AlanFriendInviteSheet: View {
 
     private var candidates: [Contact] {
         let members = Set(alan.members.map(\.id))
-        return model.contacts.filter { $0.friendship == "friends" && !$0.blocked && !members.contains($0.id) }
+        return model.contacts.filter {
+            ($0.friendship == "friends" || $0.friendship.isEmpty) && !$0.blocked && !members.contains($0.id)
+        }
     }
 
     private var remaining: Int {
@@ -58,8 +60,12 @@ struct FriendInvitePicker: View {
                     if candidates.isEmpty {
                         KODEEmptyState(
                             icon: "person.2",
-                            title: "Davet edilecek arkadaş yok",
-                            detail: "Önce bir arkadaş ekleyin. Zaten üye olanlar listede görünmez."
+                            title: model.contacts.contains(where: { ($0.friendship == "friends" || $0.friendship.isEmpty) && !$0.blocked })
+                                ? "Tüm arkadaşların zaten bu Alanda"
+                                : "Davet edilecek arkadaş yok",
+                            detail: model.contacts.contains(where: { ($0.friendship == "friends" || $0.friendship.isEmpty) && !$0.blocked })
+                                ? "Bu Alanda olmayan arkadaşın kalmadı."
+                                : "Önce bir arkadaş ekleyin. Zaten üye olanlar listede görünmez."
                         )
                     } else {
                         Text("En fazla \(remaining) kişi daha eklenebilir.")
@@ -113,12 +119,13 @@ struct FriendInvitePicker: View {
                 }
             }
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    KCloseButton()
+                }
                 ToolbarItem(placement: .topBarTrailing) {
-                    HStack(spacing: 12) {
-                        Button("Gönder", action: onSend)
-                            .disabled(selected.isEmpty)
-                        KCloseButton()
-                    }
+                    Button("Gönder", action: onSend)
+                        .font(.subheadline.weight(.bold))
+                        .disabled(selected.isEmpty)
                 }
             }
         }
@@ -192,6 +199,7 @@ struct AlanRoomChatScreen: View {
     @State private var showInfo = false
     @State private var draft = ""
     @State private var replyTo: ChatMessage?
+    @State private var actionMessage: ChatMessage?
     @FocusState private var composerFocused: Bool
     @State private var alanKeyboardTick = 0
     @State private var showAttach = false
@@ -332,6 +340,34 @@ struct AlanRoomChatScreen: View {
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
                 alanKeyboardTick += 1
+            }
+            .overlay {
+                if let actionMessage {
+                    MessageActionBar(
+                        message: actionMessage,
+                        onReact: { emoji in
+                            model.reactThread(actionMessage, emoji: emoji)
+                            self.actionMessage = nil
+                        },
+                        onReply: {
+                            replyTo = actionMessage
+                            self.actionMessage = nil
+                        },
+                        onCopy: {
+                            UIPasteboard.general.string = actionMessage.text
+                            self.actionMessage = nil
+                        },
+                        onDismiss: { self.actionMessage = nil },
+                        onDeleteMe: {
+                            model.deleteMessageLocal(actionMessage)
+                            self.actionMessage = nil
+                        },
+                        onDeleteAll: actionMessage.outgoing ? {
+                            model.deleteMessageForEveryone(actionMessage)
+                            self.actionMessage = nil
+                        } : nil
+                    )
+                }
             }
             .sheet(isPresented: $showInfo) {
                 ThreadSettingsSheet(threadID: threadID, members: alan.members, retention: room.retention, shareHistory: room.shareHistory)
@@ -534,7 +570,7 @@ struct AlanRoomChatScreen: View {
                     }
                     ChatBottomAnchor()
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 18)
                 .padding(.vertical, 12)
             }
             .scrollDismissesKeyboard(.interactively)
@@ -553,7 +589,6 @@ struct AlanRoomChatScreen: View {
             .overlay {
                 ChatEmojiFXLayer(effect: chatEmojiFX, trigger: chatEmojiFXTick)
             }
-            .clipped()
             .onChange(of: chatEmojiFXTick) { _, tick in
                 guard tick > 0 else { return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) {
@@ -581,11 +616,22 @@ struct AlanRoomChatScreen: View {
         let sender = message.outgoing ? (model.profile.displayName.isEmpty ? "Sen" : model.profile.displayName) : (meta?.senderName ?? "Üye")
         let member = alan.members.first(where: { $0.id == (meta?.senderID ?? (message.outgoing ? model.kodeID : "")) })
         let admin = member?.role == .admin
-        return HStack(alignment: .top, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 4) {
+        HStack(alignment: .top, spacing: 10) {
             if collapsed {
                 Color.clear.frame(width: 36, height: 1)
             } else {
-                KAvatar(name: sender, personID: message.outgoing ? model.kodeID : senderID(message), size: 36)
+                Button {
+                    let pid = message.outgoing ? model.kodeID : senderID(message)
+                    if message.outgoing {
+                        model.showProfileCard = true
+                    } else if let contact = model.contacts.first(where: { $0.id == pid }) {
+                        model.personCardContact = contact
+                    }
+                } label: {
+                    KAvatar(name: sender, personID: message.outgoing ? model.kodeID : senderID(message), size: 36)
+                }
+                .buttonStyle(.plain)
             }
             VStack(alignment: .leading, spacing: 4) {
                 if !collapsed {
@@ -609,10 +655,29 @@ struct AlanRoomChatScreen: View {
         }
         .padding(.vertical, collapsed ? 2 : 8)
         .modifier(ChatEmojiFXHost(message: message, effect: $chatEmojiFX, trigger: $chatEmojiFXTick))
+        .contentShape(Rectangle())
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 0.35).onEnded { _ in
+                KODEHaptics.soft()
+                actionMessage = message
+            }
+        )
         .contextMenu {
             Button("Yanıtla") { replyTo = message }
             Button("Sabitle") { model.togglePinnedThreadMessage(message.id, threadID: threadID) }
             Button("Kopyala") { UIPasteboard.general.string = message.text }
+            Button("Tepki") { actionMessage = message }
+            Button("Sil", role: .destructive) { model.deleteMessageLocal(message) }
+        }
+        if let reaction = message.reaction, !reaction.isEmpty {
+            Text(reaction)
+                .font(.caption)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(model.palette.elevated)
+                .clipShape(Capsule())
+                .padding(.leading, 46)
+        }
         }
     }
 
@@ -699,12 +764,25 @@ struct AlanRoomChatScreen: View {
                         .overlay(Capsule().stroke(embedded ? AlanSahneTheme.hairline : model.palette.hairline))
                 }
                 .accessibilityLabel("Anket")
+                if model.usesSparkAvatar() {
+                    Button {
+                        if let target = alan.members.first(where: { $0.id != model.kodeID }),
+                           let contact = model.contacts.first(where: { $0.id == target.id }) {
+                            model.sendNudge(to: contact)
+                        }
+                    } label: {
+                        KODEIcon(kind: .lightning, size: 18, stroke: 1.9)
+                            .foregroundStyle(Color(hex: "2DD4BF"))
+                            .frame(width: 32, height: 32)
+                    }
+                    .accessibilityLabel("Lightning")
+                }
                 Button {
                     model.sendAlanRoomText(draft, alan: alan, room: room, replyTo: replyTo?.id)
                     draft = ""
                     replyTo = nil
                 } label: {
-                    Text("Sparkla")
+                    Text("Gönder")
                         .font(.caption.weight(.bold))
                         .foregroundStyle(Color.black)
                         .padding(.horizontal, 10)
@@ -731,6 +809,14 @@ struct AlanRoomChatScreen: View {
             }
         }
         .padding(.vertical, 10)
+        .gesture(
+            DragGesture(minimumDistance: 24).onEnded { value in
+                if value.translation.height > 36 {
+                    composerFocused = false
+                    KODEKeyboard.dismiss()
+                }
+            }
+        )
     }
 
     private func loadPicked(_ items: [PhotosPickerItem]) async {

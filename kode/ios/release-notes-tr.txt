@@ -1,11 +1,13 @@
-Build 20
+Build 22
 
-Alanlar & Canlı Masa: Mat obsidyen yeni tasarım. Alanlar şeridi ve sohbet tek ekranda; # işaretleri kaldırıldı.
+1:1 arama yeniden Build 20 çağrı ekranını kullanır. Durum Aranıyor… → Çalıyor… → Canlı olur; süre yalnızca medya bağlanınca başlar.
 
-3 Modlu Canlı Masa: Orta (masa + sohbet), Büyüt (1–4 kişi tek masa, 5–8 kişi iki ayrı 4’lü masa) ve Küçült (tüm sekmelerin üstünde gezen Mini Masa).
+Canlı Masa oturunca mikrofon açılır, konuşma halkası koltuklarda ve Mini Masa’da nabız atar.
 
-Masa Kontrolleri ve Kamera: Masadayken Mikrofon, Hoparlör, Kamera aç/kapa ve Ayrıl her an görünür. Her kişi için canlı oturma süresi ve Spark avatar çerçevesi içinde dairesel kamera görünümü.
+Klavye açıkken yazı alanı klavyenin üstünde kalır. Üst bar durum çubuğunun altında durur; K işareti net okunur.
 
-Alan Ayarları: Ekranı karartan pencere yerine başlıktan aşağı açılan temiz menü.
+Zaman İzi, grup ve Alan sohbetinde basılı tutunca tepki ve Yanıtla / Kopyala / Sabitle / Sil menüsü geri gelir.
 
-Güç Modu: Ana üst bara tek dokunuşluk Güç Modu düğmesi eklendi. Açıldığında tüm Spark avatar, çerçeve, arma ve mağaza animasyonları durur.
+Kişiler satırında Sohbetler menüsü durur: Sabitle, Sessize al, Arşive taşı, Okundu, Sil. Filtreler Tümü, Okunmamış, Kişiler, Gruplar, Arşiv.
+
+Ses İzi, Lightning ve Sesli İmza adları ayrıldı. Klasik Spark halkasında şimşek animasyonu ve gök gürültüsü Sesli İmza vardır.

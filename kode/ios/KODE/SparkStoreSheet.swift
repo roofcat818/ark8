@@ -44,14 +44,15 @@ struct SparkStoreSheet: View {
                         VStack(alignment: .leading, spacing: 18) {
                         balanceHeader
 
-                        // Mode switcher: Mağaza vs Stüdyom (all purchased Spark avatar settings right here!)
-                        Picker("Spark Görünümü", selection: $activeTab) {
-                            Text("Mağaza").tag(StoreTab.store)
-                            Text(ownedCharacterCount > 0 ? "Stüdyom (\(ownedCharacterCount))" : "Stüdyom").tag(StoreTab.studio)
+                        if !embedded {
+                            Picker("Spark Görünümü", selection: $activeTab) {
+                                Text("Mağaza").tag(StoreTab.store)
+                                Text(ownedCharacterCount > 0 ? "Stüdyom (\(ownedCharacterCount))" : "Stüdyom").tag(StoreTab.studio)
+                            }
+                            .pickerStyle(.segmented)
                         }
-                        .pickerStyle(.segmented)
 
-                        if activeTab == .store {
+                        if embedded ? initialTab == .store : activeTab == .store {
                             storeContent
                         } else {
                             studioContent
@@ -831,7 +832,7 @@ Alan Arması: \(ch.alanEmblemTitle)
                             model.haptics.playSparkCharacterNudgeSound(ch)
                         }
                     } label: {
-                        Label("Titreşim", systemImage: "iphone.radiowaves.left.and.right")
+                        Label("Lightning", systemImage: "bolt.fill")
                             .lineLimit(1)
                     }
                     .buttonStyle(KODEPillButtonStyle(role: .secondary))

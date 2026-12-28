@@ -146,6 +146,14 @@ struct ChatScreen: View {
                 } }
                 composer
             }
+            .gesture(
+                DragGesture(minimumDistance: 24).onEnded { value in
+                    if value.translation.height > 36 {
+                        composerFocused = false
+                        KODEKeyboard.dismiss()
+                    }
+                }
+            )
         }
         .background(model.palette.background.ignoresSafeArea())
         .background(ChatBackdrop(kind: model.settings.chatBackground))
@@ -513,7 +521,7 @@ struct ChatScreen: View {
             }
             .accessibilityLabel("Sohbetler")
             Button {
-                showContactDetail = true
+                model.personCardContact = liveContact
             } label: {
                 HStack(spacing: 10) {
                     ContactAvatarView(contact: liveContact, size: 36, isAnimated: true, showsOnlineDot: true)
@@ -610,7 +618,9 @@ struct ChatScreen: View {
             message: message,
             senderName: message.outgoing
                 ? (model.profile.displayName.isEmpty ? "Sen" : model.profile.displayName)
-                : model.displayName(for: liveContact)
+                : model.displayName(for: liveContact),
+            senderPersonID: message.outgoing ? nil : contact.id,
+            onLongPress: { actionMessage = message }
         ) {
             VStack(alignment: .leading, spacing: 4) {
                 if let quote = model.quotedPreview(for: message) {
@@ -720,12 +730,6 @@ struct ChatScreen: View {
                                 baseColor: model.palette.text
                             )
                             .padding(model.settings.bubbleDensity == "compact" ? 8 : 12)
-                            .background(bubbleFill(message))
-                            .clipShape(KODEBubbleShape(outgoing: message.outgoing))
-                            .overlay(
-                                KODEBubbleShape(outgoing: message.outgoing)
-                                    .stroke(message.outgoing ? Color.clear : model.palette.hairline, lineWidth: 1)
-                            )
                         }
                         AlanLinkInviteCard(message: message, code: code)
                     }
@@ -764,12 +768,7 @@ struct ChatScreen: View {
                             baseColor: model.palette.text
                         )
                             .padding(model.settings.bubbleDensity == "compact" ? 8 : 12)
-                        .background(bubbleFill(message))
-                        .clipShape(KODEBubbleShape(outgoing: message.outgoing))
-                        .overlay(
-                            KODEBubbleShape(outgoing: message.outgoing)
-                                .stroke(message.outgoing ? Color.clear : model.palette.hairline, lineWidth: 1)
-                        )
+                        .background(Color.clear)
                 }
                 if revealedTimeID == message.id || showTicks {
                     HStack(spacing: 6) {
@@ -798,23 +797,10 @@ struct ChatScreen: View {
                     .font(.caption2)
                     .foregroundStyle(Color(hex: "F5B544"))
                 }
-                if let reaction = message.reaction {
-                    Text(reaction)
-                        .font(.caption)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(model.palette.elevated)
-                        .clipShape(Capsule())
-                        .offset(y: -6)
-                }
             }
-            .onTapGesture {
+            .simultaneousGesture(TapGesture().onEnded {
                 revealedTimeID = revealedTimeID == message.id ? nil : message.id
-            }
-            .onLongPressGesture {
-                KODEHaptics.soft()
-                actionMessage = message
-            }
+            })
             .contextMenu {
                 Button("Yanıtla") { replyTo = message }
                 Button {
@@ -1553,7 +1539,7 @@ struct ContactDetailSheet: View {
                             get: { model.isNudgeMuted(live.id) },
                             set: { model.setNudgeMuted(live.id, muted: $0) }
                         )) {
-                            detailLabel("Titreşimleri sessize al", icon: "bell.slash")
+                            detailLabel("Lightning'i sessize al", icon: "bell.slash")
                         }
                         .padding(.horizontal, 16)
                         .padding(.vertical, 12)
@@ -1693,14 +1679,16 @@ struct ContactDetailSheet: View {
                 model.startCall(with: live)
                 model.toggleCallCamera()
             }
-            quickAction(
-                "Titreşim",
-                icon: "iphone.radiowaves.left.and.right",
-                disabled: live.blocked,
-                sparkVibration: model.activeSparkCharacter
-            ) {
-                dismiss()
-                model.sendNudge(to: live)
+            if model.usesSparkAvatar() {
+                quickAction(
+                    "Lightning",
+                    icon: "bolt.fill",
+                    disabled: live.blocked,
+                    sparkVibration: model.activeSparkCharacter
+                ) {
+                    dismiss()
+                    model.sendNudge(to: live)
+                }
             }
         }
         .padding(.horizontal, 16)

@@ -142,7 +142,7 @@ public enum SparkHelper {
                 other: "Alan Daveti: \(alan.name) · \(alan.memberCount) üye · \(alan.roomCount) oda."
             )
         }
-        return voiced(voice, mistik: "Önce bir Alan aç, sonra davet kartını K-World'e bırakırım.", other: "Davet için önce bir Alan gerekli.")
+        return voiced(voice, mistik: "Önce bir Alan aç, sonra davet kartını KODE World'e bırakırım.", other: "Davet için önce bir Alan gerekli.")
     }
 
     private static func masaReply(_ voice: SparkHelperVoice, _ context: SparkHelperContext) -> String {
@@ -157,7 +157,7 @@ public enum SparkHelper {
         _ = context
         return voiced(
             voice,
-            mistik: "Oyun ekibi toplanıyor! Pre kartına oyun, rütbe ve açık slot yaz, K-World'e bırakalım.",
+            mistik: "Oyun ekibi toplanıyor! Pre kartına oyun, rütbe ve açık slot yaz, KODE World'e bırakalım.",
             other: "Pre ilanı hazır. Oyun, rütbe ve açık slot yeterli."
         )
     }
@@ -165,8 +165,8 @@ public enum SparkHelper {
     private static func tipReply(_ voice: SparkHelperVoice, _ context: SparkHelperContext) -> String {
         voiced(
             voice,
-            mistik: "Spark bakiyen \(context.sparkBalanceText). Arkadaş Spark +1, K-World Spark +0,2. \(privacyLine)",
-            other: "Bakiye \(context.sparkBalanceText) Spark. Arkadaşlar +1, K-World +0,2. \(privacyLine)"
+            mistik: "Spark bakiyen \(context.sparkBalanceText). Arkadaş Spark +1, KODE World Spark +0,2. \(privacyLine)",
+            other: "Bakiye \(context.sparkBalanceText) Spark. Arkadaşlar +1, KODE World +0,2. \(privacyLine)"
         )
     }
 

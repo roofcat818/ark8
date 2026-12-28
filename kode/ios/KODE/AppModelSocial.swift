@@ -1010,7 +1010,7 @@ extension AppModel {
             return
         }
         if let alanID = card.alanID, let alan = alanlar.first(where: { $0.id == alanID }) {
-            selectedTab = 3
+            selectedTab = 2
             pendingOpenAlanID = alan.id
             if card.kind == .masaJump {
                 sitAtMasa(alan: alan)
@@ -1019,7 +1019,7 @@ extension AppModel {
         }
         if let code = card.inviteCode, !code.isEmpty {
             joinAlan(code: code)
-            selectedTab = 3
+            selectedTab = 2
             return
         }
         toast = "Bu kartın Alanı şu an açılamadı"
@@ -2163,7 +2163,7 @@ extension AppModel {
         if let poll {
             threadNotifPreview = "📊 Anket: \(poll.question)"
         } else if ChatRenderRules.isVoiceMedia(text) {
-            threadNotifPreview = "🎤 Telsiz mesajı"
+            threadNotifPreview = "🎤 Ses İzi"
         } else {
             threadNotifPreview = KODEStickerWire.previewText(for: text) ?? text
         }
@@ -2937,7 +2937,10 @@ extension AppModel {
         callMuted = false
         mediaEpoch = 1
         beginCallAudio(callID: record.id, handle: title, outgoing: true)
+        sfu.muted = false
+        callMuted = false
         restoreCallAudio()
+        startSpeakingLoop()
         Task { @MainActor in
             let status = await SFUClient.status()
             let mediaKey = CallMediaKey.derive(callKey: self.callKey, room: self.callRoom, epoch: 1)

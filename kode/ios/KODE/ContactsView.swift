@@ -4,6 +4,7 @@ import KODECore
 
 private enum KisilerHubCategory: String, CaseIterable {
     case all = "Tümü"
+    case unread = "Okunmamış"
     case people = "Kişiler"
     case groups = "Gruplar"
     case archive = "Arşiv"
@@ -17,6 +18,8 @@ struct ContactsView: View {
     @State private var confirmRemove: Contact?
     @State private var category: KisilerHubCategory = .all
     @State private var showGroupCreate = false
+    @State private var pendingDelete: Contact?
+    @State private var confirmDelete = false
 
     private var allFriends: [Contact] {
         model.contacts.filter { $0.friendship == "friends" && !$0.blocked && !$0.archived }
@@ -29,6 +32,7 @@ struct ContactsView: View {
         return base.filter {
             $0.shownName.localizedCaseInsensitiveContains(q)
                 || $0.username.localizedCaseInsensitiveContains(q)
+                || model.messages(for: $0.id).contains { $0.text.localizedCaseInsensitiveContains(q) }
         }
     }
 
@@ -46,7 +50,11 @@ struct ContactsView: View {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let base = model.activeGroups
         guard !q.isEmpty else { return base }
-        return base.filter { $0.name.localizedCaseInsensitiveContains(q) }
+        return base.filter { group in
+            let thread = "g:\(group.id)"
+            return group.name.localizedCaseInsensitiveContains(q)
+                || model.messages(for: thread).contains { $0.text.localizedCaseInsensitiveContains(q) }
+        }
     }
 
     var body: some View {
@@ -97,7 +105,7 @@ struct ContactsView: View {
 
                     KisilerHizliSohbetStrip()
 
-                    KTextField(placeholder: "Kişilerde ve sohbetlerde ara", text: $query)
+                    KTextField(placeholder: "Sohbetlerde ara", text: $query)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .padding(.horizontal, 16)
@@ -152,6 +160,9 @@ struct ContactsView: View {
                         chatInboxSection
                         peopleSection
                         groupsSection
+                    case .unread:
+                        chatInboxSection
+                        groupsSection
                     case .people:
                         peopleSection
                     case .groups:
@@ -168,11 +179,44 @@ struct ContactsView: View {
             .sheet(item: $selected) { contact in
                 ContactProfileSheet(contact: contact)
             }
+            .navigationDestination(isPresented: Binding(
+                get: {
+                    guard let id = model.pendingOpenChatID else { return false }
+                    return model.contacts.contains(where: { $0.id == id })
+                },
+                set: { if !$0 { model.pendingOpenChatID = nil; model.activeChatID = nil } }
+            )) {
+                if let id = model.pendingOpenChatID, let contact = model.contacts.first(where: { $0.id == id }) {
+                    ChatScreen(contact: contact, onLeave: {
+                        model.pendingOpenChatID = nil
+                        model.activeChatID = nil
+                    })
+                    .id(contact.id)
+                }
+            }
+            .navigationDestination(isPresented: Binding(
+                get: {
+                    guard let id = model.pendingOpenGroupID else { return false }
+                    return model.groups.contains(where: { $0.id == id })
+                },
+                set: { if !$0 { model.pendingOpenGroupID = nil } }
+            )) {
+                if let id = model.pendingOpenGroupID {
+                    GroupChatScreen(groupID: id)
+                }
+            }
             .sheet(isPresented: $showManual) {
                 AddFriendSheet()
             }
             .sheet(isPresented: $showGroupCreate) {
                 GrupKurSheet()
+            }
+            .confirmationDialog("Sohbeti sil", isPresented: $confirmDelete, titleVisibility: .visible) {
+                Button("Sohbeti sil", role: .destructive) {
+                    if let pendingDelete { model.deleteChat(pendingDelete) }
+                    pendingDelete = nil
+                }
+                Button("Vazgeç", role: .cancel) { pendingDelete = nil }
             }
             .confirmationDialog("Arkadaşlıktan çıkar", isPresented: Binding(get: { confirmRemove != nil }, set: { if !$0 { confirmRemove = nil } }), titleVisibility: .visible) {
                 Button("Arkadaşlıktan çıkar", role: .destructive) {
@@ -227,14 +271,34 @@ struct ContactsView: View {
         }
     }
 
-    @ViewBuilder
-    private var chatInboxSection: some View {
-        let chats = model.activeContacts.filter { contact in
-            let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    private var inboxContacts: [Contact] {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return model.activeContacts.filter { contact in
+            if category == .unread, model.unreadCount(for: contact.id) == 0 { return false }
             guard !q.isEmpty else { return true }
             return contact.shownName.localizedCaseInsensitiveContains(q)
+                || contact.username.localizedCaseInsensitiveContains(q)
+                || model.messages(for: contact.id).contains { $0.text.localizedCaseInsensitiveContains(q) }
         }
-        if !chats.isEmpty {
+    }
+
+    private var inboxGroups: [KodeGroup] {
+        filteredGroups.filter { group in
+            category != .unread || model.unreadCount(for: "g:\(group.id)") > 0
+        }
+    }
+
+    @ViewBuilder
+    private var chatInboxSection: some View {
+        let chats = inboxContacts
+        if chats.isEmpty && category == .unread && inboxGroups.isEmpty {
+            KODEEmptyState(
+                icon: "checkmark.bubble",
+                title: "Okunmamış mesaj yok",
+                detail: "Tüm mesajlarını okudun."
+            )
+            .padding(.top, 12)
+        } else if !chats.isEmpty {
             KODEGroupedCard(title: "Sohbetler — \(chats.count)") {
                 ForEach(chats) { contact in
                     Button {
@@ -242,21 +306,14 @@ struct ContactsView: View {
                         model.pendingOpenChatID = contact.id
                         model.selectedTab = 0
                     } label: {
-                        HStack(spacing: 12) {
-                            ContactAvatarView(contact: contact, size: 40, isAnimated: false, showsOnlineDot: true)
-                            Text(contact.shownName).foregroundStyle(model.palette.text)
-                            Spacer()
-                            let unread = model.unreadCount(for: contact.id)
-                            if unread > 0 {
-                                Text("\(unread)")
-                                    .font(.caption2.weight(.bold))
-                                    .foregroundStyle(model.palette.accent)
-                            }
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, KODESpace.listRow)
+                        ChatContactInboxLabel(contact: contact)
+                            .padding(.horizontal, 16)
                     }
                     .buttonStyle(KODEPressButtonStyle())
+                    .chatContactInboxMenu(contact) {
+                        pendingDelete = contact
+                        confirmDelete = true
+                    }
                     KODEHairline()
                 }
             }
@@ -298,41 +355,29 @@ struct ContactsView: View {
 
     @ViewBuilder
     private var groupsSection: some View {
-        if filteredGroups.isEmpty {
-            KODEEmptyState(
-                icon: "person.3",
-                title: "Henüz grup yok",
-                detail: "Yeni bir şifreli grup kurduğunda burada görünür.",
-                actionTitle: "Grup Kur",
-                action: { showGroupCreate = true }
-            )
+        let groups = inboxGroups
+        if groups.isEmpty {
+            if category != .unread {
+                KODEEmptyState(
+                    icon: "person.3",
+                    title: "Henüz grup yok",
+                    detail: "Yeni bir şifreli grup kurduğunda burada görünür.",
+                    actionTitle: "Grup Kur",
+                    action: { showGroupCreate = true }
+                )
+            }
         } else {
-            KODEGroupedCard(title: "Gruplar — \(filteredGroups.count)") {
-                ForEach(filteredGroups) { group in
+            KODEGroupedCard(title: "Gruplar — \(groups.count)") {
+                ForEach(groups) { group in
                     Button {
                         model.pendingOpenGroupID = group.id
                         model.selectedTab = 0
                     } label: {
-                        HStack(spacing: 12) {
-                            GroupAvatarView(name: group.name, size: 40)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(group.name).foregroundStyle(model.palette.text)
-                                Text("\(group.members.count) üye")
-                                    .font(.caption)
-                                    .foregroundStyle(model.palette.secondary)
-                            }
-                            Spacer()
-                            let unread = model.unreadCount(for: "g:\(group.id)")
-                            if unread > 0 {
-                                Text("\(unread)")
-                                    .font(.caption2.weight(.bold))
-                                    .foregroundStyle(model.palette.accent)
-                            }
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, KODESpace.listRow)
+                        ChatGroupInboxLabel(group: group)
+                            .padding(.horizontal, 16)
                     }
                     .buttonStyle(KODEPressButtonStyle())
+                    .chatGroupInboxMenu(group)
                     KODEHairline()
                 }
             }
@@ -346,32 +391,40 @@ struct ContactsView: View {
         } else {
             KODEGroupedCard(title: "Arşiv") {
                 ForEach(model.archivedContacts) { contact in
-                    Button { selected = contact } label: {
-                        HStack(spacing: 12) {
-                            ContactAvatarView(contact: contact, size: 40, isAnimated: false, showsOnlineDot: false)
-                            Text(contact.shownName).foregroundStyle(model.palette.text)
-                            Spacer()
-                            Button("Çıkar") { model.setArchived(contact, false) }
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(model.palette.accent)
+                    HStack(spacing: 10) {
+                        Button {
+                            model.pendingOpenChatID = contact.id
+                            model.selectedTab = 0
+                        } label: {
+                            ChatContactInboxLabel(contact: contact)
                         }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, KODESpace.listRow)
+                        .buttonStyle(KODEPressButtonStyle())
+                        Button("Çıkar") { model.setArchived(contact, false) }
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(model.palette.accent)
                     }
-                    .buttonStyle(KODEPressButtonStyle())
+                    .padding(.horizontal, 16)
+                    .chatContactInboxMenu(contact) {
+                        pendingDelete = contact
+                        confirmDelete = true
+                    }
                     KODEHairline()
                 }
                 ForEach(model.archivedGroups) { group in
                     HStack(spacing: 12) {
-                        GroupAvatarView(name: group.name, size: 40)
-                        Text(group.name).foregroundStyle(model.palette.text)
-                        Spacer()
+                        Button {
+                            model.pendingOpenGroupID = group.id
+                            model.selectedTab = 0
+                        } label: {
+                            ChatGroupInboxLabel(group: group)
+                        }
+                        .buttonStyle(KODEPressButtonStyle())
                         Button("Çıkar") { model.setGroupArchived(group, false) }
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(model.palette.accent)
                     }
                     .padding(.horizontal, 16)
-                    .padding(.vertical, KODESpace.listRow)
+                    .chatGroupInboxMenu(group)
                     KODEHairline()
                 }
             }
@@ -383,7 +436,10 @@ struct ContactsView: View {
         return HStack(spacing: 12) {
             Button { selected = contact } label: {
                 HStack(spacing: 12) {
-                    ContactAvatarView(contact: contact, size: 44, isAnimated: true, showsOnlineDot: true)
+                    Button { model.personCardContact = contact } label: {
+                        ContactAvatarView(contact: contact, size: 44, isAnimated: true, showsOnlineDot: true)
+                    }
+                    .buttonStyle(.plain)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(contact.shownName)
                             .foregroundStyle(model.palette.text)
@@ -462,162 +518,6 @@ struct AddFriendSheet: View {
                 }
             }
         }
-    }
-}
-
-struct ContactProfileSheet: View {
-    @EnvironmentObject var model: AppModel
-    @Environment(\.dismiss) private var dismiss
-    let contact: Contact
-    @State private var confirmRemove = false
-    @State private var showGroupCreate = false
-
-    private var live: Contact {
-        model.contacts.first(where: { $0.id == contact.id }) ?? contact
-    }
-
-    private var sharedGroups: [KodeGroup] {
-        model.groups.filter { group in
-            group.members.contains(where: { $0.id == live.id })
-        }
-    }
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 16) {
-                    if let sparkChar = live.effectiveSparkCharacter {
-                        let peerAnimated = live.avatarAnimated && model.sparkAvatarMotionEnabled
-                        let peerFrame = SparkFrameStyle.resolved(live.avatarFrame, for: sparkChar)
-                        SparkHeroProfileAvatar(
-                            character: sparkChar,
-                            frameStyle: peerFrame,
-                            size: 84,
-                            animated: peerAnimated
-                        )
-                    } else {
-                        KAvatar(name: live.shownName, personID: live.id, size: 72, online: live.displayedPresence != .offline)
-                    }
-                    Text(live.shownName).font(KODEType.title)
-                    if !live.username.isEmpty, !live.hideUsername {
-                        Text("@\(live.username)").foregroundStyle(model.palette.secondary)
-                    }
-                    Text(live.displayedPresence.pillLabel).foregroundStyle(model.palette.secondary)
-
-                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                        hubTile("Sohbet Aç", icon: .sohbetler) {
-                            model.unhideChat(for: live.id)
-                            model.pendingOpenChatID = live.id
-                            model.selectedTab = 0
-                            dismiss()
-                        }
-                        hubTile("Sesli Ara", icon: .phone, disabled: live.displayedPresence == .offline || live.blocked) {
-                            dismiss()
-                            model.startCall(with: live)
-                        }
-                        hubTile("Görüntülü Ara", icon: .camera, disabled: live.displayedPresence == .offline || live.blocked) {
-                            dismiss()
-                            model.startCall(with: live)
-                            model.toggleCallCamera()
-                        }
-                        hubTile("Sparkla", icon: .bolt, disabled: live.blocked) {
-                            dismiss()
-                            model.sendNudge(to: live)
-                        }
-                        hubTile("Ses İzi", icon: .voiceWave, disabled: live.blocked) {
-                            model.unhideChat(for: live.id)
-                            model.pendingOpenChatID = live.id
-                            model.selectedTab = 0
-                            dismiss()
-                        }
-                        hubTile("Grup Oluştur", icon: .kisiler) {
-                            showGroupCreate = true
-                        }
-                        hubTile(live.archived ? "Arşivden Çıkar" : "Arşive Al", icon: .invite) {
-                            model.setArchived(live, !live.archived)
-                            dismiss()
-                        }
-                    }
-
-                    if !sharedGroups.isEmpty {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Ortak gruplar")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(model.palette.secondary)
-                            ForEach(sharedGroups) { group in
-                                Button {
-                                    model.pendingOpenGroupID = group.id
-                                    model.selectedTab = 0
-                                    dismiss()
-                                } label: {
-                                    HStack {
-                                        GroupAvatarView(name: group.name, size: 32)
-                                        Text(group.name).foregroundStyle(model.palette.text)
-                                        Spacer()
-                                    }
-                                    .padding(10)
-                                    .background(model.palette.surface)
-                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                }
-                                .buttonStyle(KODEPressButtonStyle())
-                            }
-                        }
-                    }
-
-                    Button(model.isChatMuted(live.id) ? "Sesi aç" : "Sessize al") {
-                        model.muteChat(live.id, option: model.isChatMuted(live.id) ? "off" : "forever")
-                    }
-                    Button(live.blocked ? "Engeli kaldır" : "Engelle", role: .destructive) {
-                        model.setBlocked(live, !live.blocked)
-                    }
-                    .foregroundStyle(model.palette.danger)
-                    Button("Arkadaşlıktan çıkar", role: .destructive) { confirmRemove = true }
-                        .foregroundStyle(model.palette.danger)
-                }
-                .padding(20)
-                .frame(maxWidth: .infinity)
-            }
-            .background(Color(hex: "07080C"))
-            .foregroundStyle(model.palette.text)
-            .navigationTitle("Özel Kişi Sekmesi")
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
-            .confirmationDialog("Arkadaşlıktan çıkar", isPresented: $confirmRemove, titleVisibility: .visible) {
-                Button("Arkadaşlıktan çıkar", role: .destructive) {
-                    model.removeContact(live)
-                    dismiss()
-                }
-                Button("Vazgeç", role: .cancel) {}
-            }
-            .sheet(isPresented: $showGroupCreate) {
-                GrupKurSheet(preselected: live)
-            }
-        }
-        .presentationDetents([.medium, .large])
-    }
-
-    private func hubTile(_ title: String, icon: KODEIconKind, disabled: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 8) {
-                KODEIcon(kind: icon, size: 20, stroke: 1.8)
-                    .foregroundStyle(disabled ? model.palette.secondary : model.palette.accent)
-                Text(title)
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(model.palette.text)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.8)
-            }
-            .frame(maxWidth: .infinity, minHeight: 78)
-            .background(Color(hex: "181C26"))
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(Color(hex: "242938"), lineWidth: 1)
-            )
-        }
-        .buttonStyle(KODEPressButtonStyle())
-        .disabled(disabled)
-        .opacity(disabled ? 0.55 : 1)
     }
 }
 

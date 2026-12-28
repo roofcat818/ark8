@@ -34,11 +34,15 @@ enum ChatZamanIzi {
 }
 
 struct ChatZamanIziRow<Content: View>: View {
+    @EnvironmentObject var model: AppModel
     let message: ChatMessage
     let senderName: String
+    var senderPersonID: String? = nil
+    var onLongPress: (() -> Void)? = nil
     @ViewBuilder var content: () -> Content
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
         HStack(alignment: .top, spacing: 10) {
             VStack(spacing: 0) {
                 Circle()
@@ -53,6 +57,14 @@ struct ChatZamanIziRow<Content: View>: View {
             .frame(width: 12)
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
+                    if !message.outgoing, let personID = senderPersonID {
+                        Button {
+                            model.personCardContact = model.contacts.first(where: { $0.id == personID })
+                        } label: {
+                            KAvatar(name: senderName, personID: personID, size: 22, animated: false)
+                        }
+                        .buttonStyle(.plain)
+                    }
                     Text(senderName)
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(message.outgoing ? ChatZamanIzi.ownNode : Color(hex: "A1A7B5"))
@@ -76,7 +88,25 @@ struct ChatZamanIziRow<Content: View>: View {
                     .stroke(message.outgoing ? ChatZamanIzi.ownBorder : ChatZamanIzi.rail, lineWidth: 1)
             )
         }
+        if let reaction = message.reaction, !reaction.isEmpty {
+            Text(reaction)
+                .font(.caption)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(Color(hex: "181C26"))
+                .clipShape(Capsule())
+                .padding(.leading, 22)
+        }
+        }
         .padding(.vertical, 3)
+        .contentShape(Rectangle())
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 0.35).onEnded { _ in
+                guard let onLongPress else { return }
+                KODEHaptics.soft()
+                onLongPress()
+            }
+        )
     }
 }
 
@@ -193,7 +223,8 @@ struct KisilerHizliSohbetStrip: View {
                                 shortcutCard(
                                     title: contact.shownName,
                                     unread: model.unreadCount(for: contact.id),
-                                    online: contact.displayedPresence != .offline
+                                    online: contact.displayedPresence != .offline,
+                                    personID: contact.id
                                 )
                             }
                             .buttonStyle(KODEPressButtonStyle())
@@ -219,15 +250,15 @@ struct KisilerHizliSohbetStrip: View {
         }
     }
 
-    private func shortcutCard(title: String, unread: Int, online: Bool) -> some View {
+    private func shortcutCard(title: String, unread: Int, online: Bool, personID: String? = nil) -> some View {
         VStack(spacing: 6) {
             ZStack(alignment: .topTrailing) {
-                Text(String(title.prefix(1)).uppercased())
-                    .font(.headline.weight(.bold))
-                    .foregroundStyle(Color(hex: "07080C"))
-                    .frame(width: 44, height: 44)
-                    .background(ChatZamanIzi.ownNode)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                if let personID {
+                    KAvatar(name: title, personID: personID, size: 44, animated: true)
+                        .clipShape(Circle())
+                } else {
+                    GroupAvatarView(name: title, size: 44)
+                }
                 if online {
                     Circle()
                         .fill(ChatZamanIzi.ownNode)

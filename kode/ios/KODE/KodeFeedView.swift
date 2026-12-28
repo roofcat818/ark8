@@ -2360,12 +2360,12 @@ struct FeedActivityView: View {
         model.markActivityRead(postID: postID)
         model.showFeedActivity = false
         if item.kind == "friend" {
-            model.selectedTab = 1
+            model.selectedTab = 0
         } else if item.kind == "missed" || item.kind == "nudge" {
             model.pendingOpenChatID = item.actorID
             model.selectedTab = 0
         } else if let feed = model.feedItems.first(where: { $0.id == postID }) {
-            model.selectedTab = 2
+            model.selectedTab = 1
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
                 NotificationCenter.default.post(name: Notification.Name("kode.openFeed"), object: feed.id)
             }

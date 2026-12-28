@@ -23,12 +23,14 @@ enum KODEIconKind: String {
     case sit
     case leave
     case chevronDown
+    case music
+    case lightning
 }
 
 struct KODEIcon: View {
     var kind: KODEIconKind
     var size: CGFloat = 20
-    var stroke: CGFloat = 1.85
+    var stroke: CGFloat = 2.05
 
     var body: some View {
         KODEIconShape(kind: kind)
@@ -129,11 +131,20 @@ struct KODEIconShape: Shape {
                 path.addRoundedRect(in: r(cx - 0.07, cy - 0.07, 0.14, 0.14), cornerSize: CGSize(width: s * 0.04, height: s * 0.04))
             }
         case .voiceWave:
-            path.move(to: p(0.18, 0.50))
-            path.addLine(to: p(0.18, 0.50))
-            path.addArc(center: p(0.30, 0.50), radius: s * 0.12, startAngle: .degrees(-70), endAngle: .degrees(70), clockwise: false)
-            path.addArc(center: p(0.30, 0.50), radius: s * 0.24, startAngle: .degrees(-70), endAngle: .degrees(70), clockwise: false)
-            path.addArc(center: p(0.30, 0.50), radius: s * 0.36, startAngle: .degrees(-70), endAngle: .degrees(70), clockwise: false)
+            path.move(to: p(0.22, 0.38))
+            path.addLine(to: p(0.22, 0.50))
+            path.move(to: p(0.22, 0.58))
+            path.addLine(to: p(0.22, 0.66))
+            path.move(to: p(0.46, 0.28))
+            path.addLine(to: p(0.46, 0.46))
+            path.move(to: p(0.46, 0.56))
+            path.addLine(to: p(0.46, 0.74))
+            path.move(to: p(0.70, 0.22))
+            path.addLine(to: p(0.78, 0.34))
+            path.move(to: p(0.74, 0.50))
+            path.addLine(to: p(0.84, 0.50))
+            path.move(to: p(0.70, 0.78))
+            path.addLine(to: p(0.80, 0.66))
         case .mic:
             path.addRoundedRect(in: r(0.36, 0.12, 0.28, 0.46), cornerSize: CGSize(width: s * 0.14, height: s * 0.14))
             path.addArc(center: p(0.50, 0.50), radius: s * 0.24, startAngle: .degrees(10), endAngle: .degrees(170), clockwise: false)
@@ -192,6 +203,22 @@ struct KODEIconShape: Shape {
             path.move(to: p(0.22, 0.38))
             path.addLine(to: p(0.50, 0.66))
             path.addLine(to: p(0.78, 0.38))
+        case .music:
+            path.addEllipse(in: r(0.16, 0.58, 0.28, 0.24))
+            path.addEllipse(in: r(0.56, 0.50, 0.28, 0.24))
+            path.move(to: p(0.42, 0.68))
+            path.addLine(to: p(0.42, 0.22))
+            path.addLine(to: p(0.82, 0.14))
+            path.addLine(to: p(0.82, 0.60))
+        case .lightning:
+            path.move(to: p(0.46, 0.08))
+            path.addLine(to: p(0.22, 0.50))
+            path.addLine(to: p(0.42, 0.50))
+            path.addLine(to: p(0.34, 0.92))
+            path.move(to: p(0.62, 0.12))
+            path.addLine(to: p(0.78, 0.46))
+            path.addLine(to: p(0.60, 0.46))
+            path.addLine(to: p(0.70, 0.86))
         }
         return path
     }

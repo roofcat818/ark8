@@ -452,7 +452,7 @@ struct VoiceCallView: View {
                         Image(systemName: "lock.fill")
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(Color(hex: "6EE7A8"))
-                        Text(model.callPhase == "ringing" ? model.t("call.ringing") : model.t("call.encrypted"))
+                        Text(CallChrome.callStatusLabel(phase: model.callPhase, outgoing: call.outgoing))
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(usesMediaBackdrop ? Color.white.opacity(0.92) : model.palette.text.opacity(0.88))
                     }

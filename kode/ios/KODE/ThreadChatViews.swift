@@ -196,6 +196,7 @@ struct ThreadChatScreen: View {
             scroll.follow = true
             keyboardScrollTick += 1
         }
+        .scrollDismissesKeyboard(.interactively)
         .onAppear {
             model.enterConversationChrome("thread:\(threadID)")
             model.activeChatID = threadID
@@ -267,7 +268,7 @@ struct ThreadChatScreen: View {
         let meta = message.payloadJSON.flatMap { $0.data(using: .utf8) }.flatMap { try? JSONDecoder().decode(GroupSenderMeta.self, from: $0) }
         let sender = message.outgoing ? "Siz" : (meta?.senderName.isEmpty == false ? meta!.senderName : "Üye")
         let color = MemberChrome.color(for: meta?.senderID.isEmpty == false ? meta!.senderID : sender)
-        return ChatZamanIziRow(message: message, senderName: sender) {
+        return ChatZamanIziRow(message: message, senderName: sender, senderPersonID: message.outgoing ? nil : meta?.senderID, onLongPress: { actionMessage = message }) {
             VStack(alignment: .leading, spacing: 4) {
                 if !message.outgoing {
                     Text(sender)
@@ -355,9 +356,7 @@ struct ThreadChatScreen: View {
                         accent: model.palette.accent
                     )
                         .padding(12)
-                        .background(message.outgoing ? ChatZamanIzi.ownCard : ChatZamanIzi.incomingCard)
                         .foregroundStyle(model.palette.text)
-                        .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
                 } else {
                     Text("Medya")
                         .font(.caption)
@@ -373,24 +372,12 @@ struct ThreadChatScreen: View {
                     if message.status == .failed {
                         Button("Tekrar dene") { model.retryFailed(message) }
                             .font(.caption2)
-                    } else {
-                        Text(message.status == .read ? "✓✓" : (message.status == .delivered || message.status == .sent ? "✓" : "…"))
+                    } else if message.status != .sending {
+                        Text(message.status == .read ? "✓✓" : "✓")
                             .font(.caption2)
                             .foregroundStyle(model.palette.secondary)
                     }
                 }
-                if let reaction = message.reaction {
-                    Text(reaction)
-                        .font(.caption)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(model.palette.elevated)
-                        .clipShape(Capsule())
-                }
-            }
-            .onLongPressGesture {
-                KODEHaptics.soft()
-                actionMessage = message
             }
             .contextMenu {
                 Button("Yanıtla") { replyTo = message }
@@ -504,6 +491,13 @@ struct ThreadChatScreen: View {
             }
         }
         .background(model.palette.surface)
+        .gesture(
+            DragGesture(minimumDistance: 24).onEnded { value in
+                if value.translation.height > 36 {
+                    KODEKeyboard.dismiss()
+                }
+            }
+        )
         .onChange(of: pickerItems) { _, items in
             guard !items.isEmpty else { return }
             preparingMedia = true

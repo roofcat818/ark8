@@ -167,8 +167,8 @@ struct IdentityProfileSettings: View {
                         AvatarPresetPicker(includeSpark: false) { preset in
                             model.chooseAvatarPreset(preset)
                         }
-                        Button("Spark avatar, kapak ve Sesli İmza K-World Stüdyom’da") {
-                            model.selectedTab = 2
+                        Button("Spark avatar, kapak ve Sesli İmza KODE World Stüdyom’da") {
+                            model.selectedTab = 1
                             model.worldHubOpenStudio = true
                             model.showSettings = false
                         }
@@ -180,7 +180,7 @@ struct IdentityProfileSettings: View {
                 }
                 settingsFooter("Fotoğraf yerine avatar kullanmak istersen buradan seçebilirsin.")
 
-                settingsFooter("Spark avatar, kapak, zil ve Sesli İmza K-World Stüdyom’da durur.")
+                settingsFooter("Spark avatar, kapak, zil ve Sesli İmza KODE World Stüdyom’da durur.")
 
                 KODEGroupedCard(title: "Kimlik") {
                     VStack(alignment: .leading, spacing: 10) {
@@ -443,8 +443,8 @@ struct HapticSettings: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                KODEGroupedCard(title: "Titreşim") {
-                    Toggle("Titreşim izni", isOn: bind(\.nudgeEnabled)).padding(14)
+                KODEGroupedCard(title: "Lightning") {
+                    Toggle("Lightning izni", isOn: bind(\.nudgeEnabled)).padding(14)
                     KODEHairline()
                     Toggle("1/dk spam koruması", isOn: bind(\.nudgeSpamGuard)).padding(14)
                     KODEHairline()
@@ -453,10 +453,10 @@ struct HapticSettings: View {
                     Toggle("Ekran sallama", isOn: bind(\.shakeAnimation)).padding(14)
                 }
                 settingsFooter("Dürtme kapalıyken karşı taraf seni titretemez.")
-                KODEGroupedCard(title: "Telsiz") {
-                    Toggle("Telsiz klik haptiği", isOn: bind(\.radioClickHaptic)).padding(14)
+                KODEGroupedCard(title: "Ses İzi") {
+                    Toggle("Ses İzi klik haptiği", isOn: bind(\.radioClickHaptic)).padding(14)
                     KODEHairline()
-                    Toggle("Telsiz bip sesi", isOn: bind(\.radioChirp)).padding(14)
+                    Toggle("Ses İzi bip sesi", isOn: bind(\.radioChirp)).padding(14)
                 }
                 settingsFooter("Bip, bas-konuş başlarken kısa bir onay sesi verir.")
             }
@@ -485,11 +485,11 @@ struct ChatSettings: View {
                 KODEGroupedCard(title: "Yazma") {
                     Picker("Giriş çubuğu", selection: bind(\.defaultComposer)) {
                         Text("Klavye").tag(ComposerMode.keyboard)
-                        Text("Telsiz").tag(ComposerMode.radio)
+                        Text("Ses İzi").tag(ComposerMode.radio)
                     }
                     .padding(14)
                     KODEHairline()
-                    Toggle("Canlı telsiz", isOn: bind(\.liveRadio)).padding(14)
+                    Toggle("Canlı Ses İzi", isOn: bind(\.liveRadio)).padding(14)
                     KODEHairline()
                     Toggle("Enter ile gönder", isOn: bind(\.enterToSend)).padding(14)
                     KODEHairline()

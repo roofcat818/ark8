@@ -134,24 +134,17 @@ struct RootView: View {
         } message: {
             Text("KODE şifreli arama için mikrofon izni gerekli. Ayarlar’dan mikrofonu açabilirsiniz.")
         }
-        .overlay {
-            if let call = model.activeCall, !model.callMinimized, !model.isAlanHangout {
-                if call.contactID.hasPrefix("g:")
-                    || model.callCameraOn
-                    || model.remoteWebRTCVideo
-                    || model.remoteCallJPEG != nil
-                    || model.remoteScreenShare {
-                    VoiceCallView(call: call)
-                        .transition(.opacity.combined(with: .scale(scale: 0.98)))
-                } else {
-                    FloatingCallCard(
-                        call: call,
-                        mode: .active,
-                        quiet: model.settings.reduceMotion || model.powerModeEnabled
-                    )
-                    .transition(.opacity.combined(with: .scale(scale: 0.98)))
+        .fullScreenCover(item: Binding(
+            get: { (model.callMinimized || model.isAlanHangout) ? nil : model.activeCall },
+            set: { newValue in
+                if newValue == nil, model.activeCall != nil {
+                    model.callMinimized = true
                 }
             }
+        )) { call in
+            VoiceCallView(call: call)
+                .toolbar(.hidden, for: .tabBar)
+                .transition(.opacity.combined(with: .scale(scale: 0.98)))
         }
         .buttonStyle(KODEPressButtonStyle())
     }

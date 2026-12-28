@@ -42,7 +42,7 @@ struct WelcomeSparkRewardView: View {
                 .background(Color(hex: "2DD4BF"))
                 .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
             } else {
-                Text("Tüm Spark ayarları ve seviye K-World içindedir")
+                Text("Tüm Spark ayarları ve seviye KODE World içindedir")
                     .font(.caption)
                     .foregroundStyle(Color(hex: "64748B"))
             }
@@ -72,7 +72,7 @@ struct WelcomeSparkRewardView: View {
         switch stage {
         case .sealed: return "Görev ödülün hazır. Klasik Spark Avatarı için kapsüle dokun."
         case .opening: return "KODE kimliğinle eşleşiyor..."
-        case .revealed: return "Mağazada satılmaz · K-World görevleriyle gelişir"
+        case .revealed: return "Mağazada satılmaz · KODE World görevleriyle gelişir"
         }
     }
 

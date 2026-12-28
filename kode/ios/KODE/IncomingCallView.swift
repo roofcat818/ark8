@@ -116,7 +116,7 @@ struct FloatingCallCard: View {
             coverBackground
                 .frame(height: coverHeight)
             HStack {
-                Text(mode == .incoming ? "● Arıyor..." : "● Canlı")
+                Text("● \(mode == .incoming ? "Çalıyor…" : CallChrome.callStatusLabel(phase: model.callPhase, outgoing: call.outgoing))")
                     .font(.caption2.weight(.bold))
                     .foregroundStyle(Color(hex: "2DD4BF"))
                     .padding(.horizontal, 9)

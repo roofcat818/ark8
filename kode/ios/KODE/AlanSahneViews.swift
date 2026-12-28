@@ -225,15 +225,19 @@ struct AlanCanliSahneView: View {
                 HStack(spacing: 12) {
                     ForEach(model.orderedAlanlar()) { item in
                         Button {
-                            selectedAlanID = item.id
-                            selectedRoomID = item.chatRooms.first?.id ?? item.rooms.first?.id
+                            if selectedAlanID == item.id {
+                                showOverview = true
+                            } else {
+                                selectedAlanID = item.id
+                                selectedRoomID = item.chatRooms.first?.id ?? item.rooms.first?.id
+                            }
                         } label: {
                             VStack(spacing: 4) {
                                 ZStack(alignment: .bottomTrailing) {
                                     AlanIconView(alan: item, size: 44)
                                         .overlay(
                                             Circle()
-                                                .stroke(item.id == alan.id ? AlanSahneTheme.accent : AlanSahneTheme.hairline, lineWidth: item.id == alan.id ? 2 : 1)
+                                                .stroke(item.id == alan.id ? Color(hex: "2DD4BF") : Color(hex: "181C26"), lineWidth: item.id == alan.id ? 2.5 : 1)
                                         )
                                     if (voicePresence[item.id] ?? 0) > 0 {
                                         Circle()
@@ -775,9 +779,13 @@ struct MasaPersonCard: View {
     @ViewBuilder
     private func masaAvatar(name: String, size: CGFloat) -> some View {
         ZStack {
-            Circle()
-                .stroke(AlanSahneTheme.accent.opacity(cameraOn || speaking ? 0.95 : 0.35), lineWidth: 2.4)
-                .frame(width: size + 8, height: size + 8)
+            TimelineView(.animation(minimumInterval: speaking ? 1.0 / 12.0 : 8, paused: !speaking || model.powerModeEnabled || model.settings.reduceMotion)) { context in
+                let pulse = speaking ? 0.55 + 0.45 * abs(sin(context.date.timeIntervalSinceReferenceDate * 6)) : 0.35
+                Circle()
+                    .stroke(AlanSahneTheme.accent.opacity(cameraOn || speaking ? pulse : 0.35), lineWidth: speaking ? 3.2 : 2.4)
+                    .frame(width: size + 8, height: size + 8)
+                    .shadow(color: speaking ? AlanSahneTheme.accent.opacity(0.55) : .clear, radius: speaking ? 6 : 0)
+            }
             if cameraOn, let preview = cameraPreview {
                 preview
                     .frame(width: size, height: size)
@@ -813,7 +821,13 @@ struct MasaPersonCard: View {
             || model.groupRemoteVideoByIdentity[identity] != nil
     }
 
-    private var speaking: Bool { model.speakingIDs.contains(identity) }
+    private var speaking: Bool {
+        if model.speakingIDs.contains(identity) { return true }
+        if isSelf {
+            return model.speakingIDs.contains(model.localCallIdentity) || model.speakingIDs.contains(model.kodeID)
+        }
+        return false
+    }
 
     private var isSelf: Bool {
         identity == model.localCallIdentity || identity == model.kodeID
@@ -1169,6 +1183,7 @@ struct AlanGenelBakisSheet: View {
                             Text(alanRoomDisplayName(room.name))
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(AlanSahneTheme.text)
+                                .fixedSize(horizontal: false, vertical: true)
                             Spacer()
                             if selectedRoomID == room.id {
                                 Image(systemName: "checkmark")

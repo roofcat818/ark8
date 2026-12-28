@@ -67,6 +67,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var showSettings = false
     @Published var showIdentity = false
     @Published var showProfileCard = false
+    @Published var personCardContact: Contact?
     @Published var worldHubOpenStudio = false
     @Published var showWelcomeSparkReward = false
     @Published var showFeedActivity = false
@@ -429,7 +430,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     /// Global Spark avatar motion. Güç Modu stops every Spark avatar animation in the app.
     var sparkAvatarMotionEnabled: Bool {
-        !powerModeEnabled && !settings.reduceMotion
+        !powerModeEnabled && !settings.reduceMotion && !UIAccessibility.isReduceMotionEnabled
     }
 
     func avatarAnimated(personID: String? = nil, name: String = "", callIdentity: String? = nil) -> Bool {
@@ -451,7 +452,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         if !enabled, !profile.avatarAnimated {
             updateProfile { $0.avatarAnimated = true }
         }
-        toast = enabled ? "Güç Modu açık · Spark animasyonları durdu" : "Güç Modu kapalı"
+        toast = enabled ? "Güç Modu açık · animasyonlar durdu" : "Güç Modu kapalı"
     }
 
     var ownsSparkleMistik: Bool {
@@ -2373,7 +2374,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         profile.displayName = "Kaan"
         profile.setupComplete = true
         UserDefaults.standard.set("kaan", forKey: "kode.username")
-        selectedTab = 4
+        selectedTab = 3
     }
 
     func ensureAlanScreenshotDemo() {
@@ -2381,7 +2382,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         locked = false
         profile.displayName = "Kaan"
         profile.setupComplete = true
-        selectedTab = 3
+        selectedTab = 2
         if alanlar.contains(where: { $0.name == "Kod Ekibi" }) {
             pendingOpenAlanID = alanlar.first(where: { $0.name == "Kod Ekibi" })?.id
             if ProcessInfo.processInfo.arguments.contains("-KODEAlanChatDemo") {
@@ -2788,10 +2789,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func sendNudge(to contact: Contact) {
+        guard usesSparkAvatar() else { return }
         guard settings.nudgeEnabled else { return }
         let decision = nudgeDecision(for: contact.id)
         guard decision.allowed else {
-            toast = "Titreşim \(NudgePolicy.countdownLabel(decision.retryAfter)) sn sonra"
+            toast = "Lightning \(NudgePolicy.countdownLabel(decision.retryAfter)) sn sonra"
             return
         }
         let now = Date()
@@ -2800,18 +2802,18 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         noteUserActivity()
         nudgeBurst = nil
         emojiFX = nil
-        SparkSignatureEngine.shared.playSparkla(character: activeSparkCharacter)
         if let senderChar = activeSparkCharacter {
+            SparkSignatureEngine.shared.playSparkla(character: senderChar)
             playClassicNudge(spark: true, mistik: senderChar == .mistik, character: senderChar, from: contact)
         } else {
-            playClassicNudge(spark: false, mistik: false)
+            playClassicNudge(spark: true, mistik: false, from: contact)
         }
         messages.append(
             ChatMessage(
                 id: UUID().uuidString,
                 contactID: contact.id,
                 kind: .nudge,
-                text: activeSparkCharacter == .mistik ? "Sparkle Mıstık titreşim gönderdin" : (usesSparkAvatar() ? "Spark titreşim gönderdin" : "Titreşim gönderdin"),
+                text: "⚡ Lightning gönderdin",
                 audioFile: nil,
                 mediaFile: nil,
                 outgoing: true,
@@ -3690,7 +3692,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     private var speakingTask: Task<Void, Never>?
 
-    private func startSpeakingLoop() {
+    func startSpeakingLoop() {
         speakingTask?.cancel()
         speakingTask = Task { [weak self] in
             while let self, !Task.isCancelled, self.activeCall != nil {
@@ -4011,11 +4013,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         pendingOpenRoomID = nil
         switch kind {
         case PushNotificationKind.story.rawValue, PushNotificationKind.spark.rawValue:
-            selectedTab = 2
-        case PushNotificationKind.alan.rawValue:
-            selectedTab = 3
-        case PushNotificationKind.friendRequest.rawValue, PushNotificationKind.friendAccept.rawValue:
             selectedTab = 1
+        case PushNotificationKind.alan.rawValue:
+            selectedTab = 2
+        case PushNotificationKind.friendRequest.rawValue, PushNotificationKind.friendAccept.rawValue:
+            selectedTab = 0
         case PushNotificationKind.dm.rawValue, PushNotificationKind.voice.rawValue,
              PushNotificationKind.nudge.rawValue, PushNotificationKind.group.rawValue,
              PushNotificationKind.mention.rawValue, PushNotificationKind.invite.rawValue:
@@ -4142,13 +4144,13 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             return
         }
         if let room = CallChrome.alanRoomIDs(from: call.contactID) {
-            selectedTab = 3
+            selectedTab = 2
             pendingOpenAlanID = room.alanID
             pendingOpenRoomID = room.roomID
             return
         }
         if call.contactID.hasPrefix("a:") {
-            selectedTab = 3
+            selectedTab = 2
             pendingOpenAlanID = String(call.contactID.dropFirst(2))
             return
         }
@@ -4235,17 +4237,17 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     var showsExpandedAlanMasa: Bool {
-        selectedTab == 3 && alanMasaPresentation == .buyuk && (isAlanHangout || previewAlanMasaID != nil)
+        selectedTab == 2 && alanMasaPresentation == .buyuk && (isAlanHangout || previewAlanMasaID != nil)
     }
 
     var showsMiniMasaBar: Bool {
         guard isAlanHangout else { return false }
         if showsExpandedAlanMasa { return false }
-        return alanMasaPresentation == .kucuk || selectedTab != 3
+        return alanMasaPresentation == .kucuk || selectedTab != 2
     }
 
     var showsOrtaAlanMasa: Bool {
-        isAlanHangout && selectedTab == 3 && alanMasaPresentation == .orta
+        isAlanHangout && selectedTab == 2 && alanMasaPresentation == .orta
     }
 
     func masaRoom(for alan: KodeAlan) -> KodeAlanRoom? {
@@ -4292,7 +4294,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         startAlanRoomCall(alan: alan, room: room)
         alanMasaPresentation = keepExpanded ? .buyuk : .orta
         previewAlanMasaID = nil
-        selectedTab = 3
+        selectedTab = 2
         pendingOpenAlanID = alan.id
         if !callSpeaker { setCallSpeaker(true) }
     }
@@ -4307,7 +4309,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func expandAlanMasa(alan: KodeAlan? = nil) {
-        selectedTab = 3
+        selectedTab = 2
         if isAlanHangout {
             if let alanID = hangoutAlanID { pendingOpenAlanID = alanID }
             previewAlanMasaID = nil
@@ -4321,7 +4323,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func restoreAlanMasaOrta() {
-        selectedTab = 3
+        selectedTab = 2
         if isAlanHangout {
             if let alanID = hangoutAlanID { pendingOpenAlanID = alanID }
             alanMasaPresentation = .orta
@@ -4520,8 +4522,15 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     var minimizedCallElapsed: TimeInterval {
-        let started = callConnectedAt ?? activeCall?.startedAt ?? Date()
+        guard callPhase == "active", let started = callConnectedAt else { return 0 }
         return Date().timeIntervalSince(started)
+    }
+
+    var minimizedCallBarText: String {
+        CallChrome.minimizedBarText(
+            phase: callPhase,
+            connectedElapsed: callPhase == "active" ? minimizedCallElapsed : nil
+        )
     }
 
     private func sendCallSignal(type: String, callID: String, to contact: Contact, extra: [String: String] = [:]) {
@@ -5997,7 +6006,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             waveform = VoiceNoteFormat.fallbackBars(seed: audio ?? payload.senderKodeID)
         case .nudge:
             kind = .nudge
-            text = usesSparkAvatar(contact: contact) ? "Spark titreşim" : "\(contact.shownName) titreşim gönderdi"
+            text = "⚡ Lightning geldi"
         case .viewOnce:
             if let wire = try? JSONDecoder().decode(ViewOncePhotoWire.self, from: payload.body) {
                 Task { await self.ingestViewOncePhoto(wire, from: contact, messageID: payload.messageID) }
@@ -6182,7 +6191,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 haptics.playMistikEffectSound()
             }
             let mentioned = MentionParse.mentioned(text: text, myName: profile.displayName)
-            let notifPreview = kind == .voice ? "🎤 Telsiz mesajı" : (stickerPreview ?? text)
+            let notifPreview = kind == .voice ? "🎤 Ses İzi" : (stickerPreview ?? text)
             if mentioned || !isChatMuted(contact.id) {
                 presentIncoming(from: contact, preview: stickerPreview ?? text)
             }
@@ -6334,10 +6343,6 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             haptics.playEffectSound(effect.soundName)
             return effect
         }
-        if let reaction = message.reaction, let effect = EmojiEffect.detect(in: reaction), markEmojiFXPlayed("\(message.id):reaction") {
-            haptics.playEffectSound(effect.soundName)
-            return effect
-        }
         return nil
     }
 
@@ -6373,7 +6378,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             incomingBanner = IncomingBanner(
                 contactID: contact.id,
                 name: contact.shownName,
-                preview: usesSparkAvatar(contact: contact) ? "Spark titreşim" : "Titreşim",
+                preview: "Lightning",
                 isNudge: true
             )
             if usesSparkAvatar(contact: contact) {
@@ -6466,7 +6471,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             }
         } else {
             if settings.hapticPattern || settings.nudgeEnabled { haptics.nudgeBurst() }
-            haptics.playNudgeSound()
+            if spark {
+                SparkSignatureEngine.shared.playSparkla(character: nil)
+            } else {
+                haptics.playNudgeSound()
+            }
         }
         if settings.shakeAnimation, !settings.reduceMotion {
             nudgeShake = true
@@ -6516,11 +6525,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             pendingOpenChatID = nil
             pendingOpenGroupID = groupID
         } else if let room = CallChrome.alanRoomIDs(from: banner.contactID) {
-            selectedTab = 3
+            selectedTab = 2
             pendingOpenAlanID = room.alanID
             pendingOpenRoomID = room.roomID
         } else if banner.contactID.hasPrefix("a:") {
-            selectedTab = 3
+            selectedTab = 2
             pendingOpenAlanID = String(banner.contactID.dropFirst(2))
         } else {
             selectedTab = 0

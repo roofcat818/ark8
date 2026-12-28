@@ -58,7 +58,7 @@ struct KWorldHubView: View {
             await model.refreshQuestState()
         }
         .onChange(of: model.selectedTab) { _, next in
-            if next == 2 {
+            if next == 1 {
                 Task {
                     await model.refreshFeed()
                     await model.refreshWorldStories(reset: true)
@@ -86,7 +86,7 @@ struct KWorldHubView: View {
     private var header: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("K-World")
+                Text("KODE World")
                     .font(.system(size: 22, weight: .heavy))
                     .foregroundStyle(Color(hex: "F3F4F6"))
                 Text("Topluluk & Spark Evreni · Sv. \(model.questState.level)")
@@ -165,14 +165,14 @@ struct KWorldHubView: View {
                         scope = .arkadaslar
                         model.worldHubScopeKWorld = false
                     }
-                    scopeButton("K-World · 12sa (+0,2)", on: scope == .kworld, accent: Color(hex: "F0ABFC")) {
+                    scopeButton("KODE World · 12sa (+0,2)", on: scope == .kworld, accent: Color(hex: "F0ABFC")) {
                         scope = .kworld
                         model.worldHubScopeKWorld = true
                     }
                 }
                 storyStrip
                 if showSharePicker { sharePicker }
-                Text(scope == .arkadaslar ? "GÖNDERİLER & TOPLULUK KARTLARI (24SA)" : "K-WORLD TOPLULUK AKIŞI (12SA)")
+                Text(scope == .arkadaslar ? "GÖNDERİLER & TOPLULUK KARTLARI (24SA)" : "KODE WORLD TOPLULUK AKIŞI (12SA)")
                     .font(.system(size: 10.5, weight: .heavy))
                     .tracking(0.6)
                     .foregroundStyle(Color(hex: "6E7585"))
@@ -207,22 +207,11 @@ struct KWorldHubView: View {
     private var storyStrip: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(scope == .arkadaslar ? "ARKADAŞ HİKAYELERİ · 24SA" : "K-WORLD HİKAYELERİ · 12SA AÇIK")
+                Text(scope == .arkadaslar ? "ARKADAŞ HİKAYELERİ · 24SA" : "KODE WORLD HİKAYELERİ · 12SA AÇIK")
                     .font(.system(size: 10.5, weight: .heavy))
                     .tracking(0.6)
                     .foregroundStyle(Color(hex: "6E7585"))
                 Spacer()
-                Button {
-                    showSharePicker.toggle()
-                } label: {
-                    HStack(spacing: 3) {
-                        KODEIcon(kind: .plus, size: 13)
-                        Text("Paylaş")
-                    }
-                    .font(.caption.weight(.heavy))
-                    .foregroundStyle(Color(hex: "2DD4BF"))
-                }
-                .buttonStyle(KODEPressButtonStyle())
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 8) {
@@ -242,7 +231,9 @@ struct KWorldHubView: View {
                         ForEach(friendStories) { item in
                             storyBubble(
                                 name: model.shownFeedName(authorID: item.authorID, stored: item.authorName),
-                                tag: CommunityCardWire.card(from: item.caption).map(storyTag) ?? ttlTag(item.expiresAt)
+                                tag: CommunityCardWire.card(from: item.caption).map(storyTag) ?? ttlTag(item.expiresAt),
+                                personID: item.authorID,
+                                imageJPEG: item.imageJPEG
                             ) {
                                 selectedStory = StoryPresentation(storyID: item.id, opensOwnStories: item.authorID == model.kodeID)
                             }
@@ -251,7 +242,9 @@ struct KWorldHubView: View {
                         ForEach(model.worldStories) { story in
                             storyBubble(
                                 name: story.authorName,
-                                tag: CommunityCardWire.card(from: story.caption).map(storyTag) ?? ttlTag(story.expiresAt)
+                                tag: CommunityCardWire.card(from: story.caption).map(storyTag) ?? ttlTag(story.expiresAt),
+                                personID: story.authorID,
+                                imageJPEG: story.imageJPEG
                             ) {
                                 model.showWorldViewer = true
                             }
@@ -280,25 +273,26 @@ struct KWorldHubView: View {
         return hours > 0 ? "\(hours)sa" : "1sa"
     }
 
-    private func storyBubble(name: String, tag: String, action: @escaping () -> Void) -> some View {
+    private func storyBubble(name: String, tag: String, personID: String? = nil, imageJPEG: Data? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 4) {
-                VStack(spacing: 2) {
-                    Text(String(name.prefix(1)).uppercased())
-                        .font(.system(size: 15, weight: .heavy))
+                ZStack(alignment: .bottom) {
+                    if let imageJPEG, let image = UIImage(data: imageJPEG) {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                    } else {
+                        KAvatar(name: name, personID: personID, size: 54, animated: true)
+                    }
                     Text(tag)
                         .font(.system(size: 8.5, weight: .heavy))
                         .foregroundStyle(Color(hex: "2DD4BF"))
+                        .padding(.horizontal, 4)
+                        .background(Color(hex: "07080C").opacity(0.72))
                 }
-                .foregroundStyle(.white)
                 .frame(width: 54, height: 54)
-                .background(Color(hex: "111521"))
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .stroke(Color(hex: "2DD4BF"), lineWidth: 2)
-                        .padding(-2)
-                )
+                .clipShape(Circle())
+                .overlay(Circle().stroke(Color(hex: "2DD4BF"), lineWidth: 2))
                 Text(name)
                     .font(.system(size: 10.5, weight: .bold))
                     .foregroundStyle(.white)
@@ -312,7 +306,7 @@ struct KWorldHubView: View {
     private var sharePicker: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(scope == .arkadaslar ? "Arkadaşlar'a (24sa) Ne Paylaşalım?" : "K-World'e (12sa) Ne Paylaşalım?")
+                Text(scope == .arkadaslar ? "Arkadaşlar'a (24sa) Ne Paylaşalım?" : "KODE World'e (12sa) Ne Paylaşalım?")
                     .font(.caption.weight(.heavy))
                     .foregroundStyle(Color(hex: "2DD4BF"))
                 Spacer()
@@ -373,7 +367,7 @@ struct KWorldHubView: View {
     private var worldFeed: some View {
         VStack(spacing: 10) {
             if model.worldStories.isEmpty {
-                KODEEmptyState(icon: "globe", title: "K-World henüz boş", detail: "12 saatlik herkese açık hikâye veya topluluk kartı paylaş.")
+                KODEEmptyState(icon: "globe", title: "KODE World henüz boş", detail: "12 saatlik herkese açık hikâye veya topluluk kartı paylaş.")
             } else {
                 ForEach(model.worldStories) { story in
                     WorldCommunityFeedCard(story: story)
@@ -383,6 +377,10 @@ struct KWorldHubView: View {
     }
 
     private var studyoBody: some View {
+        SparkStoreSheet(embedded: true, initialTab: .studio)
+    }
+
+    private var legacyStudyoBody: some View {
         let motion = model.sparkAvatarMotionEnabled
         let klasikOwned = model.ownedSparkItems.contains(SparkStoreCatalog.sparkAvatarItemID)
         return ScrollView {
@@ -722,7 +720,7 @@ struct CommunityCardComposer: View {
                     TextField("Kısa not", text: $note)
                 }
                 TextField("Paylaşım notu", text: $caption, axis: .vertical)
-                Button(scope == .arkadaslar ? "Arkadaşlar'da paylaş" : "K-World'de paylaş") {
+                Button(scope == .arkadaslar ? "Arkadaşlar'da paylaş" : "KODE World'de paylaş") {
                     Task { await publish() }
                 }
                 .buttonStyle(KODEPrimaryButtonStyle())

@@ -1081,7 +1081,7 @@ struct TelsizInlineButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(KODEPressButtonStyle())
-        .accessibilityLabel("Telsiz")
+        .accessibilityLabel("Ses İzi")
     }
 
     private func start() {
@@ -1156,16 +1156,15 @@ struct TelsizComposerPanel: View {
                     .background(Circle().fill(model.palette.accent.opacity(0.18)))
                     .overlay(Circle().stroke(model.palette.accent.opacity(0.85), lineWidth: 1.2))
             }
-            .accessibilityLabel("Telsiz")
-            Text("Telsiz")
+            .accessibilityLabel("Ses İzi")
+            Text("Ses İzi")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(model.palette.secondary)
             Spacer()
             if let contact {
-                NudgeComposerButton(contact: contact)
-                Text("Titreşim")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(model.palette.secondary)
+                if model.usesSparkAvatar() {
+                    NudgeComposerButton(contact: contact)
+                }
             }
         }
         .padding(.horizontal, 16)
@@ -1308,7 +1307,7 @@ struct WalkieHoldButton: View {
                         .fill(holding ? model.palette.accent : model.palette.accent.opacity(0.18))
                 )
         }
-        .accessibilityLabel("Telsiz")
+        .accessibilityLabel("Ses İzi")
     }
 }
 
@@ -1331,10 +1330,8 @@ struct NudgeComposerButton: View {
                         if let ch = model.activeSparkCharacter {
                             SparkVibrationIcon(character: ch, side: 30)
                         } else {
-                            Image(systemName: "iphone.radiowaves.left.and.right")
-                                .font(.system(size: 18, weight: .bold))
-                                .foregroundStyle(model.palette.accent)
-                                .symbolEffect(.variableColor.iterative, isActive: !model.settings.reduceMotion)
+                            KODEIcon(kind: .lightning, size: 20, stroke: 1.9)
+                                .foregroundStyle(Color(hex: "2DD4BF"))
                         }
                     } else {
                         Text(NudgePolicy.countdownLabel(decision.retryAfter))
@@ -1345,7 +1342,7 @@ struct NudgeComposerButton: View {
                 .overlay(Circle().stroke(model.palette.accent.opacity(decision.allowed ? 0.7 : 0.2), lineWidth: 1))
             }
             .disabled(!decision.allowed)
-            .accessibilityLabel(model.t("chat.nudge"))
+            .accessibilityLabel("Lightning")
         }
     }
 }

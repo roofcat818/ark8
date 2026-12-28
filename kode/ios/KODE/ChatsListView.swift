@@ -434,30 +434,8 @@ struct ChatsListView: View {
             }
         }
         return NavigationLink { GroupChatScreen(groupID: group.id) } label: { label }
-            .buttonStyle(.plain)
-            .contextMenu {
-                Button(model.pinnedChatIDs.contains(thread) ? "Sabiti kaldır" : "Sabitle") {
-                    model.togglePin(thread)
-                }
-                Menu("Sessize al") {
-                    Button("1 saat") { model.muteChat(thread, option: "1h") }
-                    Button("8 saat") { model.muteChat(thread, option: "8h") }
-                    Button("Her zaman") { model.muteChat(thread, option: "forever") }
-                    if model.isChatMuted(thread) {
-                        Button("Sesi aç") { model.muteChat(thread, option: "off") }
-                    }
-                }
-                Button(group.archived ? "Arşivden çıkar" : "Arşive taşı") {
-                    model.setGroupArchived(group, !group.archived)
-                }
-                Button(model.unreadCount(for: thread) > 0 ? "Okundu" : "Okunmadı") {
-                    if model.unreadCount(for: thread) > 0 { model.markChatRead(thread) }
-                    else { model.markChatUnread(thread) }
-                }
-                Button("Gruptan ayrıl", role: .destructive) {
-                    model.leaveGroup(group)
-                }
-            }
+        .buttonStyle(.plain)
+        .chatGroupInboxMenu(group)
     }
 
     private func sectionCategoryHeader(icon: String, title: String, count: Int) -> some View {
@@ -505,22 +483,9 @@ struct ChatsListView: View {
             chatRowLabel(contact)
         }
         .buttonStyle(.plain)
-        .contextMenu {
-            Button(model.pinnedChatIDs.contains(contact.id) ? "Sabiti kaldır" : "Sabitle") { model.togglePin(contact.id) }
-            Menu("Sessize al") {
-                Button("1 saat") { model.muteChat(contact.id, option: "1h") }
-                Button("8 saat") { model.muteChat(contact.id, option: "8h") }
-                Button("Her zaman") { model.muteChat(contact.id, option: "forever") }
-                if model.isChatMuted(contact.id) {
-                    Button("Sesi aç") { model.muteChat(contact.id, option: "off") }
-                }
-            }
-            Button(contact.archived ? "Arşivden çıkar" : "Arşive taşı") { model.setArchived(contact, !contact.archived) }
-            Button(model.unreadCount(for: contact.id) > 0 ? "Okundu" : "Okunmadı") {
-                if model.unreadCount(for: contact.id) > 0 { model.markChatRead(contact.id) }
-                else { model.markChatUnread(contact.id) }
-            }
-            Button("Sil", role: .destructive) { pending = contact; confirmDelete = true }
+        .chatContactInboxMenu(contact) {
+            pending = contact
+            confirmDelete = true
         }
     }
 
@@ -753,6 +718,172 @@ struct ArchivedChatsList: View {
     private func unarchive(_ contact: Contact) {
         withAnimation {
             model.setArchived(contact, false)
+        }
+    }
+}
+
+struct ChatContactInboxLabel: View {
+    @EnvironmentObject var model: AppModel
+    let contact: Contact
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ContactAvatarView(contact: contact, size: 44, isAnimated: false, showsOnlineDot: true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(contact.shownName).foregroundStyle(model.palette.text)
+                let subtitle = model.typingPreview(for: contact.id) ?? preview
+                if !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(model.typingPreview(for: contact.id) == nil ? model.palette.secondary : model.palette.accent)
+                        .lineLimit(1)
+                }
+                NowPlayingLine(track: contact.aboutHidden ? nil : contact.nowPlaying)
+            }
+            Spacer()
+            if model.pinnedChatIDs.contains(contact.id) {
+                Image(systemName: "pin.fill").font(.caption2).foregroundStyle(model.palette.secondary)
+            }
+            if model.isChatMuted(contact.id) {
+                Image(systemName: "bell.slash.fill").font(.caption2).foregroundStyle(model.palette.secondary)
+            }
+            let unread = model.unreadCount(for: contact.id)
+            if unread > 0 {
+                Text(unread > 99 ? "99+" : "\(unread)")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(model.palette.accent)
+            }
+            if contact.blocked {
+                Text("Engelli").font(.caption2).foregroundStyle(model.palette.danger)
+            }
+        }
+        .padding(.vertical, KODESpace.listRow)
+        .frame(maxWidth: .infinity, minHeight: KODESpace.listMinRow, alignment: .leading)
+        .contentShape(Rectangle())
+        .overlay(alignment: .leading) {
+            if model.unreadCount(for: contact.id) > 0 {
+                Rectangle().fill(model.palette.accent).frame(width: 3)
+            }
+        }
+    }
+
+    private var preview: String {
+        if let draft = model.chatDrafts[contact.id], !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return "Taslak: \(draft)"
+        }
+        if let last = model.messages(for: contact.id).last {
+            return ChatPreview.label(for: last)
+        }
+        return ""
+    }
+}
+
+struct ChatGroupInboxLabel: View {
+    @EnvironmentObject var model: AppModel
+    let group: KodeGroup
+
+    var body: some View {
+        let thread = "g:\(group.id)"
+        HStack(spacing: 12) {
+            GroupAvatarView(name: group.name, size: 44)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(group.name).foregroundStyle(model.palette.text)
+                Text(model.typingPreview(for: thread) ?? preview(thread))
+                    .font(.caption)
+                    .foregroundStyle(model.palette.secondary)
+                    .lineLimit(1)
+            }
+            Spacer()
+            if model.pinnedChatIDs.contains(thread) {
+                Image(systemName: "pin.fill").font(.caption2).foregroundStyle(model.palette.secondary)
+            }
+            if model.isChatMuted(thread) {
+                Image(systemName: "bell.slash.fill").font(.caption2).foregroundStyle(model.palette.secondary)
+            }
+            let unread = model.unreadCount(for: thread)
+            if unread > 0 {
+                Text(unread > 99 ? "99+" : "\(unread)")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(model.palette.accent)
+            }
+        }
+        .padding(.vertical, KODESpace.listRow)
+        .frame(maxWidth: .infinity, minHeight: KODESpace.listMinRow, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    private func preview(_ thread: String) -> String {
+        if let draft = model.chatDrafts[thread], !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return "Taslak: \(draft)"
+        }
+        if let last = model.messages(for: thread).last {
+            let label = ChatPreview.label(for: last)
+            return label.isEmpty ? "\(group.members.count) üye" : label
+        }
+        return "\(group.members.count) üye"
+    }
+}
+
+extension View {
+    func chatContactInboxMenu(_ contact: Contact, onDelete: @escaping () -> Void) -> some View {
+        modifier(ChatContactInboxMenu(contact: contact, onDelete: onDelete))
+    }
+
+    func chatGroupInboxMenu(_ group: KodeGroup) -> some View {
+        modifier(ChatGroupInboxMenu(group: group))
+    }
+}
+
+private struct ChatContactInboxMenu: ViewModifier {
+    @EnvironmentObject var model: AppModel
+    let contact: Contact
+    var onDelete: () -> Void
+
+    func body(content: Content) -> some View {
+        content.contextMenu {
+            Button(model.pinnedChatIDs.contains(contact.id) ? "Sabiti kaldır" : "Sabitle") { model.togglePin(contact.id) }
+            Menu("Sessize al") {
+                Button("1 saat") { model.muteChat(contact.id, option: "1h") }
+                Button("8 saat") { model.muteChat(contact.id, option: "8h") }
+                Button("Her zaman") { model.muteChat(contact.id, option: "forever") }
+                if model.isChatMuted(contact.id) {
+                    Button("Sesi aç") { model.muteChat(contact.id, option: "off") }
+                }
+            }
+            Button(contact.archived ? "Arşivden çıkar" : "Arşive taşı") { model.setArchived(contact, !contact.archived) }
+            Button(model.unreadCount(for: contact.id) > 0 ? "Okundu" : "Okunmadı") {
+                if model.unreadCount(for: contact.id) > 0 { model.markChatRead(contact.id) }
+                else { model.markChatUnread(contact.id) }
+            }
+            Button("Sil", role: .destructive, action: onDelete)
+        }
+    }
+}
+
+private struct ChatGroupInboxMenu: ViewModifier {
+    @EnvironmentObject var model: AppModel
+    let group: KodeGroup
+
+    func body(content: Content) -> some View {
+        let thread = "g:\(group.id)"
+        content.contextMenu {
+            Button(model.pinnedChatIDs.contains(thread) ? "Sabiti kaldır" : "Sabitle") { model.togglePin(thread) }
+            Menu("Sessize al") {
+                Button("1 saat") { model.muteChat(thread, option: "1h") }
+                Button("8 saat") { model.muteChat(thread, option: "8h") }
+                Button("Her zaman") { model.muteChat(thread, option: "forever") }
+                if model.isChatMuted(thread) {
+                    Button("Sesi aç") { model.muteChat(thread, option: "off") }
+                }
+            }
+            Button(group.archived ? "Arşivden çıkar" : "Arşive taşı") {
+                model.setGroupArchived(group, !group.archived)
+            }
+            Button(model.unreadCount(for: thread) > 0 ? "Okundu" : "Okunmadı") {
+                if model.unreadCount(for: thread) > 0 { model.markChatRead(thread) }
+                else { model.markChatUnread(thread) }
+            }
+            Button("Gruptan ayrıl", role: .destructive) { model.leaveGroup(group) }
         }
     }
 }

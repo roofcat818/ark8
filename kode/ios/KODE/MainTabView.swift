@@ -6,16 +6,16 @@ struct MainTabView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if !model.hidesTabBar && !(model.selectedTab == 2 && model.showWorldViewer) {
+            if !model.hidesTabBar && !(model.selectedTab == 1 && model.showWorldViewer) {
                 KODEPersistentTopBar()
+                    .padding(.top, 2)
             }
             if model.callMinimized, let call = model.activeCall, !model.isAlanHangout {
                 CallMinimizedBar(call: call)
             }
             ZStack {
-                tabPage(0) { ChatsListView() }
-                tabPage(1) { ContactsView() }
-                tabPage(2) {
+                tabPage(0) { ContactsView() }
+                tabPage(1) {
                     ZStack {
                         KWorldHubView()
                             .opacity(model.showWorldViewer ? 0 : 1)
@@ -31,8 +31,8 @@ struct MainTabView: View {
                     }
                     .animation(.easeInOut(duration: 0.22), value: model.showWorldViewer)
                 }
-                tabPage(3) { AlanlarView() }
-                tabPage(4) { SettingsHubView(embedded: true) }
+                tabPage(2) { AlanlarView() }
+                tabPage(3) { SettingsHubView(embedded: true) }
                 if model.showFeedActivity, !model.hidesTabBar {
                     Color.black.opacity(0.18)
                         .ignoresSafeArea()
@@ -70,11 +70,10 @@ struct MainTabView: View {
                         MiniMasaBar()
                     }
                     HStack(spacing: 2) {
-                        tabButton(0, "Sohbetler", .sohbetler, badge: model.chatsUnreadTotal)
-                        tabButton(1, "Kişiler", .kisiler)
-                        feedWorldTabButton
-                        tabButton(3, "Alanlar", .alanlar, badge: model.alanUnreadTotal)
-                        tabButton(4, "Profil", .profil)
+                        tabButton(0, "Kişiler", .kisiler, badge: model.chatsUnreadTotal)
+                        tabButton(1, "KODE World", .akis)
+                        tabButton(2, "Alanlar", .alanlar, badge: model.alanUnreadTotal)
+                        tabButton(3, "Ayarlar", .settings)
                     }
                     .padding(.horizontal, 8)
                     .padding(.top, 8)
@@ -89,12 +88,12 @@ struct MainTabView: View {
             }
         }
         .tint(Color(hex: "2DD4BF"))
-        .ignoresSafeArea(.keyboard, edges: .bottom)
         .onChange(of: model.selectedTab) { _, _ in
             KODEKeyboard.dismiss()
         }
         .onAppear { KODETabChrome.apply() }
         .background(model.palette.background.ignoresSafeArea())
+        .safeAreaPadding(.top)
         .background(TabReselectHook {
             model.scrollToTopTick += 1
         })
@@ -136,6 +135,13 @@ struct MainTabView: View {
         }
         .sheet(isPresented: $model.showProfileCard) {
             ProfileCardView()
+                .environmentObject(model)
+                .presentationBackground(Color(hex: "07080C"))
+        }
+        .sheet(item: $model.personCardContact) { contact in
+            PersonCardView(contact: contact)
+                .environmentObject(model)
+                .presentationBackground(Color(hex: "07080C"))
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if model.regionBlocked {
@@ -284,6 +290,7 @@ struct KODEPersistentTopBar: View {
                     animated: true
                 )
                 .clipShape(Circle())
+                .contentShape(Circle())
             }
             .buttonStyle(KODEPressButtonStyle())
             .accessibilityLabel("Profil Kartı")
@@ -309,25 +316,26 @@ struct KODEPersistentTopBar: View {
 
 struct KODEHeaderMark: View {
     var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [Color(hex: "161B26"), Color(hex: "0D1017")],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-            Capsule()
-                .fill(Color.white)
-                .frame(width: 3.2, height: 18)
-                .offset(x: -5.4)
-            Path { path in
-                path.move(to: CGPoint(x: 14.2, y: 9.2))
-                path.addLine(to: CGPoint(x: 23.4, y: 17))
-                path.addLine(to: CGPoint(x: 14.2, y: 24.8))
-            }
-            .stroke(Color(hex: "2DD4BF"), style: StrokeStyle(lineWidth: 3.1, lineCap: .round, lineJoin: .round))
+        Canvas { context, size in
+            let tile = Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 11)
+            context.fill(tile, with: .linearGradient(
+                Gradient(colors: [Color(hex: "161B26"), Color(hex: "0D1017")]),
+                startPoint: .zero,
+                endPoint: CGPoint(x: 0, y: size.height)
+            ))
+            var stem = Path()
+            stem.addRoundedRect(
+                in: CGRect(x: size.width * 0.24, y: size.height * 0.22, width: 3.4, height: size.height * 0.56),
+                cornerSize: CGSize(width: 1.7, height: 1.7)
+            )
+            context.fill(stem, with: .color(.white))
+            var arms = Path()
+            let mid = CGPoint(x: size.width * 0.40, y: size.height * 0.50)
+            arms.move(to: mid)
+            arms.addLine(to: CGPoint(x: size.width * 0.74, y: size.height * 0.24))
+            arms.move(to: mid)
+            arms.addLine(to: CGPoint(x: size.width * 0.74, y: size.height * 0.76))
+            context.stroke(arms, with: .color(Color(hex: "2DD4BF")), style: StrokeStyle(lineWidth: 3.2, lineCap: .round, lineJoin: .round))
         }
         .frame(width: 34, height: 34)
         .overlay(
@@ -368,9 +376,14 @@ struct GucModuTopButton: View {
         MatteHeaderButton(active: model.powerModeEnabled) {
             model.togglePowerMode()
         } content: {
-            KODEIcon(kind: .bolt, size: 16, stroke: 1.7)
+            KODEIcon(kind: .bolt, size: 16, stroke: 1.9)
                 .foregroundStyle(model.powerModeEnabled ? Color(hex: "2DD4BF") : Color(hex: "F4F7FB"))
         }
+        .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in
+            model.toast = model.powerModeEnabled
+                ? "Güç Modu açık · animasyonlar durdu"
+                : "Güç Modu kapalı"
+        })
         .accessibilityLabel("Güç Modu")
         .accessibilityValue(model.powerModeEnabled ? "Açık" : "Kapalı")
         .accessibilityAddTraits(model.powerModeEnabled ? .isSelected : [])
@@ -384,8 +397,7 @@ struct MusicHeaderButton: View {
         MatteHeaderButton {
             model.showNowPlaying = true
         } content: {
-            Image(systemName: "music.note")
-                .font(.system(size: 15, weight: .semibold))
+            KODEIcon(kind: .music, size: 16, stroke: 1.9)
                 .foregroundStyle(Color(hex: "F4F7FB"))
         }
         .accessibilityLabel("Müzik")

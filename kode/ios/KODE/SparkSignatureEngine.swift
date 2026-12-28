@@ -44,9 +44,12 @@ final class SparkSignatureEngine {
         case .yanki:
             playHaptics(pulses: [(0.00, 0.34, 0.18), (0.16, 0.22, 0.14)])
             playChime(notes: [(523.25, 0.00, 0.22)], gain: 0.12, sonar: true)
-        case .duman, .pera, .none:
+        case .duman, .pera:
             playHaptics(pulses: [(0.00, 0.55, 0.88)])
             playChime(notes: [(1568.0, 0.00, 0.11)], gain: 0.15)
+        case .none:
+            playHaptics(pulses: [(0.00, 0.62, 0.94), (0.07, 0.34, 0.70), (0.16, 0.22, 0.48)])
+            playThunderCrackle()
         }
     }
 
@@ -120,6 +123,59 @@ final class SparkSignatureEngine {
                 let freq = sonar ? note.0 * (1.0 - 0.18 * (t / note.2)) : note.0
                 samples[idx] += gain * env * Float(sin(2 * Double.pi * freq * t))
             }
+        }
+
+        let engine = audioEngine ?? AVAudioEngine()
+        let node = player ?? AVAudioPlayerNode()
+        if audioEngine == nil {
+            engine.attach(node)
+            engine.connect(node, to: engine.mainMixerNode, format: format)
+            audioEngine = engine
+            player = node
+        }
+        if !engine.isRunning {
+            try? engine.start()
+        }
+        node.stop()
+        node.scheduleBuffer(buffer, at: nil, options: .interrupts, completionHandler: nil)
+        node.play()
+    }
+
+    /// Locally synthesized Klasik Spark Sesli İmza: short thunder crackle, no bundled audio asset.
+    private func playThunderCrackle() {
+        guard !CallAudioController.sessionHeld else { return }
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
+        try? session.setActive(true, options: [])
+
+        let duration = 0.42
+        let frameCount = AVAudioFrameCount(duration * sampleRate)
+        guard let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1),
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCount),
+              let samples = buffer.floatChannelData?[0] else { return }
+        buffer.frameLength = frameCount
+
+        var rng: UInt64 = 0xC1A51C5A
+        func nextNoise() -> Float {
+            rng = rng &* 6364136223846793005 &+ 1
+            let bits = Float((rng >> 33) & 0xFFFF) / 65535.0
+            return bits * 2 - 1
+        }
+
+        var brown: Float = 0
+        for i in 0..<Int(frameCount) {
+            let t = Double(i) / sampleRate
+            let white = nextNoise()
+            brown = brown * 0.92 + white * 0.08
+            let crackleGate = abs(white) > 0.72 ? white : white * 0.18
+            let env: Float
+            if t < 0.04 {
+                env = Float(t / 0.04)
+            } else {
+                env = Float(exp(-(t - 0.04) * 7.4))
+            }
+            let rumble = Float(sin(2 * Double.pi * (78 - 36 * t) * t)) * 0.22
+            samples[i] = env * (brown * 0.55 + crackleGate * 0.38 + rumble)
         }
 
         let engine = audioEngine ?? AVAudioEngine()
