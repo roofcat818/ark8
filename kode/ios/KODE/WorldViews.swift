@@ -55,7 +55,7 @@ struct WorldRulesSheet: View {
 
 struct WorldStoryViewer: View {
     @EnvironmentObject var model: AppModel
-    @Environment(.dismiss) private var dismiss
+    @Environment(\.dismiss) private var dismiss
 
     @State private var authorIndex = 0
     @State private var storyIndex = 0
@@ -177,7 +177,7 @@ struct WorldStoryViewer: View {
                 clampCursor()
             }
         }) {
-            StoryComposer()
+            StoryCreatorView()
         }
     }
 

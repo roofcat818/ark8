@@ -842,14 +842,6 @@ struct SparkCollectOverlay: View {
     @State private var glow = false
 
     var body: some View {
-        if burst.mistik {
-            MistikNudgeFloodOverlay(burst: burst, reduceMotionSetting: model.settings.reduceMotion)
-        } else {
-            sparkBurstBody
-        }
-    }
-
-    private var sparkBurstBody: some View {
         GeometryReader { geo in
             let target = CGPoint(x: 36, y: 28)
             ZStack {
@@ -965,6 +957,14 @@ struct NudgeBurstOverlay: View {
     private var quiet: Bool { reduceMotion || model.settings.reduceMotion }
 
     var body: some View {
+        if burst.mistik {
+            MistikNudgeFloodOverlay(burst: burst, reduceMotionSetting: model.settings.reduceMotion)
+        } else {
+            sparkNudgeBody
+        }
+    }
+
+    private var sparkNudgeBody: some View {
         GeometryReader { geo in
             let center = CGPoint(x: geo.size.width / 2, y: geo.size.height * 0.42)
             ZStack {

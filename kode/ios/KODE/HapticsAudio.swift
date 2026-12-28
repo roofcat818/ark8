@@ -26,6 +26,10 @@ enum KODEHaptics {
         guard enabled else { return }
         UISelectionFeedbackGenerator().selectionChanged()
     }
+
+    static func tap() {
+        light()
+    }
 }
 
 final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
