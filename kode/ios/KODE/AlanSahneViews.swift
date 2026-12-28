@@ -225,24 +225,15 @@ struct AlanCanliSahneView: View {
                 HStack(spacing: 12) {
                     ForEach(model.orderedAlanlar()) { item in
                         Button {
-                            if selectedAlanID == item.id {
-                                showOverview = true
-                            } else {
-                                selectedAlanID = item.id
-                                selectedRoomID = item.chatRooms.first?.id ?? item.rooms.first?.id
-                            }
+                            selectedAlanID = item.id
+                            selectedRoomID = item.chatRooms.first?.id ?? item.rooms.first?.id
                         } label: {
                             VStack(spacing: 4) {
                                 ZStack(alignment: .bottomTrailing) {
-                                    AlanIconView(alan: item, size: 42)
-                                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                    AlanIconView(alan: item, size: 44)
                                         .overlay(
-                                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                                .stroke(item.id == alan.id ? Color(hex: "2DD4BF") : Color(hex: "242938"), lineWidth: item.id == alan.id ? 2 : 1)
-                                        )
-                                        .background(
-                                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                                .fill(item.id == alan.id ? Color(hex: "134E4A") : Color(hex: "181C26"))
+                                            Circle()
+                                                .stroke(item.id == alan.id ? AlanSahneTheme.accent : AlanSahneTheme.hairline, lineWidth: item.id == alan.id ? 2 : 1)
                                         )
                                     if (voicePresence[item.id] ?? 0) > 0 {
                                         Circle()
@@ -262,16 +253,15 @@ struct AlanCanliSahneView: View {
                                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                                     }
                                 }
-                                .frame(width: 42, height: 42)
+                                .frame(width: 44, height: 44)
                                 Text(item.name)
                                     .font(.caption2.weight(item.id == alan.id ? .bold : .medium))
                                     .foregroundStyle(item.id == alan.id ? AlanSahneTheme.text : AlanSahneTheme.secondary)
-                                    .lineLimit(2)
-                                    .minimumScaleFactor(0.8)
-                                    .multilineTextAlignment(.center)
-                                    .frame(width: 64)
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
+                                    .frame(width: 56)
                             }
-                            .frame(width: 64)
+                            .frame(width: 56)
                         }
                         .buttonStyle(.plain)
                         .contextMenu {
@@ -327,9 +317,12 @@ struct AlanCanliSahneView: View {
                     Button(model.isAlanMuted(alan) ? "Sesi Aç" : "Sessize Al") {
                         model.muteAlan(alan, muted: !model.isAlanMuted(alan))
                     }
-                    Button("Davet Bağlantısı") {
-                        UIPasteboard.general.string = model.alanShareLink(alan)
-                        model.toast = "Davet bağlantısı kopyalandı"
+                    Menu("Davet") {
+                        Button("Arkadaşlarını Davet Et") { showInvite = true }
+                        Button("Link ile davet et") {
+                            UIPasteboard.general.string = model.alanShareLink(alan)
+                            model.toast = "Davet bağlantısı kopyalandı"
+                        }
                     }
                 } label: {
                     KODEIcon(kind: .settings, size: 16)
@@ -770,11 +763,9 @@ struct MasaPersonCard: View {
                 .font((dense ? Font.caption2 : Font.caption).weight(.semibold))
                 .foregroundStyle(AlanSahneTheme.text)
                 .lineLimit(1)
-            if !dense {
-                Text(model.masaSeatDurationLabel(for: identity, now: now))
-                    .font(.caption2)
-                    .foregroundStyle(AlanSahneTheme.secondary)
-            }
+            Text(model.masaSeatDurationLabel(for: identity, now: now))
+                .font(.caption2)
+                .foregroundStyle(AlanSahneTheme.secondary)
         }
         .frame(width: compact && !dense ? 84 : nil)
         .frame(maxWidth: compact && !dense ? 84 : .infinity)

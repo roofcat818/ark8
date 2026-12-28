@@ -26,7 +26,7 @@ struct KODEAppShell: View {
                         }
                     }
                 }
-                page(2) { AlanlarScreen() }
+                page(2) { AlanCanliSahneView() }
                 page(3) { AyarlarScreen() }
                 if model.showFeedActivity, !model.hidesTabBar {
                     Color.black.opacity(0.18).ignoresSafeArea()
