@@ -248,6 +248,7 @@ struct MainTabView: View {
                     .font(.caption2)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .foregroundStyle(model.selectedTab == index ? Color(hex: "2DD4BF") : model.palette.secondary)
             .frame(maxWidth: .infinity)

@@ -321,6 +321,8 @@ struct QuestsHubView: View {
                         Text(quest.title)
                             .font(.subheadline.weight(.bold))
                             .foregroundStyle(model.palette.text)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
                         if quest.kind == .recurring {
                             Text("Aşama \(quest.tier)")
                                 .font(.system(size: 10, weight: .bold))
@@ -334,6 +336,8 @@ struct QuestsHubView: View {
                     Text(quest.subtitle)
                         .font(KODEType.caption)
                         .foregroundStyle(model.palette.secondary)
+                        .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 8)
                 rewardBadge(quest: quest, isClassicReward: isClassicReward)
@@ -382,6 +386,8 @@ struct QuestsHubView: View {
                         }
                         Text(isClassicReward ? "Klasik Spark'ı Aç" : "Ödülü Al")
                             .font(.caption.weight(.bold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                     }
                     .foregroundStyle(Color.white)
                     .frame(maxWidth: .infinity)
@@ -585,6 +591,8 @@ struct QuestsHubView: View {
                             Text(model.storeItemTitle(for: itemID))
                                 .font(.subheadline.weight(.bold))
                                 .foregroundStyle(model.palette.text)
+                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
                             Text(canAfford ? "Puanın yeterli! (\(price) Spark)" : "\(price) Spark gerekiyor")
                                 .font(.caption2.weight(.semibold))
                                 .foregroundStyle(canAfford ? Color(hex: "2DD4BF") : model.palette.secondary)
@@ -647,10 +655,13 @@ struct QuestsHubView: View {
                                 Text(entry.label)
                                     .font(.caption.weight(.bold))
                                     .foregroundStyle(model.palette.text)
+                                    .lineLimit(2)
+                                    .fixedSize(horizontal: false, vertical: true)
                                 Text(entry.detail)
                                     .font(.caption2)
                                     .foregroundStyle(model.palette.secondary)
-                                    .lineLimit(1)
+                                    .lineLimit(2)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                             Spacer()
                             VStack(alignment: .trailing, spacing: 2) {

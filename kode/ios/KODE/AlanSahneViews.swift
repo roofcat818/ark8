@@ -261,11 +261,12 @@ struct AlanCanliSahneView: View {
                                 Text(item.name)
                                     .font(.caption2.weight(item.id == alan.id ? .bold : .medium))
                                     .foregroundStyle(item.id == alan.id ? AlanSahneTheme.text : AlanSahneTheme.secondary)
-                                    .lineLimit(1)
-                                    .truncationMode(.tail)
-                                    .frame(width: 56)
+                                    .lineLimit(2)
+                                    .minimumScaleFactor(0.8)
+                                    .multilineTextAlignment(.center)
+                                    .frame(width: 64)
                             }
-                            .frame(width: 56)
+                            .frame(width: 64)
                         }
                         .buttonStyle(.plain)
                         .contextMenu {

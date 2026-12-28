@@ -47,7 +47,7 @@ struct SparkStoreSheet: View {
                         if !embedded {
                             Picker("Spark Görünümü", selection: $activeTab) {
                                 Text("Mağaza").tag(StoreTab.store)
-                                Text(ownedCharacterCount > 0 ? "Stüdyom (\(ownedCharacterCount))" : "Stüdyom").tag(StoreTab.studio)
+                                Text("Stüdyom").tag(StoreTab.studio)
                             }
                             .pickerStyle(.segmented)
                         }
@@ -96,6 +96,7 @@ struct SparkStoreSheet: View {
                                 .font(.caption.weight(.bold))
                             Text(model.sparkWishlist.isEmpty ? "Geçmiş" : "İstek (\(model.sparkWishlist.count))")
                                 .font(.caption.weight(.bold))
+                                .kodeFitLabel()
                         }
                         .foregroundStyle(KODESparkPalette.gradient)
                     }
@@ -308,7 +309,8 @@ struct SparkStoreSheet: View {
                         Text(character.displayName)
                             .font(.headline.weight(.bold))
                             .foregroundStyle(model.palette.text)
-                            .lineLimit(1)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
                         if let rarity = character.rarityLabel {
                             Text(rarity)
                                 .font(.system(size: 9, weight: .heavy))
@@ -345,7 +347,8 @@ struct SparkStoreSheet: View {
                     Text(character.tagline)
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(borderCol)
-                        .lineLimit(1)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
 
                     Text(character.bundleDetail)
                         .font(KODEType.caption)
@@ -356,31 +359,32 @@ struct SparkStoreSheet: View {
             }
 
             // Compact summary + preview utility row
-            HStack(spacing: 8) {
-                Button {
-                    toggleRingtonePreview(character)
-                } label: {
-                    Label(isPlaying ? "Durdur" : "Zil Sesi", systemImage: isPlaying ? "stop.fill" : "speaker.wave.2.fill")
-                        .lineLimit(1)
-                }
-                .buttonStyle(KODEPillButtonStyle(role: isPlaying ? .accentTint : .secondary))
-
-                Button {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
-                        expandedBundle = isExpanded ? nil : character
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Button {
+                        toggleRingtonePreview(character)
+                    } label: {
+                        Label(isPlaying ? "Durdur" : "Zil Sesi", systemImage: isPlaying ? "stop.fill" : "speaker.wave.2.fill")
+                            .kodeFitLabel()
                     }
-                } label: {
-                    Label(isExpanded ? "Gizle" : "Paketi İncele", systemImage: isExpanded ? "chevron.up" : "eye.fill")
-                        .lineLimit(1)
+                    .buttonStyle(KODEPillButtonStyle(role: isPlaying ? .accentTint : .secondary))
+
+                    Button {
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
+                            expandedBundle = isExpanded ? nil : character
+                        }
+                    } label: {
+                        Label(isExpanded ? "Gizle" : "Paketi İncele", systemImage: isExpanded ? "chevron.up" : "eye.fill")
+                            .kodeFitLabel()
+                    }
+                    .buttonStyle(KODEPillButtonStyle(role: .secondary))
+                    Spacer(minLength: 0)
                 }
-                .buttonStyle(KODEPillButtonStyle(role: .secondary))
-
-                Spacer(minLength: 0)
-
                 Text("\(frames.count) çerçeve · \(stickers.count) çıkartma")
                     .font(.caption2.weight(.medium))
                     .foregroundStyle(model.palette.secondary)
-                    .lineLimit(1)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             // Primary action row (clean, never cramped)
@@ -430,6 +434,7 @@ struct SparkStoreSheet: View {
                             }
                             Text(canAfford ? "\(catalogPrice) Spark ile Al" : "\(catalogPrice) Spark Gerekli")
                                 .lineLimit(1)
+                                .minimumScaleFactor(0.8)
                         }
                         .frame(maxWidth: .infinity)
                     }
@@ -529,7 +534,9 @@ struct SparkStoreSheet: View {
                                     Text(frame.title)
                                         .font(.system(size: 10, weight: .semibold))
                                         .foregroundStyle(model.palette.text)
-                                        .lineLimit(1)
+                                        .lineLimit(2)
+                                        .minimumScaleFactor(0.8)
+                                        .multilineTextAlignment(.center)
                                 }
                                 .frame(width: 74)
                             }
@@ -549,7 +556,9 @@ struct SparkStoreSheet: View {
                                 Text(sticker.caption)
                                     .font(.system(size: 9, weight: .medium))
                                     .foregroundStyle(model.palette.secondary)
-                                    .lineLimit(1)
+                                    .lineLimit(2)
+                                    .minimumScaleFactor(0.8)
+                                    .multilineTextAlignment(.center)
                             }
                             .padding(4)
                             .background(model.palette.elevated.opacity(0.6))
@@ -586,9 +595,13 @@ struct SparkStoreSheet: View {
                 Text("Klasik Spark Avatarı")
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(model.palette.text)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text("Animasyonlu altın Spark profil avatarı. Bir arkadaşını davet ederek Görevler'den ücretsiz de açabilirsin.")
                     .font(KODEType.caption)
                     .foregroundStyle(model.palette.secondary)
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
             if owned {
@@ -623,7 +636,7 @@ struct SparkStoreSheet: View {
                         buyClassicSpark()
                     } label: {
                         Text("\(price) Spark")
-                            .lineLimit(1)
+                            .kodeFitLabel()
                     }
                     .disabled(busyID != nil || !canAfford)
                     .buttonStyle(KODESparkPillButtonStyle(active: canAfford))
@@ -635,6 +648,49 @@ struct SparkStoreSheet: View {
         .background(model.palette.surface)
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(model.palette.hairline, lineWidth: 1))
+    }
+
+    private func studioActionRow(ch: SparkCharacterID, owned: Bool, isUsingChar: Bool, isPlaying: Bool) -> some View {
+        HStack(spacing: 8) {
+            if owned && !isUsingChar {
+                Button {
+                    model.equipSparkAvatar(itemID: ch.storeItemID)
+                } label: {
+                    Text("Avatar Olarak Seç")
+                        .kodeFitLabel()
+                }
+                .buttonStyle(KODEPillButtonStyle(role: .primary))
+            } else if !owned {
+                Button {
+                    withAnimation { activeTab = .store }
+                } label: {
+                    Label("Mağazada Aç", systemImage: "sparkles")
+                        .kodeFitLabel()
+                }
+                .buttonStyle(KODEPillButtonStyle(role: .primary))
+            }
+
+            Button {
+                toggleRingtonePreview(ch)
+            } label: {
+                Label(isPlaying ? "Durdur" : "Zil Sesi", systemImage: isPlaying ? "stop.fill" : "music.note")
+                    .kodeFitLabel()
+            }
+            .buttonStyle(KODEPillButtonStyle(role: isPlaying ? .accentTint : .secondary))
+
+            Button {
+                if ch == .mistik {
+                    model.haptics.playMistikNudgeBurst()
+                } else {
+                    model.haptics.sparkCharacterNudgeBurst(ch)
+                    model.haptics.playSparkCharacterNudgeSound(ch)
+                }
+            } label: {
+                Label("Lightning", systemImage: "bolt.fill")
+                    .kodeFitLabel()
+            }
+            .buttonStyle(KODEPillButtonStyle(role: .secondary))
+        }
     }
 
     // MARK: - Studio Tab (All Purchased Spark Avatar Settings Right Here!)
@@ -694,7 +750,9 @@ struct SparkStoreSheet: View {
                                     Text(item.displayName)
                                         .font(.caption2.weight(.bold))
                                         .foregroundStyle(model.palette.text)
-                                        .lineLimit(1)
+                                        .lineLimit(2)
+                                        .minimumScaleFactor(0.8)
+                                        .multilineTextAlignment(.center)
                                     Text(activeProfile ? "Aktif" : (itemOwned ? "Seç" : "Mağaza"))
                                         .font(.system(size: 10, weight: .semibold))
                                         .foregroundStyle(activeProfile ? model.palette.accent : model.palette.secondary)
@@ -797,45 +855,11 @@ Alan Arması: \(ch.alanEmblemTitle)
                 }
 
                 // Quick actions: Equip / Test Ringtone / Test Vibration
-                HStack(spacing: 8) {
-                    if owned && !isUsingChar {
-                        Button {
-                            model.equipSparkAvatar(itemID: ch.storeItemID)
-                        } label: {
-                            Text("Avatar Olarak Seç")
-                                .lineLimit(1)
-                        }
-                        .buttonStyle(KODEPillButtonStyle(role: .primary))
-                    } else if !owned {
-                        Button {
-                            withAnimation { activeTab = .store }
-                        } label: {
-                            Label("Mağazada Aç", systemImage: "sparkles")
-                                .lineLimit(1)
-                        }
-                        .buttonStyle(KODEPillButtonStyle(role: .primary))
+                ViewThatFits(in: .horizontal) {
+                    studioActionRow(ch: ch, owned: owned, isUsingChar: isUsingChar, isPlaying: isPlaying)
+                    VStack(alignment: .leading, spacing: 8) {
+                        studioActionRow(ch: ch, owned: owned, isUsingChar: isUsingChar, isPlaying: isPlaying)
                     }
-
-                    Button {
-                        toggleRingtonePreview(ch)
-                    } label: {
-                        Label(isPlaying ? "Durdur" : "Zil Sesi", systemImage: isPlaying ? "stop.fill" : "music.note")
-                            .lineLimit(1)
-                    }
-                    .buttonStyle(KODEPillButtonStyle(role: isPlaying ? .accentTint : .secondary))
-
-                    Button {
-                        if ch == .mistik {
-                            model.haptics.playMistikNudgeBurst()
-                        } else {
-                            model.haptics.sparkCharacterNudgeBurst(ch)
-                            model.haptics.playSparkCharacterNudgeSound(ch)
-                        }
-                    } label: {
-                        Label("Lightning", systemImage: "bolt.fill")
-                            .lineLimit(1)
-                    }
-                    .buttonStyle(KODEPillButtonStyle(role: .secondary))
                 }
             }
             .padding(14)
@@ -957,11 +981,15 @@ Alan Arması: \(ch.alanEmblemTitle)
                                         Text(style.title)
                                             .font(.caption2.weight(.semibold))
                                             .foregroundStyle(model.palette.text)
-                                            .lineLimit(1)
+                                            .lineLimit(2)
+                                            .minimumScaleFactor(0.8)
+                                            .multilineTextAlignment(.center)
                                         Text(style.character.displayName)
                                             .font(.system(size: 9))
                                             .foregroundStyle(selected ? model.palette.accent : model.palette.secondary)
-                                            .lineLimit(1)
+                                            .lineLimit(2)
+                                            .minimumScaleFactor(0.8)
+                                            .multilineTextAlignment(.center)
                                     }
                                     .frame(width: 92)
                                     .padding(7)
@@ -1009,7 +1037,8 @@ Alan Arması: \(ch.alanEmblemTitle)
                                     Text(frame.title)
                                         .font(.caption.weight(.semibold))
                                         .foregroundStyle(model.palette.text)
-                                        .lineLimit(1)
+                                        .lineLimit(2)
+                                        .fixedSize(horizontal: false, vertical: true)
                                     Text(owned ? (active ? "Seçili" : "Kullan") : "Kilitli")
                                         .font(.caption2)
                                         .foregroundStyle(active ? model.palette.accent : model.palette.secondary)
@@ -1076,7 +1105,8 @@ Alan Arması: \(ch.alanEmblemTitle)
                                     Text(style.title)
                                         .font(.caption.weight(.semibold))
                                         .foregroundStyle(model.palette.text)
-                                        .lineLimit(1)
+                                        .lineLimit(2)
+                                        .fixedSize(horizontal: false, vertical: true)
                                     Text(locked ? "Kilitli" : (active ? "Seçili" : "Kullan"))
                                         .font(.caption2)
                                         .foregroundStyle(active ? model.palette.accent : model.palette.secondary)
@@ -1123,7 +1153,9 @@ Alan Arması: \(ch.alanEmblemTitle)
                             Text(sticker.caption)
                                 .font(.system(size: 9, weight: .semibold))
                                 .foregroundStyle(model.palette.secondary)
-                                .lineLimit(1)
+                                .lineLimit(2)
+                                .minimumScaleFactor(0.8)
+                                .multilineTextAlignment(.center)
                         }
                         .padding(6)
                         .background(model.palette.surface)

@@ -97,6 +97,7 @@ struct KWorldHubView: View {
             HStack(spacing: 8) {
                 Text("\(SparkPoints.displayText(fifths: model.sparkBalanceFifths)) Spark")
                     .font(.caption.weight(.heavy))
+                    .kodeFitLabel()
                     .foregroundStyle(Color(hex: "FDE68A"))
                     .padding(.horizontal, 10)
                     .padding(.vertical, 7)
@@ -140,6 +141,7 @@ struct KWorldHubView: View {
                     } label: {
                         Text(item.rawValue)
                             .font(.caption.weight(.heavy))
+                            .kodeFitLabel()
                             .foregroundStyle(on ? (sparky ? Color(hex: "FDF4FF") : Color(hex: "2DD4BF")) : Color(hex: "A1A7B5"))
                             .padding(.horizontal, 11)
                             .frame(height: 31)
@@ -296,7 +298,9 @@ struct KWorldHubView: View {
                 Text(name)
                     .font(.system(size: 10.5, weight: .bold))
                     .foregroundStyle(.white)
-                    .lineLimit(1)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+                    .multilineTextAlignment(.center)
                     .frame(width: 68)
             }
         }
@@ -728,7 +732,7 @@ struct CommunityCardComposer: View {
             }
             .padding(16)
             .background(Color(hex: "07080C"))
-            .navigationTitle("+ Paylaş")
+            .navigationTitle("Paylaş")
             .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
             .onAppear {
                 if selectedAlanID.isEmpty { selectedAlanID = model.alanlar.first?.id ?? "" }

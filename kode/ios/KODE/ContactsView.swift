@@ -95,6 +95,7 @@ struct ContactsView: View {
                         .accessibilityLabel("Aramalar")
                         Button("Grup Kur") { showGroupCreate = true }
                             .font(.caption.weight(.semibold))
+                            .kodeFitLabel()
                             .foregroundStyle(Color(hex: "07080C"))
                             .padding(.horizontal, 12)
                             .padding(.vertical, 7)
@@ -118,6 +119,7 @@ struct ContactsView: View {
                                 } label: {
                                     Text(item.rawValue)
                                         .font(.caption.weight(.semibold))
+                                        .kodeFitLabel()
                                         .foregroundStyle(category == item ? Color(hex: "07080C") : model.palette.text)
                                         .padding(.horizontal, 12)
                                         .padding(.vertical, 7)

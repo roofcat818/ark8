@@ -11,3 +11,5 @@ Zaman İzi, grup ve Alan sohbetinde basılı tutunca tepki ve Yanıtla / Kopyala
 Kişiler satırında Sohbetler menüsü durur: Sabitle, Sessize al, Arşive taşı, Okundu, Sil. Filtreler Tümü, Okunmamış, Kişiler, Gruplar, Arşiv.
 
 Ses İzi, Lightning ve Sesli İmza adları ayrıldı. Klasik Spark halkasında şimşek animasyonu ve gök gürültüsü Sesli İmza vardır.
+
+Spark Mağaza’daki Geçmiş düğmesi ve kart etiketleri artık kelime ortasından kırılmaz.

@@ -39,6 +39,14 @@ struct KODEHeaderChrome: ViewModifier {
 }
 
 extension View {
+    /// Keeps a control label on one line without mid-word wrapping.
+    func kodeFitLabel() -> some View {
+        self
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .fixedSize(horizontal: true, vertical: false)
+    }
+
     func kodeHeaderChrome(onFeedShare: (() -> Void)? = nil) -> some View {
         modifier(KODEHeaderChrome(onFeedShare: onFeedShare))
     }

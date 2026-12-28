@@ -159,7 +159,7 @@ struct SettingsHubView: View {
                             Text(sparkChar.displayName)
                                 .font(.system(size: 11, weight: .bold))
                                 .foregroundStyle(Color(hex: "E6EDF7"))
-                                .lineLimit(1)
+                                .kodeFitLabel()
                         }
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
@@ -353,6 +353,8 @@ struct SettingsHubView: View {
             ForEach(Array(["Hızlı", "Gizlilik", "Sohbet", "Cihaz"].enumerated()), id: \.offset) { index, title in
                 Button(title) { settingsTab = index }
                     .font(.caption.weight(.heavy))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                     .foregroundStyle(settingsTab == index ? Color(hex: "042F2E") : Color(hex: "94A3B8"))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)
@@ -541,12 +543,15 @@ struct SettingsHubView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             Text(title)
                 .foregroundStyle(danger ? model.palette.danger : model.palette.text)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
             Spacer()
             if !value.isEmpty {
                 Text(value)
                     .font(KODEType.caption)
                     .foregroundStyle(model.palette.secondary)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
             Image(systemName: "chevron.right")
                 .font(.caption)
