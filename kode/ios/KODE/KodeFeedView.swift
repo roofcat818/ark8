@@ -225,6 +225,15 @@ struct KodeFeedView: View {
         .buttonStyle(KODEPressButtonStyle())
     }
 
+    private static func compactStoryTTL(expiresAt: Date, now: Date = Date()) -> String {
+        let remaining = max(0, Int(expiresAt.timeIntervalSince(now)))
+        if remaining >= 3600 {
+            return "\(remaining / 3600) sa"
+        }
+        let mins = max(1, remaining / 60)
+        return "\(mins) dk"
+    }
+
     private func friendStoryGroupBubble(_ group: FriendStoryGroup) -> some View {
         let targetStory = group.firstUnseen ?? group.latest
         let shownName = model.shownFeedName(authorID: group.authorID, stored: group.authorName)
@@ -236,45 +245,52 @@ struct KodeFeedView: View {
             model.showWorldViewer = false
             selected = StoryPresentation(storyID: targetStory.id, opensOwnStories: false)
         } label: {
-            VStack(spacing: 6) {
+            VStack(spacing: 5) {
                 KAvatar(
                     name: shownName,
                     personID: group.authorID,
-                    size: 58,
+                    size: 56,
                     staticRender: true
                 )
                 .allowsHitTesting(false)
                 .opacity(hasUnseen ? 1.0 : 0.56)
-                .shadow(
-                    color: hasUnseen ? Color(hex: "F5B544").opacity(0.32) : .clear,
-                    radius: 8,
-                    y: 2
-                )
-                .overlay(alignment: .topTrailing) {
+
+                HStack(spacing: 4) {
                     if hasUnseen {
                         Circle()
-                            .fill(
-                                LinearGradient(
-                                    colors: [KODESparkPalette.pink, KODESparkPalette.gold],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
-                            .frame(width: 10, height: 10)
-                            .overlay(Circle().stroke(model.palette.surface, lineWidth: 1.8))
-                            .offset(x: 2, y: -1)
+                            .fill(KODESparkPalette.gradient)
+                            .frame(width: 6, height: 6)
                     }
+                    Text(shownName)
+                        .font(KODEType.micro.weight(hasUnseen ? .semibold : .regular))
+                        .foregroundStyle(hasUnseen ? model.palette.text : model.palette.secondary)
+                        .lineLimit(1)
                 }
-                Text(shownName)
-                    .font(KODEType.micro.weight(hasUnseen ? .semibold : .regular))
-                    .foregroundStyle(hasUnseen ? model.palette.text : model.palette.secondary)
-                    .lineLimit(1)
-                    .frame(width: 68)
-                Text(FeedTTLLabel.text(kind: group.latest.kind, expiresAt: group.latest.expiresAt))
-                    .font(.system(size: 9, weight: .medium))
-                    .foregroundStyle(hasUnseen ? Color(hex: "F5B544") : model.palette.secondary.opacity(0.75))
-                    .lineLimit(1)
-                    .frame(width: 68)
+                .frame(width: 72)
+
+                if hasUnseen {
+                    Capsule()
+                        .fill(KODESparkPalette.gradient)
+                        .frame(width: 22, height: 2.5)
+                } else {
+                    Color.clear.frame(width: 22, height: 2.5)
+                }
+
+                let ttlText = Self.compactStoryTTL(expiresAt: group.latest.expiresAt)
+                HStack(spacing: 3) {
+                    Image(systemName: "hourglass")
+                        .font(.system(size: 8.5, weight: .semibold))
+                    Text(ttlText)
+                        .font(.system(size: 9.5, weight: .semibold).monospacedDigit())
+                        .lineLimit(1)
+                }
+                .foregroundStyle(hasUnseen ? Color(hex: "F5B544") : model.palette.secondary.opacity(0.8))
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(
+                    Capsule().fill((hasUnseen ? Color(hex: "F5B544") : model.palette.secondary).opacity(0.12))
+                )
+                .accessibilityLabel("\(ttlText) sonra silinir")
             }
             .contentShape(Rectangle())
         }

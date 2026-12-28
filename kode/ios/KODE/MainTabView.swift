@@ -376,46 +376,37 @@ struct FeedCreateTopButton: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var side: CGFloat = 32
-    @State private var burst = false
     @State private var bounce = false
 
     private var onFeed: Bool { model.selectedTab == 2 }
     private var quiet: Bool { reduceMotion || model.settings.reduceMotion }
 
     var body: some View {
+        let discSide = max(26, side - 6)
         Button { model.showFeedCreateSheet = true } label: {
             ZStack {
-                if onFeed, !quiet {
-                    ForEach(0..<7, id: \.self) { index in
-                        Circle()
-                            .fill(index.isMultiple(of: 2) ? Color(hex: "6EE7A8") : Color(hex: "14B8A6"))
-                            .frame(width: 4, height: 4)
-                            .offset(particleOffset(index))
-                            .opacity(burst ? 0 : 0.95)
-                            .scaleEffect(burst ? 1.2 : 0.3)
-                    }
+                if onFeed {
+                    Circle()
+                        .fill(
+                            LinearGradient(
+                                colors: [Color(hex: "6EE7A8"), Color(hex: "22C55E"), Color(hex: "14B8A6")],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .frame(width: discSide, height: discSide)
+                        .overlay(
+                            Circle().stroke(Color.white.opacity(0.32), lineWidth: 1)
+                        )
+                        .shadow(color: Color(hex: "22C55E").opacity(0.38), radius: 4, y: 1)
+                        .scaleEffect(bounce && !quiet ? 1.07 : 1)
                 }
                 Image(systemName: "plus")
-                    .font(.system(size: side > 30 ? 16 : 14, weight: .semibold))
-                    .foregroundStyle(onFeed ? Color(hex: "0B111C") : model.palette.text)
-                    .frame(width: side, height: side)
-                    .background {
-                        if onFeed {
-                            Circle()
-                                .fill(
-                                    LinearGradient(
-                                        colors: [Color(hex: "6EE7A8"), Color(hex: "22C55E"), Color(hex: "14B8A6")],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    )
-                                )
-                                .shadow(color: Color(hex: "22C55E").opacity(quiet ? 0.35 : 0.7), radius: quiet ? 4 : 8)
-                        }
-                    }
-                    .scaleEffect(bounce && !quiet ? 1.18 : 1)
+                    .font(.system(size: side > 34 ? 15 : 13.5, weight: .bold))
+                    .foregroundStyle(onFeed ? Color(hex: "081018") : model.palette.text)
             }
             .frame(width: side, height: side)
-            .clipped()
+            .contentShape(Circle())
         }
         .buttonStyle(KODEPressButtonStyle())
         .accessibilityLabel("Oluştur")
@@ -426,7 +417,6 @@ struct FeedCreateTopButton: View {
             if tab == 2, previous != 2 {
                 playEnter()
             } else if tab != 2 {
-                burst = false
                 bounce = false
             }
         }
@@ -434,29 +424,18 @@ struct FeedCreateTopButton: View {
 
     private func playEnter() {
         guard !quiet else {
-            burst = false
             bounce = false
             return
         }
-        burst = false
         bounce = false
-        withAnimation(.spring(response: 0.28, dampingFraction: 0.48)) {
+        withAnimation(.spring(response: 0.26, dampingFraction: 0.58)) {
             bounce = true
         }
-        withAnimation(.easeOut(duration: 0.55)) {
-            burst = true
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.32) {
-            withAnimation(.spring(response: 0.34, dampingFraction: 0.72)) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
+            withAnimation(.spring(response: 0.30, dampingFraction: 0.78)) {
                 bounce = false
             }
         }
-    }
-
-    private func particleOffset(_ index: Int) -> CGSize {
-        let angle = Double(index) / 7 * .pi * 2 - .pi / 2
-        let radius: CGFloat = burst ? 11 : 3
-        return CGSize(width: CGFloat(cos(angle)) * radius, height: CGFloat(sin(angle)) * radius)
     }
 }
 
