@@ -1,9 +1,138 @@
 import Foundation
 
+/// Purchasable animated Spark character bundles in KODE.
+public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Sendable {
+    case mistik = "mistik"
+    case duman = "duman"
+    case pera = "pera"
+
+    public var id: String { rawValue }
+
+    public var storeItemID: String {
+        switch self {
+        case .mistik: return SparkStoreCatalog.mistikAvatarItemID
+        case .duman: return SparkStoreCatalog.dumanAvatarItemID
+        case .pera: return SparkStoreCatalog.peraAvatarItemID
+        }
+    }
+
+    public var displayName: String {
+        switch self {
+        case .mistik: return SparkStoreCatalog.mistikCharacterName
+        case .duman: return SparkStoreCatalog.dumanCharacterName
+        case .pera: return SparkStoreCatalog.peraCharacterName
+        }
+    }
+
+    public var tagline: String {
+        switch self {
+        case .mistik: return "Işıltılı prizma enerjisi ve hareketli kıvılcım"
+        case .duman: return "Gece kabaresi, alevli kibrit ve yükselen mor duman"
+        case .pera: return "Çift yüzlü sürreal oyuncak bebek, kurdele ve ayna büyüsü"
+        }
+    }
+
+    public var bundleDetail: String {
+        switch self {
+        case .mistik:
+            return "Hareketli Sparkle Mıstık avatarı, 4 özel çerçeve, hareketli Alan avatarı, 3 özel davet kartı, özel titreşim simgesi, 10 çıkartma, arama animasyonu, zil sesi, titreşim baskını ve Spark Stüdyosu ayarları"
+        case .duman:
+            return "Alevli kibrit ve duman animasyonlu avatar, 4 özel çerçeve, hareketli Alan avatarı, 3 kabare davet kartı, kibrit titreşim simgesi, 10 çıkartma, dumanlı arama sahnesi, caz zil sesi ve alevli titreşim baskını"
+        case .pera:
+            return "Dört gözlü çift yüz animasyonlu avatar, 4 özel çerçeve, hareketli Alan avatarı, 3 kurdele davet kartı, ikiz göz titreşim simgesi, 10 çıkartma (3 orijinal poz), salıncak arama sahnesi, müzik kutusu zil sesi ve tersyüz titreşim baskını"
+        }
+    }
+
+    public var price: Int {
+        switch self {
+        case .mistik: return SparkStoreCatalog.mistikAvatarPrice
+        case .duman: return SparkStoreCatalog.dumanAvatarPrice
+        case .pera: return SparkStoreCatalog.peraAvatarPrice
+        }
+    }
+
+    public var finalPrice: Int {
+        switch self {
+        case .mistik: return SparkStoreCatalog.mistikAvatarFinalPrice
+        case .duman: return SparkStoreCatalog.dumanAvatarFinalPrice
+        case .pera: return SparkStoreCatalog.peraAvatarFinalPrice
+        }
+    }
+
+    public var avatarPresetRaw: String { rawValue }
+
+    public var defaultFrameStyle: SparkFrameStyle {
+        switch self {
+        case .mistik: return .mistikPrismatic
+        case .duman: return .dumanEmber
+        case .pera: return .peraRibbon
+        }
+    }
+
+    public var defaultInviteCardStyle: SparkInviteCardStyle {
+        switch self {
+        case .mistik: return .mistikPrism
+        case .duman: return .dumanEmber
+        case .pera: return .peraRibbon
+        }
+    }
+
+    public var ringtoneFilename: String {
+        switch self {
+        case .mistik: return "mistik-ringtone.caf"
+        case .duman: return "duman-ringtone.caf"
+        case .pera: return "pera-ringtone.caf"
+        }
+    }
+
+    public var effectSoundResource: String {
+        switch self {
+        case .mistik: return "fx-mistik"
+        case .duman: return "fx-duman"
+        case .pera: return "fx-pera"
+        }
+    }
+
+    public var nudgeSoundResource: String {
+        switch self {
+        case .mistik: return "fx-mistik-nudge"
+        case .duman: return "fx-duman-nudge"
+        case .pera: return "fx-pera-nudge"
+        }
+    }
+
+    public static func from(presetRaw raw: String?) -> SparkCharacterID? {
+        guard let raw else { return nil }
+        return SparkCharacterID(rawValue: raw)
+    }
+
+    public static func from(itemID: String) -> SparkCharacterID? {
+        allCases.first(where: { $0.storeItemID == itemID })
+    }
+
+    public static func from(frameID raw: String?) -> SparkCharacterID? {
+        guard let raw else { return nil }
+        if raw == "mistik" { return .mistik }
+        if raw == "duman" { return .duman }
+        if raw == "pera" { return .pera }
+        return SparkFrameStyle(rawValue: raw)?.character
+    }
+
+    public static func from(cardStyleID raw: String?) -> SparkCharacterID? {
+        guard let raw else { return nil }
+        return SparkInviteCardStyle(rawValue: raw)?.ownerCharacter
+    }
+}
+
 public enum SparkStoreCatalog {
     public static let sparkAvatarItemID = "spark_avatar"
     public static let mistikAvatarItemID = "spark_avatar_mistik"
+    public static let dumanAvatarItemID = "spark_avatar_duman"
+    public static let peraAvatarItemID = "spark_avatar_pera"
+
     public static let mistikCharacterName = "Sparkle Mıstık"
+    public static let dumanCharacterName = "Kibritçi Duman"
+    public static let peraCharacterName = "Tersyüz Pera"
 
     public static let sparkAvatarFinalPrice = 50
     public static let sparkAvatarTestPrice = 1
@@ -15,20 +144,44 @@ public enum SparkStoreCatalog {
     /// Active price for Mıstık bundle. Test builds spend 1 Spark; shipping price is 50.
     public static let mistikAvatarPrice = mistikAvatarTestPrice
 
+    public static let dumanAvatarFinalPrice = 50
+    public static let dumanAvatarTestPrice = 1
+    /// Active price for Kibritçi Duman bundle. Test builds spend 1 Spark; shipping price is 50.
+    public static let dumanAvatarPrice = dumanAvatarTestPrice
+
+    public static let peraAvatarFinalPrice = 50
+    public static let peraAvatarTestPrice = 1
+    /// Active price for Tersyüz Pera bundle. Test builds spend 1 Spark; shipping price is 50.
+    public static let peraAvatarPrice = peraAvatarTestPrice
+
     public static func requiredItemID(forAvatarPreset raw: String) -> String? {
         switch raw {
         case "spark": return sparkAvatarItemID
         case "mistik": return mistikAvatarItemID
+        case "duman": return dumanAvatarItemID
+        case "pera": return peraAvatarItemID
         default: return nil
         }
     }
 
     public static func isSparkPremiumPreset(_ raw: String) -> Bool {
-        raw == "spark" || raw == "mistik"
+        raw == "spark" || SparkCharacterID.from(presetRaw: raw) != nil
+    }
+
+    public static func isSparkCharacterPreset(_ raw: String) -> Bool {
+        SparkCharacterID.from(presetRaw: raw) != nil
     }
 
     public static func isMistikPreset(_ raw: String) -> Bool {
         raw == "mistik"
+    }
+
+    public static func character(forPreset raw: String?) -> SparkCharacterID? {
+        SparkCharacterID.from(presetRaw: raw)
+    }
+
+    public static func character(forItemID itemID: String) -> SparkCharacterID? {
+        SparkCharacterID.from(itemID: itemID)
     }
 }
 
@@ -63,12 +216,82 @@ public struct MistikSticker: Identifiable, Equatable, Hashable, Sendable {
     }
 }
 
+/// Unified sticker model covering all Spark character packs (Mıstık, Kibritçi Duman, Tersyüz Pera).
+public struct SparkSticker: Identifiable, Equatable, Hashable, Sendable {
+    public let character: SparkCharacterID
+    public let stickerID: String
+    public let caption: String
+    public let assetName: String
+
+    public var id: String { "\(character.rawValue):\(stickerID)" }
+    public var packID: String { character.rawValue }
+
+    public init(character: SparkCharacterID, stickerID: String, caption: String, assetName: String) {
+        self.character = character
+        self.stickerID = stickerID
+        self.caption = caption
+        self.assetName = assetName
+    }
+
+    public init(mistik: MistikSticker) {
+        self.character = .mistik
+        self.stickerID = mistik.id
+        self.caption = mistik.caption
+        self.assetName = mistik.assetName
+    }
+
+    public static let mistikAll: [SparkSticker] = MistikSticker.all.map(SparkSticker.init(mistik:))
+
+    public static let dumanAll: [SparkSticker] = [
+        SparkSticker(character: .duman, stickerID: "ates", caption: "Ateşin var mı?", assetName: "DumanPose_ates"),
+        SparkSticker(character: .duman, stickerID: "duman", caption: "Duman altı", assetName: "DumanPose_duman"),
+        SparkSticker(character: .duman, stickerID: "selam", caption: "Selam gençlik", assetName: "DumanPose_selam"),
+        SparkSticker(character: .duman, stickerID: "havali", caption: "Çok havalı", assetName: "DumanPose_havali"),
+        SparkSticker(character: .duman, stickerID: "eyvah", caption: "Yandık!", assetName: "DumanPose_eyvah"),
+        SparkSticker(character: .duman, stickerID: "kahkaha", caption: "Hahaha!", assetName: "DumanPose_kahkaha"),
+        SparkSticker(character: .duman, stickerID: "keyif", caption: "Keyfim yerinde", assetName: "DumanPose_keyif"),
+        SparkSticker(character: .duman, stickerID: "bekle", caption: "Az bekle", assetName: "DumanPose_bekle"),
+        SparkSticker(character: .duman, stickerID: "efsane", caption: "Efsane!", assetName: "DumanPose_efsane"),
+        SparkSticker(character: .duman, stickerID: "kactim", caption: "Kaçtım ben", assetName: "DumanPose_kactim"),
+    ]
+
+    public static let peraAll: [SparkSticker] = [
+        SparkSticker(character: .pera, stickerID: "tersyuz", caption: "Tersyüz oldum!", assetName: "PeraPose_tersyuz"),
+        SparkSticker(character: .pera, stickerID: "sallan", caption: "Sallanıyorum", assetName: "PeraPose_sallan"),
+        SparkSticker(character: .pera, stickerID: "dusun", caption: "Düşünüyorum…", assetName: "PeraPose_dusun"),
+        SparkSticker(character: .pera, stickerID: "selam", caption: "Selam!", assetName: "PeraPose_selam"),
+        SparkSticker(character: .pera, stickerID: "dortgoz", caption: "Dört gözle!", assetName: "PeraPose_dortgoz"),
+        SparkSticker(character: .pera, stickerID: "hih", caption: "Hıh!", assetName: "PeraPose_hih"),
+        SparkSticker(character: .pera, stickerID: "tatli", caption: "Çok tatlı!", assetName: "PeraPose_tatli"),
+        SparkSticker(character: .pera, stickerID: "hazir", caption: "Hazırım!", assetName: "PeraPose_hazir"),
+        SparkSticker(character: .pera, stickerID: "saka", caption: "Şaka mı?", assetName: "PeraPose_saka"),
+        SparkSticker(character: .pera, stickerID: "bayildim", caption: "Bayıldım!", assetName: "PeraPose_bayildim"),
+    ]
+
+    public static func all(for character: SparkCharacterID) -> [SparkSticker] {
+        switch character {
+        case .mistik: return mistikAll
+        case .duman: return dumanAll
+        case .pera: return peraAll
+        }
+    }
+
+    public static func find(pack: String, id: String) -> SparkSticker? {
+        guard let character = SparkCharacterID(rawValue: pack) else { return nil }
+        return all(for: character).first(where: { $0.stickerID == id })
+    }
+}
+
 public enum KODEStickerWire {
     private static let prefix = "[[kode:sticker:"
     private static let suffix = "]]"
 
     public static func encode(_ sticker: MistikSticker) -> String {
         encode(pack: MistikSticker.packID, id: sticker.id)
+    }
+
+    public static func encode(_ sticker: SparkSticker) -> String {
+        encode(pack: sticker.packID, id: sticker.stickerID)
     }
 
     public static func encode(pack: String, id: String) -> String {
@@ -84,21 +307,27 @@ public enum KODEStickerWire {
         return MistikSticker.find(id: String(parts[1]))
     }
 
+    public static func parseAny(_ text: String) -> SparkSticker? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix(prefix), trimmed.hasSuffix(suffix) else { return nil }
+        let inner = trimmed.dropFirst(prefix.count).dropLast(suffix.count)
+        let parts = inner.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+        guard parts.count == 2 else { return nil }
+        return SparkSticker.find(pack: String(parts[0]), id: String(parts[1]))
+    }
+
     public static func previewText(for text: String) -> String? {
-        guard let sticker = parse(text) else { return nil }
-        return "\(SparkStoreCatalog.mistikCharacterName) · \(sticker.caption)"
+        guard let sticker = parseAny(text) else { return nil }
+        return "\(sticker.character.displayName) · \(sticker.caption)"
     }
 
     public static func canSend(pack: String, ownedItems: Set<String>) -> Bool {
-        if pack == MistikSticker.packID {
-            return ownedItems.contains(SparkStoreCatalog.mistikAvatarItemID)
-        }
-        return false
+        guard let character = SparkCharacterID(rawValue: pack) else { return false }
+        return ownedItems.contains(character.storeItemID)
     }
 }
 
-/// Exclusive circular avatar frames included with Sparkle Mıstık.
-/// Raw values are synced via SharedProfile.avatarFrame / MemberAvatarWire.frame.
+/// Exclusive circular avatar frames included with Sparkle Mıstık (kept for backward compatibility).
 public enum MistikFrameStyle: String, CaseIterable, Codable, Identifiable, Sendable {
     case prismatic = "mistik_orbit"
     case aurora = "mistik_aurora"
@@ -131,7 +360,90 @@ public enum MistikFrameStyle: String, CaseIterable, Codable, Identifiable, Senda
     }
 }
 
-/// Exclusive Alan invitation card designs included with Sparkle Mıstık.
+/// All 12 exclusive circular avatar frames across the 3 Spark characters (4 per character).
+public enum SparkFrameStyle: String, CaseIterable, Codable, Identifiable, Sendable {
+    // Sparkle Mıstık (4)
+    case mistikPrismatic = "mistik_orbit"
+    case mistikAurora = "mistik_aurora"
+    case mistikStarlight = "mistik_starlight"
+    case mistikNeonRose = "mistik_rose"
+
+    // Kibritçi Duman (4)
+    case dumanEmber = "duman_ember"
+    case dumanSmoke = "duman_smoke"
+    case dumanLime = "duman_lime"
+    case dumanVelvet = "duman_velvet"
+
+    // Tersyüz Pera (4)
+    case peraRibbon = "pera_ribbon"
+    case peraMirror = "pera_mirror"
+    case peraPorcelain = "pera_porcelain"
+    case peraPrism = "pera_prism"
+
+    public var id: String { rawValue }
+
+    public var character: SparkCharacterID {
+        switch self {
+        case .mistikPrismatic, .mistikAurora, .mistikStarlight, .mistikNeonRose:
+            return .mistik
+        case .dumanEmber, .dumanSmoke, .dumanLime, .dumanVelvet:
+            return .duman
+        case .peraRibbon, .peraMirror, .peraPorcelain, .peraPrism:
+            return .pera
+        }
+    }
+
+    public var title: String {
+        switch self {
+        case .mistikPrismatic: return "Prizma Yörünge"
+        case .mistikAurora: return "Gece Aurora"
+        case .mistikStarlight: return "Yıldız Tozu"
+        case .mistikNeonRose: return "Neon Pembe"
+        case .dumanEmber: return "Kibrit Alevi"
+        case .dumanSmoke: return "Mor Duman"
+        case .dumanLime: return "Asit Kıvılcım"
+        case .dumanVelvet: return "Bordo Kadife"
+        case .peraRibbon: return "Kızıl Kurdele"
+        case .peraMirror: return "Tersyüz Ayna"
+        case .peraPorcelain: return "Porselen İnci"
+        case .peraPrism: return "Şeker Rüyası"
+        }
+    }
+
+    public var subtitle: String {
+        switch self {
+        case .mistikPrismatic: return "Gökkuşağı prizma halkası ve dönen kıvılcımlar"
+        case .mistikAurora: return "KODE Gece zümrüt-nane aurora ışıltısı"
+        case .mistikStarlight: return "Altın ve kehribar yıldız tozu çerçevesi"
+        case .mistikNeonRose: return "Pembe-mor elektrikli çift halka"
+        case .dumanEmber: return "Dans eden kehribar alev halkası ve kibrit kıvılcımları"
+        case .dumanSmoke: return "Mor-turkuaz süzülen duman halkası"
+        case .dumanLime: return "Neon lime ve bordo gece kabaresi çift halkası"
+        case .dumanVelvet: return "Altın düğmeli bordo kadife ve hardal ışıltısı"
+        case .peraRibbon: return "Kızıl saten kurdele ve pamuk şeker pembe halka"
+        case .peraMirror: return "Gök mavisi ve kehribar çift göz ayna halkası"
+        case .peraPorcelain: return "Porselen krem ve pembe altın inci çerçeve"
+        case .peraPrism: return "Pembe, fuşya ve su yeşili sürreal sarkaç halkası"
+        }
+    }
+
+    public var asMistikStyle: MistikFrameStyle {
+        MistikFrameStyle.resolved(rawValue)
+    }
+
+    public static func styles(for character: SparkCharacterID) -> [SparkFrameStyle] {
+        allCases.filter { $0.character == character }
+    }
+
+    public static func resolved(_ raw: String?, for character: SparkCharacterID) -> SparkFrameStyle {
+        if let raw, let match = SparkFrameStyle(rawValue: raw), match.character == character {
+            return match
+        }
+        return character.defaultFrameStyle
+    }
+}
+
+/// Exclusive Alan invitation card designs included with Sparkle Mıstık (kept for backward compatibility).
 public enum MistikInviteCardStyle: String, CaseIterable, Codable, Identifiable, Sendable {
     case classic = "classic"
     case prism = "mistik_prism"
@@ -156,8 +468,6 @@ public enum MistikInviteCardStyle: String, CaseIterable, Codable, Identifiable, 
         return match
     }
 
-    /// Only Sparkle Mıstık owners can send premium invite cards.
-    /// Recipients always render the card style carried by the invitation.
     public static func effectiveForSender(
         selected: String?,
         ownsMistik: Bool,
@@ -169,7 +479,6 @@ public enum MistikInviteCardStyle: String, CaseIterable, Codable, Identifiable, 
         return alanUsesMistikAvatar ? .prism : .classic
     }
 
-    /// Resolves the card style to render for an Alan invite or shared Alan link card.
     public static func resolvedForDisplay(cardStyle: String?, alanUsesMistikAvatar: Bool) -> MistikInviteCardStyle {
         if let cardStyle {
             let parsed = resolved(cardStyle)
@@ -179,5 +488,97 @@ public enum MistikInviteCardStyle: String, CaseIterable, Codable, Identifiable, 
             }
         }
         return alanUsesMistikAvatar ? .prism : .classic
+    }
+}
+
+/// Unified Alan invitation card styles across all Spark characters (.classic + 3 per character).
+public enum SparkInviteCardStyle: String, CaseIterable, Codable, Identifiable, Sendable {
+    case classic = "classic"
+
+    // Sparkle Mıstık
+    case mistikPrism = "mistik_prism"
+    case mistikAurora = "mistik_aurora"
+    case mistikStardust = "mistik_stardust"
+
+    // Kibritçi Duman
+    case dumanEmber = "duman_ember"
+    case dumanCabaret = "duman_cabaret"
+    case dumanVelvet = "duman_velvet"
+
+    // Tersyüz Pera
+    case peraRibbon = "pera_ribbon"
+    case peraMirror = "pera_mirror"
+    case peraPorcelain = "pera_porcelain"
+
+    public var id: String { rawValue }
+
+    public var ownerCharacter: SparkCharacterID? {
+        switch self {
+        case .classic: return nil
+        case .mistikPrism, .mistikAurora, .mistikStardust: return .mistik
+        case .dumanEmber, .dumanCabaret, .dumanVelvet: return .duman
+        case .peraRibbon, .peraMirror, .peraPorcelain: return .pera
+        }
+    }
+
+    public var isPremium: Bool { self != .classic }
+
+    public var title: String {
+        switch self {
+        case .classic: return "Klasik"
+        case .mistikPrism: return "Prizma Işıltı"
+        case .mistikAurora: return "Gece Aurora"
+        case .mistikStardust: return "Yıldız Tozu"
+        case .dumanEmber: return "Alevli Kibrit"
+        case .dumanCabaret: return "Gece Kabare"
+        case .dumanVelvet: return "Mor Duman"
+        case .peraRibbon: return "Kızıl Kurdele"
+        case .peraMirror: return "Tersyüz Ayna"
+        case .peraPorcelain: return "Porselen Rüya"
+        }
+    }
+
+    public var badgeLabel: String {
+        ownerCharacter?.displayName ?? "Alan Daveti"
+    }
+
+    public static func styles(for character: SparkCharacterID) -> [SparkInviteCardStyle] {
+        [.classic] + allCases.filter { $0.ownerCharacter == character }
+    }
+
+    public static func resolved(_ raw: String?) -> SparkInviteCardStyle {
+        guard let raw, let match = SparkInviteCardStyle(rawValue: raw) else { return .classic }
+        return match
+    }
+
+    /// Only owners of a card's Spark character can send that premium invite card.
+    public static func effectiveForSender(
+        selected: String?,
+        ownedItems: Set<String>,
+        alanCharacter: SparkCharacterID?
+    ) -> SparkInviteCardStyle {
+        let chosen = resolved(selected)
+        if let owner = chosen.ownerCharacter, ownedItems.contains(owner.storeItemID) {
+            return chosen
+        }
+        if let alanCharacter, ownedItems.contains(alanCharacter.storeItemID) {
+            return alanCharacter.defaultInviteCardStyle
+        }
+        return .classic
+    }
+
+    /// Resolves the card style to render for an Alan invite or shared Alan link card.
+    public static func resolvedForDisplay(
+        cardStyle: String?,
+        alanCharacter: SparkCharacterID?
+    ) -> SparkInviteCardStyle {
+        if let cardStyle {
+            let parsed = resolved(cardStyle)
+            if parsed.isPremium { return parsed }
+            if cardStyle == SparkInviteCardStyle.classic.rawValue {
+                return alanCharacter?.defaultInviteCardStyle ?? .classic
+            }
+        }
+        return alanCharacter?.defaultInviteCardStyle ?? .classic
     }
 }

@@ -506,14 +506,20 @@ extension AppModel {
         var copy = normalizedAlan(alan)
         let isAdmin = copy.members.contains(where: { $0.id == kodeID && $0.role == .admin })
         guard isAdmin else { return copy }
-        if ownsSparkleMistik {
-            let card = MistikInviteCardStyle.effectiveForSender(
-                selected: profile.mistikInviteCardStyle,
-                ownsMistik: true,
-                alanUsesMistikAvatar: copy.usesMistikAvatar
+        let preferredChar = copy.sparkAvatarCharacter ?? activeSparkCharacter ?? SparkCharacterID.allCases.first(where: { ownsSparkCharacter($0) })
+        if let ch = preferredChar, ownsSparkCharacter(ch) {
+            let selectedCard = profile.inviteCardStyle(for: ch).rawValue
+            let card = SparkInviteCardStyle.effectiveForSender(
+                selected: selectedCard,
+                ownedItems: ownedSparkItems,
+                alanCharacter: copy.sparkAvatarCharacter
             )
             copy.inviteCardStyle = card.isPremium ? card.rawValue : nil
-            copy.iconFrameStyle = copy.usesMistikAvatar ? MistikFrameStyle.resolved(profile.mistikFrameStyle).rawValue : nil
+            if let alanChar = copy.sparkAvatarCharacter, ownsSparkCharacter(alanChar) {
+                copy.iconFrameStyle = profile.frameStyle(for: alanChar).rawValue
+            } else {
+                copy.iconFrameStyle = nil
+            }
         } else {
             copy.inviteCardStyle = nil
             copy.iconFrameStyle = nil
@@ -1248,11 +1254,11 @@ extension AppModel {
             UserDefaults.standard.set(Array(ownedSparkItems), forKey: "kode.ownedSparkItems")
             if !inventory.catalog.isEmpty {
                 let mapped = inventory.catalog.map { entry -> SparkStoreItem in
-                    if entry.id == SparkStoreCatalog.mistikAvatarItemID {
+                    if let ch = SparkStoreCatalog.character(forItemID: entry.id) {
                         return SparkStoreItem(
                             id: entry.id,
-                            title: SparkStoreCatalog.mistikCharacterName,
-                            detail: "Hareketli Sparkle Mıstık avatarı ve seçilebilir çerçeveler, özel hareketli Alan avatarı, özel Alan davet kartları, özel titreşim simgesi, 10 çıkartma, arama animasyonu, zil sesi, Sparkle titreşim baskını ve Profil’de özel Sparkle Mıstık ayarları",
+                            title: ch.displayName,
+                            detail: ch.bundleDetail,
                             price: entry.price
                         )
                     }
@@ -1263,7 +1269,8 @@ extension AppModel {
                         price: entry.price
                     )
                 }
-                sparkCatalog = mapped.sorted { a, _ in a.id == SparkStoreCatalog.mistikAvatarItemID }
+                let order = [SparkStoreCatalog.mistikAvatarItemID, SparkStoreCatalog.dumanAvatarItemID, SparkStoreCatalog.peraAvatarItemID, SparkStoreCatalog.sparkAvatarItemID]
+                sparkCatalog = mapped.sorted { (order.firstIndex(of: $0.id) ?? 99) < (order.firstIndex(of: $1.id) ?? 99) }
             }
             if let req = profile.avatarPreset.requiredStoreItemID, !ownedSparkItems.contains(req) {
                 profile.avatarPreset = .classicOne
@@ -1300,9 +1307,14 @@ extension AppModel {
         sparkBalanceFifths = result.balanceFifths ?? sparkCount * SparkPoints.fifthsPerPoint
         ownedSparkItems = Set(result.owned)
         UserDefaults.standard.set(Array(ownedSparkItems), forKey: "kode.ownedSparkItems")
-        if itemID == SparkStoreCatalog.mistikAvatarItemID {
+        if let ch = SparkStoreCatalog.character(forItemID: itemID) {
             equipSparkAvatar(itemID: itemID)
-            haptics.playMistikNudgeBurst()
+            if ch == .mistik {
+                haptics.playMistikNudgeBurst()
+            } else {
+                haptics.sparkCharacterNudgeBurst(ch)
+                haptics.playSparkCharacterNudgeSound(ch)
+            }
             return true
         }
         if itemID == SparkStoreCatalog.sparkAvatarItemID {
@@ -1317,7 +1329,12 @@ extension AppModel {
             showSpark = true
             return
         }
-        let targetPreset: AvatarPreset = itemID == SparkStoreCatalog.mistikAvatarItemID ? .mistik : .spark
+        let targetPreset: AvatarPreset
+        if let ch = SparkStoreCatalog.character(forItemID: itemID) {
+            targetPreset = AvatarPreset.parse(ch.avatarPresetRaw)
+        } else {
+            targetPreset = .spark
+        }
         updateProfile {
             $0.avatarPreset = targetPreset
             $0.avatarSymbol = targetPreset.symbol
@@ -1346,6 +1363,16 @@ extension AppModel {
         }
         haptics.playMistikEffectSound()
         sendGroupText(KODEStickerWire.encode(sticker), group: group, replyTo: replyTo)
+    }
+
+    func sendAlanSparkSticker(_ sticker: SparkSticker, alan: KodeAlan, room: KodeAlanRoom, replyTo: String? = nil) {
+        guard KODEStickerWire.canSend(pack: sticker.packID, ownedItems: ownedSparkItems) else {
+            toast = "Bu çıkartmalar \(sticker.character.displayName) paketiyle açılır"
+            showSpark = true
+            return
+        }
+        haptics.playSparkCharacterEffectSound(sticker.character)
+        sendAlanRoomText(KODEStickerWire.encode(sticker), alan: alan, room: room, replyTo: replyTo)
     }
 
     func sendAlanMistikSticker(_ sticker: MistikSticker, alan: KodeAlan, room: KodeAlanRoom, replyTo: String? = nil) {

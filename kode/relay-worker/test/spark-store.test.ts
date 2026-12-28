@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { SPARK_AVATAR_ITEM, SPARK_AVATAR_MISTIK_ITEM, SPARK_AVATAR_MISTIK_PRICE, SPARK_AVATAR_PRICE } from "../src/sparkstore";
+import {
+  SPARK_AVATAR_DUMAN_ITEM,
+  SPARK_AVATAR_DUMAN_PRICE,
+  SPARK_AVATAR_ITEM,
+  SPARK_AVATAR_MISTIK_ITEM,
+  SPARK_AVATAR_MISTIK_PRICE,
+  SPARK_AVATAR_PERA_ITEM,
+  SPARK_AVATAR_PERA_PRICE,
+  SPARK_AVATAR_PRICE,
+} from "../src/sparkstore";
 import { makeIdentity, signedJson } from "./helpers";
 
 async function identityHex(publicKey: Uint8Array): Promise<string> {
@@ -36,6 +45,8 @@ describe("Spark store purchases", () => {
     expect(empty.catalog).toEqual([
       { id: SPARK_AVATAR_ITEM, price: SPARK_AVATAR_PRICE },
       { id: SPARK_AVATAR_MISTIK_ITEM, price: SPARK_AVATAR_MISTIK_PRICE },
+      { id: SPARK_AVATAR_DUMAN_ITEM, price: SPARK_AVATAR_DUMAN_PRICE },
+      { id: SPARK_AVATAR_PERA_ITEM, price: SPARK_AVATAR_PERA_PRICE },
     ]);
 
     const broke = await signedJson(buyer, "/v1/store/purchase", { item: SPARK_AVATAR_ITEM, requestId: "req-broke-01" });
@@ -101,5 +112,39 @@ describe("Spark store purchases", () => {
     const snap = (await inv.json()) as { balance: number; owned: string[] };
     expect(snap.owned).toContain(SPARK_AVATAR_MISTIK_ITEM);
     expect(snap.balance).toBe(0);
+  });
+
+  it("keeps Duman and Pera purchases strictly independent at 1 Spark each", async () => {
+    const author = await makeIdentity();
+    const actor = await makeIdentity();
+    const ready = await grantSpark(author, actor, "storeparentduman1");
+    if (!ready) return;
+
+    const buyDuman = await signedJson(author, "/v1/store/purchase", {
+      item: SPARK_AVATAR_DUMAN_ITEM,
+      requestId: "req-duman-0001",
+    });
+    expect(buyDuman.status).toBe(200);
+    const dumanRes = (await buyDuman.json()) as { owned: string[]; balance: number };
+    expect(dumanRes.owned).toEqual([SPARK_AVATAR_DUMAN_ITEM]);
+    expect(dumanRes.balance).toBe(0);
+
+    // Owning Duman must NOT unlock Pera or Mistik, and buying Pera with 0 Sparks fails
+    const buyPeraBroke = await signedJson(author, "/v1/store/purchase", {
+      item: SPARK_AVATAR_PERA_ITEM,
+      requestId: "req-pera-broke1",
+    });
+    expect(buyPeraBroke.status).toBe(402);
+
+    // Earn 1 more Spark and buy Pera independently
+    await grantSpark(author, actor, "storeparentpera02");
+    const buyPera = await signedJson(author, "/v1/store/purchase", {
+      item: SPARK_AVATAR_PERA_ITEM,
+      requestId: "req-pera-0001",
+    });
+    expect(buyPera.status).toBe(200);
+    const peraRes = (await buyPera.json()) as { owned: string[]; balance: number };
+    expect(peraRes.owned).toEqual([SPARK_AVATAR_DUMAN_ITEM, SPARK_AVATAR_PERA_ITEM]);
+    expect(peraRes.balance).toBe(0);
   });
 });

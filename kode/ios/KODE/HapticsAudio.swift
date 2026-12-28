@@ -354,5 +354,79 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
             try? player.start(atTime: 0)
         }
     }
-}
 
+    func playSparkCharacterEffectSound(_ character: SparkCharacterID) {
+        if character == .mistik {
+            playMistikEffectSound()
+            return
+        }
+        playBundledSound(named: character.effectSoundResource, ext: "wav", volume: 0.78)
+    }
+
+    func playSparkCharacterNudgeSound(_ character: SparkCharacterID) {
+        if character == .mistik {
+            playMistikNudgeSound()
+            return
+        }
+        playBundledSound(named: character.nudgeSoundResource, ext: "wav", volume: 0.85)
+    }
+
+    func playSparkCharacterRingtonePreview(_ character: SparkCharacterID) {
+        let baseName = character.ringtoneFilename.replacingOccurrences(of: ".caf", with: "")
+        playBundledSound(named: baseName, ext: "caf", volume: 0.78)
+    }
+
+    func sparkCharacterNudgeBurst(_ character: SparkCharacterID) {
+        switch character {
+        case .mistik:
+            nudgeBurst()
+        case .duman:
+            // Distinct double match-strike crisp tap + warm flame rumble
+            guard enabled else { return }
+            let rigid = UIImpactFeedbackGenerator(style: .rigid)
+            let heavy = UIImpactFeedbackGenerator(style: .heavy)
+            rigid.prepare()
+            heavy.prepare()
+            rigid.impactOccurred(intensity: 0.95)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) {
+                rigid.impactOccurred(intensity: 1.0)
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
+                heavy.impactOccurred(intensity: 0.85)
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.42) {
+                heavy.impactOccurred(intensity: 0.65)
+            }
+        case .pera:
+            // Distinct whimsical 3-beat music-box waltz tap pattern
+            guard enabled else { return }
+            let light = UIImpactFeedbackGenerator(style: .light)
+            let med = UIImpactFeedbackGenerator(style: .medium)
+            light.prepare()
+            med.prepare()
+            med.impactOccurred(intensity: 0.85)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
+                light.impactOccurred(intensity: 0.7)
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.32) {
+                light.impactOccurred(intensity: 0.7)
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.50) {
+                med.impactOccurred(intensity: 0.95)
+            }
+        }
+    }
+
+    private func playBundledSound(named name: String, ext: String, volume: Float) {
+        guard let url = Bundle.main.url(forResource: name, withExtension: ext) else { return }
+        prepareMixableToneSession()
+        do {
+            let p = try AVAudioPlayer(contentsOf: url)
+            p.volume = volume
+            p.prepareToPlay()
+            p.play()
+            player = p
+        } catch {}
+    }
+
+}

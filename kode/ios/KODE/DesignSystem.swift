@@ -573,22 +573,24 @@ struct KAvatar: View {
     var body: some View {
         let presetRaw = model.avatarPreset(personID: personID, name: name, callIdentity: callIdentity)
         let avatarMotionAllowed = model.avatarAnimated(personID: personID, name: name, callIdentity: callIdentity)
-        let shouldAnimateAvatar = !staticRender && avatarMotionAllowed && !model.settings.reduceMotion && (animated || presetRaw == AvatarPreset.spark.rawValue || presetRaw == AvatarPreset.mistik.rawValue)
-        let shouldAnimateFrame = !staticRender && avatarMotionAllowed && !model.settings.reduceMotion && (animated || presetRaw == AvatarPreset.mistik.rawValue)
+        let sparkChar = SparkStoreCatalog.character(forPreset: presetRaw)
+        let shouldAnimateAvatar = !staticRender && avatarMotionAllowed && !model.settings.reduceMotion && (animated || presetRaw == AvatarPreset.spark.rawValue || sparkChar != nil)
+        let shouldAnimateFrame = !staticRender && avatarMotionAllowed && !model.settings.reduceMotion && (animated || sparkChar != nil)
         let avatarImage = model.avatarImage(personID: personID, name: name, callIdentity: callIdentity)
-        // Sparkle Mistik is a circular badge (character + even circular frame) that
-        // fits inside the avatar size. It is shown everywhere, including feed story
-        // bubbles and posts (staticRender), keeping the same footprint as others.
-        let showsMistikBadge = avatarImage == nil
-            && presetRaw == AvatarPreset.mistik.rawValue
+        // Spark characters (Mıstık, Kibritçi Duman, Tersyüz Pera) render as circular
+        // badges inside the exact same avatar footprint everywhere (chats, feed, world, Alanlar).
+        let showsSparkCharacterBadge = avatarImage == nil
+            && sparkChar != nil
             && !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let mistikAnimated = avatarMotionAllowed && !model.settings.reduceMotion
+        let sparkCharAnimated = avatarMotionAllowed && !model.settings.reduceMotion
         ZStack {
-            if showsMistikBadge {
-                MistikProfileBadge(
+            if showsSparkCharacterBadge, let sparkChar {
+                let rawFrame = model.avatarFrame(personID: personID, name: name, callIdentity: callIdentity)
+                SparkCharacterBadge(
+                    character: sparkChar,
                     size: size,
-                    animated: mistikAnimated,
-                    frameStyle: MistikFrameStyle.resolved(model.avatarFrame(personID: personID, name: name, callIdentity: callIdentity))
+                    animated: sparkCharAnimated,
+                    frameStyle: SparkFrameStyle.resolved(rawFrame, for: sparkChar)
                 )
             } else {
             if !staticRender {
@@ -1016,8 +1018,8 @@ struct NudgeBurstOverlay: View {
     private var quiet: Bool { reduceMotion || model.settings.reduceMotion }
 
     var body: some View {
-        if burst.mistik {
-            MistikNudgeFloodOverlay(burst: burst, reduceMotionSetting: model.settings.reduceMotion)
+        if let ch = burst.effectiveCharacter {
+            SparkNudgeFloodOverlay(character: ch, burst: burst, reduceMotionSetting: model.settings.reduceMotion)
         } else {
             sparkNudgeBody
         }

@@ -91,6 +91,8 @@ struct KODEMascotAvatar: View {
         case .classicOne: return "person.fill"
         case .classicTwo: return "moon.fill"
         case .spark, .mistik: return "sparkles"
+        case .duman: return "flame.fill"
+        case .pera: return "eyes"
         }
     }
 }
@@ -101,8 +103,8 @@ struct AvatarFrameRing: View {
     var animated: Bool = true
 
     var body: some View {
-        if frameID == "mistik" {
-            // The Mistik frame is drawn inside MistikProfileBadge.
+        if SparkCharacterID.from(frameID: frameID) != nil {
+            // Spark character frames are drawn inside SparkCharacterBadge.
             EmptyView()
         } else if frameID == "spark" {
             TimelineView(.animation(minimumInterval: animated ? 1.0 / 20.0 : 10, paused: !animated)) { context in
@@ -134,8 +136,9 @@ struct AvatarPresetPicker: View {
     }
 
     var body: some View {
-        HStack(spacing: 10) {
-            ForEach(shownPresets) { preset in
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                ForEach(shownPresets) { preset in
                 let locked = preset.requiredStoreItemID.map { !model.ownedSparkItems.contains($0) } ?? false
                 Button {
                     if locked {
@@ -171,7 +174,9 @@ struct AvatarPresetPicker: View {
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
                 .buttonStyle(KODEPressButtonStyle())
+                }
             }
+            .padding(.vertical, 2)
         }
     }
 }

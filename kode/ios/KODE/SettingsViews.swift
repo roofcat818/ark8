@@ -151,7 +151,7 @@ struct IdentityProfileSettings: View {
                         AvatarPresetPicker { preset in
                             model.chooseAvatarPreset(preset)
                         }
-                        if model.profile.avatarPreset == .mistik && model.profile.photoFile == nil {
+                        if model.profile.avatarPreset.sparkCharacter != nil && model.profile.photoFile == nil {
                             VStack(alignment: .leading, spacing: 6) {
                                 Picker("Profil avatarı", selection: Binding(
                                     get: { model.profile.avatarAnimated },
@@ -175,9 +175,9 @@ struct IdentityProfileSettings: View {
 
                 SparkleMistikProfileSection()
                 settingsFooter(
-                    model.ownsSparkleMistik
+                    model.ownsAnySparkCharacter
                         ? "Seçtiğin çerçeve profil avatarında, davet kartı tasarımın ise gönderdiğin Alan davetlerinde ve paylaştığın davet bağlantılarında görünür."
-                        : "Özel çerçeveler ve Alan davet kartları Sparkle Mıstık paketini alınca açılır."
+                        : "Özel çerçeveler, Alan davet kartları, zil sesleri ve çıkartmalar Spark karakter paketleriyle açılır."
                 )
 
                 KODEGroupedCard(title: "Kimlik") {
@@ -889,79 +889,159 @@ struct NowPlayingSettings: View {
 
 struct SparkleMistikProfileSection: View {
     @EnvironmentObject var model: AppModel
+    @State private var selectedCharacter: SparkCharacterID = .mistik
+    @State private var syncedInitial = false
 
-    private var owned: Bool { model.ownsSparkleMistik }
-    private var selectedFrame: MistikFrameStyle {
-        MistikFrameStyle.resolved(model.profile.mistikFrameStyle)
+    private var owned: Bool { model.ownsSparkCharacter(selectedCharacter) }
+    private var using: Bool {
+        owned && model.profile.avatarPreset.sparkCharacter == selectedCharacter && model.profile.photoFile == nil
     }
-    private var selectedCard: MistikInviteCardStyle {
-        owned ? MistikInviteCardStyle.resolved(model.profile.mistikInviteCardStyle) : .classic
+    private var selectedFrame: SparkFrameStyle {
+        model.profile.frameStyle(for: selectedCharacter)
+    }
+    private var selectedCard: SparkInviteCardStyle {
+        owned ? model.profile.inviteCardStyle(for: selectedCharacter) : .classic
     }
 
     var body: some View {
-        KODEGroupedCard(title: "Sparkle Mıstık") {
+        KODEGroupedCard(title: "Spark Stüdyosu") {
             VStack(alignment: .leading, spacing: 16) {
+                // Character selector pills
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(SparkCharacterID.allCases) { ch in
+                            let chOwned = model.ownsSparkCharacter(ch)
+                            let active = selectedCharacter == ch
+                            Button {
+                                withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
+                                    selectedCharacter = ch
+                                }
+                            } label: {
+                                HStack(spacing: 7) {
+                                    SparkCharacterBadge(
+                                        character: ch,
+                                        size: 28,
+                                        animated: !model.settings.reduceMotion,
+                                        frameStyle: model.profile.frameStyle(for: ch)
+                                    )
+                                    Text(ch.displayName)
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(active ? Color(hex: "0B111C") : model.palette.text)
+                                    if !chOwned {
+                                        Image(systemName: "lock.fill")
+                                            .font(.system(size: 9, weight: .bold))
+                                            .foregroundStyle(active ? Color(hex: "0B111C").opacity(0.7) : model.palette.secondary)
+                                    }
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(
+                                    active
+                                    ? AnyShapeStyle(LinearGradient(colors: [ch.primaryColor, ch.secondaryColor], startPoint: .leading, endPoint: .trailing))
+                                    : AnyShapeStyle(model.palette.elevated)
+                                )
+                                .clipShape(Capsule())
+                            }
+                            .buttonStyle(KODEPressButtonStyle())
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+
+                // Live interactive character stage
                 HStack(spacing: 14) {
-                    MistikProfileBadge(
-                        size: 64,
-                        animated: !model.settings.reduceMotion && model.profile.avatarAnimated,
+                    SparkCharacterBadge(
+                        character: selectedCharacter,
+                        size: 86,
+                        animated: !model.settings.reduceMotion,
+                        interactive: true,
                         frameStyle: selectedFrame
                     )
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 6) {
-                            Text("Sparkle Mıstık Özel")
-                                .font(KODEType.headline)
-                                .foregroundStyle(model.palette.text)
-                            if !owned {
-                                Image(systemName: "lock.fill")
-                                    .font(.caption.weight(.bold))
-                                    .foregroundStyle(Color(hex: "F5B544"))
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(selectedCharacter.displayName)
+                            .font(.headline.weight(.bold))
+                            .foregroundStyle(model.palette.text)
+                        Text(selectedCharacter.tagline)
+                            .font(.caption)
+                            .foregroundStyle(model.palette.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        HStack(spacing: 8) {
+                            if owned {
+                                Button {
+                                    model.equipSparkAvatar(itemID: selectedCharacter.storeItemID)
+                                } label: {
+                                    Text(using ? "Profilde Aktif" : "Profilde Kullan")
+                                        .font(.caption2.weight(.bold))
+                                        .foregroundStyle(using ? model.palette.secondary : Color(hex: "0B111C"))
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 5)
+                                        .background(using ? model.palette.elevated : selectedCharacter.primaryColor)
+                                        .clipShape(Capsule())
+                                }
+                                .buttonStyle(KODEPressButtonStyle())
+                                .disabled(using)
+                            } else {
+                                Text("\(selectedCharacter.price) Spark · Kilitli")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(selectedCharacter.primaryColor)
                             }
                         }
-                        Text(
-                            owned
-                                ? "Çerçeve: \(selectedFrame.title) · Kart: \(selectedCard.title)\nHareketli avatar, özel Alan avatarı, özel titreşim simgesi, 10 çıkartma, arama animasyonu ve zil sesi aktif."
-                                : "Hareketli avatar, seçilebilir çerçeveler, özel Alan avatarı, özel Alan davet kartları, özel titreşim simgesi, 10 çıkartma, arama animasyonu ve zil sesi bu pakette."
-                        )
-                        .font(KODEType.caption)
-                        .foregroundStyle(model.palette.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 2)
                     }
-                    Spacer(minLength: 0)
+                    Spacer()
                 }
 
-                // Live invitation card preview
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Canlı Davet Kartı Önizlemesi")
-                        .font(KODEType.micro.weight(.semibold))
-                        .foregroundStyle(model.palette.secondary)
-                    InviteCard(
-                        title: "KODE Alanı",
-                        detail: "12/\(KodeLimits.alanMembersMax) üye",
-                        initial: "K",
-                        mistikAvatar: true,
-                        mistikFrameStyle: selectedFrame,
-                        cardStyle: selectedCard,
-                        statusText: "Yanıt bekleniyor",
-                        showsActions: false
-                    )
+                // Signature Ringtone & Vibration Sound test bar
+                HStack(spacing: 8) {
+                    Button {
+                        model.haptics.playSparkCharacterRingtonePreview(selectedCharacter)
+                    } label: {
+                        Label("Zil Sesini Dene", systemImage: "music.note")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(model.palette.text)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                            .background(model.palette.elevated)
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
+                    .buttonStyle(KODEPressButtonStyle())
+
+                    Button {
+                        model.haptics.sparkCharacterNudgeBurst(selectedCharacter)
+                        model.haptics.playSparkCharacterNudgeSound(selectedCharacter)
+                    } label: {
+                        HStack(spacing: 5) {
+                            SparkVibrationIcon(character: selectedCharacter, side: 16)
+                            Text("Titreşimi Dene")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(model.palette.text)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(model.palette.elevated)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
+                    .buttonStyle(KODEPressButtonStyle())
                 }
 
-                // Circular avatar frame picker
+                KODEHairline()
+
+                // 4 Exclusive Circular Frames
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Avatar Çerçevesi")
+                    Text("Özel Profil & Alan Çerçevesi")
                         .font(KODEType.caption.weight(.semibold))
-                        .foregroundStyle(model.palette.text)
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                        ForEach(MistikFrameStyle.allCases) { frame in
-                            let active = owned && selectedFrame == frame
+                        .foregroundStyle(model.palette.secondary)
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                        ForEach(SparkFrameStyle.styles(for: selectedCharacter)) { frame in
+                            let active = selectedFrame == frame
                             Button {
-                                model.setMistikFrameStyle(frame)
+                                model.setSparkFrameStyle(frame, for: selectedCharacter)
                             } label: {
-                                HStack(spacing: 10) {
-                                    MistikProfileBadge(
-                                        size: 34,
-                                        animated: false,
+                                HStack(spacing: 8) {
+                                    SparkCharacterBadge(
+                                        character: selectedCharacter,
+                                        size: 42,
+                                        animated: !model.settings.reduceMotion,
                                         frameStyle: frame
                                     )
                                     VStack(alignment: .leading, spacing: 2) {
@@ -969,27 +1049,18 @@ struct SparkleMistikProfileSection: View {
                                             .font(.caption.weight(.semibold))
                                             .foregroundStyle(model.palette.text)
                                             .lineLimit(1)
-                                        Text(owned ? (active ? "Seçili" : "Kullan") : "Kilitli")
+                                        Text(active ? "Seçili" : (owned ? "Seç" : "Kilitli"))
                                             .font(.caption2)
-                                            .foregroundStyle(active ? model.palette.accent : model.palette.secondary)
+                                            .foregroundStyle(active ? selectedCharacter.primaryColor : model.palette.secondary)
                                     }
                                     Spacer(minLength: 0)
-                                    if !owned {
-                                        Image(systemName: "lock.fill")
-                                            .font(.caption2)
-                                            .foregroundStyle(Color(hex: "F5B544"))
-                                    } else if active {
-                                        Image(systemName: "checkmark.circle.fill")
-                                            .font(.subheadline)
-                                            .foregroundStyle(model.palette.accent)
-                                    }
                                 }
-                                .padding(10)
+                                .padding(8)
                                 .background(model.palette.elevated)
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                        .stroke(active ? model.palette.accent : model.palette.hairline, lineWidth: active ? 1.5 : 0.8)
+                                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                        .stroke(active ? selectedCharacter.primaryColor : model.palette.hairline, lineWidth: active ? 1.5 : 0.8)
                                 )
                             }
                             .buttonStyle(KODEPressButtonStyle())
@@ -997,52 +1068,84 @@ struct SparkleMistikProfileSection: View {
                     }
                 }
 
-                // Invitation card style picker
+                KODEHairline()
+
+                // Live Alan Invite Card Preview + 3 Character Card Styles
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Alan Davet Kartı Tasarımı")
                         .font(KODEType.caption.weight(.semibold))
-                        .foregroundStyle(model.palette.text)
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                        ForEach(MistikInviteCardStyle.allCases) { style in
-                            let locked = style.isPremium && !owned
+                        .foregroundStyle(model.palette.secondary)
+
+                    InviteCard(
+                        title: "\(selectedCharacter.displayName) Alanı",
+                        detail: "12/50 üye",
+                        initial: String(selectedCharacter.displayName.prefix(1)),
+                        sparkAvatarCharacter: selectedCharacter,
+                        sparkFrameStyle: selectedFrame,
+                        sparkCardStyle: selectedCard
+                    )
+
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                        ForEach(SparkInviteCardStyle.styles(for: selectedCharacter)) { style in
                             let active = selectedCard == style
                             Button {
-                                model.setMistikInviteCardStyle(style)
+                                model.setSparkInviteCardStyle(style, for: selectedCharacter)
                             } label: {
                                 HStack(spacing: 8) {
                                     Circle()
                                         .fill(swatch(for: style))
-                                        .frame(width: 18, height: 18)
-                                        .overlay(Circle().stroke(Color.white.opacity(0.25), lineWidth: 0.8))
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(style.title)
-                                            .font(.caption.weight(.semibold))
-                                            .foregroundStyle(model.palette.text)
-                                            .lineLimit(1)
-                                        Text(locked ? "Kilitli" : (active ? "Seçili" : "Kullan"))
-                                            .font(.caption2)
-                                            .foregroundStyle(active ? model.palette.accent : model.palette.secondary)
-                                    }
+                                        .frame(width: 22, height: 22)
+                                    Text(style.title)
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(model.palette.text)
+                                        .lineLimit(1)
                                     Spacer(minLength: 0)
-                                    if locked {
-                                        Image(systemName: "lock.fill")
-                                            .font(.caption2)
-                                            .foregroundStyle(Color(hex: "F5B544"))
-                                    } else if active {
+                                    if active {
                                         Image(systemName: "checkmark.circle.fill")
-                                            .font(.subheadline)
-                                            .foregroundStyle(model.palette.accent)
+                                            .font(.caption)
+                                            .foregroundStyle(selectedCharacter.primaryColor)
                                     }
                                 }
-                                .padding(10)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 9)
                                 .background(model.palette.elevated)
                                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                        .stroke(active ? model.palette.accent : model.palette.hairline, lineWidth: active ? 1.5 : 0.8)
+                                        .stroke(active ? selectedCharacter.primaryColor : model.palette.hairline, lineWidth: active ? 1.5 : 0.8)
                                 )
                             }
                             .buttonStyle(KODEPressButtonStyle())
+                        }
+                    }
+                }
+
+                KODEHairline()
+
+                // 10-Sticker Gallery Preview
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Çıkartma Koleksiyonu (10)")
+                        .font(KODEType.caption.weight(.semibold))
+                        .foregroundStyle(model.palette.secondary)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(SparkSticker.all(for: selectedCharacter)) { st in
+                                VStack(spacing: 4) {
+                                    Image(st.assetName)
+                                        .resizable()
+                                        .interpolation(.high)
+                                        .scaledToFit()
+                                        .frame(width: 54, height: 54)
+                                    Text(st.caption)
+                                        .font(.system(size: 9, weight: .semibold))
+                                        .foregroundStyle(model.palette.text)
+                                        .lineLimit(1)
+                                }
+                                .frame(width: 72)
+                                .padding(.vertical, 6)
+                                .background(model.palette.elevated)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            }
                         }
                     }
                 }
@@ -1051,14 +1154,14 @@ struct SparkleMistikProfileSection: View {
                     Button {
                         model.showSpark = true
                     } label: {
-                        Label("Spark Mağazası’nda Sparkle Mıstık’ı Aç", systemImage: "sparkles")
-                            .font(KODEType.caption.weight(.semibold))
+                        Label("Spark Mağazası’nda \(selectedCharacter.displayName)’ı Aç (\(selectedCharacter.price) Spark)", systemImage: "sparkles")
+                            .font(KODEType.caption.weight(.bold))
                             .foregroundStyle(Color(hex: "0B111C"))
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 10)
+                            .padding(.vertical, 11)
                             .background(
                                 LinearGradient(
-                                    colors: [MistikPalette.turquoise, MistikPalette.gold],
+                                    colors: [selectedCharacter.primaryColor, selectedCharacter.secondaryColor],
                                     startPoint: .leading,
                                     endPoint: .trailing
                                 )
@@ -1070,18 +1173,40 @@ struct SparkleMistikProfileSection: View {
             }
             .padding(14)
         }
+        .onAppear {
+            if !syncedInitial {
+                syncedInitial = true
+                if let active = model.activeSparkCharacter {
+                    selectedCharacter = active
+                } else if let firstOwned = SparkCharacterID.allCases.first(where: { model.ownsSparkCharacter($0) }) {
+                    selectedCharacter = firstOwned
+                }
+            }
+        }
     }
 
-    private func swatch(for style: MistikInviteCardStyle) -> LinearGradient {
+    private func swatch(for style: SparkInviteCardStyle) -> LinearGradient {
         switch style {
         case .classic:
             return LinearGradient(colors: [Color(hex: "243047"), Color(hex: "131B29")], startPoint: .topLeading, endPoint: .bottomTrailing)
-        case .prism:
+        case .mistikPrism:
             return LinearGradient(colors: [MistikPalette.turquoise, MistikPalette.hotPink, MistikPalette.gold], startPoint: .topLeading, endPoint: .bottomTrailing)
-        case .aurora:
+        case .mistikAurora:
             return LinearGradient(colors: [Color(hex: "22C55E"), Color(hex: "6EE7A8"), Color(hex: "38BDF8")], startPoint: .topLeading, endPoint: .bottomTrailing)
-        case .stardust:
+        case .mistikStardust:
             return LinearGradient(colors: [Color(hex: "F5B544"), Color(hex: "FDE68A"), Color(hex: "FB923C")], startPoint: .topLeading, endPoint: .bottomTrailing)
+        case .dumanEmber:
+            return LinearGradient(colors: [DumanPalette.amber, DumanPalette.flame, DumanPalette.violet], startPoint: .topLeading, endPoint: .bottomTrailing)
+        case .dumanCabaret:
+            return LinearGradient(colors: [DumanPalette.burgundy, DumanPalette.amber, DumanPalette.lime], startPoint: .topLeading, endPoint: .bottomTrailing)
+        case .dumanVelvet:
+            return LinearGradient(colors: [DumanPalette.violet, DumanPalette.teal, DumanPalette.amber], startPoint: .topLeading, endPoint: .bottomTrailing)
+        case .peraRibbon:
+            return LinearGradient(colors: [PeraPalette.pink, PeraPalette.crimson, PeraPalette.pastelPink], startPoint: .topLeading, endPoint: .bottomTrailing)
+        case .peraMirror:
+            return LinearGradient(colors: [PeraPalette.sky, PeraPalette.amber, PeraPalette.pink], startPoint: .topLeading, endPoint: .bottomTrailing)
+        case .peraPorcelain:
+            return LinearGradient(colors: [PeraPalette.porcelain, PeraPalette.pink, PeraPalette.teal], startPoint: .topLeading, endPoint: .bottomTrailing)
         }
     }
 }
