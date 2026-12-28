@@ -1,15 +1,83 @@
+import KODECore
 import SwiftUI
 import UIKit
 import UserNotifications
 
+/// Bridges standard APNs device token registration and foreground/tap notification handling.
+final class PushNotificationBridge: NSObject, UNUserNotificationCenterDelegate {
+    static let shared = PushNotificationBridge()
+    private(set) var latestToken = ""
+    var onToken: ((String) -> Void)?
+    var onTap: ((String?) -> Void)?
+
+    func configure(application: UIApplication) {
+        let center = UNUserNotificationCenter.current()
+        center.delegate = self
+        center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+            guard granted else { return }
+            DispatchQueue.main.async {
+                application.registerForRemoteNotifications()
+            }
+        }
+    }
+
+    func refreshRegistration(application: UIApplication = .shared) {
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            switch settings.authorizationStatus {
+            case .authorized, .provisional, .ephemeral:
+                DispatchQueue.main.async {
+                    application.registerForRemoteNotifications()
+                }
+            default:
+                break
+            }
+        }
+    }
+
+    func handleDeviceToken(_ deviceToken: Data) {
+        let hex = deviceToken.map { String(format: "%02x", $0) }.joined()
+        guard !hex.isEmpty else { return }
+        latestToken = hex
+        onToken?(hex)
+    }
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        let isActive = UIApplication.shared.applicationState == .active
+        if PushNotificationRules.shouldPresentSystemBanner(isAppActive: isActive) {
+            completionHandler([.banner, .list, .sound, .badge])
+        } else {
+            completionHandler([])
+        }
+    }
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        let kind = response.notification.request.content.userInfo["kodeKind"] as? String
+        onTap?(kind)
+        completionHandler()
+    }
+}
+
 final class KODEAppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
-            guard granted else { return }
-            DispatchQueue.main.async { application.registerForRemoteNotifications() }
-        }
+        PushNotificationBridge.shared.configure(application: application)
         VoIPPushRegistry.shared.start()
         return true
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        PushNotificationBridge.shared.handleDeviceToken(deviceToken)
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        _ = error
     }
 }
 
@@ -62,6 +130,9 @@ struct KODEApp: App {
                         model.switcherShield = true
                     } else if phase == .active, !model.locked {
                         model.switcherShield = false
+                    }
+                    if phase == .active {
+                        model.handleAppBecameActive()
                     }
                     if phase == .active, model.onboarded, model.backupPendingRestore {
                         Task { _ = await model.retryPendingBackupRestore() }

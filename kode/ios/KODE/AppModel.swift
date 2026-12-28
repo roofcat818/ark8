@@ -70,6 +70,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     private var screenShareWatching = false
     var pendingVoIPCallID: String?
     var voipToken = ""
+    var apnsToken = ""
     private var applyingCallKitEnd = false
     @Published var pendingAlanSettingsID: String?
     @Published var pendingSettingsRoute: String?
@@ -633,6 +634,21 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             }
         }
         VoIPPushRegistry.shared.start()
+        PushNotificationBridge.shared.onToken = { [weak self] token in
+            Task { @MainActor in
+                self?.apnsToken = token
+                self?.registerAPNsTokenIfNeeded()
+            }
+        }
+        PushNotificationBridge.shared.onTap = { [weak self] kind in
+            Task { @MainActor in
+                self?.handlePushNotificationTap(kind: kind)
+            }
+        }
+        if !PushNotificationBridge.shared.latestToken.isEmpty {
+            apnsToken = PushNotificationBridge.shared.latestToken
+            registerAPNsTokenIfNeeded()
+        }
         CallAudioController.shared.onRouteChange = { [weak self] output, headset in
             Task { @MainActor in
                 self?.callSpeaker = output == .speaker
@@ -2051,6 +2067,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         guard let idx = contacts.firstIndex(where: { $0.id == contact.id }) else { return }
         contacts[idx].blocked = blocked
         persist()
+        syncPushPreferencesIfNeeded()
         Task { await syncWorldBlock(contact.id, blocked: blocked) }
     }
 
@@ -2065,6 +2082,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
         profile.statusText = presence.turkishLabel
         persist()
+        syncPushPreferencesIfNeeded()
         broadcastProfile()
     }
 
@@ -2185,6 +2203,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         let value = ChatMute.until(option: option)
         mutedUntil[threadID] = value.forever ? Date.distantFuture : value.until
         persistChatPrefs()
+        syncPushPreferencesIfNeeded()
     }
 
     func isChatMuted(_ threadID: String) -> Bool {
@@ -2584,7 +2603,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
     }
 
-    func sendTextPlain(_ text: String, to contact: Contact, replyTo: String?, payloadJSON: String? = nil) {
+    func sendTextPlain(_ text: String, to contact: Contact, replyTo: String?, payloadJSON: String? = nil, suppressPush: Bool = false) {
         let trimmed = MSNShortcuts.convert(text.trimmingCharacters(in: .whitespacesAndNewlines))
         guard !trimmed.isEmpty else { return }
         if contacts.first(where: { $0.id == contact.id })?.blocked == true {
@@ -2615,7 +2634,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         haptics.softTick()
         let sendStarted = Date()
         let body = payloadJSON.flatMap { Data($0.utf8) } ?? Data(trimmed.utf8)
-        transmit(kind: .text, body: body, to: contact, replyTo: replyTo, messageID: message.id)
+        transmit(kind: .text, body: body, to: contact, replyTo: replyTo, messageID: message.id, suppressPush: suppressPush)
         DeliveryMetrics.mark("ui-send-text", startedAt: sendStarted, detail: relay.transportName)
         sendActivity(.idle, to: contact)
         if contact.isDemo {
@@ -2676,6 +2695,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             nudgeMutedChatIDs.remove(chatID)
         }
         UserDefaults.standard.set(Array(nudgeMutedChatIDs), forKey: "kode.nudgeMutes")
+        syncPushPreferencesIfNeeded()
     }
 
     func sendNudge(to contact: Contact) {
@@ -3843,6 +3863,90 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         Task { await relay.registerVoIP(token: voipToken) }
     }
 
+    func registerAPNsTokenIfNeeded() {
+        guard onboarded, !apnsToken.isEmpty else { return }
+        let token = apnsToken
+        let prefs = currentPushPrefsPayload()
+        Task { await relay.registerPushToken(token, prefs: prefs) }
+    }
+
+    func syncPushPreferencesIfNeeded() {
+        guard onboarded else { return }
+        let prefs = currentPushPrefsPayload()
+        if !apnsToken.isEmpty {
+            let token = apnsToken
+            Task { await relay.registerPushToken(token, prefs: prefs) }
+        } else {
+            Task { await relay.updatePushPrefs(prefs) }
+        }
+    }
+
+    func handleAppBecameActive() {
+        PushNotificationBridge.shared.refreshRegistration()
+        refreshAppBadge()
+        if onboarded {
+            relay.ensureConnected()
+            if !apnsToken.isEmpty {
+                registerAPNsTokenIfNeeded()
+            } else {
+                syncPushPreferencesIfNeeded()
+            }
+        }
+    }
+
+    func handlePushNotificationTap(kind: String?) {
+        relay.ensureConnected()
+        switch kind {
+        case PushNotificationKind.story.rawValue, PushNotificationKind.spark.rawValue:
+            selectedTab = 2
+        case PushNotificationKind.alan.rawValue:
+            selectedTab = 1
+        case PushNotificationKind.dm.rawValue, PushNotificationKind.voice.rawValue,
+             PushNotificationKind.nudge.rawValue, PushNotificationKind.group.rawValue,
+             PushNotificationKind.mention.rawValue, PushNotificationKind.invite.rawValue,
+             PushNotificationKind.friendRequest.rawValue, PushNotificationKind.friendAccept.rawValue:
+            selectedTab = 0
+        default:
+            break
+        }
+    }
+
+    private func currentPushPrefsPayload() -> [String: Any] {
+        let now = Date()
+        var blockedSenders: [String] = []
+        var mutedSenders: [String: Int64] = [:]
+        var nudgeMutedSenders: [String] = []
+        for contact in contacts {
+            guard let id = relayIdentity(for: contact.signingPub) else { continue }
+            if contact.blocked {
+                blockedSenders.append(id)
+            }
+            if let expiry = PushNotificationRules.encodedMuteExpiryMs(until: mutedUntil[contact.id], now: now) {
+                mutedSenders[id] = expiry
+            }
+            if nudgeMutedChatIDs.contains(contact.id) {
+                nudgeMutedSenders.append(id)
+            }
+        }
+        var mutedThreads: [String: Int64] = [:]
+        for (threadID, until) in mutedUntil where threadID.hasPrefix("g:") || threadID.hasPrefix("a:") {
+            if let expiry = PushNotificationRules.encodedMuteExpiryMs(until: until, now: now) {
+                mutedThreads[threadID] = expiry
+            }
+        }
+        return [
+            "enabled": PresenceRules.shouldNotify(local: profile.presence.kind),
+            "quietHours": settings.quietHours,
+            "notifyLikes": settings.notifyLikes,
+            "notifyMentions": settings.notifyMentions,
+            "nudgeEnabled": settings.nudgeEnabled,
+            "blockedSenders": blockedSenders,
+            "mutedSenders": mutedSenders,
+            "nudgeMutedSenders": nudgeMutedSenders,
+            "mutedThreads": mutedThreads,
+        ]
+    }
+
     private func wakeCalleeVoIP(contact: Contact, callID: String) {
         guard let to = relayIdentity(for: contact.signingPub) else { return }
         Task { await relay.wakeVoIP(to: to, callID: callID) }
@@ -4706,6 +4810,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         backupDebounceTask?.cancel()
         backupDebounceTask = nil
         flushPersist()
+        if !apnsToken.isEmpty {
+            await relay.registerPushToken("")
+        }
 
         if backupPendingRestore {
             let restored = await retryPendingBackupRestore()
@@ -4916,6 +5023,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         persist()
         refreshCoverTraffic()
         applyInterfaceStyle()
+        syncPushPreferencesIfNeeded()
         if !relayConnected {
             relay.connect(urlString: Self.liveRelayURL)
         }
@@ -5283,6 +5391,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             retryPendingInvites()
             syncCirclesFromServer()
             registerVoIPTokenIfNeeded()
+            registerAPNsTokenIfNeeded()
         }
     }
 
@@ -5310,7 +5419,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         replyTo: String?,
         messageID: String?,
         mailboxOverride: String? = nil,
-        ephemeral: Bool = false
+        ephemeral: Bool = false,
+        pushKindOverride: PushNotificationKind? = nil,
+        suppressPush: Bool = false
     ) {
         let payload = InnerPayload(
             kind: kind,
@@ -5347,8 +5458,13 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                     if ephemeral {
                         self.relay.put(mailbox: packet.mailboxHex, id: packet.envelopeID, blob: packet.blob, ephemeral: true)
                     } else {
-                                        self.enqueueOutbox(messageID: messageID, mailbox: packet.mailboxHex, envelopeID: packet.envelopeID, blob: packet.blob)
+                        self.enqueueOutbox(messageID: messageID, mailbox: packet.mailboxHex, envelopeID: packet.envelopeID, blob: packet.blob)
                         self.flushPersist()
+                        let resolvedPushKind = pushKindOverride ?? PushNotificationRules.kind(for: kind, suppress: suppressPush)
+                        if !suppressPush, let resolvedPushKind, let toIdentity = self.relayIdentity(for: contact.signingPub) {
+                            let eventId = messageID ?? packet.envelopeID
+                            Task { await self.relay.sendPushNotify(to: [toIdentity], kind: resolvedPushKind.rawValue, eventId: eventId) }
+                        }
                     }
                 }
             } else {
@@ -5575,9 +5691,6 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                     payloadJSON: String(data: payload.body, encoding: .utf8)
                 )
             )
-            if settings.hideNotificationPreview {
-                notify(body: "Yeni şifreli mesaj")
-            }
             presentIncoming(from: contact, preview: card.title)
             return
         case .receipt:
@@ -5683,9 +5796,6 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 payloadJSON: payload.kind == .text ? String(data: payload.body, encoding: .utf8) : nil
             )
         ))
-        if settings.hideNotificationPreview {
-            notify(body: "Yeni şifreli mesaj")
-        }
         if kind == .nudge {
             handleIncomingNudge(from: contact)
         } else {

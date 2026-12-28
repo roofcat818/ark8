@@ -2189,4 +2189,43 @@ final class KODECoreTests: XCTestCase {
         XCTAssertEqual(slots[1].authorID, "yoyo")
         XCTAssertEqual(slots[1].storyIDs, ["yoyo-1"])
     }
+
+    func testPushNotificationRulesMappingAndDeduplication() {
+        XCTAssertEqual(PushNotificationRules.kind(for: .text), .dm)
+        XCTAssertEqual(PushNotificationRules.kind(for: .voice), .voice)
+        XCTAssertEqual(PushNotificationRules.kind(for: .nudge), .nudge)
+        XCTAssertEqual(PushNotificationRules.kind(for: .friendRequest), .friendRequest)
+        XCTAssertEqual(PushNotificationRules.kind(for: .friendAccept), .friendAccept)
+        XCTAssertNil(PushNotificationRules.kind(for: .text, suppress: true))
+        XCTAssertNil(PushNotificationRules.kind(for: .receipt))
+        XCTAssertNil(PushNotificationRules.kind(for: .typing))
+        XCTAssertNil(PushNotificationRules.kind(for: .callSignal))
+        XCTAssertNil(PushNotificationRules.kind(for: .profile))
+        XCTAssertNil(PushNotificationRules.kind(for: .feed))
+
+        XCTAssertEqual(PushNotificationRules.threadKind(isGroup: true, messageKind: "text", text: "selam"), .group)
+        XCTAssertEqual(PushNotificationRules.threadKind(isGroup: false, messageKind: "text", text: "selam"), .alan)
+        XCTAssertEqual(PushNotificationRules.threadKind(isGroup: true, messageKind: "voice", text: ""), .voice)
+
+        let members = [
+            GroupMember(id: "me", role: .admin, displayName: "Kaan"),
+            GroupMember(id: "u1", role: .member, displayName: "Ayse"),
+            GroupMember(id: "u2", role: .member, displayName: "Mert"),
+        ]
+        let split = PushNotificationRules.partitionThreadRecipients(
+            members: members,
+            selfID: "me",
+            text: "Selam @Ayse nasilsin"
+        ) { member in "id-" + member.id }
+        XCTAssertEqual(split.mentioned, ["id-u1"])
+        XCTAssertEqual(split.regular, ["id-u2"])
+
+        XCTAssertFalse(PushNotificationRules.shouldPresentSystemBanner(isAppActive: true))
+        XCTAssertTrue(PushNotificationRules.shouldPresentSystemBanner(isAppActive: false))
+
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        XCTAssertEqual(PushNotificationRules.encodedMuteExpiryMs(until: .distantFuture, now: now), 0)
+        XCTAssertNil(PushNotificationRules.encodedMuteExpiryMs(until: now.addingTimeInterval(-10), now: now))
+        XCTAssertEqual(PushNotificationRules.encodedMuteExpiryMs(until: now.addingTimeInterval(60), now: now), 1_700_000_060_000)
+    }
 }

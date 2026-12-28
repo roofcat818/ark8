@@ -33,7 +33,22 @@ import {
   reportWorldStory,
   setWorldBlock,
 } from "./world";
-import { apnsConfigured, isCallID, isIdentityHex, normalizeVoipToken, sendVoipPush } from "./apns";
+import {
+  apnsConfigured,
+  isCallID,
+  isIdentityHex,
+  isPushKind,
+  normalizeEventId,
+  normalizePushPrefs,
+  normalizePushToken,
+  normalizeThreadId,
+  normalizeVoipToken,
+  sendAlertPush,
+  sendVoipPush,
+  shouldDeliverPush,
+  type PushKind,
+  type PushPrefs,
+} from "./apns";
 import { regionAllowed } from "./geo";
 import { proxyGifFile, rewriteGifItems, searchGifs, type GifItem } from "./gif";
 import { AccountDirectory } from "./accounts";
@@ -72,6 +87,9 @@ const PUBLIC_GET = new Set([
 const FEED_PATHS = new Set(["/v1/feed/put", "/v1/feed/get", "/v1/feed/list", "/v1/score/add", "/v1/score/get", "/v1/store/inventory", "/v1/store/purchase"]);
 
 const WORLD_PATHS = new Set(["/v1/world/put", "/v1/world/get", "/v1/world/list", "/v1/world/delete", "/v1/world/report", "/v1/world/block", "/v1/world/unblock", "/v1/world/blocks", "/v1/world/spark"]);
+
+const PUSH_PATHS = new Set(["/v1/push/register", "/v1/push/prefs", "/v1/push/notify"]);
+const pushDedup = new MemoryCache<true>(60_000);
 
 const SFU_PATHS = new Set([
   "/v1/sfu/status",
@@ -183,7 +201,8 @@ export default {
     const isHub = HUB_PATHS.has(path) || isWs;
     const isAccount = request.method === "POST" && (path === "/v1/account/lookup" || path === "/v1/account/password" || path === "/v1/account/delete" || path === "/v1/account/privacy" || path === "/v1/account/backup/put" || path === "/v1/account/backup/get" || path === "/v1/account/backup/delete");
     const isVoip = request.method === "POST" && (path === "/v1/voip/register" || path === "/v1/voip/wake");
-    if (!isHub && !isTurn && !isSfu && !isFeed && !isWorld && !isAccount && !isVoip) {
+    const isPush = request.method === "POST" && PUSH_PATHS.has(path);
+    if (!isHub && !isTurn && !isSfu && !isFeed && !isWorld && !isAccount && !isVoip && !isPush) {
       return new Response(null, { status: 404, headers: { "cache-control": "no-store" } });
     }
 
@@ -217,12 +236,17 @@ export default {
 
     if (isWorld) {
       if (!(await allowIdentity(env, auth.identity))) return json(429, { ok: false, c: "rate_limited" });
-      return handleWorld(path, body, env, auth.identity);
+      return handleWorld(path, body, env, auth.identity, request);
     }
 
     if (isVoip) {
       if (!(await allowIdentity(env, auth.identity))) return json(429, { ok: false, c: "rate_limited" });
       return handleVoip(path, body, env, auth.identity, request);
+    }
+
+    if (isPush) {
+      if (!(await allowIdentity(env, auth.identity))) return json(429, { ok: false, c: "rate_limited" });
+      return handlePush(path, body, env, auth.identity, request);
     }
 
     if (isAccount) {
@@ -647,6 +671,149 @@ async function handleVoip(
   return jsonBody(200, { ok: true, sent: true });
 }
 
+async function handlePush(
+  path: string,
+  bodyBuf: ArrayBuffer,
+  env: Env,
+  identity: string,
+  request: Request,
+): Promise<Response> {
+  const body = parseJson(bodyBuf);
+  if (path === "/v1/push/register") {
+    const unregister = body.unregister === true || body.token === "";
+    const token = unregister
+      ? ""
+      : typeof body.token === "string"
+        ? normalizePushToken(body.token)
+        : null;
+    if (token === null) return json(400, { ok: false, c: "bad_push" });
+    const payload: Record<string, unknown> = { token };
+    if (body.prefs !== undefined) {
+      const prefs = normalizePushPrefs(body.prefs);
+      if (!prefs) return json(400, { ok: false, c: "bad_push" });
+      payload.prefs = prefs;
+    }
+    return accountFetch(env, request, "/apns/put", jsonBytes(payload), identity);
+  }
+  if (path === "/v1/push/prefs") {
+    const prefs = normalizePushPrefs(body.prefs);
+    if (!prefs) return json(400, { ok: false, c: "bad_push" });
+    return accountFetch(env, request, "/apns/put", jsonBytes({ prefs }), identity);
+  }
+  const rawKind = typeof body.kind === "string" ? body.kind : "";
+  if (!isPushKind(rawKind)) return json(400, { ok: false, c: "bad_push" });
+  const rawTargets = Array.isArray(body.to)
+    ? body.to
+    : typeof body.to === "string"
+      ? [body.to]
+      : [];
+  const recipients: string[] = [];
+  const seen = new Set<string>();
+  for (const item of rawTargets) {
+    if (typeof item !== "string") continue;
+    const id = item.trim().toLowerCase();
+    if (!isIdentityHex(id) || id === identity || seen.has(id)) continue;
+    seen.add(id);
+    recipients.push(id);
+    if (recipients.length >= 64) break;
+  }
+  if (recipients.length === 0) return json(400, { ok: false, c: "bad_push" });
+  const eventId = normalizeEventId(body.eventId);
+  const threadId = normalizeThreadId(body.threadId);
+  const result = await dispatchAlertPush(env, request, {
+    sender: identity,
+    recipients,
+    kind: rawKind,
+    eventId,
+    threadId,
+  });
+  return jsonBody(200, { ok: true, ...result });
+}
+
+async function dispatchAlertPush(
+  env: Env,
+  request: Request,
+  input: {
+    sender: string;
+    recipients: string[];
+    kind: PushKind;
+    eventId?: string;
+    threadId?: string;
+  },
+): Promise<{ sent: number; skipped: number; c?: string }> {
+  if (!apnsConfigured(env)) {
+    return { sent: 0, skipped: input.recipients.length, c: "apns_unconfigured" };
+  }
+  const lookup = await accountFetch(
+    env,
+    request,
+    "/apns/targets",
+    jsonBytes({ identities: input.recipients }),
+    input.sender,
+  );
+  if (!lookup.ok) {
+    return { sent: 0, skipped: input.recipients.length, c: "lookup_failed" };
+  }
+  const parsed = (await lookup.json()) as {
+    targets?: Array<{ identity: string; token: string; prefs: PushPrefs | null }>;
+  };
+  const targets = Array.isArray(parsed.targets) ? parsed.targets : [];
+  let sent = 0;
+  let skipped = 0;
+  const nowMs = Date.now();
+  const eligible: Array<{ identity: string; token: string }> = [];
+
+  for (const target of targets) {
+    if (!target.token) {
+      skipped += 1;
+      continue;
+    }
+    if (input.eventId) {
+      const dedupKey = `${input.sender}:${target.identity}:${input.kind}:${input.eventId}`;
+      if (pushDedup.get(dedupKey)) {
+        skipped += 1;
+        continue;
+      }
+      pushDedup.set(dedupKey, true);
+    }
+    if (
+      !shouldDeliverPush(target.prefs, {
+        sender: input.sender,
+        kind: input.kind,
+        threadId: input.threadId,
+        nowMs,
+      })
+    ) {
+      skipped += 1;
+      continue;
+    }
+    eligible.push({ identity: target.identity, token: target.token });
+  }
+
+  for (let i = 0; i < eligible.length; i += 8) {
+    const batch = eligible.slice(i, i + 8);
+    const results = await Promise.all(
+      batch.map(async (target) => {
+        const res = await sendAlertPush(env, target.token, {
+          kind: input.kind,
+          eventId: input.eventId,
+        });
+        if (!res.ok && res.invalidToken) {
+          await accountFetch(env, request, "/apns/delete", jsonBytes({ identity: target.identity }), input.sender).catch(
+            () => undefined,
+          );
+        }
+        return res.ok;
+      }),
+    );
+    for (const ok of results) {
+      if (ok) sent += 1;
+      else skipped += 1;
+    }
+  }
+  return { sent, skipped };
+}
+
 async function accountFetch(env: Env, request: Request, suffix: string, body: ArrayBuffer, identity: string): Promise<Response> {
   const stub = env.ACCOUNTS.get(env.ACCOUNTS.idFromName("accounts"));
   return stub.fetch(`https://accounts${suffix}`, {
@@ -786,7 +953,7 @@ async function handleFeed(path: string, bodyBuf: ArrayBuffer, env: Env, identity
   return json(404, { ok: false, c: "not_found" });
 }
 
-async function handleWorld(path: string, bodyBuf: ArrayBuffer, env: Env, identity: string): Promise<Response> {
+async function handleWorld(path: string, bodyBuf: ArrayBuffer, env: Env, identity: string, request: Request): Promise<Response> {
   const body = parseJson(bodyBuf);
   if (path === "/v1/world/put") {
     const id = typeof body.id === "string" ? body.id : "";
@@ -835,6 +1002,14 @@ async function handleWorld(path: string, bodyBuf: ArrayBuffer, env: Env, identit
     const id = typeof body.id === "string" ? body.id : "";
     const sparked = await addWorldSpark(env, identity, id);
     if (!sparked.ok) return json(sparked.status, { ok: false, c: sparked.c });
+    if (sparked.author && sparked.author !== identity) {
+      await dispatchAlertPush(env, request, {
+        sender: identity,
+        recipients: [sparked.author],
+        kind: "spark",
+        eventId: `wspark:${id.slice(0, 32)}:${identity.slice(0, 12)}`,
+      }).catch(() => undefined);
+    }
     return jsonBody(200, { ok: true, sparkCount: sparked.sparkCount, sparkedByMe: true });
   }
   if (path === "/v1/world/delete") {

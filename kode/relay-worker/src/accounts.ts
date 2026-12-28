@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import type { Env } from "./env";
+import { normalizePushPrefs, type PushPrefs } from "./apns";
 
 const USERNAME_RE = /^[a-z0-9_.]{3,20}$/;
 const RESERVED = new Set([
@@ -71,6 +72,9 @@ export class AccountDirectory extends DurableObject<Env> {
     if (request.method === "POST" && url.pathname === "/preview") return this.preview(body);
     if (request.method === "POST" && url.pathname === "/voip/put") return this.putVoip(body, request);
     if (request.method === "POST" && url.pathname === "/voip/get") return this.getVoip(body);
+    if (request.method === "POST" && url.pathname === "/apns/put") return this.putApns(body, request);
+    if (request.method === "POST" && url.pathname === "/apns/delete") return this.deleteApns(body);
+    if (request.method === "POST" && url.pathname === "/apns/targets") return this.getApnsTargets(body);
     if (request.method === "POST" && url.pathname === "/resolve-members") return this.resolveMembers(body);
     return json(404, { ok: false, c: "not_found" });
   }
@@ -228,6 +232,8 @@ export class AccountDirectory extends DurableObject<Env> {
     await this.ctx.storage.put(`held:${username}`, Date.now() + 30 * 24 * 3600 * 1000);
     await this.ctx.storage.delete(`fail:user:${username}`);
     await this.ctx.storage.delete(`voip:${identity}`);
+    await this.ctx.storage.delete(`apns:${identity}`);
+    await this.ctx.storage.delete(`pushprefs:${identity}`);
     const mailbox = typeof body.mailbox === "string" ? body.mailbox : record.inbox;
     return json(200, { ok: true, mailbox, username });
   }
@@ -270,6 +276,60 @@ export class AccountDirectory extends DurableObject<Env> {
     if (!/^[0-9a-f]{64}$/.test(identity)) return json(400, { ok: false, c: "bad_voip" });
     const token = (await this.ctx.storage.get<string>(`voip:${identity}`)) ?? "";
     return json(200, { ok: true, token });
+  }
+
+  private async putApns(body: Record<string, unknown>, request: Request): Promise<Response> {
+    const identity = (request.headers.get("x-kode-identity") ?? "").toLowerCase();
+    if (!/^[0-9a-f]{64}$/.test(identity)) {
+      return json(400, { ok: false, c: "bad_push" });
+    }
+    const hasToken = typeof body.token === "string";
+    const hasPrefs = body.prefs !== undefined;
+    if (!hasToken && !hasPrefs) {
+      return json(400, { ok: false, c: "bad_push" });
+    }
+    if (hasToken) {
+      const token = (body.token as string).trim().toLowerCase();
+      if (token === "") {
+        await this.ctx.storage.delete(`apns:${identity}`);
+      } else if (/^[0-9a-f]{64,200}$/.test(token)) {
+        await this.ctx.storage.put(`apns:${identity}`, token);
+      } else {
+        return json(400, { ok: false, c: "bad_push" });
+      }
+    }
+    if (hasPrefs) {
+      const prefs = normalizePushPrefs(body.prefs);
+      if (!prefs) return json(400, { ok: false, c: "bad_push" });
+      await this.ctx.storage.put(`pushprefs:${identity}`, prefs);
+    }
+    return json(200, { ok: true });
+  }
+
+  private async deleteApns(body: Record<string, unknown>): Promise<Response> {
+    const identity = typeof body.identity === "string" ? body.identity.toLowerCase() : "";
+    if (!/^[0-9a-f]{64}$/.test(identity)) return json(400, { ok: false, c: "bad_push" });
+    await this.ctx.storage.delete(`apns:${identity}`);
+    return json(200, { ok: true });
+  }
+
+  private async getApnsTargets(body: Record<string, unknown>): Promise<Response> {
+    const raw = Array.isArray(body.identities) ? body.identities : [];
+    const seen = new Set<string>();
+    const targets: Array<{ identity: string; token: string; prefs: PushPrefs | null }> = [];
+    for (const item of raw) {
+      if (typeof item !== "string") continue;
+      const id = item.toLowerCase();
+      if (!/^[0-9a-f]{64}$/.test(id) || seen.has(id)) continue;
+      seen.add(id);
+      if (seen.size > 64) break;
+      const [token, prefs] = await Promise.all([
+        this.ctx.storage.get<string>(`apns:${id}`),
+        this.ctx.storage.get<PushPrefs>(`pushprefs:${id}`),
+      ]);
+      targets.push({ identity: id, token: token ?? "", prefs: prefs ?? null });
+    }
+    return json(200, { ok: true, targets });
   }
 
   private async locked(key: string): Promise<boolean> {
