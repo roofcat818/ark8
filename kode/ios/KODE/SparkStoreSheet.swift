@@ -106,7 +106,7 @@ struct SparkStoreSheet: View {
                     Circle()
                         .fill(
                             RadialGradient(
-                                colors: [Color(hex: "22C55E").opacity(0.32), Color(hex: "F5B544").opacity(0.14), Color.clear],
+                                colors: [KODESparkPalette.pink.opacity(0.34), KODESparkPalette.violet.opacity(0.22), KODESparkPalette.gold.opacity(0.12), Color.clear],
                                 center: .center,
                                 startRadius: 4,
                                 endRadius: 34
@@ -142,7 +142,7 @@ struct SparkStoreSheet: View {
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(Color(hex: "F5B544").opacity(0.32), lineWidth: 1)
+                .stroke(KODESparkPalette.borderGradient, lineWidth: 1.2)
         )
     }
 
@@ -385,7 +385,7 @@ struct SparkStoreSheet: View {
                     .frame(maxWidth: .infinity)
                 }
                 .disabled(busyID != nil || !canAfford)
-                .buttonStyle(KODEPillButtonStyle(role: canAfford ? .primary : .secondary))
+                .buttonStyle(KODESparkPillButtonStyle(active: canAfford))
                 .opacity(canAfford ? 1 : 0.65)
             }
 

@@ -1021,7 +1021,109 @@ struct SparkEmblemShape: Shape {
     }
 }
 
-/// Faceted emerald-mint-gold KODE Spark emblem with luminous core and satellite micro-sparks.
+/// Signature vibrant multicolor Spark palette — intentionally distinct from KODE's emerald-green UI.
+enum KODESparkPalette {
+    static let violet = Color(hex: "A855F7")
+    static let pink = Color(hex: "EC4899")
+    static let gold = Color(hex: "F59E0B")
+    static let cyan = Color(hex: "38BDF8")
+
+    static let gradient = LinearGradient(
+        colors: [violet, pink, gold],
+        startPoint: .topLeading,
+        endPoint: .bottomTrailing
+    )
+
+    static let prismGradient = LinearGradient(
+        colors: [violet, pink, gold, cyan],
+        startPoint: .topLeading,
+        endPoint: .bottomTrailing
+    )
+
+    static let softTintGradient = LinearGradient(
+        colors: [
+            violet.opacity(0.28),
+            pink.opacity(0.24),
+            gold.opacity(0.20),
+            cyan.opacity(0.20)
+        ],
+        startPoint: .topLeading,
+        endPoint: .bottomTrailing
+    )
+
+    static let borderGradient = LinearGradient(
+        colors: [pink.opacity(0.85), gold.opacity(0.85), cyan.opacity(0.80), violet.opacity(0.85)],
+        startPoint: .topLeading,
+        endPoint: .bottomTrailing
+    )
+}
+
+/// Consistent pill button style for all Spark actions (Feed, Stories, World, Spark Store).
+/// Keeps KODE's exact capsule shape and height while standing out with a vibrant multicolor Spark identity.
+struct KODESparkPillButtonStyle: ButtonStyle {
+    var active: Bool = false
+    var compact: Bool = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(KODEType.caption.weight(.bold))
+            .foregroundStyle(.white)
+            .shadow(color: active ? Color.black.opacity(0.28) : .clear, radius: 2, y: 1)
+            .padding(.horizontal, compact ? 10 : 14)
+            .frame(minHeight: 36)
+            .background {
+                if active {
+                    Capsule().fill(KODESparkPalette.gradient)
+                } else {
+                    ZStack {
+                        Capsule().fill(Color(hex: "131B29").opacity(0.88))
+                        Capsule().fill(KODESparkPalette.softTintGradient)
+                    }
+                }
+            }
+            .clipShape(Capsule())
+            .overlay(
+                Capsule().stroke(
+                    active ? Color.white.opacity(0.35) : KODESparkPalette.borderGradient,
+                    lineWidth: active ? 1.0 : 1.25
+                )
+            )
+            .shadow(
+                color: (active ? KODESparkPalette.pink : KODESparkPalette.violet).opacity(active ? 0.36 : 0.20),
+                radius: active ? 8 : 5,
+                y: 1
+            )
+            .contentShape(Capsule())
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .opacity(configuration.isPressed ? 0.90 : 1)
+            .animation(KODEMotion.press, value: configuration.isPressed)
+    }
+}
+
+/// Full-width primary button style for Spark Store entry CTAs, matching KODEPrimaryButtonStyle geometry.
+struct KODESparkPrimaryButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(KODEType.headline)
+            .foregroundStyle(.white)
+            .shadow(color: Color.black.opacity(0.22), radius: 2, y: 1)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .padding(.horizontal, 16)
+            .background(KODESparkPalette.gradient)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(Color.white.opacity(0.28), lineWidth: 1)
+            )
+            .shadow(color: KODESparkPalette.pink.opacity(0.32), radius: 10, y: 3)
+            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .opacity(configuration.isPressed ? 0.90 : 1)
+            .animation(KODEMotion.press, value: configuration.isPressed)
+    }
+}
+
+/// Faceted prismatic violet-pink-gold-cyan KODE Spark emblem with luminous core and satellite micro-sparks.
 struct SparkEmblemView: View {
     var size: CGFloat = 28
     var animated: Bool = true
@@ -1034,13 +1136,13 @@ struct SparkEmblemView: View {
         let coreSide = size * 0.24
 
         ZStack {
-            // Soft radial emerald-gold ambient aura
+            // Soft radial magenta-violet-gold ambient aura
             Circle()
                 .fill(
                     RadialGradient(
                         colors: [
-                            Color(hex: "6EE7A8").opacity(pulse ? 0.36 : 0.22),
-                            Color(hex: "22C55E").opacity(pulse ? 0.16 : 0.08),
+                            KODESparkPalette.pink.opacity(pulse ? 0.40 : 0.24),
+                            KODESparkPalette.violet.opacity(pulse ? 0.22 : 0.10),
                             Color.clear
                         ],
                         center: .center,
@@ -1053,30 +1155,22 @@ struct SparkEmblemView: View {
             if showHalo {
                 Circle()
                     .strokeBorder(
-                        LinearGradient(
-                            colors: [
-                                Color(hex: "F5B544").opacity(0.45),
-                                Color(hex: "6EE7A8").opacity(0.32),
-                                Color(hex: "22C55E").opacity(0.18)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: max(1.0, size * 0.022)
+                        KODESparkPalette.borderGradient,
+                        lineWidth: max(1.0, size * 0.025)
                     )
                     .frame(width: size * 0.96, height: size * 0.96)
                     .scaleEffect(pulse ? 1.03 : 0.98)
             }
 
-            // Primary faceted 4-point star
+            // Primary faceted 4-point prismatic star
             SparkEmblemShape(pinch: 0.14)
                 .fill(
                     LinearGradient(
                         colors: [
-                            Color(hex: "F5DA7A"),
-                            Color(hex: "6EE7A8"),
-                            Color(hex: "22C55E"),
-                            Color(hex: "16A34A")
+                            Color(hex: "FDE047"),
+                            KODESparkPalette.pink,
+                            KODESparkPalette.violet,
+                            KODESparkPalette.cyan
                         ],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
@@ -1085,37 +1179,37 @@ struct SparkEmblemView: View {
                 .frame(width: mainSide, height: mainSide)
                 .overlay(
                     SparkEmblemShape(pinch: 0.14)
-                        .stroke(Color.white.opacity(0.55), lineWidth: max(0.55, size * 0.022))
+                        .stroke(Color.white.opacity(0.65), lineWidth: max(0.55, size * 0.022))
                 )
-                .shadow(color: Color(hex: "22C55E").opacity(pulse ? 0.72 : 0.40), radius: max(3, size * 0.22))
+                .shadow(color: KODESparkPalette.pink.opacity(pulse ? 0.72 : 0.42), radius: max(3, size * 0.22))
                 .scaleEffect(pulse ? 1.05 : 0.96)
 
             // Inner crystalline bevel facet
             SparkEmblemShape(pinch: 0.16)
-                .fill(Color.white.opacity(0.44))
+                .fill(Color.white.opacity(0.46))
                 .frame(width: bevelSide, height: bevelSide)
                 .scaleEffect(pulse ? 1.06 : 0.95)
 
             // Warm luminous center core
             SparkEmblemShape(pinch: 0.18)
-                .fill(Color(hex: "FFFBEB").opacity(0.95))
+                .fill(Color(hex: "FFFBEB").opacity(0.96))
                 .frame(width: coreSide, height: coreSide)
 
-            // Top-right amber-gold satellite spark
+            // Top-right warm gold satellite spark
             SparkEmblemShape(pinch: 0.15)
-                .fill(Color(hex: "F5B544"))
+                .fill(KODESparkPalette.gold)
                 .frame(width: max(4, size * 0.22), height: max(4, size * 0.22))
                 .offset(x: size * 0.31, y: -size * 0.29)
                 .scaleEffect(pulse ? 1.12 : 0.85)
-                .opacity(pulse ? 1.0 : 0.82)
+                .opacity(pulse ? 1.0 : 0.84)
 
-            // Bottom-left mint satellite spark
+            // Bottom-left cyan satellite spark
             SparkEmblemShape(pinch: 0.15)
-                .fill(Color(hex: "6EE7A8"))
+                .fill(KODESparkPalette.cyan)
                 .frame(width: max(3.2, size * 0.16), height: max(3.2, size * 0.16))
                 .offset(x: -size * 0.32, y: size * 0.28)
                 .scaleEffect(pulse ? 0.88 : 1.12)
-                .opacity(pulse ? 0.82 : 1.0)
+                .opacity(pulse ? 0.84 : 1.0)
         }
         .frame(width: size, height: size)
         .onAppear {
@@ -1153,13 +1247,7 @@ struct SparkPointProgressBar: View {
         ZStack(alignment: .leading) {
             Capsule().fill(model.palette.hairline)
             Capsule()
-                .fill(
-                    LinearGradient(
-                        colors: [Color(hex: "F5B544"), Color(hex: "6EE7A8")],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
-                )
+                .fill(KODESparkPalette.prismGradient)
                 .frame(width: max(0, width * fraction))
         }
         .frame(width: width, height: height)
@@ -1196,19 +1284,17 @@ struct SparkCountBadge: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 7)
-        .background(model.palette.elevated.opacity(0.95))
+        .background(
+            ZStack {
+                Capsule().fill(model.palette.elevated.opacity(0.95))
+                Capsule().fill(KODESparkPalette.softTintGradient)
+            }
+        )
         .clipShape(Capsule())
         .overlay(
-            Capsule().stroke(
-                LinearGradient(
-                    colors: [Color(hex: "F5B544").opacity(0.55), Color(hex: "6EE7A8").opacity(0.55), model.palette.accent.opacity(0.45)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ),
-                lineWidth: 1.1
-            )
+            Capsule().stroke(KODESparkPalette.borderGradient, lineWidth: 1.2)
         )
-        .shadow(color: model.palette.accent.opacity(0.25), radius: 10, y: 2)
+        .shadow(color: KODESparkPalette.pink.opacity(0.28), radius: 10, y: 2)
         .accessibilityLabel("Spark \(SparkPoints.displayText(fifths: fifths))")
     }
 }
@@ -1220,17 +1306,27 @@ struct SparkTopButton: View {
     var body: some View {
         Button { model.showSpark = true } label: {
             ZStack(alignment: .topTrailing) {
-                SparkGlowMark(size: side - 4)
-                    .frame(width: side, height: side)
+                ZStack {
+                    Circle()
+                        .fill(KODESparkPalette.gradient)
+                        .overlay(
+                            Circle().stroke(Color.white.opacity(0.42), lineWidth: 1)
+                        )
+                        .shadow(color: KODESparkPalette.pink.opacity(0.45), radius: 6, y: 1)
+                    SparkGlowMark(size: side - 8)
+                }
+                .frame(width: side, height: side)
+
                 if model.sparkCount > 0 || model.sparkBalanceFifths > 0 {
                     Text(model.sparkCount > 99 ? "99+" : (model.sparkCount == 0 ? SparkPoints.displayText(fifths: model.sparkBalanceFifths) : "\(model.sparkCount)"))
-                        .font(.system(size: 8, weight: .bold))
-                        .foregroundStyle(model.palette.onAccent)
-                        .padding(.horizontal, 3)
-                        .padding(.vertical, 1)
-                        .background(model.palette.accent)
+                        .font(.system(size: 8, weight: .heavy))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 1.5)
+                        .background(Color(hex: "0B111C").opacity(0.92))
                         .clipShape(Capsule())
-                        .padding(1)
+                        .overlay(Capsule().stroke(KODESparkPalette.borderGradient, lineWidth: 0.9))
+                        .offset(x: 3, y: -3)
                 }
             }
             .frame(width: side, height: side)

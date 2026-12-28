@@ -970,7 +970,7 @@ struct SparkleMistikProfileSection: View {
                         systemImage: "sparkles"
                     )
                 }
-                .buttonStyle(KODEPrimaryButtonStyle())
+                .buttonStyle(KODESparkPrimaryButtonStyle())
             }
             .padding(14)
         }

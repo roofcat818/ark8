@@ -1838,17 +1838,13 @@ struct StoryViewer: View {
                             model.sparkStory(live)
                         } label: {
                             HStack(spacing: 6) {
-                                SparkGlowMark(size: 26)
+                                SparkGlowMark(size: 22)
                                     .allowsHitTesting(false)
                                 Text(live.liked ? "Spark’landı" : "Spark")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.white)
+                                    .lineLimit(1)
                             }
-                            .padding(.horizontal, 10)
-                            .frame(minHeight: 36)
-                            .contentShape(Capsule())
                         }
-                        .buttonStyle(KODEPressButtonStyle())
+                        .buttonStyle(KODESparkPillButtonStyle(active: live.liked, compact: true))
                         .disabled(live.liked)
                         .accessibilityLabel(live.liked ? "Spark’landı" : "Spark")
                     } else if let live, (live.likeCount ?? 0) > 0 {
@@ -2185,7 +2181,7 @@ struct FeedSparkControl: View {
                     }
                 }
                 .disabled(item.liked)
-                .buttonStyle(KODEPillButtonStyle(role: item.liked ? .accentTint : .secondary))
+                .buttonStyle(KODESparkPillButtonStyle(active: item.liked))
                 .accessibilityLabel(item.liked ? "Spark’landı" : "Spark gönder")
 
                 Button {
