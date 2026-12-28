@@ -733,39 +733,152 @@ extension View {
     func kodeReadableWidth() -> some View { modifier(KODEReadableWidth()) }
 }
 
-struct SparkGlowMark: View {
-    @EnvironmentObject var model: AppModel
+/// Bespoke KODE Spark 4-point hyperbolic diamond star geometry.
+struct SparkEmblemShape: Shape {
+    var pinch: CGFloat = 0.14
+
+    func path(in rect: CGRect) -> Path {
+        let cx = rect.midX
+        let cy = rect.midY
+        let rx = rect.width * 0.5
+        let ry = rect.height * 0.5
+
+        let top = CGPoint(x: cx, y: cy - ry)
+        let right = CGPoint(x: cx + rx, y: cy)
+        let bottom = CGPoint(x: cx, y: cy + ry)
+        let left = CGPoint(x: cx - rx, y: cy)
+
+        let px = rx * pinch
+        let py = ry * pinch
+
+        var path = Path()
+        path.move(to: top)
+        path.addQuadCurve(to: right, control: CGPoint(x: cx + px, y: cy - py))
+        path.addQuadCurve(to: bottom, control: CGPoint(x: cx + px, y: cy + py))
+        path.addQuadCurve(to: left, control: CGPoint(x: cx - px, y: cy + py))
+        path.addQuadCurve(to: top, control: CGPoint(x: cx - px, y: cy - py))
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// Faceted emerald-mint-gold KODE Spark emblem with luminous core and satellite micro-sparks.
+struct SparkEmblemView: View {
     var size: CGFloat = 28
+    var animated: Bool = true
+    var showHalo: Bool = false
     @State private var pulse = false
 
     var body: some View {
+        let mainSide = size * 0.86
+        let bevelSide = size * 0.49
+        let coreSide = size * 0.24
+
         ZStack {
-            ForEach(0..<5, id: \.self) { index in
+            // Soft radial emerald-gold ambient aura
+            Circle()
+                .fill(
+                    RadialGradient(
+                        colors: [
+                            Color(hex: "6EE7A8").opacity(pulse ? 0.36 : 0.22),
+                            Color(hex: "22C55E").opacity(pulse ? 0.16 : 0.08),
+                            Color.clear
+                        ],
+                        center: .center,
+                        startRadius: size * 0.05,
+                        endRadius: size * 0.58
+                    )
+                )
+                .frame(width: size * 1.12, height: size * 1.12)
+
+            if showHalo {
                 Circle()
-                    .fill(model.palette.accent.opacity(pulse ? 0.0 : 0.55))
-                    .frame(width: size * 0.16, height: size * 0.16)
-                    .offset(particleOffset(index))
-                    .scaleEffect(pulse ? 1.35 : 0.4)
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [
+                                Color(hex: "F5B544").opacity(0.45),
+                                Color(hex: "6EE7A8").opacity(0.32),
+                                Color(hex: "22C55E").opacity(0.18)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: max(1.0, size * 0.022)
+                    )
+                    .frame(width: size * 0.96, height: size * 0.96)
+                    .scaleEffect(pulse ? 1.03 : 0.98)
             }
-            Image(systemName: "sparkle")
-                .font(.system(size: size * 0.72, weight: .semibold))
-                .foregroundStyle(model.palette.accent)
-                .shadow(color: model.palette.accent.opacity(pulse ? 0.85 : 0.35), radius: pulse ? 10 : 4)
-                .scaleEffect(pulse ? 1.08 : 0.92)
+
+            // Primary faceted 4-point star
+            SparkEmblemShape(pinch: 0.14)
+                .fill(
+                    LinearGradient(
+                        colors: [
+                            Color(hex: "F5DA7A"),
+                            Color(hex: "6EE7A8"),
+                            Color(hex: "22C55E"),
+                            Color(hex: "16A34A")
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .frame(width: mainSide, height: mainSide)
+                .overlay(
+                    SparkEmblemShape(pinch: 0.14)
+                        .stroke(Color.white.opacity(0.55), lineWidth: max(0.55, size * 0.022))
+                )
+                .shadow(color: Color(hex: "22C55E").opacity(pulse ? 0.72 : 0.40), radius: max(3, size * 0.22))
+                .scaleEffect(pulse ? 1.05 : 0.96)
+
+            // Inner crystalline bevel facet
+            SparkEmblemShape(pinch: 0.16)
+                .fill(Color.white.opacity(0.44))
+                .frame(width: bevelSide, height: bevelSide)
+                .scaleEffect(pulse ? 1.06 : 0.95)
+
+            // Warm luminous center core
+            SparkEmblemShape(pinch: 0.18)
+                .fill(Color(hex: "FFFBEB").opacity(0.95))
+                .frame(width: coreSide, height: coreSide)
+
+            // Top-right amber-gold satellite spark
+            SparkEmblemShape(pinch: 0.15)
+                .fill(Color(hex: "F5B544"))
+                .frame(width: max(4, size * 0.22), height: max(4, size * 0.22))
+                .offset(x: size * 0.31, y: -size * 0.29)
+                .scaleEffect(pulse ? 1.12 : 0.85)
+                .opacity(pulse ? 1.0 : 0.82)
+
+            // Bottom-left mint satellite spark
+            SparkEmblemShape(pinch: 0.15)
+                .fill(Color(hex: "6EE7A8"))
+                .frame(width: max(3.2, size * 0.16), height: max(3.2, size * 0.16))
+                .offset(x: -size * 0.32, y: size * 0.28)
+                .scaleEffect(pulse ? 0.88 : 1.12)
+                .opacity(pulse ? 0.82 : 1.0)
         }
         .frame(width: size, height: size)
         .onAppear {
-            withAnimation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) {
+            guard animated else { return }
+            withAnimation(.easeInOut(duration: 1.45).repeatForever(autoreverses: true)) {
                 pulse = true
             }
         }
         .accessibilityHidden(true)
     }
+}
 
-    private func particleOffset(_ index: Int) -> CGSize {
-        let angle = Double(index) / 5 * .pi * 2 - .pi / 2
-        let radius = size * (pulse ? 0.62 : 0.28)
-        return CGSize(width: CGFloat(cos(angle)) * radius, height: CGFloat(sin(angle)) * radius)
+struct SparkGlowMark: View {
+    @EnvironmentObject var model: AppModel
+    var size: CGFloat = 28
+
+    var body: some View {
+        SparkEmblemView(
+            size: size,
+            animated: !model.settings.reduceMotion,
+            showHalo: size >= 34
+        )
     }
 }
 
@@ -822,12 +935,21 @@ struct SparkCountBadge: View {
                     .foregroundStyle(model.palette.secondary)
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .background(model.palette.elevated)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 7)
+        .background(model.palette.elevated.opacity(0.95))
         .clipShape(Capsule())
-        .overlay(Capsule().stroke(model.palette.accent.opacity(0.45), lineWidth: 1))
-        .shadow(color: model.palette.accent.opacity(0.28), radius: 8)
+        .overlay(
+            Capsule().stroke(
+                LinearGradient(
+                    colors: [Color(hex: "F5B544").opacity(0.55), Color(hex: "6EE7A8").opacity(0.55), model.palette.accent.opacity(0.45)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                lineWidth: 1.1
+            )
+        )
+        .shadow(color: model.palette.accent.opacity(0.25), radius: 10, y: 2)
         .accessibilityLabel("Spark \(SparkPoints.displayText(fifths: fifths))")
     }
 }

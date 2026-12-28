@@ -24,6 +24,8 @@ struct Contact: Identifiable, Codable, Equatable {
     var avatarPreset: String = "classic_1"
     var avatarFrame: String? = nil
     var avatarAnimated: Bool = true
+    var profileCoverStyle: String? = nil
+    var profileCoverEnabled: Bool = true
     var mistikFrameStyle: String = MistikFrameStyle.prismatic.rawValue
     var mistikInviteCardStyle: String = MistikInviteCardStyle.prism.rawValue
     var isInitiator: Bool = true
@@ -52,7 +54,7 @@ struct Contact: Identifiable, Codable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case id, displayName, statusText, agreementPub, signingPub, verified, blockedUnknown, isDemo
-        case localNickname, archived, blocked, avatarPreset, avatarFrame, avatarAnimated, mistikFrameStyle, mistikInviteCardStyle, isInitiator, inboxToken
+        case localNickname, archived, blocked, avatarPreset, avatarFrame, avatarAnimated, profileCoverStyle, profileCoverEnabled, mistikFrameStyle, mistikInviteCardStyle, isInitiator, inboxToken
         case bio, presence, photoFile, avatarHidden, aboutHidden, nowPlaying, lastSeenAt, keyChanged
         case username, hideUsername, chatHidden, friendship
     }
@@ -122,6 +124,8 @@ struct Contact: Identifiable, Codable, Equatable {
         avatarPreset = try c.decodeIfPresent(String.self, forKey: .avatarPreset) ?? "classic_1"
         avatarFrame = try c.decodeIfPresent(String.self, forKey: .avatarFrame) ?? AvatarPreset.parse(avatarPreset).frameID
         avatarAnimated = try c.decodeIfPresent(Bool.self, forKey: .avatarAnimated) ?? true
+        profileCoverStyle = try c.decodeIfPresent(String.self, forKey: .profileCoverStyle)
+        profileCoverEnabled = try c.decodeIfPresent(Bool.self, forKey: .profileCoverEnabled) ?? true
         mistikFrameStyle = try c.decodeIfPresent(String.self, forKey: .mistikFrameStyle) ?? MistikFrameStyle.prismatic.rawValue
         mistikInviteCardStyle = try c.decodeIfPresent(String.self, forKey: .mistikInviteCardStyle) ?? MistikInviteCardStyle.prism.rawValue
         isInitiator = try c.decodeIfPresent(Bool.self, forKey: .isInitiator) ?? true
@@ -156,6 +160,19 @@ struct Contact: Identifiable, Codable, Equatable {
 
     var resolvedInbox: String {
         inboxToken.isEmpty ? BlindMailbox.inboxTokenHex(agreementPublic: agreementPub) : inboxToken
+    }
+
+    var effectiveSparkCharacter: SparkCharacterID? {
+        guard !avatarHidden, photoFile == nil else { return nil }
+        return SparkStoreCatalog.character(forPreset: avatarPreset)
+    }
+
+    var effectiveProfileCover: SparkProfileCoverStyle? {
+        SparkProfileCoverStyle.resolvedForPeer(
+            selected: profileCoverStyle,
+            enabled: profileCoverEnabled,
+            peerCharacter: effectiveSparkCharacter
+        )
     }
 }
 
@@ -666,6 +683,8 @@ struct ProfileState: Codable, Equatable {
     var presence: PresenceStatus = .online
     var avatarPreset: AvatarPreset = .classicOne
     var avatarAnimated: Bool = true
+    var profileCoverEnabled: Bool = true
+    var profileCoverStyle: String? = nil
     var mistikFrameStyle: String = MistikFrameStyle.prismatic.rawValue
     var mistikInviteCardStyle: String = MistikInviteCardStyle.prism.rawValue
     var dumanFrameStyle: String = SparkFrameStyle.dumanEmber.rawValue
@@ -696,6 +715,16 @@ struct ProfileState: Codable, Equatable {
         }
         return avatarPreset.frameID
     }
+
+    func effectiveProfileCover(ownedItems: Set<String>) -> SparkProfileCoverStyle? {
+        guard photoFile == nil, let ch = avatarPreset.sparkCharacter else { return nil }
+        return SparkProfileCoverStyle.effectiveForOwner(
+            selected: profileCoverStyle,
+            enabled: profileCoverEnabled,
+            activeCharacter: ch,
+            ownedItems: ownedItems
+        )
+    }
     var nowPlaying: NowPlayingTrack? = nil
     var lastSeenAt: Date? = nil
 
@@ -703,6 +732,7 @@ struct ProfileState: Codable, Equatable {
         case displayName, statusText, bio, avatarSymbol, photoFile, presence, avatarPreset, avatarAnimated, setupComplete, nowPlaying, lastSeenAt
         case presenceNote, presenceManual, presenceExpiresAt, notes, selectedNoteIndex
         case mistikFrameStyle, mistikInviteCardStyle, dumanFrameStyle, dumanInviteCardStyle, peraFrameStyle, peraInviteCardStyle
+        case profileCoverEnabled, profileCoverStyle
     }
 
     init() {}
@@ -723,6 +753,8 @@ struct ProfileState: Codable, Equatable {
         presence = try c.decodeIfPresent(PresenceStatus.self, forKey: .presence) ?? .online
         avatarPreset = try c.decodeIfPresent(AvatarPreset.self, forKey: .avatarPreset) ?? .classicOne
         avatarAnimated = try c.decodeIfPresent(Bool.self, forKey: .avatarAnimated) ?? true
+        profileCoverEnabled = try c.decodeIfPresent(Bool.self, forKey: .profileCoverEnabled) ?? true
+        profileCoverStyle = try c.decodeIfPresent(String.self, forKey: .profileCoverStyle)
         mistikFrameStyle = try c.decodeIfPresent(String.self, forKey: .mistikFrameStyle) ?? MistikFrameStyle.prismatic.rawValue
         mistikInviteCardStyle = try c.decodeIfPresent(String.self, forKey: .mistikInviteCardStyle) ?? MistikInviteCardStyle.prism.rawValue
         dumanFrameStyle = try c.decodeIfPresent(String.self, forKey: .dumanFrameStyle) ?? SparkFrameStyle.dumanEmber.rawValue
@@ -734,14 +766,25 @@ struct ProfileState: Codable, Equatable {
         lastSeenAt = try c.decodeIfPresent(Date.self, forKey: .lastSeenAt)
     }
 
-    func sharedProfile(photoJPEG: Data?, shareAvatar: Bool, shareAbout: Bool, hideNowPlaying: Bool = false, hideLastSeen: Bool = false) -> SharedProfile {
-        ProfilePrivacy.outgoing(
+    func sharedProfile(
+        photoJPEG: Data?,
+        shareAvatar: Bool,
+        shareAbout: Bool,
+        hideNowPlaying: Bool = false,
+        hideLastSeen: Bool = false,
+        ownedSparkItems: Set<String> = []
+    ) -> SharedProfile {
+        let activeCover = effectiveProfileCover(ownedItems: ownedSparkItems)
+        let isSparkChar = photoFile == nil && avatarPreset.sparkCharacter != nil
+        return ProfilePrivacy.outgoing(
             displayName: displayName,
             bio: ProfileNotes.shown(notes: notes, selected: selectedNoteIndex, bio: bio),
             presence: PresenceRules.visibleToOthers(presence.kind).rawValue,
             avatarStyle: avatarPreset.rawValue,
             avatarFrame: effectiveAvatarFrame,
             avatarAnimated: avatarAnimated,
+            profileCoverStyle: activeCover?.rawValue,
+            profileCoverEnabled: isSparkChar ? (activeCover != nil) : false,
             photoJPEG: photoJPEG,
             shareAvatar: shareAvatar,
             shareAbout: shareAbout,

@@ -45,11 +45,19 @@ public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Senda
     public var bundleDetail: String {
         switch self {
         case .mistik:
-            return "Hareketli profil avatarı, ek özel hareketli Alan avatarı (Kozmik Arma), 4 özel çerçeve, 3 özel davet kartı, özel titreşim simgesi, 10 çıkartma, arama animasyonu ve zil sesi"
+            return "Büyük hareketli profil avatarı, özel profil kapağı (Kozmik Gece), ek özel hareketli Alan avatarı (Kozmik Arma), 4 özel çerçeve, 3 özel davet kartı, özel titreşim simgesi, 10 çıkartma, arama animasyonu ve zil sesi"
         case .duman:
-            return "Alevli kibrit ve duman animasyonlu avatar, ek özel hareketli Alan avatarı (Alev Arması), 4 özel çerçeve, 3 kabare davet kartı, kibrit titreşim simgesi, 10 özgün çıkartma, dumanlı arama sahnesi ve caz zil sesi"
+            return "Büyük alevli-dumanlı profil avatarı, özel profil kapağı (Gece Kabaresi), ek özel hareketli Alan avatarı (Alev Arması), 4 özel çerçeve, 3 kabare davet kartı, kibrit titreşim simgesi, 10 özgün çıkartma, dumanlı arama sahnesi ve caz zil sesi"
         case .pera:
-            return "Dört gözlü çift yüz animasyonlu avatar, ek özel hareketli Alan avatarı (Porselen Ayna), 4 özel çerçeve, 3 kurdele davet kartı, ikiz göz titreşim simgesi, 10 özgün çıkartma, salıncak arama sahnesi ve müzik kutusu zil sesi"
+            return "Büyük çift yüz animasyonlu profil avatarı, özel profil kapağı (Ayna Rüyası), ek özel hareketli Alan avatarı (Porselen Ayna), 4 özel çerçeve, 3 kurdele davet kartı, ikiz göz titreşim simgesi, 10 özgün çıkartma, salıncak arama sahnesi ve müzik kutusu zil sesi"
+        }
+    }
+
+    public var defaultProfileCoverStyle: SparkProfileCoverStyle {
+        switch self {
+        case .mistik: return .mistikCosmos
+        case .duman: return .dumanCabaret
+        case .pera: return .peraMirror
         }
     }
 
@@ -590,5 +598,90 @@ public enum SparkInviteCardStyle: String, CaseIterable, Codable, Identifiable, S
             }
         }
         return alanCharacter?.defaultInviteCardStyle ?? .classic
+    }
+}
+
+/// Exclusive character-specific profile cover art included in each Spark character bundle.
+/// Active only for users whose current profile avatar is an owned Spark character.
+public enum SparkProfileCoverStyle: String, CaseIterable, Codable, Identifiable, Sendable {
+    case mistikCosmos = "mistik_cosmos"
+    case dumanCabaret = "duman_cabaret"
+    case peraMirror = "pera_mirror"
+
+    public var id: String { rawValue }
+
+    public var character: SparkCharacterID {
+        switch self {
+        case .mistikCosmos: return .mistik
+        case .dumanCabaret: return .duman
+        case .peraMirror: return .pera
+        }
+    }
+
+    public var title: String {
+        switch self {
+        case .mistikCosmos: return "Kozmik Gece"
+        case .dumanCabaret: return "Gece Kabaresi"
+        case .peraMirror: return "Ayna Rüyası"
+        }
+    }
+
+    public var subtitle: String {
+        switch self {
+        case .mistikCosmos: return "Turkuaz aurora, turuncu nebula ve yıldız kıvılcımları"
+        case .dumanCabaret: return "Bordo kadife sahne, kibrit alevi ve yükselen mor duman"
+        case .peraMirror: return "Kızıl saten kurdele, pembe bulutlar ve porselen yıldızlar"
+        }
+    }
+
+    public var assetName: String {
+        switch self {
+        case .mistikCosmos: return "MistikProfileCover"
+        case .dumanCabaret: return "DumanProfileCover"
+        case .peraMirror: return "PeraProfileCover"
+        }
+    }
+
+    public static func style(for character: SparkCharacterID) -> SparkProfileCoverStyle {
+        character.defaultProfileCoverStyle
+    }
+
+    public static func resolved(_ raw: String?) -> SparkProfileCoverStyle? {
+        guard let raw else { return nil }
+        return SparkProfileCoverStyle(rawValue: raw)
+    }
+
+    /// Resolves the active profile cover for the local user.
+    /// Non-Spark avatar users and users who disabled their cover always receive `nil`.
+    public static func effectiveForOwner(
+        selected: String?,
+        enabled: Bool,
+        activeCharacter: SparkCharacterID?,
+        ownedItems: Set<String>
+    ) -> SparkProfileCoverStyle? {
+        guard enabled,
+              let activeCharacter,
+              ownedItems.contains(activeCharacter.storeItemID) else {
+            return nil
+        }
+        if let chosen = resolved(selected), ownedItems.contains(chosen.character.storeItemID) {
+            return chosen
+        }
+        return activeCharacter.defaultProfileCoverStyle
+    }
+
+    /// Resolves the profile cover to show for a peer contact.
+    /// Non-Spark contacts or contacts who explicitly turned off their cover receive `nil`.
+    public static func resolvedForPeer(
+        selected: String?,
+        enabled: Bool?,
+        peerCharacter: SparkCharacterID?
+    ) -> SparkProfileCoverStyle? {
+        guard let peerCharacter else { return nil }
+        if enabled == false { return nil }
+        if let chosen = resolved(selected) {
+            return chosen
+        }
+        return peerCharacter.defaultProfileCoverStyle
     }
 }

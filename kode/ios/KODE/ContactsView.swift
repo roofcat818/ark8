@@ -1,5 +1,6 @@
 import SwiftUI
 import AVFoundation
+import KODECore
 
 struct ContactsView: View {
     @EnvironmentObject var model: AppModel
@@ -251,7 +252,30 @@ struct ContactProfileSheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 14) {
-                KAvatar(name: live.shownName, personID: live.id, size: 72, online: live.displayedPresence != .offline)
+                if let sparkChar = live.effectiveSparkCharacter {
+                    let peerAnimated = live.avatarAnimated && !model.settings.reduceMotion
+                    let peerFrame = SparkFrameStyle.resolved(live.avatarFrame, for: sparkChar)
+                    VStack(spacing: 0) {
+                        if let cover = live.effectiveProfileCover {
+                            SparkProfileCoverView(
+                                style: cover,
+                                height: 132,
+                                animated: peerAnimated,
+                                fadeToColor: model.palette.background
+                            )
+                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        }
+                        SparkHeroProfileAvatar(
+                            character: sparkChar,
+                            frameStyle: peerFrame,
+                            size: 108,
+                            animated: peerAnimated
+                        )
+                        .padding(.top, live.effectiveProfileCover != nil ? -64 : 0)
+                    }
+                } else {
+                    KAvatar(name: live.shownName, personID: live.id, size: 72, online: live.displayedPresence != .offline)
+                }
                 Text(live.shownName).font(KODEType.title)
                 if !live.username.isEmpty, !live.hideUsername {
                     Text("@\(live.username)").foregroundStyle(model.palette.secondary)

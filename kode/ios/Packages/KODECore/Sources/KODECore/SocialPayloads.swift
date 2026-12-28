@@ -7,6 +7,8 @@ public struct SharedProfile: Codable, Equatable, Sendable {
     public var avatarStyle: String?
     public var avatarFrame: String?
     public var avatarAnimated: Bool?
+    public var profileCoverStyle: String?
+    public var profileCoverEnabled: Bool?
     public var photoJPEG: Data?
     public var avatarHidden: Bool
     public var aboutHidden: Bool
@@ -20,6 +22,8 @@ public struct SharedProfile: Codable, Equatable, Sendable {
         avatarStyle: String? = nil,
         avatarFrame: String? = nil,
         avatarAnimated: Bool? = nil,
+        profileCoverStyle: String? = nil,
+        profileCoverEnabled: Bool? = nil,
         photoJPEG: Data? = nil,
         avatarHidden: Bool = false,
         aboutHidden: Bool = false,
@@ -32,6 +36,8 @@ public struct SharedProfile: Codable, Equatable, Sendable {
         self.avatarStyle = avatarStyle
         self.avatarFrame = avatarFrame
         self.avatarAnimated = avatarAnimated
+        self.profileCoverStyle = profileCoverStyle
+        self.profileCoverEnabled = profileCoverEnabled
         self.photoJPEG = photoJPEG
         self.avatarHidden = avatarHidden
         self.aboutHidden = aboutHidden
@@ -48,6 +54,8 @@ public enum ProfilePrivacy {
         avatarStyle: String,
         avatarFrame: String? = nil,
         avatarAnimated: Bool? = nil,
+        profileCoverStyle: String? = nil,
+        profileCoverEnabled: Bool? = nil,
         photoJPEG: Data?,
         shareAvatar: Bool,
         shareAbout: Bool,
@@ -63,6 +71,8 @@ public enum ProfilePrivacy {
             avatarStyle: shareAvatar ? avatarStyle : nil,
             avatarFrame: shareAvatar ? avatarFrame : nil,
             avatarAnimated: shareAvatar ? avatarAnimated : nil,
+            profileCoverStyle: shareAvatar ? profileCoverStyle : nil,
+            profileCoverEnabled: shareAvatar ? profileCoverEnabled : nil,
             photoJPEG: shareAvatar ? photoJPEG : nil,
             avatarHidden: !shareAvatar,
             aboutHidden: !shareAbout,

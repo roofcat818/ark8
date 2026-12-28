@@ -184,79 +184,240 @@ struct SettingsHubView: View {
     }
 
     private var profileHero: some View {
-        VStack(spacing: 12) {
-            ZStack {
-                KODEAurora().frame(width: 160, height: 120)
-                ProfileAvatarView(size: 84)
-                    .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-            }
-            if editingName {
-                HStack(spacing: 8) {
-                    TextField("Nick", text: $nameDraft)
-                        .font(KODEType.title)
-                        .multilineTextAlignment(.center)
-                        .focused($nameFocused)
-                        .submitLabel(.done)
-                        .onSubmit { saveName() }
-                    KODESaveButton(saved: nameDraft == model.ownNickname) { saveName() }
+        let activeSpark = model.activeSparkCharacter
+        let activeCover = model.activeProfileCover
+        let motionAllowed = !model.settings.reduceMotion && model.profile.avatarAnimated
+
+        return VStack(spacing: 0) {
+            if let sparkChar = activeSpark {
+                // Full-bleed header banner — fully visible by default without pulling down.
+                ZStack(alignment: .top) {
+                    if let cover = activeCover {
+                        SparkProfileCoverView(
+                            style: cover,
+                            height: 176,
+                            animated: motionAllowed,
+                            fadeToColor: model.palette.surface
+                        )
+                    } else {
+                        LinearGradient(
+                            colors: [
+                                sparkChar.primaryColor.opacity(0.22),
+                                sparkChar.secondaryColor.opacity(0.10),
+                                model.palette.surface
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .frame(height: 112)
+                    }
+
+                    // Top bar inside cover: character tag (left) + Cover On/Off toggle button (right)
+                    HStack(spacing: 8) {
+                        HStack(spacing: 5) {
+                            SparkEmblemView(size: 14, animated: false)
+                            Text(sparkChar.displayName)
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(Color(hex: "E6EDF7"))
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Color(hex: "0B111C").opacity(0.68))
+                        .clipShape(Capsule())
+                        .overlay(Capsule().stroke(sparkChar.primaryColor.opacity(0.45), lineWidth: 1))
+
+                        Spacer(minLength: 8)
+
+                        Button {
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                                model.setProfileCoverEnabled(!model.profile.profileCoverEnabled)
+                            }
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: activeCover != nil ? "photo.fill" : "eye.slash")
+                                    .font(.system(size: 11, weight: .semibold))
+                                Text(activeCover != nil ? "Kapak Açık" : "Kapak Kapalı")
+                                    .font(.system(size: 11, weight: .semibold))
+                            }
+                            .foregroundStyle(activeCover != nil ? Color(hex: "E6EDF7") : model.palette.secondary)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(Color(hex: "0B111C").opacity(0.72))
+                            .clipShape(Capsule())
+                            .overlay(
+                                Capsule().stroke(
+                                    activeCover != nil ? sparkChar.primaryColor.opacity(0.55) : model.palette.hairline,
+                                    lineWidth: 1
+                                )
+                            )
+                            .contentShape(Capsule())
+                        }
+                        .buttonStyle(KODEPressButtonStyle())
+                        .accessibilityLabel(activeCover != nil ? "Profil kapağını kapat" : "Profil kapağını aç")
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.top, 12)
                 }
-                .padding(.horizontal, 16)
-            } else {
-                Button {
-                    nameDraft = model.ownNickname
-                    editingName = true
-                    nameFocused = true
+
+                // Larger, magnificent Spark hero avatar overlapping the cover; tapping opens Profil settings directly.
+                NavigationLink {
+                    IdentityProfileSettings()
                 } label: {
-                    Text(model.ownNickname)
-                        .font(KODEType.title)
-                        .foregroundStyle(model.palette.text)
+                    ZStack(alignment: .bottomTrailing) {
+                        SparkHeroProfileAvatar(
+                            character: sparkChar,
+                            frameStyle: model.profile.frameStyle(for: sparkChar),
+                            size: 124,
+                            animated: motionAllowed
+                        )
+                        Image(systemName: "pencil")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(Color(hex: "081018"))
+                            .frame(width: 28, height: 28)
+                            .background(sparkChar.primaryColor)
+                            .clipShape(Circle())
+                            .overlay(Circle().stroke(model.palette.surface, lineWidth: 2.5))
+                            .offset(x: -14, y: -14)
+                    }
+                    .contentShape(Circle())
                 }
                 .buttonStyle(KODEPressButtonStyle())
-            }
-            Button { showNotePicker = true } label: {
-                Text(model.ownNote)
-                    .font(KODEType.caption)
-                    .foregroundStyle(model.palette.secondary)
-                    .multilineTextAlignment(.center)
-            }
-            .buttonStyle(KODEPressButtonStyle())
-            .accessibilityLabel("Not")
-            Button { showPresence = true } label: {
-                HStack(spacing: 6) {
-                    PresenceDot(status: model.profile.presence, size: 8)
-                    Text(model.profile.presence.pillLabel)
-                        .font(.caption.weight(.semibold))
+                .accessibilityLabel("Profili düzenle")
+                .padding(.top, activeCover != nil ? -72 : -58)
+            } else {
+                // Normal (non-Spark) avatar or photo user: clean KODE Gece header, NO profile cover.
+                ZStack {
+                    KODEAurora().frame(width: 180, height: 112)
+                    NavigationLink {
+                        IdentityProfileSettings()
+                    } label: {
+                        ZStack(alignment: .bottomTrailing) {
+                            ProfileAvatarView(size: 88)
+                                .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                            Image(systemName: "pencil")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(model.palette.onAccent)
+                                .frame(width: 24, height: 24)
+                                .background(model.palette.accent)
+                                .clipShape(Circle())
+                                .overlay(Circle().stroke(model.palette.surface, lineWidth: 2))
+                                .offset(x: 4, y: 4)
+                        }
+                        .contentShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                    }
+                    .buttonStyle(KODEPressButtonStyle())
+                    .accessibilityLabel("Profili düzenle")
                 }
-                .foregroundStyle(model.palette.accent)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(model.palette.accent.opacity(0.14))
-                .clipShape(Capsule())
+                .padding(.top, 18)
             }
-            .buttonStyle(KODEPressButtonStyle())
-            .accessibilityLabel("Durum")
-            SparkCountBadge(count: model.sparkCount)
-            OwnNowPlayingCard()
-                .padding(.horizontal, 16)
-            Text("KODE · sürüm \(KODEVersion.short)")
-                .font(KODEType.caption.weight(.semibold))
-                .foregroundStyle(model.palette.secondary)
-            Button { model.showIdentity = true } label: {
-                Text(kodeAdi.isEmpty ? "Kimliğim" : "@\(kodeAdi)")
-                    .font(KODEType.headline)
-                    .foregroundStyle(model.palette.onAccent)
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 10)
-                    .background(model.palette.accent)
-                    .clipShape(Capsule())
+
+            VStack(spacing: 11) {
+                if editingName {
+                    HStack(spacing: 8) {
+                        TextField("Nick", text: $nameDraft)
+                            .font(KODEType.title)
+                            .multilineTextAlignment(.center)
+                            .focused($nameFocused)
+                            .submitLabel(.done)
+                            .onSubmit { saveName() }
+                        KODESaveButton(saved: nameDraft == model.ownNickname) { saveName() }
+                    }
+                    .padding(.horizontal, 16)
+                } else {
+                    Button {
+                        nameDraft = model.ownNickname
+                        editingName = true
+                        nameFocused = true
+                    } label: {
+                        Text(model.ownNickname)
+                            .font(KODEType.title)
+                            .foregroundStyle(model.palette.text)
+                    }
+                    .buttonStyle(KODEPressButtonStyle())
+                }
+
+                Button { showNotePicker = true } label: {
+                    Text(model.ownNote)
+                        .font(KODEType.caption)
+                        .foregroundStyle(model.palette.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 18)
+                }
+                .buttonStyle(KODEPressButtonStyle())
+                .accessibilityLabel("Not")
+
+                HStack(spacing: 8) {
+                    Button { showPresence = true } label: {
+                        HStack(spacing: 6) {
+                            PresenceDot(status: model.profile.presence, size: 8)
+                            Text(model.profile.presence.pillLabel)
+                                .font(.caption.weight(.semibold))
+                        }
+                        .foregroundStyle(model.palette.accent)
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 6)
+                        .background(model.palette.accent.opacity(0.14))
+                        .clipShape(Capsule())
+                        .overlay(Capsule().stroke(model.palette.accent.opacity(0.28), lineWidth: 1))
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(KODEPressButtonStyle())
+                    .accessibilityLabel("Durum")
+
+                    Button { model.showIdentity = true } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "qrcode")
+                                .font(.system(size: 11, weight: .bold))
+                            Text(kodeAdi.isEmpty ? "Kimliğim" : "@\(kodeAdi)")
+                                .font(.caption.weight(.bold))
+                        }
+                        .foregroundStyle(model.palette.onAccent)
+                        .padding(.horizontal, 13)
+                        .padding(.vertical, 6)
+                        .background(model.palette.accent)
+                        .clipShape(Capsule())
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(KODEPressButtonStyle())
+                }
+
+                SparkCountBadge(count: model.sparkCount)
+                    .padding(.top, 2)
+
+                OwnNowPlayingCard()
+                    .padding(.horizontal, 16)
+
+                Text("KODE · sürüm \(KODEVersion.short)")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(model.palette.secondary.opacity(0.85))
+                    .padding(.top, 2)
             }
-            .buttonStyle(KODEPressButtonStyle())
+            .padding(.top, activeSpark != nil ? 4 : 10)
+            .padding(.bottom, 18)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 18)
         .background(model.palette.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(model.palette.hairline, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .stroke(
+                    activeSpark != nil
+                        ? AnyShapeStyle(
+                            LinearGradient(
+                                colors: [
+                                    activeSpark!.primaryColor.opacity(0.55),
+                                    model.palette.hairline,
+                                    activeSpark!.secondaryColor.opacity(0.40)
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        : AnyShapeStyle(model.palette.hairline),
+                    lineWidth: activeSpark != nil ? 1.2 : 1
+                )
+        )
         .padding(.horizontal, 16)
         .padding(.bottom, 18)
     }

@@ -1554,17 +1554,41 @@ struct ContactDetailSheet: View {
 
     private var hero: some View {
         VStack(spacing: 10) {
-            ZStack {
-                Circle()
-                    .fill(model.palette.elevated)
-                    .frame(width: 118, height: 118)
-                    .shadow(color: Color(hex: "22C55E").opacity(0.22), radius: 18)
-                KAvatar(
-                    name: live.shownName,
-                    personID: live.id,
-                    size: 96,
-                    animated: model.usesSparkAvatar(contact: live) && !model.settings.reduceMotion
-                )
+            if let sparkChar = live.effectiveSparkCharacter {
+                let peerAnimated = live.avatarAnimated && !model.settings.reduceMotion
+                let peerFrame = SparkFrameStyle.resolved(live.avatarFrame, for: sparkChar)
+                VStack(spacing: 0) {
+                    if let cover = live.effectiveProfileCover {
+                        SparkProfileCoverView(
+                            style: cover,
+                            height: 156,
+                            animated: peerAnimated,
+                            fadeToColor: model.palette.background
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .padding(.horizontal, 16)
+                    }
+                    SparkHeroProfileAvatar(
+                        character: sparkChar,
+                        frameStyle: peerFrame,
+                        size: 118,
+                        animated: peerAnimated
+                    )
+                    .padding(.top, live.effectiveProfileCover != nil ? -68 : 0)
+                }
+            } else {
+                ZStack {
+                    Circle()
+                        .fill(model.palette.elevated)
+                        .frame(width: 118, height: 118)
+                        .shadow(color: Color(hex: "22C55E").opacity(0.22), radius: 18)
+                    KAvatar(
+                        name: live.shownName,
+                        personID: live.id,
+                        size: 96,
+                        animated: model.usesSparkAvatar(contact: live) && !model.settings.reduceMotion
+                    )
+                }
             }
             Text(live.shownName)
                 .font(KODEType.title)
