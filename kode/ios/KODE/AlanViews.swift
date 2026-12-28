@@ -98,7 +98,7 @@ struct AlanlarView: View {
                 .background(model.palette.background)
             } else {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: KODESpace.listSection) {
                         HStack(spacing: 10) {
                             alanActionButton("Alan oluştur", icon: "plus.circle.fill") { showCreate = true }
                             alanActionButton("Bağlantı ile katıl", icon: "link") { showJoin = true }
@@ -179,7 +179,7 @@ struct AlanlarView: View {
             }
             .foregroundStyle(model.palette.text)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 12)
+            .padding(.vertical, KODESpace.listRow)
             .background(model.palette.surface)
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(
@@ -220,7 +220,8 @@ struct AlanlarView: View {
             }
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.vertical, KODESpace.listRow)
+        .frame(minHeight: KODESpace.listMinRow)
     }
 }
 
@@ -597,7 +598,8 @@ struct AlanDetailView: View {
                 Spacer()
             }
             .padding(.horizontal, 14)
-            .padding(.vertical, 10)
+            .padding(.vertical, KODESpace.listRow)
+            .frame(minHeight: KODESpace.listMinRow)
         }
         .buttonStyle(KODEPressButtonStyle())
         .contextMenu {
@@ -1515,7 +1517,7 @@ struct AlanSettingsView: View {
                             Spacer()
                         }
                         .listRowBackground(model.palette.surface)
-                        .listRowInsets(EdgeInsets(top: 10, leading: 14, bottom: 10, trailing: 14))
+                        .listRowInsets(EdgeInsets(top: KODESpace.listRow, leading: 14, bottom: KODESpace.listRow, trailing: 14))
                         .contextMenu {
                             if isAdmin {
                                 Button("Yeniden adlandır") {
@@ -1533,7 +1535,7 @@ struct AlanSettingsView: View {
                 }
                 .listStyle(.plain)
                 .scrollDisabled(true)
-                .frame(height: CGFloat(max(alan.rooms.count, 1)) * 48)
+                .frame(height: CGFloat(max(alan.rooms.count, 1)) * KODESpace.listMinRow)
                 .environment(\.editMode, .constant(isAdmin ? .active : .inactive))
                 if isAdmin, alan.rooms.count < KodeLimits.roomsPerAlanMax {
                     HStack {
@@ -1572,7 +1574,8 @@ struct AlanSettingsView: View {
                             Spacer()
                         }
                         .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
+                        .padding(.vertical, KODESpace.listRow)
+                        .frame(minHeight: KODESpace.listMinRow)
                     }
                     .buttonStyle(KODEPressButtonStyle())
                     KODEHairline()

@@ -253,17 +253,18 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func contactImage(_ contact: Contact) -> UIImage? {
-        guard !contact.avatarHidden, let file = contact.photoFile, let data = vault.readBlob(file) else { return nil }
+        guard !contact.avatarHidden, contact.avatarPreset != AvatarPreset.spark.rawValue,
+              let file = contact.photoFile, let data = vault.readBlob(file) else { return nil }
         return UIImage(data: data)
     }
 
     func profileThumbnail() -> Data? {
-        guard let image = profileImage(), let data = image.jpegData(compressionQuality: 0.72) else { return nil }
+        guard profile.avatarPreset != .spark, let image = profileImage(), let data = image.jpegData(compressionQuality: 0.72) else { return nil }
         return MediaSanitizer.squareThumbnail(from: data, side: 96)
     }
 
     func profileImage() -> UIImage? {
-        guard let file = profile.photoFile, let data = vault.readBlob(file) else { return nil }
+        guard profile.avatarPreset != .spark, let file = profile.photoFile, let data = vault.readBlob(file) else { return nil }
         return UIImage(data: data)
     }
 
@@ -351,7 +352,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     private func memberAvatarImage(_ personID: String) -> UIImage? {
-        guard let file = memberAvatarFiles[personID], let data = vault.readBlob(file) else { return nil }
+        guard memberAvatarPreset[personID] != AvatarPreset.spark.rawValue,
+              let file = memberAvatarFiles[personID], let data = vault.readBlob(file) else { return nil }
         return UIImage(data: data)
     }
 
@@ -1047,7 +1049,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     func applyMemberAvatar(_ wire: MemberAvatarWire) {
         memberAvatarPreset[wire.id] = wire.preset
         if let frame = wire.frame { memberAvatarFrame[wire.id] = frame } else { memberAvatarFrame.removeValue(forKey: wire.id) }
-        if let b64 = wire.photoB64, let data = Data(base64Encoded: b64), !data.isEmpty {
+        if wire.preset == AvatarPreset.spark.rawValue {
+            if let old = memberAvatarFiles[wire.id] { vault.deleteBlob(old) }
+            memberAvatarFiles.removeValue(forKey: wire.id)
+        } else if let b64 = wire.photoB64, let data = Data(base64Encoded: b64), !data.isEmpty {
             if let old = memberAvatarFiles[wire.id] { vault.deleteBlob(old) }
             memberAvatarFiles[wire.id] = vault.writeBlob(data, name: "member-\(wire.id).jpg")
         }
@@ -1082,7 +1087,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 contact.avatarPreset = style
             }
             contact.avatarFrame = shared.avatarFrame ?? (contact.avatarPreset == AvatarPreset.spark.rawValue ? "spark" : nil)
-            if let jpeg = shared.photoJPEG, !jpeg.isEmpty {
+            if contact.avatarPreset == AvatarPreset.spark.rawValue {
+                if let old = contact.photoFile { vault.deleteBlob(old) }
+                contact.photoFile = nil
+            } else if let jpeg = shared.photoJPEG, !jpeg.isEmpty {
                 if let old = contact.photoFile { vault.deleteBlob(old) }
                 contact.photoFile = vault.writeBlob(jpeg, name: "peer-\(contact.id).jpg")
             }
@@ -4901,12 +4909,12 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     func usesSparkAvatar(personID: String? = nil, contact: Contact? = nil) -> Bool {
         if let contact {
-            return contact.avatarPreset == AvatarPreset.spark.rawValue && contactImage(contact) == nil
+            return contact.avatarPreset == AvatarPreset.spark.rawValue
         }
         if personID == nil || personID == kodeID {
-            return profile.avatarPreset == .spark && profile.photoFile == nil
+            return profile.avatarPreset == .spark
         }
-        return avatarPreset(personID: personID) == AvatarPreset.spark.rawValue && avatarImage(personID: personID) == nil
+        return avatarPreset(personID: personID) == AvatarPreset.spark.rawValue
     }
 
     private func playClassicNudge(spark: Bool, from contact: Contact? = nil) {

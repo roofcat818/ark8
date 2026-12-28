@@ -97,10 +97,7 @@ struct SettingsHubView: View {
                     }
                     settingsFooter("Bir şey ters giderse sorun bildirimi cihazından çıkar; mesaj içeriği eklenmez.")
 
-                    settingsCard("Tehlikeli bölge") {
-                        hubButton("Hesabı imha et", "trash", tone: "F87171", danger: true) { confirmDestroy = true }
-                    }
-                    settingsFooter("İmha geri alınamaz.")
+                    destroyAccountSection
 
                     Text("KODE · uçtan uca şifreli")
                         .font(KODEType.caption.weight(.semibold))
@@ -306,7 +303,47 @@ struct SettingsHubView: View {
                 .foregroundStyle(model.palette.secondary)
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 11)
+        .padding(.vertical, KODESpace.listRow)
+        .frame(minHeight: KODESpace.listMinRow)
+    }
+
+    private var destroyAccountSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button {
+                confirmDestroy = true
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "trash")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(model.palette.danger)
+                        .frame(width: 30, height: 30)
+                        .background(model.palette.danger.opacity(0.16))
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    Text("Hesabı imha et")
+                        .font(KODEType.headline)
+                        .foregroundStyle(model.palette.danger)
+                    Spacer()
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, KODESpace.listRow)
+                .frame(maxWidth: .infinity, minHeight: KODESpace.listMinRow, alignment: .leading)
+                .background(model.palette.danger.opacity(0.10))
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(model.palette.danger.opacity(0.55), lineWidth: 1)
+                )
+            }
+            .buttonStyle(KODEPressButtonStyle())
+            .accessibilityLabel("Hesabı imha et")
+            Text("İmha geri alınamaz.")
+                .font(KODEType.caption)
+                .foregroundStyle(model.palette.danger.opacity(0.85))
+                .padding(.horizontal, 4)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, KODESpace.xl)
+        .padding(.bottom, KODESpace.sm)
     }
 }
 
@@ -506,6 +543,7 @@ struct BlockedContactsSettings: View {
                     Spacer()
                     Button("Engeli kaldır") { model.setBlocked(contact, false) }
                 }
+                .frame(minHeight: KODESpace.listMinRow)
             }
         }
         .scrollContentBackground(.hidden)

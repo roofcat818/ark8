@@ -8,6 +8,11 @@ enum KODESpace {
     static let md: CGFloat = 12
     static let lg: CGFloat = 16
     static let xl: CGFloat = 24
+    /// Vertical padding inside list rows on every tab and list screen.
+    static let listRow: CGFloat = 14
+    /// Gap between search, actions, and grouped sections.
+    static let listSection: CGFloat = 18
+    static let listMinRow: CGFloat = 72
 }
 
 enum KODERadius {
@@ -162,7 +167,7 @@ struct KODEGroupedCard<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             KODESectionHeader(title: title)
             VStack(spacing: 0) {
                 content
@@ -175,7 +180,7 @@ struct KODEGroupedCard<Content: View>: View {
             )
         }
         .padding(.horizontal, 16)
-        .padding(.bottom, 16)
+        .padding(.bottom, KODESpace.listSection)
     }
 }
 
@@ -582,7 +587,7 @@ struct KAvatar: View {
                             style: KODEAvatarStyle.from(preset: model.avatarPreset(personID: personID, name: name, callIdentity: callIdentity)),
                             size: size,
                             accent: model.palette.accent,
-                            animated: animated && !model.settings.reduceMotion
+                            animated: (animated || model.avatarPreset(personID: personID, name: name, callIdentity: callIdentity) == AvatarPreset.spark.rawValue) && !model.settings.reduceMotion
                         )
                     } else {
                         Text("?")
@@ -649,7 +654,8 @@ struct KTextField: View {
         TextField(placeholder, text: $text)
             .font(KODEType.body)
             .foregroundStyle(model.palette.text)
-            .padding(KODESpace.md)
+            .padding(.horizontal, KODESpace.md)
+            .padding(.vertical, KODESpace.listRow)
             .background(model.palette.surface)
             .clipShape(RoundedRectangle(cornerRadius: KODERadius.sm, style: .continuous))
     }

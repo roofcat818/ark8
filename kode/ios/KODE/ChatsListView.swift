@@ -34,12 +34,12 @@ struct ChatsListView: View {
     }
 
     private var chatList: some View {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: KODESpace.listSection) {
                 KTextField(placeholder: "Sohbetlerde ara", text: $chatQuery)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .padding(.horizontal, 16)
-                    .padding(.top, 8)
+                    .padding(.top, KODESpace.sm)
                 HStack(spacing: 8) {
                     KODEChip(title: "Tümü", selected: !unreadOnly && !groupsOnly) { unreadOnly = false; groupsOnly = false }
                     KODEChip(title: "Okunmamış", selected: unreadOnly) { unreadOnly = true; groupsOnly = false }
@@ -72,7 +72,7 @@ struct ChatsListView: View {
                             }
                         }
                         .listRowBackground(model.palette.surface)
-                        .listRowInsets(EdgeInsets(top: 8, leading: 14, bottom: 8, trailing: 14))
+                        .listRowInsets(EdgeInsets(top: KODESpace.sm, leading: 14, bottom: KODESpace.sm, trailing: 14))
                     }
                     if inboxItems.isEmpty {
                         KODEEmptyState(
@@ -98,10 +98,13 @@ struct ChatsListView: View {
                             }
                         }
                         .listRowBackground(model.palette.surface)
-                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+                        .listRowInsets(EdgeInsets(top: KODESpace.sm, leading: 4, bottom: KODESpace.sm, trailing: 8))
+                        .listRowSeparator(.hidden)
                     }
                 }
                 .listStyle(.plain)
+                .environment(\.defaultMinListRowHeight, KODESpace.listMinRow)
+                .navigationLinkIndicatorVisibility(.hidden)
                 .scrollContentBackground(.hidden)
                 .contentMargins(.top, 0, for: .scrollContent)
                 .contentMargins(.bottom, 88, for: .scrollContent)
@@ -262,13 +265,16 @@ struct ChatsListView: View {
             }
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.vertical, KODESpace.listRow)
+        .frame(maxWidth: .infinity, minHeight: KODESpace.listMinRow, alignment: .leading)
+        .contentShape(Rectangle())
         .overlay(alignment: .leading) {
             if model.unreadCount(for: thread) > 0 {
                 Rectangle().fill(model.palette.accent).frame(width: 3)
             }
         }
         return NavigationLink { GroupChatScreen(groupID: group.id) } label: { label }
+            .buttonStyle(.plain)
     }
 
     private func groupPreview(_ group: KodeGroup) -> String {
@@ -293,6 +299,7 @@ struct ChatsListView: View {
         } label: {
             chatRowLabel(contact)
         }
+        .buttonStyle(.plain)
         .contextMenu {
             Button(model.pinnedChatIDs.contains(contact.id) ? "Sabiti kaldır" : "Sabitle") { model.togglePin(contact.id) }
             Menu("Sessize al") {
@@ -341,7 +348,9 @@ struct ChatsListView: View {
                 }
             }
             .padding(.horizontal, 14)
-            .padding(.vertical, 10)
+            .padding(.vertical, KODESpace.listRow)
+            .frame(maxWidth: .infinity, minHeight: KODESpace.listMinRow, alignment: .leading)
+            .contentShape(Rectangle())
             .overlay(alignment: .leading) {
                 if model.unreadCount(for: contact.id) > 0 {
                     Rectangle().fill(model.palette.accent).frame(width: 3)
@@ -395,6 +404,8 @@ struct ArchivedChatsList: View {
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(model.palette.accent)
                     }
+                    .padding(.vertical, KODESpace.sm)
+                    .frame(minHeight: KODESpace.listMinRow)
                 }
                 .listRowBackground(model.palette.surface)
                 .swipeActions {
@@ -402,6 +413,7 @@ struct ArchivedChatsList: View {
                 }
             }
         }
+        .environment(\.defaultMinListRowHeight, KODESpace.listMinRow)
         .scrollContentBackground(.hidden)
         .background(model.palette.background)
         .navigationTitle("Arşiv")

@@ -11,7 +11,7 @@ struct KodeFeedView: View {
         NavigationStack {
             ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: KODESpace.md) {
+                VStack(alignment: .leading, spacing: KODESpace.listSection) {
                     Color.clear.frame(height: 1).id("feed-top")
                     stories
                     let posts = model.feedItems.filter { $0.kind != "story" && !$0.isExpired }

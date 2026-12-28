@@ -35,7 +35,7 @@ struct ContactsView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: KODESpace.listSection) {
                     KTextField(placeholder: "KODE ADI ile ara", text: $query)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -53,7 +53,8 @@ struct ContactsView: View {
                                 .foregroundStyle(model.palette.text)
                             Spacer()
                         }
-                        .padding(14)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, KODESpace.listRow)
                         .background(model.palette.surface)
                         .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
                     }
@@ -74,7 +75,8 @@ struct ContactsView: View {
                                     Button("Reddet", role: .destructive) { model.declineFriend(contact) }
                                         .font(.caption.weight(.semibold))
                                 }
-                                .padding(14)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, KODESpace.listRow)
                                 KODEHairline()
                             }
                         }
@@ -93,7 +95,8 @@ struct ContactsView: View {
                                     Button("Yeniden gönder") { model.resendFriendRequest(contact) }
                                         .font(.caption.weight(.semibold))
                                 }
-                                .padding(14)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, KODESpace.listRow)
                                 KODEHairline()
                             }
                         }
@@ -127,7 +130,7 @@ struct ContactsView: View {
                         }
                     }
                 }
-                .padding(.vertical, 12)
+                .padding(.vertical, KODESpace.listSection)
                 .padding(.bottom, 76)
             }
             .background(model.palette.background)
@@ -179,7 +182,8 @@ struct ContactsView: View {
             .foregroundStyle(model.palette.accent)
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.vertical, KODESpace.listRow)
+        .frame(minHeight: KODESpace.listMinRow)
         .opacity(offline ? 0.72 : 1)
     }
 

@@ -737,8 +737,8 @@ struct SettingsFooterText: View {
             .font(KODEType.caption)
             .foregroundStyle(model.palette.secondary)
             .padding(.horizontal, 22)
-            .padding(.bottom, 16)
-            .padding(.top, -8)
+            .padding(.bottom, KODESpace.listSection)
+            .padding(.top, -6)
     }
 }
 

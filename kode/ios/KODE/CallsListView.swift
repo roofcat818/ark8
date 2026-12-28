@@ -28,7 +28,7 @@ struct CallsHistoryView: View {
                         }
                     }
                 }
-                .padding(.vertical, 12)
+                .padding(.vertical, KODESpace.listSection)
             }
             .background(model.palette.background)
             .navigationTitle("Aramalar")
@@ -87,7 +87,8 @@ struct CallsHistoryView: View {
             }
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.vertical, KODESpace.listRow)
+        .frame(minHeight: KODESpace.listMinRow)
     }
 }
 
@@ -112,7 +113,7 @@ struct CallContactPickerSheet: View {
     }
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: KODESpace.listSection) {
             KTextField(placeholder: "Kişi ara", text: $query)
                 .textInputAutocapitalization(.never)
                 .padding(.horizontal, 14)
@@ -176,7 +177,8 @@ struct CallContactPickerSheet: View {
             .accessibilityLabel("Görüntülü")
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 8)
+        .padding(.vertical, KODESpace.listRow)
+        .frame(minHeight: KODESpace.listMinRow)
         .opacity(offline ? 0.55 : 1)
     }
 

@@ -248,7 +248,8 @@ struct GroupMembersSheet: View {
                                     }
                                 }
                                 .padding(.horizontal, 14)
-                                .padding(.vertical, 10)
+                                .padding(.vertical, KODESpace.listRow)
+                                .frame(minHeight: KODESpace.listMinRow)
                                 KODEHairline()
                             }
                         }
