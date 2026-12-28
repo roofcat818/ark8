@@ -86,8 +86,12 @@ struct SparkStoreSheet: View {
                                 .font(.caption.weight(.bold))
                             Text(model.sparkWishlist.isEmpty ? "Geçmiş" : "İstek (\(model.sparkWishlist.count))")
                                 .font(.caption.weight(.bold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                                .fixedSize(horizontal: true, vertical: false)
                         }
                         .foregroundStyle(KODESparkPalette.gradient)
+                        .fixedSize(horizontal: true, vertical: false)
                     }
                     .buttonStyle(KODEPressButtonStyle())
                 }
