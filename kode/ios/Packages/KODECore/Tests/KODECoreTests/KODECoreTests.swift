@@ -1906,4 +1906,67 @@ final class KODECoreTests: XCTestCase {
         XCTAssertEqual(SparkPoints.balanceFifths(earnedFifths: 3, spent: 2), 0)
     }
 
+
+    func testDumanAndPeraCatalogIndependentOwnershipAndAssets() {
+        XCTAssertEqual(SparkStoreCatalog.dumanAvatarItemID, "spark_avatar_duman")
+        XCTAssertEqual(SparkStoreCatalog.peraAvatarItemID, "spark_avatar_pera")
+        XCTAssertEqual(SparkStoreCatalog.dumanAvatarPrice, 1)
+        XCTAssertEqual(SparkStoreCatalog.peraAvatarPrice, 1)
+        XCTAssertEqual(SparkStoreCatalog.dumanAvatarFinalPrice, 50)
+        XCTAssertEqual(SparkStoreCatalog.peraAvatarFinalPrice, 50)
+
+        XCTAssertEqual(SparkStoreCatalog.requiredItemID(forAvatarPreset: "duman"), "spark_avatar_duman")
+        XCTAssertEqual(SparkStoreCatalog.requiredItemID(forAvatarPreset: "pera"), "spark_avatar_pera")
+        XCTAssertTrue(SparkStoreCatalog.isSparkPremiumPreset("duman"))
+        XCTAssertTrue(SparkStoreCatalog.isSparkPremiumPreset("pera"))
+        XCTAssertTrue(SparkStoreCatalog.isSparkCharacterPreset("duman"))
+        XCTAssertTrue(SparkStoreCatalog.isSparkCharacterPreset("pera"))
+        XCTAssertFalse(SparkStoreCatalog.isSparkCharacterPreset("spark"))
+
+        // 10 unique stickers per character + strict independent ownership
+        for ch in SparkCharacterID.allCases {
+            let pack = SparkSticker.all(for: ch)
+            XCTAssertEqual(pack.count, 10)
+            XCTAssertEqual(Set(pack.map(\.stickerID)).count, 10)
+            for s in pack {
+                let wire = KODEStickerWire.encode(s)
+                XCTAssertEqual(KODEStickerWire.parseAny(wire), s)
+                XCTAssertEqual(KODEStickerWire.previewText(for: wire), "\(ch.displayName) · \(s.caption)")
+            }
+            // Owning only another character must NOT unlock this pack
+            let others = Set(SparkCharacterID.allCases.filter { $0 != ch }.map(\.storeItemID))
+            XCTAssertFalse(KODEStickerWire.canSend(pack: ch.rawValue, ownedItems: others))
+            XCTAssertTrue(KODEStickerWire.canSend(pack: ch.rawValue, ownedItems: [ch.storeItemID]))
+        }
+
+        // 4 unique frames per character + 3 premium invite cards per character
+        for ch in SparkCharacterID.allCases {
+            XCTAssertEqual(SparkFrameStyle.styles(for: ch).count, 4)
+            XCTAssertEqual(SparkInviteCardStyle.styles(for: ch).filter(\.isPremium).count, 3)
+            // Frame fallback stays within the character's own set
+            XCTAssertEqual(SparkFrameStyle.resolved("invalid_frame", for: ch), ch.defaultFrameStyle)
+        }
+
+        // Invite card ownership isolation
+        XCTAssertEqual(
+            SparkInviteCardStyle.effectiveForSender(
+                selected: SparkInviteCardStyle.dumanEmber.rawValue,
+                ownedItems: [SparkStoreCatalog.peraAvatarItemID],
+                alanCharacter: nil
+            ),
+            .classic
+        )
+        XCTAssertEqual(
+            SparkInviteCardStyle.effectiveForSender(
+                selected: SparkInviteCardStyle.dumanEmber.rawValue,
+                ownedItems: [SparkStoreCatalog.dumanAvatarItemID],
+                alanCharacter: nil
+            ),
+            .dumanEmber
+        )
+        XCTAssertEqual(
+            SparkInviteCardStyle.resolvedForDisplay(cardStyle: nil, alanCharacter: .pera),
+            .peraRibbon
+        )
+    }
 }

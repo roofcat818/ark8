@@ -10,9 +10,10 @@ struct IncomingCallView: View {
         model.contacts.first(where: { $0.id == call.contactID })
     }
 
-    private var mistikCall: Bool {
-        model.callUsesMistikAnimation(contactID: call.contactID)
+    private var sparkCallChar: SparkCharacterID? {
+        model.callSparkCharacter(contactID: call.contactID)
     }
+    private var mistikCall: Bool { sparkCallChar == .mistik }
 
     private var sparkCaller: Bool {
         !mistikCall && model.usesSparkAvatar(personID: call.contactID)
@@ -62,8 +63,8 @@ struct IncomingCallView: View {
 
     @ViewBuilder
     private var background: some View {
-        if mistikCall {
-            MistikCallBackdrop(quiet: quiet)
+        if let sparkCallChar {
+            SparkCallBackdrop(character: sparkCallChar, quiet: quiet)
         } else if sparkCaller {
             TimelineView(.animation(minimumInterval: quiet ? 10 : 1.0 / 24.0, paused: quiet)) { context in
                 let t = context.date.timeIntervalSinceReferenceDate

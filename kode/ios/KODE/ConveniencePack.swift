@@ -511,6 +511,17 @@ struct InviteCard: View {
     var mistikAvatar: Bool = false
     var mistikFrameStyle: MistikFrameStyle = .prismatic
     var cardStyle: MistikInviteCardStyle = .classic
+    var sparkAvatarCharacter: SparkCharacterID? = nil
+    var sparkFrameStyle: SparkFrameStyle? = nil
+    var sparkCardStyle: SparkInviteCardStyle? = nil
+
+    private var effectiveAvatarCharacter: SparkCharacterID? {
+        sparkAvatarCharacter ?? (mistikAvatar ? .mistik : nil)
+    }
+
+    private var effectiveCardStyle: SparkInviteCardStyle {
+        sparkCardStyle ?? SparkInviteCardStyle.resolved(cardStyle.rawValue)
+    }
     var statusText: String? = nil
     var statusIsError: Bool = false
     var showsActions: Bool = false
@@ -519,41 +530,53 @@ struct InviteCard: View {
     var onDecline: () -> Void = {}
 
     private var accentColors: [Color] {
-        switch cardStyle {
+        switch effectiveCardStyle {
         case .classic:
             return [model.palette.accent, model.palette.accent]
-        case .prism:
+        case .mistikPrism:
             return [MistikPalette.turquoise, MistikPalette.hotPink, MistikPalette.gold]
-        case .aurora:
+        case .mistikAurora:
             return [Color(hex: "22C55E"), Color(hex: "6EE7A8"), Color(hex: "38BDF8")]
-        case .stardust:
+        case .mistikStardust:
             return [Color(hex: "F5B544"), Color(hex: "FDE68A"), Color(hex: "FB923C")]
+        case .dumanEmber:
+            return [DumanPalette.amber, DumanPalette.flame, DumanPalette.violet]
+        case .dumanCabaret:
+            return [DumanPalette.burgundy, DumanPalette.amber, DumanPalette.lime]
+        case .dumanVelvet:
+            return [DumanPalette.violet, DumanPalette.teal, DumanPalette.amber]
+        case .peraRibbon:
+            return [PeraPalette.pink, PeraPalette.crimson, PeraPalette.pastelPink]
+        case .peraMirror:
+            return [PeraPalette.sky, PeraPalette.amber, PeraPalette.pink]
+        case .peraPorcelain:
+            return [PeraPalette.porcelain, PeraPalette.pink, PeraPalette.teal]
         }
     }
 
     private var cardBackground: some View {
         Group {
-            switch cardStyle {
+            switch effectiveCardStyle {
             case .classic:
                 model.palette.surface
-            case .prism:
-                LinearGradient(
-                    colors: [Color(hex: "141D30"), Color(hex: "1E1733"), Color(hex: "131B29")],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-            case .aurora:
-                LinearGradient(
-                    colors: [Color(hex: "0E1F21"), Color(hex: "131B29"), Color(hex: "122536")],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-            case .stardust:
-                LinearGradient(
-                    colors: [Color(hex: "221B12"), Color(hex: "171D2B"), Color(hex: "131B29")],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
+            case .mistikPrism:
+                LinearGradient(colors: [Color(hex: "141D30"), Color(hex: "1E1733"), Color(hex: "131B29")], startPoint: .topLeading, endPoint: .bottomTrailing)
+            case .mistikAurora:
+                LinearGradient(colors: [Color(hex: "0E1F21"), Color(hex: "131B29"), Color(hex: "122536")], startPoint: .topLeading, endPoint: .bottomTrailing)
+            case .mistikStardust:
+                LinearGradient(colors: [Color(hex: "221B12"), Color(hex: "171D2B"), Color(hex: "131B29")], startPoint: .topLeading, endPoint: .bottomTrailing)
+            case .dumanEmber:
+                LinearGradient(colors: [Color(hex: "241418"), Color(hex: "191124"), Color(hex: "120F1C")], startPoint: .topLeading, endPoint: .bottomTrailing)
+            case .dumanCabaret:
+                LinearGradient(colors: [Color(hex: "25111B"), Color(hex: "1A161F"), Color(hex: "11181F")], startPoint: .topLeading, endPoint: .bottomTrailing)
+            case .dumanVelvet:
+                LinearGradient(colors: [Color(hex: "1B122A"), Color(hex: "131E29"), Color(hex: "111320")], startPoint: .topLeading, endPoint: .bottomTrailing)
+            case .peraRibbon:
+                LinearGradient(colors: [Color(hex: "26111F"), Color(hex: "1A1324"), Color(hex: "131726")], startPoint: .topLeading, endPoint: .bottomTrailing)
+            case .peraMirror:
+                LinearGradient(colors: [Color(hex: "111E2D"), Color(hex: "1E1528"), Color(hex: "231A14")], startPoint: .topLeading, endPoint: .bottomTrailing)
+            case .peraPorcelain:
+                LinearGradient(colors: [Color(hex: "241922"), Color(hex: "171C28"), Color(hex: "122026")], startPoint: .topLeading, endPoint: .bottomTrailing)
             }
         }
     }
@@ -562,7 +585,7 @@ struct InviteCard: View {
         if statusIsError {
             return AnyShapeStyle(Color(hex: "F87171").opacity(0.65))
         }
-        if cardStyle.isPremium {
+        if effectiveCardStyle.isPremium {
             return AnyShapeStyle(
                 LinearGradient(
                     colors: accentColors.map { $0.opacity(0.85) },
@@ -576,7 +599,7 @@ struct InviteCard: View {
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
-            if cardStyle.isPremium {
+            if effectiveCardStyle.isPremium {
                 HStack(spacing: 4) {
                     Image(systemName: "sparkle")
                         .font(.system(size: 10, weight: .bold))
@@ -592,11 +615,11 @@ struct InviteCard: View {
             }
 
             VStack(alignment: .leading, spacing: 12) {
-                if cardStyle.isPremium {
+                if effectiveCardStyle.isPremium {
                     HStack(spacing: 5) {
                         Image(systemName: "sparkle")
                             .font(.system(size: 9, weight: .bold))
-                        Text("Sparkle Mıstık · \(cardStyle.title)")
+                        Text("\(effectiveCardStyle.badgeLabel) · \(effectiveCardStyle.title)")
                             .font(.system(size: 10, weight: .semibold, design: .rounded))
                     }
                     .foregroundStyle(accentColors.first ?? MistikPalette.gold)
@@ -611,12 +634,8 @@ struct InviteCard: View {
 
                 HStack(spacing: 12) {
                     Group {
-                        if mistikAvatar {
-                            MistikProfileBadge(
-                                size: 52,
-                                animated: !model.settings.reduceMotion,
-                                frameStyle: mistikFrameStyle
-                            )
+                        if let ch = effectiveAvatarCharacter {
+                            SparkAlanEmblemBadge(character: ch, size: 52, animated: !model.settings.reduceMotion)
                         } else if let iconJPEG, let image = UIImage(data: iconJPEG) {
                             Image(uiImage: image)
                                 .resizable()
@@ -715,6 +734,9 @@ struct AlanLinkInviteCard: View {
     @State private var mistikAvatar = false
     @State private var mistikFrameStyle: MistikFrameStyle = .prismatic
     @State private var cardStyle: MistikInviteCardStyle = .classic
+    @State private var sparkAvatarCharacter: SparkCharacterID? = nil
+    @State private var sparkFrameStyle: SparkFrameStyle? = nil
+    @State private var sparkCardStyle: SparkInviteCardStyle = .classic
     @State private var alanID: String?
     @State private var localStatus: String?
 
@@ -734,6 +756,9 @@ struct AlanLinkInviteCard: View {
             mistikAvatar: mistikAvatar,
             mistikFrameStyle: mistikFrameStyle,
             cardStyle: cardStyle,
+            sparkAvatarCharacter: sparkAvatarCharacter,
+            sparkFrameStyle: sparkFrameStyle,
+            sparkCardStyle: sparkCardStyle,
             statusText: statusText,
             statusIsError: message.outgoing && message.status == .failed,
             showsActions: showsActions,
@@ -777,9 +802,12 @@ struct AlanLinkInviteCard: View {
         iconJPEG = alan.iconJPEG
         mistikAvatar = alan.usesMistikAvatar
         mistikFrameStyle = MistikFrameStyle.resolved(alan.iconFrameStyle)
-        cardStyle = MistikInviteCardStyle.resolvedForDisplay(
+        cardStyle = MistikInviteCardStyle.resolved(alan.inviteCardStyle)
+        sparkAvatarCharacter = alan.sparkAvatarCharacter
+        sparkFrameStyle = alan.sparkAvatarCharacter.map { SparkFrameStyle.resolved(alan.iconFrameStyle, for: $0) }
+        sparkCardStyle = SparkInviteCardStyle.resolvedForDisplay(
             cardStyle: alan.inviteCardStyle,
-            alanUsesMistikAvatar: alan.usesMistikAvatar
+            alanCharacter: alan.sparkAvatarCharacter
         )
         alanID = alan.id
         detail = "\(alan.members.count)/\(KodeLimits.alanMembersMax) üye"
@@ -1297,8 +1325,8 @@ struct NudgeComposerButton: View {
                         .frame(width: 44, height: 44)
                         .shadow(color: decision.allowed ? model.palette.accent.opacity(0.55) : .clear, radius: 10)
                     if decision.allowed {
-                        if model.usesSparkleMistikVibrationIcon {
-                            MistikVibrationIcon(side: 30)
+                        if let ch = model.activeSparkCharacter {
+                            SparkVibrationIcon(character: ch, side: 30)
                         } else {
                             Image(systemName: "iphone.radiowaves.left.and.right")
                                 .font(.system(size: 18, weight: .bold))

@@ -114,6 +114,10 @@ struct ChatScreen: View {
                     model.sendMistikSticker(sticker, to: contact, replyTo: replyTo?.id)
                     replyTo = nil
                     showDrawer = false
+                }, onSparkSticker: { sticker in
+                    model.sendSparkSticker(sticker, to: contact, replyTo: replyTo?.id)
+                    replyTo = nil
+                    showDrawer = false
                 }) }
                 if showGIF { GIFDrawer { gif in
                     model.sendGIF(gif, to: contact)
@@ -291,12 +295,13 @@ struct ChatScreen: View {
             hasInvite: invite != nil,
             alreadyMember: already
         )
-        let resolvedCardStyle = alan.map {
-            MistikInviteCardStyle.resolvedForDisplay(
-                cardStyle: $0.inviteCardStyle,
-                alanUsesMistikAvatar: $0.usesMistikAvatar
-            )
-        } ?? .classic
+        let alanSparkChar = alan?.sparkAvatarCharacter
+        let resolvedSparkCard = SparkInviteCardStyle.resolvedForDisplay(
+            cardStyle: alan?.inviteCardStyle,
+            alanCharacter: alanSparkChar
+        )
+        let resolvedSparkFrame = alanSparkChar.map { SparkFrameStyle.resolved(alan?.iconFrameStyle, for: $0) }
+        let resolvedCardStyle = MistikInviteCardStyle.resolved(alan?.inviteCardStyle)
         let resolvedFrameStyle = MistikFrameStyle.resolved(alan?.iconFrameStyle)
         return InviteCard(
             title: title,
@@ -306,6 +311,9 @@ struct ChatScreen: View {
             mistikAvatar: alan?.usesMistikAvatar ?? false,
             mistikFrameStyle: resolvedFrameStyle,
             cardStyle: resolvedCardStyle,
+            sparkAvatarCharacter: alanSparkChar,
+            sparkFrameStyle: resolvedSparkFrame,
+            sparkCardStyle: resolvedSparkCard,
             statusText: status,
             statusIsError: message.outgoing && message.status == .failed,
             showsActions: showsActions,
@@ -598,8 +606,8 @@ struct ChatScreen: View {
                     }
                 } else if message.kind == .videoNote {
                     VideoNoteBubble(message: message)
-                } else if message.kind == .text, let sticker = KODEStickerWire.parse(message.text) {
-                    MistikStickerBubble(sticker: sticker, outgoing: message.outgoing)
+                } else if message.kind == .text, let sticker = KODEStickerWire.parseAny(message.text) {
+                    SparkStickerBubble(sticker: sticker, outgoing: message.outgoing)
                 } else if message.kind == .text, ChatKodeLink.isRemoteMediaMessage(message.text) {
                     GIFBubble(url: GIFProxy.displayURL(message.text))
                 } else if message.kind == .feedVideo, let card = message.feedCard {
@@ -1322,13 +1330,18 @@ struct GIFBubble: View {
 struct EmojiStickerDrawer: View {
     var onEmoji: (String) -> Void
     var onMistikSticker: ((MistikSticker) -> Void)? = nil
+    var onSparkSticker: ((SparkSticker) -> Void)? = nil
     @State private var query = ""
     @State private var category = "Yüzler"
     @State private var recents: [String] = UserDefaults.standard.stringArray(forKey: "kode.emoji.recents") ?? []
 
+    private var activeStickerCharacter: SparkCharacterID? {
+        SparkCharacterID.allCases.first(where: { $0.displayName == category })
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if category != "Sparkle Mıstık" {
+            if activeStickerCharacter == nil {
                 TextField("Emoji ara", text: $query)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -1342,8 +1355,10 @@ struct EmojiStickerDrawer: View {
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack {
-                    if onMistikSticker != nil {
-                        chip("Sparkle Mıstık")
+                    if onSparkSticker != nil || onMistikSticker != nil {
+                        ForEach(SparkCharacterID.allCases) { ch in
+                            chip(ch.displayName)
+                        }
                     }
                     chip("Son Kullanılanlar")
                     ForEach(EmojiCatalog.categories, id: \.0) { item in
@@ -1352,8 +1367,18 @@ struct EmojiStickerDrawer: View {
                 }
             }
             ScrollView {
-                if category == "Sparkle Mıstık", let onMistikSticker {
-                    MistikStickerPackGrid(onSelect: onMistikSticker)
+                if let ch = activeStickerCharacter {
+                    if let onSparkSticker {
+                        SparkStickerPackGrid(character: ch, onSelect: onSparkSticker)
+                    } else if ch == .mistik, let onMistikSticker {
+                        MistikStickerPackGrid(onSelect: onMistikSticker)
+                    } else {
+                        SparkStickerPackGrid(character: ch) { sticker in
+                            if let legacy = MistikSticker.find(id: sticker.stickerID) {
+                                onMistikSticker?(legacy)
+                            }
+                        }
+                    }
                 } else {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 8), spacing: 8) {
                         ForEach(visibleEmojis, id: \.self) { item in
@@ -1586,7 +1611,7 @@ struct ContactDetailSheet: View {
                 "Titreşim",
                 icon: "iphone.radiowaves.left.and.right",
                 disabled: live.blocked,
-                mistikVibration: model.usesSparkleMistikVibrationIcon
+                sparkVibration: model.activeSparkCharacter
             ) {
                 dismiss()
                 model.sendNudge(to: live)
@@ -1618,12 +1643,12 @@ struct ContactDetailSheet: View {
         }
     }
 
-    private func quickAction(_ title: String, icon: String, disabled: Bool = false, mistikVibration: Bool = false, action: @escaping () -> Void) -> some View {
+    private func quickAction(_ title: String, icon: String, disabled: Bool = false, sparkVibration: SparkCharacterID? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 8) {
                 Group {
-                    if mistikVibration && !disabled {
-                        MistikVibrationIcon(side: 36)
+                    if let ch = sparkVibration, !disabled {
+                        SparkVibrationIcon(character: ch, side: 36)
                     } else {
                         Image(systemName: icon)
                             .font(.system(size: 18, weight: .bold))
@@ -1635,11 +1660,14 @@ struct ContactDetailSheet: View {
                     Circle().fill(
                         disabled
                         ? model.palette.elevated
-                        : (mistikVibration ? model.palette.surface : Color(hex: "22C55E"))
+                        : (sparkVibration != nil ? model.palette.surface : Color(hex: "22C55E"))
                     )
                 )
                 .overlay(
-                    Circle().stroke(mistikVibration && !disabled ? MistikPalette.gold.opacity(0.55) : Color.clear, lineWidth: 1)
+                    Circle().stroke(
+                        (sparkVibration != nil && !disabled) ? (sparkVibration?.primaryColor.opacity(0.6) ?? Color.clear) : Color.clear,
+                        lineWidth: 1
+                    )
                 )
                 .shadow(color: disabled ? .clear : Color(hex: "22C55E").opacity(0.35), radius: 10)
                 Text(title)

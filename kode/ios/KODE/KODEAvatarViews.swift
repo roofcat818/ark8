@@ -91,6 +91,8 @@ struct KODEMascotAvatar: View {
         case .classicOne: return "person.fill"
         case .classicTwo: return "moon.fill"
         case .spark, .mistik: return "sparkles"
+        case .duman: return "flame.fill"
+        case .pera: return "eyes"
         }
     }
 }
@@ -101,8 +103,8 @@ struct AvatarFrameRing: View {
     var animated: Bool = true
 
     var body: some View {
-        if frameID == "mistik" {
-            // The Mistik frame is drawn inside MistikProfileBadge.
+        if SparkCharacterID.from(frameID: frameID) != nil {
+            // Spark character frames are drawn inside SparkCharacterBadge.
             EmptyView()
         } else if frameID == "spark" {
             TimelineView(.animation(minimumInterval: animated ? 1.0 / 20.0 : 10, paused: !animated)) { context in
@@ -134,8 +136,9 @@ struct AvatarPresetPicker: View {
     }
 
     var body: some View {
-        HStack(spacing: 10) {
-            ForEach(shownPresets) { preset in
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                ForEach(shownPresets) { preset in
                 let locked = preset.requiredStoreItemID.map { !model.ownedSparkItems.contains($0) } ?? false
                 Button {
                     if locked {
@@ -146,8 +149,14 @@ struct AvatarPresetPicker: View {
                 } label: {
                     VStack(spacing: 6) {
                         ZStack {
-                            if preset == .mistik {
-                                MistikProfileBadge(size: 54, animated: !model.settings.reduceMotion)
+                            if let ch = preset.sparkCharacter {
+                                SparkCharacterBadge(
+                                    character: ch,
+                                    size: 54,
+                                    animated: !model.settings.reduceMotion,
+                                    interactive: false,
+                                    frameStyle: model.profile.frameStyle(for: ch)
+                                )
                             } else {
                                 KODEMascotAvatar(style: KODEAvatarStyle.from(preset: preset), size: 54, accent: model.palette.accent, animated: preset.isSparkPremium && !model.settings.reduceMotion)
                                 AvatarFrameRing(frameID: preset.frameID, size: 54, animated: !model.settings.reduceMotion)
@@ -159,6 +168,7 @@ struct AvatarPresetPicker: View {
                                     .shadow(color: Color(hex: "F5B544").opacity(0.8), radius: 6)
                             }
                         }
+                        .allowsHitTesting(false)
                         Text(preset.turkishLabel).font(.caption2.weight(.semibold))
                         if locked {
                             Text("Mağaza")
@@ -169,9 +179,12 @@ struct AvatarPresetPicker: View {
                     .padding(8)
                     .background(model.profile.avatarPreset == preset && model.profile.photoFile == nil ? model.palette.accent.opacity(0.22) : model.palette.elevated)
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
                 .buttonStyle(KODEPressButtonStyle())
+                }
             }
+            .padding(.vertical, 2)
         }
     }
 }

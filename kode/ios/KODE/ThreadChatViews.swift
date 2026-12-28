@@ -138,6 +138,16 @@ struct ThreadChatScreen: View {
                         onSend(KODEStickerWire.encode(sticker), replyTo?.id, false)
                         replyTo = nil
                         showDrawer = false
+                    }, onSparkSticker: { sticker in
+                        guard KODEStickerWire.canSend(pack: sticker.packID, ownedItems: model.ownedSparkItems) else {
+                            model.toast = "Bu çıkartmalar \(sticker.character.displayName) paketiyle açılır"
+                            model.showSpark = true
+                            return
+                        }
+                        model.haptics.playSparkCharacterEffectSound(sticker.character)
+                        onSend(KODEStickerWire.encode(sticker), replyTo?.id, false)
+                        replyTo = nil
+                        showDrawer = false
                     })
                 }
                 if showGIF {
@@ -296,8 +306,8 @@ struct ThreadChatScreen: View {
                     )
                 } else if let username = ChatRenderRules.contactCardUsername(kind: message.kind.rawValue, payloadJSON: message.payloadJSON) {
                     ProfileLinkCard(username: username)
-                } else if let sticker = KODEStickerWire.parse(message.text) {
-                    MistikStickerBubble(sticker: sticker, outgoing: message.outgoing)
+                } else if let sticker = KODEStickerWire.parseAny(message.text) {
+                    SparkStickerBubble(sticker: sticker, outgoing: message.outgoing)
                 } else if let card = MediaCard.parse(message.text) {
                     MediaBubble(message: message)
                         .accessibilityLabel(card.name)

@@ -201,20 +201,23 @@ struct KODEPersistentTopBar: View {
             Button { model.showSettings = true } label: {
                 HStack(spacing: compact ? 8 : 10) {
                     KODELogo(size: logoSide)
-                    // Own profile avatar on every tab, Akis included. Not staticRender,
-                    // so Sparkle Mistik stays animated (unless the owner chose Hareketsiz).
+                        .allowsHitTesting(false)
+                    // Own profile avatar on every tab, Akis included. Inner gestures disabled
+                    // inside this capsule so tapping K, the avatar, or between them opens Settings.
                     KAvatar(
                         name: model.ownFeedAuthorName(),
                         personID: model.kodeID,
                         size: headerAvatarSide,
                         animated: true
                     )
+                    .allowsHitTesting(false)
                 }
                 .padding(.horizontal, 11)
                 .padding(.vertical, 6)
                 .background(Color(hex: "1A2436").opacity(0.92))
                 .clipShape(Capsule())
                 .overlay(Capsule().stroke(Color(hex: "243047"), lineWidth: 1))
+                .contentShape(Capsule())
             }
             .buttonStyle(KODEPressButtonStyle())
             .accessibilityLabel("Ayarlar")

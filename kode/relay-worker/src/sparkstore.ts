@@ -6,15 +6,21 @@ const REQUEST_RE = /^[A-Za-z0-9_-]{8,64}$/;
 
 export const SPARK_AVATAR_ITEM = "spark_avatar";
 export const SPARK_AVATAR_MISTIK_ITEM = "spark_avatar_mistik";
+export const SPARK_AVATAR_DUMAN_ITEM = "spark_avatar_duman";
+export const SPARK_AVATAR_PERA_ITEM = "spark_avatar_pera";
 export const SPARK_AVATAR_PRICE_FINAL = 50;
 export const SPARK_AVATAR_PRICE_TEST = 1;
 /** Active store price. Test builds spend 1 Spark; shipping price is 50. */
 export const SPARK_AVATAR_PRICE = SPARK_AVATAR_PRICE_TEST;
 export const SPARK_AVATAR_MISTIK_PRICE = SPARK_AVATAR_PRICE_TEST;
+export const SPARK_AVATAR_DUMAN_PRICE = SPARK_AVATAR_PRICE_TEST;
+export const SPARK_AVATAR_PERA_PRICE = SPARK_AVATAR_PRICE_TEST;
 
 const CATALOG: Record<string, number> = {
   [SPARK_AVATAR_ITEM]: SPARK_AVATAR_PRICE,
   [SPARK_AVATAR_MISTIK_ITEM]: SPARK_AVATAR_MISTIK_PRICE,
+  [SPARK_AVATAR_DUMAN_ITEM]: SPARK_AVATAR_DUMAN_PRICE,
+  [SPARK_AVATAR_PERA_ITEM]: SPARK_AVATAR_PERA_PRICE,
 };
 
 export type StoreSnapshot = {

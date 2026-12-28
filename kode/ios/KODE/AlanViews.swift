@@ -1013,6 +1013,10 @@ struct AlanRoomChatScreen: View {
                             model.sendAlanMistikSticker(sticker, alan: alan, room: room, replyTo: replyTo?.id)
                             replyTo = nil
                             showDrawer = false
+                        }, onSparkSticker: { sticker in
+                            model.sendAlanSparkSticker(sticker, alan: alan, room: room, replyTo: replyTo?.id)
+                            replyTo = nil
+                            showDrawer = false
                         })
                     }
                     if showGIF {
@@ -1320,8 +1324,8 @@ struct AlanRoomChatScreen: View {
                 .foregroundStyle(model.palette.secondary)
         } else if message.kind == .voice || ChatRenderRules.isVoiceMedia(message.text) {
             VoiceNoteBubble(message: message)
-        } else if let sticker = KODEStickerWire.parse(message.text) {
-            MistikStickerBubble(sticker: sticker, outgoing: message.outgoing)
+        } else if let sticker = KODEStickerWire.parseAny(message.text) {
+            SparkStickerBubble(sticker: sticker, outgoing: message.outgoing)
         } else if MediaCard.parse(message.text) != nil {
             MediaBubble(message: message)
         } else if ChatKodeLink.isRemoteMediaMessage(message.text) {
@@ -1508,9 +1512,12 @@ struct AlanIconView: View {
 
     var body: some View {
         Group {
-            if alan.usesMistikAvatar {
-                // Animated, framed Sparkle Mistik Alan avatar, fitted inside the same circle.
-                MistikProfileBadge(size: size, animated: !model.settings.reduceMotion, frameStyle: MistikFrameStyle.resolved(alan.iconFrameStyle))
+            if let ch = alan.sparkAvatarCharacter {
+                SparkAlanEmblemBadge(
+                    character: ch,
+                    size: size,
+                    animated: !model.settings.reduceMotion
+                )
             } else if let data = alan.iconJPEG, let image = UIImage(data: data) {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
@@ -1693,11 +1700,11 @@ struct AlanSettingsView: View {
     /// Alan photo + animated Alan avatar. Visible to every member; only admins can change it.
     private func alanPhotoCard(_ alan: KodeAlan) -> some View {
         let preview = previewAlan(alan)
-        let mistikSelected = iconStyle == AlanDefaults.mistikIconStyle
+        let selectedSparkChar = SparkCharacterID.from(presetRaw: iconStyle)
         return KODEGroupedCard(title: "Alan Fotoğrafı") {
             VStack(spacing: 14) {
                 AlanIconView(alan: preview, size: 96)
-                Text(mistikSelected ? "Hareketli Sparkle Mıstık avatarı kullanılıyor" : (iconJPEG != nil ? "Alan fotoğrafı kullanılıyor" : "Alan fotoğrafı yok"))
+                Text(selectedSparkChar != nil ? "Hareketli \(selectedSparkChar!.displayName) avatarı kullanılıyor" : (iconJPEG != nil ? "Alan fotoğrafı kullanılıyor" : "Alan fotoğrafı yok"))
                     .font(KODEType.caption)
                     .foregroundStyle(model.palette.secondary)
                 if isAdmin {
@@ -1730,45 +1737,58 @@ struct AlanSettingsView: View {
                         .buttonStyle(KODEPressButtonStyle())
                     }
                     KODEHairline()
-                    HStack(spacing: 10) {
-                        alanAvatarChoice(
-                            title: "Fotoğraf / harf",
-                            selected: !mistikSelected,
-                            locked: false
-                        ) {
-                            iconStyle = nil
-                        } icon: {
-                            Group {
-                                if let data = iconJPEG, let image = UIImage(data: data) {
-                                    Image(uiImage: image).resizable().scaledToFill()
-                                } else {
-                                    Text(String((nameDraft.isEmpty ? alan.name : nameDraft).prefix(1)).uppercased())
-                                        .font(.title3.weight(.bold))
-                                        .foregroundStyle(model.palette.onAccent)
-                                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                        .background(model.palette.accent)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            alanAvatarChoice(
+                                title: "Fotoğraf / harf",
+                                selected: selectedSparkChar == nil,
+                                locked: false
+                            ) {
+                                iconStyle = nil
+                            } icon: {
+                                Group {
+                                    if let data = iconJPEG, let image = UIImage(data: data) {
+                                        Image(uiImage: image).resizable().scaledToFill()
+                                    } else {
+                                        Text(String((nameDraft.isEmpty ? alan.name : nameDraft).prefix(1)).uppercased())
+                                            .font(.title3.weight(.bold))
+                                            .foregroundStyle(model.palette.onAccent)
+                                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                            .background(model.palette.accent)
+                                    }
                                 }
+                                .frame(width: 54, height: 54)
+                                .clipShape(Circle())
                             }
-                            .frame(width: 54, height: 54)
-                            .clipShape(Circle())
-                        }
-                        alanAvatarChoice(
-                            title: SparkStoreCatalog.mistikCharacterName,
-                            selected: mistikSelected,
-                            locked: !ownsMistik
-                        ) {
-                            if ownsMistik {
-                                iconStyle = AlanDefaults.mistikIconStyle
-                            } else {
-                                model.showSpark = true
+                            .frame(width: 104)
+
+                            ForEach(SparkCharacterID.allCases) { ch in
+                                let ownsChar = model.ownsSparkCharacter(ch)
+                                alanAvatarChoice(
+                                    title: ch.displayName,
+                                    selected: selectedSparkChar == ch,
+                                    locked: !ownsChar
+                                ) {
+                                    if ownsChar {
+                                        iconStyle = ch.alanIconStyle
+                                    } else {
+                                        model.showSpark = true
+                                    }
+                                } icon: {
+                                    SparkAlanEmblemBadge(
+                                        character: ch,
+                                        size: 54,
+                                        animated: !model.settings.reduceMotion
+                                    )
+                                }
+                                .frame(width: 112)
                             }
-                        } icon: {
-                            MistikProfileBadge(size: 54, animated: !model.settings.reduceMotion, frameStyle: MistikFrameStyle.resolved(model.profile.mistikFrameStyle))
                         }
+                        .padding(.vertical, 2)
                     }
-                    Text(ownsMistik
-                         ? "Hareketli Alan avatarı Sparkle Mıstık paketine dahil. Seçimini kaydetmek için Kaydet'e dokun."
-                         : "Hareketli Sparkle Mıstık Alan avatarı, Sparkle Mıstık satın alınınca açılır.")
+                    Text(model.ownsAnySparkCharacter
+                         ? "Her Spark karakter paketi kendi ek özel hareketli Alan avatarıyla gelir. Seçimini kaydetmek için Kaydet'e dokun."
+                         : "Ek özel hareketli Alan avatarları Spark Mağazası'ndaki karakter paketleriyle açılır.")
                         .font(KODEType.caption)
                         .foregroundStyle(model.palette.secondary)
                         .multilineTextAlignment(.center)
@@ -1811,6 +1831,7 @@ struct AlanSettingsView: View {
             .padding(8)
             .background(selected ? model.palette.accent.opacity(0.22) : model.palette.elevated)
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(KODEPressButtonStyle())
     }

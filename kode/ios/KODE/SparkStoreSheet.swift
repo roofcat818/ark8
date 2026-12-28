@@ -3,258 +3,925 @@ import KODECore
 
 struct SparkStoreSheet: View {
     @EnvironmentObject var model: AppModel
-    @State private var buyingItemID: String? = nil
-    @State private var showMistikUnlock = false
+    @Environment(\.dismiss) private var dismiss
+
+    enum StoreTab: String, CaseIterable, Identifiable {
+        case store = "Mağaza"
+        case studio = "Stüdyom"
+        var id: String { rawValue }
+    }
+
+    @State private var activeTab: StoreTab = .store
+    @State private var studioCharacter: SparkCharacterID = .mistik
+    @State private var busyID: String?
+    @State private var celebratingCharacter: SparkCharacterID?
+    @State private var expandedBundle: SparkCharacterID?
+    @State private var previewingRingtone: SparkCharacterID?
+
+    private var ownedCharacterCount: Int {
+        SparkCharacterID.allCases.filter { model.ownsSparkCharacter($0) }.count
+            + (model.ownedSparkItems.contains(SparkStoreCatalog.sparkAvatarItemID) ? 1 : 0)
+    }
 
     var body: some View {
-        ZStack {
-            NavigationStack {
+        NavigationStack {
+            ZStack {
                 ScrollView {
-                    VStack(spacing: 22) {
-                        balanceHero
-                        Text("Gönderi ve hikâye Spark’ları bu bakiyede birikir. KODE World hikâyelerine gelen her 5 Spark 1 puan olarak eklenir; kalanlar bir sonraki puan için birikir. Mağazadan yalnızca tam puanlar harcanır ve aldığın ürünler sende kalır.")
-                            .font(KODEType.caption)
-                            .foregroundStyle(model.palette.secondary)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 8)
-                        storeSection
+                    VStack(alignment: .leading, spacing: 18) {
+                        balanceHeader
+
+                        // Mode switcher: Mağaza vs Stüdyom (all purchased Spark avatar settings right here!)
+                        Picker("Spark Görünümü", selection: $activeTab) {
+                            Text("Mağaza").tag(StoreTab.store)
+                            Text(ownedCharacterCount > 0 ? "Stüdyom (\(ownedCharacterCount))" : "Stüdyom").tag(StoreTab.studio)
+                        }
+                        .pickerStyle(.segmented)
+
+                        if activeTab == .store {
+                            storeContent
+                        } else {
+                            studioContent
+                        }
                     }
-                    .padding(20)
+                    .padding(16)
+                    .padding(.bottom, 16)
                 }
                 .background(model.palette.background.ignoresSafeArea())
-                .navigationTitle("Spark")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton { model.showSpark = false } } }
-                .task { await model.refreshSparkStore() }
-            }
 
-            if showMistikUnlock {
-                MistikUnlockCelebrationOverlay(reduceMotionSetting: model.settings.reduceMotion) {
-                    withAnimation(.easeOut(duration: 0.25)) {
-                        showMistikUnlock = false
+                if let ch = celebratingCharacter {
+                    SparkUnlockCelebrationOverlay(
+                        character: ch,
+                        reduceMotionSetting: model.settings.reduceMotion
+                    ) {
+                        withAnimation(.easeOut(duration: 0.25)) {
+                            celebratingCharacter = nil
+                        }
+                    }
+                    .transition(.opacity)
+                    .zIndex(50)
+                }
+            }
+            .navigationTitle("Spark")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    KCloseButton {
+                        stopRingtonePreview()
+                        dismiss()
                     }
                 }
-                .transition(.opacity)
-                .zIndex(20)
             }
-        }
-    }
-
-    private var balanceHero: some View {
-        VStack(spacing: 10) {
-            SparkGlowMark(size: 84)
-            Text(SparkPoints.displayText(fifths: model.sparkBalanceFifths))
-                .font(.system(size: 44, weight: .bold, design: .rounded))
-                .foregroundStyle(model.palette.text)
-                .monospacedDigit()
-                .shadow(color: Color(hex: "F5B544").opacity(0.7), radius: 16)
-            Text("Spark bakiyen")
-                .font(KODEType.caption.weight(.semibold))
-                .foregroundStyle(model.palette.secondary)
-            if SparkPoints.remainderFifths(fifths: model.sparkBalanceFifths) > 0 {
-                SparkPointProgressBar(fifths: model.sparkBalanceFifths, width: 160, height: 7)
-                Text("Sonraki puana \(SparkPoints.remainderFifths(fifths: model.sparkBalanceFifths))/5 · KODE World’den gelen her 5 Spark 1 puan")
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(model.palette.secondary)
-                    .multilineTextAlignment(.center)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 22)
-        .background(
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .fill(model.palette.elevated)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 28, style: .continuous)
-                        .stroke(Color(hex: "F5B544").opacity(0.45), lineWidth: 1)
-                )
-        )
-        .shadow(color: Color(hex: "F5B544").opacity(0.28), radius: 18)
-    }
-
-    private var storeSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Mağaza")
-                .font(KODEType.headline)
-                .foregroundStyle(model.palette.text)
-            ForEach(model.sparkCatalog) { item in
-                if item.id == SparkStoreCatalog.mistikAvatarItemID {
-                    mistikStoreCard(item)
-                } else {
-                    storeRow(item)
+            .task {
+                if let active = model.activeSparkCharacter {
+                    studioCharacter = active
+                } else if let firstOwned = SparkCharacterID.allCases.first(where: { model.ownsSparkCharacter($0) }) {
+                    studioCharacter = firstOwned
                 }
+                await model.refreshSparkStore()
+            }
+            .onDisappear {
+                stopRingtonePreview()
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func mistikStoreCard(_ item: SparkStoreItem) -> some View {
-        let owned = model.ownedSparkItems.contains(item.id)
-        let using = owned && model.profile.avatarPreset == .mistik && model.profile.photoFile == nil
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 14) {
-                MistikProfileBadge(size: 88, animated: !model.settings.reduceMotion, interactive: true, frameStyle: MistikFrameStyle.resolved(model.profile.mistikFrameStyle))
-                    .frame(width: 92, height: 92)
+    // MARK: - Balance Header
 
-                VStack(alignment: .leading, spacing: 5) {
+    private var balanceHeader: some View {
+        VStack(spacing: 12) {
+            HStack(spacing: 14) {
+                ZStack {
+                    Circle()
+                        .fill(
+                            RadialGradient(
+                                colors: [Color(hex: "F5B544").opacity(0.45), Color(hex: "F5B544").opacity(0.08)],
+                                center: .center,
+                                startRadius: 4,
+                                endRadius: 34
+                            )
+                        )
+                        .frame(width: 62, height: 62)
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 28, weight: .bold))
+                        .foregroundStyle(Color(hex: "F5B544"))
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(SparkPoints.formatted(fifths: model.sparkBalanceFifths))
+                        .font(.system(size: 30, weight: .bold, design: .rounded))
+                        .foregroundStyle(model.palette.text)
+                    Text("Toplam Spark bakiyen")
+                        .font(KODEType.caption.weight(.semibold))
+                        .foregroundStyle(model.palette.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+            Text("Paylaşımlarına gelen her beğeni 1 Spark, KODE Dünya’daki her Spark +0,2 Spark kazandırır. Satın aldığın tüm Spark karakterlerini, çerçevelerini ve Alan davet kartlarını Stüdyom sekmesinden anında yönetebilirsin.")
+                .font(KODEType.caption)
+                .foregroundStyle(model.palette.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            LinearGradient(
+                colors: [model.palette.surface, model.palette.elevated.opacity(0.85)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(Color(hex: "F5B544").opacity(0.32), lineWidth: 1)
+        )
+    }
+
+    // MARK: - Store Tab
+
+    private var storeContent: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("SPARK KARAKTER PAKETLERİ")
+                    .font(KODEType.micro.weight(.bold))
+                    .foregroundStyle(model.palette.secondary)
+                    .tracking(0.8)
+                Spacer()
+                Text("Bağımsız paketler")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(Color(hex: "F5B544"))
+            }
+
+            ForEach(SparkCharacterID.allCases) { character in
+                characterStoreCard(character)
+            }
+
+            Text("KLASİK SPARK")
+                .font(KODEType.micro.weight(.bold))
+                .foregroundStyle(model.palette.secondary)
+                .tracking(0.8)
+                .padding(.top, 4)
+
+            classicSparkCard
+        }
+    }
+
+    private func characterStoreCard(_ character: SparkCharacterID) -> some View {
+        let itemID = character.storeItemID
+        let owned = model.ownsSparkCharacter(character)
+        let using = owned && model.profile.avatarPreset.sparkCharacter == character && model.profile.photoFile == nil
+        let catalogPrice = model.sparkCatalog.first(where: { $0.id == itemID })?.price ?? character.price
+        let canAfford = model.sparkCount >= catalogPrice
+        let isExpanded = expandedBundle == character
+        let isPlaying = previewingRingtone == character
+        let accent = accentGradient(for: character)
+        let borderCol = borderColor(for: character)
+
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 14) {
+                VStack(spacing: 6) {
+                    SparkCharacterBadge(
+                        character: character,
+                        size: 74,
+                        animated: !model.settings.reduceMotion,
+                        interactive: true,
+                        frameStyle: owned ? model.profile.frameStyle(for: character) : character.defaultFrameStyle
+                    )
+                    Text("Dokun ✨")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(borderCol.opacity(0.9))
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 6) {
-                        Text(item.title)
+                        Text(character.displayName)
                             .font(.headline.weight(.bold))
                             .foregroundStyle(model.palette.text)
-                        Text("YENİ")
-                            .font(.system(size: 10, weight: .heavy))
-                            .foregroundStyle(Color(hex: "0B111C"))
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 2)
-                            .background(
-                                LinearGradient(
-                                    colors: [MistikPalette.turquoise, MistikPalette.orange],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                            )
+                        if owned {
+                            Text("Sahipsin")
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(Color(hex: "081018"))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
+                                .background(borderCol)
+                                .clipShape(Capsule())
+                        }
+                        Spacer(minLength: 0)
+                        if !owned {
+                            HStack(spacing: 3) {
+                                Image(systemName: "sparkles")
+                                    .font(.caption2.weight(.bold))
+                                Text("\(catalogPrice)")
+                                    .font(.subheadline.weight(.bold))
+                            }
+                            .foregroundStyle(Color(hex: "F5B544"))
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(Color(hex: "F5B544").opacity(0.14))
                             .clipShape(Capsule())
+                        }
                     }
-                    Text(item.detail)
-                        .font(.caption)
+
+                    Text(character.tagline)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(borderCol)
+
+                    Text(character.bundleDetail)
+                        .font(KODEType.caption)
                         .foregroundStyle(model.palette.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text("\(item.price) Spark")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(MistikPalette.turquoise)
-                }
-                Spacer(minLength: 4)
-            }
-
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) {
-                    perkPill("10 Çıkartma", color: MistikPalette.turquoise)
-                    perkPill("Alan Avatarı", color: Color(hex: "6EE7A8"))
-                    perkPill("Davet Kartları", color: MistikPalette.gold)
-                }
-                HStack(spacing: 6) {
-                    perkPill("Özel Çerçeveler", color: MistikPalette.skyBlue)
-                    perkPill("Titreşim Simgesi", color: MistikPalette.hotPink)
-                    perkPill("Arama & Zil", color: MistikPalette.orange)
                 }
             }
 
+            // Highlight strip: Profil Avatarı + Ek Özel Alan Avatarı badge preview
+            HStack(spacing: 10) {
+                SparkAlanEmblemBadge(character: character, size: 38, animated: !model.settings.reduceMotion)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Ek Özel Alan Avatarı: \(character.alanEmblemTitle)")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(model.palette.text)
+                    Text("Profil avatarından bağımsız, Alanlara özel hareketli arma pakete dahil.")
+                        .font(.caption2)
+                        .foregroundStyle(model.palette.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(10)
+            .background(model.palette.elevated.opacity(0.75))
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+            // Feature pills
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    featurePill("Hareketli Avatar", icon: "sparkles")
+                    featurePill("Ek Alan Arması", icon: "shield.lefthalf.filled")
+                    featurePill("4 Çerçeve", icon: "circle.dashed")
+                    featurePill("3 Davet Kartı", icon: "rectangle.stack.fill")
+                    featurePill("10 Çıkartma", icon: "face.smiling.inverse")
+                    featurePill("Özel Zil Sesi", icon: "music.note")
+                    featurePill("Arama Sahnesi", icon: "phone.fill")
+                }
+            }
+
+            // Action row: ringtone preview + bundle inspector + customize/buy
             HStack(spacing: 8) {
-                Text("Profil > Sparkle Mıstık’tan özelleştir")
-                    .font(.caption2)
-                    .foregroundStyle(model.palette.secondary)
-                Spacer()
                 Button {
-                    Task { await act(on: item, owned: owned, using: using) }
+                    toggleRingtonePreview(character)
                 } label: {
-                    Text(buttonTitle(owned: owned, using: using))
-                        .font(.caption.weight(.bold))
-                        .padding(.horizontal, 14)
+                    Label(isPlaying ? "Durdur" : "Zil Sesi", systemImage: isPlaying ? "stop.fill" : "speaker.wave.2.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(isPlaying ? Color(hex: "081018") : model.palette.text)
+                        .padding(.horizontal, 11)
                         .padding(.vertical, 9)
-                        .background(
-                            using
-                            ? AnyShapeStyle(model.palette.elevated)
-                            : AnyShapeStyle(LinearGradient(colors: [MistikPalette.turquoise, MistikPalette.orange], startPoint: .leading, endPoint: .trailing))
-                        )
-                        .foregroundStyle(using ? model.palette.text : Color.white)
+                        .background(isPlaying ? borderCol : model.palette.elevated)
                         .clipShape(Capsule())
+                        .contentShape(Capsule())
                 }
                 .buttonStyle(KODEPressButtonStyle())
-                .disabled(buyingItemID != nil || using)
+
+                Button {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                        expandedBundle = isExpanded ? nil : character
+                    }
+                } label: {
+                    Label(isExpanded ? "Gizle" : "İncele", systemImage: isExpanded ? "chevron.up" : "eye.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(model.palette.text)
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 9)
+                        .background(model.palette.elevated)
+                        .clipShape(Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(KODEPressButtonStyle())
+
+                Spacer(minLength: 0)
+
+                if owned {
+                    Button {
+                        studioCharacter = character
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                            activeTab = .studio
+                        }
+                    } label: {
+                        Label("Özelleştir", systemImage: "slider.horizontal.3")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(Color(hex: "081018"))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 9)
+                            .background(accent)
+                            .clipShape(Capsule())
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(KODEPressButtonStyle())
+
+                    if !using {
+                        Button {
+                            model.equipSparkAvatar(itemID: itemID)
+                        } label: {
+                            Text("Kullan")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(model.palette.text)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 9)
+                                .background(model.palette.elevated)
+                                .clipShape(Capsule())
+                                .overlay(Capsule().stroke(borderCol.opacity(0.6), lineWidth: 1))
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(KODEPressButtonStyle())
+                    }
+                } else {
+                    Button {
+                        buyCharacter(character)
+                    } label: {
+                        HStack(spacing: 5) {
+                            if busyID == itemID {
+                                ProgressView().scaleEffect(0.75)
+                            }
+                            Text(canAfford ? "\(catalogPrice) Spark ile Al" : "\(catalogPrice) Spark Gerekli")
+                                .font(.caption.weight(.bold))
+                        }
+                        .foregroundStyle(canAfford ? Color(hex: "081018") : model.palette.secondary)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .background(canAfford ? AnyShapeStyle(accent) : AnyShapeStyle(model.palette.elevated))
+                        .clipShape(Capsule())
+                        .contentShape(Capsule())
+                    }
+                    .disabled(busyID != nil || !canAfford)
+                    .buttonStyle(KODEPressButtonStyle())
+                }
+            }
+
+            if isExpanded {
+                VStack(alignment: .leading, spacing: 10) {
+                    KODEHairline()
+                    Text("4 Özel Profil Çerçevesi")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(model.palette.secondary)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(SparkFrameStyle.styles(for: character)) { frame in
+                                VStack(spacing: 4) {
+                                    SparkCharacterBadge(
+                                        character: character,
+                                        size: 48,
+                                        animated: false,
+                                        interactive: false,
+                                        frameStyle: frame
+                                    )
+                                    Text(frame.title)
+                                        .font(.system(size: 10, weight: .semibold))
+                                        .foregroundStyle(model.palette.text)
+                                        .lineLimit(1)
+                                }
+                                .frame(width: 74)
+                            }
+                        }
+                    }
+
+                    Text("10 Özgün Çıkartma")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(model.palette.secondary)
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 8) {
+                        ForEach(SparkSticker.stickers(for: character)) { sticker in
+                            VStack(spacing: 3) {
+                                Image(sticker.assetName)
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: 48, height: 48)
+                                Text(sticker.label)
+                                    .font(.system(size: 9, weight: .medium))
+                                    .foregroundStyle(model.palette.secondary)
+                                    .lineLimit(1)
+                            }
+                            .padding(4)
+                            .background(model.palette.elevated.opacity(0.6))
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        }
+                    }
+                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+        .padding(16)
+        .background(model.palette.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(using ? borderCol : borderCol.opacity(0.32), lineWidth: using ? 1.8 : 1)
+        )
+    }
+
+    private var classicSparkCard: some View {
+        let itemID = SparkStoreCatalog.sparkAvatarItemID
+        let owned = model.ownedSparkItems.contains(itemID)
+        let using = owned && model.profile.avatarPreset == .spark && model.profile.photoFile == nil
+        let price = model.sparkCatalog.first(where: { $0.id == itemID })?.price ?? SparkStoreCatalog.sparkAvatarPrice
+        let canAfford = model.sparkCount >= price
+
+        return HStack(spacing: 14) {
+            ZStack {
+                KODEMascotAvatar(style: .spark, size: 54, accent: model.palette.accent, animated: !model.settings.reduceMotion)
+                AvatarFrameRing(frameID: "spark", size: 54, animated: !model.settings.reduceMotion)
+            }
+            .allowsHitTesting(false)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Klasik Spark Avatarı")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(model.palette.text)
+                Text("Animasyonlu altın Spark profil avatarı ve kendi ışıltılı çerçevesi.")
+                    .font(KODEType.caption)
+                    .foregroundStyle(model.palette.secondary)
+            }
+            Spacer(minLength: 0)
+            if owned {
+                Button {
+                    model.equipSparkAvatar(itemID: itemID)
+                } label: {
+                    Text(using ? "Kullanılıyor" : "Kullan")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(using ? model.palette.accent : Color(hex: "081018"))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(using ? model.palette.accent.opacity(0.16) : Color(hex: "F5B544"))
+                        .clipShape(Capsule())
+                        .contentShape(Capsule())
+                }
+                .disabled(using)
+                .buttonStyle(KODEPressButtonStyle())
+            } else {
+                Button {
+                    buyClassicSpark()
+                } label: {
+                    Text("\(price) Spark")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(canAfford ? Color(hex: "081018") : model.palette.secondary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(canAfford ? Color(hex: "F5B544") : model.palette.elevated)
+                        .clipShape(Capsule())
+                        .contentShape(Capsule())
+                }
+                .disabled(busyID != nil || !canAfford)
+                .buttonStyle(KODEPressButtonStyle())
             }
         }
         .padding(14)
         .background(model.palette.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(
-                    LinearGradient(
-                        colors: [MistikPalette.turquoise.opacity(0.6), MistikPalette.orange.opacity(0.55), MistikPalette.hotPink.opacity(0.5)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 1.2
-                )
-        )
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(model.palette.hairline, lineWidth: 1))
     }
 
-    private func perkPill(_ text: String, color: Color) -> some View {
-        Text(text)
+    // MARK: - Studio Tab (All Purchased Spark Avatar Settings Right Here!)
+
+    private var studioContent: some View {
+        let ch = studioCharacter
+        let owned = model.ownsSparkCharacter(ch)
+        let selectedFrame = model.profile.frameStyle(for: ch)
+        let selectedCard = owned ? model.profile.inviteCardStyle(for: ch) : .classic
+        let isUsingChar = owned && model.profile.avatarPreset.sparkCharacter == ch && model.profile.photoFile == nil
+        let isPlaying = previewingRingtone == ch
+        let accent = accentGradient(for: ch)
+        let borderCol = borderColor(for: ch)
+
+        return VStack(alignment: .leading, spacing: 16) {
+            // 1. Active Spark Avatar Selector (all owned Spark avatars)
+            VStack(alignment: .leading, spacing: 10) {
+                Text("AKTİF SPARK AVATARIN")
+                    .font(KODEType.micro.weight(.bold))
+                    .foregroundStyle(model.palette.secondary)
+                    .tracking(0.8)
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
+                        ForEach(SparkCharacterID.allCases) { item in
+                            let itemOwned = model.ownsSparkCharacter(item)
+                            let selected = studioCharacter == item
+                            let activeProfile = itemOwned && model.profile.avatarPreset.sparkCharacter == item && model.profile.photoFile == nil
+                            Button {
+                                studioCharacter = item
+                                if itemOwned {
+                                    model.equipSparkAvatar(itemID: item.storeItemID)
+                                }
+                            } label: {
+                                VStack(spacing: 6) {
+                                    ZStack(alignment: .topTrailing) {
+                                        SparkCharacterBadge(
+                                            character: item,
+                                            size: 56,
+                                            animated: !model.settings.reduceMotion && model.profile.avatarAnimated,
+                                            interactive: false,
+                                            frameStyle: itemOwned ? model.profile.frameStyle(for: item) : item.defaultFrameStyle
+                                        )
+                                        if !itemOwned {
+                                            Circle()
+                                                .fill(Color.black.opacity(0.45))
+                                                .frame(width: 56, height: 56)
+                                                .overlay(Image(systemName: "lock.fill").foregroundStyle(Color(hex: "F5B544")))
+                                        } else if activeProfile {
+                                            Image(systemName: "checkmark.circle.fill")
+                                                .font(.system(size: 16, weight: .bold))
+                                                .foregroundStyle(model.palette.accent)
+                                                .background(Circle().fill(model.palette.surface).frame(width: 14, height: 14))
+                                        }
+                                    }
+                                    .allowsHitTesting(false)
+                                    Text(item.displayName)
+                                        .font(.caption2.weight(.bold))
+                                        .foregroundStyle(model.palette.text)
+                                        .lineLimit(1)
+                                    Text(activeProfile ? "Aktif" : (itemOwned ? "Seç" : "Mağaza"))
+                                        .font(.system(size: 10, weight: .semibold))
+                                        .foregroundStyle(activeProfile ? model.palette.accent : model.palette.secondary)
+                                }
+                                .frame(width: 96)
+                                .padding(.vertical, 10)
+                                .padding(.horizontal, 6)
+                                .background(selected ? borderColor(for: item).opacity(0.18) : model.palette.surface)
+                                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                        .stroke(selected ? borderColor(for: item) : model.palette.hairline, lineWidth: selected ? 1.6 : 1)
+                                )
+                                .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            }
+                            .buttonStyle(KODEPressButtonStyle())
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+
+                // Animation toggle for active profile avatar
+                if model.ownsAnySparkCharacter {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Picker("Profil avatarı", selection: Binding(
+                            get: { model.profile.avatarAnimated },
+                            set: { model.setAvatarAnimated($0) }
+                        )) {
+                            Text("Animasyonlu").tag(true)
+                            Text("Hareketsiz").tag(false)
+                        }
+                        .pickerStyle(.segmented)
+                        Text("Yalnızca profil avatarının hareketini açar veya kapatır; özel Alan avatarı, arama sahnesi, titreşim ve çıkartmalar her zaman çalışır.")
+                            .font(.caption2)
+                            .foregroundStyle(model.palette.secondary)
+                    }
+                    .padding(12)
+                    .background(model.palette.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+            }
+
+            // 2. Selected Character Hero Card (Profile + Exclusive Alan Emblem + Sound/Haptic Test)
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 14) {
+                    VStack(spacing: 4) {
+                        SparkCharacterBadge(
+                            character: ch,
+                            size: 68,
+                            animated: !model.settings.reduceMotion && model.profile.avatarAnimated,
+                            interactive: true,
+                            frameStyle: selectedFrame
+                        )
+                        Text("Profil Avatarı")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(model.palette.secondary)
+                    }
+
+                    VStack(spacing: 4) {
+                        SparkAlanEmblemBadge(
+                            character: ch,
+                            size: 68,
+                            animated: !model.settings.reduceMotion
+                        )
+                        Text("Alan Arması")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(Color(hex: "F5B544"))
+                    }
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(ch.displayName)
+                            .font(.headline.weight(.bold))
+                            .foregroundStyle(model.palette.text)
+                        Text(owned
+                             ? "Çerçeve: \(selectedFrame.title)
+Davet Kartı: \(selectedCard.title)
+Alan Arması: \(ch.alanEmblemTitle)"
+                             : "Bu karakterin çerçeve, kart, özel Alan arması ve çıkartmalarını açmak için Mağaza’dan satın al.")
+                            .font(.caption)
+                            .foregroundStyle(model.palette.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                }
+
+                // Quick actions: Equip / Test Ringtone / Test Vibration
+                HStack(spacing: 8) {
+                    if owned && !isUsingChar {
+                        Button {
+                            model.equipSparkAvatar(itemID: ch.storeItemID)
+                        } label: {
+                            Text("Avatar Olarak Seç")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(Color(hex: "081018"))
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 8)
+                                .background(accent)
+                                .clipShape(Capsule())
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(KODEPressButtonStyle())
+                    } else if !owned {
+                        Button {
+                            withAnimation { activeTab = .store }
+                        } label: {
+                            Label("Mağazada Aç", systemImage: "sparkles")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(Color(hex: "081018"))
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 8)
+                                .background(accent)
+                                .clipShape(Capsule())
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(KODEPressButtonStyle())
+                    }
+
+                    Button {
+                        toggleRingtonePreview(ch)
+                    } label: {
+                        Label(isPlaying ? "Durdur" : "Zil Sesi", systemImage: isPlaying ? "stop.fill" : "music.note")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(model.palette.text)
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 8)
+                            .background(model.palette.elevated)
+                            .clipShape(Capsule())
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(KODEPressButtonStyle())
+
+                    Button {
+                        if ch == .mistik {
+                            model.haptics.playMistikNudgeBurst()
+                        } else {
+                            model.haptics.sparkCharacterNudgeBurst(ch)
+                            model.haptics.playSparkCharacterNudgeSound(ch)
+                        }
+                    } label: {
+                        Label("Titreşim", systemImage: "iphone.radiowaves.left.and.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(model.palette.text)
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 8)
+                            .background(model.palette.elevated)
+                            .clipShape(Capsule())
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(KODEPressButtonStyle())
+                }
+            }
+            .padding(14)
+            .background(model.palette.surface)
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(borderCol.opacity(0.38), lineWidth: 1))
+
+            // 3. Avatar Frame Picker (4 custom frames — 100% reliably tappable!)
+            VStack(alignment: .leading, spacing: 10) {
+                Text("AVATAR ÇERÇEVESİ")
+                    .font(KODEType.micro.weight(.bold))
+                    .foregroundStyle(model.palette.secondary)
+                    .tracking(0.8)
+
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                    ForEach(SparkFrameStyle.styles(for: ch)) { frame in
+                        let active = owned && selectedFrame == frame
+                        Button {
+                            model.setSparkFrameStyle(frame, for: ch)
+                        } label: {
+                            HStack(spacing: 10) {
+                                SparkCharacterBadge(
+                                    character: ch,
+                                    size: 36,
+                                    animated: false,
+                                    interactive: false,
+                                    frameStyle: frame
+                                )
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(frame.title)
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(model.palette.text)
+                                        .lineLimit(1)
+                                    Text(owned ? (active ? "Seçili" : "Kullan") : "Kilitli")
+                                        .font(.caption2)
+                                        .foregroundStyle(active ? model.palette.accent : model.palette.secondary)
+                                }
+                                Spacer(minLength: 0)
+                                if !owned {
+                                    Image(systemName: "lock.fill")
+                                        .font(.caption2)
+                                        .foregroundStyle(Color(hex: "F5B544"))
+                                } else if active {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .font(.subheadline)
+                                        .foregroundStyle(model.palette.accent)
+                                }
+                            }
+                            .padding(10)
+                            .background(model.palette.surface)
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .stroke(active ? model.palette.accent : model.palette.hairline, lineWidth: active ? 1.6 : 1)
+                            )
+                            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }
+                        .buttonStyle(KODEPressButtonStyle())
+                    }
+                }
+            }
+
+            // 4. Live Alan Invite Card Preview + Style Picker
+            VStack(alignment: .leading, spacing: 10) {
+                Text("ALAN DAVET KARTI TASARIMI")
+                    .font(KODEType.micro.weight(.bold))
+                    .foregroundStyle(model.palette.secondary)
+                    .tracking(0.8)
+
+                InviteCard(
+                    title: "KODE Alanı",
+                    detail: "12/\(KodeLimits.alanMembersMax) üye",
+                    initial: "K",
+                    mistikAvatar: ch == .mistik,
+                    mistikFrameStyle: MistikFrameStyle.resolved(selectedFrame.rawValue),
+                    cardStyle: MistikInviteCardStyle.resolved(selectedCard.rawValue),
+                    sparkAvatarCharacter: ch,
+                    sparkFrameStyle: selectedFrame,
+                    sparkCardStyle: selectedCard,
+                    statusText: "Yanıt bekleniyor",
+                    showsActions: false
+                )
+
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                    ForEach(SparkInviteCardStyle.styles(for: ch)) { style in
+                        let locked = style.isPremium && !owned
+                        let active = selectedCard == style
+                        Button {
+                            model.setSparkInviteCardStyle(style, for: ch)
+                        } label: {
+                            HStack(spacing: 8) {
+                                Circle()
+                                    .fill(swatch(for: style))
+                                    .frame(width: 18, height: 18)
+                                    .overlay(Circle().stroke(Color.white.opacity(0.25), lineWidth: 0.8))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(style.title)
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(model.palette.text)
+                                        .lineLimit(1)
+                                    Text(locked ? "Kilitli" : (active ? "Seçili" : "Kullan"))
+                                        .font(.caption2)
+                                        .foregroundStyle(active ? model.palette.accent : model.palette.secondary)
+                                }
+                                Spacer(minLength: 0)
+                                if locked {
+                                    Image(systemName: "lock.fill")
+                                        .font(.caption2)
+                                        .foregroundStyle(Color(hex: "F5B544"))
+                                } else if active {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .font(.subheadline)
+                                        .foregroundStyle(model.palette.accent)
+                                }
+                            }
+                            .padding(10)
+                            .background(model.palette.surface)
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .stroke(active ? model.palette.accent : model.palette.hairline, lineWidth: active ? 1.6 : 1)
+                            )
+                            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }
+                        .buttonStyle(KODEPressButtonStyle())
+                    }
+                }
+            }
+
+            // 5. 10-Sticker Gallery Preview
+            VStack(alignment: .leading, spacing: 10) {
+                Text("10 ÖZGÜN ÇIKARTMA")
+                    .font(KODEType.micro.weight(.bold))
+                    .foregroundStyle(model.palette.secondary)
+                    .tracking(0.8)
+
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 8) {
+                    ForEach(SparkSticker.stickers(for: ch)) { sticker in
+                        VStack(spacing: 4) {
+                            Image(sticker.assetName)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 50, height: 50)
+                            Text(sticker.label)
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(model.palette.secondary)
+                                .lineLimit(1)
+                        }
+                        .padding(6)
+                        .background(model.palette.surface)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - Helpers
+
+    private func featurePill(_ title: String, icon: String) -> some View {
+        Label(title, systemImage: icon)
             .font(.system(size: 10, weight: .semibold))
-            .foregroundStyle(color)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 4)
-            .background(color.opacity(0.14))
+            .foregroundStyle(model.palette.text)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(model.palette.elevated)
             .clipShape(Capsule())
     }
 
-    private func storeRow(_ item: SparkStoreItem) -> some View {
-        let owned = model.ownedSparkItems.contains(item.id)
-        let using = owned && model.profile.avatarPreset == .spark && model.profile.photoFile == nil
-        return HStack(spacing: 14) {
-            ZStack {
-                KODEMascotAvatar(style: .spark, size: 72, accent: model.palette.accent, animated: !model.settings.reduceMotion)
-                AvatarFrameRing(frameID: "spark", size: 72, animated: !model.settings.reduceMotion)
-            }
-            .frame(width: 86, height: 86)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(item.title)
-                    .font(.headline)
-                    .foregroundStyle(model.palette.text)
-                Text(item.detail)
-                    .font(.caption)
-                    .foregroundStyle(model.palette.secondary)
-                Text("\(item.price) Spark")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(Color(hex: "F5B544"))
-            }
-            Spacer()
-            Button {
-                Task { await act(on: item, owned: owned, using: using) }
-            } label: {
-                Text(buttonTitle(owned: owned, using: using))
-                    .font(.caption.weight(.bold))
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(using ? model.palette.elevated : model.palette.accent)
-                    .foregroundStyle(using ? model.palette.text : model.palette.onAccent)
-                    .clipShape(Capsule())
-            }
-            .buttonStyle(KODEPressButtonStyle())
-            .disabled(buyingItemID != nil || using)
+    private func accentGradient(for character: SparkCharacterID) -> LinearGradient {
+        switch character {
+        case .mistik:
+            return LinearGradient(colors: [MistikPalette.turquoise, MistikPalette.gold], startPoint: .leading, endPoint: .trailing)
+        case .duman:
+            return LinearGradient(colors: [DumanPalette.flame, DumanPalette.lime], startPoint: .leading, endPoint: .trailing)
+        case .pera:
+            return LinearGradient(colors: [PeraPalette.pink, PeraPalette.roseGold], startPoint: .leading, endPoint: .trailing)
         }
-        .padding(14)
-        .background(model.palette.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
-    private func buttonTitle(owned: Bool, using: Bool) -> String {
-        if using { return "Sahipsin" }
-        if owned { return "Kullan" }
-        return "Satın al"
+    private func borderColor(for character: SparkCharacterID) -> Color {
+        switch character {
+        case .mistik: return MistikPalette.turquoise
+        case .duman: return DumanPalette.flame
+        case .pera: return PeraPalette.pink
+        }
     }
 
-    private func act(on item: SparkStoreItem, owned: Bool, using: Bool) async {
-        guard !using else { return }
-        buyingItemID = item.id
-        defer { buyingItemID = nil }
-        if owned {
-            model.equipSparkAvatar(itemID: item.id)
-        } else {
-            let unlocked = await model.purchaseSparkItem(item.id)
-            if unlocked && item.id == SparkStoreCatalog.mistikAvatarItemID {
-                withAnimation(.easeOut(duration: 0.25)) {
-                    showMistikUnlock = true
+    private func swatch(for style: SparkInviteCardStyle) -> LinearGradient {
+        switch style {
+        case .classic: return LinearGradient(colors: [Color(hex: "334155"), Color(hex: "1E293B")], startPoint: .topLeading, endPoint: .bottomTrailing)
+        case .mistikPrism: return LinearGradient(colors: [MistikPalette.turquoise, MistikPalette.hotPink], startPoint: .topLeading, endPoint: .bottomTrailing)
+        case .mistikAurora: return LinearGradient(colors: [Color(hex: "22C55E"), Color(hex: "38BDF8")], startPoint: .topLeading, endPoint: .bottomTrailing)
+        case .mistikStardust: return LinearGradient(colors: [MistikPalette.gold, MistikPalette.orange], startPoint: .topLeading, endPoint: .bottomTrailing)
+        case .dumanEmber: return LinearGradient(colors: [DumanPalette.flame, DumanPalette.burgundy], startPoint: .topLeading, endPoint: .bottomTrailing)
+        case .dumanVelvet: return LinearGradient(colors: [DumanPalette.lime, DumanPalette.violet], startPoint: .topLeading, endPoint: .bottomTrailing)
+        case .dumanCabaret: return LinearGradient(colors: [DumanPalette.burgundy, Color(hex: "F59E0B")], startPoint: .topLeading, endPoint: .bottomTrailing)
+        case .peraRibbon: return LinearGradient(colors: [PeraPalette.crimson, PeraPalette.pink], startPoint: .topLeading, endPoint: .bottomTrailing)
+        case .peraMirror: return LinearGradient(colors: [PeraPalette.sky, PeraPalette.pink], startPoint: .topLeading, endPoint: .bottomTrailing)
+        case .peraPorcelain: return LinearGradient(colors: [PeraPalette.roseGold, Color(hex: "A855F7")], startPoint: .topLeading, endPoint: .bottomTrailing)
+        }
+    }
+
+    private func toggleRingtonePreview(_ character: SparkCharacterID) {
+        if previewingRingtone == character {
+            stopRingtonePreview()
+            return
+        }
+        stopRingtonePreview()
+        previewingRingtone = character
+        model.haptics.startSparkCharacterRingtone(character)
+    }
+
+    private func stopRingtonePreview() {
+        guard previewingRingtone != nil else { return }
+        previewingRingtone = nil
+        model.haptics.stopRingtone()
+    }
+
+    private func buyCharacter(_ character: SparkCharacterID) {
+        let itemID = character.storeItemID
+        guard busyID == nil else { return }
+        busyID = itemID
+        Task {
+            let ok = await model.purchaseSparkItem(itemID)
+            busyID = nil
+            if ok {
+                studioCharacter = character
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                    celebratingCharacter = character
                 }
             }
         }
     }
-}
 
-struct SparkStoreItem: Identifiable, Equatable {
-    var id: String
-    var title: String
-    var detail: String
-    var price: Int
+    private func buyClassicSpark() {
+        let itemID = SparkStoreCatalog.sparkAvatarItemID
+        guard busyID == nil else { return }
+        busyID = itemID
+        Task {
+            _ = await model.purchaseSparkItem(itemID)
+            busyID = nil
+        }
+    }
 }
