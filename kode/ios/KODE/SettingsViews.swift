@@ -101,7 +101,7 @@ struct IdentityProfileSettings: View {
                                     SparkProfileCoverView(
                                         style: cover,
                                         height: 124,
-                                        animated: !model.settings.reduceMotion && model.profile.avatarAnimated,
+                                        animated: model.sparkAvatarMotionEnabled,
                                         fadeToColor: model.palette.surface
                                     )
                                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -110,7 +110,7 @@ struct IdentityProfileSettings: View {
                                     character: activeChar,
                                     frameStyle: model.profile.frameStyle(for: activeChar),
                                     size: 102,
-                                    animated: !model.settings.reduceMotion && model.profile.avatarAnimated,
+                                    animated: model.sparkAvatarMotionEnabled,
                                     interactive: true
                                 )
                             }
@@ -169,20 +169,6 @@ struct IdentityProfileSettings: View {
                         }
                         if model.activeSparkCharacter != nil {
                             VStack(alignment: .leading, spacing: 10) {
-                                Picker("Profil avatarı", selection: Binding(
-                                    get: { model.profile.avatarAnimated },
-                                    set: { model.setAvatarAnimated($0) }
-                                )) {
-                                    Text("Animasyonlu").tag(true)
-                                    Text("Hareketsiz").tag(false)
-                                }
-                                .pickerStyle(.segmented)
-                                Text("Yalnızca profil avatarı ve kapağının hareketini açar veya kapatır; arama, titreşim ve çıkartmalar her zaman çalışır.")
-                                    .font(KODEType.caption)
-                                    .foregroundStyle(model.palette.secondary)
-
-                                KODEHairline()
-
                                 Toggle("Profil kapağı", isOn: Binding(
                                     get: { model.profile.profileCoverEnabled },
                                     set: { model.setProfileCoverEnabled($0) }
@@ -933,7 +919,7 @@ struct SparkleMistikProfileSection: View {
                         SparkCharacterBadge(
                             character: ch,
                             size: 56,
-                            animated: !model.settings.reduceMotion && model.profile.avatarAnimated,
+                            animated: model.sparkAvatarMotionEnabled,
                             interactive: false,
                             frameStyle: model.profile.frameStyle(for: ch)
                         )
@@ -942,7 +928,7 @@ struct SparkleMistikProfileSection: View {
                             Circle()
                                 .fill(Color(hex: "F5B544").opacity(0.16))
                                 .frame(width: 56, height: 56)
-                            SparkEmblemView(size: 32, animated: !model.settings.reduceMotion)
+                            SparkEmblemView(size: 32, animated: model.sparkAvatarMotionEnabled)
                         }
                     }
 

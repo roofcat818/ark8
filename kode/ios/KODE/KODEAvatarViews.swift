@@ -30,32 +30,35 @@ enum KODEAvatarStyle {
 }
 
 struct KODEMascotAvatar: View {
+    @EnvironmentObject var model: AppModel
     var style: KODEAvatarStyle
     var size: CGFloat
     var accent: Color
     var animated: Bool = true
 
+    private var motion: Bool { animated && model.sparkAvatarMotionEnabled }
+
     var body: some View {
         if style == .mistik {
             // Circular character with its even circular frame, same as everywhere else.
-            MistikProfileBadge(size: size, animated: animated)
+            MistikProfileBadge(size: size, animated: motion)
         } else if style == .duman {
-            SparkCharacterBadge(character: .duman, size: size, animated: animated)
+            SparkCharacterBadge(character: .duman, size: size, animated: motion)
         } else if style == .pera {
-            SparkCharacterBadge(character: .pera, size: size, animated: animated)
+            SparkCharacterBadge(character: .pera, size: size, animated: motion)
         } else if style == .kaptan {
-            SparkCharacterBadge(character: .kaptan, size: size, animated: animated)
+            SparkCharacterBadge(character: .kaptan, size: size, animated: motion)
         } else if style == .yanki {
-            SparkCharacterBadge(character: .yanki, size: size, animated: animated)
+            SparkCharacterBadge(character: .yanki, size: size, animated: motion)
         } else {
             mascotBody
         }
     }
 
     private var mascotBody: some View {
-        TimelineView(.animation(minimumInterval: style == .spark && animated ? 1.0 / 24.0 : 10, paused: style != .spark || !animated)) { context in
+        TimelineView(.animation(minimumInterval: style == .spark && motion ? 1.0 / 24.0 : 10, paused: style != .spark || !motion)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
-            let pulse = style == .spark && animated ? 0.5 + 0.5 * sin(t * 1.7) : 0.5
+            let pulse = style == .spark && motion ? 0.5 + 0.5 * sin(t * 1.7) : 0.5
             ZStack {
                 Circle()
                     .fill(
@@ -72,15 +75,15 @@ struct KODEMascotAvatar: View {
                 Image(systemName: symbol)
                     .font(.system(size: size * 0.42, weight: .bold))
                     .foregroundStyle(.white)
-                    .shadow(color: .white.opacity(style == .spark ? 0.55 : 0.2), radius: style == .spark && animated ? 6 : 1)
-                    .scaleEffect(style == .spark && animated ? 0.96 + 0.06 * pulse : 1)
+                    .shadow(color: .white.opacity(style == .spark ? 0.55 : 0.2), radius: style == .spark && motion ? 6 : 1)
+                    .scaleEffect(style == .spark && motion ? 0.96 + 0.06 * pulse : 1)
                 if style == .spark {
                     ForEach(0..<3, id: \.self) { index in
                         Image(systemName: "sparkle")
                             .font(.system(size: size * 0.12, weight: .bold))
                             .foregroundStyle(Color(hex: "FFF4C2"))
                             .offset(y: -size * 0.34)
-                            .rotationEffect(.degrees(Double(index) * 120 + (animated ? t * 40 : 0)))
+                            .rotationEffect(.degrees(Double(index) * 120 + (motion ? t * 40 : 0)))
                     }
                 }
             }
@@ -125,23 +128,26 @@ struct KODEMascotAvatar: View {
 }
 
 struct AvatarFrameRing: View {
+    @EnvironmentObject var model: AppModel
     var frameID: String?
     var size: CGFloat
     var animated: Bool = true
+
+    private var motion: Bool { animated && model.sparkAvatarMotionEnabled }
 
     var body: some View {
         if SparkCharacterID.from(frameID: frameID) != nil {
             // Spark character frames are drawn inside SparkCharacterBadge.
             EmptyView()
         } else if frameID == "spark" {
-            TimelineView(.animation(minimumInterval: animated ? 1.0 / 20.0 : 10, paused: !animated)) { context in
+            TimelineView(.animation(minimumInterval: motion ? 1.0 / 20.0 : 10, paused: !motion)) { context in
                 let t = context.date.timeIntervalSinceReferenceDate
                 Circle()
                     .stroke(
                         AngularGradient(
                             colors: [Color(hex: "FFF4C2"), Color(hex: "F5B544"), Color(hex: "F472B6"), Color(hex: "FFF4C2")],
                             center: .center,
-                            angle: .degrees(animated ? t * 50 : 0)
+                            angle: .degrees(motion ? t * 50 : 0)
                         ),
                         lineWidth: max(2.5, size * 0.08)
                     )

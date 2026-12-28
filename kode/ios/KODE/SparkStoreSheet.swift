@@ -664,7 +664,7 @@ struct SparkStoreSheet: View {
                                         SparkCharacterBadge(
                                             character: item,
                                             size: 56,
-                                            animated: !model.settings.reduceMotion && model.profile.avatarAnimated,
+                                            animated: model.sparkAvatarMotionEnabled,
                                             interactive: false,
                                             frameStyle: itemOwned ? model.profile.frameStyle(for: item) : item.defaultFrameStyle
                                         )
@@ -706,40 +706,24 @@ struct SparkStoreSheet: View {
                     .padding(.vertical, 2)
                 }
 
-                // Animation & Profile Cover controls for active Spark profile avatar
-                if model.ownsAnySparkCharacter {
+                if model.activeSparkCharacter != nil {
                     VStack(alignment: .leading, spacing: 10) {
-                        Picker("Profil avatarı", selection: Binding(
-                            get: { model.profile.avatarAnimated },
-                            set: { model.setAvatarAnimated($0) }
-                        )) {
-                            Text("Animasyonlu").tag(true)
-                            Text("Hareketsiz").tag(false)
+                        Toggle("Profil Kapağı", isOn: Binding(
+                            get: { model.profile.profileCoverEnabled },
+                            set: { model.setProfileCoverEnabled($0) }
+                        ))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(model.palette.text)
+                        .tint(model.palette.accent)
+
+                        if model.profile.profileCoverEnabled {
+                            SparkProfileCoverPickerStrip { style in
+                                model.setProfileCoverStyle(style)
+                            }
                         }
-                        .pickerStyle(.segmented)
-                        Text("Yalnızca profil avatarı ve kapağının hareketini açar veya kapatır; özel Alan avatarı, arama sahnesi, titreşim ve çıkartmalar her zaman çalışır.")
+                        Text("Karaktere özel profil kapağı yalnızca Spark avatarı kullanırken profil kartında görünür.")
                             .font(.caption2)
                             .foregroundStyle(model.palette.secondary)
-
-                        if model.activeSparkCharacter != nil {
-                            KODEHairline()
-                            Toggle("Profil Kapağı", isOn: Binding(
-                                get: { model.profile.profileCoverEnabled },
-                                set: { model.setProfileCoverEnabled($0) }
-                            ))
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(model.palette.text)
-                            .tint(model.palette.accent)
-
-                            if model.profile.profileCoverEnabled {
-                                SparkProfileCoverPickerStrip { style in
-                                    model.setProfileCoverStyle(style)
-                                }
-                            }
-                            Text("Karaktere özel profil kapağı yalnızca Spark avatarı kullanırken profil kartında görünür.")
-                                .font(.caption2)
-                                .foregroundStyle(model.palette.secondary)
-                        }
                     }
                     .padding(12)
                     .background(model.palette.surface)
@@ -756,14 +740,14 @@ struct SparkStoreSheet: View {
                                 character: ch,
                                 frameStyle: selectedFrame,
                                 size: 74,
-                                animated: !model.settings.reduceMotion && model.profile.avatarAnimated,
+                                animated: model.sparkAvatarMotionEnabled,
                                 interactive: true
                             )
                         } else {
                             SparkCharacterBadge(
                                 character: ch,
                                 size: 68,
-                                animated: !model.settings.reduceMotion && model.profile.avatarAnimated,
+                                animated: model.sparkAvatarMotionEnabled,
                                 interactive: true,
                                 frameStyle: selectedFrame
                             )

@@ -147,18 +147,21 @@ private struct ConditionalTapModifier: ViewModifier {
 /// sparkles included, stays inside the given size, so the badge occupies exactly
 /// the same footprint as any other avatar of that size (feed bubbles, posts, lists).
 struct MistikProfileBadge: View {
+    @EnvironmentObject var model: AppModel
     var size: CGFloat
     var animated: Bool = true
     var interactive: Bool = false
     var frameStyle: MistikFrameStyle = .prismatic
+
+    private var motion: Bool { animated && model.sparkAvatarMotionEnabled }
 
     var body: some View {
         let ringWidth = max(1.6, size * 0.062)
         let gap = max(0.8, size * 0.028)
         let inner = max(4, size - 2 * (ringWidth + gap))
         ZStack {
-            MistikCharacterAvatar(size: inner, animated: animated, interactive: interactive)
-            MistikOrbitFrame(size: size, ringWidth: ringWidth, animated: animated, frameStyle: frameStyle)
+            MistikCharacterAvatar(size: inner, animated: motion, interactive: interactive)
+            MistikOrbitFrame(size: size, ringWidth: ringWidth, animated: motion, frameStyle: frameStyle)
         }
         .frame(width: size, height: size)
         .clipShape(Circle())

@@ -252,7 +252,7 @@ struct ContactProfileSheet: View {
         NavigationStack {
             VStack(spacing: 14) {
                 if let sparkChar = live.effectiveSparkCharacter {
-                    let peerAnimated = live.avatarAnimated && !model.settings.reduceMotion
+                    let peerAnimated = live.avatarAnimated && model.sparkAvatarMotionEnabled
                     let peerFrame = SparkFrameStyle.resolved(live.avatarFrame, for: sparkChar)
                     VStack(spacing: 0) {
                         if let cover = live.effectiveProfileCover {

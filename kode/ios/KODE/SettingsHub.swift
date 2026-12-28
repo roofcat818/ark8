@@ -188,7 +188,7 @@ struct SettingsHubView: View {
     private var profileHero: some View {
         let activeSpark = model.activeSparkCharacter
         let activeCover = model.activeProfileCover
-        let motionAllowed = !model.settings.reduceMotion && model.profile.avatarAnimated
+        let motionAllowed = model.sparkAvatarMotionEnabled
 
         return VStack(spacing: 0) {
             if let sparkChar = activeSpark {

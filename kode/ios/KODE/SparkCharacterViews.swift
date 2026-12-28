@@ -69,6 +69,7 @@ extension SparkCharacterID {
 /// Renders any Spark character (Mıstık, Kibritçi Duman, Tersyüz Pera) inside the exact same
 /// circular footprint so other users and Alan lists always see consistent avatar sizes.
 struct SparkCharacterBadge: View {
+    @EnvironmentObject var model: AppModel
     var character: SparkCharacterID
     var size: CGFloat
     var animated: Bool = true
@@ -76,40 +77,41 @@ struct SparkCharacterBadge: View {
     var frameStyle: SparkFrameStyle? = nil
 
     var body: some View {
+        let motion = animated && model.sparkAvatarMotionEnabled
         let resolved = frameStyle ?? character.defaultFrameStyle
         switch character {
         case .mistik:
             MistikProfileBadge(
                 size: size,
-                animated: animated,
+                animated: motion,
                 interactive: interactive,
                 frameStyle: resolved.asMistikStyle
             )
         case .duman:
             DumanProfileBadge(
                 size: size,
-                animated: animated,
+                animated: motion,
                 interactive: interactive,
                 frameStyle: resolved
             )
         case .pera:
             PeraProfileBadge(
                 size: size,
-                animated: animated,
+                animated: motion,
                 interactive: interactive,
                 frameStyle: resolved
             )
         case .kaptan:
             KaptanProfileBadge(
                 size: size,
-                animated: animated,
+                animated: motion,
                 interactive: interactive,
                 frameStyle: resolved
             )
         case .yanki:
             YankiProfileBadge(
                 size: size,
-                animated: animated,
+                animated: motion,
                 interactive: interactive,
                 frameStyle: resolved
             )
@@ -198,16 +200,19 @@ struct DumanCharacterAvatar: View {
 }
 
 struct DumanProfileBadge: View {
+    @EnvironmentObject var model: AppModel
     var size: CGFloat
     var animated: Bool = true
     var interactive: Bool = false
     var frameStyle: SparkFrameStyle = .dumanEmber
 
+    private var motion: Bool { animated && model.sparkAvatarMotionEnabled }
+
     var body: some View {
         let inset = max(3.0, size * 0.085)
         ZStack {
-            DumanCharacterAvatar(size: max(12, size - inset * 2), animated: animated, interactive: interactive)
-            DumanFrameRing(style: frameStyle, size: size, animated: animated)
+            DumanCharacterAvatar(size: max(12, size - inset * 2), animated: motion, interactive: interactive)
+            DumanFrameRing(style: frameStyle, size: size, animated: motion)
         }
         .frame(width: size, height: size)
     }
@@ -510,16 +515,19 @@ struct PeraCharacterAvatar: View {
 }
 
 struct PeraProfileBadge: View {
+    @EnvironmentObject var model: AppModel
     var size: CGFloat
     var animated: Bool = true
     var interactive: Bool = false
     var frameStyle: SparkFrameStyle = .peraRibbon
 
+    private var motion: Bool { animated && model.sparkAvatarMotionEnabled }
+
     var body: some View {
         let inset = max(3.0, size * 0.085)
         ZStack {
-            PeraCharacterAvatar(size: max(12, size - inset * 2), animated: animated, interactive: interactive)
-            PeraFrameRing(style: frameStyle, size: size, animated: animated)
+            PeraCharacterAvatar(size: max(12, size - inset * 2), animated: motion, interactive: interactive)
+            PeraFrameRing(style: frameStyle, size: size, animated: motion)
         }
         .frame(width: size, height: size)
     }
@@ -1687,9 +1695,12 @@ struct SparkStickerPackGrid: View {
 /// Exclusive, elevated animated Alan guild emblem avatar for each Spark character.
 /// Distinct from the circular profile avatar — rendered as an ornate crest emblem.
 struct SparkAlanEmblemBadge: View {
+    @EnvironmentObject var model: AppModel
     let character: SparkCharacterID
     var size: CGFloat
     var animated: Bool = true
+
+    private var motion: Bool { animated && model.sparkAvatarMotionEnabled }
 
     private var frameNames: [String] {
         switch character {
@@ -1722,14 +1733,14 @@ struct SparkAlanEmblemBadge: View {
     }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: animated ? 1.0 / 16.0 : 60, paused: !animated)) { context in
-            let t = animated ? context.date.timeIntervalSinceReferenceDate : 0
-            let idx = animated ? Int((t * 4.5).rounded(.down)) % frameNames.count : 0
-            let pulse = animated ? 1.0 + 0.022 * sin(t * 2.6) : 1.0
+        TimelineView(.animation(minimumInterval: motion ? 1.0 / 16.0 : 60, paused: !motion)) { context in
+            let t = motion ? context.date.timeIntervalSinceReferenceDate : 0
+            let idx = motion ? Int((t * 4.5).rounded(.down)) % frameNames.count : 0
+            let pulse = motion ? 1.0 + 0.022 * sin(t * 2.6) : 1.0
             let ringWidth = max(1.8, size * 0.055)
 
             ZStack {
-                Image(animated ? frameNames[idx] : staticName)
+                Image(motion ? frameNames[idx] : staticName)
                     .resizable()
                     .scaledToFill()
                     .frame(width: size - ringWidth, height: size - ringWidth)
@@ -1737,7 +1748,7 @@ struct SparkAlanEmblemBadge: View {
                     .clipShape(Circle())
                 Circle()
                     .strokeBorder(
-                        AngularGradient(colors: rimColors, center: .center, angle: .degrees(animated ? t * 38 : 0)),
+                        AngularGradient(colors: rimColors, center: .center, angle: .degrees(motion ? t * 38 : 0)),
                         lineWidth: ringWidth
                     )
                     .frame(width: size, height: size)
@@ -1756,17 +1767,20 @@ struct SparkAlanEmblemBadge: View {
 
 /// Full-bleed character-specific profile cover banner with subtle character-themed ambient motion.
 struct SparkProfileCoverView: View {
+    @EnvironmentObject var model: AppModel
     var style: SparkProfileCoverStyle
     var height: CGFloat = 172
     var animated: Bool = true
     var fadeToColor: Color = Color(hex: "131B29")
 
+    private var motion: Bool { animated && model.sparkAvatarMotionEnabled }
+
     var body: some View {
         switch style {
         case .kaptanHarbor:
-            KaptanAnimatedProfileCoverView(height: height, animated: animated, fadeToColor: fadeToColor)
+            KaptanAnimatedProfileCoverView(height: height, animated: motion, fadeToColor: fadeToColor)
         case .yankiMirror:
-            YankiAnimatedProfileCoverView(height: height, animated: animated, fadeToColor: fadeToColor)
+            YankiAnimatedProfileCoverView(height: height, animated: motion, fadeToColor: fadeToColor)
         default:
             standardCoverBody
         }
@@ -1776,10 +1790,10 @@ struct SparkProfileCoverView: View {
         let accent = style.character.primaryColor
         let secondary = style.character.secondaryColor
 
-        return TimelineView(.animation(minimumInterval: animated ? 1.0 / 15.0 : 60, paused: !animated)) { context in
-            let t = animated ? context.date.timeIntervalSinceReferenceDate : 0
-            let drift = animated ? CGFloat(sin(t * 0.45) * 4.5) : 0
-            let shimmer = animated ? (0.14 + 0.08 * sin(t * 1.4)) : 0.12
+        return TimelineView(.animation(minimumInterval: motion ? 1.0 / 15.0 : 60, paused: !motion)) { context in
+            let t = motion ? context.date.timeIntervalSinceReferenceDate : 0
+            let drift = motion ? CGFloat(sin(t * 0.45) * 4.5) : 0
+            let shimmer = motion ? (0.14 + 0.08 * sin(t * 1.4)) : 0.12
 
             GeometryReader { geo in
                 ZStack {
@@ -1797,13 +1811,13 @@ struct SparkProfileCoverView: View {
                             secondary.opacity(shimmer * 0.5),
                             Color.clear
                         ],
-                        center: UnitPoint(x: 0.5 + (animated ? sin(t * 0.6) * 0.12 : 0), y: 0.42),
+                        center: UnitPoint(x: 0.5 + (motion ? sin(t * 0.6) * 0.12 : 0), y: 0.42),
                         startRadius: 12,
                         endRadius: max(geo.size.width * 0.58, height)
                     )
 
                     // Subtle floating ambient particles per character
-                    if animated {
+                    if motion {
                         ForEach(0..<6, id: \.self) { idx in
                             let seed = Double(idx)
                             let u = (t * (0.18 + seed * 0.03) + seed * 0.19).truncatingRemainder(dividingBy: 1.0)
@@ -1850,8 +1864,9 @@ struct SparkProfileCoverView: View {
 }
 
 /// Grand, theatrical profile hero avatar exclusively for Spark character users.
-/// Respects both the user's Animasyonlu/Hareketsiz setting and Reduce Motion.
+/// Respects Güç Modu and Reduce Motion.
 struct SparkHeroProfileAvatar: View {
+    @EnvironmentObject var model: AppModel
     var character: SparkCharacterID
     var frameStyle: SparkFrameStyle
     var size: CGFloat = 124
@@ -1859,19 +1874,21 @@ struct SparkHeroProfileAvatar: View {
     var interactive: Bool = false
     var unlockedUpgradeIDs: Set<String> = []
 
+    private var motion: Bool { animated && model.sparkAvatarMotionEnabled }
+
     var body: some View {
         let stageSize = size + 36
         let colors = character.accentColors
         let primary = character.primaryColor
         let secondary = character.secondaryColor
 
-        TimelineView(.animation(minimumInterval: animated ? 1.0 / 20.0 : 60, paused: !animated)) { context in
-            let t = animated ? context.date.timeIntervalSinceReferenceDate : 0
-            let breathe = animated ? (1.0 + 0.026 * sin(t * 2.1)) : 1.0
-            let floatY = animated ? CGFloat(sin(t * 1.8) * 3.0) : 0
-            let auraPulse = animated ? (0.42 + 0.14 * sin(t * 2.4)) : 0.30
-            let outerAngle = animated ? t * 22 : 18
-            let innerAngle = animated ? -t * 32 : -24
+        TimelineView(.animation(minimumInterval: motion ? 1.0 / 20.0 : 60, paused: !motion)) { context in
+            let t = motion ? context.date.timeIntervalSinceReferenceDate : 0
+            let breathe = motion ? (1.0 + 0.026 * sin(t * 2.1)) : 1.0
+            let floatY = motion ? CGFloat(sin(t * 1.8) * 3.0) : 0
+            let auraPulse = motion ? (0.42 + 0.14 * sin(t * 2.4)) : 0.30
+            let outerAngle = motion ? t * 22 : 18
+            let innerAngle = motion ? -t * 32 : -24
 
             ZStack {
                 // Deep radial spotlight halo
@@ -1944,14 +1961,14 @@ struct SparkHeroProfileAvatar: View {
                             character: character,
                             frameStyle: frameStyle,
                             size: size,
-                            animated: animated,
+                            animated: motion,
                             interactive: interactive
                         )
                     } else {
                         SparkCharacterBadge(
                             character: character,
                             size: size,
-                            animated: animated,
+                            animated: motion,
                             interactive: false,
                             frameStyle: frameStyle
                         )
@@ -1965,7 +1982,7 @@ struct SparkHeroProfileAvatar: View {
                     character: character,
                     activeUpgradeIDs: unlockedUpgradeIDs,
                     size: size,
-                    animated: animated
+                    animated: motion
                 )
             }
             .frame(width: stageSize, height: stageSize)

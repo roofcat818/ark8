@@ -54,6 +54,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var showWorldViewer = false
     @Published var showWorldRules = false
     @Published var worldRulesAccepted = UserDefaults.standard.bool(forKey: "kode.worldRulesAccepted")
+    @Published var powerModeEnabled = UserDefaults.standard.bool(forKey: "kode.powerModeEnabled")
     @Published var worldStories: [WorldStory] = []
     @Published var worldCursor: String?
     @Published var worldLoading = false
@@ -419,12 +420,31 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         return nil
     }
 
+    /// Global Spark avatar motion. Güç Modu stops every Spark avatar animation in the app.
+    var sparkAvatarMotionEnabled: Bool {
+        !powerModeEnabled && !settings.reduceMotion
+    }
+
     func avatarAnimated(personID: String? = nil, name: String = "", callIdentity: String? = nil) -> Bool {
+        guard sparkAvatarMotionEnabled else { return false }
         if let resolved = resolvedPersonID(personID: personID, name: name, callIdentity: callIdentity) {
-            if resolved == kodeID { return profile.avatarAnimated }
+            if resolved == kodeID { return true }
             if let contact = contacts.first(where: { $0.id == resolved }) { return contact.avatarAnimated }
         }
         return true
+    }
+
+    func togglePowerMode() {
+        setPowerModeEnabled(!powerModeEnabled)
+    }
+
+    func setPowerModeEnabled(_ enabled: Bool) {
+        powerModeEnabled = enabled
+        UserDefaults.standard.set(enabled, forKey: "kode.powerModeEnabled")
+        if !enabled, !profile.avatarAnimated {
+            updateProfile { $0.avatarAnimated = true }
+        }
+        toast = enabled ? "Güç Modu açık · Spark animasyonları durdu" : "Güç Modu kapalı"
     }
 
     var ownsSparkleMistik: Bool {
@@ -912,6 +932,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
         calls = snap.calls
         profile = snap.profile
+        if UserDefaults.standard.object(forKey: "kode.powerModeEnabled") == nil, profile.avatarAnimated == false {
+            powerModeEnabled = true
+            UserDefaults.standard.set(true, forKey: "kode.powerModeEnabled")
+        }
         settings = snap.settings
         settings.relayURL = Self.liveRelayURL
         settings.demoMode = false

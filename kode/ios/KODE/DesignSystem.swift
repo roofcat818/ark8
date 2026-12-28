@@ -805,15 +805,15 @@ struct KAvatar: View {
         let presetRaw = model.avatarPreset(personID: personID, name: name, callIdentity: callIdentity)
         let avatarMotionAllowed = model.avatarAnimated(personID: personID, name: name, callIdentity: callIdentity)
         let sparkChar = SparkStoreCatalog.character(forPreset: presetRaw)
-        let shouldAnimateAvatar = !staticRender && avatarMotionAllowed && !model.settings.reduceMotion && (animated || presetRaw == AvatarPreset.spark.rawValue || sparkChar != nil)
-        let shouldAnimateFrame = !staticRender && avatarMotionAllowed && !model.settings.reduceMotion && (animated || sparkChar != nil)
+        let shouldAnimateAvatar = !staticRender && avatarMotionAllowed && model.sparkAvatarMotionEnabled && (animated || presetRaw == AvatarPreset.spark.rawValue || sparkChar != nil)
+        let shouldAnimateFrame = !staticRender && avatarMotionAllowed && model.sparkAvatarMotionEnabled && (animated || sparkChar != nil)
         let avatarImage = model.avatarImage(personID: personID, name: name, callIdentity: callIdentity)
         // Spark characters (Mıstık, Kibritçi Duman, Tersyüz Pera) render as circular
         // badges inside the exact same avatar footprint everywhere (chats, feed, world, Alanlar).
         let showsSparkCharacterBadge = avatarImage == nil
             && sparkChar != nil
             && !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let sparkCharAnimated = avatarMotionAllowed && !model.settings.reduceMotion
+        let sparkCharAnimated = avatarMotionAllowed && model.sparkAvatarMotionEnabled
         ZStack {
             if showsSparkCharacterBadge, let sparkChar {
                 let rawFrame = model.avatarFrame(personID: personID, name: name, callIdentity: callIdentity)
@@ -1125,10 +1125,13 @@ struct KODESparkPrimaryButtonStyle: ButtonStyle {
 
 /// Faceted prismatic violet-pink-gold-cyan KODE Spark emblem with luminous core and satellite micro-sparks.
 struct SparkEmblemView: View {
+    @EnvironmentObject var model: AppModel
     var size: CGFloat = 28
     var animated: Bool = true
     var showHalo: Bool = false
     @State private var pulse = false
+
+    private var motionOn: Bool { animated && model.sparkAvatarMotionEnabled }
 
     var body: some View {
         let mainSide = size * 0.86
@@ -1212,13 +1215,25 @@ struct SparkEmblemView: View {
                 .opacity(pulse ? 0.84 : 1.0)
         }
         .frame(width: size, height: size)
-        .onAppear {
-            guard animated else { return }
-            withAnimation(.easeInOut(duration: 1.45).repeatForever(autoreverses: true)) {
-                pulse = true
+        .onAppear { startPulseIfNeeded() }
+        .onChange(of: motionOn) { _, on in
+            if on {
+                startPulseIfNeeded()
+            } else {
+                pulse = false
             }
         }
         .accessibilityHidden(true)
+    }
+
+    private func startPulseIfNeeded() {
+        guard motionOn else {
+            pulse = false
+            return
+        }
+        withAnimation(.easeInOut(duration: 1.45).repeatForever(autoreverses: true)) {
+            pulse = true
+        }
     }
 }
 
@@ -1229,7 +1244,7 @@ struct SparkGlowMark: View {
     var body: some View {
         SparkEmblemView(
             size: size,
-            animated: !model.settings.reduceMotion,
+            animated: model.sparkAvatarMotionEnabled,
             showHalo: size >= 34
         )
     }

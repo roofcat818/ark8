@@ -304,7 +304,8 @@ struct KODEPersistentTopBar: View {
             .buttonStyle(KODEPressButtonStyle())
             .accessibilityLabel("Ayarlar")
             .fixedSize()
-            Spacer(minLength: 12)
+            Spacer(minLength: 8)
+            GucModuTopButton(compact: compact || width <= 390)
             HStack(spacing: iconSpacing) {
                 FeedCreateTopButton(side: iconSide)
                 topIcon("phone", label: "Aramalar", badge: model.missedCallCount) {
@@ -382,6 +383,39 @@ struct KODEPersistentTopBar: View {
             .frame(width: iconSide, height: iconSide)
         }
         .accessibilityLabel(label)
+    }
+}
+
+struct GucModuTopButton: View {
+    @EnvironmentObject var model: AppModel
+    var compact: Bool = false
+
+    var body: some View {
+        Button {
+            model.togglePowerMode()
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: model.powerModeEnabled ? "bolt.fill" : "bolt")
+                    .font(.system(size: 12, weight: .bold))
+                if !compact {
+                    Text("Güç Modu")
+                        .font(.caption2.weight(.semibold))
+                        .lineLimit(1)
+                }
+            }
+            .foregroundStyle(model.powerModeEnabled ? Color.black : model.palette.text)
+            .padding(.horizontal, compact ? 8 : 10)
+            .frame(height: 28)
+            .background(model.powerModeEnabled ? Color(hex: "2DD4BF") : Color(hex: "1A2436"))
+            .clipShape(Capsule())
+            .overlay(
+                Capsule().stroke(model.powerModeEnabled ? Color(hex: "2DD4BF") : Color(hex: "243047"), lineWidth: 1)
+            )
+        }
+        .buttonStyle(KODEPressButtonStyle())
+        .accessibilityLabel("Güç Modu")
+        .accessibilityValue(model.powerModeEnabled ? "Açık" : "Kapalı")
+        .accessibilityAddTraits(model.powerModeEnabled ? .isSelected : [])
     }
 }
 

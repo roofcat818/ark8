@@ -1572,7 +1572,7 @@ struct ContactDetailSheet: View {
     private var hero: some View {
         VStack(spacing: 10) {
             if let sparkChar = live.effectiveSparkCharacter {
-                let peerAnimated = live.avatarAnimated && !model.settings.reduceMotion
+                let peerAnimated = live.avatarAnimated && model.sparkAvatarMotionEnabled
                 let peerFrame = SparkFrameStyle.resolved(live.avatarFrame, for: sparkChar)
                 VStack(spacing: 0) {
                     if let cover = live.effectiveProfileCover {
@@ -1603,7 +1603,7 @@ struct ContactDetailSheet: View {
                         name: live.shownName,
                         personID: live.id,
                         size: 96,
-                        animated: model.usesSparkAvatar(contact: live) && !model.settings.reduceMotion
+                        animated: model.usesSparkAvatar(contact: live) && model.sparkAvatarMotionEnabled
                     )
                 }
             }

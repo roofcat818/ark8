@@ -106,15 +106,18 @@ struct KaptanCharacterAvatar: View {
 }
 
 struct KaptanProfileBadge: View {
+    @EnvironmentObject var model: AppModel
     var size: CGFloat
     var animated: Bool = true
     var interactive: Bool = false
     var frameStyle: SparkFrameStyle = .kaptanPaperGold
 
+    private var motion: Bool { animated && model.sparkAvatarMotionEnabled }
+
     var body: some View {
         ZStack {
-            KaptanCharacterAvatar(size: size, animated: animated, interactive: interactive)
-            KaptanFrameRing(style: frameStyle, size: size, animated: animated)
+            KaptanCharacterAvatar(size: size, animated: motion, interactive: interactive)
+            KaptanFrameRing(style: frameStyle, size: size, animated: motion)
         }
         .frame(width: size, height: size)
     }
@@ -368,15 +371,18 @@ struct YankiCharacterAvatar: View {
 }
 
 struct YankiProfileBadge: View {
+    @EnvironmentObject var model: AppModel
     var size: CGFloat
     var animated: Bool = true
     var interactive: Bool = false
     var frameStyle: SparkFrameStyle = .yankiWaterMirror
 
+    private var motion: Bool { animated && model.sparkAvatarMotionEnabled }
+
     var body: some View {
         ZStack {
-            YankiCharacterAvatar(size: size, animated: animated, interactive: interactive)
-            YankiFrameRing(style: frameStyle, size: size, animated: animated)
+            YankiCharacterAvatar(size: size, animated: motion, interactive: interactive)
+            YankiFrameRing(style: frameStyle, size: size, animated: motion)
         }
         .frame(width: size, height: size)
     }
@@ -524,6 +530,7 @@ struct YankiFrameRing: View {
 // MARK: - Interactive Rare Hero Profile Scenes (Tap-to-Transform)
 
 struct RareHeroProfileScene: View {
+    @EnvironmentObject var model: AppModel
     var character: SparkCharacterID
     var frameStyle: SparkFrameStyle
     var size: CGFloat
@@ -534,9 +541,11 @@ struct RareHeroProfileScene: View {
     @State private var yankiCatAwake = false
     @State private var tapPulse = false
 
+    private var motion: Bool { animated && model.sparkAvatarMotionEnabled }
+
     var body: some View {
-        let scene = TimelineView(.animation(minimumInterval: animated ? 1.0 / 24.0 : 10, paused: !animated)) { context in
-            let t = animated ? context.date.timeIntervalSinceReferenceDate : 0
+        let scene = TimelineView(.animation(minimumInterval: motion ? 1.0 / 24.0 : 10, paused: !motion)) { context in
+            let t = motion ? context.date.timeIntervalSinceReferenceDate : 0
             ZStack {
                 if character == .kaptan {
                     kaptanHeroBody(t: t)
@@ -548,9 +557,9 @@ struct RareHeroProfileScene: View {
             .clipShape(Circle())
             .overlay {
                 if character == .kaptan {
-                    KaptanFrameRing(style: frameStyle, size: size, animated: animated)
+                    KaptanFrameRing(style: frameStyle, size: size, animated: motion)
                 } else {
-                    YankiFrameRing(style: frameStyle, size: size, animated: animated)
+                    YankiFrameRing(style: frameStyle, size: size, animated: motion)
                 }
             }
             .overlay(alignment: .bottom) {
@@ -648,8 +657,8 @@ struct RareHeroProfileScene: View {
                 .resizable()
                 .scaledToFit()
                 .frame(width: size * 0.90, height: size * 0.90)
-                .offset(y: animated ? CGFloat(sin(t * 2.4) * Double(size * 0.025)) : 0)
-                .rotationEffect(.degrees(animated ? sin(t * 1.8) * (kaptanAtPiano ? 2.2 : 3.4) : 0))
+                .offset(y: motion ? CGFloat(sin(t * 2.4) * Double(size * 0.025)) : 0)
+                .rotationEffect(.degrees(motion ? sin(t * 1.8) * (kaptanAtPiano ? 2.2 : 3.4) : 0))
                 .transition(.asymmetric(insertion: .scale(scale: 0.84).combined(with: .opacity), removal: .scale(scale: 1.1).combined(with: .opacity)))
         }
     }
@@ -679,7 +688,7 @@ struct RareHeroProfileScene: View {
                 .resizable()
                 .scaledToFit()
                 .frame(width: size * 0.94, height: size * 0.94)
-                .offset(y: animated ? CGFloat(sin(t * 1.6) * Double(size * 0.02)) : 0)
+                .offset(y: motion ? CGFloat(sin(t * 1.6) * Double(size * 0.02)) : 0)
 
             // Black cat opens wide golden eyes on tap
             if yankiCatAwake {

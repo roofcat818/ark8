@@ -437,7 +437,7 @@ struct QuestsHubView: View {
     // MARK: - Tab 2: Character Progression
 
     private var characterProgressionSection: some View {
-        let motionAllowed = !model.settings.reduceMotion && model.profile.avatarAnimated
+        let motionAllowed = model.sparkAvatarMotionEnabled
         return VStack(alignment: .leading, spacing: 14) {
             sectionHeader(
                 "Karakter Geliştirme",
@@ -746,17 +746,20 @@ struct QuestsHubView: View {
 // MARK: - Bespoke Character Progression Visual Overlay (Distinct Accessories & Movements)
 
 struct SparkCharacterUpgradeOverlay: View {
+    @EnvironmentObject var model: AppModel
     var character: SparkCharacterID
     var activeUpgradeIDs: Set<String>
     var size: CGFloat
     var animated: Bool
 
+    private var motion: Bool { animated && model.sparkAvatarMotionEnabled }
+
     var body: some View {
         if activeUpgradeIDs.isEmpty {
             EmptyView()
         } else {
-            TimelineView(.animation(minimumInterval: animated ? 1.0 / 20.0 : 60, paused: !animated)) { context in
-                let t = animated ? context.date.timeIntervalSinceReferenceDate : 0
+            TimelineView(.animation(minimumInterval: motion ? 1.0 / 20.0 : 60, paused: !motion)) { context in
+                let t = motion ? context.date.timeIntervalSinceReferenceDate : 0
                 ZStack {
                     switch character {
                     case .mistik:
