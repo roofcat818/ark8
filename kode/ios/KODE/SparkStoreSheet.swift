@@ -139,6 +139,23 @@ struct SparkStoreSheet: View {
     private var storeContent: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
+                Text("NADİR SPARK PAKETLERİ")
+                    .font(KODEType.micro.weight(.bold))
+                    .foregroundStyle(Color(hex: "F5B544"))
+                    .tracking(0.8)
+                Spacer()
+                Text("Özel Koleksiyon")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(Color(hex: "6EE7A8"))
+            }
+
+            RareSparkIntroBanner(reduceMotion: model.settings.reduceMotion)
+
+            ForEach(SparkCharacterID.rareCases) { character in
+                characterStoreCard(character)
+            }
+
+            HStack {
                 Text("SPARK KARAKTER PAKETLERİ")
                     .font(KODEType.micro.weight(.bold))
                     .foregroundStyle(model.palette.secondary)
@@ -148,8 +165,9 @@ struct SparkStoreSheet: View {
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(Color(hex: "F5B544"))
             }
+            .padding(.top, 6)
 
-            ForEach(SparkCharacterID.allCases) { character in
+            ForEach(SparkCharacterID.standardCases) { character in
                 characterStoreCard(character)
             }
 
@@ -194,6 +212,14 @@ struct SparkStoreSheet: View {
                         Text(character.displayName)
                             .font(.headline.weight(.bold))
                             .foregroundStyle(model.palette.text)
+                        if let rarity = character.rarityLabel {
+                            Text(rarity)
+                                .font(.system(size: 9, weight: .heavy))
+                                .foregroundStyle(Color(hex: "0B111C"))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Capsule().fill(Color(hex: "F5B544")))
+                        }
                         if owned {
                             Text("Sahipsin")
                                 .font(.caption2.weight(.bold))
@@ -1046,6 +1072,10 @@ Alan Arması: \(ch.alanEmblemTitle)
             return LinearGradient(colors: [DumanPalette.flame, DumanPalette.lime], startPoint: .leading, endPoint: .trailing)
         case .pera:
             return LinearGradient(colors: [PeraPalette.pink, PeraPalette.roseGold], startPoint: .leading, endPoint: .trailing)
+        case .kaptan:
+            return LinearGradient(colors: [KaptanPalette.paperGold, KaptanPalette.turquoise], startPoint: .leading, endPoint: .trailing)
+        case .yanki:
+            return LinearGradient(colors: [YankiPalette.cobalt, YankiPalette.roseHair], startPoint: .leading, endPoint: .trailing)
         }
     }
 
@@ -1054,6 +1084,8 @@ Alan Arması: \(ch.alanEmblemTitle)
         case .mistik: return MistikPalette.turquoise
         case .duman: return DumanPalette.flame
         case .pera: return PeraPalette.pink
+        case .kaptan: return KaptanPalette.paperGold
+        case .yanki: return YankiPalette.cobalt
         }
     }
 
@@ -1069,6 +1101,12 @@ Alan Arması: \(ch.alanEmblemTitle)
         case .peraRibbon: return LinearGradient(colors: [PeraPalette.crimson, PeraPalette.pink], startPoint: .topLeading, endPoint: .bottomTrailing)
         case .peraMirror: return LinearGradient(colors: [PeraPalette.sky, PeraPalette.pink], startPoint: .topLeading, endPoint: .bottomTrailing)
         case .peraPorcelain: return LinearGradient(colors: [PeraPalette.roseGold, Color(hex: "A855F7")], startPoint: .topLeading, endPoint: .bottomTrailing)
+        case .kaptanOrigami: return LinearGradient(colors: [KaptanPalette.paperGold, KaptanPalette.turquoise], startPoint: .topLeading, endPoint: .bottomTrailing)
+        case .kaptanPiano: return LinearGradient(colors: [KaptanPalette.sunYellow, KaptanPalette.crimsonTie], startPoint: .topLeading, endPoint: .bottomTrailing)
+        case .kaptanTide: return LinearGradient(colors: [KaptanPalette.turquoise, KaptanPalette.emeraldBrow], startPoint: .topLeading, endPoint: .bottomTrailing)
+        case .yankiMirror: return LinearGradient(colors: [YankiPalette.cobalt, YankiPalette.waterGlow], startPoint: .topLeading, endPoint: .bottomTrailing)
+        case .yankiCat: return LinearGradient(colors: [Color(hex: "1E293B"), YankiPalette.catGold], startPoint: .topLeading, endPoint: .bottomTrailing)
+        case .yankiPetals: return LinearGradient(colors: [YankiPalette.crimsonPetal, YankiPalette.roseHair], startPoint: .topLeading, endPoint: .bottomTrailing)
         }
     }
 

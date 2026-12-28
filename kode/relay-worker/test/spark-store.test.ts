@@ -6,7 +6,11 @@ import {
   SPARK_AVATAR_MISTIK_ITEM,
   SPARK_AVATAR_MISTIK_PRICE,
   SPARK_AVATAR_PERA_ITEM,
+  SPARK_AVATAR_KAPTAN_ITEM,
+  SPARK_AVATAR_YANKI_ITEM,
   SPARK_AVATAR_PERA_PRICE,
+  SPARK_AVATAR_KAPTAN_PRICE,
+  SPARK_AVATAR_YANKI_PRICE,
   SPARK_AVATAR_PRICE,
 } from "../src/sparkstore";
 import { makeIdentity, signedJson } from "./helpers";
@@ -47,6 +51,8 @@ describe("Spark store purchases", () => {
       { id: SPARK_AVATAR_MISTIK_ITEM, price: SPARK_AVATAR_MISTIK_PRICE },
       { id: SPARK_AVATAR_DUMAN_ITEM, price: SPARK_AVATAR_DUMAN_PRICE },
       { id: SPARK_AVATAR_PERA_ITEM, price: SPARK_AVATAR_PERA_PRICE },
+      { id: SPARK_AVATAR_KAPTAN_ITEM, price: SPARK_AVATAR_KAPTAN_PRICE },
+      { id: SPARK_AVATAR_YANKI_ITEM, price: SPARK_AVATAR_YANKI_PRICE },
     ]);
 
     const broke = await signedJson(buyer, "/v1/store/purchase", { item: SPARK_AVATAR_ITEM, requestId: "req-broke-01" });
@@ -146,5 +152,23 @@ describe("Spark store purchases", () => {
     const peraRes = (await buyPera.json()) as { owned: string[]; balance: number };
     expect(peraRes.owned).toEqual([SPARK_AVATAR_DUMAN_ITEM, SPARK_AVATAR_PERA_ITEM]);
     expect(peraRes.balance).toBe(0);
+
+    // Earn 2 more Sparks and buy both rare characters independently (1 Spark each)
+    await grantSpark(author, actor, "storeparentkaptan01");
+    await grantSpark(author, actor, "storeparentyanki01");
+    const buyKaptan = await signedJson(author, "/v1/store/purchase", {
+      item: SPARK_AVATAR_KAPTAN_ITEM,
+      requestId: "req-kaptan-0001",
+    });
+    expect(buyKaptan.status).toBe(200);
+    const buyYanki = await signedJson(author, "/v1/store/purchase", {
+      item: SPARK_AVATAR_YANKI_ITEM,
+      requestId: "req-yanki-0001",
+    });
+    expect(buyYanki.status).toBe(200);
+    const yankiRes = (await buyYanki.json()) as { owned: string[]; balance: number };
+    expect(yankiRes.owned).toContain(SPARK_AVATAR_KAPTAN_ITEM);
+    expect(yankiRes.owned).toContain(SPARK_AVATAR_YANKI_ITEM);
+    expect(yankiRes.balance).toBe(0);
   });
 });

@@ -414,6 +414,33 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.50) {
                 med.impactOccurred(intensity: 0.95)
             }
+        case .kaptan:
+            // Rare multi-stage haptic: double hand-slap piano chords -> splash flurry -> tongue sweep
+            guard KODEHaptics.enabled else { return }
+            let heavy = UIImpactFeedbackGenerator(style: .heavy)
+            let rigid = UIImpactFeedbackGenerator(style: .rigid)
+            let med = UIImpactFeedbackGenerator(style: .medium)
+            heavy.prepare(); rigid.prepare(); med.prepare()
+            heavy.impactOccurred(intensity: 1.0)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.20) { heavy.impactOccurred(intensity: 0.95) }
+            for (idx, delay) in [0.44, 0.54, 0.64, 0.74].enumerated() {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                    rigid.impactOccurred(intensity: idx % 2 == 0 ? 0.85 : 0.65)
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.02) { med.impactOccurred(intensity: 1.0) }
+        case .yanki:
+            // Rare multi-stage haptic: brush glide -> water drop ripples -> resonant petal wave
+            guard KODEHaptics.enabled else { return }
+            let soft = UIImpactFeedbackGenerator(style: .soft)
+            let light = UIImpactFeedbackGenerator(style: .light)
+            let med = UIImpactFeedbackGenerator(style: .medium)
+            soft.prepare(); light.prepare(); med.prepare()
+            soft.impactOccurred(intensity: 0.75)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) { light.impactOccurred(intensity: 0.9) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.44) { light.impactOccurred(intensity: 0.75) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.70) { med.impactOccurred(intensity: 0.85) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.00) { soft.impactOccurred(intensity: 0.65) }
         }
     }
 

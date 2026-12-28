@@ -5,14 +5,38 @@ public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Senda
     case mistik = "mistik"
     case duman = "duman"
     case pera = "pera"
+    case kaptan = "kaptan"
+    case yanki = "yanki"
 
     public var id: String { rawValue }
+
+    /// Rare tier Spark characters with interactive scenes and multi-stage theatrical animations.
+    public var isRare: Bool {
+        switch self {
+        case .kaptan, .yanki: return true
+        case .mistik, .duman, .pera: return false
+        }
+    }
+
+    public var rarityLabel: String? {
+        isRare ? "NADİR" : nil
+    }
+
+    public static var rareCases: [SparkCharacterID] {
+        allCases.filter(\.isRare)
+    }
+
+    public static var standardCases: [SparkCharacterID] {
+        allCases.filter { !$0.isRare }
+    }
 
     public var storeItemID: String {
         switch self {
         case .mistik: return SparkStoreCatalog.mistikAvatarItemID
         case .duman: return SparkStoreCatalog.dumanAvatarItemID
         case .pera: return SparkStoreCatalog.peraAvatarItemID
+        case .kaptan: return SparkStoreCatalog.kaptanAvatarItemID
+        case .yanki: return SparkStoreCatalog.yankiAvatarItemID
         }
     }
 
@@ -21,6 +45,8 @@ public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Senda
         case .mistik: return SparkStoreCatalog.mistikCharacterName
         case .duman: return SparkStoreCatalog.dumanCharacterName
         case .pera: return SparkStoreCatalog.peraCharacterName
+        case .kaptan: return SparkStoreCatalog.kaptanCharacterName
+        case .yanki: return SparkStoreCatalog.yankiCharacterName
         }
     }
 
@@ -29,6 +55,8 @@ public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Senda
         case .mistik: return "Işıltılı prizma enerjisi ve hareketli kıvılcım"
         case .duman: return "Gece kabaresi, alevli kibrit ve yükselen mor duman"
         case .pera: return "Çift yüzlü sürreal oyuncak bebek, kurdele ve ayna büyüsü"
+        case .kaptan: return "Kâğıt kayık, bağımsız uçan eller ve çılgın piyano fırtınası"
+        case .yanki: return "Mavi fırça darbesi, su aynası, siyah kedi ve kızıl yapraklar"
         }
     }
 
@@ -39,6 +67,8 @@ public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Senda
         case .mistik: return "Kozmik Arma"
         case .duman: return "Alev Arması"
         case .pera: return "Porselen Ayna"
+        case .kaptan: return "Kâğıt Kaptan Arması"
+        case .yanki: return "Ayna Suyu Arması"
         }
     }
 
@@ -50,6 +80,10 @@ public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Senda
             return "Büyük alevli-dumanlı profil avatarı, özel profil kapağı (Gece Kabaresi), ek özel hareketli Alan avatarı (Alev Arması), 6 özel çerçeve, 3 kabare davet kartı, kibrit-duman titreşim animasyonu, 10 özgün çıkartma, hareketli arama sahnesi + sabit kabare duvar kâğıdı ve caz zil sesi"
         case .pera:
             return "Büyük çift yüz animasyonlu profil avatarı, özel profil kapağı (Ayna Rüyası), ek özel hareketli Alan avatarı (Porselen Ayna), 6 özel çerçeve, 3 kurdele davet kartı, tersyüz ayna titreşim animasyonu, 10 özgün çıkartma, hareketli salıncak sahnesi + sabit kurdele duvar kâğıdı ve müzik kutusu zil sesi"
+        case .kaptan:
+            return "NADİR PAKET · Dokununca kayıktan piyano sahnesine geçen büyük etkileşimli profil avatarı, özel profil kapağı (Kâğıt Liman), ek özel hareketli Alan avatarı (Kâğıt Kaptan Arması), 6 gösterişli çerçeve, 3 özel davet kartı, çok aşamalı uçan eller + kâğıt kayık + uzun dil titreşim şovu, 10 özgün çıkartma, tam ekran hareketli arama sahnesi + sabit Kâğıt Liman duvar kâğıdı ve çılgın piyano zil sesi"
+        case .yanki:
+            return "NADİR PAKET · Sürekli dalgalanan su yansımalı ve dokununca siyah kedinin gözlerini açtığı büyük etkileşimli profil avatarı, özel profil kapağı (Mavi Su Aynası), ek özel hareketli Alan avatarı (Ayna Suyu Arması), 6 gösterişli çerçeve, 3 özel davet kartı, çok aşamalı fırça darbesi + yürüyen siyah kedi + yükselen yansıma + kızıl yaprak titreşim şovu, 10 özgün çıkartma, tam ekran hareketli arama sahnesi + sabit Mavi Su Aynası duvar kâğıdı ve gizemli su-yaylı zil sesi"
         }
     }
 
@@ -58,6 +92,8 @@ public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Senda
         case .mistik: return .mistikCosmos
         case .duman: return .dumanCabaret
         case .pera: return .peraMirror
+        case .kaptan: return .kaptanHarbor
+        case .yanki: return .yankiMirror
         }
     }
 
@@ -66,6 +102,8 @@ public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Senda
         case .mistik: return .mistikCosmos
         case .duman: return .dumanCabaret
         case .pera: return .peraMirror
+        case .kaptan: return .kaptanHarbor
+        case .yanki: return .yankiMirror
         }
     }
 
@@ -74,6 +112,8 @@ public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Senda
         case .mistik: return SparkStoreCatalog.mistikAvatarPrice
         case .duman: return SparkStoreCatalog.dumanAvatarPrice
         case .pera: return SparkStoreCatalog.peraAvatarPrice
+        case .kaptan: return SparkStoreCatalog.kaptanAvatarPrice
+        case .yanki: return SparkStoreCatalog.yankiAvatarPrice
         }
     }
 
@@ -82,6 +122,8 @@ public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Senda
         case .mistik: return SparkStoreCatalog.mistikAvatarFinalPrice
         case .duman: return SparkStoreCatalog.dumanAvatarFinalPrice
         case .pera: return SparkStoreCatalog.peraAvatarFinalPrice
+        case .kaptan: return SparkStoreCatalog.kaptanAvatarFinalPrice
+        case .yanki: return SparkStoreCatalog.yankiAvatarFinalPrice
         }
     }
 
@@ -92,6 +134,8 @@ public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Senda
         case .mistik: return .mistikPrismatic
         case .duman: return .dumanEmber
         case .pera: return .peraRibbon
+        case .kaptan: return .kaptanPaperGold
+        case .yanki: return .yankiWaterMirror
         }
     }
 
@@ -100,6 +144,8 @@ public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Senda
         case .mistik: return .mistikPrism
         case .duman: return .dumanEmber
         case .pera: return .peraRibbon
+        case .kaptan: return .kaptanOrigami
+        case .yanki: return .yankiMirror
         }
     }
 
@@ -108,6 +154,8 @@ public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Senda
         case .mistik: return "mistik-ringtone.caf"
         case .duman: return "duman-ringtone.caf"
         case .pera: return "pera-ringtone.caf"
+        case .kaptan: return "kaptan-ringtone.caf"
+        case .yanki: return "yanki-ringtone.caf"
         }
     }
 
@@ -116,6 +164,8 @@ public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Senda
         case .mistik: return "fx-mistik"
         case .duman: return "fx-duman"
         case .pera: return "fx-pera"
+        case .kaptan: return "fx-kaptan"
+        case .yanki: return "fx-yanki"
         }
     }
 
@@ -124,6 +174,8 @@ public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Senda
         case .mistik: return "fx-mistik-nudge"
         case .duman: return "fx-duman-nudge"
         case .pera: return "fx-pera-nudge"
+        case .kaptan: return "fx-kaptan-nudge"
+        case .yanki: return "fx-yanki-nudge"
         }
     }
 
@@ -141,6 +193,8 @@ public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Senda
         if raw == "mistik" { return .mistik }
         if raw == "duman" { return .duman }
         if raw == "pera" { return .pera }
+        if raw == "kaptan" { return .kaptan }
+        if raw == "yanki" { return .yanki }
         return SparkFrameStyle(rawValue: raw)?.character
     }
 
@@ -155,10 +209,14 @@ public enum SparkStoreCatalog {
     public static let mistikAvatarItemID = "spark_avatar_mistik"
     public static let dumanAvatarItemID = "spark_avatar_duman"
     public static let peraAvatarItemID = "spark_avatar_pera"
+    public static let kaptanAvatarItemID = "spark_avatar_kaptan"
+    public static let yankiAvatarItemID = "spark_avatar_yanki"
 
     public static let mistikCharacterName = "Sparkle Mıstık"
     public static let dumanCharacterName = "Kibritçi Duman"
     public static let peraCharacterName = "Tersyüz Pera"
+    public static let kaptanCharacterName = "Kaptan Tuş"
+    public static let yankiCharacterName = "Mavi Yankı"
 
     public static let sparkAvatarFinalPrice = 50
     public static let sparkAvatarTestPrice = 1
@@ -180,12 +238,24 @@ public enum SparkStoreCatalog {
     /// Active price for Tersyüz Pera bundle. Test builds spend 1 Spark; shipping price is 50.
     public static let peraAvatarPrice = peraAvatarTestPrice
 
+    public static let kaptanAvatarFinalPrice = 100
+    public static let kaptanAvatarTestPrice = 1
+    /// Active price for rare Kaptan Tuş bundle. Test builds spend 1 Spark; shipping price is 100.
+    public static let kaptanAvatarPrice = kaptanAvatarTestPrice
+
+    public static let yankiAvatarFinalPrice = 100
+    public static let yankiAvatarTestPrice = 1
+    /// Active price for rare Mavi Yankı bundle. Test builds spend 1 Spark; shipping price is 100.
+    public static let yankiAvatarPrice = yankiAvatarTestPrice
+
     public static func requiredItemID(forAvatarPreset raw: String) -> String? {
         switch raw {
         case "spark": return sparkAvatarItemID
         case "mistik": return mistikAvatarItemID
         case "duman": return dumanAvatarItemID
         case "pera": return peraAvatarItemID
+        case "kaptan": return kaptanAvatarItemID
+        case "yanki": return yankiAvatarItemID
         default: return nil
         }
     }
@@ -294,11 +364,39 @@ public struct SparkSticker: Identifiable, Equatable, Hashable, Sendable {
         SparkSticker(character: .pera, stickerID: "bayildim", caption: "Bayıldım!", assetName: "PeraPose_bayildim"),
     ]
 
+    public static let kaptanAll: [SparkSticker] = [
+        SparkSticker(character: .kaptan, stickerID: "kaptan", caption: "Kaptan geldi!", assetName: "KaptanPose_kaptan"),
+        SparkSticker(character: .kaptan, stickerID: "piyano", caption: "Nota zamanı!", assetName: "KaptanPose_piyano"),
+        SparkSticker(character: .kaptan, stickerID: "alkis", caption: "Efsane!", assetName: "KaptanPose_alkis"),
+        SparkSticker(character: .kaptan, stickerID: "dalgali", caption: "Dalgalandık!", assetName: "KaptanPose_dalgali"),
+        SparkSticker(character: .kaptan, stickerID: "sok", caption: "Yok artık!", assetName: "KaptanPose_sok"),
+        SparkSticker(character: .kaptan, stickerID: "dil", caption: "Hıh!", assetName: "KaptanPose_dil"),
+        SparkSticker(character: .kaptan, stickerID: "selam", caption: "Selam tayfa!", assetName: "KaptanPose_selam"),
+        SparkSticker(character: .kaptan, stickerID: "kahkaha", caption: "Hahaha!", assetName: "KaptanPose_kahkaha"),
+        SparkSticker(character: .kaptan, stickerID: "bekle", caption: "Limandayım", assetName: "KaptanPose_bekle"),
+        SparkSticker(character: .kaptan, stickerID: "kactim", caption: "Açıldım ben!", assetName: "KaptanPose_kactim"),
+    ]
+
+    public static let yankiAll: [SparkSticker] = [
+        SparkSticker(character: .yanki, stickerID: "yanki", caption: "Suda yankı...", assetName: "YankiPose_yanki"),
+        SparkSticker(character: .yanki, stickerID: "kedi", caption: "Miyav?", assetName: "YankiPose_kedi"),
+        SparkSticker(character: .yanki, stickerID: "selam", caption: "Selam", assetName: "YankiPose_selam"),
+        SparkSticker(character: .yanki, stickerID: "dusun", caption: "Derinlerde...", assetName: "YankiPose_dusun"),
+        SparkSticker(character: .yanki, stickerID: "firca", caption: "Mavi darbe!", assetName: "YankiPose_firca"),
+        SparkSticker(character: .yanki, stickerID: "cicek", caption: "Sana çiçek", assetName: "YankiPose_cicek"),
+        SparkSticker(character: .yanki, stickerID: "gece", caption: "Gece kuşu", assetName: "YankiPose_gece"),
+        SparkSticker(character: .yanki, stickerID: "sakin", caption: "Akışına bırak", assetName: "YankiPose_sakin"),
+        SparkSticker(character: .yanki, stickerID: "hayran", caption: "Büyülendim", assetName: "YankiPose_hayran"),
+        SparkSticker(character: .yanki, stickerID: "gorusuruz", caption: "Suda kayboldum", assetName: "YankiPose_gorusuruz"),
+    ]
+
     public static func all(for character: SparkCharacterID) -> [SparkSticker] {
         switch character {
         case .mistik: return mistikAll
         case .duman: return dumanAll
         case .pera: return peraAll
+        case .kaptan: return kaptanAll
+        case .yanki: return yankiAll
         }
     }
 
@@ -418,6 +516,22 @@ public enum SparkFrameStyle: String, CaseIterable, Codable, Identifiable, Sendab
     case peraTwinEclipse = "pera_eclipse"
     case peraMusicBox = "pera_musicbox"
 
+    // Kaptan Tuş — Nadir (6)
+    case kaptanPaperGold = "kaptan_paper_gold"
+    case kaptanPianoKeys = "kaptan_piano_keys"
+    case kaptanFloatingHands = "kaptan_hands"
+    case kaptanTurquoiseTide = "kaptan_tide"
+    case kaptanOrigamiCrown = "kaptan_origami"
+    case kaptanMaestro = "kaptan_maestro"
+
+    // Mavi Yankı — Nadir (6)
+    case yankiWaterMirror = "yanki_mirror"
+    case yankiBrushStroke = "yanki_brush"
+    case yankiBlackCat = "yanki_cat"
+    case yankiCrimsonPetals = "yanki_petals"
+    case yankiSpiralTide = "yanki_spiral"
+    case yankiMidnightInk = "yanki_ink"
+
     public var id: String { rawValue }
 
     public var character: SparkCharacterID {
@@ -428,6 +542,10 @@ public enum SparkFrameStyle: String, CaseIterable, Codable, Identifiable, Sendab
             return .duman
         case .peraRibbon, .peraMirror, .peraPorcelain, .peraPrism, .peraTwinEclipse, .peraMusicBox:
             return .pera
+        case .kaptanPaperGold, .kaptanPianoKeys, .kaptanFloatingHands, .kaptanTurquoiseTide, .kaptanOrigamiCrown, .kaptanMaestro:
+            return .kaptan
+        case .yankiWaterMirror, .yankiBrushStroke, .yankiBlackCat, .yankiCrimsonPetals, .yankiSpiralTide, .yankiMidnightInk:
+            return .yanki
         }
     }
 
@@ -451,6 +569,18 @@ public enum SparkFrameStyle: String, CaseIterable, Codable, Identifiable, Sendab
         case .peraPrism: return "Şeker Rüyası"
         case .peraTwinEclipse: return "İkiz Tutulma"
         case .peraMusicBox: return "Müzik Kutusu"
+        case .kaptanPaperGold: return "Kâğıt Altın"
+        case .kaptanPianoKeys: return "Piyano Tuşları"
+        case .kaptanFloatingHands: return "Uçan Eller"
+        case .kaptanTurquoiseTide: return "Turkuaz Gelgit"
+        case .kaptanOrigamiCrown: return "Origami Taç"
+        case .kaptanMaestro: return "Çılgın Maestro"
+        case .yankiWaterMirror: return "Su Aynası"
+        case .yankiBrushStroke: return "Mavi Fırça"
+        case .yankiBlackCat: return "Siyah Kedi"
+        case .yankiCrimsonPetals: return "Kızıl Yapraklar"
+        case .yankiSpiralTide: return "Spiral Yankı"
+        case .yankiMidnightInk: return "Gece Mürekkebi"
         }
     }
 
@@ -474,6 +604,18 @@ public enum SparkFrameStyle: String, CaseIterable, Codable, Identifiable, Sendab
         case .peraPrism: return "Pembe, fuşya ve su yeşili sürreal sarkaç halkası"
         case .peraTwinEclipse: return "Gündüz-gece tersyüz yarım ay halkası ve ikiz yıldız yörüngesi"
         case .peraMusicBox: return "Pembe altın kurma çentikleri, inci halka ve kızıl kurdele fiyongu"
+        case .kaptanPaperGold: return "Altın origami kayık kıvrımları, turkuaz su halkası ve yörüngeli notalar"
+        case .kaptanPianoKeys: return "Siyah-beyaz piyano tuş çemberi ve vuran altın ritim dalgaları"
+        case .kaptanFloatingHands: return "Çift katmanlı zümrüt-altın halka ve etrafında dönen ritim kıvılcımları"
+        case .kaptanTurquoiseTide: return "Sıçrayan turkuaz dalga halkası ve mercan köpük parıltıları"
+        case .kaptanOrigamiCrown: return "Katlı altın karton prizma halka ve parlayan zümrüt ışıltı"
+        case .kaptanMaestro: return "Bordo kravat, altın nota yayları ve çift dönen sahne halkası"
+        case .yankiWaterMirror: return "Sürekli dalgalanan kobalt su halkası ve yansıyan ışık halkaları"
+        case .yankiBrushStroke: return "Pembe ve kobalt kuru fırça darbeleriyle dokulu sanatçı çerçevesi"
+        case .yankiBlackCat: return "Gece siyahı kadife halka ve parlayan altın kedi gözü kıvılcımları"
+        case .yankiCrimsonPetals: return "Süzülen kırmızı çiçek yaprakları ve pembe mürekkep haleli çerçeve"
+        case .yankiSpiralTide: return "Spiral kolye enerjisiyle dönen çift katmanlı gümüş-kobalt halka"
+        case .yankiMidnightInk: return "Derin gece çini mavisi, gül pembe sızıntı ve su damlası halkası"
         }
     }
 
@@ -560,6 +702,16 @@ public enum SparkInviteCardStyle: String, CaseIterable, Codable, Identifiable, S
     case peraMirror = "pera_mirror"
     case peraPorcelain = "pera_porcelain"
 
+    // Kaptan Tuş — Nadir
+    case kaptanOrigami = "kaptan_origami"
+    case kaptanPiano = "kaptan_piano"
+    case kaptanTide = "kaptan_tide"
+
+    // Mavi Yankı — Nadir
+    case yankiMirror = "yanki_mirror"
+    case yankiCat = "yanki_cat"
+    case yankiPetals = "yanki_petals"
+
     public var id: String { rawValue }
 
     public var ownerCharacter: SparkCharacterID? {
@@ -568,6 +720,8 @@ public enum SparkInviteCardStyle: String, CaseIterable, Codable, Identifiable, S
         case .mistikPrism, .mistikAurora, .mistikStardust: return .mistik
         case .dumanEmber, .dumanCabaret, .dumanVelvet: return .duman
         case .peraRibbon, .peraMirror, .peraPorcelain: return .pera
+        case .kaptanOrigami, .kaptanPiano, .kaptanTide: return .kaptan
+        case .yankiMirror, .yankiCat, .yankiPetals: return .yanki
         }
     }
 
@@ -585,6 +739,12 @@ public enum SparkInviteCardStyle: String, CaseIterable, Codable, Identifiable, S
         case .peraRibbon: return "Kızıl Kurdele"
         case .peraMirror: return "Tersyüz Ayna"
         case .peraPorcelain: return "Porselen Rüya"
+        case .kaptanOrigami: return "Kâğıt Kayık"
+        case .kaptanPiano: return "Altın Piyano"
+        case .kaptanTide: return "Turkuaz Liman"
+        case .yankiMirror: return "Su Aynası"
+        case .yankiCat: return "Siyah Kedi"
+        case .yankiPetals: return "Kızıl Yaprak"
         }
     }
 
@@ -639,6 +799,8 @@ public enum SparkProfileCoverStyle: String, CaseIterable, Codable, Identifiable,
     case mistikCosmos = "mistik_cosmos"
     case dumanCabaret = "duman_cabaret"
     case peraMirror = "pera_mirror"
+    case kaptanHarbor = "kaptan_harbor"
+    case yankiMirror = "yanki_mirror"
 
     public var id: String { rawValue }
 
@@ -647,6 +809,8 @@ public enum SparkProfileCoverStyle: String, CaseIterable, Codable, Identifiable,
         case .mistikCosmos: return .mistik
         case .dumanCabaret: return .duman
         case .peraMirror: return .pera
+        case .kaptanHarbor: return .kaptan
+        case .yankiMirror: return .yanki
         }
     }
 
@@ -655,6 +819,8 @@ public enum SparkProfileCoverStyle: String, CaseIterable, Codable, Identifiable,
         case .mistikCosmos: return "Kozmik Gece"
         case .dumanCabaret: return "Gece Kabaresi"
         case .peraMirror: return "Ayna Rüyası"
+        case .kaptanHarbor: return "Kâğıt Liman"
+        case .yankiMirror: return "Mavi Su Aynası"
         }
     }
 
@@ -663,6 +829,8 @@ public enum SparkProfileCoverStyle: String, CaseIterable, Codable, Identifiable,
         case .mistikCosmos: return "Turkuaz aurora, turuncu nebula ve yıldız kıvılcımları"
         case .dumanCabaret: return "Bordo kadife sahne, kibrit alevi ve yükselen mor duman"
         case .peraMirror: return "Kızıl saten kurdele, pembe bulutlar ve porselen yıldızlar"
+        case .kaptanHarbor: return "Altın piyano ufku, kâğıt kayık ve turkuaz dalgalar"
+        case .yankiMirror: return "Kobalt-pembe fırça darbeleri, su yansıması ve kızıl yapraklar"
         }
     }
 
@@ -671,6 +839,8 @@ public enum SparkProfileCoverStyle: String, CaseIterable, Codable, Identifiable,
         case .mistikCosmos: return "MistikProfileCover"
         case .dumanCabaret: return "DumanProfileCover"
         case .peraMirror: return "PeraProfileCover"
+        case .kaptanHarbor: return "KaptanProfileCover"
+        case .yankiMirror: return "YankiProfileCover"
         }
     }
 
@@ -725,6 +895,8 @@ public enum SparkCallWallpaperStyle: String, CaseIterable, Codable, Identifiable
     case mistikCosmos = "mistik_call_cosmos"
     case dumanCabaret = "duman_call_cabaret"
     case peraMirror = "pera_call_mirror"
+    case kaptanHarbor = "kaptan_call_harbor"
+    case yankiMirror = "yanki_call_mirror"
 
     public var id: String { rawValue }
 
@@ -733,6 +905,8 @@ public enum SparkCallWallpaperStyle: String, CaseIterable, Codable, Identifiable
         case .mistikCosmos: return .mistik
         case .dumanCabaret: return .duman
         case .peraMirror: return .pera
+        case .kaptanHarbor: return .kaptan
+        case .yankiMirror: return .yanki
         }
     }
 
@@ -741,6 +915,8 @@ public enum SparkCallWallpaperStyle: String, CaseIterable, Codable, Identifiable
         case .mistikCosmos: return "Kozmik Prizma"
         case .dumanCabaret: return "Kabare Dumanı"
         case .peraMirror: return "Kurdele Rüyası"
+        case .kaptanHarbor: return "Kâğıt Liman"
+        case .yankiMirror: return "Mavi Su Aynası"
         }
     }
 
@@ -749,6 +925,8 @@ public enum SparkCallWallpaperStyle: String, CaseIterable, Codable, Identifiable
         case .mistikCosmos: return "Kuzey ışıkları ve yıldız tozu arama duvar kâğıdı"
         case .dumanCabaret: return "Kadife perde, kibrit koru ve mor duman duvar kâğıdı"
         case .peraMirror: return "Kızıl saten kurdele, pembe bulutlar ve yıldızlar"
+        case .kaptanHarbor: return "Kâğıt kayık, altın piyano ve turkuaz dalgalı arama duvar kâğıdı"
+        case .yankiMirror: return "Su yansıması, siyah kedi ve kızıl yapraklı arama duvar kâğıdı"
         }
     }
 
@@ -757,6 +935,8 @@ public enum SparkCallWallpaperStyle: String, CaseIterable, Codable, Identifiable
         case .mistikCosmos: return "MistikCallWallpaper"
         case .dumanCabaret: return "DumanCallWallpaper"
         case .peraMirror: return "PeraCallWallpaper"
+        case .kaptanHarbor: return "KaptanCallWallpaper"
+        case .yankiMirror: return "YankiCallWallpaper"
         }
     }
 

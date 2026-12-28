@@ -956,8 +956,8 @@ struct SparkleMistikProfileSection: View {
                             .foregroundStyle(model.palette.text)
                         Text(
                             activeChar != nil
-                                ? "Büyük profil avatarı, özel profil kapağı, 4 çerçeve, ek özel Alan arması, Alan davet kartı, zil sesi ve 10 çıkartma ayarları Spark menüsünde."
-                                : "Sparkle Mıstık, Kibritçi Duman ve Tersyüz Pera paketleriyle büyük profil avatarı, özel profil kapağı ve tüm özellikleri keşfet."
+                                ? "Büyük profil avatarı, özel profil kapağı, 6 çerçeve, ek özel Alan arması, Alan davet kartı, arama duvar kâğıdı, zil sesi ve 10 çıkartma ayarları Spark menüsünde."
+                                : "Nadir Kaptan Tuş ve Mavi Yankı dahil Spark karakter paketleriyle etkileşimli profil avatarları, kapaklar ve tüm özellikleri keşfet."
                         )
                         .font(KODEType.caption)
                         .foregroundStyle(model.palette.secondary)

@@ -38,6 +38,8 @@ extension SparkCharacterID {
         case .mistik: return [MistikPalette.turquoise, MistikPalette.orange, MistikPalette.hotPink]
         case .duman: return [DumanPalette.amber, DumanPalette.flame, DumanPalette.violet]
         case .pera: return [PeraPalette.pink, PeraPalette.crimson, PeraPalette.sky]
+        case .kaptan: return [KaptanPalette.paperGold, KaptanPalette.turquoise, KaptanPalette.emeraldBrow]
+        case .yanki: return [YankiPalette.cobalt, YankiPalette.roseHair, YankiPalette.crimsonPetal]
         }
     }
 
@@ -46,6 +48,8 @@ extension SparkCharacterID {
         case .mistik: return MistikPalette.turquoise
         case .duman: return DumanPalette.amber
         case .pera: return PeraPalette.pink
+        case .kaptan: return KaptanPalette.paperGold
+        case .yanki: return YankiPalette.cobalt
         }
     }
 
@@ -54,6 +58,8 @@ extension SparkCharacterID {
         case .mistik: return MistikPalette.orange
         case .duman: return DumanPalette.violet
         case .pera: return PeraPalette.sky
+        case .kaptan: return KaptanPalette.turquoise
+        case .yanki: return YankiPalette.roseHair
         }
     }
 }
@@ -88,6 +94,20 @@ struct SparkCharacterBadge: View {
             )
         case .pera:
             PeraProfileBadge(
+                size: size,
+                animated: animated,
+                interactive: interactive,
+                frameStyle: resolved
+            )
+        case .kaptan:
+            KaptanProfileBadge(
+                size: size,
+                animated: animated,
+                interactive: interactive,
+                frameStyle: resolved
+            )
+        case .yanki:
+            YankiProfileBadge(
                 size: size,
                 animated: animated,
                 interactive: interactive,
@@ -749,6 +769,78 @@ struct SparkUnlockCelebrationOverlay: View {
             dumanCelebration
         case .pera:
             peraCelebration
+        case .kaptan:
+            rareCelebration(.kaptan)
+        case .yanki:
+            rareCelebration(.yanki)
+        }
+    }
+
+    private func rareCelebration(_ rare: SparkCharacterID) -> some View {
+        let isKaptan = rare == .kaptan
+        return ZStack {
+            Color(hex: "070B13").opacity(0.92).ignoresSafeArea()
+                .onTapGesture { onDismiss() }
+            VStack(spacing: 18) {
+                HStack(spacing: 6) {
+                    Image(systemName: "crown.fill")
+                        .font(.caption.weight(.bold))
+                    Text("NADİR SPARK AÇILDI!")
+                        .font(.caption.weight(.heavy))
+                        .tracking(1.0)
+                }
+                .foregroundStyle(Color(hex: "0B111C"))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 5)
+                .background(
+                    Capsule().fill(
+                        LinearGradient(
+                            colors: isKaptan ? [KaptanPalette.sunYellow, KaptanPalette.paperGold] : [YankiPalette.waterGlow, YankiPalette.roseHair],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
+                )
+
+                RareHeroProfileScene(
+                    character: rare,
+                    frameStyle: rare.defaultFrameStyle,
+                    size: 164,
+                    animated: !reduceMotionSetting
+                )
+
+                Text(rare.displayName)
+                    .font(.title2.weight(.bold))
+                    .foregroundStyle(Color(hex: "E6EDF7"))
+
+                Text(rare.tagline)
+                    .font(.subheadline)
+                    .foregroundStyle(Color(hex: "8A97AD"))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 28)
+
+                Button {
+                    onDismiss()
+                } label: {
+                    Text("Harika!")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(Color(hex: "0B111C"))
+                        .frame(minWidth: 160)
+                        .padding(.vertical, 12)
+                        .background(
+                            Capsule().fill(
+                                LinearGradient(
+                                    colors: isKaptan ? [KaptanPalette.paperGold, KaptanPalette.turquoise] : [YankiPalette.cobalt, YankiPalette.roseHair],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                        )
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 6)
+            }
+            .padding(24)
         }
     }
 
@@ -1037,6 +1129,10 @@ struct SparkCallBackdrop: View {
                     }
                 }
             }
+        case .kaptan:
+            RareCallBackdrop(character: .kaptan, quiet: quiet)
+        case .yanki:
+            RareCallBackdrop(character: .yanki, quiet: quiet)
         }
     }
 }
@@ -1158,6 +1254,10 @@ struct SparkCallStageView: View {
                 }
                 .frame(width: size * 1.15, height: size * 1.15)
             }
+        case .kaptan:
+            RareCallStageView(character: .kaptan, size: size, quiet: quiet, ringing: ringing, settled: settled)
+        case .yanki:
+            RareCallStageView(character: .yanki, size: size, quiet: quiet, ringing: ringing, settled: settled)
         }
     }
 }
@@ -1240,6 +1340,10 @@ struct SparkNudgeFloodOverlay: View {
                 bannerIcon: "sparkles",
                 bannerTitle: "Tersyüz Pera · \(burst.senderName) titretti!"
             )
+        case .kaptan:
+            KaptanNudgeShowOverlay(burst: burst, reduceMotionSetting: reduceMotionSetting)
+        case .yanki:
+            YankiNudgeShowOverlay(burst: burst, reduceMotionSetting: reduceMotionSetting)
         }
     }
 
@@ -1430,6 +1534,52 @@ struct SparkVibrationIcon: View {
                 }
             }
             .frame(width: side, height: side)
+        case .kaptan:
+            // Golden piano & turquoise wave vibration icon
+            ZStack {
+                Circle()
+                    .fill(
+                        LinearGradient(
+                            colors: [KaptanPalette.stageBg, KaptanPalette.tealVest.opacity(0.75)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                Circle()
+                    .stroke(
+                        LinearGradient(colors: [KaptanPalette.paperGold, KaptanPalette.turquoise, KaptanPalette.sunYellow], startPoint: .topLeading, endPoint: .bottomTrailing),
+                        lineWidth: max(1.4, side * 0.08)
+                    )
+                Image(systemName: "pianokeys")
+                    .font(.system(size: side * 0.44, weight: .bold))
+                    .foregroundStyle(KaptanPalette.sunYellow)
+                    .shadow(color: KaptanPalette.paperGold.opacity(0.8), radius: 3)
+            }
+            .frame(width: side, height: side)
+        case .yanki:
+            // Cobalt water drop & rose reflection vibration icon
+            ZStack {
+                Circle()
+                    .fill(
+                        LinearGradient(
+                            colors: [YankiPalette.deepInk, YankiPalette.stageBg],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                Circle()
+                    .stroke(
+                        LinearGradient(colors: [YankiPalette.cobalt, YankiPalette.roseHair, YankiPalette.crimsonPetal], startPoint: .topLeading, endPoint: .bottomTrailing),
+                        lineWidth: max(1.4, side * 0.08)
+                    )
+                Image(systemName: "drop.fill")
+                    .font(.system(size: side * 0.46, weight: .bold))
+                    .foregroundStyle(
+                        LinearGradient(colors: [YankiPalette.waterGlow, YankiPalette.cobalt], startPoint: .top, endPoint: .bottom)
+                    )
+                    .shadow(color: YankiPalette.cobalt.opacity(0.8), radius: 3)
+            }
+            .frame(width: side, height: side)
         }
     }
 }
@@ -1558,6 +1708,8 @@ struct SparkAlanEmblemBadge: View {
         case .mistik: return (0..<4).map { "MistikAlanAvatar_\($0)" }
         case .duman: return (0..<4).map { "DumanAlanAvatar_\($0)" }
         case .pera: return (0..<4).map { "PeraAlanAvatar_\($0)" }
+        case .kaptan: return (0..<4).map { "KaptanAlanAvatar_\($0)" }
+        case .yanki: return (0..<4).map { "YankiAlanAvatar_\($0)" }
         }
     }
 
@@ -1566,6 +1718,8 @@ struct SparkAlanEmblemBadge: View {
         case .mistik: return "MistikAlanAvatar_static"
         case .duman: return "DumanAlanAvatar_static"
         case .pera: return "PeraAlanAvatar_static"
+        case .kaptan: return "KaptanAlanAvatar_static"
+        case .yanki: return "YankiAlanAvatar_static"
         }
     }
 
@@ -1574,6 +1728,8 @@ struct SparkAlanEmblemBadge: View {
         case .mistik: return [MistikPalette.turquoise, MistikPalette.gold, MistikPalette.hotPink, MistikPalette.turquoise]
         case .duman: return [DumanPalette.flame, DumanPalette.lime, DumanPalette.violet, DumanPalette.flame]
         case .pera: return [PeraPalette.crimson, PeraPalette.roseGold, PeraPalette.sky, PeraPalette.crimson]
+        case .kaptan: return [KaptanPalette.paperGold, KaptanPalette.turquoise, KaptanPalette.sunYellow, KaptanPalette.paperGold]
+        case .yanki: return [YankiPalette.cobalt, YankiPalette.roseHair, YankiPalette.crimsonPetal, YankiPalette.cobalt]
         }
     }
 
@@ -1781,13 +1937,24 @@ struct SparkHeroProfileAvatar: View {
                     .shadow(color: Color.black.opacity(0.55), radius: 14, y: 6)
 
                 // Core Spark character circular badge at grand hero size
-                SparkCharacterBadge(
-                    character: character,
-                    size: size,
-                    animated: animated,
-                    interactive: false,
-                    frameStyle: frameStyle
-                )
+                Group {
+                    if character.isRare {
+                        RareHeroProfileScene(
+                            character: character,
+                            frameStyle: frameStyle,
+                            size: size,
+                            animated: animated
+                        )
+                    } else {
+                        SparkCharacterBadge(
+                            character: character,
+                            size: size,
+                            animated: animated,
+                            interactive: false,
+                            frameStyle: frameStyle
+                        )
+                    }
+                }
                 .scaleEffect(breathe)
                 .offset(y: floatY)
                 .shadow(color: primary.opacity(0.45), radius: 16, y: 4)
@@ -1795,7 +1962,7 @@ struct SparkHeroProfileAvatar: View {
             .frame(width: stageSize, height: stageSize)
         }
         .frame(width: stageSize, height: stageSize)
-        .allowsHitTesting(false)
+        .allowsHitTesting(character.isRare)
     }
 }
 

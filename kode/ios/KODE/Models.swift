@@ -604,6 +604,8 @@ enum AvatarPreset: String, Codable, CaseIterable, Identifiable {
     case mistik = "mistik"
     case duman = "duman"
     case pera = "pera"
+    case kaptan = "kaptan"
+    case yanki = "yanki"
 
     static let standart = AvatarPreset.classicOne
 
@@ -613,6 +615,8 @@ enum AvatarPreset: String, Codable, CaseIterable, Identifiable {
         case .mistik: return .mistik
         case .duman: return .duman
         case .pera: return .pera
+        case .kaptan: return .kaptan
+        case .yanki: return .yanki
         default: return nil
         }
     }
@@ -624,6 +628,8 @@ enum AvatarPreset: String, Codable, CaseIterable, Identifiable {
         case .mistik: return SparkStoreCatalog.mistikAvatarItemID
         case .duman: return SparkStoreCatalog.dumanAvatarItemID
         case .pera: return SparkStoreCatalog.peraAvatarItemID
+        case .kaptan: return SparkStoreCatalog.kaptanAvatarItemID
+        case .yanki: return SparkStoreCatalog.yankiAvatarItemID
         default: return nil
         }
     }
@@ -635,6 +641,8 @@ enum AvatarPreset: String, Codable, CaseIterable, Identifiable {
         case .mistik: return SparkStoreCatalog.mistikCharacterName
         case .duman: return SparkStoreCatalog.dumanCharacterName
         case .pera: return SparkStoreCatalog.peraCharacterName
+        case .kaptan: return SparkStoreCatalog.kaptanCharacterName
+        case .yanki: return SparkStoreCatalog.yankiCharacterName
         }
     }
     var symbol: String {
@@ -645,6 +653,8 @@ enum AvatarPreset: String, Codable, CaseIterable, Identifiable {
         case .mistik: return "sparkles"
         case .duman: return "flame.fill"
         case .pera: return "eyes"
+        case .kaptan: return "pianokeys"
+        case .yanki: return "drop.fill"
         }
     }
     var frameID: String? {
@@ -653,6 +663,8 @@ enum AvatarPreset: String, Codable, CaseIterable, Identifiable {
         case .mistik: return "mistik"
         case .duman: return SparkFrameStyle.dumanEmber.rawValue
         case .pera: return SparkFrameStyle.peraRibbon.rawValue
+        case .kaptan: return SparkFrameStyle.kaptanPaperGold.rawValue
+        case .yanki: return SparkFrameStyle.yankiWaterMirror.rawValue
         default: return nil
         }
     }
@@ -667,6 +679,8 @@ enum AvatarPreset: String, Codable, CaseIterable, Identifiable {
         case AvatarPreset.mistik.rawValue, "mistik": return .mistik
         case AvatarPreset.duman.rawValue, "duman": return .duman
         case AvatarPreset.pera.rawValue, "pera": return .pera
+        case AvatarPreset.kaptan.rawValue, "kaptan": return .kaptan
+        case AvatarPreset.yanki.rawValue, "yanki": return .yanki
         case AvatarPreset.spark.rawValue, "spark": return .spark
         case AvatarPreset.classicTwo.rawValue, "gece": return .classicTwo
         default: return .classicOne
@@ -705,6 +719,10 @@ struct ProfileState: Codable, Equatable {
     var dumanInviteCardStyle: String = SparkInviteCardStyle.dumanEmber.rawValue
     var peraFrameStyle: String = SparkFrameStyle.peraRibbon.rawValue
     var peraInviteCardStyle: String = SparkInviteCardStyle.peraRibbon.rawValue
+    var kaptanFrameStyle: String = SparkFrameStyle.kaptanPaperGold.rawValue
+    var kaptanInviteCardStyle: String = SparkInviteCardStyle.kaptanOrigami.rawValue
+    var yankiFrameStyle: String = SparkFrameStyle.yankiWaterMirror.rawValue
+    var yankiInviteCardStyle: String = SparkInviteCardStyle.yankiMirror.rawValue
     var setupComplete: Bool = false
 
     func frameStyle(for character: SparkCharacterID) -> SparkFrameStyle {
@@ -712,6 +730,8 @@ struct ProfileState: Codable, Equatable {
         case .mistik: return SparkFrameStyle.resolved(mistikFrameStyle, for: .mistik)
         case .duman: return SparkFrameStyle.resolved(dumanFrameStyle, for: .duman)
         case .pera: return SparkFrameStyle.resolved(peraFrameStyle, for: .pera)
+        case .kaptan: return SparkFrameStyle.resolved(kaptanFrameStyle, for: .kaptan)
+        case .yanki: return SparkFrameStyle.resolved(yankiFrameStyle, for: .yanki)
         }
     }
 
@@ -720,6 +740,8 @@ struct ProfileState: Codable, Equatable {
         case .mistik: return SparkInviteCardStyle.resolved(mistikInviteCardStyle)
         case .duman: return SparkInviteCardStyle.resolved(dumanInviteCardStyle)
         case .pera: return SparkInviteCardStyle.resolved(peraInviteCardStyle)
+        case .kaptan: return SparkInviteCardStyle.resolved(kaptanInviteCardStyle)
+        case .yanki: return SparkInviteCardStyle.resolved(yankiInviteCardStyle)
         }
     }
 
@@ -754,7 +776,7 @@ struct ProfileState: Codable, Equatable {
     enum CodingKeys: String, CodingKey {
         case displayName, statusText, bio, avatarSymbol, photoFile, presence, avatarPreset, avatarAnimated, setupComplete, nowPlaying, lastSeenAt
         case presenceNote, presenceManual, presenceExpiresAt, notes, selectedNoteIndex
-        case mistikFrameStyle, mistikInviteCardStyle, dumanFrameStyle, dumanInviteCardStyle, peraFrameStyle, peraInviteCardStyle
+        case mistikFrameStyle, mistikInviteCardStyle, dumanFrameStyle, dumanInviteCardStyle, peraFrameStyle, peraInviteCardStyle, kaptanFrameStyle, kaptanInviteCardStyle, yankiFrameStyle, yankiInviteCardStyle
         case profileCoverEnabled, profileCoverStyle, callWallpaperEnabled, callWallpaperStyle
     }
 
@@ -786,6 +808,10 @@ struct ProfileState: Codable, Equatable {
         dumanInviteCardStyle = try c.decodeIfPresent(String.self, forKey: .dumanInviteCardStyle) ?? SparkInviteCardStyle.dumanEmber.rawValue
         peraFrameStyle = try c.decodeIfPresent(String.self, forKey: .peraFrameStyle) ?? SparkFrameStyle.peraRibbon.rawValue
         peraInviteCardStyle = try c.decodeIfPresent(String.self, forKey: .peraInviteCardStyle) ?? SparkInviteCardStyle.peraRibbon.rawValue
+        kaptanFrameStyle = try c.decodeIfPresent(String.self, forKey: .kaptanFrameStyle) ?? SparkFrameStyle.kaptanPaperGold.rawValue
+        kaptanInviteCardStyle = try c.decodeIfPresent(String.self, forKey: .kaptanInviteCardStyle) ?? SparkInviteCardStyle.kaptanOrigami.rawValue
+        yankiFrameStyle = try c.decodeIfPresent(String.self, forKey: .yankiFrameStyle) ?? SparkFrameStyle.yankiWaterMirror.rawValue
+        yankiInviteCardStyle = try c.decodeIfPresent(String.self, forKey: .yankiInviteCardStyle) ?? SparkInviteCardStyle.yankiMirror.rawValue
         setupComplete = try c.decodeIfPresent(Bool.self, forKey: .setupComplete) ?? false
         nowPlaying = try c.decodeIfPresent(NowPlayingTrack.self, forKey: .nowPlaying)
         lastSeenAt = try c.decodeIfPresent(Date.self, forKey: .lastSeenAt)

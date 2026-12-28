@@ -2085,7 +2085,18 @@ final class KODECoreTests: XCTestCase {
 
 
     func testSparkFrameCatalogHasSixFramesPerCharacter() {
-        XCTAssertEqual(SparkFrameStyle.allCases.count, 18)
+        XCTAssertEqual(SparkFrameStyle.allCases.count, 30)
+        XCTAssertEqual(SparkCharacterID.allCases.count, 5)
+        XCTAssertEqual(SparkCharacterID.rareCases, [.kaptan, .yanki])
+        XCTAssertEqual(SparkCharacterID.standardCases, [.mistik, .duman, .pera])
+        for rare in SparkCharacterID.rareCases {
+            XCTAssertTrue(rare.isRare)
+            XCTAssertEqual(rare.rarityLabel, "NADİR")
+            XCTAssertEqual(rare.price, 1)
+            XCTAssertEqual(SparkSticker.all(for: rare).count, 10)
+            XCTAssertEqual(SparkFrameStyle.styles(for: rare).count, 6)
+            XCTAssertEqual(SparkInviteCardStyle.styles(for: rare).filter(\.isPremium).count, 3)
+        }
         for ch in SparkCharacterID.allCases {
             XCTAssertEqual(SparkFrameStyle.styles(for: ch).count, 6)
         }

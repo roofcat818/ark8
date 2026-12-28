@@ -1306,7 +1306,7 @@ extension AppModel {
                         price: entry.price
                     )
                 }
-                let order = [SparkStoreCatalog.mistikAvatarItemID, SparkStoreCatalog.dumanAvatarItemID, SparkStoreCatalog.peraAvatarItemID, SparkStoreCatalog.sparkAvatarItemID]
+                let order = [SparkStoreCatalog.kaptanAvatarItemID, SparkStoreCatalog.yankiAvatarItemID, SparkStoreCatalog.mistikAvatarItemID, SparkStoreCatalog.dumanAvatarItemID, SparkStoreCatalog.peraAvatarItemID, SparkStoreCatalog.sparkAvatarItemID]
                 sparkCatalog = mapped.sorted { (order.firstIndex(of: $0.id) ?? 99) < (order.firstIndex(of: $1.id) ?? 99) }
             }
             if let req = profile.avatarPreset.requiredStoreItemID, !ownedSparkItems.contains(req) {

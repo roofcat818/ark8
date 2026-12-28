@@ -551,6 +551,18 @@ struct InviteCard: View {
             return [PeraPalette.sky, PeraPalette.amber, PeraPalette.pink]
         case .peraPorcelain:
             return [PeraPalette.porcelain, PeraPalette.pink, PeraPalette.teal]
+        case .kaptanOrigami:
+            return [KaptanPalette.paperGold, KaptanPalette.turquoise, KaptanPalette.tealVest]
+        case .kaptanPiano:
+            return [KaptanPalette.sunYellow, KaptanPalette.paperGold, KaptanPalette.crimsonTie]
+        case .kaptanTide:
+            return [KaptanPalette.turquoise, KaptanPalette.emeraldBrow, KaptanPalette.paperGold]
+        case .yankiMirror:
+            return [YankiPalette.cobalt, YankiPalette.waterGlow, YankiPalette.roseHair]
+        case .yankiCat:
+            return [YankiPalette.catGold, YankiPalette.cobalt, YankiPalette.roseHair]
+        case .yankiPetals:
+            return [YankiPalette.crimsonPetal, YankiPalette.roseHair, YankiPalette.cobalt]
         }
     }
 
@@ -577,6 +589,18 @@ struct InviteCard: View {
                 LinearGradient(colors: [Color(hex: "111E2D"), Color(hex: "1E1528"), Color(hex: "231A14")], startPoint: .topLeading, endPoint: .bottomTrailing)
             case .peraPorcelain:
                 LinearGradient(colors: [Color(hex: "241922"), Color(hex: "171C28"), Color(hex: "122026")], startPoint: .topLeading, endPoint: .bottomTrailing)
+            case .kaptanOrigami:
+                LinearGradient(colors: [Color(hex: "221B10"), Color(hex: "10232C"), Color(hex: "0D1724")], startPoint: .topLeading, endPoint: .bottomTrailing)
+            case .kaptanPiano:
+                LinearGradient(colors: [Color(hex: "241911"), Color(hex: "1B1422"), Color(hex: "111827")], startPoint: .topLeading, endPoint: .bottomTrailing)
+            case .kaptanTide:
+                LinearGradient(colors: [Color(hex: "0D252C"), Color(hex: "122030"), Color(hex: "1A1C26")], startPoint: .topLeading, endPoint: .bottomTrailing)
+            case .yankiMirror:
+                LinearGradient(colors: [Color(hex: "0E1F32"), Color(hex: "17192C"), Color(hex: "221424")], startPoint: .topLeading, endPoint: .bottomTrailing)
+            case .yankiCat:
+                LinearGradient(colors: [Color(hex: "15131E"), Color(hex: "111F2D"), Color(hex: "1C1524")], startPoint: .topLeading, endPoint: .bottomTrailing)
+            case .yankiPetals:
+                LinearGradient(colors: [Color(hex: "26121C"), Color(hex: "151B2C"), Color(hex: "0F2030")], startPoint: .topLeading, endPoint: .bottomTrailing)
             }
         }
     }

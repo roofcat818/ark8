@@ -108,6 +108,18 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             price: SparkStoreCatalog.peraAvatarPrice
         ),
         SparkStoreItem(
+            id: SparkStoreCatalog.kaptanAvatarItemID,
+            title: SparkCharacterID.kaptan.displayName,
+            detail: SparkCharacterID.kaptan.bundleDetail,
+            price: SparkStoreCatalog.kaptanAvatarPrice
+        ),
+        SparkStoreItem(
+            id: SparkStoreCatalog.yankiAvatarItemID,
+            title: SparkCharacterID.yanki.displayName,
+            detail: SparkCharacterID.yanki.bundleDetail,
+            price: SparkStoreCatalog.yankiAvatarPrice
+        ),
+        SparkStoreItem(
             id: SparkStoreCatalog.sparkAvatarItemID,
             title: "Spark avatar",
             detail: "Animasyonlu profil ve kendi çerçevesi",
@@ -427,6 +439,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             case .mistik: $0.mistikFrameStyle = style.rawValue
             case .duman: $0.dumanFrameStyle = style.rawValue
             case .pera: $0.peraFrameStyle = style.rawValue
+            case .kaptan: $0.kaptanFrameStyle = style.rawValue
+            case .yanki: $0.yankiFrameStyle = style.rawValue
             }
         }
         refreshAdminAlanMistikStyles()
@@ -444,6 +458,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             case .mistik: $0.mistikInviteCardStyle = style.rawValue
             case .duman: $0.dumanInviteCardStyle = style.rawValue
             case .pera: $0.peraInviteCardStyle = style.rawValue
+            case .kaptan: $0.kaptanInviteCardStyle = style.rawValue
+            case .yanki: $0.yankiInviteCardStyle = style.rawValue
             }
         }
         refreshAdminAlanMistikStyles()
