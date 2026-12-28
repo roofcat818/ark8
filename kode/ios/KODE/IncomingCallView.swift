@@ -45,10 +45,18 @@ struct IncomingCallView: View {
                     .foregroundStyle(.white.opacity(0.7))
                 Spacer()
                 HStack(spacing: 48) {
-                    callButton(title: "Reddet", color: Color(hex: "EF4444"), icon: "phone.down.fill") {
+                    callButton(
+                        title: "Reddet",
+                        colors: [Color(hex: "F87171"), Color(hex: "DC4C4C")],
+                        icon: "phone.down.fill"
+                    ) {
                         model.declineIncomingCall()
                     }
-                    callButton(title: "Kabul", color: Color(hex: "22C55E"), icon: "phone.fill") {
+                    callButton(
+                        title: "Kabul",
+                        colors: [Color(hex: "34D399"), Color(hex: "22C55E")],
+                        icon: "phone.fill"
+                    ) {
                         model.answerIncomingCall()
                     }
                 }
@@ -142,17 +150,21 @@ struct IncomingCallView: View {
         return CGSize(width: CGFloat(cos(angle)) * radius, height: CGFloat(sin(angle)) * radius)
     }
 
-    private func callButton(title: String, color: Color, icon: String, action: @escaping () -> Void) -> some View {
+    private func callButton(title: String, colors: [Color], icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 10) {
                 Image(systemName: icon)
-                    .font(.title)
+                    .font(.title2.weight(.semibold))
                     .foregroundStyle(.white)
                     .frame(width: 74, height: 74)
-                    .background(color)
+                    .background(
+                        LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
+                    )
                     .clipShape(Circle())
+                    .overlay(Circle().stroke(Color.white.opacity(0.24), lineWidth: 1))
+                    .shadow(color: (colors.first ?? .clear).opacity(0.35), radius: 14, y: 6)
                 Text(title)
-                    .font(.subheadline.weight(.semibold))
+                    .font(KODEType.caption.weight(.semibold))
                     .foregroundStyle(.white)
             }
         }
@@ -181,14 +193,9 @@ struct ScreenShareStopPill: View {
                     }
                 }
             }
-            .foregroundStyle(.white)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(Color.red)
-            .clipShape(Capsule())
-            .shadow(color: .black.opacity(0.28), radius: 8, y: 3)
         }
-        .buttonStyle(KODEPressButtonStyle())
+        .buttonStyle(KODEPillButtonStyle(role: .destructiveFilled))
+        .shadow(color: Color(hex: "F87171").opacity(0.32), radius: 10, y: 4)
         .accessibilityLabel("Ekran paylaşımını durdur")
         .accessibilityIdentifier("screenshare.stop")
     }

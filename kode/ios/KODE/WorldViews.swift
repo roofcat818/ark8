@@ -372,10 +372,12 @@ struct WorldStoryViewer: View {
                 Image(systemName: "ellipsis")
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(.white)
-                    .frame(width: 34, height: 34)
-                    .background(.black.opacity(0.4))
+                    .frame(width: 38, height: 38)
+                    .background(.black.opacity(0.46))
                     .clipShape(Circle())
+                    .overlay(Circle().stroke(.white.opacity(0.16), lineWidth: 1))
             }
+            .buttonStyle(KODEPressButtonStyle())
             .accessibilityLabel("Seçenekler")
 
             Button {
@@ -384,10 +386,12 @@ struct WorldStoryViewer: View {
                 Image(systemName: "xmark")
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(.white)
-                    .frame(width: 34, height: 34)
-                    .background(.black.opacity(0.4))
+                    .frame(width: 38, height: 38)
+                    .background(.black.opacity(0.46))
                     .clipShape(Circle())
+                    .overlay(Circle().stroke(.white.opacity(0.16), lineWidth: 1))
             }
+            .buttonStyle(KODEPressButtonStyle())
             .accessibilityLabel("Kapat")
         }
     }
@@ -430,37 +434,13 @@ struct WorldStoryViewer: View {
                 if pos.total > 0 {
                     Text("\(pos.current) / \(pos.total)")
                         .font(.caption.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(.white.opacity(0.82))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
+                        .foregroundStyle(.white.opacity(0.88))
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 8)
                         .background(.black.opacity(0.42))
                         .clipShape(Capsule())
+                        .overlay(Capsule().stroke(.white.opacity(0.14), lineWidth: 1))
                 }
-
-                Button {
-                    openWorldShare()
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "plus")
-                            .font(.caption.weight(.bold))
-                        Text("Paylaş")
-                            .font(.caption.weight(.bold))
-                    }
-                    .foregroundStyle(Color(hex: "0B111C"))
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 9)
-                    .background(
-                        LinearGradient(
-                            colors: [Color(hex: "6EE7A8"), Color(hex: "22C55E")],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .clipShape(Capsule())
-                    .shadow(color: Color(hex: "22C55E").opacity(0.4), radius: 8, y: 2)
-                }
-                .buttonStyle(KODEPressButtonStyle())
-                .accessibilityLabel("KODE World'de hikâye paylaş")
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
@@ -505,10 +485,13 @@ struct WorldStoryViewer: View {
             Image(systemName: symbol)
                 .font(.subheadline.weight(.bold))
                 .foregroundStyle(.white.opacity(disabled ? 0.35 : 0.95))
-                .frame(width: 36, height: 36)
-                .background(.black.opacity(0.35))
+                .frame(width: 38, height: 38)
+                .background(.black.opacity(0.38))
                 .clipShape(Circle())
+                .overlay(Circle().stroke(.white.opacity(0.14), lineWidth: 1))
+                .contentShape(Circle())
         }
+        .buttonStyle(KODEPressButtonStyle())
         .disabled(disabled)
         .accessibilityLabel(label)
     }
@@ -552,27 +535,15 @@ struct WorldStoryViewer: View {
                         openWorldShare()
                     } label: {
                         Label("Hikâye paylaş", systemImage: "plus.circle.fill")
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(Color(hex: "0B111C"))
-                            .padding(.horizontal, 20)
-                            .padding(.vertical, 12)
-                            .background(Color(hex: "22C55E"))
-                            .clipShape(Capsule())
                     }
-                    .buttonStyle(KODEPressButtonStyle())
+                    .buttonStyle(KODEPillButtonStyle(role: .primary))
 
                     Button {
                         Task { await model.refreshWorldStories(reset: true) }
                     } label: {
                         Label("Yenile", systemImage: "arrow.clockwise")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 12)
-                            .background(Color(hex: "1A2436"))
-                            .clipShape(Capsule())
                     }
-                    .buttonStyle(KODEPressButtonStyle())
+                    .buttonStyle(KODEPillButtonStyle(role: .secondary))
                 }
             }
 

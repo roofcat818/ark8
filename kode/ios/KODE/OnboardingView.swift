@@ -335,14 +335,26 @@ struct AccountOnboardingView: View {
 struct KODEPrimaryButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.headline)
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .padding(.vertical, 14)
-            .background(Color(hex: "22C55E").opacity(configuration.isPressed ? 0.86 : 1))
-            .foregroundStyle(.black)
-            .clipShape(RoundedRectangle(cornerRadius: 14))
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .opacity(configuration.isPressed ? 0.92 : 1)
-            .animation(.spring(response: 0.25, dampingFraction: 0.8), value: configuration.isPressed)
+            .font(KODEType.headline)
+            .foregroundStyle(Color(hex: "07120C"))
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .padding(.horizontal, 18)
+            .background(
+                LinearGradient(
+                    colors: [Color(hex: "34D399"), Color(hex: "22C55E")],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+            .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous)
+                    .stroke(Color(hex: "6EE7A8").opacity(0.42), lineWidth: 1)
+            )
+            .shadow(color: Color(hex: "22C55E").opacity(0.24), radius: 10, y: 4)
+            .contentShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .opacity(configuration.isPressed ? 0.88 : 1)
+            .animation(.spring(response: 0.22, dampingFraction: 0.78), value: configuration.isPressed)
     }
 }

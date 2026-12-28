@@ -33,7 +33,7 @@ final class BroadcastScreenShareReceiver {
             ScreenShareIPC.defaults()?.set(true, forKey: ScreenShareIPC.defaultsStopKey)
             CFNotificationCenterPostNotification(
                 CFNotificationCenterGetDarwinNotifyCenter(),
-                CFNotificationName(ScreenShareIPC.darwinState),
+                CFNotificationName(ScreenShareIPC.darwinStop),
                 nil,
                 nil,
                 true
@@ -67,8 +67,10 @@ final class BroadcastScreenShareReceiver {
             return
         }
         guard header.seq != lastSeq, header.jpegLen > 0, header.jpegLen <= ScreenShareIPC.maxJPEGBytes else { return }
-        lastSeq = header.seq
         let jpeg = Data(bytes: mapped.advanced(by: ScreenShareIPC.headerSize), count: Int(header.jpegLen))
+        let verify = ScreenShareFrameHeader.read(from: mapped)
+        guard verify.seq == header.seq else { return }
+        lastSeq = header.seq
         guard let image = UIImage(data: jpeg), let cg = image.cgImage else { return }
         guard let pixel = Self.pixelBuffer(from: cg) else { return }
         let buffer = RTCCVPixelBuffer(pixelBuffer: pixel)

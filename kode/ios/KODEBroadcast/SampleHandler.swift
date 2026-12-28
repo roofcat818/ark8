@@ -16,12 +16,15 @@ final class SampleHandler: RPBroadcastSampleHandler {
     private let minInterval = 1.0 / Double(ScreenShareIPC.targetFPS)
     private var stopped = false
     private var stopRequested = false
+    private var transferSession: VTPixelTransferSession?
 
     override func broadcastStarted(withSetupInfo setupInfo: [String: NSObject]?) {
         stopped = false
+        stopRequested = false
         ScreenShareIPC.defaults()?.set(false, forKey: ScreenShareIPC.defaultsStopKey)
         ScreenShareIPC.defaults()?.set(true, forKey: ScreenShareIPC.defaultsActiveKey)
         openMap()
+        prepareTransferSession()
         writeFlags(ScreenShareIPC.flagRunning, jpeg: nil, width: 0, height: 0, timestampNs: 0)
         post(ScreenShareIPC.darwinState)
         let observer = Unmanaged.passUnretained(self).toOpaque()
@@ -44,9 +47,17 @@ final class SampleHandler: RPBroadcastSampleHandler {
 
     override func broadcastFinished() {
         stopped = true
+        CFNotificationCenterRemoveEveryObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            Unmanaged.passUnretained(self).toOpaque()
+        )
         writeFlags(ScreenShareIPC.flagStopped, jpeg: nil, width: 0, height: 0, timestampNs: 0)
         ScreenShareIPC.defaults()?.set(false, forKey: ScreenShareIPC.defaultsActiveKey)
         post(ScreenShareIPC.darwinState)
+        if let transferSession {
+            VTPixelTransferSessionInvalidate(transferSession)
+            self.transferSession = nil
+        }
         closeMap()
     }
 
@@ -67,6 +78,19 @@ final class SampleHandler: RPBroadcastSampleHandler {
         let ts = Int64(CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sampleBuffer)) * 1_000_000_000)
         writeFlags(ScreenShareIPC.flagRunning, jpeg: jpeg, width: dstW, height: dstH, timestampNs: UInt64(max(0, ts)))
         post(ScreenShareIPC.darwinFrame)
+    }
+
+    private func prepareTransferSession() {
+        if let transferSession {
+            VTPixelTransferSessionInvalidate(transferSession)
+            self.transferSession = nil
+        }
+        var session: VTPixelTransferSession?
+        if VTPixelTransferSessionCreate(allocator: kCFAllocatorDefault, pixelTransferSessionOut: &session) == noErr,
+           let session {
+            VTSessionSetProperty(session, key: kVTPixelTransferPropertyKey_RealTime, value: kCFBooleanTrue)
+            transferSession = session
+        }
     }
 
     private func openMap() {
@@ -103,6 +127,9 @@ final class SampleHandler: RPBroadcastSampleHandler {
         seq &+= 1
         let payload = jpeg ?? Data()
         let len = min(payload.count, ScreenShareIPC.maxJPEGBytes)
+        if len > 0 {
+            payload.copyBytes(to: mapped.advanced(by: ScreenShareIPC.headerSize).assumingMemoryBound(to: UInt8.self), count: len)
+        }
         let header = ScreenShareFrameHeader(
             magic: ScreenShareIPC.magic,
             seq: seq,
@@ -113,9 +140,6 @@ final class SampleHandler: RPBroadcastSampleHandler {
             timestampNs: timestampNs
         )
         header.write(to: mapped)
-        if len > 0 {
-            payload.copyBytes(to: mapped.advanced(by: ScreenShareIPC.headerSize).assumingMemoryBound(to: UInt8.self), count: len)
-        }
     }
 
     private func jpegData(from pixel: CVPixelBuffer, width: Int, height: Int) -> Data? {
@@ -126,18 +150,30 @@ final class SampleHandler: RPBroadcastSampleHandler {
         ]
         CVPixelBufferCreate(kCFAllocatorDefault, width, height, kCVPixelFormatType_32BGRA, attrs as CFDictionary, &scaled)
         guard let scaled else { return nil }
-        var session: VTPixelTransferSession?
-        VTPixelTransferSessionCreate(allocator: kCFAllocatorDefault, pixelTransferSessionOut: &session)
-        if let session {
+        if transferSession == nil {
+            prepareTransferSession()
+        }
+        if let session = transferSession {
             VTPixelTransferSessionTransferImage(session, from: pixel, to: scaled)
-            VTPixelTransferSessionInvalidate(session)
         }
         var image: CGImage?
         VTCreateCGImageFromCVPixelBuffer(scaled, options: nil, imageOut: &image)
         guard let image else { return nil }
+        if let primary = encodeJPEG(image, quality: ScreenShareIPC.jpegQuality),
+           primary.count <= ScreenShareIPC.maxJPEGBytes {
+            return primary
+        }
+        if let fallback = encodeJPEG(image, quality: ScreenShareIPC.jpegFallbackQuality),
+           fallback.count <= ScreenShareIPC.maxJPEGBytes {
+            return fallback
+        }
+        return nil
+    }
+
+    private func encodeJPEG(_ image: CGImage, quality: Double) -> Data? {
         let data = NSMutableData()
         guard let dest = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
-        CGImageDestinationAddImage(dest, image, [kCGImageDestinationLossyCompressionQuality: 0.55] as CFDictionary)
+        CGImageDestinationAddImage(dest, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
         guard CGImageDestinationFinalize(dest) else { return nil }
         return data as Data
     }

@@ -221,6 +221,9 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
             videoSource = source
             videoTrack = track
         }
+        if let trackId = videoTrack?.trackId {
+            applyScreenShareEncoding(trackId: trackId)
+        }
         videoTrack?.isEnabled = true
         let emit: (RTCVideoFrame) -> Void = { [weak self] frame in
             self?.videoSource?.capturer(RTCVideoCapturer(), didCapture: frame)
@@ -316,6 +319,9 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
             self.capturer = capturer
             onLocalVideo?(track)
         }
+        if let trackId = videoTrack?.trackId {
+            applyCameraEncoding(trackId: trackId)
+        }
         videoTrack?.isEnabled = true
         guard let device = RTCCameraVideoCapturer.captureDevices().first(where: { $0.position == .front })
                 ?? RTCCameraVideoCapturer.captureDevices().first else { return }
@@ -327,6 +333,38 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
         }) ?? formats.last
         guard let format else { return }
         capturer?.startCapture(with: device, format: format, fps: KodeLimits.cameraFps)
+    }
+
+    private func applyScreenShareEncoding(trackId: String) {
+        guard let sender = peer?.senders.first(where: { $0.track?.trackId == trackId }) else { return }
+        let params = sender.parameters
+        params.degradationPreference = NSNumber(value: RTCDegradationPreference.maintainResolution.rawValue)
+        if params.encodings.isEmpty {
+            let encoding = RTCRtpEncodingParameters()
+            encoding.isActive = true
+            encoding.maxFramerate = NSNumber(value: ScreenShareIPC.targetFPS)
+            encoding.maxBitrateBps = NSNumber(value: ScreenShareIPC.screenShareMaxBitrateBps)
+            encoding.scaleResolutionDownBy = NSNumber(value: 1.0)
+            params.encodings = [encoding]
+        } else {
+            for encoding in params.encodings {
+                encoding.isActive = true
+                encoding.maxFramerate = NSNumber(value: ScreenShareIPC.targetFPS)
+                encoding.maxBitrateBps = NSNumber(value: ScreenShareIPC.screenShareMaxBitrateBps)
+                encoding.scaleResolutionDownBy = NSNumber(value: 1.0)
+            }
+        }
+        sender.parameters = params
+    }
+
+    private func applyCameraEncoding(trackId: String) {
+        guard let sender = peer?.senders.first(where: { $0.track?.trackId == trackId }) else { return }
+        let params = sender.parameters
+        params.degradationPreference = NSNumber(value: RTCDegradationPreference.balanced.rawValue)
+        for encoding in params.encodings {
+            encoding.maxFramerate = NSNumber(value: KodeLimits.cameraFps)
+        }
+        sender.parameters = params
     }
 
     private func flushCandidates() {

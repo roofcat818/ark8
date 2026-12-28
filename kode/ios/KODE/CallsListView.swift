@@ -181,11 +181,30 @@ struct CallContactPickerSheet: View {
             } label: {
                 Image(systemName: "phone.fill")
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(offline ? model.palette.secondary : model.palette.onAccent)
-                    .frame(width: 34, height: 34)
-                    .background(offline ? model.palette.elevated : model.palette.accent)
+                    .foregroundStyle(offline ? model.palette.secondary : Color(hex: "07120C"))
+                    .frame(width: 38, height: 38)
+                    .background(
+                        Group {
+                            if offline {
+                                model.palette.elevated
+                            } else {
+                                LinearGradient(
+                                    colors: [Color(hex: "34D399"), model.palette.accent],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            }
+                        }
+                    )
                     .clipShape(Circle())
+                    .overlay(
+                        Circle().stroke(
+                            offline ? model.palette.hairline : Color(hex: "6EE7A8").opacity(0.42),
+                            lineWidth: 1
+                        )
+                    )
             }
+            .buttonStyle(KODEPressButtonStyle())
             .disabled(offline)
             .accessibilityLabel("Ara")
             Button {
@@ -194,10 +213,12 @@ struct CallContactPickerSheet: View {
                 Image(systemName: "video.fill")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(offline ? model.palette.secondary : model.palette.accent)
-                    .frame(width: 34, height: 34)
+                    .frame(width: 38, height: 38)
                     .background(model.palette.elevated)
                     .clipShape(Circle())
+                    .overlay(Circle().stroke(model.palette.hairline, lineWidth: 1))
             }
+            .buttonStyle(KODEPressButtonStyle())
             .disabled(offline)
             .accessibilityLabel("Görüntülü")
         }
@@ -286,13 +307,7 @@ struct AlanHangoutBar: View {
             .buttonStyle(KODEPressButtonStyle())
             .accessibilityLabel("Hoparlör")
             Button("Ayrıl") { model.endCall() }
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(Color.white)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(model.palette.danger)
-                .clipShape(Capsule())
-                .buttonStyle(KODEPressButtonStyle())
+                .buttonStyle(KODEPillButtonStyle(role: .destructive))
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
@@ -310,12 +325,25 @@ struct VoiceCallView: View {
     let call: CallRecord
     @State private var showAddParticipant = false
     @State private var showParticipants = false
+    @State private var showExpandedScreenShare = false
+    @State private var screenCardOffset = CGSize.zero
+
+    private var remoteScreenSharerName: String {
+        if let sharer = model.sfuRoster?.participants.first(where: {
+            $0.screenShare && $0.identity != model.localCallIdentity && $0.identity != model.kodeID
+        }) {
+            return model.callDisplayName(for: sharer.identity)
+        }
+        return call.contactName
+    }
 
     var body: some View {
         let contact = model.contacts.first(where: { $0.id == call.contactID })
-        let videoActive = model.callCameraOn || model.remoteWebRTCVideo || model.remoteCallJPEG != nil
+        let remoteScreenActive = model.remoteScreenShare && model.activeRemoteVideoTrack != nil
+        let remoteCameraActive = (model.remoteWebRTCVideo && !model.remoteScreenShare) || model.remoteCallJPEG != nil
+        let videoActive = remoteCameraActive
         let groupCall = call.contactID.hasPrefix("g:")
-        let callTheme = (!groupCall && !videoActive) ? model.resolvedPeerCallTheme(contactID: call.contactID) : nil
+        let callTheme = (!groupCall && !remoteCameraActive) ? model.resolvedPeerCallTheme(contactID: call.contactID) : nil
         let sparkCallChar = callTheme?.character
         let settled = model.callPhase != "ringing"
         let remoteSpeaking = model.speakingIDs.contains(call.contactID) || model.speakingIDs.contains("remote")
@@ -331,35 +359,53 @@ struct VoiceCallView: View {
             } else {
                 model.palette.background.ignoresSafeArea()
             }
-            if model.groupRemoteVideoTracks.count > 1 {
+            if model.groupRemoteVideoTracks.count > 1 && !remoteScreenActive {
                 cameraGrid
                     .padding(.top, 72)
-            } else if videoActive {
-                ScreenShareStage(sharingName: call.contactName, localShare: model.callScreenOn && !model.remoteWebRTCVideo) {
+            } else if remoteCameraActive {
+                ScreenShareStage(sharingName: call.contactName, localShare: false) {
                     remoteVideoLayer
                 }
             }
             VStack(spacing: 16) {
-                HStack {
-                    Button {
+                HStack(spacing: 10) {
+                    KODEIconButton(systemName: "chevron.down") {
                         model.callMinimized = true
-                    } label: {
-                        Image(systemName: "chevron.down")
-                            .font(.headline)
-                            .foregroundStyle(model.palette.text)
-                            .frame(width: 40, height: 40)
-                            .background(model.palette.elevated)
-                            .clipShape(Circle())
                     }
                     .accessibilityLabel("Aramayı küçült")
                     Spacer()
+                    if remoteScreenActive {
+                        Button {
+                            showExpandedScreenShare = true
+                        } label: {
+                            HStack(spacing: 6) {
+                                Circle()
+                                    .fill(model.palette.accent)
+                                    .frame(width: 7, height: 7)
+                                Text("\(remoteScreenSharerName) ekranını paylaşıyor")
+                                    .lineLimit(1)
+                                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                                    .font(.system(size: 11, weight: .bold))
+                            }
+                        }
+                        .buttonStyle(KODEPillButtonStyle(role: .accentTint))
+                        .accessibilityLabel("Paylaşılan ekranı büyüt")
+                    } else if model.callScreenOn {
+                        Button {
+                            model.toggleCallScreenShare()
+                        } label: {
+                            HStack(spacing: 6) {
+                                Circle()
+                                    .fill(Color.white)
+                                    .frame(width: 7, height: 7)
+                                Text("Ekran paylaşılıyor · Durdur")
+                            }
+                        }
+                        .buttonStyle(KODEPillButtonStyle(role: .destructiveFilled))
+                    }
                     if groupCall {
-                        Button { showParticipants = true } label: {
-                            Image(systemName: "person.2.fill")
-                                .foregroundStyle(model.palette.text)
-                                .frame(width: 40, height: 40)
-                                .background(model.palette.elevated)
-                                .clipShape(Circle())
+                        KODEIconButton(systemName: "person.2.fill") {
+                            showParticipants = true
                         }
                         .accessibilityLabel("Katılımcılar")
                     }
@@ -458,11 +504,31 @@ struct VoiceCallView: View {
                 }
                 .allowsHitTesting(false)
             }
+            if remoteScreenActive, let screenTrack = model.activeRemoteVideoTrack {
+                VStack {
+                    Spacer()
+                    HStack {
+                        Spacer()
+                        FloatingScreenShareCard(
+                            track: screenTrack,
+                            sharerName: remoteScreenSharerName,
+                            onExpand: { showExpandedScreenShare = true }
+                        )
+                        .offset(screenCardOffset)
+                        .gesture(
+                            DragGesture()
+                                .onChanged { screenCardOffset = $0.translation }
+                        )
+                    }
+                    .padding(.trailing, 16)
+                    .padding(.bottom, 210)
+                }
+            }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: 14) {
-                HStack(spacing: 12) {
-                    toggle("Mikrofon", model.callMuted || model.callEngine.muted, "mic.slash") {
+            VStack(spacing: 18) {
+                HStack(spacing: 8) {
+                    toggle("Mikrofon", model.callMuted || model.callEngine.muted, (model.callMuted || model.callEngine.muted) ? "mic.slash.fill" : "mic.fill") {
                         model.setCallMuted(!model.callMuted)
                     }
                     toggle("Kamera", model.callCameraOn, model.callCameraOn ? "video.fill" : "video.slash") {
@@ -475,40 +541,53 @@ struct VoiceCallView: View {
                         toggle("Ekle", false, "person.badge.plus") { showAddParticipant = true }
                     }
                     ZStack {
-                        if ScreenShareCallLogic.isOneToOne(call.contactID) {
-                            toggle("Ekranı paylaş", model.callScreenOn, model.callScreenOn ? "rectangle.on.rectangle.fill" : "rectangle.on.rectangle") {
-                                model.toggleCallScreenShare()
-                            }
-                        } else {
-                            toggle("Ekran Paylaş", model.callScreenOn, model.callScreenOn ? "rectangle.on.rectangle.fill" : "rectangle.on.rectangle") {
-                                model.toggleCallScreenShare()
-                            }
+                        toggle("Ekran", model.callScreenOn, model.callScreenOn ? "rectangle.on.rectangle.fill" : "rectangle.on.rectangle") {
+                            model.toggleCallScreenShare()
                         }
                         if model.callScreenOn {
                             BroadcastPickerButton()
-                                .frame(width: 44, height: 44)
+                                .frame(width: 52, height: 52)
                                 .opacity(0.02)
                         }
                     }
                     callRouteMenu
                     CallChatButton()
                 }
-                Button("Kapat") { model.endCall() }
-                    .font(.headline)
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-                    .background(Color.red)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .padding(.horizontal, 40)
-                    .accessibilityIdentifier("call.hangup")
+                .padding(.horizontal, 12)
+                KODECallHangupButton(title: model.t("call.hangup")) {
+                    model.endCall()
+                }
+                .accessibilityIdentifier("call.hangup")
             }
-            .padding(.top, 12)
-            .padding(.bottom, 12)
+            .padding(.top, 16)
+            .padding(.bottom, 26)
             .frame(maxWidth: .infinity)
-            .background(model.palette.background.opacity(videoActive ? 0.82 : 1))
+            .background(
+                LinearGradient(
+                    colors: [
+                        model.palette.background.opacity(0.0),
+                        model.palette.background.opacity(0.84),
+                        model.palette.background.opacity(0.96),
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .ignoresSafeArea(edges: .bottom)
+            )
         }
         .foregroundStyle(model.palette.text)
+        .fullScreenCover(isPresented: $showExpandedScreenShare) {
+            ScreenShareViewer(peerName: remoteScreenSharerName) {
+                showExpandedScreenShare = false
+            }
+            .environmentObject(model)
+        }
+        .onChange(of: remoteScreenActive) { _, active in
+            if !active {
+                showExpandedScreenShare = false
+                screenCardOffset = .zero
+            }
+        }
         .alert("Kamera izni gerekli", isPresented: $model.cameraDenied) {
             Button("Tamam", role: .cancel) {}
         }
@@ -640,14 +719,13 @@ struct VoiceCallView: View {
             }
             Button("Kulaklık") { model.selectCallOutput(.headset) }
         } label: {
-            VStack {
-                Image(systemName: model.callAudioOutput == .speaker ? "speaker.wave.2.fill" : (model.callAudioOutput == .headset ? "headphones" : "iphone"))
-                    .padding(12)
-                    .background(model.palette.elevated)
-                    .clipShape(Circle())
-                Text(CallAudioRouteLogic.label(for: model.callAudioOutput, pad: UIDevice.current.userInterfaceIdiom == .pad)).font(.caption2)
-            }
+            KODECallControlVisual(
+                title: CallAudioRouteLogic.label(for: model.callAudioOutput, pad: UIDevice.current.userInterfaceIdiom == .pad),
+                icon: model.callAudioOutput == .speaker ? "speaker.wave.2.fill" : (model.callAudioOutput == .headset ? "headphones" : "iphone"),
+                active: model.callAudioOutput == .speaker
+            )
         }
+        .buttonStyle(KODEPressButtonStyle())
         .accessibilityLabel("Ses çıkışı")
     }
 
@@ -657,15 +735,7 @@ struct VoiceCallView: View {
     }
 
     private func toggle(_ title: String, _ on: Bool, _ icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack {
-                Image(systemName: icon)
-                    .padding(12)
-                    .background(on ? model.palette.accent.opacity(0.3) : model.palette.elevated)
-                    .clipShape(Circle())
-                Text(title).font(.caption2)
-            }
-        }
+        KODECallControlButton(title: title, icon: icon, active: on, action: action)
     }
 }
 
@@ -697,15 +767,19 @@ struct ScreenShareStage<Content: View>: View {
                 .onTapGesture {
                     if localShare { model.toggleCallScreenShare() }
                 }
-            if !model.groupRemoteVideoTracks.isEmpty {
+            if model.groupRemoteVideoTracks.count > 1 {
                 VStack {
                     Spacer()
                     HStack {
                         Spacer()
-                        ForEach(Array(model.groupRemoteVideoTracks.prefix(3).enumerated()), id: \.offset) { _, track in
+                        ForEach(Array(model.groupRemoteVideoTracks.dropFirst().prefix(3).enumerated()), id: \.offset) { _, track in
                             WebRTCVideoView(track: track)
                                 .frame(width: 92, height: 124)
                                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                        .stroke(model.palette.hairline, lineWidth: 1)
+                                )
                         }
                     }
                     .padding(.trailing, 16)
@@ -718,16 +792,82 @@ struct ScreenShareStage<Content: View>: View {
     }
 }
 
+/// Floating expandable shared-screen card shown over the normal call background.
+private struct FloatingScreenShareCard: View {
+    @EnvironmentObject var model: AppModel
+    let track: RTCVideoTrack
+    let sharerName: String
+    let onExpand: () -> Void
+
+    var body: some View {
+        Button(action: onExpand) {
+            ZStack {
+                Color(hex: "070B12")
+                WebRTCVideoView(track: track, fill: false)
+                    .allowsHitTesting(false)
+                VStack {
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(model.palette.accent)
+                            .frame(width: 6, height: 6)
+                        Text(sharerName)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(Color.black.opacity(0.58))
+                    Spacer()
+                    HStack(spacing: 5) {
+                        Image(systemName: "arrow.up.left.and.arrow.down.right")
+                            .font(.system(size: 10, weight: .bold))
+                        Text("Büyüt")
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                    .foregroundStyle(Color(hex: "07120C"))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(
+                        LinearGradient(
+                            colors: [Color(hex: "34D399"), model.palette.accent],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .clipShape(Capsule())
+                    .padding(.bottom, 8)
+                }
+            }
+            .frame(width: 152, height: 228)
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .stroke(model.palette.accent.opacity(0.55), lineWidth: 1.5)
+            )
+            .shadow(color: .black.opacity(0.45), radius: 14, y: 6)
+            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .buttonStyle(KODEPressButtonStyle())
+        .accessibilityLabel("\(sharerName) ekran paylaşımını büyüt")
+        .accessibilityIdentifier("screenshare.floatingCard")
+    }
+}
+
 struct WebRTCVideoView: UIViewRepresentable {
     let track: RTCVideoTrack
+    var fill: Bool = true
 
     func makeUIView(context: Context) -> WebRTCVideoRenderer {
         let view = WebRTCVideoRenderer()
         view.attach(track)
+        view.setFill(fill)
         return view
     }
 
     func updateUIView(_ uiView: WebRTCVideoRenderer, context: Context) {
         uiView.attach(track)
+        uiView.setFill(fill)
     }
 }
