@@ -6,7 +6,7 @@ struct MainTabView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if !model.hidesTabBar {
+            if !model.hidesTabBar && !(model.selectedTab == 2 && model.showWorldViewer) {
                 KODEPersistentTopBar()
             }
             if model.showsAlanHangoutBar, let call = model.activeCall {
@@ -17,7 +17,22 @@ struct MainTabView: View {
             ZStack {
                 tabPage(0) { ChatsListView() }
                 tabPage(1) { ContactsView() }
-                tabPage(2) { KodeFeedView() }
+                tabPage(2) {
+                    ZStack {
+                        KodeFeedView()
+                            .opacity(model.showWorldViewer ? 0 : 1)
+                            .allowsHitTesting(!model.showWorldViewer)
+                        if model.showWorldViewer {
+                            WorldStoryViewer(onClose: {
+                                withAnimation(.easeInOut(duration: 0.22)) {
+                                    model.showWorldViewer = false
+                                }
+                            })
+                            .transition(.opacity)
+                        }
+                    }
+                    .animation(.easeInOut(duration: 0.22), value: model.showWorldViewer)
+                }
                 tabPage(3) { AlanlarView() }
                 tabPage(4) { SettingsHubView(embedded: true) }
                 if model.showFeedActivity, !model.hidesTabBar {
@@ -53,10 +68,10 @@ struct MainTabView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !model.hidesTabBar {
                 VStack(spacing: 0) {
-                    HStack {
+                    HStack(spacing: 2) {
                         tabButton(0, "Sohbetler", "bubble.left.and.bubble.right.fill", badge: model.chatsUnreadTotal)
                         tabButton(1, "Kişiler", "person.2.fill")
-                        tabButton(2, "Akış", "house.fill")
+                        feedWorldTabButton
                         tabButton(3, "Alanlar", "square.grid.2x2.fill", badge: model.alanUnreadTotal)
                         tabButton(4, "Profil", "person.fill")
                     }
@@ -140,10 +155,59 @@ struct MainTabView: View {
             .accessibilityHidden(model.selectedTab != index)
     }
 
+    /// Dual-mode Akış / K-WORLD tab button:
+    /// - Off tab 2: "Akış" + house icon -> opens Akış.
+    /// - On Akış (tab 2, World closed): morphs to "K-WORLD" + globe icon -> opens KODE World.
+    /// - On KODE World (tab 2, World open): shows "Akış" + house icon while staying selected -> returns to Akış.
+    /// - Leaving tab 2 resets World state so next visit opens Akış.
+    private var feedWorldTabButton: some View {
+        let onTab = model.selectedTab == 2
+        let offersWorld = onTab && !model.showWorldViewer
+        let label = offersWorld ? "K-WORLD" : "Akış"
+        let icon = offersWorld ? "globe.europe.africa.fill" : "house.fill"
+        return Button {
+            KODEHaptics.selection()
+            if !onTab {
+                model.showWorldViewer = false
+                model.selectedTab = 2
+            } else {
+                withAnimation(.easeInOut(duration: 0.22)) {
+                    model.showWorldViewer.toggle()
+                }
+            }
+        } label: {
+            VStack(spacing: 3) {
+                Image(systemName: icon)
+                    .font(.system(size: 18, weight: .semibold))
+                    .frame(height: 20)
+                    .id(icon)
+                    .transition(.opacity.combined(with: .scale(scale: 0.85)))
+                Text(label)
+                    .font(.caption2.weight(offersWorld ? .bold : .regular))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .id(label)
+                    .transition(.opacity)
+            }
+            .animation(.easeInOut(duration: 0.2), value: offersWorld)
+            .foregroundStyle(
+                onTab
+                    ? (offersWorld ? KODESparkPalette.cyan : model.palette.accent)
+                    : model.palette.secondary
+            )
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(offersWorld ? "KODE World" : "Akış")
+    }
+
     private func tabButton(_ index: Int, _ title: String, _ icon: String, badge: Int = 0) -> some View {
         Button {
             if model.selectedTab == index {
                 model.scrollToTopTick += 1
+            } else if model.showWorldViewer {
+                model.showWorldViewer = false
             }
             model.selectedTab = index
         } label: {
@@ -151,6 +215,7 @@ struct MainTabView: View {
                 ZStack(alignment: .topTrailing) {
                     Image(systemName: icon)
                         .font(.system(size: 18, weight: .semibold))
+                        .frame(height: 20)
                     if badge > 0 {
                         Text(badge > 99 ? "99+" : "\(badge)")
                             .font(.system(size: 9, weight: .bold))
@@ -161,10 +226,14 @@ struct MainTabView: View {
                             .offset(x: 10, y: -6)
                     }
                 }
-                Text(title).font(.caption2)
+                Text(title)
+                    .font(.caption2)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
             .foregroundStyle(model.selectedTab == index ? model.palette.accent : model.palette.secondary)
             .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }

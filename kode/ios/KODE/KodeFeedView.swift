@@ -82,7 +82,6 @@ struct KodeFeedView: View {
         Binding(
             get: {
                 if let selected { return .story(selected) }
-                if model.showWorldViewer { return .world }
                 return nil
             },
             set: { newValue in
@@ -95,7 +94,6 @@ struct KodeFeedView: View {
                     model.showWorldViewer = true
                 case nil:
                     selected = nil
-                    model.showWorldViewer = false
                 }
             }
         )
@@ -153,39 +151,22 @@ struct KodeFeedView: View {
     private var stories: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(Color(hex: "22C55E"))
-                        .frame(width: 6, height: 6)
-                    Text("Hikâyeler")
-                        .font(KODEType.caption.weight(.bold))
-                        .foregroundStyle(model.palette.text)
-                }
+                Text("Hikâyeler")
+                    .font(KODEType.caption.weight(.bold))
+                    .foregroundStyle(model.palette.text)
                 Spacer()
-                if !friendStoryGroups.isEmpty {
-                    let unseenCount = friendStoryGroups.filter { !$0.allSeen }.count
-                    Text(unseenCount > 0 ? "\(unseenCount) yeni" : "\(friendStoryGroups.count) kişi")
-                        .font(KODEType.micro.weight(.semibold))
-                        .foregroundStyle(unseenCount > 0 ? Color(hex: "6EE7A8") : model.palette.secondary)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(
-                            Capsule().fill(unseenCount > 0 ? Color(hex: "22C55E").opacity(0.16) : model.palette.elevated)
-                        )
-                }
             }
             .padding(.horizontal, 14)
 
-            // Clean, balanced left-aligned story rail with zero empty space on the left:
-            // Sen -> KODE World -> grouped friend story bubbles (1 bubble per friend).
+            // Clean, frameless story rail: Sen -> grouped friend story bubbles (1 bubble per friend).
+            // KODE World lives in the dual-mode Akış / K-WORLD bottom tab.
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 12) {
+                HStack(alignment: .top, spacing: 14) {
                     ownStoryBubble
-                    worldCenterBubble
                     if !friendStoryGroups.isEmpty {
                         Rectangle()
                             .fill(model.palette.hairline)
-                            .frame(width: 1, height: 50)
+                            .frame(width: 1, height: 48)
                             .padding(.top, 6)
                         ForEach(friendStoryGroups) { group in
                             friendStoryGroupBubble(group)
@@ -196,78 +177,14 @@ struct KodeFeedView: View {
             }
         }
         .padding(.vertical, 14)
-        .background {
-            ZStack {
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(model.palette.surface)
-                LinearGradient(
-                    colors: [Color(hex: "22C55E").opacity(0.10), Color(hex: "131B29").opacity(0.0), Color.clear],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            }
-        }
+        .background(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .fill(model.palette.surface)
+        )
         .overlay(
             RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .stroke(model.palette.hairline, lineWidth: 1)
         )
-    }
-
-    private var worldCenterBubble: some View {
-        Button {
-            KODEHaptics.tap()
-            selected = nil
-            model.showWorldViewer = true
-        } label: {
-            VStack(spacing: 6) {
-                ZStack(alignment: .topTrailing) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 20, style: .continuous)
-                            .fill(
-                                LinearGradient(
-                                    colors: [Color(hex: "064E3B").opacity(0.9), Color(hex: "0B111C")],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
-                            .frame(width: 62, height: 62)
-                        RoundedRectangle(cornerRadius: 20, style: .continuous)
-                            .stroke(
-                                LinearGradient(
-                                    colors: [Color(hex: "6EE7A8"), Color(hex: "22C55E")],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                ),
-                                lineWidth: 2.2
-                            )
-                            .frame(width: 62, height: 62)
-                            .shadow(color: Color(hex: "22C55E").opacity(0.65), radius: 8)
-                        Image(systemName: "globe.europe.africa.fill")
-                            .font(.title2.weight(.bold))
-                            .foregroundStyle(Color(hex: "6EE7A8"))
-                    }
-                    if !model.worldStories.isEmpty {
-                        Text("\(min(99, model.worldStories.count))")
-                            .font(.system(size: 9, weight: .bold).monospacedDigit())
-                            .foregroundStyle(Color(hex: "0B111C"))
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2)
-                            .background(Color(hex: "6EE7A8"))
-                            .clipShape(Capsule())
-                            .offset(x: 4, y: -4)
-                    }
-                }
-                Text("KODE World")
-                    .font(KODEType.micro.weight(.semibold))
-                    .foregroundStyle(Color(hex: "6EE7A8"))
-                    .lineLimit(1)
-                    .frame(width: 74)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(KODEPressButtonStyle())
-        .accessibilityLabel("KODE World hikâyeleri")
     }
 
     private var ownStoryBubble: some View {
@@ -281,46 +198,24 @@ struct KodeFeedView: View {
             }
         } label: {
             VStack(spacing: 6) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .stroke(
-                            ownActiveStory != nil
-                                ? AnyShapeStyle(LinearGradient(colors: [Color(hex: "6EE7A8"), Color(hex: "22C55E")], startPoint: .topLeading, endPoint: .bottomTrailing))
-                                : AnyShapeStyle(model.palette.hairline),
-                            lineWidth: ownActiveStory != nil ? 2.2 : 1.5
-                        )
-                        .frame(width: 62, height: 62)
-                    KAvatar(
-                        name: model.ownFeedAuthorName(),
-                        personID: model.kodeID,
-                        size: 55,
-                        staticRender: true
-                    )
-                    .allowsHitTesting(false)
-                }
+                KAvatar(
+                    name: model.ownFeedAuthorName(),
+                    personID: model.kodeID,
+                    size: 58,
+                    staticRender: true
+                )
+                .allowsHitTesting(false)
                 .overlay(alignment: .bottomTrailing) {
                     if ownActiveStory == nil {
                         Image(systemName: "plus.circle.fill")
                             .font(.system(size: 18, weight: .bold))
-                            .foregroundStyle(Color(hex: "22C55E"))
+                            .foregroundStyle(model.palette.text)
                             .background(Circle().fill(model.palette.surface).padding(2))
-                            .offset(x: 3, y: 3)
-                    }
-                }
-                .overlay(alignment: .topTrailing) {
-                    if ownActiveStories.count > 1 {
-                        Text("\(min(99, ownActiveStories.count))")
-                            .font(.system(size: 9, weight: .bold).monospacedDigit())
-                            .foregroundStyle(Color(hex: "0B111C"))
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2)
-                            .background(Color(hex: "6EE7A8"))
-                            .clipShape(Capsule())
-                            .offset(x: 4, y: -4)
+                            .offset(x: 2, y: 2)
                     }
                 }
                 Text("Sen")
-                    .font(KODEType.micro.weight(.medium))
+                    .font(KODEType.micro.weight(ownActiveStory != nil ? .semibold : .medium))
                     .foregroundStyle(ownActiveStory != nil ? model.palette.text : model.palette.secondary)
                     .lineLimit(1)
                     .frame(width: 64)
@@ -333,6 +228,7 @@ struct KodeFeedView: View {
     private func friendStoryGroupBubble(_ group: FriendStoryGroup) -> some View {
         let targetStory = group.firstUnseen ?? group.latest
         let shownName = model.shownFeedName(authorID: group.authorID, stored: group.authorName)
+        let hasUnseen = !group.allSeen
         return Button {
             KODEHaptics.tap()
             model.markStorySeen(targetStory.id)
@@ -341,47 +237,42 @@ struct KodeFeedView: View {
             selected = StoryPresentation(storyID: targetStory.id, opensOwnStories: false)
         } label: {
             VStack(spacing: 6) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .stroke(
-                            group.allSeen
-                                ? AnyShapeStyle(model.palette.hairline)
-                                : AnyShapeStyle(LinearGradient(colors: [Color(hex: "6EE7A8"), Color(hex: "22C55E")], startPoint: .topLeading, endPoint: .bottomTrailing)),
-                            lineWidth: group.allSeen ? 1.2 : 2.2
-                        )
-                        .frame(width: 62, height: 62)
-                        .shadow(color: group.allSeen ? .clear : Color(hex: "22C55E").opacity(0.35), radius: 6)
-                    KAvatar(
-                        name: shownName,
-                        personID: group.authorID,
-                        size: 55,
-                        staticRender: true
-                    )
-                    .allowsHitTesting(false)
-                }
+                KAvatar(
+                    name: shownName,
+                    personID: group.authorID,
+                    size: 58,
+                    staticRender: true
+                )
+                .allowsHitTesting(false)
+                .opacity(hasUnseen ? 1.0 : 0.56)
+                .shadow(
+                    color: hasUnseen ? Color(hex: "F5B544").opacity(0.32) : .clear,
+                    radius: 8,
+                    y: 2
+                )
                 .overlay(alignment: .topTrailing) {
-                    if group.items.count > 1 {
-                        Text("\(min(99, group.items.count))")
-                            .font(.system(size: 9, weight: .bold).monospacedDigit())
-                            .foregroundStyle(group.allSeen ? model.palette.text : Color(hex: "0B111C"))
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2)
-                            .background(group.allSeen ? model.palette.elevated : Color(hex: "6EE7A8"))
-                            .clipShape(Capsule())
-                            .overlay(
-                                Capsule().stroke(model.palette.surface, lineWidth: 1)
+                    if hasUnseen {
+                        Circle()
+                            .fill(
+                                LinearGradient(
+                                    colors: [KODESparkPalette.pink, KODESparkPalette.gold],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
                             )
-                            .offset(x: 4, y: -4)
+                            .frame(width: 10, height: 10)
+                            .overlay(Circle().stroke(model.palette.surface, lineWidth: 1.8))
+                            .offset(x: 2, y: -1)
                     }
                 }
                 Text(shownName)
-                    .font(KODEType.micro.weight(group.allSeen ? .regular : .semibold))
-                    .foregroundStyle(group.allSeen ? model.palette.secondary : model.palette.text)
+                    .font(KODEType.micro.weight(hasUnseen ? .semibold : .regular))
+                    .foregroundStyle(hasUnseen ? model.palette.text : model.palette.secondary)
                     .lineLimit(1)
                     .frame(width: 68)
                 Text(FeedTTLLabel.text(kind: group.latest.kind, expiresAt: group.latest.expiresAt))
                     .font(.system(size: 9, weight: .medium))
-                    .foregroundStyle(Color(hex: "F5B544"))
+                    .foregroundStyle(hasUnseen ? Color(hex: "F5B544") : model.palette.secondary.opacity(0.75))
                     .lineLimit(1)
                     .frame(width: 68)
             }

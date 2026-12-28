@@ -59,6 +59,15 @@ struct WorldRulesSheet: View {
 struct WorldStoryViewer: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
+    var onClose: (() -> Void)? = nil
+
+    private func closeViewer() {
+        if let onClose {
+            onClose()
+        } else {
+            dismiss()
+        }
+    }
 
     @State private var authorIndex = 0
     @State private var storyIndex = 0
@@ -381,7 +390,7 @@ struct WorldStoryViewer: View {
             .accessibilityLabel("Seçenekler")
 
             Button {
-                dismiss()
+                closeViewer()
             } label: {
                 Image(systemName: "xmark")
                     .font(.subheadline.weight(.bold))
@@ -496,7 +505,7 @@ struct WorldStoryViewer: View {
                     .font(.headline)
                     .foregroundStyle(Color(hex: "6EE7A8"))
                 Spacer()
-                KCloseButton { dismiss() }
+                KCloseButton { closeViewer() }
             }
             .padding(.horizontal, 18)
             .padding(.top, 14)
@@ -561,7 +570,7 @@ struct WorldStoryViewer: View {
                 let dx = value.translation.width
                 let dy = value.translation.height
                 if dy > 110 && abs(dy) > abs(dx) {
-                    dismiss()
+                    closeViewer()
                 } else if dx < -60 && abs(dx) > abs(dy) {
                     KODEHaptics.tap()
                     switchAuthor(delta: 1)
@@ -594,7 +603,7 @@ struct WorldStoryViewer: View {
             captionExpanded = false
             prefetchCurrent()
         } else if delta > 0 {
-            dismiss()
+            closeViewer()
         }
     }
 
@@ -607,7 +616,7 @@ struct WorldStoryViewer: View {
             captionExpanded = false
             prefetchCurrent()
         } else if autoDismiss {
-            dismiss()
+            closeViewer()
         }
     }
 
