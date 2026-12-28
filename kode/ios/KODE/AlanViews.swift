@@ -982,7 +982,7 @@ struct AlanSettingsView: View {
             .navigationTitle("Alan ayarları")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { KCloseButton() }
+                ToolbarItem(placement: .topBarLeading) { KCloseButton() }
                 if isAdmin {
                     ToolbarItem(placement: .confirmationAction) {
                         KODESaveButton(saved: profileSaved) {
@@ -1406,7 +1406,7 @@ struct AlanSettingsView: View {
             }
             .padding(24)
             .navigationTitle("Üye")
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton { selectedMember = nil } } }
+            .toolbar { ToolbarItem(placement: .topBarLeading) { KCloseButton { selectedMember = nil } } }
         }
         .presentationDetents([.medium])
     }

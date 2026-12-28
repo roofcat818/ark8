@@ -600,18 +600,23 @@ struct CanliMasaExpandedView: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
             VStack(spacing: 12) {
-                HStack {
-                    Button("Orta") { model.restoreAlanMasaOrta() }
+                HStack(spacing: 8) {
+                    Button("Geri") { model.restoreAlanMasaOrta() }
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(AlanSahneTheme.text)
-                    Spacer()
+                        .foregroundStyle(AlanSahneTheme.accent)
                     Text("\(alan.name) · Canlı Masa")
                         .font(.headline)
                         .foregroundStyle(AlanSahneTheme.text)
                         .lineLimit(1)
-                    Spacer()
+                    Spacer(minLength: 4)
                     Button("Küçült") { model.minimizeAlanMasa() }
-                        .font(.subheadline.weight(.semibold))
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(AlanSahneTheme.text)
+                    Button("Orta") { model.restoreAlanMasaOrta() }
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(AlanSahneTheme.text)
+                    Button("Büyüt") { model.expandAlanMasa(alan: alan) }
+                        .font(.caption.weight(.bold))
                         .foregroundStyle(AlanSahneTheme.accent)
                 }
                 .padding(.horizontal, 16)
@@ -715,7 +720,7 @@ struct CanliMasaExpandedView: View {
                         .foregroundStyle(AlanSahneTheme.accent)
                         .frame(width: 44, height: 44)
                         .overlay(Circle().stroke(AlanSahneTheme.accent.opacity(0.7), lineWidth: 1.4))
-                    Text("Otur")
+                    Text("+ Otur")
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(AlanSahneTheme.accent)
                 }
@@ -1082,7 +1087,7 @@ struct AlanSahneMembersSheet: View {
             .background(AlanSahneTheme.background.ignoresSafeArea())
             .navigationTitle("Üyeler")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .topBarLeading) { KCloseButton { dismiss() } } }
         }
         .presentationDetents([.medium, .large])
     }
@@ -1124,7 +1129,7 @@ struct AlanSahneRoomsSheet: View {
             .background(AlanSahneTheme.background.ignoresSafeArea())
             .navigationTitle("Odalar")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .topBarLeading) { KCloseButton { dismiss() } } }
         }
         .presentationDetents([.medium])
     }
@@ -1150,7 +1155,7 @@ struct AlanGenelBakisSheet: View {
             .background(AlanSahneTheme.background.ignoresSafeArea())
             .navigationTitle("Alan Genel Bakış")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .topBarLeading) { KCloseButton { dismiss() } } }
         }
         .presentationDetents([.medium, .large])
     }

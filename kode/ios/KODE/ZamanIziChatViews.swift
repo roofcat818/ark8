@@ -68,6 +68,13 @@ struct ZamanIziAlanChatView: View {
                     model.sendAlanRoomText(text, alan: alan, room: room, replyTo: reply)
                 }
             )
+            .onAppear {
+                model.requestHistoryIfNeeded(
+                    threadID: CallChrome.alanRoomContactID(alanID: alan.id, roomID: room.id),
+                    mailbox: model.alanRoomMailbox(alan: alan, roomID: room.id),
+                    key: GroupCrypto.alanRoomKey(alanKey: alan.key, roomID: room.id)
+                )
+            }
         }
     }
 }
@@ -95,6 +102,7 @@ private struct ZamanIziChatScaffold: View {
             if !hidesChrome { header }
             messageList
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(hex: "07080C"))
         .safeAreaInset(edge: .bottom, spacing: 0) {
             composer
