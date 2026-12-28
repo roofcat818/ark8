@@ -2014,4 +2014,73 @@ final class KODECoreTests: XCTestCase {
         XCTAssertFalse(WorldStories.canSpark(authorID: other, ownIdentity: own, sparkedByMe: true))
     }
 
+
+    func testSparkProfileCoverRulesAndPeerResolution() throws {
+        // Non-Spark avatar users never get a cover even if enabled and owning items.
+        XCTAssertNil(
+            SparkProfileCoverStyle.effectiveForOwner(
+                selected: SparkProfileCoverStyle.mistikCosmos.rawValue,
+                enabled: true,
+                activeCharacter: nil,
+                ownedItems: [SparkStoreCatalog.mistikAvatarItemID]
+            )
+        )
+
+        // Turning off cover disables it even for an active Spark character owner.
+        XCTAssertNil(
+            SparkProfileCoverStyle.effectiveForOwner(
+                selected: SparkProfileCoverStyle.dumanCabaret.rawValue,
+                enabled: false,
+                activeCharacter: .duman,
+                ownedItems: [SparkStoreCatalog.dumanAvatarItemID]
+            )
+        )
+
+        // Active Spark owner with nil selection defaults to their character's cover.
+        XCTAssertEqual(
+            SparkProfileCoverStyle.effectiveForOwner(
+                selected: nil,
+                enabled: true,
+                activeCharacter: .pera,
+                ownedItems: [SparkStoreCatalog.peraAvatarItemID]
+            ),
+            .peraMirror
+        )
+
+        // Multi-bundle owner can equip another owned character's cover.
+        XCTAssertEqual(
+            SparkProfileCoverStyle.effectiveForOwner(
+                selected: SparkProfileCoverStyle.dumanCabaret.rawValue,
+                enabled: true,
+                activeCharacter: .mistik,
+                ownedItems: [SparkStoreCatalog.mistikAvatarItemID, SparkStoreCatalog.dumanAvatarItemID]
+            ),
+            .dumanCabaret
+        )
+
+        // Selecting an unowned character's cover falls back to the active owned character's cover.
+        XCTAssertEqual(
+            SparkProfileCoverStyle.effectiveForOwner(
+                selected: SparkProfileCoverStyle.peraMirror.rawValue,
+                enabled: true,
+                activeCharacter: .mistik,
+                ownedItems: [SparkStoreCatalog.mistikAvatarItemID]
+            ),
+            .mistikCosmos
+        )
+
+        // Peer resolution: nil for non-Spark peers, nil when explicitly disabled, default otherwise.
+        XCTAssertNil(SparkProfileCoverStyle.resolvedForPeer(selected: "mistik_cosmos", enabled: true, peerCharacter: nil))
+        XCTAssertNil(SparkProfileCoverStyle.resolvedForPeer(selected: "mistik_cosmos", enabled: false, peerCharacter: .mistik))
+        XCTAssertEqual(SparkProfileCoverStyle.resolvedForPeer(selected: nil, enabled: nil, peerCharacter: .duman), .dumanCabaret)
+        XCTAssertEqual(SparkProfileCoverStyle.resolvedForPeer(selected: "pera_mirror", enabled: true, peerCharacter: .mistik), .peraMirror)
+
+        // SharedProfile backward-compatible decoding (older payloads without cover fields).
+        let legacyJSON = #"{"displayName":"Nemo","avatarStyle":"mistik","avatarHidden":false,"aboutHidden":false}"#
+        let decoded = try JSONDecoder().decode(SharedProfile.self, from: Data(legacyJSON.utf8))
+        XCTAssertEqual(decoded.displayName, "Nemo")
+        XCTAssertNil(decoded.profileCoverStyle)
+        XCTAssertNil(decoded.profileCoverEnabled)
+    }
+
 }

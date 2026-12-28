@@ -455,6 +455,40 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         toast = animated ? "Animasyonlu profil avatarı açıldı" : "Hareketsiz profil avatarı seçildi"
     }
 
+    var activeProfileCover: SparkProfileCoverStyle? {
+        profile.effectiveProfileCover(ownedItems: ownedSparkItems)
+    }
+
+    var ownedProfileCoverStyles: [SparkProfileCoverStyle] {
+        SparkProfileCoverStyle.allCases.filter { ownsSparkCharacter($0.character) }
+    }
+
+    func setProfileCoverEnabled(_ enabled: Bool) {
+        guard activeSparkCharacter != nil else {
+            toast = "Profil kapağı yalnızca Spark avatar kullanıcılarında aktiftir"
+            return
+        }
+        updateProfile { $0.profileCoverEnabled = enabled }
+        toast = enabled ? "Profil kapağı açıldı" : "Profil kapağı kapatıldı"
+    }
+
+    func setProfileCoverStyle(_ style: SparkProfileCoverStyle) {
+        guard ownsSparkCharacter(style.character) else {
+            toast = "Bu kapak (style.character.displayName) paketiyle açılır"
+            showSpark = true
+            return
+        }
+        guard activeSparkCharacter != nil else {
+            toast = "Profil kapağı için önce bir Spark avatarı seç"
+            return
+        }
+        updateProfile {
+            $0.profileCoverStyle = style.rawValue
+            $0.profileCoverEnabled = true
+        }
+        toast = "Profil kapağı: (style.title)"
+    }
+
     func setMistikFrameStyle(_ style: MistikFrameStyle) {
         guard ownsSparkleMistik else {
             toast = "Bu çerçeve Sparkle Mıstık paketiyle açılır"
@@ -709,7 +743,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             shareAvatar: settings.shareAvatar,
             shareAbout: settings.shareAbout,
             hideNowPlaying: settings.hideNowPlaying,
-            hideLastSeen: settings.hideLastSeen
+            hideLastSeen: settings.hideLastSeen,
+            ownedSparkItems: ownedSparkItems
         )
         return HandshakeCard(
             kodeID: kodeID,
@@ -1692,7 +1727,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             shareAvatar: settings.shareAvatar,
             shareAbout: settings.shareAbout,
             hideNowPlaying: settings.hideNowPlaying,
-            hideLastSeen: settings.hideLastSeen
+            hideLastSeen: settings.hideLastSeen,
+            ownedSparkItems: ownedSparkItems
         )
         guard let data = try? JSONEncoder().encode(shared) else { return }
         for contact in contacts where !contact.blocked {
@@ -1761,6 +1797,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             if let file = contact.photoFile { vault.deleteBlob(file) }
             contact.photoFile = nil
             contact.avatarPreset = "anonim"
+            contact.profileCoverStyle = nil
+            contact.profileCoverEnabled = false
         } else {
             if let style = shared.avatarStyle, !style.isEmpty {
                 contact.avatarPreset = style
@@ -1771,6 +1809,16 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             }
             if let animated = shared.avatarAnimated {
                 contact.avatarAnimated = animated
+            }
+            if let coverEnabled = shared.profileCoverEnabled {
+                contact.profileCoverEnabled = coverEnabled
+            } else {
+                contact.profileCoverEnabled = SparkStoreCatalog.isSparkCharacterPreset(contact.avatarPreset)
+            }
+            if let coverStyle = shared.profileCoverStyle, !coverStyle.isEmpty {
+                contact.profileCoverStyle = coverStyle
+            } else if !SparkStoreCatalog.isSparkCharacterPreset(contact.avatarPreset) {
+                contact.profileCoverStyle = nil
             }
             if SparkStoreCatalog.isSparkPremiumPreset(contact.avatarPreset) {
                 if let old = contact.photoFile { vault.deleteBlob(old) }

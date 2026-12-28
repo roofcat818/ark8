@@ -95,7 +95,27 @@ struct IdentityProfileSettings: View {
                     .padding(.bottom, 12)
                 KODEGroupedCard(title: "Profil Fotoğrafı") {
                     VStack(spacing: 14) {
-                        ProfileAvatarView(size: 96)
+                        if let activeChar = model.activeSparkCharacter {
+                            ZStack {
+                                if let cover = model.activeProfileCover {
+                                    SparkProfileCoverView(
+                                        style: cover,
+                                        height: 124,
+                                        animated: !model.settings.reduceMotion && model.profile.avatarAnimated,
+                                        fadeToColor: model.palette.surface
+                                    )
+                                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                }
+                                SparkHeroProfileAvatar(
+                                    character: activeChar,
+                                    frameStyle: model.profile.frameStyle(for: activeChar),
+                                    size: 102,
+                                    animated: !model.settings.reduceMotion && model.profile.avatarAnimated
+                                )
+                            }
+                        } else {
+                            ProfileAvatarView(size: 96)
+                        }
                         Text(model.profile.photoFile != nil ? "Profil fotoğrafı kullanılıyor" : "Avatar kullanılıyor")
                             .font(KODEType.caption)
                             .foregroundStyle(model.palette.secondary)
@@ -151,8 +171,8 @@ struct IdentityProfileSettings: View {
                         AvatarPresetPicker { preset in
                             model.chooseAvatarPreset(preset)
                         }
-                        if model.profile.avatarPreset.sparkCharacter != nil && model.profile.photoFile == nil {
-                            VStack(alignment: .leading, spacing: 6) {
+                        if model.activeSparkCharacter != nil {
+                            VStack(alignment: .leading, spacing: 10) {
                                 Picker("Profil avatarı", selection: Binding(
                                     get: { model.profile.avatarAnimated },
                                     set: { model.setAvatarAnimated($0) }
@@ -161,7 +181,26 @@ struct IdentityProfileSettings: View {
                                     Text("Hareketsiz").tag(false)
                                 }
                                 .pickerStyle(.segmented)
-                                Text("Yalnızca profil avatarının hareketini açar veya kapatır; arama, titreşim ve çıkartmalar her zaman çalışır.")
+                                Text("Yalnızca profil avatarı ve kapağının hareketini açar veya kapatır; arama, titreşim ve çıkartmalar her zaman çalışır.")
+                                    .font(KODEType.caption)
+                                    .foregroundStyle(model.palette.secondary)
+
+                                KODEHairline()
+
+                                Toggle("Profil kapağı", isOn: Binding(
+                                    get: { model.profile.profileCoverEnabled },
+                                    set: { model.setProfileCoverEnabled($0) }
+                                ))
+                                .font(KODEType.body.weight(.semibold))
+                                .foregroundStyle(model.palette.text)
+                                .tint(model.palette.accent)
+
+                                if model.profile.profileCoverEnabled {
+                                    SparkProfileCoverPickerStrip { style in
+                                        model.setProfileCoverStyle(style)
+                                    }
+                                }
+                                Text("Karaktere özel profil kapağı yalnızca Spark avatar kullanıcılarında aktiftir ve profil kartında arkadaşlarınla paylaşılır.")
                                     .font(KODEType.caption)
                                     .foregroundStyle(model.palette.secondary)
                             }
@@ -907,9 +946,7 @@ struct SparkleMistikProfileSection: View {
                             Circle()
                                 .fill(Color(hex: "F5B544").opacity(0.16))
                                 .frame(width: 56, height: 56)
-                            Image(systemName: "sparkles")
-                                .font(.title2.weight(.bold))
-                                .foregroundStyle(Color(hex: "F5B544"))
+                            SparkEmblemView(size: 32, animated: !model.settings.reduceMotion)
                         }
                     }
 
@@ -919,8 +956,8 @@ struct SparkleMistikProfileSection: View {
                             .foregroundStyle(model.palette.text)
                         Text(
                             activeChar != nil
-                                ? "Avatar, 4 çerçeve, ek özel Alan arması, Alan davet kartı, zil sesi ve 10 çıkartma ayarları artık Spark menüsünde."
-                                : "Sparkle Mıstık, Kibritçi Duman ve Tersyüz Pera paketlerini keşfet; tüm ayarları Spark menüsünden yönet."
+                                ? "Büyük profil avatarı, özel profil kapağı, 4 çerçeve, ek özel Alan arması, Alan davet kartı, zil sesi ve 10 çıkartma ayarları Spark menüsünde."
+                                : "Sparkle Mıstık, Kibritçi Duman ve Tersyüz Pera paketleriyle büyük profil avatarı, özel profil kapağı ve tüm özellikleri keşfet."
                         )
                         .font(KODEType.caption)
                         .foregroundStyle(model.palette.secondary)

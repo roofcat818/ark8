@@ -1217,3 +1217,264 @@ struct SparkAlanEmblemBadge: View {
         .allowsHitTesting(false)
     }
 }
+
+
+// MARK: - Spark Profile Cover & Magnificent Hero Avatar (Build 18)
+
+/// Full-bleed character-specific profile cover banner with subtle character-themed ambient motion.
+struct SparkProfileCoverView: View {
+    var style: SparkProfileCoverStyle
+    var height: CGFloat = 172
+    var animated: Bool = true
+    var fadeToColor: Color = Color(hex: "131B29")
+
+    var body: some View {
+        let accent = style.character.primaryColor
+        let secondary = style.character.secondaryColor
+
+        TimelineView(.animation(minimumInterval: animated ? 1.0 / 15.0 : 60, paused: !animated)) { context in
+            let t = animated ? context.date.timeIntervalSinceReferenceDate : 0
+            let drift = animated ? CGFloat(sin(t * 0.45) * 4.5) : 0
+            let shimmer = animated ? (0.14 + 0.08 * sin(t * 1.4)) : 0.12
+
+            GeometryReader { geo in
+                ZStack {
+                    Image(style.assetName)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: geo.size.width + 14, height: height + 14)
+                        .offset(x: drift, y: -drift * 0.45)
+                        .clipped()
+
+                    // Soft character-tinted ambient light sweep
+                    RadialGradient(
+                        colors: [
+                            accent.opacity(shimmer),
+                            secondary.opacity(shimmer * 0.5),
+                            Color.clear
+                        ],
+                        center: UnitPoint(x: 0.5 + (animated ? sin(t * 0.6) * 0.12 : 0), y: 0.42),
+                        startRadius: 12,
+                        endRadius: max(geo.size.width * 0.58, height)
+                    )
+
+                    // Subtle floating ambient particles per character
+                    if animated {
+                        ForEach(0..<6, id: \.self) { idx in
+                            let seed = Double(idx)
+                            let u = (t * (0.18 + seed * 0.03) + seed * 0.19).truncatingRemainder(dividingBy: 1.0)
+                            let px = geo.size.width * (0.10 + 0.80 * CGFloat(((idx * 37 + 13) % 100)) / 100.0)
+                            let py = height * (0.85 - CGFloat(u) * 0.72)
+                            let alpha = sin(u * .pi) * 0.72
+                            let pSize: CGFloat = idx.isMultiple(of: 2) ? 7.5 : 4.5
+                            Group {
+                                if idx.isMultiple(of: 2) {
+                                    SparkEmblemShape(pinch: 0.15)
+                                        .fill(idx == 0 ? Color(hex: "F5B544") : accent)
+                                        .frame(width: pSize, height: pSize)
+                                } else {
+                                    Circle()
+                                        .fill(secondary)
+                                        .frame(width: pSize, height: pSize)
+                                }
+                            }
+                            .position(x: px + CGFloat(sin(t * 1.1 + seed) * 5), y: py)
+                            .opacity(alpha)
+                        }
+                    }
+
+                    // Smooth bottom vignette feathering into the profile card surface
+                    LinearGradient(
+                        stops: [
+                            .init(color: Color.black.opacity(0.16), location: 0.0),
+                            .init(color: Color.clear, location: 0.35),
+                            .init(color: fadeToColor.opacity(0.45), location: 0.76),
+                            .init(color: fadeToColor, location: 1.0)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                }
+                .frame(width: geo.size.width, height: height)
+                .clipped()
+            }
+        }
+        .frame(height: height)
+        .clipped()
+        .allowsHitTesting(false)
+    }
+}
+
+/// Grand, theatrical profile hero avatar exclusively for Spark character users.
+/// Respects both the user's Animasyonlu/Hareketsiz setting and Reduce Motion.
+struct SparkHeroProfileAvatar: View {
+    var character: SparkCharacterID
+    var frameStyle: SparkFrameStyle
+    var size: CGFloat = 124
+    var animated: Bool = true
+
+    var body: some View {
+        let stageSize = size + 36
+        let colors = character.accentColors
+        let primary = character.primaryColor
+        let secondary = character.secondaryColor
+
+        TimelineView(.animation(minimumInterval: animated ? 1.0 / 20.0 : 60, paused: !animated)) { context in
+            let t = animated ? context.date.timeIntervalSinceReferenceDate : 0
+            let breathe = animated ? (1.0 + 0.026 * sin(t * 2.1)) : 1.0
+            let floatY = animated ? CGFloat(sin(t * 1.8) * 3.0) : 0
+            let auraPulse = animated ? (0.42 + 0.14 * sin(t * 2.4)) : 0.30
+            let outerAngle = animated ? t * 22 : 18
+            let innerAngle = animated ? -t * 32 : -24
+
+            ZStack {
+                // Deep radial spotlight halo
+                Circle()
+                    .fill(
+                        RadialGradient(
+                            colors: [
+                                primary.opacity(auraPulse),
+                                secondary.opacity(auraPulse * 0.52),
+                                Color.clear
+                            ],
+                            center: .center,
+                            startRadius: size * 0.36,
+                            endRadius: stageSize * 0.56
+                        )
+                    )
+                    .frame(width: stageSize * 1.12, height: stageSize * 1.12)
+
+                // Outer rotating prismatic orbital ring
+                Circle()
+                    .strokeBorder(
+                        AngularGradient(
+                            colors: colors + [Color(hex: "F5B544"), colors[0]],
+                            center: .center,
+                            angle: .degrees(outerAngle)
+                        ),
+                        style: StrokeStyle(lineWidth: 2.0, dash: [14, 8, 4, 8])
+                    )
+                    .frame(width: size + 24, height: size + 24)
+                    .opacity(animated ? 0.78 : 0.45)
+
+                // Inner counter-rotating gossamer halo ring
+                Circle()
+                    .strokeBorder(
+                        AngularGradient(
+                            colors: [Color.white.opacity(0.65), primary.opacity(0.18), secondary.opacity(0.55), Color.white.opacity(0.65)],
+                            center: .center,
+                            angle: .degrees(innerAngle)
+                        ),
+                        lineWidth: 1.4
+                    )
+                    .frame(width: size + 12, height: size + 12)
+                    .opacity(0.82)
+
+                // Orbiting Spark constellation stars around the hero ring
+                ForEach(0..<6, id: \.self) { idx in
+                    let angleDeg = Double(idx) * 60.0 + (animated ? t * 26.0 : 15.0)
+                    let rad = angleDeg * .pi / 180.0
+                    let orbitR = (size + 26) * 0.5
+                    let twinkle = animated ? (0.55 + 0.45 * sin(t * 3.4 + Double(idx) * 1.2)) : 0.78
+                    let starSize: CGFloat = idx.isMultiple(of: 2) ? 10 : 6.5
+                    SparkEmblemShape(pinch: 0.15)
+                        .fill(idx.isMultiple(of: 3) ? Color(hex: "F5B544") : (idx.isMultiple(of: 2) ? primary : secondary))
+                        .frame(width: starSize, height: starSize)
+                        .shadow(color: primary.opacity(0.75), radius: 4)
+                        .offset(x: CGFloat(cos(rad)) * orbitR, y: CGFloat(sin(rad)) * orbitR)
+                        .opacity(twinkle)
+                }
+
+                // Elevated backdrop ring separating avatar cleanly from cover art
+                Circle()
+                    .fill(Color(hex: "0B111C"))
+                    .frame(width: size + 6, height: size + 6)
+                    .shadow(color: Color.black.opacity(0.55), radius: 14, y: 6)
+
+                // Core Spark character circular badge at grand hero size
+                SparkCharacterBadge(
+                    character: character,
+                    size: size,
+                    animated: animated,
+                    interactive: false,
+                    frameStyle: frameStyle
+                )
+                .scaleEffect(breathe)
+                .offset(y: floatY)
+                .shadow(color: primary.opacity(0.45), radius: 16, y: 4)
+            }
+            .frame(width: stageSize, height: stageSize)
+        }
+        .frame(width: stageSize, height: stageSize)
+        .allowsHitTesting(false)
+    }
+}
+
+/// Interactive horizontal selector for Spark profile covers (whole card tappable).
+struct SparkProfileCoverPickerStrip: View {
+    @EnvironmentObject var model: AppModel
+    var onSelect: (SparkProfileCoverStyle) -> Void
+
+    var body: some View {
+        let activeCover = model.activeProfileCover
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                ForEach(SparkProfileCoverStyle.allCases) { style in
+                    let owned = model.ownsSparkCharacter(style.character)
+                    let selected = activeCover == style
+                    Button {
+                        onSelect(style)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ZStack(alignment: .topTrailing) {
+                                Image(style.assetName)
+                                    .resizable()
+                                    .scaledToFill()
+                                    .frame(width: 146, height: 82)
+                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                            .stroke(
+                                                selected ? style.character.primaryColor : model.palette.hairline,
+                                                lineWidth: selected ? 2.2 : 1
+                                            )
+                                    )
+                                    .opacity(owned ? 1.0 : 0.45)
+
+                                if selected {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .font(.system(size: 16, weight: .bold))
+                                        .foregroundStyle(style.character.primaryColor)
+                                        .background(Circle().fill(Color(hex: "0B111C")).padding(1))
+                                        .padding(6)
+                                } else if !owned {
+                                    Image(systemName: "lock.fill")
+                                        .font(.system(size: 11, weight: .bold))
+                                        .foregroundStyle(Color(hex: "F5B544"))
+                                        .padding(5)
+                                        .background(Color(hex: "0B111C").opacity(0.82))
+                                        .clipShape(Circle())
+                                        .padding(6)
+                                }
+                            }
+                            Text(style.title)
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(model.palette.text)
+                                .lineLimit(1)
+                            Text(owned ? style.character.displayName : "Mağaza · \(style.character.displayName)")
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(selected ? style.character.primaryColor : model.palette.secondary)
+                                .lineLimit(1)
+                        }
+                        .frame(width: 146, alignment: .leading)
+                        .padding(7)
+                        .background(selected ? style.character.primaryColor.opacity(0.12) : model.palette.elevated.opacity(0.65))
+                        .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+                        .contentShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+                    }
+                    .buttonStyle(KODEPressButtonStyle())
+                }
+            }
+        }
+    }
+}

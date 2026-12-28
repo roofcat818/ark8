@@ -94,16 +94,14 @@ struct SparkStoreSheet: View {
                     Circle()
                         .fill(
                             RadialGradient(
-                                colors: [Color(hex: "F5B544").opacity(0.45), Color(hex: "F5B544").opacity(0.08)],
+                                colors: [Color(hex: "22C55E").opacity(0.32), Color(hex: "F5B544").opacity(0.14), Color.clear],
                                 center: .center,
                                 startRadius: 4,
                                 endRadius: 34
                             )
                         )
                         .frame(width: 62, height: 62)
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 28, weight: .bold))
-                        .foregroundStyle(Color(hex: "F5B544"))
+                    SparkEmblemView(size: 46, animated: !model.settings.reduceMotion, showHalo: true)
                 }
                 VStack(alignment: .leading, spacing: 3) {
                     Text(SparkPoints.formatted(fifths: model.sparkBalanceFifths))
@@ -115,7 +113,7 @@ struct SparkStoreSheet: View {
                 }
                 Spacer(minLength: 0)
             }
-            Text("Paylaşımlarına gelen her beğeni 1 Spark, KODE Dünya’daki her Spark +0,2 Spark kazandırır. Satın aldığın tüm Spark karakterlerini, çerçevelerini ve Alan davet kartlarını Stüdyom sekmesinden anında yönetebilirsin.")
+            Text("Paylaşımlarına gelen her beğeni 1 Spark, KODE Dünya’daki her Spark +0,2 Spark kazandırır. Satın aldığın tüm Spark karakterlerini, profil kapaklarını, çerçevelerini ve Alan davet kartlarını Stüdyom sekmesinden anında yönetebilirsin.")
                 .font(KODEType.caption)
                 .foregroundStyle(model.palette.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -252,7 +250,8 @@ struct SparkStoreSheet: View {
             // Feature pills
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
-                    featurePill("Hareketli Avatar", icon: "sparkles")
+                    featurePill("Büyük Profil Avatarı", icon: "sparkles")
+                    featurePill("Özel Profil Kapağı", icon: "photo.fill")
                     featurePill("Ek Alan Arması", icon: "shield.lefthalf.filled")
                     featurePill("4 Çerçeve", icon: "circle.dashed")
                     featurePill("3 Davet Kartı", icon: "rectangle.stack.fill")
@@ -354,8 +353,46 @@ struct SparkStoreSheet: View {
             }
 
             if isExpanded {
+                let coverStyle = character.defaultProfileCoverStyle
                 VStack(alignment: .leading, spacing: 10) {
                     KODEHairline()
+                    Text("Özel Profil Kapağı ve Büyük Profil Avatarı")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(model.palette.secondary)
+                    ZStack(alignment: .bottomLeading) {
+                        SparkProfileCoverView(
+                            style: coverStyle,
+                            height: 112,
+                            animated: !model.settings.reduceMotion,
+                            fadeToColor: model.palette.elevated
+                        )
+                        HStack(spacing: 12) {
+                            SparkCharacterBadge(
+                                character: character,
+                                size: 58,
+                                animated: !model.settings.reduceMotion,
+                                interactive: false,
+                                frameStyle: character.defaultFrameStyle
+                            )
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(coverStyle.title)
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(Color(hex: "E6EDF7"))
+                                Text(coverStyle.subtitle)
+                                    .font(.system(size: 10, weight: .medium))
+                                    .foregroundStyle(Color(hex: "E6EDF7").opacity(0.85))
+                                    .lineLimit(2)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(10)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .stroke(borderCol.opacity(0.45), lineWidth: 1)
+                    )
+
                     Text("4 Özel Profil Çerçevesi")
                         .font(.caption2.weight(.bold))
                         .foregroundStyle(model.palette.secondary)
@@ -552,9 +589,9 @@ struct SparkStoreSheet: View {
                     .padding(.vertical, 2)
                 }
 
-                // Animation toggle for active profile avatar
+                // Animation & Profile Cover controls for active Spark profile avatar
                 if model.ownsAnySparkCharacter {
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 10) {
                         Picker("Profil avatarı", selection: Binding(
                             get: { model.profile.avatarAnimated },
                             set: { model.setAvatarAnimated($0) }
@@ -563,9 +600,29 @@ struct SparkStoreSheet: View {
                             Text("Hareketsiz").tag(false)
                         }
                         .pickerStyle(.segmented)
-                        Text("Yalnızca profil avatarının hareketini açar veya kapatır; özel Alan avatarı, arama sahnesi, titreşim ve çıkartmalar her zaman çalışır.")
+                        Text("Yalnızca profil avatarı ve kapağının hareketini açar veya kapatır; özel Alan avatarı, arama sahnesi, titreşim ve çıkartmalar her zaman çalışır.")
                             .font(.caption2)
                             .foregroundStyle(model.palette.secondary)
+
+                        if model.activeSparkCharacter != nil {
+                            KODEHairline()
+                            Toggle("Profil Kapağı", isOn: Binding(
+                                get: { model.profile.profileCoverEnabled },
+                                set: { model.setProfileCoverEnabled($0) }
+                            ))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(model.palette.text)
+                            .tint(model.palette.accent)
+
+                            if model.profile.profileCoverEnabled {
+                                SparkProfileCoverPickerStrip { style in
+                                    model.setProfileCoverStyle(style)
+                                }
+                            }
+                            Text("Karaktere özel profil kapağı yalnızca Spark avatarı kullanırken profil kartında görünür.")
+                                .font(.caption2)
+                                .foregroundStyle(model.palette.secondary)
+                        }
                     }
                     .padding(12)
                     .background(model.palette.surface)
