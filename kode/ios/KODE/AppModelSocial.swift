@@ -321,7 +321,6 @@ extension AppModel {
         notify: Bool = true
     ) {
         let now = Date()
-        SparkSignatureEngine.shared.playSendTick()
         let messageID = customMessageID ?? UUID().uuidString
         let senderName = profile.displayName.isEmpty ? kodeID : profile.displayName
         let item = SignedHistoryItem(
@@ -535,16 +534,6 @@ extension AppModel {
         guard let idx = alanlar.firstIndex(where: { $0.id == alanID }),
               alanlar[idx].members.first(where: { $0.id == kodeID })?.role == .admin else { return }
         alanlar[idx].rooms.move(fromOffsets: from, toOffset: to)
-        persist()
-        publishAlanInvite(alanlar[idx])
-        syncAlanCard(alanlar[idx])
-    }
-
-    func reorderAlanChatRooms(alanID: String, chatRooms: [KodeAlanRoom]) {
-        guard let idx = alanlar.firstIndex(where: { $0.id == alanID }),
-              alanlar[idx].members.first(where: { $0.id == kodeID })?.role == .admin else { return }
-        let hidden = alanlar[idx].rooms.filter(\.isVoice)
-        alanlar[idx].rooms = chatRooms + hidden
         persist()
         publishAlanInvite(alanlar[idx])
         syncAlanCard(alanlar[idx])
@@ -898,8 +887,6 @@ extension AppModel {
             announce: announce,
             callID: callID
         )
-        alanMasaPresentation = .orta
-        if !callSpeaker { setCallSpeaker(true) }
     }
 
     func sendAlanRoomText(_ text: String, alan: KodeAlan, room: KodeAlanRoom, replyTo: String? = nil, gif: Bool = false) {
@@ -979,103 +966,6 @@ extension AppModel {
     }
 
     @discardableResult
-    func communitySeatCount(for alan: KodeAlan) -> Int {
-        masaPreviewIdentities(for: alan).count
-    }
-
-    func sparkHelperContext() -> SparkHelperContext {
-        let remaining = questState.quests.filter { !$0.claimed }.map(\.title)
-        let snapshots = alanlar.map { alan in
-            SparkHelperAlanSnapshot(
-                name: alan.name,
-                memberCount: alan.members.count,
-                roomCount: alan.rooms.count,
-                seatedCount: communitySeatCount(for: alan),
-                seatMax: 8
-            )
-        }
-        return SparkHelperContext(
-            remainingQuestTitles: remaining,
-            claimableQuestCount: questState.claimableCount,
-            sparkBalanceText: SparkPoints.displayText(fifths: sparkBalanceFifths),
-            alanlar: snapshots,
-            ownedAlanCount: alanlar.count
-        )
-    }
-
-    func openCommunityCard(_ card: CommunityCardPayload, authorID: String) {
-        showWorldViewer = false
-        if card.kind == .preFind, card.alanID == nil, card.inviteCode == nil {
-            messageCommunityAuthor(authorID)
-            return
-        }
-        if let alanID = card.alanID, let alan = alanlar.first(where: { $0.id == alanID }) {
-            selectedTab = 2
-            pendingOpenAlanID = alan.id
-            if card.kind == .masaJump {
-                sitAtMasa(alan: alan)
-            }
-            return
-        }
-        if let code = card.inviteCode, !code.isEmpty {
-            joinAlan(code: code)
-            selectedTab = 2
-            return
-        }
-        toast = "Bu kartın Alanı şu an açılamadı"
-    }
-
-    func messageCommunityAuthor(_ authorID: String) {
-        let item = KodeFeedItem(
-            id: "community-\(authorID)",
-            authorID: authorID,
-            authorName: "",
-            kind: "post",
-            caption: "",
-            imageJPEG: nil,
-            createdAt: Date(),
-            expiresAt: Date().addingTimeInterval(60),
-            liked: false,
-            comments: [],
-            viewCount: 0
-        )
-        messageAuthor(about: item)
-    }
-
-    func publishCommunityCard(caption: String, card: CommunityCardPayload, world: Bool) async -> Bool {
-        let wired = CommunityCardWire.encode(caption: caption, card: card)
-        if world {
-            guard let jpeg = Self.communityCardJPEG(title: card.title, caption: caption) else {
-                toast = "Kart görseli hazırlanamadı"
-                return false
-            }
-            return await publishWorldStory(caption: wired, imageJPEG: jpeg)
-        }
-        let posted = await publishFeed(caption: wired, imageJPEG: Self.communityCardJPEG(title: card.title, caption: caption), story: false)
-        _ = await publishFeed(caption: wired, imageJPEG: Self.communityCardJPEG(title: card.title, caption: caption), story: true)
-        return posted
-    }
-
-    static func communityCardJPEG(title: String, caption: String) -> Data? {
-        let size = CGSize(width: 1080, height: 1920)
-        let renderer = UIGraphicsImageRenderer(size: size)
-        let image = renderer.image { ctx in
-            UIColor(red: 7 / 255, green: 8 / 255, blue: 12 / 255, alpha: 1).setFill()
-            ctx.fill(CGRect(origin: .zero, size: size))
-            let titleAttrs: [NSAttributedString.Key: Any] = [
-                .font: UIFont.systemFont(ofSize: 64, weight: .heavy),
-                .foregroundColor: UIColor.white
-            ]
-            let bodyAttrs: [NSAttributedString.Key: Any] = [
-                .font: UIFont.systemFont(ofSize: 36, weight: .medium),
-                .foregroundColor: UIColor(white: 0.82, alpha: 1)
-            ]
-            (title as NSString).draw(in: CGRect(x: 80, y: 760, width: 920, height: 180), withAttributes: titleAttrs)
-            (caption as NSString).draw(in: CGRect(x: 80, y: 960, width: 920, height: 280), withAttributes: bodyAttrs)
-        }
-        return image.jpegData(compressionQuality: 0.84)
-    }
-
     func publishFeed(caption: String, imageJPEG: Data?, story: Bool) async -> Bool {
         let kind = story ? "story" : "post"
         let item = KodeFeedItem(
@@ -1232,18 +1122,13 @@ extension AppModel {
 
     func prefetchWorld(around id: String) async {
         guard let index = worldStories.firstIndex(where: { $0.id == id }) else { return }
-        let targetIDs = [index, index + 1, index + 2].compactMap { offset -> String? in
-            worldStories.indices.contains(offset) ? worldStories[offset].id : nil
-        }
-        for storyID in targetIDs {
-            guard worldStories.first(where: { $0.id == storyID })?.imageJPEG == nil else { continue }
-            if let data = await relay.getWorldStory(id: storyID),
-               let live = worldStories.firstIndex(where: { $0.id == storyID }) {
-                worldStories[live].imageJPEG = data
+        let targets = [index, index + 1, index + 2].filter { worldStories.indices.contains($0) }
+        for target in targets where worldStories[target].imageJPEG == nil {
+            if let data = await relay.getWorldStory(id: worldStories[target].id) {
+                worldStories[target].imageJPEG = data
             }
         }
-        if let liveIndex = worldStories.firstIndex(where: { $0.id == id }),
-           liveIndex >= worldStories.count - 2, worldCursor != nil, !worldLoading {
+        if index >= worldStories.count - 2, worldCursor != nil, !worldLoading {
             await refreshWorldStories(reset: false)
         }
     }
@@ -1629,7 +1514,7 @@ extension AppModel {
 
     func equipSparkAvatar(itemID: String = SparkStoreCatalog.sparkAvatarItemID) {
         guard ownedSparkItems.contains(itemID) else {
-            openKODEWorld(tab: "magaza")
+            showSpark = true
             return
         }
         let targetPreset: AvatarPreset
@@ -1648,7 +1533,7 @@ extension AppModel {
 
     func chooseAvatarPreset(_ preset: AvatarPreset) {
         if let req = preset.requiredStoreItemID, !ownedSparkItems.contains(req) {
-            openKODEWorld(tab: "magaza")
+            showSpark = true
             return
         }
         updateProfile {
@@ -1661,7 +1546,7 @@ extension AppModel {
     func sendGroupMistikSticker(_ sticker: MistikSticker, group: KodeGroup, replyTo: String? = nil) {
         guard KODEStickerWire.canSend(pack: MistikSticker.packID, ownedItems: ownedSparkItems) else {
             toast = "Bu çıkartmalar Sparkle Mıstık paketiyle açılır"
-            openKODEWorld(tab: "magaza")
+            showSpark = true
             return
         }
         haptics.playMistikEffectSound()
@@ -1671,7 +1556,7 @@ extension AppModel {
     func sendAlanSparkSticker(_ sticker: SparkSticker, alan: KodeAlan, room: KodeAlanRoom, replyTo: String? = nil) {
         guard KODEStickerWire.canSend(pack: sticker.packID, ownedItems: ownedSparkItems) else {
             toast = "Bu çıkartmalar \(sticker.character.displayName) paketiyle açılır"
-            openKODEWorld(tab: "magaza")
+            showSpark = true
             return
         }
         haptics.playSparkCharacterEffectSound(sticker.character)
@@ -1681,7 +1566,7 @@ extension AppModel {
     func sendAlanMistikSticker(_ sticker: MistikSticker, alan: KodeAlan, room: KodeAlanRoom, replyTo: String? = nil) {
         guard KODEStickerWire.canSend(pack: MistikSticker.packID, ownedItems: ownedSparkItems) else {
             toast = "Bu çıkartmalar Sparkle Mıstık paketiyle açılır"
-            openKODEWorld(tab: "magaza")
+            showSpark = true
             return
         }
         haptics.playMistikEffectSound()
@@ -1722,7 +1607,7 @@ extension AppModel {
         return FeedQuoteWire(
             body: body,
             postID: item.id,
-            caption: item.visibleCaption,
+            caption: item.caption,
             story: item.kind == "story",
             spark: spark,
             thumbB64: thumb
@@ -2168,9 +2053,9 @@ extension AppModel {
         if let poll {
             threadNotifPreview = "📊 Anket: \(poll.question)"
         } else if ChatRenderRules.isVoiceMedia(text) {
-            threadNotifPreview = "🎤 Ses İzi"
+            threadNotifPreview = "🎤 Telsiz mesajı"
         } else {
-            threadNotifPreview = KODEStickerWire.previewText(for: text) ?? CommunityCardWire.visibleCaption(text)
+            threadNotifPreview = KODEStickerWire.previewText(for: text) ?? text
         }
         if notify {
             postDecryptedThreadNotification(
@@ -2942,10 +2827,7 @@ extension AppModel {
         callMuted = false
         mediaEpoch = 1
         beginCallAudio(callID: record.id, handle: title, outgoing: true)
-        sfu.muted = false
-        callMuted = false
         restoreCallAudio()
-        startSpeakingLoop()
         Task { @MainActor in
             let status = await SFUClient.status()
             let mediaKey = CallMediaKey.derive(callKey: self.callKey, room: self.callRoom, epoch: 1)
@@ -2966,7 +2848,6 @@ extension AppModel {
         usingFrameVoice = true
         frameVoiceSession = joined.sessionId
         sfuRoster = joined.roster
-        noteMasaRoster(joined.roster)
         rosterSummaries[callRoom] = (
             RosterSummary(
                 room: callRoom,

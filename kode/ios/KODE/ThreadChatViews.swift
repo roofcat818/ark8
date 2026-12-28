@@ -92,7 +92,6 @@ struct ThreadChatScreen: View {
                     }
                     .padding(KODESpace.md)
                 }
-                .scrollDismissesKeyboard(.interactively)
                 .onChange(of: model.messages.count) { old, new in
                     guard new > old else { return }
                     let last = model.messages(for: threadID).last
@@ -147,7 +146,7 @@ struct ThreadChatScreen: View {
                     }, onMistikSticker: { sticker in
                         guard KODEStickerWire.canSend(pack: MistikSticker.packID, ownedItems: model.ownedSparkItems) else {
                             model.toast = "Bu çıkartmalar Sparkle Mıstık paketiyle açılır"
-                            model.openKODEWorld(tab: "magaza")
+                            model.showSpark = true
                             return
                         }
                         model.haptics.playMistikEffectSound()
@@ -157,7 +156,7 @@ struct ThreadChatScreen: View {
                     }, onSparkSticker: { sticker in
                         guard KODEStickerWire.canSend(pack: sticker.packID, ownedItems: model.ownedSparkItems) else {
                             model.toast = "Bu çıkartmalar \(sticker.character.displayName) paketiyle açılır"
-                            model.openKODEWorld(tab: "magaza")
+                            model.showSpark = true
                             return
                         }
                         model.haptics.playSparkCharacterEffectSound(sticker.character)
@@ -196,7 +195,6 @@ struct ThreadChatScreen: View {
             scroll.follow = true
             keyboardScrollTick += 1
         }
-        .scrollDismissesKeyboard(.interactively)
         .onAppear {
             model.enterConversationChrome("thread:\(threadID)")
             model.activeChatID = threadID
@@ -268,8 +266,12 @@ struct ThreadChatScreen: View {
         let meta = message.payloadJSON.flatMap { $0.data(using: .utf8) }.flatMap { try? JSONDecoder().decode(GroupSenderMeta.self, from: $0) }
         let sender = message.outgoing ? "Siz" : (meta?.senderName.isEmpty == false ? meta!.senderName : "Üye")
         let color = MemberChrome.color(for: meta?.senderID.isEmpty == false ? meta!.senderID : sender)
-        return ChatZamanIziRow(message: message, senderName: sender, senderPersonID: message.outgoing ? nil : meta?.senderID, onLongPress: { actionMessage = message }) {
-            VStack(alignment: .leading, spacing: 4) {
+        return HStack(alignment: .bottom, spacing: 8) {
+            if message.outgoing { Spacer(minLength: 36) }
+            if !message.outgoing {
+                KAvatar(name: sender, personID: meta?.senderID, size: 28)
+            }
+            VStack(alignment: message.outgoing ? .trailing : .leading, spacing: 4) {
                 if !message.outgoing {
                     Text(sender)
                         .font(.caption2.weight(.semibold))
@@ -343,20 +345,22 @@ struct ThreadChatScreen: View {
                                 accent: message.outgoing ? model.palette.onAccent : model.palette.accent
                             )
                             .padding(12)
-                            .background(message.outgoing ? ChatZamanIzi.ownCard : ChatZamanIzi.incomingCard)
-                            .foregroundStyle(model.palette.text)
+                            .background(message.outgoing ? model.palette.bubbleMine : model.palette.bubbleTheirs)
+                            .foregroundStyle(message.outgoing ? model.palette.onAccent : model.palette.text)
                             .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
                         }
                         AlanLinkInviteCard(message: message, code: code, persistStatus: false)
                     }
                 } else if ChatRenderRules.showsAsPlainText(kind: message.kind.rawValue, text: message.text) {
                     MentionText(
-                        text: CommunityCardWire.visibleCaption(message.text),
-                        color: model.palette.text,
-                        accent: model.palette.accent
+                        text: message.text,
+                        color: message.outgoing ? model.palette.onAccent : model.palette.text,
+                        accent: message.outgoing ? model.palette.onAccent : model.palette.accent
                     )
                         .padding(12)
-                        .foregroundStyle(model.palette.text)
+                        .background(message.outgoing ? model.palette.bubbleMine : model.palette.bubbleTheirs)
+                        .foregroundStyle(message.outgoing ? model.palette.onAccent : model.palette.text)
+                        .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
                 } else {
                     Text("Medya")
                         .font(.caption)
@@ -372,12 +376,24 @@ struct ThreadChatScreen: View {
                     if message.status == .failed {
                         Button("Tekrar dene") { model.retryFailed(message) }
                             .font(.caption2)
-                    } else if message.status != .sending {
-                        Text(message.status == .read ? "✓✓" : "✓")
+                    } else {
+                        Text(message.status == .read ? "✓✓" : (message.status == .delivered || message.status == .sent ? "✓" : "…"))
                             .font(.caption2)
                             .foregroundStyle(model.palette.secondary)
                     }
                 }
+                if let reaction = message.reaction {
+                    Text(reaction)
+                        .font(.caption)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(model.palette.elevated)
+                        .clipShape(Capsule())
+                }
+            }
+            .onLongPressGesture {
+                KODEHaptics.soft()
+                actionMessage = message
             }
             .contextMenu {
                 Button("Yanıtla") { replyTo = message }
@@ -402,6 +418,7 @@ struct ThreadChatScreen: View {
                     KODEHaptics.soft()
                 }
             })
+            if !message.outgoing { Spacer(minLength: 36) }
         }
         .modifier(ChatEmojiFXHost(message: message, effect: $chatEmojiFX, trigger: $chatEmojiFXTick))
     }
@@ -491,13 +508,6 @@ struct ThreadChatScreen: View {
             }
         }
         .background(model.palette.surface)
-        .gesture(
-            DragGesture(minimumDistance: 24).onEnded { value in
-                if value.translation.height > 36 {
-                    KODEKeyboard.dismiss()
-                }
-            }
-        )
         .onChange(of: pickerItems) { _, items in
             guard !items.isEmpty else { return }
             preparingMedia = true

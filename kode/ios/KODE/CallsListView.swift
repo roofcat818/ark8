@@ -41,7 +41,6 @@ struct CallsHistoryView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     HStack(spacing: 12) {
-                        KCloseButton()
                         Button {
                             showNewCall = true
                         } label: {
@@ -60,6 +59,9 @@ struct CallsHistoryView: View {
                             .accessibilityLabel("Arama geçmişini temizle")
                         }
                     }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    KCloseButton()
                 }
             }
             .alert("Arama geçmişi temizlensin mi?", isPresented: $confirmClearHistory) {
@@ -348,7 +350,7 @@ struct VoiceCallView: View {
         let localSpeaking = model.speakingIDs.contains(model.localCallIdentity) || model.speakingIDs.contains(model.kodeID)
         let usesMediaBackdrop = callTheme != nil || videoActive
         let primaryTextColor: Color = usesMediaBackdrop ? .white : model.palette.text
-        let pillBg: Color = usesMediaBackdrop ? Color(hex: "0B111C").opacity(0.68) : model.palette.surface.opacity(0.85)
+        let pillBg: Color = usesMediaBackdrop ? Color(hex: "07080C").opacity(0.68) : model.palette.surface.opacity(0.85)
         let pillStroke: Color = usesMediaBackdrop ? Color.white.opacity(0.16) : model.palette.hairline
 
         ZStack {
@@ -450,7 +452,7 @@ struct VoiceCallView: View {
                         Image(systemName: "lock.fill")
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(Color(hex: "6EE7A8"))
-                        Text(CallChrome.callStatusLabel(phase: model.callPhase, outgoing: call.outgoing))
+                        Text(model.callPhase == "ringing" ? model.t("call.ringing") : model.t("call.encrypted"))
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(usesMediaBackdrop ? Color.white.opacity(0.92) : model.palette.text.opacity(0.88))
                     }
@@ -555,48 +557,27 @@ struct VoiceCallView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {
-            ZStack {
-                Color(hex: "07080C").opacity(0.56)
-                if let callTheme {
-                    SparkCallBackdrop(
-                        character: callTheme.character,
-                        wallpaperStyle: callTheme,
-                        quiet: model.settings.reduceMotion || model.powerModeEnabled,
-                        settled: settled
-                    )
-                    .opacity(0.35)
-                }
+            if let callTheme {
+                SparkCallBackdrop(
+                    character: callTheme.character,
+                    wallpaperStyle: callTheme,
+                    quiet: model.settings.reduceMotion,
+                    settled: settled
+                )
+                .ignoresSafeArea()
+            } else {
+                model.palette.background.ignoresSafeArea()
             }
-            .ignoresSafeArea()
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: 10) {
-                HStack(spacing: 6) {
-                    compactCallButton("Mikrofon", icon: (model.callMuted || model.callEngine.muted) ? .micOff : .mic, on: !(model.callMuted || model.callEngine.muted)) {
+            VStack(spacing: 14) {
+                HStack(spacing: 8) {
+                    toggle("Mikrofon", model.callMuted || model.callEngine.muted, (model.callMuted || model.callEngine.muted) ? "mic.slash.fill" : "mic.fill") {
                         model.setCallMuted(!model.callMuted)
                     }
-                    compactCallButton("Hoparlör", icon: model.callSpeaker ? .speaker : .speakerOff, on: model.callSpeaker) {
-                        model.setCallSpeaker(!model.callSpeaker)
-                    }
-                    compactCallButton("Kamera", icon: model.callCameraOn ? .camera : .cameraOff, on: model.callCameraOn) {
+                    toggle("Kamera", model.callCameraOn, model.callCameraOn ? "video.fill" : "video.slash") {
                         model.toggleCallCamera()
                     }
-                    Button {
-                        model.endCall()
-                    } label: {
-                        VStack(spacing: 4) {
-                            KODEIcon(kind: .leave, size: 16)
-                            Text("Bitir").font(.system(size: 9, weight: .bold))
-                        }
-                        .foregroundStyle(Color(hex: "F87171"))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 9)
-                        .background(Color(hex: "F87171").opacity(0.18))
-                        .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
-                    }
-                    .accessibilityIdentifier("call.hangup")
-                }
-                HStack(spacing: 8) {
                     if model.callCameraOn {
                         toggle("Çevir", false, "camera.rotate") { model.flipCallCamera() }
                     }
@@ -604,25 +585,42 @@ struct VoiceCallView: View {
                         toggle("Ekle", false, "person.badge.plus") { showAddParticipant = true }
                     }
                     if KODEFeatureFlags.screenSharingEnabled {
-                        toggle("Ekran", model.callScreenOn, model.callScreenOn ? "rectangle.on.rectangle.fill" : "rectangle.on.rectangle") {
-                            model.toggleCallScreenShare()
+                        ZStack {
+                            toggle("Ekran", model.callScreenOn, model.callScreenOn ? "rectangle.on.rectangle.fill" : "rectangle.on.rectangle") {
+                                model.toggleCallScreenShare()
+                            }
+                            if model.callScreenOn {
+                                BroadcastPickerButton()
+                                    .frame(width: 52, height: 52)
+                                    .opacity(0.02)
+                            }
                         }
                     }
                     callRouteMenu
                     CallChatButton()
                 }
+                KODECallHangupButton(title: model.t("call.hangup")) {
+                    model.endCall()
+                }
+                .accessibilityIdentifier("call.hangup")
             }
             .padding(.horizontal, 14)
-            .padding(.vertical, 14)
-            .frame(maxWidth: 420)
-            .background(Color(hex: "101218"))
-            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .stroke(Color(hex: "242938"), lineWidth: 1)
-            )
-            .padding(.horizontal, 16)
-            .padding(.bottom, 12)
+            .padding(.vertical, 16)
+            .frame(maxWidth: .infinity)
+            .background {
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .fill(.ultraThinMaterial)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 28, style: .continuous)
+                            .fill(Color(hex: "07080C").opacity(0.62))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 28, style: .continuous)
+                            .stroke(Color.white.opacity(0.12), lineWidth: 1)
+                    )
+            }
+            .padding(.horizontal, 14)
+            .padding(.bottom, 10)
         }
         .foregroundStyle(primaryTextColor)
         .fullScreenCover(isPresented: $showExpandedScreenShare) {
@@ -649,7 +647,7 @@ struct VoiceCallView: View {
                     }
                 }
                 .navigationTitle("Katılımcı ekle")
-                .toolbar { ToolbarItem(placement: .topBarLeading) { KCloseButton { showAddParticipant = false } } }
+                .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton { showAddParticipant = false } } }
             }
             .presentationDetents([.medium])
         }
@@ -664,7 +662,7 @@ struct VoiceCallView: View {
                     }
                 }
                 .navigationTitle("Katılımcılar")
-                .toolbar { ToolbarItem(placement: .topBarLeading) { KCloseButton { showParticipants = false } } }
+                .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton { showParticipants = false } } }
             }
             .presentationDetents([.medium])
         }
@@ -785,21 +783,6 @@ struct VoiceCallView: View {
 
     private func toggle(_ title: String, _ on: Bool, _ icon: String, action: @escaping () -> Void) -> some View {
         KODECallControlButton(title: title, icon: icon, active: on, action: action)
-    }
-
-    private func compactCallButton(_ title: String, icon: KODEIconKind, on: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 4) {
-                KODEIcon(kind: icon, size: 16)
-                Text(title).font(.system(size: 9, weight: .bold))
-            }
-            .foregroundStyle(on ? Color(hex: "2DD4BF") : Color(hex: "94A3B8"))
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 9)
-            .background(on ? Color(hex: "2DD4BF").opacity(0.14) : Color(hex: "181C26"))
-            .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
-        }
-        .buttonStyle(KODEPressButtonStyle())
     }
 }
 

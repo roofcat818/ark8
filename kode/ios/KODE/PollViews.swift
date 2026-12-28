@@ -91,7 +91,7 @@ struct PollBubbleCard: View {
                         ZStack(alignment: .leading) {
                             GeometryReader { geo in
                                 RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                    .fill(selected ? Color(hex: "2DD4BF").opacity(0.24) : Color(hex: "1A2436"))
+                                    .fill(selected ? Color(hex: "2DD4BF").opacity(0.24) : Color(hex: "181C26"))
                                     .frame(width: max(0, geo.size.width * fraction))
                                     .animation(KODEMotion.snap, value: fraction)
                             }

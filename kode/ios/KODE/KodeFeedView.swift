@@ -339,11 +339,8 @@ struct KodeFeedView: View {
                         .contentShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
                         .allowsHitTesting(false)
                 }
-                if !item.visibleCaption.isEmpty {
-                    Text(item.visibleCaption).font(KODEType.body).foregroundStyle(model.palette.text)
-                }
-                if let card = item.communityCard {
-                    CommunityCardActionRow(card: card, authorID: item.authorID)
+                if !item.caption.isEmpty {
+                    Text(item.caption).font(KODEType.body).foregroundStyle(model.palette.text)
                 }
                 let liveItem = model.feedItems.first(where: { $0.id == item.id }) ?? item
                 HStack(spacing: 10) {
@@ -401,11 +398,11 @@ struct FeedShareSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                KCloseButton { dismiss() }
                 Text(pickingAudience ? FeedShareCopy.audienceTitle : FeedShareCopy.chooseKind)
                     .font(KODEType.title)
                     .foregroundStyle(model.palette.text)
                 Spacer()
+                KCloseButton { dismiss() }
             }
             if pickingAudience {
                 audienceCard(
@@ -445,7 +442,7 @@ struct FeedShareSheet: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(
             LinearGradient(
-                colors: [Color(hex: "0B111C"), Color(hex: "132033"), Color(hex: "0B111C")],
+                colors: [Color(hex: "07080C"), Color(hex: "132033"), Color(hex: "07080C")],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
@@ -465,7 +462,7 @@ struct FeedShareSheet: View {
             HStack(spacing: 14) {
                 Image(systemName: icon)
                     .font(.title2.weight(.semibold))
-                    .foregroundStyle(Color(hex: "0B111C"))
+                    .foregroundStyle(Color(hex: "07080C"))
                     .frame(width: 52, height: 52)
                     .background(LinearGradient(colors: [Color(hex: "6EE7A8"), Color(hex: "2DD4BF")], startPoint: .topLeading, endPoint: .bottomTrailing))
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -605,7 +602,7 @@ struct NewPostView: View {
             .navigationTitle(FeedShareCopy.newPostTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItem(placement: .topBarTrailing) {
                     Button(FeedShareCopy.cancel) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
@@ -687,7 +684,7 @@ struct NewPostView: View {
                         .foregroundStyle(Color(hex: "E6EDF7"))
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
-                        .background(Color(hex: "0B111C").opacity(0.72))
+                        .background(Color(hex: "07080C").opacity(0.72))
                         .clipShape(Capsule())
                         .padding(.bottom, 10)
                         .allowsHitTesting(false)
@@ -927,7 +924,7 @@ struct StoryCreatorView: View {
                     }
                     .font(.custom(fontName, size: textSize * textScale))
                     .multilineTextAlignment(.center)
-                    .foregroundStyle(textBackdrop == 2 ? Color(hex: "0B111C") : textColor)
+                    .foregroundStyle(textBackdrop == 2 ? Color(hex: "07080C") : textColor)
                     .padding(.horizontal, textBackdrop == 0 ? 16 : 16)
                     .padding(.vertical, textBackdrop == 0 ? 6 : 8)
                     .background(
@@ -1102,12 +1099,12 @@ struct StoryCreatorView: View {
                         Button(action: shareStory) {
                             HStack(spacing: 6) {
                                 if publishing {
-                                    ProgressView().tint(Color(hex: "0B111C"))
+                                    ProgressView().tint(Color(hex: "07080C"))
                                 }
                                 Text(publishing ? "Yükleniyor…" : (model.storyAudienceWorld ? "World’de paylaş" : (model.storyAudienceCloseFriends ? "Yakın Arkadaşlarla paylaş" : "Hikâyende paylaş")))
                                     .font(.subheadline.weight(.bold))
                             }
-                            .foregroundStyle(Color(hex: "0B111C"))
+                            .foregroundStyle(Color(hex: "07080C"))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
                             .background(
@@ -1179,7 +1176,7 @@ struct StoryCreatorView: View {
                 .background(model.palette.background)
                 .navigationTitle("Emoji ve Çıkartma")
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .topBarLeading) { KCloseButton { showStickers = false } } }
+                .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton { showStickers = false } } }
             }
             .presentationDetents([.medium, .large])
         }
@@ -1243,7 +1240,7 @@ struct StoryCreatorView: View {
                 .foregroundStyle((model.storyAudienceWorld || model.storyAudienceCloseFriends) ? Color(hex: "6EE7A8") : .white)
                 .padding(.horizontal, 11)
                 .padding(.vertical, 11)
-                .background(Color(hex: "1A2436").opacity(0.92))
+                .background(Color(hex: "181C26").opacity(0.92))
                 .clipShape(Capsule())
                 .overlay(
                     Capsule().stroke(
@@ -1262,7 +1259,7 @@ struct StoryCreatorView: View {
                         .font(.caption.weight(.bold))
                         .foregroundStyle(Color(hex: "6EE7A8"))
                         .frame(width: 36, height: 36)
-                        .background(Color(hex: "1A2436").opacity(0.92))
+                        .background(Color(hex: "181C26").opacity(0.92))
                         .clipShape(Circle())
                         .overlay(Circle().stroke(Color(hex: "2DD4BF").opacity(0.6), lineWidth: 1))
                 }
@@ -1362,7 +1359,7 @@ struct StoryCreatorView: View {
                     } label: {
                         Text(filter.turkishLabel)
                             .font(.caption.weight(.bold))
-                            .foregroundStyle(selectedFilter == filter ? Color(hex: "0B111C") : .white)
+                            .foregroundStyle(selectedFilter == filter ? Color(hex: "07080C") : .white)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 7)
                             .background(selectedFilter == filter ? Color(hex: "6EE7A8") : Color.black.opacity(0.55))
@@ -1660,7 +1657,7 @@ private enum FeedFullScreenCover: Identifiable {
 
 /// One presentation of the story viewer. A fresh UUID gives each opening a
 /// distinct identity for fullScreenCover(item:).
-struct StoryPresentation: Identifiable {
+private struct StoryPresentation: Identifiable {
     let id = UUID()
     let storyID: String
     let opensOwnStories: Bool
@@ -1726,14 +1723,6 @@ struct StoryViewer: View {
                     .scaledToFit()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            if let live, let card = live.communityCard {
-                VStack {
-                    Spacer()
-                    CommunityCardActionRow(card: card, authorID: live.authorID)
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 120)
-                }
-            }
             HStack(spacing: 0) {
                 Color.clear.contentShape(Rectangle()).onTapGesture { step(-1) }
                 Color.clear.contentShape(Rectangle()).onTapGesture { step(1) }
@@ -1755,7 +1744,6 @@ struct StoryViewer: View {
                 }
                 .padding(.horizontal, 12)
                 HStack(spacing: 10) {
-                    KCloseButton { dismiss() }
                     if let live {
                         FeedAuthorAvatar(item: live, size: 32)
                         VStack(alignment: .leading, spacing: 1) {
@@ -1784,6 +1772,7 @@ struct StoryViewer: View {
                         }
                     }
                     Spacer()
+                    KCloseButton { dismiss() }
                 }
                 .padding(.horizontal, 16)
                 Spacer()
@@ -1965,7 +1954,7 @@ struct StoryViewer: View {
                     Image(systemName: "plus.circle.fill")
                         .font(.system(size: 28, weight: .bold))
                         .foregroundStyle(Color(hex: "2DD4BF"))
-                        .background(Circle().fill(Color(hex: "0B111C")).padding(3))
+                        .background(Circle().fill(Color(hex: "07080C")).padding(3))
                         .offset(x: 4, y: 4)
                 }
                 VStack(spacing: 6) {
@@ -2001,7 +1990,7 @@ struct StoryViewer: View {
             .frame(maxWidth: 340)
             .background(
                 RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .fill(Color(hex: "131B29"))
+                    .fill(Color(hex: "101218"))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 28, style: .continuous)
@@ -2010,8 +1999,8 @@ struct StoryViewer: View {
             .padding(.horizontal, 28)
             VStack {
                 HStack {
-                    KCloseButton { dismiss() }
                     Spacer()
+                    KCloseButton { dismiss() }
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 12)
@@ -2054,7 +2043,7 @@ struct StoryAudienceView: View {
             .listStyle(.insetGrouped)
             .task { await model.refreshFeedReactions(item) }
             .navigationTitle("Görüntüleyenler")
-            .toolbar { ToolbarItem(placement: .topBarLeading) { KCloseButton() } }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
         }
     }
 
@@ -2250,7 +2239,7 @@ struct FeedLikesSheet: View {
             .background(model.palette.background)
             .listStyle(.insetGrouped)
             .navigationTitle("Spark")
-            .toolbar { ToolbarItem(placement: .topBarLeading) { KCloseButton() } }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
             .task { await model.refreshFeedReactions(item) }
         }
     }
@@ -2274,7 +2263,6 @@ struct FeedActivityView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                KCloseButton { model.showFeedActivity = false }
                 Text("Bildirimler")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(model.palette.text)
@@ -2283,6 +2271,7 @@ struct FeedActivityView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(model.palette.accent)
                     .disabled(model.feedActivity.isEmpty)
+                KCloseButton { model.showFeedActivity = false }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
@@ -2360,12 +2349,12 @@ struct FeedActivityView: View {
         model.markActivityRead(postID: postID)
         model.showFeedActivity = false
         if item.kind == "friend" {
-            model.selectedTab = 0
+            model.selectedTab = 1
         } else if item.kind == "missed" || item.kind == "nudge" {
             model.pendingOpenChatID = item.actorID
             model.selectedTab = 0
         } else if let feed = model.feedItems.first(where: { $0.id == postID }) {
-            model.selectedTab = 1
+            model.selectedTab = 2
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
                 NotificationCenter.default.post(name: Notification.Name("kode.openFeed"), object: feed.id)
             }

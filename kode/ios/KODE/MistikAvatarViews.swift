@@ -11,7 +11,7 @@ enum MistikPalette {
     static let gold      = Color(hex: "F5B544")
     static let cream     = Color(hex: "FFF4C2")
     static let mint      = Color(hex: "6EE7A8")
-    static let deepBg    = Color(hex: "0B111C")
+    static let deepBg    = Color(hex: "07080C")
     static let stageBg   = Color(hex: "132033")
 
     static func accent(for stickerID: String) -> Color {
@@ -147,21 +147,18 @@ private struct ConditionalTapModifier: ViewModifier {
 /// sparkles included, stays inside the given size, so the badge occupies exactly
 /// the same footprint as any other avatar of that size (feed bubbles, posts, lists).
 struct MistikProfileBadge: View {
-    @EnvironmentObject var model: AppModel
     var size: CGFloat
     var animated: Bool = true
     var interactive: Bool = false
     var frameStyle: MistikFrameStyle = .prismatic
-
-    private var motion: Bool { animated && model.sparkAvatarMotionEnabled }
 
     var body: some View {
         let ringWidth = max(1.6, size * 0.062)
         let gap = max(0.8, size * 0.028)
         let inner = max(4, size - 2 * (ringWidth + gap))
         ZStack {
-            MistikCharacterAvatar(size: inner, animated: motion, interactive: interactive)
-            MistikOrbitFrame(size: size, ringWidth: ringWidth, animated: motion, frameStyle: frameStyle)
+            MistikCharacterAvatar(size: inner, animated: animated, interactive: interactive)
+            MistikOrbitFrame(size: size, ringWidth: ringWidth, animated: animated, frameStyle: frameStyle)
         }
         .frame(width: size, height: size)
         .clipShape(Circle())
@@ -181,7 +178,7 @@ struct MistikOrbitFrame: View {
         case .prismatic:
             return [MistikPalette.turquoise, MistikPalette.orange, MistikPalette.hotPink, MistikPalette.gold, MistikPalette.turquoise]
         case .aurora:
-            return [Color(hex: "22C55E"), Color(hex: "6EE7A8"), Color(hex: "38BDF8"), Color(hex: "22C55E")]
+            return [Color(hex: "2DD4BF"), Color(hex: "6EE7A8"), Color(hex: "38BDF8"), Color(hex: "2DD4BF")]
         case .starlight:
             return [Color(hex: "F5B544"), Color(hex: "FDE68A"), Color(hex: "FB923C"), Color(hex: "F5B544")]
         case .neonRose:
@@ -198,7 +195,7 @@ struct MistikOrbitFrame: View {
         case .prismatic:
             return [MistikPalette.turquoise, MistikPalette.skyBlue, MistikPalette.orange, MistikPalette.hotPink, MistikPalette.gold, MistikPalette.turquoise]
         case .aurora:
-            return [Color(hex: "22C55E"), Color(hex: "6EE7A8"), Color(hex: "14B8A6"), Color(hex: "38BDF8"), Color(hex: "6EE7A8"), Color(hex: "22C55E")]
+            return [Color(hex: "2DD4BF"), Color(hex: "6EE7A8"), Color(hex: "14B8A6"), Color(hex: "38BDF8"), Color(hex: "6EE7A8"), Color(hex: "2DD4BF")]
         case .starlight:
             return [Color(hex: "F5B544"), Color(hex: "FEF3C7"), Color(hex: "F59E0B"), Color(hex: "FB923C"), Color(hex: "FDE68A"), Color(hex: "F5B544")]
         case .neonRose:
@@ -215,7 +212,7 @@ struct MistikOrbitFrame: View {
         case .prismatic:
             return [MistikPalette.cream, MistikPalette.turquoise, MistikPalette.hotPink, MistikPalette.orange, MistikPalette.cream]
         case .aurora:
-            return [Color(hex: "E6EDF7"), Color(hex: "6EE7A8"), Color(hex: "22C55E"), Color(hex: "38BDF8"), Color(hex: "E6EDF7")]
+            return [Color(hex: "E6EDF7"), Color(hex: "6EE7A8"), Color(hex: "2DD4BF"), Color(hex: "38BDF8"), Color(hex: "E6EDF7")]
         case .starlight:
             return [Color(hex: "FFFBEB"), Color(hex: "FDE68A"), Color(hex: "F5B544"), Color(hex: "FBBF24"), Color(hex: "FFFBEB")]
         case .neonRose:
@@ -988,7 +985,7 @@ struct MistikStickerPackGrid: View {
                     }
                     Spacer()
                     Button("Mağaza") {
-                        model.openKODEWorld(tab: "magaza")
+                        model.showSpark = true
                     }
                     .font(.caption2.weight(.bold))
                     .padding(.horizontal, 11)
@@ -1017,7 +1014,7 @@ struct MistikStickerPackGrid: View {
                             onSelect(sticker)
                         } else {
                             model.toast = "Bu çıkartmalar Sparkle Mıstık paketiyle açılır"
-                            model.openKODEWorld(tab: "magaza")
+                            model.showSpark = true
                         }
                     } label: {
                         VStack(spacing: 4) {

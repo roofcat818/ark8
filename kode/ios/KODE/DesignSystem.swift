@@ -35,7 +35,14 @@ struct KODEBubbleShape: Shape {
     var outgoing: Bool
 
     func path(in rect: CGRect) -> Path {
-        Path(roundedRect: rect, cornerRadius: 20)
+        let radius: CGFloat = 20
+        var path = Path(roundedRect: rect, cornerRadius: radius)
+        if outgoing {
+            path.addRect(CGRect(x: rect.maxX - radius, y: rect.minY, width: radius, height: radius))
+        } else {
+            path.addRect(CGRect(x: rect.minX, y: rect.minY, width: radius, height: radius))
+        }
+        return path
     }
 }
 
@@ -56,7 +63,17 @@ struct KODELogo: View {
     var size: CGFloat = 28
 
     var body: some View {
-        KODEHeaderHexMark(size: size)
+        Image("KODELogo")
+            .resizable()
+            .interpolation(.high)
+            .scaledToFit()
+            .frame(width: size, height: size)
+            .clipShape(RoundedRectangle(cornerRadius: size * 0.223, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: size * 0.223, style: .continuous)
+                    .stroke(Color(hex: "34D399").opacity(0.55), lineWidth: max(0.8, size * 0.035))
+            )
+            .shadow(color: Color(hex: "34D399").opacity(0.38), radius: size * 0.16, y: 0)
             .accessibilityHidden(true)
     }
 }
@@ -246,7 +263,7 @@ struct KCloseButton: View {
         } label: {
             Image(systemName: "xmark")
                 .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(Color(hex: "0B111C"))
+                .foregroundStyle(Color(hex: "07080C"))
                 .frame(width: 32, height: 32)
                 .background(
                     LinearGradient(
@@ -788,15 +805,15 @@ struct KAvatar: View {
         let presetRaw = model.avatarPreset(personID: personID, name: name, callIdentity: callIdentity)
         let avatarMotionAllowed = model.avatarAnimated(personID: personID, name: name, callIdentity: callIdentity)
         let sparkChar = SparkStoreCatalog.character(forPreset: presetRaw)
-        let shouldAnimateAvatar = !staticRender && avatarMotionAllowed && model.sparkAvatarMotionEnabled && (animated || presetRaw == AvatarPreset.spark.rawValue || sparkChar != nil)
-        let shouldAnimateFrame = !staticRender && avatarMotionAllowed && model.sparkAvatarMotionEnabled && (animated || sparkChar != nil)
+        let shouldAnimateAvatar = !staticRender && avatarMotionAllowed && !model.settings.reduceMotion && (animated || presetRaw == AvatarPreset.spark.rawValue || sparkChar != nil)
+        let shouldAnimateFrame = !staticRender && avatarMotionAllowed && !model.settings.reduceMotion && (animated || sparkChar != nil)
         let avatarImage = model.avatarImage(personID: personID, name: name, callIdentity: callIdentity)
         // Spark characters (Mıstık, Kibritçi Duman, Tersyüz Pera) render as circular
         // badges inside the exact same avatar footprint everywhere (chats, feed, world, Alanlar).
         let showsSparkCharacterBadge = avatarImage == nil
             && sparkChar != nil
             && !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let sparkCharAnimated = avatarMotionAllowed && model.sparkAvatarMotionEnabled
+        let sparkCharAnimated = avatarMotionAllowed && !model.settings.reduceMotion
         ZStack {
             if showsSparkCharacterBadge, let sparkChar {
                 let rawFrame = model.avatarFrame(personID: personID, name: name, callIdentity: callIdentity)
@@ -942,7 +959,7 @@ struct KSheet<Content: View>: View {
             content
                 .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .topBarLeading) { KCloseButton() } }
+                .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
         }
         .presentationDragIndicator(.visible)
     }
@@ -1059,7 +1076,7 @@ struct KODESparkPillButtonStyle: ButtonStyle {
                     Capsule().fill(KODESparkPalette.gradient)
                 } else {
                     ZStack {
-                        Capsule().fill(Color(hex: "131B29").opacity(0.88))
+                        Capsule().fill(Color(hex: "101218").opacity(0.88))
                         Capsule().fill(KODESparkPalette.softTintGradient)
                     }
                 }
@@ -1108,13 +1125,10 @@ struct KODESparkPrimaryButtonStyle: ButtonStyle {
 
 /// Faceted prismatic violet-pink-gold-cyan KODE Spark emblem with luminous core and satellite micro-sparks.
 struct SparkEmblemView: View {
-    @EnvironmentObject var model: AppModel
     var size: CGFloat = 28
     var animated: Bool = true
     var showHalo: Bool = false
     @State private var pulse = false
-
-    private var motionOn: Bool { animated && model.sparkAvatarMotionEnabled }
 
     var body: some View {
         let mainSide = size * 0.86
@@ -1198,25 +1212,13 @@ struct SparkEmblemView: View {
                 .opacity(pulse ? 0.84 : 1.0)
         }
         .frame(width: size, height: size)
-        .onAppear { startPulseIfNeeded() }
-        .onChange(of: motionOn) { _, on in
-            if on {
-                startPulseIfNeeded()
-            } else {
-                pulse = false
+        .onAppear {
+            guard animated else { return }
+            withAnimation(.easeInOut(duration: 1.45).repeatForever(autoreverses: true)) {
+                pulse = true
             }
         }
         .accessibilityHidden(true)
-    }
-
-    private func startPulseIfNeeded() {
-        guard motionOn else {
-            pulse = false
-            return
-        }
-        withAnimation(.easeInOut(duration: 1.45).repeatForever(autoreverses: true)) {
-            pulse = true
-        }
     }
 }
 
@@ -1227,7 +1229,7 @@ struct SparkGlowMark: View {
     var body: some View {
         SparkEmblemView(
             size: size,
-            animated: model.sparkAvatarMotionEnabled,
+            animated: !model.settings.reduceMotion,
             showHalo: size >= 34
         )
     }
@@ -1303,7 +1305,7 @@ struct SparkTopButton: View {
 
     var body: some View {
         let discSide = max(26, side - 4)
-        Button { model.openKODEWorld(tab: "magaza") } label: {
+        Button { model.showSpark = true } label: {
             ZStack(alignment: .topTrailing) {
                 ZStack {
                     Circle()
@@ -1323,7 +1325,7 @@ struct SparkTopButton: View {
                         .foregroundStyle(.white)
                         .padding(.horizontal, 3.5)
                         .padding(.vertical, 1)
-                        .background(Color(hex: "0B111C").opacity(0.94))
+                        .background(Color(hex: "07080C").opacity(0.94))
                         .clipShape(Capsule())
                         .overlay(Capsule().stroke(KODESparkPalette.borderGradient, lineWidth: 0.85))
                         .padding(1)
@@ -1344,9 +1346,8 @@ enum ChatPreview {
         if let quote = message.payloadJSON.flatMap({ FeedQuoteWire.unpack(Data($0.utf8)) }) {
             if quote.spark { return "Spark ✨" }
             if quote.story, JumboEmoji.isJumbo(quote.body) { return "Hikâye \(quote.body)" }
-            if quote.story { return quote.body.isEmpty ? "Hikâye" : CommunityCardWire.visibleCaption(quote.body) }
-            let caption = CommunityCardWire.visibleCaption(quote.caption)
-            return caption.isEmpty ? "Gönderi" : caption
+            if quote.story { return quote.body.isEmpty ? "Hikâye" : quote.body }
+            return quote.caption.isEmpty ? "Gönderi" : quote.caption
         }
         switch message.kind {
         case .voice, .destructedVoice: return "Sesli not"
@@ -1355,10 +1356,11 @@ enum ChatPreview {
         case .feedVideo: return message.text.isEmpty ? "Video" : message.text
         case .invite: return message.text.localizedCaseInsensitiveContains("grup") ? "Grup daveti" : "Alan daveti"
         case .nudge:
-            return message.outgoing ? "⚡ Lightning gönderdin" : "⚡ Lightning geldi"
+            if message.text.localizedCaseInsensitiveContains("spark") { return "Spark titreşim" }
+            return message.outgoing ? "Titreşim gönderdin" : (message.text.isEmpty ? "Titreşim" : message.text)
         default: break
         }
-        let text = CommunityCardWire.visibleCaption(message.text)
+        let text = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
         let lower = text.lowercased()
         if lower.contains("/l/group/") || lower.contains("kode://group/") { return "Grup daveti" }
         if ChatKodeLink.alanCode(in: text) != nil { return "Alan daveti" }
@@ -1366,7 +1368,7 @@ enum ChatPreview {
             if lower.contains(".jpg") || lower.contains(".png") || lower.contains("photo") { return "Fotoğraf" }
             return "Bağlantı"
         }
-        if ChatRenderRules.isVoiceMedia(text) { return "Ses İzi" }
+        if ChatRenderRules.isVoiceMedia(text) { return "Telsiz" }
         if let stickerPreview = KODEStickerWire.previewText(for: text) { return stickerPreview }
         if MediaCard.parse(text) != nil { return "Fotoğraf" }
         return text
@@ -1459,8 +1461,9 @@ struct NudgeSystemLine: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            KODEIcon(kind: .lightning, size: 14, stroke: 1.8, style: .chrome)
-                .foregroundStyle(Color(hex: "2DD4BF"))
+            Image(systemName: sparkLine ? "sparkles" : "iphone.radiowaves.left.and.right")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(sparkLine ? Color(hex: "F5B544") : model.palette.secondary)
             Text(nudgeCaption)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(model.palette.secondary)
@@ -1471,8 +1474,15 @@ struct NudgeSystemLine: View {
         .frame(maxWidth: .infinity)
     }
 
+    private var sparkLine: Bool {
+        if message.text.localizedCaseInsensitiveContains("spark") { return true }
+        return model.usesSparkAvatar(personID: personID)
+    }
+
     private var nudgeCaption: String {
-        message.outgoing ? "Lightning gönderdin" : "Lightning geldi"
+        if sparkLine { return message.outgoing ? "Spark titreşim gönderdin" : "Spark titreşim" }
+        if message.outgoing { return "Titreşim gönderdin" }
+        return "\(name) titreşim gönderdi"
     }
 }
 
@@ -1491,7 +1501,7 @@ struct NudgeBurstOverlay: View {
         if let ch = burst.effectiveCharacter {
             SparkNudgeFloodOverlay(character: ch, burst: burst, reduceMotionSetting: model.settings.reduceMotion)
         } else {
-            LightningFlashOverlay(quiet: quiet || model.powerModeEnabled)
+            sparkNudgeBody
         }
     }
 
@@ -1547,46 +1557,6 @@ struct NudgeBurstOverlay: View {
         withAnimation(.easeOut(duration: 1.05)) { sparks = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.05) {
             withAnimation(.easeIn(duration: 0.45)) { flying = true }
-        }
-    }
-}
-
-struct LightningFlashOverlay: View {
-    var quiet: Bool
-    @State private var flash = false
-
-    var body: some View {
-        TimelineView(.animation(minimumInterval: quiet ? 1 : 1.0 / 20.0, paused: quiet)) { context in
-            let t = context.date.timeIntervalSinceReferenceDate
-            Canvas { canvas, size in
-                if quiet {
-                    canvas.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(hex: "2DD4BF").opacity(flash ? 0.18 : 0)))
-                    return
-                }
-                let strikes = 4
-                for i in 0..<strikes {
-                    let phase = (t * 6 + Double(i) * 0.7).truncatingRemainder(dividingBy: 1)
-                    guard phase < 0.28 else { continue }
-                    var bolt = Path()
-                    let x = size.width * (0.18 + CGFloat(i) * 0.2)
-                    bolt.move(to: CGPoint(x: x, y: 0))
-                    bolt.addLine(to: CGPoint(x: x - 18, y: size.height * 0.28))
-                    bolt.addLine(to: CGPoint(x: x + 10, y: size.height * 0.30))
-                    bolt.addLine(to: CGPoint(x: x - 8, y: size.height * 0.62))
-                    bolt.addLine(to: CGPoint(x: x + 16, y: size.height * 0.64))
-                    bolt.addLine(to: CGPoint(x: x - 4, y: size.height))
-                    canvas.stroke(bolt, with: .color(Color(hex: "2DD4BF").opacity(0.95)), lineWidth: 3)
-                    canvas.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color.white.opacity(0.10)))
-                }
-            }
-        }
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
-        .onAppear {
-            flash = true
-            if quiet {
-                withAnimation(.easeOut(duration: 0.35)) { flash = false }
-            }
         }
     }
 }

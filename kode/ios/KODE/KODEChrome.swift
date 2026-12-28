@@ -19,7 +19,7 @@ struct KODEHeaderChrome: ViewModifier {
                             .foregroundStyle(model.palette.text)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 6)
-                            .background(Color(hex: "101218"))
+                            .background(.ultraThinMaterial)
                             .clipShape(Capsule())
                             .overlay(Capsule().stroke(model.palette.hairline.opacity(0.7), lineWidth: 0.6))
                     }
@@ -39,14 +39,6 @@ struct KODEHeaderChrome: ViewModifier {
 }
 
 extension View {
-    /// Keeps a control label on one line without mid-word wrapping.
-    func kodeFitLabel() -> some View {
-        self
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-            .fixedSize(horizontal: true, vertical: false)
-    }
-
     func kodeHeaderChrome(onFeedShare: (() -> Void)? = nil) -> some View {
         modifier(KODEHeaderChrome(onFeedShare: onFeedShare))
     }
@@ -101,7 +93,7 @@ struct CallMinimizedBar: View {
             TimelineView(.periodic(from: .now, by: 1)) { _ in
                 HStack(spacing: 8) {
                     Image(systemName: "phone.fill")
-                    Text(model.minimizedCallBarText)
+                    Text(CallChrome.minimizedBarText(elapsed: model.minimizedCallElapsed))
                         .font(.system(size: 13, weight: .semibold).monospacedDigit())
                     Text(call.contactName)
                         .font(.system(size: 13, weight: .medium))
@@ -141,7 +133,7 @@ struct IncomingBannerView: View {
                     }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(banner.name).font(.subheadline.weight(.semibold))
-                        Text(banner.isNudge ? "⚡ Lightning geldi" : banner.preview).font(.caption).lineLimit(1)
+                        Text(banner.isNudge ? (banner.preview.localizedCaseInsensitiveContains("spark") ? "Spark titreşim" : "Titreşim gönderdi") : banner.preview).font(.caption).lineLimit(1)
                     }
                     Spacer(minLength: 4)
                 }
@@ -184,7 +176,7 @@ struct MiniPlayerOverlay: View {
                 .frame(width: 168, height: 96)
             HStack {
                 Button {
-                    model.selectedTab = 1
+                    model.selectedTab = 2
                     model.miniPlayer = nil
                 } label: {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")

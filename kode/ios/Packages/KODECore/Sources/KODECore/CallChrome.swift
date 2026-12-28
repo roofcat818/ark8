@@ -32,29 +32,6 @@ public enum CallChrome {
         "Aramada · \(clock(elapsed))"
     }
 
-    /// Outgoing 1:1 stays on Aranıyor until the callee answers, then Çalıyor until media connects.
-    public static func callStatusLabel(phase: String, outgoing: Bool) -> String {
-        switch phase {
-        case "ringing":
-            return outgoing ? "Aranıyor…" : "Çalıyor…"
-        case "connecting":
-            return "Çalıyor…"
-        case "active":
-            return "Canlı"
-        case "failed":
-            return "Bağlanamadı"
-        default:
-            return outgoing ? "Aranıyor…" : "Çalıyor…"
-        }
-    }
-
-    public static func minimizedBarText(phase: String, connectedElapsed: TimeInterval?) -> String {
-        if phase == "active", let connectedElapsed {
-            return minimizedBarText(elapsed: connectedElapsed)
-        }
-        return callStatusLabel(phase: phase, outgoing: true)
-    }
-
     public static func groupID(from contactID: String) -> String? {
         guard contactID.hasPrefix("g:") else { return nil }
         let id = String(contactID.dropFirst(2))

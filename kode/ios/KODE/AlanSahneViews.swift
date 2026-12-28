@@ -230,9 +230,10 @@ struct AlanCanliSahneView: View {
                         } label: {
                             VStack(spacing: 4) {
                                 ZStack(alignment: .bottomTrailing) {
-                                    AlanIconView(alan: item, size: 44)
+                                    AlanIconView(alan: item, size: 42)
+                                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                                         .overlay(
-                                            Circle()
+                                            RoundedRectangle(cornerRadius: 14, style: .continuous)
                                                 .stroke(item.id == alan.id ? AlanSahneTheme.accent : AlanSahneTheme.hairline, lineWidth: item.id == alan.id ? 2 : 1)
                                         )
                                     if (voicePresence[item.id] ?? 0) > 0 {
@@ -317,12 +318,9 @@ struct AlanCanliSahneView: View {
                     Button(model.isAlanMuted(alan) ? "Sesi Aç" : "Sessize Al") {
                         model.muteAlan(alan, muted: !model.isAlanMuted(alan))
                     }
-                    Menu("Davet") {
-                        Button("Arkadaşlarını Davet Et") { showInvite = true }
-                        Button("Link ile davet et") {
-                            UIPasteboard.general.string = model.alanShareLink(alan)
-                            model.toast = "Davet bağlantısı kopyalandı"
-                        }
+                    Button("Davet Bağlantısı") {
+                        UIPasteboard.general.string = model.alanShareLink(alan)
+                        model.toast = "Davet bağlantısı kopyalandı"
                     }
                 } label: {
                     KODEIcon(kind: .settings, size: 16)
@@ -593,23 +591,18 @@ struct CanliMasaExpandedView: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
             VStack(spacing: 12) {
-                HStack(spacing: 8) {
-                    Button("Geri") { model.restoreAlanMasaOrta() }
+                HStack {
+                    Button("Orta") { model.restoreAlanMasaOrta() }
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(AlanSahneTheme.accent)
+                        .foregroundStyle(AlanSahneTheme.text)
+                    Spacer()
                     Text("\(alan.name) · Canlı Masa")
                         .font(.headline)
                         .foregroundStyle(AlanSahneTheme.text)
                         .lineLimit(1)
-                    Spacer(minLength: 4)
+                    Spacer()
                     Button("Küçült") { model.minimizeAlanMasa() }
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(AlanSahneTheme.text)
-                    Button("Orta") { model.restoreAlanMasaOrta() }
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(AlanSahneTheme.text)
-                    Button("Büyüt") { model.expandAlanMasa(alan: alan) }
-                        .font(.caption.weight(.bold))
+                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(AlanSahneTheme.accent)
                 }
                 .padding(.horizontal, 16)
@@ -701,25 +694,28 @@ struct CanliMasaExpandedView: View {
     @ViewBuilder
     private func seatSlot(index: Int, seats: [Int: String], now: Date) -> some View {
         if let identity = seats[index] {
-            MasaPersonCard(alan: alan, identity: identity, compact: true, dense: true, now: now)
-                .frame(maxWidth: .infinity)
+            Button {
+                model.tapMasaSeat(index, alan: alan)
+            } label: {
+                MasaPersonCard(alan: alan, identity: identity, compact: true, dense: true, now: now)
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.plain)
         } else {
             Button {
                 model.tapMasaSeat(index, alan: alan)
             } label: {
                 VStack(spacing: 6) {
                     Image(systemName: "plus")
-                        .font(.system(size: 14, weight: .bold))
+                        .font(.system(size: 16, weight: .bold))
                         .foregroundStyle(AlanSahneTheme.accent)
-                        .frame(width: 44, height: 44)
-                        .overlay(Circle().stroke(AlanSahneTheme.accent.opacity(0.7), lineWidth: 1.4))
-                    Text("+ Otur")
-                        .font(.caption2.weight(.semibold))
+                        .frame(width: 48, height: 48)
+                        .overlay(Circle().stroke(AlanSahneTheme.accent, lineWidth: 1.6))
+                    Text("Otur")
+                        .font(.caption.weight(.semibold))
                         .foregroundStyle(AlanSahneTheme.accent)
                 }
                 .frame(maxWidth: .infinity, minHeight: 86)
-                .background(AlanSahneTheme.surface.opacity(0.55))
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Koltuk \(index + 1), Otur")
@@ -763,30 +759,33 @@ struct MasaPersonCard: View {
                 .font((dense ? Font.caption2 : Font.caption).weight(.semibold))
                 .foregroundStyle(AlanSahneTheme.text)
                 .lineLimit(1)
-            Text(model.masaSeatDurationLabel(for: identity, now: now))
-                .font(.caption2)
-                .foregroundStyle(AlanSahneTheme.secondary)
+            if !dense {
+                Text(model.masaSeatDurationLabel(for: identity, now: now))
+                    .font(.caption2)
+                    .foregroundStyle(AlanSahneTheme.secondary)
+            }
         }
         .frame(width: compact && !dense ? 84 : nil)
         .frame(maxWidth: compact && !dense ? 84 : .infinity)
         .padding(.vertical, dense ? 6 : (compact ? 8 : 12))
-        .background(AlanSahneTheme.elevated)
+        .background(dense ? Color.clear : AlanSahneTheme.elevated)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(speaking ? AlanSahneTheme.accent : AlanSahneTheme.hairline, lineWidth: 1)
+                .stroke(dense ? Color.clear : (speaking ? AlanSahneTheme.accent : AlanSahneTheme.hairline), lineWidth: 1)
         )
     }
 
     @ViewBuilder
     private func masaAvatar(name: String, size: CGFloat) -> some View {
         ZStack {
-            TimelineView(.animation(minimumInterval: speaking ? 1.0 / 12.0 : 8, paused: !speaking || model.powerModeEnabled || model.settings.reduceMotion)) { context in
-                let pulse = speaking ? 0.55 + 0.45 * abs(sin(context.date.timeIntervalSinceReferenceDate * 6)) : 0.35
+            TimelineView(.animation(minimumInterval: speaking ? 1.0 / 12.0 : 1, paused: !speaking || model.settings.reduceMotion)) { context in
+                let level = max(0, min(1, model.speakingLevel(for: identity)))
+                let pulse = speaking ? 0.45 + 0.55 * abs(sin(context.date.timeIntervalSinceReferenceDate * (4 + level * 8))) : 0
                 Circle()
-                    .stroke(AlanSahneTheme.accent.opacity(cameraOn || speaking ? pulse : 0.35), lineWidth: speaking ? 3.2 : 2.4)
+                    .stroke(Color(hex: "2DD4BF").opacity(speaking ? 0.35 + 0.65 * max(level, pulse) : (cameraOn ? 0.95 : 0.35)), lineWidth: speaking ? 2.2 + 2.4 * max(level, 0.25) : 2.4)
                     .frame(width: size + 8, height: size + 8)
-                    .shadow(color: speaking ? AlanSahneTheme.accent.opacity(0.55) : .clear, radius: speaking ? 6 : 0)
+                    .shadow(color: speaking ? Color(hex: "2DD4BF").opacity(0.25 + 0.55 * max(level, pulse)) : .clear, radius: speaking ? 6 : 0)
             }
             if cameraOn, let preview = cameraPreview {
                 preview
@@ -811,7 +810,8 @@ struct MasaPersonCard: View {
             }
             return AnyView(CallCameraPreview(session: model.callCamera.session))
         }
-        if let track = model.groupRemoteVideoByIdentity[identity] {
+        if model.sfuRoster?.participants.first(where: { $0.identity == identity })?.cameraOn == true,
+           let track = model.groupRemoteVideoTracks.first {
             return AnyView(WebRTCVideoView(track: track))
         }
         return nil
@@ -820,15 +820,11 @@ struct MasaPersonCard: View {
     private var cameraOn: Bool {
         if isSelf { return model.callCameraOn }
         return model.sfuRoster?.participants.first(where: { $0.identity == identity })?.cameraOn == true
-            || model.groupRemoteVideoByIdentity[identity] != nil
     }
 
     private var speaking: Bool {
-        if model.speakingIDs.contains(identity) { return true }
-        if isSelf {
-            return model.speakingIDs.contains(model.localCallIdentity) || model.speakingIDs.contains(model.kodeID)
-        }
-        return false
+        model.speakingIDs.contains(identity)
+            || (isSelf && (model.speakingIDs.contains(model.localCallIdentity) || model.speakingIDs.contains(model.kodeID)))
     }
 
     private var isSelf: Bool {
@@ -1078,7 +1074,7 @@ struct AlanSahneMembersSheet: View {
             .background(AlanSahneTheme.background.ignoresSafeArea())
             .navigationTitle("Üyeler")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarLeading) { KCloseButton { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton { dismiss() } } }
         }
         .presentationDetents([.medium, .large])
     }
@@ -1120,7 +1116,7 @@ struct AlanSahneRoomsSheet: View {
             .background(AlanSahneTheme.background.ignoresSafeArea())
             .navigationTitle("Odalar")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarLeading) { KCloseButton { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton { dismiss() } } }
         }
         .presentationDetents([.medium])
     }
@@ -1146,7 +1142,7 @@ struct AlanGenelBakisSheet: View {
             .background(AlanSahneTheme.background.ignoresSafeArea())
             .navigationTitle("Alan Genel Bakış")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarLeading) { KCloseButton { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton { dismiss() } } }
         }
         .presentationDetents([.medium, .large])
     }
@@ -1185,7 +1181,6 @@ struct AlanGenelBakisSheet: View {
                             Text(alanRoomDisplayName(room.name))
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(AlanSahneTheme.text)
-                                .fixedSize(horizontal: false, vertical: true)
                             Spacer()
                             if selectedRoomID == room.id {
                                 Image(systemName: "checkmark")

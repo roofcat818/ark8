@@ -19,10 +19,96 @@ struct GroupChatScreen: View {
 
     var body: some View {
         if let group {
-            ZamanIziGroupChatView(groupID: group.id)
+            ThreadChatScreen(
+                threadID: "g:\(group.id)",
+                title: group.name,
+                subtitle: "\(group.members.count)/\(KodeLimits.groupMembersMax) üye",
+                members: group.members,
+                mailbox: group.mailbox,
+                key: group.key,
+                hidesChrome: true,
+                searchTick: searchTick,
+                onSend: { text, reply, gif in
+                    model.sendGroupText(text, group: group, replyTo: reply, gif: gif)
+                }
+            )
+            .safeAreaInset(edge: .top, spacing: 0) {
+                groupHeader(group)
+            }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                let voice = model.voiceCount(for: "g:\(group.id)")
+                if voice > 0 {
+                    HStack(spacing: 10) {
+                        Image(systemName: "speaker.wave.2.fill")
+                            .foregroundStyle(model.palette.accent)
+                        Text(voice > 0 ? "Seste · \(voice) kişi" : "Sesli sohbet")
+                            .font(.caption.weight(.semibold))
+                        Spacer()
+                        Button(voice > 0 && model.activeCall?.contactID == "g:\(group.id)" ? "Açık" : "Katıl") {
+                            if model.activeCall?.contactID != "g:\(group.id)" {
+                                model.startGroupCall(group)
+                            } else {
+                                model.callMinimized = false
+                            }
+                        }
+                        .buttonStyle(KODEPillButtonStyle(role: .primary))
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(model.palette.surface)
+                }
+            }
+            .task {
+                while !Task.isCancelled {
+                    await model.refreshGroupVoice(group)
+                    try? await Task.sleep(nanoseconds: 4_000_000_000)
+                }
+            }
+            .toolbar(.hidden, for: .tabBar)
+            .toolbar(.hidden, for: .navigationBar)
+            .sheet(isPresented: $showMembers) { GroupInfoSheet(groupID: groupID) }
+            .sheet(isPresented: $showFriendInvite) { GroupFriendInviteSheet(groupID: groupID) }
+            .sheet(isPresented: $showInfo) { GroupInfoSheet(groupID: groupID) }
+            .sheet(isPresented: $showMedia) { ChatMediaGallery(threadID: "g:\(group.id)") }
+            .sheet(isPresented: $showSettings) {
+                ThreadSettingsSheet(threadID: "g:\(group.id)", members: group.members, retention: group.retention, shareHistory: group.shareHistory)
+            }
+            .confirmationDialog("Sohbeti temizle", isPresented: $confirmClear, titleVisibility: .visible) {
+                Button("Sohbeti temizle", role: .destructive) { model.clearThread("g:\(group.id)") }
+                Button("Vazgeç", role: .cancel) {}
+            }
+            .confirmationDialog("Gruptan ayrıl", isPresented: $confirmLeave, titleVisibility: .visible) {
+                Button("Gruptan ayrıl", role: .destructive) { model.leaveGroup(group) }
+                Button("Vazgeç", role: .cancel) {}
+            }
+            .confirmationDialog("Üye çıkar", isPresented: $confirmKick, titleVisibility: .visible) {
+                ForEach(group.members.filter { $0.id != model.kodeID }) { member in
+                    Button(member.displayName, role: .destructive) { model.kickMember(member.id, from: group) }
+                }
+                Button("Vazgeç", role: .cancel) {}
+            }
+        } else {
+            VStack(spacing: 0) {
+                HStack {
+                    Button {
+                        model.pendingOpenGroupID = nil
+                        dismiss()
+                    } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.headline)
+                            .foregroundStyle(model.palette.text)
+                            .frame(width: 32, height: 44)
+                    }
+                    .accessibilityLabel("Sohbetler")
+                    Spacer()
+                }
+                .padding(.horizontal, 12)
+                KODEEmptyState(icon: "person.3", title: "Grup bulunamadı", detail: "Bu grup artık bu cihazda yok.")
+            }
+            .background(model.palette.background)
+            .navigationBarBackButtonHidden(true)
         }
     }
-
 
     private func groupHeader(_ group: KodeGroup) -> some View {
         HStack(spacing: 10) {
@@ -54,28 +140,20 @@ struct GroupChatScreen: View {
             .accessibilityLabel("Grup bilgisi")
             Spacer(minLength: 4)
             HStack(spacing: 2) {
-                capsuleIcon("phone.fill", "Sesli Ara") { model.startGroupCall(group) }
-                capsuleIcon("video.fill", "Görüntülü Ara") { model.startGroupCall(group) }
+                capsuleIcon("phone.fill", "Ara") { model.startGroupCall(group) }
                 capsuleIcon("magnifyingglass", "Ara") { searchTick += 1 }
                 capsuleIcon("slider.horizontal.3", "Grup ayarları") { showInfo = true }
                 capsuleIcon("person.badge.plus", "Arkadaş davet et") { showFriendInvite = true }
             }
             .padding(.horizontal, 6)
             .padding(.vertical, 4)
-            .background(Color(hex: "181C26"))
+            .background(model.palette.elevated)
             .clipShape(Capsule())
-            .overlay(Capsule().stroke(Color(hex: "242938"), lineWidth: 1))
+            .overlay(Capsule().stroke(model.palette.hairline, lineWidth: 1))
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background(Color(hex: "101218"))
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(Color(hex: "242938"), lineWidth: 1)
-        )
-        .padding(.horizontal, 12)
-        .padding(.top, 8)
+        .background(model.palette.background)
         .contentShape(Rectangle())
         .zIndex(2)
     }

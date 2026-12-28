@@ -69,7 +69,6 @@ extension SparkCharacterID {
 /// Renders any Spark character (Mıstık, Kibritçi Duman, Tersyüz Pera) inside the exact same
 /// circular footprint so other users and Alan lists always see consistent avatar sizes.
 struct SparkCharacterBadge: View {
-    @EnvironmentObject var model: AppModel
     var character: SparkCharacterID
     var size: CGFloat
     var animated: Bool = true
@@ -77,41 +76,40 @@ struct SparkCharacterBadge: View {
     var frameStyle: SparkFrameStyle? = nil
 
     var body: some View {
-        let motion = animated && model.sparkAvatarMotionEnabled
         let resolved = frameStyle ?? character.defaultFrameStyle
         switch character {
         case .mistik:
             MistikProfileBadge(
                 size: size,
-                animated: motion,
+                animated: animated,
                 interactive: interactive,
                 frameStyle: resolved.asMistikStyle
             )
         case .duman:
             DumanProfileBadge(
                 size: size,
-                animated: motion,
+                animated: animated,
                 interactive: interactive,
                 frameStyle: resolved
             )
         case .pera:
             PeraProfileBadge(
                 size: size,
-                animated: motion,
+                animated: animated,
                 interactive: interactive,
                 frameStyle: resolved
             )
         case .kaptan:
             KaptanProfileBadge(
                 size: size,
-                animated: motion,
+                animated: animated,
                 interactive: interactive,
                 frameStyle: resolved
             )
         case .yanki:
             YankiProfileBadge(
                 size: size,
-                animated: motion,
+                animated: animated,
                 interactive: interactive,
                 frameStyle: resolved
             )
@@ -200,19 +198,16 @@ struct DumanCharacterAvatar: View {
 }
 
 struct DumanProfileBadge: View {
-    @EnvironmentObject var model: AppModel
     var size: CGFloat
     var animated: Bool = true
     var interactive: Bool = false
     var frameStyle: SparkFrameStyle = .dumanEmber
 
-    private var motion: Bool { animated && model.sparkAvatarMotionEnabled }
-
     var body: some View {
         let inset = max(3.0, size * 0.085)
         ZStack {
-            DumanCharacterAvatar(size: max(12, size - inset * 2), animated: motion, interactive: interactive)
-            DumanFrameRing(style: frameStyle, size: size, animated: motion)
+            DumanCharacterAvatar(size: max(12, size - inset * 2), animated: animated, interactive: interactive)
+            DumanFrameRing(style: frameStyle, size: size, animated: animated)
         }
         .frame(width: size, height: size)
     }
@@ -515,19 +510,16 @@ struct PeraCharacterAvatar: View {
 }
 
 struct PeraProfileBadge: View {
-    @EnvironmentObject var model: AppModel
     var size: CGFloat
     var animated: Bool = true
     var interactive: Bool = false
     var frameStyle: SparkFrameStyle = .peraRibbon
 
-    private var motion: Bool { animated && model.sparkAvatarMotionEnabled }
-
     var body: some View {
         let inset = max(3.0, size * 0.085)
         ZStack {
-            PeraCharacterAvatar(size: max(12, size - inset * 2), animated: motion, interactive: interactive)
-            PeraFrameRing(style: frameStyle, size: size, animated: motion)
+            PeraCharacterAvatar(size: max(12, size - inset * 2), animated: animated, interactive: interactive)
+            PeraFrameRing(style: frameStyle, size: size, animated: animated)
         }
         .frame(width: size, height: size)
     }
@@ -797,7 +789,7 @@ struct SparkUnlockCelebrationOverlay: View {
                         .font(.caption.weight(.heavy))
                         .tracking(1.0)
                 }
-                .foregroundStyle(Color(hex: "0B111C"))
+                .foregroundStyle(Color(hex: "07080C"))
                 .padding(.horizontal, 12)
                 .padding(.vertical, 5)
                 .background(
@@ -905,7 +897,7 @@ struct SparkUnlockCelebrationOverlay: View {
                         } label: {
                             Text("Harika!")
                                 .font(.subheadline.weight(.bold))
-                                .foregroundStyle(Color(hex: "0B111C"))
+                                .foregroundStyle(Color(hex: "07080C"))
                                 .padding(.horizontal, 32)
                                 .padding(.vertical, 12)
                                 .background(
@@ -991,7 +983,7 @@ struct SparkUnlockCelebrationOverlay: View {
                         } label: {
                             Text("Harika!")
                                 .font(.subheadline.weight(.bold))
-                                .foregroundStyle(Color(hex: "0B111C"))
+                                .foregroundStyle(Color(hex: "07080C"))
                                 .padding(.horizontal, 32)
                                 .padding(.vertical, 12)
                                 .background(
@@ -1036,7 +1028,7 @@ struct SparkCallBackdrop: View {
                     .ignoresSafeArea()
                     .overlay(
                         RadialGradient(
-                            colors: [Color(hex: "0B111C").opacity(0.28), Color(hex: "0B111C").opacity(0.52)],
+                            colors: [Color(hex: "07080C").opacity(0.28), Color(hex: "07080C").opacity(0.52)],
                             center: .center,
                             startRadius: 40,
                             endRadius: 520
@@ -1150,14 +1142,14 @@ struct SparkCallStageView: View {
                 Circle()
                     .stroke(
                         LinearGradient(
-                            colors: [Color(hex: "6EE7A8"), Color(hex: "22C55E")],
+                            colors: [Color(hex: "6EE7A8"), Color(hex: "2DD4BF")],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         ),
                         lineWidth: 4.5
                     )
                     .frame(width: size + 14, height: size + 14)
-                    .shadow(color: Color(hex: "22C55E").opacity(0.9), radius: 18)
+                    .shadow(color: Color(hex: "2DD4BF").opacity(0.9), radius: 18)
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
         }
@@ -1437,7 +1429,7 @@ struct SparkNudgeFloodOverlay: View {
                         .padding(.vertical, 11)
                         .background(
                             LinearGradient(
-                                colors: [Color(hex: "0B111C").opacity(0.92), secondary.opacity(0.45)],
+                                colors: [Color(hex: "07080C").opacity(0.92), secondary.opacity(0.45)],
                                 startPoint: .leading,
                                 endPoint: .trailing
                             )
@@ -1606,7 +1598,7 @@ struct SparkStickerBubble: View {
                     .padding(.vertical, 5)
                     .background(
                         Capsule()
-                            .fill(Color(hex: "131B29").opacity(0.92))
+                            .fill(Color(hex: "101218").opacity(0.92))
                             .overlay(
                                 Capsule()
                                     .stroke(
@@ -1671,11 +1663,11 @@ struct SparkStickerPackGrid: View {
                     .foregroundStyle(model.palette.secondary)
                     .multilineTextAlignment(.center)
                 Button {
-                    model.openKODEWorld(tab: "magaza")
+                    model.showSpark = true
                 } label: {
                     Label("Spark Mağazası’nı Aç", systemImage: "sparkles")
                         .font(.caption.weight(.bold))
-                        .foregroundStyle(Color(hex: "0B111C"))
+                        .foregroundStyle(Color(hex: "07080C"))
                         .padding(.horizontal, 16)
                         .padding(.vertical, 9)
                         .background(
@@ -1695,12 +1687,9 @@ struct SparkStickerPackGrid: View {
 /// Exclusive, elevated animated Alan guild emblem avatar for each Spark character.
 /// Distinct from the circular profile avatar — rendered as an ornate crest emblem.
 struct SparkAlanEmblemBadge: View {
-    @EnvironmentObject var model: AppModel
     let character: SparkCharacterID
     var size: CGFloat
     var animated: Bool = true
-
-    private var motion: Bool { animated && model.sparkAvatarMotionEnabled }
 
     private var frameNames: [String] {
         switch character {
@@ -1733,14 +1722,14 @@ struct SparkAlanEmblemBadge: View {
     }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: motion ? 1.0 / 16.0 : 60, paused: !motion)) { context in
-            let t = motion ? context.date.timeIntervalSinceReferenceDate : 0
-            let idx = motion ? Int((t * 4.5).rounded(.down)) % frameNames.count : 0
-            let pulse = motion ? 1.0 + 0.022 * sin(t * 2.6) : 1.0
+        TimelineView(.animation(minimumInterval: animated ? 1.0 / 16.0 : 60, paused: !animated)) { context in
+            let t = animated ? context.date.timeIntervalSinceReferenceDate : 0
+            let idx = animated ? Int((t * 4.5).rounded(.down)) % frameNames.count : 0
+            let pulse = animated ? 1.0 + 0.022 * sin(t * 2.6) : 1.0
             let ringWidth = max(1.8, size * 0.055)
 
             ZStack {
-                Image(motion ? frameNames[idx] : staticName)
+                Image(animated ? frameNames[idx] : staticName)
                     .resizable()
                     .scaledToFill()
                     .frame(width: size - ringWidth, height: size - ringWidth)
@@ -1748,7 +1737,7 @@ struct SparkAlanEmblemBadge: View {
                     .clipShape(Circle())
                 Circle()
                     .strokeBorder(
-                        AngularGradient(colors: rimColors, center: .center, angle: .degrees(motion ? t * 38 : 0)),
+                        AngularGradient(colors: rimColors, center: .center, angle: .degrees(animated ? t * 38 : 0)),
                         lineWidth: ringWidth
                     )
                     .frame(width: size, height: size)
@@ -1767,20 +1756,17 @@ struct SparkAlanEmblemBadge: View {
 
 /// Full-bleed character-specific profile cover banner with subtle character-themed ambient motion.
 struct SparkProfileCoverView: View {
-    @EnvironmentObject var model: AppModel
     var style: SparkProfileCoverStyle
     var height: CGFloat = 172
     var animated: Bool = true
-    var fadeToColor: Color = Color(hex: "131B29")
-
-    private var motion: Bool { animated && model.sparkAvatarMotionEnabled }
+    var fadeToColor: Color = Color(hex: "101218")
 
     var body: some View {
         switch style {
         case .kaptanHarbor:
-            KaptanAnimatedProfileCoverView(height: height, animated: motion, fadeToColor: fadeToColor)
+            KaptanAnimatedProfileCoverView(height: height, animated: animated, fadeToColor: fadeToColor)
         case .yankiMirror:
-            YankiAnimatedProfileCoverView(height: height, animated: motion, fadeToColor: fadeToColor)
+            YankiAnimatedProfileCoverView(height: height, animated: animated, fadeToColor: fadeToColor)
         default:
             standardCoverBody
         }
@@ -1790,10 +1776,10 @@ struct SparkProfileCoverView: View {
         let accent = style.character.primaryColor
         let secondary = style.character.secondaryColor
 
-        return TimelineView(.animation(minimumInterval: motion ? 1.0 / 15.0 : 60, paused: !motion)) { context in
-            let t = motion ? context.date.timeIntervalSinceReferenceDate : 0
-            let drift = motion ? CGFloat(sin(t * 0.45) * 4.5) : 0
-            let shimmer = motion ? (0.14 + 0.08 * sin(t * 1.4)) : 0.12
+        return TimelineView(.animation(minimumInterval: animated ? 1.0 / 15.0 : 60, paused: !animated)) { context in
+            let t = animated ? context.date.timeIntervalSinceReferenceDate : 0
+            let drift = animated ? CGFloat(sin(t * 0.45) * 4.5) : 0
+            let shimmer = animated ? (0.14 + 0.08 * sin(t * 1.4)) : 0.12
 
             GeometryReader { geo in
                 ZStack {
@@ -1811,13 +1797,13 @@ struct SparkProfileCoverView: View {
                             secondary.opacity(shimmer * 0.5),
                             Color.clear
                         ],
-                        center: UnitPoint(x: 0.5 + (motion ? sin(t * 0.6) * 0.12 : 0), y: 0.42),
+                        center: UnitPoint(x: 0.5 + (animated ? sin(t * 0.6) * 0.12 : 0), y: 0.42),
                         startRadius: 12,
                         endRadius: max(geo.size.width * 0.58, height)
                     )
 
                     // Subtle floating ambient particles per character
-                    if motion {
+                    if animated {
                         ForEach(0..<6, id: \.self) { idx in
                             let seed = Double(idx)
                             let u = (t * (0.18 + seed * 0.03) + seed * 0.19).truncatingRemainder(dividingBy: 1.0)
@@ -1864,9 +1850,8 @@ struct SparkProfileCoverView: View {
 }
 
 /// Grand, theatrical profile hero avatar exclusively for Spark character users.
-/// Respects Güç Modu and Reduce Motion.
+/// Respects both the user's Animasyonlu/Hareketsiz setting and Reduce Motion.
 struct SparkHeroProfileAvatar: View {
-    @EnvironmentObject var model: AppModel
     var character: SparkCharacterID
     var frameStyle: SparkFrameStyle
     var size: CGFloat = 124
@@ -1874,21 +1859,19 @@ struct SparkHeroProfileAvatar: View {
     var interactive: Bool = false
     var unlockedUpgradeIDs: Set<String> = []
 
-    private var motion: Bool { animated && model.sparkAvatarMotionEnabled }
-
     var body: some View {
         let stageSize = size + 36
         let colors = character.accentColors
         let primary = character.primaryColor
         let secondary = character.secondaryColor
 
-        TimelineView(.animation(minimumInterval: motion ? 1.0 / 20.0 : 60, paused: !motion)) { context in
-            let t = motion ? context.date.timeIntervalSinceReferenceDate : 0
-            let breathe = motion ? (1.0 + 0.026 * sin(t * 2.1)) : 1.0
-            let floatY = motion ? CGFloat(sin(t * 1.8) * 3.0) : 0
-            let auraPulse = motion ? (0.42 + 0.14 * sin(t * 2.4)) : 0.30
-            let outerAngle = motion ? t * 22 : 18
-            let innerAngle = motion ? -t * 32 : -24
+        TimelineView(.animation(minimumInterval: animated ? 1.0 / 20.0 : 60, paused: !animated)) { context in
+            let t = animated ? context.date.timeIntervalSinceReferenceDate : 0
+            let breathe = animated ? (1.0 + 0.026 * sin(t * 2.1)) : 1.0
+            let floatY = animated ? CGFloat(sin(t * 1.8) * 3.0) : 0
+            let auraPulse = animated ? (0.42 + 0.14 * sin(t * 2.4)) : 0.30
+            let outerAngle = animated ? t * 22 : 18
+            let innerAngle = animated ? -t * 32 : -24
 
             ZStack {
                 // Deep radial spotlight halo
@@ -1950,7 +1933,7 @@ struct SparkHeroProfileAvatar: View {
 
                 // Elevated backdrop ring separating avatar cleanly from cover art
                 Circle()
-                    .fill(Color(hex: "0B111C"))
+                    .fill(Color(hex: "07080C"))
                     .frame(width: size + 6, height: size + 6)
                     .shadow(color: Color.black.opacity(0.55), radius: 14, y: 6)
 
@@ -1961,14 +1944,14 @@ struct SparkHeroProfileAvatar: View {
                             character: character,
                             frameStyle: frameStyle,
                             size: size,
-                            animated: motion,
+                            animated: animated,
                             interactive: interactive
                         )
                     } else {
                         SparkCharacterBadge(
                             character: character,
                             size: size,
-                            animated: motion,
+                            animated: animated,
                             interactive: false,
                             frameStyle: frameStyle
                         )
@@ -1982,7 +1965,7 @@ struct SparkHeroProfileAvatar: View {
                     character: character,
                     activeUpgradeIDs: unlockedUpgradeIDs,
                     size: size,
-                    animated: motion
+                    animated: animated
                 )
             }
             .frame(width: stageSize, height: stageSize)
@@ -2027,14 +2010,14 @@ struct SparkProfileCoverPickerStrip: View {
                                     Image(systemName: "checkmark.circle.fill")
                                         .font(.system(size: 16, weight: .bold))
                                         .foregroundStyle(style.character.primaryColor)
-                                        .background(Circle().fill(Color(hex: "0B111C")).padding(1))
+                                        .background(Circle().fill(Color(hex: "07080C")).padding(1))
                                         .padding(6)
                                 } else if !owned {
                                     Image(systemName: "lock.fill")
                                         .font(.system(size: 11, weight: .bold))
                                         .foregroundStyle(Color(hex: "F5B544"))
                                         .padding(5)
-                                        .background(Color(hex: "0B111C").opacity(0.82))
+                                        .background(Color(hex: "07080C").opacity(0.82))
                                         .clipShape(Circle())
                                         .padding(6)
                                 }

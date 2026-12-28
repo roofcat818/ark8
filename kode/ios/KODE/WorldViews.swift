@@ -12,8 +12,6 @@ struct WorldStory: Identifiable, Equatable {
     var sparkCount: Int = 0
     var sparkedByMe: Bool = false
     var isOwn: Bool? = nil
-    var visibleCaption: String { CommunityCardWire.visibleCaption(caption) }
-    var communityCard: CommunityCardPayload? { CommunityCardWire.card(from: caption) }
 }
 
 struct WorldRulesSheet: View {
@@ -53,7 +51,7 @@ struct WorldRulesSheet: View {
             }
             .padding(24)
             .background(model.palette.background.ignoresSafeArea())
-            .toolbar { ToolbarItem(placement: .topBarLeading) { KCloseButton { model.showWorldRules = false } } }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton { model.showWorldRules = false } } }
         }
     }
 }
@@ -91,7 +89,7 @@ struct WorldStoryViewer: View {
     }
 
     private var storiesByID: [String: WorldStory] {
-        Dictionary(model.worldStories.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        Dictionary(uniqueKeysWithValues: model.worldStories.map { ($0.id, $0) })
     }
 
     private var currentSlot: WorldStories.AuthorSlot? {
@@ -140,12 +138,6 @@ struct WorldStoryViewer: View {
         }
         .task {
             await model.refreshWorldStories(reset: true)
-            if let authorID = model.worldViewerStartAuthorID,
-               let index = slots.firstIndex(where: { $0.authorID == authorID }) {
-                authorIndex = index
-                storyIndex = 0
-            }
-            model.worldViewerStartAuthorID = nil
             clampCursor()
             prefetchCurrent()
         }
@@ -214,7 +206,7 @@ struct WorldStoryViewer: View {
                 } else {
                     ZStack {
                         LinearGradient(
-                            colors: [Color(hex: "0B111C"), Color(hex: "131B29")],
+                            colors: [Color(hex: "07080C"), Color(hex: "101218")],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )
@@ -332,17 +324,6 @@ struct WorldStoryViewer: View {
 
     private func authorHeader(_ story: WorldStory) -> some View {
         HStack(spacing: 10) {
-            Button {
-                closeViewer()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 38, height: 38)
-                    .background(.black.opacity(0.46))
-                    .clipShape(Circle())
-            }
-            .accessibilityLabel("Kapat")
             KAvatar(
                 name: story.authorName,
                 personID: story.authorID,
@@ -427,11 +408,8 @@ struct WorldStoryViewer: View {
     private func bottomOverlay(_ story: WorldStory) -> some View {
         let pos = globalStoryPosition
         return VStack(alignment: .leading, spacing: 10) {
-            if let card = story.communityCard {
-                CommunityCardActionRow(card: card, authorID: story.authorID)
-            }
-            if !story.visibleCaption.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Text(story.visibleCaption)
+            if !story.caption.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text(story.caption)
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.white)
                     .lineLimit(captionExpanded ? 8 : 2)
@@ -523,11 +501,11 @@ struct WorldStoryViewer: View {
     private var emptyWorldView: some View {
         VStack(spacing: 18) {
             HStack {
-                KCloseButton { closeViewer() }
                 Label("KODE World", systemImage: "globe.europe.africa.fill")
                     .font(.headline)
                     .foregroundStyle(Color(hex: "6EE7A8"))
                 Spacer()
+                KCloseButton { closeViewer() }
             }
             .padding(.horizontal, 18)
             .padding(.top, 14)
@@ -663,7 +641,7 @@ struct WorldStoryViewer: View {
             progress = 0
             return
         }
-        if authorIndex < 0 || authorIndex >= slots.count {
+        if authorIndex >= slots.count {
             authorIndex = max(0, slots.count - 1)
             storyIndex = 0
             progress = 0

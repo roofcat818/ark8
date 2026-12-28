@@ -8,12 +8,12 @@ enum KaptanPalette {
     static let sunYellow = Color(hex: "FDE047")
     static let turquoise = Color(hex: "2DD4BF")
     static let tealVest = Color(hex: "1D6F78")
-    static let emeraldBrow = Color(hex: "22C55E")
+    static let emeraldBrow = Color(hex: "2DD4BF")
     static let pinkTongue = Color(hex: "F472B6")
     static let crimsonTie = Color(hex: "BE123C")
     static let cream = Color(hex: "FEF3C7")
     static let stageBg = Color(hex: "0E1F2A")
-    static let deepBg = Color(hex: "0B111C")
+    static let deepBg = Color(hex: "07080C")
 
     static let gradientColors: [Color] = [paperGold, turquoise, emeraldBrow, pinkTongue]
 }
@@ -27,7 +27,7 @@ enum YankiPalette {
     static let crimsonPetal = Color(hex: "F87171")
     static let catGold = Color(hex: "FDE68A")
     static let stageBg = Color(hex: "101B2E")
-    static let deepBg = Color(hex: "0B111C")
+    static let deepBg = Color(hex: "07080C")
 
     static let gradientColors: [Color] = [cobalt, roseHair, crimsonPetal, catGold]
 }
@@ -106,18 +106,15 @@ struct KaptanCharacterAvatar: View {
 }
 
 struct KaptanProfileBadge: View {
-    @EnvironmentObject var model: AppModel
     var size: CGFloat
     var animated: Bool = true
     var interactive: Bool = false
     var frameStyle: SparkFrameStyle = .kaptanPaperGold
 
-    private var motion: Bool { animated && model.sparkAvatarMotionEnabled }
-
     var body: some View {
         ZStack {
-            KaptanCharacterAvatar(size: size, animated: motion, interactive: interactive)
-            KaptanFrameRing(style: frameStyle, size: size, animated: motion)
+            KaptanCharacterAvatar(size: size, animated: animated, interactive: interactive)
+            KaptanFrameRing(style: frameStyle, size: size, animated: animated)
         }
         .frame(width: size, height: size)
     }
@@ -170,7 +167,7 @@ struct KaptanFrameRing: View {
                         .stroke(Color.white.opacity(0.92), lineWidth: lineW * 1.15)
                     Circle()
                         .stroke(
-                            Color(hex: "0B111C"),
+                            Color(hex: "07080C"),
                             style: StrokeStyle(lineWidth: lineW * 0.85, dash: [max(3, size * 0.055), max(4, size * 0.075)])
                         )
                         .rotationEffect(.degrees(t * 18))
@@ -371,18 +368,15 @@ struct YankiCharacterAvatar: View {
 }
 
 struct YankiProfileBadge: View {
-    @EnvironmentObject var model: AppModel
     var size: CGFloat
     var animated: Bool = true
     var interactive: Bool = false
     var frameStyle: SparkFrameStyle = .yankiWaterMirror
 
-    private var motion: Bool { animated && model.sparkAvatarMotionEnabled }
-
     var body: some View {
         ZStack {
-            YankiCharacterAvatar(size: size, animated: motion, interactive: interactive)
-            YankiFrameRing(style: frameStyle, size: size, animated: motion)
+            YankiCharacterAvatar(size: size, animated: animated, interactive: interactive)
+            YankiFrameRing(style: frameStyle, size: size, animated: animated)
         }
         .frame(width: size, height: size)
     }
@@ -530,7 +524,6 @@ struct YankiFrameRing: View {
 // MARK: - Interactive Rare Hero Profile Scenes (Tap-to-Transform)
 
 struct RareHeroProfileScene: View {
-    @EnvironmentObject var model: AppModel
     var character: SparkCharacterID
     var frameStyle: SparkFrameStyle
     var size: CGFloat
@@ -541,11 +534,9 @@ struct RareHeroProfileScene: View {
     @State private var yankiCatAwake = false
     @State private var tapPulse = false
 
-    private var motion: Bool { animated && model.sparkAvatarMotionEnabled }
-
     var body: some View {
-        let scene = TimelineView(.animation(minimumInterval: motion ? 1.0 / 24.0 : 10, paused: !motion)) { context in
-            let t = motion ? context.date.timeIntervalSinceReferenceDate : 0
+        let scene = TimelineView(.animation(minimumInterval: animated ? 1.0 / 24.0 : 10, paused: !animated)) { context in
+            let t = animated ? context.date.timeIntervalSinceReferenceDate : 0
             ZStack {
                 if character == .kaptan {
                     kaptanHeroBody(t: t)
@@ -557,16 +548,16 @@ struct RareHeroProfileScene: View {
             .clipShape(Circle())
             .overlay {
                 if character == .kaptan {
-                    KaptanFrameRing(style: frameStyle, size: size, animated: motion)
+                    KaptanFrameRing(style: frameStyle, size: size, animated: animated)
                 } else {
-                    YankiFrameRing(style: frameStyle, size: size, animated: motion)
+                    YankiFrameRing(style: frameStyle, size: size, animated: animated)
                 }
             }
             .overlay(alignment: .bottom) {
                 if interactive {
                     Text(character == .kaptan ? (kaptanAtPiano ? "Piyano · Dokun" : "Kayık · Dokun") : (yankiCatAwake ? "Kedi Bakıyor" : "Dokun"))
                         .font(.system(size: max(9, size * 0.085), weight: .bold))
-                        .foregroundStyle(Color(hex: "0B111C"))
+                        .foregroundStyle(Color(hex: "07080C"))
                         .padding(.horizontal, 8)
                         .padding(.vertical, 2.5)
                         .background(
@@ -657,8 +648,8 @@ struct RareHeroProfileScene: View {
                 .resizable()
                 .scaledToFit()
                 .frame(width: size * 0.90, height: size * 0.90)
-                .offset(y: motion ? CGFloat(sin(t * 2.4) * Double(size * 0.025)) : 0)
-                .rotationEffect(.degrees(motion ? sin(t * 1.8) * (kaptanAtPiano ? 2.2 : 3.4) : 0))
+                .offset(y: animated ? CGFloat(sin(t * 2.4) * Double(size * 0.025)) : 0)
+                .rotationEffect(.degrees(animated ? sin(t * 1.8) * (kaptanAtPiano ? 2.2 : 3.4) : 0))
                 .transition(.asymmetric(insertion: .scale(scale: 0.84).combined(with: .opacity), removal: .scale(scale: 1.1).combined(with: .opacity)))
         }
     }
@@ -688,7 +679,7 @@ struct RareHeroProfileScene: View {
                 .resizable()
                 .scaledToFit()
                 .frame(width: size * 0.94, height: size * 0.94)
-                .offset(y: motion ? CGFloat(sin(t * 1.6) * Double(size * 0.02)) : 0)
+                .offset(y: animated ? CGFloat(sin(t * 1.6) * Double(size * 0.02)) : 0)
 
             // Black cat opens wide golden eyes on tap
             if yankiCatAwake {
@@ -903,7 +894,7 @@ struct KaptanNudgeShowOverlay: View {
                         .padding(.vertical, 10)
                         .background(
                             Capsule()
-                                .fill(Color(hex: "0B111C").opacity(0.92))
+                                .fill(Color(hex: "07080C").opacity(0.92))
                                 .overlay(
                                     Capsule().stroke(
                                         LinearGradient(colors: [KaptanPalette.paperGold, KaptanPalette.turquoise], startPoint: .leading, endPoint: .trailing),
@@ -1084,7 +1075,7 @@ struct YankiNudgeShowOverlay: View {
                         .padding(.vertical, 10)
                         .background(
                             Capsule()
-                                .fill(Color(hex: "0B111C").opacity(0.92))
+                                .fill(Color(hex: "07080C").opacity(0.92))
                                 .overlay(
                                     Capsule().stroke(
                                         LinearGradient(colors: [YankiPalette.cobalt, YankiPalette.roseHair], startPoint: .leading, endPoint: .trailing),
@@ -1122,7 +1113,7 @@ struct RareCallBackdrop: View {
                 ZStack {
                     if character == .kaptan {
                         LinearGradient(
-                            colors: [Color(hex: "0B111C"), Color(hex: "0E232E"), Color(hex: "1B1722")],
+                            colors: [Color(hex: "07080C"), Color(hex: "0E232E"), Color(hex: "1B1722")],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )
@@ -1159,7 +1150,7 @@ struct RareCallBackdrop: View {
                         }
                     } else {
                         LinearGradient(
-                            colors: [Color(hex: "0B111C"), Color(hex: "0D1E32"), Color(hex: "211323")],
+                            colors: [Color(hex: "07080C"), Color(hex: "0D1E32"), Color(hex: "211323")],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )
@@ -1320,10 +1311,10 @@ struct RareSparkIntroBanner: View {
                         HStack(spacing: 6) {
                             Image(systemName: "crown.fill")
                                 .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(Color(hex: "0B111C"))
+                                .foregroundStyle(Color(hex: "07080C"))
                             Text("NADİR KOLEKSİYON")
                                 .font(.system(size: 10, weight: .heavy))
-                                .foregroundStyle(Color(hex: "0B111C"))
+                                .foregroundStyle(Color(hex: "07080C"))
                                 .tracking(0.8)
                         }
                         .padding(.horizontal, 8)
@@ -1466,7 +1457,7 @@ private struct StageWaterWaveShape: Shape {
 struct KaptanAnimatedProfileCoverView: View {
     var height: CGFloat = 172
     var animated: Bool = true
-    var fadeToColor: Color = Color(hex: "131B29")
+    var fadeToColor: Color = Color(hex: "101218")
 
     /// Smooth 7.5-second continuous loop: curtains open wide, hold open while Kaptan chills,
     /// gently sway, then briefly draw slightly and reopen smoothly.
@@ -1513,7 +1504,7 @@ struct KaptanAnimatedProfileCoverView: View {
                     // Deep ocean-stage midnight sky
                     LinearGradient(
                         colors: [
-                            Color(hex: "0B111C"),
+                            Color(hex: "07080C"),
                             Color(hex: "0E2230"),
                             Color(hex: "123647"),
                             Color(hex: "0C2130")
@@ -1568,9 +1559,8 @@ struct KaptanAnimatedProfileCoverView: View {
                             .position(x: w * 0.5, y: h * 0.74)
                     }
 
-                    // ONE single Kaptan Tuş relaxing peacefully in place in the water.
-                    // Cover art omits the seated character's gloves; curtain hands stay separate.
-                    Image("KaptanFull_boat_cover")
+                    // ONE single Kaptan Tuş relaxing peacefully in place in the water
+                    Image("KaptanFull_boat")
                         .resizable()
                         .scaledToFit()
                         .frame(width: boatSize, height: boatSize)
@@ -1652,7 +1642,7 @@ struct KaptanAnimatedProfileCoverView: View {
 struct YankiAnimatedProfileCoverView: View {
     var height: CGFloat = 172
     var animated: Bool = true
-    var fadeToColor: Color = Color(hex: "131B29")
+    var fadeToColor: Color = Color(hex: "101218")
 
     var body: some View {
         TimelineView(.animation(minimumInterval: animated ? 1.0 / 24.0 : 60, paused: !animated)) { context in
@@ -1669,7 +1659,7 @@ struct YankiAnimatedProfileCoverView: View {
                     // Twilight cobalt-indigo sky & mirror water
                     LinearGradient(
                         colors: [
-                            Color(hex: "0B111C"),
+                            Color(hex: "07080C"),
                             Color(hex: "121D36"),
                             Color(hex: "102642"),
                             Color(hex: "0B172A")

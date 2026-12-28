@@ -116,11 +116,9 @@ struct QuestsHubView: View {
     @State private var claimingQuestID: String?
     @State private var buyingItemID: String?
     @State private var copiedInvite = false
-    var embeddedInWorld = false
 
-    init(initialTab: HubTab = .quests, embeddedInWorld: Bool = false) {
+    init(initialTab: HubTab = .quests) {
         _selectedTab = State(initialValue: initialTab)
-        self.embeddedInWorld = embeddedInWorld
     }
 
     private var kodeAdi: String {
@@ -140,16 +138,14 @@ struct QuestsHubView: View {
             VStack(alignment: .leading, spacing: 16) {
                 levelBanner
 
-                if !embeddedInWorld {
-                    Picker("Bölüm", selection: $selectedTab) {
-                        ForEach(HubTab.allCases) { tab in
-                            Text(tab.rawValue).tag(tab)
-                        }
+                Picker("Bölüm", selection: $selectedTab) {
+                    ForEach(HubTab.allCases) { tab in
+                        Text(tab.rawValue).tag(tab)
                     }
-                    .pickerStyle(.segmented)
                 }
+                .pickerStyle(.segmented)
 
-                switch embeddedInWorld ? .quests : selectedTab {
+                switch selectedTab {
                 case .quests:
                     questsSection
                 case .characters:
@@ -325,8 +321,6 @@ struct QuestsHubView: View {
                         Text(quest.title)
                             .font(.subheadline.weight(.bold))
                             .foregroundStyle(model.palette.text)
-                            .lineLimit(2)
-                            .fixedSize(horizontal: false, vertical: true)
                         if quest.kind == .recurring {
                             Text("Aşama \(quest.tier)")
                                 .font(.system(size: 10, weight: .bold))
@@ -340,8 +334,6 @@ struct QuestsHubView: View {
                     Text(quest.subtitle)
                         .font(KODEType.caption)
                         .foregroundStyle(model.palette.secondary)
-                        .lineLimit(3)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 8)
                 rewardBadge(quest: quest, isClassicReward: isClassicReward)
@@ -390,8 +382,6 @@ struct QuestsHubView: View {
                         }
                         Text(isClassicReward ? "Klasik Spark'ı Aç" : "Ödülü Al")
                             .font(.caption.weight(.bold))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
                     }
                     .foregroundStyle(Color.white)
                     .frame(maxWidth: .infinity)
@@ -447,7 +437,7 @@ struct QuestsHubView: View {
     // MARK: - Tab 2: Character Progression
 
     private var characterProgressionSection: some View {
-        let motionAllowed = model.sparkAvatarMotionEnabled
+        let motionAllowed = !model.settings.reduceMotion && model.profile.avatarAnimated
         return VStack(alignment: .leading, spacing: 14) {
             sectionHeader(
                 "Karakter Geliştirme",
@@ -595,8 +585,6 @@ struct QuestsHubView: View {
                             Text(model.storeItemTitle(for: itemID))
                                 .font(.subheadline.weight(.bold))
                                 .foregroundStyle(model.palette.text)
-                                .lineLimit(2)
-                                .fixedSize(horizontal: false, vertical: true)
                             Text(canAfford ? "Puanın yeterli! (\(price) Spark)" : "\(price) Spark gerekiyor")
                                 .font(.caption2.weight(.semibold))
                                 .foregroundStyle(canAfford ? Color(hex: "2DD4BF") : model.palette.secondary)
@@ -659,13 +647,10 @@ struct QuestsHubView: View {
                                 Text(entry.label)
                                     .font(.caption.weight(.bold))
                                     .foregroundStyle(model.palette.text)
-                                    .lineLimit(2)
-                                    .fixedSize(horizontal: false, vertical: true)
                                 Text(entry.detail)
                                     .font(.caption2)
                                     .foregroundStyle(model.palette.secondary)
-                                    .lineLimit(2)
-                                    .fixedSize(horizontal: false, vertical: true)
+                                    .lineLimit(1)
                             }
                             Spacer()
                             VStack(alignment: .trailing, spacing: 2) {
@@ -761,20 +746,17 @@ struct QuestsHubView: View {
 // MARK: - Bespoke Character Progression Visual Overlay (Distinct Accessories & Movements)
 
 struct SparkCharacterUpgradeOverlay: View {
-    @EnvironmentObject var model: AppModel
     var character: SparkCharacterID
     var activeUpgradeIDs: Set<String>
     var size: CGFloat
     var animated: Bool
 
-    private var motion: Bool { animated && model.sparkAvatarMotionEnabled }
-
     var body: some View {
         if activeUpgradeIDs.isEmpty {
             EmptyView()
         } else {
-            TimelineView(.animation(minimumInterval: motion ? 1.0 / 20.0 : 60, paused: !motion)) { context in
-                let t = motion ? context.date.timeIntervalSinceReferenceDate : 0
+            TimelineView(.animation(minimumInterval: animated ? 1.0 / 20.0 : 60, paused: !animated)) { context in
+                let t = animated ? context.date.timeIntervalSinceReferenceDate : 0
                 ZStack {
                     switch character {
                     case .mistik:

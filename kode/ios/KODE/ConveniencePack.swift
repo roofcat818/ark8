@@ -567,11 +567,11 @@ struct InviteCard: View {
             case .classic:
                 model.palette.surface
             case .mistikPrism:
-                LinearGradient(colors: [Color(hex: "141D30"), Color(hex: "1E1733"), Color(hex: "131B29")], startPoint: .topLeading, endPoint: .bottomTrailing)
+                LinearGradient(colors: [Color(hex: "141D30"), Color(hex: "1E1733"), Color(hex: "101218")], startPoint: .topLeading, endPoint: .bottomTrailing)
             case .mistikAurora:
-                LinearGradient(colors: [Color(hex: "0E1F21"), Color(hex: "131B29"), Color(hex: "122536")], startPoint: .topLeading, endPoint: .bottomTrailing)
+                LinearGradient(colors: [Color(hex: "0E1F21"), Color(hex: "101218"), Color(hex: "122536")], startPoint: .topLeading, endPoint: .bottomTrailing)
             case .mistikStardust:
-                LinearGradient(colors: [Color(hex: "221B12"), Color(hex: "171D2B"), Color(hex: "131B29")], startPoint: .topLeading, endPoint: .bottomTrailing)
+                LinearGradient(colors: [Color(hex: "221B12"), Color(hex: "171D2B"), Color(hex: "101218")], startPoint: .topLeading, endPoint: .bottomTrailing)
             case .dumanEmber:
                 LinearGradient(colors: [Color(hex: "241418"), Color(hex: "191124"), Color(hex: "120F1C")], startPoint: .topLeading, endPoint: .bottomTrailing)
             case .dumanCabaret:
@@ -644,7 +644,7 @@ struct InviteCard: View {
                     .foregroundStyle(accentColors.first ?? MistikPalette.gold)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
-                    .background(Color(hex: "0B111C").opacity(0.55))
+                    .background(Color(hex: "07080C").opacity(0.55))
                     .clipShape(Capsule())
                     .overlay(
                         Capsule().stroke((accentColors.first ?? MistikPalette.gold).opacity(0.45), lineWidth: 0.8)
@@ -702,7 +702,7 @@ struct InviteCard: View {
                     HStack(spacing: 10) {
                         Button(joinTitle, action: onJoin)
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Color(hex: "0B111C"))
+                            .foregroundStyle(Color(hex: "07080C"))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 10)
                             .background(
@@ -1071,17 +1071,17 @@ struct TelsizInlineButton: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject var session: TelsizComposerSession
     var contact: Contact? = nil
-    var tint: Color? = nil
 
     var body: some View {
         Button(action: start) {
-            KODEIcon(kind: .voiceWave, size: 20)
-                .foregroundStyle(tint ?? model.palette.accent)
+            Image(systemName: "wave.3.right.circle.fill")
+                .font(.system(size: 20, weight: .bold))
+                .foregroundStyle(model.palette.accent)
                 .frame(width: 32, height: 32)
                 .contentShape(Rectangle())
         }
         .buttonStyle(KODEPressButtonStyle())
-        .accessibilityLabel("Ses İzi")
+        .accessibilityLabel("Telsiz")
     }
 
     private func start() {
@@ -1149,20 +1149,23 @@ struct TelsizComposerPanel: View {
     private var idleRow: some View {
         HStack(spacing: 10) {
             Button(action: start) {
-                KODEIcon(kind: .voiceWave, size: 20, stroke: 1.8, style: .chrome)
+                Image(systemName: "wave.3.right.circle.fill")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(model.palette.accent)
                     .frame(width: 44, height: 44)
                     .background(Circle().fill(model.palette.accent.opacity(0.18)))
                     .overlay(Circle().stroke(model.palette.accent.opacity(0.85), lineWidth: 1.2))
             }
-            .accessibilityLabel("Ses İzi")
-            Text("Ses İzi")
+            .accessibilityLabel("Telsiz")
+            Text("Telsiz")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(model.palette.secondary)
             Spacer()
             if let contact {
-                if model.usesSparkAvatar() {
-                    NudgeComposerButton(contact: contact)
-                }
+                NudgeComposerButton(contact: contact)
+                Text("Titreşim")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(model.palette.secondary)
             }
         }
         .padding(.horizontal, 16)
@@ -1296,7 +1299,8 @@ struct WalkieHoldButton: View {
                 onStart()
             }
         } label: {
-            KODEIcon(kind: .voiceWave, size: 20, stroke: 1.8, style: holding ? .chrome : .line)
+            Image(systemName: holding ? "wave.3.right.circle.fill" : "wave.3.right.circle")
+                .font(.system(size: 18, weight: .bold))
                 .foregroundStyle(holding ? model.palette.onAccent : model.palette.accent)
                 .frame(width: 44, height: 44)
                 .background(
@@ -1304,7 +1308,7 @@ struct WalkieHoldButton: View {
                         .fill(holding ? model.palette.accent : model.palette.accent.opacity(0.18))
                 )
         }
-        .accessibilityLabel("Ses İzi")
+        .accessibilityLabel("Telsiz")
     }
 }
 
@@ -1327,8 +1331,10 @@ struct NudgeComposerButton: View {
                         if let ch = model.activeSparkCharacter {
                             SparkVibrationIcon(character: ch, side: 30)
                         } else {
-                            KODEIcon(kind: .lightning, size: 20, stroke: 1.9, style: .chrome)
-                                .foregroundStyle(Color(hex: "2DD4BF"))
+                            Image(systemName: "iphone.radiowaves.left.and.right")
+                                .font(.system(size: 18, weight: .bold))
+                                .foregroundStyle(model.palette.accent)
+                                .symbolEffect(.variableColor.iterative, isActive: !model.settings.reduceMotion)
                         }
                     } else {
                         Text(NudgePolicy.countdownLabel(decision.retryAfter))
@@ -1339,7 +1345,7 @@ struct NudgeComposerButton: View {
                 .overlay(Circle().stroke(model.palette.accent.opacity(decision.allowed ? 0.7 : 0.2), lineWidth: 1))
             }
             .disabled(!decision.allowed)
-            .accessibilityLabel("Lightning")
+            .accessibilityLabel(model.t("chat.nudge"))
         }
     }
 }

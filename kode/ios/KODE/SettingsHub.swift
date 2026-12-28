@@ -30,7 +30,6 @@ struct SettingsHubView: View {
     @State private var editingName = false
     @State private var nameDraft = ""
     @State private var showNotePicker = false
-    @State private var settingsTab = 0
     @FocusState private var nameFocused: Bool
 
     var embedded = false
@@ -39,26 +38,78 @@ struct SettingsHubView: View {
         UserDefaults.standard.string(forKey: "kode.username") ?? ""
     }
 
-    private static func tabIndex(for route: String) -> Int {
-        switch route {
-        case "notifications": return 0
-        case "privacy", "destruct", "blocked": return 1
-        case "chat", "appearance", "media", "haptics", "calls": return 2
-        default: return 3
-        }
-    }
-
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    settingsIdentityPassport
-                    KODEInlineSettingsPanel(
-                        settingsTab: $settingsTab,
-                        onDestroy: { confirmDestroy = true },
-                        onGuide: { showGuide = true },
-                        onSignOut: { confirmSignOut = true }
-                    )
+                VStack(alignment: .leading, spacing: 0) {
+                    profileHero
+                    ProfileLevelCard()
+                    settingsCard("Hesap") {
+                        hubLink("Profil", "person.crop.square", value: "", tone: "64748B") { IdentityProfileSettings() }
+                        KODEHairline()
+                        hubLink("Kimliğim", "qrcode", value: kodeAdi.isEmpty ? "" : "@\(kodeAdi)", tone: "64748B") { IdentityView() }
+                        KODEHairline()
+                        if model.backupPendingRestore {
+                            hubButton("Şifreli yedeği tekrar indir", "icloud.and.arrow.down", tone: "F5B544") {
+                                Task { _ = await model.retryPendingBackupRestore(showToast: true) }
+                            }
+                            KODEHairline()
+                        }
+                        hubButton("Parolayı değiştir", "key", tone: "64748B") { showPassword = true }
+                        KODEHairline()
+                        hubButton(model.signingOut ? "Yedekleniyor…" : "Oturumu kapat", "rectangle.portrait.and.arrow.right", tone: "64748B") {
+                            guard !model.signingOut else { return }
+                            confirmSignOut = true
+                        }
+                    }
+                    settingsFooter("KODE ADI, parola ve kimlik kartın burada durur.")
+
+                    settingsCard("Gizlilik") {
+                        hubLink("Gizlilik ve kilit", "lock.shield", value: model.settings.biometricLock ? "Face ID" : "Kapalı", tone: "2DD4BF") { PrivacySettings() }
+                        KODEHairline()
+                        hubLink("Engellenenler", "hand.raised", value: "\(model.blockedContacts.count)", tone: "2DD4BF") { BlockedContactsSettings() }
+                        KODEHairline()
+                        hubLink("Davetler ve imha", "timer", value: model.settings.defaultDestruct.turkishLabel, tone: "2DD4BF") { DestructSettings() }
+                    }
+                    settingsFooter("Kilit, okundu bilgisi ve son görülme bu karttan yönetilir.")
+
+                    settingsCard("Sohbetler") {
+                        hubLink("Sohbet davranışı", "text.bubble", value: model.settings.enterToSend ? "Enter gönderir" : "Düğme", tone: "38BDF8") { ChatSettings() }
+                        KODEHairline()
+                        hubLink("Medya ve bağlantılar", "photo", value: model.settings.mediaAutoDownload ? "Otomatik" : "Elle", tone: "38BDF8") { MediaSettings() }
+                    }
+                    settingsFooter("Aramalar sohbet başlığından başlar. Geçmiş her sohbetin içinde ve cevapsız aramalar Bildirimler’dedir.")
+
+                    settingsCard("Bildirimler") {
+                        hubLink("Bildirimler", "bell", value: model.settings.hideNotificationPreview ? "Gizli önizleme" : "Açık", tone: "F5B544") { NotificationSettings() }
+                        KODEHairline()
+                        hubLink("Sesler ve titreşim", "waveform", value: model.settings.hapticPattern ? "Açık" : "Kapalı", tone: "F5B544") { HapticSettings() }
+                        KODEHairline()
+                        hubLink("Arama ve telsiz", "dot.radiowaves.left.and.right", value: model.settings.preferSpeaker ? "Hoparlör" : "Ahize", tone: "F5B544") { CallRadioSettings() }
+                    }
+                    settingsFooter("Önizleme kapalıyken kilit ekranında yalnızca yeni şifreli mesaj yazar.")
+
+                    settingsCard("Görünüm") {
+                        hubLink("Görünüm", "paintbrush", value: "\(Int(model.settings.fontSize)) pt", tone: "A78BFA") { AppearanceSettings() }
+                    }
+                    settingsFooter("Yazı boyutu, balon aralığı ve sohbet arka planı canlı önizlemeyle ayarlanır.")
+
+                    settingsCard("Depolama") {
+                        hubLink("Depolama", "internaldrive", value: ByteCountFormatter.string(fromByteCount: model.vault.cacheBytes(), countStyle: .file), tone: "2DD4BF") { StorageSettingsView() }
+                    }
+                    settingsFooter("Önbellek temizliği mesajları silmez. Medya kasada kalır. Müzik üst çubuktaki nota düğmesinden açılır.")
+
+                    settingsCard("Yardım") {
+                        hubLink("KODE nasıl çalışır", "questionmark.circle", value: "", tone: "94A3B8") { SettingsHelpView() }
+                        KODEHairline()
+                        hubLink("Sürüm ve lisanslar", "info.circle", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0", tone: "94A3B8") { AboutSettingsView() }
+                        KODEHairline()
+                        hubButton("Sorun bildir", "exclamationmark.bubble", tone: "94A3B8") { model.showProblemReport = true }
+                    }
+                    settingsFooter("Bir şey ters giderse sorun bildirimi cihazından çıkar; mesaj içeriği eklenmez.")
+
+                    destroyAccountSection
+
                     Text("KODE · uçtan uca şifreli")
                         .font(KODEType.caption.weight(.semibold))
                         .foregroundStyle(model.palette.secondary)
@@ -66,8 +117,6 @@ struct SettingsHubView: View {
                         .padding(.top, 8)
                         .padding(.bottom, 28)
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 12)
                 .padding(.bottom, embedded ? 88 : 12)
             }
             .background(model.palette.background)
@@ -80,14 +129,17 @@ struct SettingsHubView: View {
             }
             .toolbar {
                 if !embedded {
-                    ToolbarItem(placement: .topBarLeading) {
+                    ToolbarItem(placement: .topBarTrailing) {
                         KCloseButton()
                     }
                 }
             }
+            .navigationDestination(isPresented: Binding(get: { route != nil }, set: { if !$0 { route = nil } })) {
+                settingsDestination
+            }
             .onAppear {
                 if let pending = model.pendingSettingsRoute {
-                    settingsTab = Self.tabIndex(for: pending)
+                    route = pending
                     model.pendingSettingsRoute = nil
                 }
             }
@@ -136,7 +188,7 @@ struct SettingsHubView: View {
     private var profileHero: some View {
         let activeSpark = model.activeSparkCharacter
         let activeCover = model.activeProfileCover
-        let motionAllowed = model.sparkAvatarMotionEnabled
+        let motionAllowed = !model.settings.reduceMotion && model.profile.avatarAnimated
 
         return VStack(spacing: 0) {
             if let sparkChar = activeSpark {
@@ -169,11 +221,11 @@ struct SettingsHubView: View {
                             Text(sparkChar.displayName)
                                 .font(.system(size: 11, weight: .bold))
                                 .foregroundStyle(Color(hex: "E6EDF7"))
-                                .kodeFitLabel()
+                                .lineLimit(1)
                         }
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
-                        .background(Color(hex: "0B111C").opacity(0.68))
+                        .background(Color(hex: "07080C").opacity(0.68))
                         .clipShape(Capsule())
                         .overlay(Capsule().stroke(sparkChar.primaryColor.opacity(0.45), lineWidth: 1))
 
@@ -193,7 +245,7 @@ struct SettingsHubView: View {
                             .foregroundStyle(activeCover != nil ? Color(hex: "E6EDF7") : model.palette.secondary)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
-                            .background(Color(hex: "0B111C").opacity(0.72))
+                            .background(Color(hex: "07080C").opacity(0.72))
                             .clipShape(Capsule())
                             .overlay(
                                 Capsule().stroke(
@@ -211,8 +263,8 @@ struct SettingsHubView: View {
                 }
 
                 // Larger, magnificent Spark hero avatar overlapping the cover; tapping opens Profil settings directly.
-                Button {
-                    settingsTab = 3
+                NavigationLink {
+                    IdentityProfileSettings()
                 } label: {
                     ZStack(alignment: .bottomTrailing) {
                         SparkHeroProfileAvatar(
@@ -240,8 +292,8 @@ struct SettingsHubView: View {
                 // Normal (non-Spark) avatar or photo user: clean KODE Gece header, NO profile cover.
                 ZStack {
                     KODEAurora().frame(width: 180, height: 112)
-                    Button {
-                        settingsTab = 3
+                    NavigationLink {
+                        IdentityProfileSettings()
                     } label: {
                         ZStack(alignment: .bottomTrailing) {
                             ProfileAvatarView(size: 88)
@@ -358,187 +410,31 @@ struct SettingsHubView: View {
         .padding(.bottom, 18)
     }
 
-    private var settingsIdentityPassport: some View {
-        HStack(spacing: 12) {
-            ProfileAvatarView(size: 58)
-                .overlay(Circle().stroke(Color(hex: "38BDF8"), lineWidth: 2.5))
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(model.ownNickname)
-                        .font(.system(size: 18, weight: .heavy))
-                        .foregroundStyle(.white)
-                    Button { showPresence = true } label: {
-                        Text("● \(model.profile.presence.pillLabel)")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(Color(hex: "2DD4BF"))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(Color(hex: "2DD4BF").opacity(0.14))
-                            .clipShape(Capsule())
-                    }
-                    .buttonStyle(KODEPressButtonStyle())
-                }
-                Text(kodeAdi.isEmpty ? "Kayıt yok. İz yok." : "@\(kodeAdi) · Kayıt yok. İz yok.")
-                    .font(.caption)
-                    .foregroundStyle(Color(hex: "94A3B8"))
-            }
-            Spacer(minLength: 0)
-            Button { model.showIdentity = true } label: {
-                KODEIcon(kind: .profil, size: 18, stroke: 1.7, style: .chrome)
-                    .frame(width: 40, height: 40)
-                    .background(Color(hex: "181C26"))
-                    .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
-            }
-            .buttonStyle(KODEPressButtonStyle())
-            .accessibilityLabel("KODE Kimlik QR")
-        }
-        .padding(14)
-        .background(
-            RadialGradient(colors: [Color(hex: "38BDF8").opacity(0.26), Color(hex: "101218")], center: .topLeading, startRadius: 8, endRadius: 180)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22).stroke(Color(hex: "242938"), lineWidth: 1))
-    }
-
-    private var pureSettingsTabs: some View {
-        HStack(spacing: 6) {
-            ForEach(Array(["Hızlı", "Gizlilik", "Sohbet", "Cihaz"].enumerated()), id: \.offset) { index, title in
-                Button(title) { settingsTab = index }
-                    .font(.caption.weight(.heavy))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .foregroundStyle(settingsTab == index ? Color(hex: "042F2E") : Color(hex: "94A3B8"))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-                    .background(settingsTab == index ? Color(hex: "2DD4BF") : Color.clear)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            }
-        }
-        .padding(4)
-        .background(Color(hex: "101218"))
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color(hex: "242938"), lineWidth: 1))
-    }
-
-    @ViewBuilder
-    private var pureSettingsBody: some View {
-        switch settingsTab {
-        case 0:
-            VStack(spacing: 10) {
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-                    settingsTile("Bildirimler", model.settings.hideNotificationPreview ? "Gizli" : "Açık") { route = "notifications" }
-                    settingsTile("Face ID Kilit", model.settings.biometricLock ? "Koruma aktif" : "Kapalı") { route = "privacy" }
-                    settingsTile("SS Uyarısı", model.settings.screenshotAlerts ? "Bildir" : "Kapalı") {
-                        model.updateSettings { $0.screenshotAlerts.toggle() }
-                    }
-                    settingsTile("Relay Ağı", model.relayConnected ? "Bağlı" : "Bekliyor") { route = "network" }
-                }
-            }
-        case 1:
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Kendini İmha Süresi").font(.subheadline.weight(.bold)).foregroundStyle(.white)
-                Text("Mesajlar seçilen sürede silinir, özet tutulmaz.")
-                    .font(.caption)
-                    .foregroundStyle(Color(hex: "94A3B8"))
-                HStack {
-                    ForEach([DestructInterval.oneHour, .twelveHours, .twentyFourHours], id: \.self) { item in
-                        Button(item.turkishLabel) {
-                            model.updateSettings { $0.defaultDestruct = item }
-                        }
-                        .font(.caption.weight(.heavy))
-                        .foregroundStyle(model.settings.defaultDestruct == item ? Color(hex: "2DD4BF") : Color(hex: "94A3B8"))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
-                        .background(Color(hex: "181C26"))
-                        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-                    }
-                }
-                Button("Gizlilik ve kilit") { route = "privacy" }
-                    .foregroundStyle(Color(hex: "2DD4BF"))
-            }
-            .padding(14)
-            .background(Color(hex: "101218"))
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        case 2:
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Canlı Yazı Boyutu Önizleme").font(.caption.weight(.bold)).foregroundStyle(.white)
-                Text("Bu akşam 22:00'de Masa 1'de buluşalım mı?")
-                    .font(.system(size: model.settings.fontSize))
-                    .foregroundStyle(.white)
-                    .padding(model.settings.bubbleDensity == "compact" ? 8 : 12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(hex: "181C26"))
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                HStack {
-                    fontChip("Küçük", 14)
-                    fontChip("Orta", 16)
-                    fontChip("Büyük", 20)
-                }
-                Button(model.settings.bubbleDensity == "compact" ? "Yoğunluk: Sıkı" : "Yoğunluk: Ferah") {
-                    model.updateSettings { $0.bubbleDensity = $0.bubbleDensity == "compact" ? "comfortable" : "compact" }
-                }
-                .foregroundStyle(.white)
-            }
-            .padding(14)
-            .background(Color(hex: "101218"))
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        default:
-            VStack(spacing: 0) {
-                deviceRow("Profil Fotoğrafı & Biyografi", "Düzenle") { route = "profile" }
-                deviceRow("KODE Nasıl Çalışır?", "3 kartlık tur") { showGuide = true }
-                deviceRow("Dil", model.settings.language == "en" ? "English" : "Türkçe") { route = "language" }
-                deviceRow("Sürüm", "KODE \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0")") { route = "about" }
-                deviceRow(model.signingOut ? "Yedekleniyor…" : "Oturumu kapat", "") {
-                    guard !model.signingOut else { return }
-                    confirmSignOut = true
-                }
-            }
-            .padding(14)
-            .background(Color(hex: "101218"))
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        }
-    }
-
-    private func settingsTile(_ title: String, _ value: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.caption.weight(.bold)).foregroundStyle(.white)
-                Text(value).font(.caption2).foregroundStyle(Color(hex: "2DD4BF"))
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
-            .background(Color(hex: "101218"))
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        }
-    }
-
-    private func fontChip(_ title: String, _ size: Double) -> some View {
-        Button(title) { model.updateSettings { $0.fontSize = size } }
-            .font(.caption.weight(.heavy))
-            .foregroundStyle(abs(model.settings.fontSize - size) < 0.5 ? Color(hex: "2DD4BF") : Color(hex: "94A3B8"))
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 8)
-            .background(Color(hex: "181C26"))
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-    }
-
-    private func deviceRow(_ title: String, _ value: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack {
-                Text(title).foregroundStyle(.white)
-                Spacer()
-                Text(value.isEmpty ? "›" : "\(value) ›")
-                    .foregroundStyle(Color(hex: "2DD4BF"))
-                    .font(.caption.weight(.bold))
-            }
-            .padding(.vertical, 10)
-        }
-    }
-
     private func saveName() {
         model.saveOwnNickname(nameDraft)
         editingName = false
         nameFocused = false
+    }
+
+    @ViewBuilder
+    private var settingsDestination: some View {
+        switch route {
+        case "appearance": AppearanceSettings()
+        case "privacy": PrivacySettings()
+        case "notifications": NotificationSettings()
+        case "storage": StorageSettingsView()
+        case "help": SettingsHelpView()
+        case "profile": IdentityProfileSettings()
+        case "chat": ChatSettings()
+        case "media": MediaSettings()
+        case "haptics": HapticSettings()
+        case "destruct": DestructSettings()
+        case "calls": CallRadioSettings()
+        case "music": NowPlayingSettings()
+        case "about": AboutSettingsView()
+        case "blocked": BlockedContactsSettings()
+        default: AppearanceSettings()
+        }
     }
 
     private func settingsCard<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
@@ -572,25 +468,60 @@ struct SettingsHubView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             Text(title)
                 .foregroundStyle(danger ? model.palette.danger : model.palette.text)
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
             Spacer()
             if !value.isEmpty {
                 Text(value)
                     .font(KODEType.caption)
                     .foregroundStyle(model.palette.secondary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
             }
             Image(systemName: "chevron.right")
                 .font(.caption)
                 .foregroundStyle(model.palette.secondary)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 14)
         .padding(.vertical, KODESpace.listRow)
         .frame(minHeight: KODESpace.listMinRow)
     }
 
+    private var destroyAccountSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button {
+                confirmDestroy = true
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "trash")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(model.palette.danger)
+                        .frame(width: 30, height: 30)
+                        .background(model.palette.danger.opacity(0.16))
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    Text("Hesabı imha et")
+                        .font(KODEType.headline)
+                        .foregroundStyle(model.palette.danger)
+                    Spacer()
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, KODESpace.listRow)
+                .frame(maxWidth: .infinity, minHeight: KODESpace.listMinRow, alignment: .leading)
+                .background(model.palette.danger.opacity(0.10))
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(model.palette.danger.opacity(0.55), lineWidth: 1)
+                )
+            }
+            .buttonStyle(KODEPressButtonStyle())
+            .accessibilityLabel("Hesabı imha et")
+            Text("İmha geri alınamaz.")
+                .font(KODEType.caption)
+                .foregroundStyle(model.palette.danger.opacity(0.85))
+                .padding(.horizontal, 4)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, KODESpace.xl)
+        .padding(.bottom, KODESpace.sm)
+    }
 }
 
 struct DestroyAccountSheet: View {
@@ -651,7 +582,7 @@ struct DestroyAccountSheet: View {
             .navigationTitle("Hesabı imha et")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItem(placement: .topBarTrailing) {
                     Button("Vazgeç") { dismiss() }
                 }
             }
@@ -728,7 +659,7 @@ struct ChangePasswordSheet: View {
             .background(model.palette.background)
             .foregroundStyle(model.palette.text)
             .navigationTitle("Parolayı değiştir")
-            .toolbar { ToolbarItem(placement: .topBarLeading) { KCloseButton() } }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
         }
     }
 
@@ -774,6 +705,30 @@ struct IdentityKeyView: View {
     }
 }
 
+struct BlockedContactsSettings: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        List {
+            if model.blockedContacts.isEmpty {
+                KODEEmptyState(icon: "hand.raised", title: "Engellenen yok", detail: "Bir kişiyi sohbet bilgisinden engellersen burada görünür. Engel kalkınca mesajlar yeniden gelir.")
+                    .listRowBackground(Color.clear)
+            }
+            ForEach(model.blockedContacts) { contact in
+                HStack {
+                    Text(contact.shownName)
+                    Spacer()
+                    Button("Engeli kaldır") { model.setBlocked(contact, false) }
+                }
+                .frame(minHeight: KODESpace.listMinRow)
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(model.palette.background)
+        .navigationTitle("Engellenenler")
+    }
+}
+
 struct ArchivedChatsView: View {
     @EnvironmentObject var model: AppModel
 
@@ -794,6 +749,198 @@ struct ArchivedChatsView: View {
         .scrollContentBackground(.hidden)
         .background(model.palette.background)
         .navigationTitle("Arşiv")
+    }
+}
+
+struct CallRadioSettings: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                KODEGroupedCard(title: "Arama") {
+                    Toggle("Hoparlörü varsayılan yap", isOn: bind(\.preferSpeaker)).padding(14)
+                    KODEHairline()
+                    Toggle("Görüntülü aramada kamerayı aç", isOn: bind(\.cameraDefaultOn)).padding(14)
+                }
+                settingsFooter("Arama sohbetin içinden başlar. Geçmiş ayrı sekmede durmaz.")
+                KODEGroupedCard(title: "Telsiz") {
+                    Toggle("Klipleri sırayla oynat", isOn: bind(\.radioAutoPlay)).padding(14)
+                    KODEHairline()
+                    Toggle("Yakınlık sensörüyle ahize", isOn: bind(\.proximityEarpiece)).padding(14)
+                    KODEHairline()
+                    Toggle("Canlı telsiz", isOn: bind(\.liveRadio)).padding(14)
+                }
+                settingsFooter("Canlı telsiz, basılı tutarken sesi karşı tarafa anlık iletir.")
+            }
+            .padding(.vertical, 12)
+            .tint(model.palette.accent)
+            .foregroundStyle(model.palette.text)
+        }
+        .background(model.palette.background.ignoresSafeArea())
+        .navigationTitle("Arama ve telsiz")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func bind(_ keyPath: WritableKeyPath<KODESettings, Bool>) -> Binding<Bool> {
+        Binding(
+            get: { model.settings[keyPath: keyPath] },
+            set: { value in model.updateSettings { $0[keyPath: keyPath] = value } }
+        )
+    }
+}
+
+struct StorageSettingsView: View {
+    @EnvironmentObject var model: AppModel
+    @State private var cleared = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                KODEGroupedCard(title: "Kasa") {
+                    HStack {
+                        Text("Önbellek").foregroundStyle(model.palette.text)
+                        Spacer()
+                        Text(byteLabel(model.vault.cacheBytes())).foregroundStyle(model.palette.secondary)
+                    }
+                    .padding(14)
+                }
+                settingsFooter("Önbellek geçici dosyalardır. Temizlemek sohbet geçmişini silmez.")
+                KODEGroupedCard(title: "Sohbetler") {
+                    if model.contacts.isEmpty {
+                        KODEEmptyState(icon: "internaldrive", title: "Henüz sohbet yok", detail: "Medya boyutu arkadaş ekledikten sonra burada görünür.")
+                            .padding(8)
+                    } else {
+                        ForEach(model.contacts) { contact in
+                            HStack {
+                                Text(contact.shownName).foregroundStyle(model.palette.text)
+                                Spacer()
+                                Text(byteLabel(chatBytes(contact.id))).foregroundStyle(model.palette.secondary)
+                            }
+                            .padding(14)
+                            KODEHairline()
+                        }
+                    }
+                }
+                settingsFooter("Boyut, bu cihazdaki ses ve fotoğraf dosyalarından hesaplanır.")
+                Button("Tüm sohbetleri sil", role: .destructive) {
+                    model.deleteAllChats()
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
+                settingsFooter("Bu işlem yalnızca bu cihazdaki mesaj geçmişini siler. Arkadaşlar Kişiler’de kalır; yeni mesaj sohbeti yeniden açar.")
+                Button(cleared ? "Önbellek temizlendi" : "Önbelleği temizle") {
+                    URLCache.shared.removeAllCachedResponses()
+                    let temp = FileManager.default.temporaryDirectory
+                    if let items = try? FileManager.default.contentsOfDirectory(at: temp, includingPropertiesForKeys: nil) {
+                        for url in items where url.lastPathComponent.hasPrefix("kode-") {
+                            try? FileManager.default.removeItem(at: url)
+                        }
+                    }
+                    cleared = true
+                }
+                .buttonStyle(KODEPrimaryButtonStyle())
+                .padding(.horizontal, 16)
+            }
+            .padding(.vertical, 12)
+        }
+        .background(model.palette.background.ignoresSafeArea())
+        .navigationTitle("Depolama")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func chatBytes(_ contactID: String) -> Int64 {
+        model.messages(for: contactID).reduce(0) { sum, message in
+            var total = sum
+            if let file = message.audioFile, let data = model.vault.readBlob(file) { total += Int64(data.count) }
+            if let file = message.mediaFile, let data = model.vault.readBlob(file) { total += Int64(data.count) }
+            return total
+        }
+    }
+
+    private func byteLabel(_ bytes: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    }
+}
+
+struct SettingsHelpView: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                KODEGroupedCard(title: "Başlarken") {
+                    helpRow("KODE ADI", "Telefon veya e-posta yok. Giriş KODE ADI ve parolayla yapılır.")
+                    KODEHairline()
+                    helpRow("Arkadaş ekle", "Karşı tarafı KODE ADI, davet bağlantısı veya Kimliğim QR ile eklersin.")
+                    KODEHairline()
+                    helpRow("Sohbet", "Mesajlar uçtan uca şifrelenir ve en fazla 24 saat durur.")
+                }
+                settingsFooter("Kişiler listesi sohbet silinse de kalır. Arkadaşlıktan çıkmak ayrı bir işlemdir.")
+                KODEGroupedCard(title: "Alan ve arama") {
+                    helpRow("Alan", "Metin ve ses odaları, üye rolleri ve kısa davet bağlantısı.")
+                    KODEHairline()
+                    helpRow("Arama", "Sesli arama sohbetin içinden başlar. Geçmiş Ayarlar › Arama geçmişi satırındadır.")
+                }
+                if KODEFeatureFlags.screenSharingEnabled {
+                settingsFooter("Ekran paylaşımı arama sırasında açılır. Karşı taraf paylaşımı ayrı bir sahnede görür.")
+            }
+            }
+            .padding(.vertical, 12)
+        }
+        .background(model.palette.background.ignoresSafeArea())
+        .navigationTitle("Yardım")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func helpRow(_ title: String, _ detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(KODEType.headline).foregroundStyle(model.palette.text)
+            Text(detail).font(KODEType.caption).foregroundStyle(model.palette.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+    }
+}
+
+struct AboutSettingsView: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                KODEGroupedCard(title: "Sürüm") {
+                    aboutRow("KODE", Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0")
+                    KODEHairline()
+                    aboutRow("Yapı", Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1")
+                }
+                settingsFooter("Bu yapı TestFlight için hazırlanır. Yükleme ayrıca onay ister.")
+                KODEGroupedCard(title: "Lisanslar") {
+                    aboutRow("WebRTC", "BSD")
+                    KODEHairline()
+                    aboutRow("swift-crypto", "Apache 2.0")
+                }
+                settingsFooter("Mesajlar uçtan uca şifrelenir. Sunucu düz metin görmez.")
+                Text("KODE · uçtan uca şifreli")
+                    .font(KODEType.caption.weight(.semibold))
+                    .foregroundStyle(model.palette.secondary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.bottom, 24)
+            }
+            .padding(.vertical, 12)
+        }
+        .background(model.palette.background.ignoresSafeArea())
+        .navigationTitle("Hakkında")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func aboutRow(_ title: String, _ value: String) -> some View {
+        HStack {
+            Text(title).foregroundStyle(model.palette.text)
+            Spacer()
+            Text(value).foregroundStyle(model.palette.secondary)
+        }
+        .padding(14)
     }
 }
 
@@ -827,7 +974,7 @@ struct ProfileNotePickerSheet: View {
             .navigationTitle("Not")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItem(placement: .topBarTrailing) {
                     KCloseButton {
                         model.saveOwnNotes(notes, selected: selected)
                         dismiss()

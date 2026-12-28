@@ -8,7 +8,6 @@ public enum ChatRenderRules {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed == "Titreşim" || trimmed == "Titreşim gönderdin" { return true }
         if trimmed == "Spark titreşim" || trimmed == "Spark titreşim gönderdin" { return true }
-        if trimmed.contains("Lightning") { return true }
         let lower = trimmed.lowercased()
         return lower.hasSuffix("titreşim gönderdi") || lower.hasSuffix("sana titreşim gönderdi") || lower.contains("spark titreşim")
     }
@@ -73,7 +72,7 @@ public enum ChatRenderRules {
 public enum TelsizLifecycle {
     public static let maxDuration: TimeInterval = 120
     public static let replayWindow: TimeInterval = 5
-    public static let destroyedCopy = "Ses İzi imha edildi"
+    public static let destroyedCopy = "Telsiz mesajı imha edildi"
     public static let listenedCopy = "Dinlendi"
 
     public static func shouldAutoStop(duration: TimeInterval) -> Bool {
@@ -140,7 +139,7 @@ public enum NotificationCopy {
         case "alanInvite":
             return "Alana davet etti · \(inviteTitle(text, fallback: "Alan"))"
         case "nudge":
-            return "Lightning geldi"
+            return "Titreşim gönderdi"
         case "missed":
             return "Cevapsız arama"
         case "friend":
@@ -153,7 +152,7 @@ public enum NotificationCopy {
         default:
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             if trimmed.localizedCaseInsensitiveContains("spark") { return "Spark gönderdi" }
-            if trimmed.localizedCaseInsensitiveContains("titreşim") || trimmed.localizedCaseInsensitiveContains("lightning") { return "Lightning geldi" }
+            if trimmed.localizedCaseInsensitiveContains("titreşim") { return "Titreşim gönderdi" }
             return trimmed.isEmpty ? "Bildirim" : trimmed
         }
     }

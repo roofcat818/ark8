@@ -237,7 +237,6 @@ extension AppModel {
     }
 
     func claimQuestReward(_ quest: QuestItem) async -> Bool {
-        let alreadyOwnedClassic = ownedSparkItems.contains(SparkStoreCatalog.sparkAvatarItemID)
         let result = await relay.claimQuest(questID: quest.id, tier: quest.kind == .recurring ? quest.tier : nil)
         guard result.ok else {
             toast = result.code == "quest_not_ready" ? "Bu görev henüz tamamlanmadı" : "Ödül alınamadı"
@@ -258,12 +257,9 @@ extension AppModel {
             toast = "Bu ödül daha önce alındı"
             return true
         }
-        let unlockedClassic = (result.unlockedItemID == SparkStoreCatalog.sparkAvatarItemID)
-            || (!alreadyOwnedClassic && ownedSparkItems.contains(SparkStoreCatalog.sparkAvatarItemID) && quest.rewardItemID == SparkStoreCatalog.sparkAvatarItemID)
-        if unlockedClassic {
+        if let unlocked = result.unlockedItemID, unlocked == SparkStoreCatalog.sparkAvatarItemID {
             toast = "Klasik Spark avatarı açıldı! (+\(result.rewardXP) XP)"
             broadcastProfile()
-            presentClassicSparkQuestReward()
         } else if result.rewardSparks > 0 {
             toast = "+\(result.rewardSparks) Spark ve +\(result.rewardXP) XP kazandın"
         } else {

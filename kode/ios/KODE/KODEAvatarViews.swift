@@ -30,42 +30,32 @@ enum KODEAvatarStyle {
 }
 
 struct KODEMascotAvatar: View {
-    @EnvironmentObject var model: AppModel
     var style: KODEAvatarStyle
     var size: CGFloat
     var accent: Color
     var animated: Bool = true
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var onScreen = false
-
-    private var motion: Bool {
-        animated && onScreen && model.sparkAvatarMotionEnabled && !reduceMotion
-    }
-
     var body: some View {
         if style == .mistik {
             // Circular character with its even circular frame, same as everywhere else.
-            MistikProfileBadge(size: size, animated: motion)
+            MistikProfileBadge(size: size, animated: animated)
         } else if style == .duman {
-            SparkCharacterBadge(character: .duman, size: size, animated: motion)
+            SparkCharacterBadge(character: .duman, size: size, animated: animated)
         } else if style == .pera {
-            SparkCharacterBadge(character: .pera, size: size, animated: motion)
+            SparkCharacterBadge(character: .pera, size: size, animated: animated)
         } else if style == .kaptan {
-            SparkCharacterBadge(character: .kaptan, size: size, animated: motion)
+            SparkCharacterBadge(character: .kaptan, size: size, animated: animated)
         } else if style == .yanki {
-            SparkCharacterBadge(character: .yanki, size: size, animated: motion)
+            SparkCharacterBadge(character: .yanki, size: size, animated: animated)
         } else {
             mascotBody
-                .onAppear { onScreen = true }
-                .onDisappear { onScreen = false }
         }
     }
 
     private var mascotBody: some View {
-        TimelineView(.animation(minimumInterval: style == .spark && motion ? 1.0 / 24.0 : 10, paused: style != .spark || !motion)) { context in
+        TimelineView(.animation(minimumInterval: style == .spark && animated ? 1.0 / 24.0 : 10, paused: style != .spark || !animated)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
-            let pulse = style == .spark && motion ? 0.5 + 0.5 * sin(t * 1.7) : 0.5
+            let pulse = style == .spark && animated ? 0.5 + 0.5 * sin(t * 1.7) : 0.5
             ZStack {
                 Circle()
                     .fill(
@@ -82,25 +72,20 @@ struct KODEMascotAvatar: View {
                 Image(systemName: symbol)
                     .font(.system(size: size * 0.42, weight: .bold))
                     .foregroundStyle(.white)
-                    .shadow(color: .white.opacity(style == .spark ? 0.55 : 0.2), radius: style == .spark && motion ? 6 : 1)
-                    .scaleEffect(style == .spark && motion ? 0.96 + 0.06 * pulse : 1)
+                    .shadow(color: .white.opacity(style == .spark ? 0.55 : 0.2), radius: style == .spark && animated ? 6 : 1)
+                    .scaleEffect(style == .spark && animated ? 0.96 + 0.06 * pulse : 1)
                 if style == .spark {
                     ForEach(0..<3, id: \.self) { index in
                         Image(systemName: "sparkle")
                             .font(.system(size: size * 0.12, weight: .bold))
                             .foregroundStyle(Color(hex: "FFF4C2"))
                             .offset(y: -size * 0.34)
-                            .rotationEffect(.degrees(Double(index) * 120 + (motion ? t * 40 : 0)))
+                            .rotationEffect(.degrees(Double(index) * 120 + (animated ? t * 40 : 0)))
                     }
                 }
             }
             .frame(width: size, height: size)
             .clipShape(Circle())
-            .overlay {
-                if style == .spark {
-                    KlasikSparkRingOverlay(size: size, animated: motion)
-                }
-            }
         }
         .frame(width: size, height: size)
     }
@@ -108,9 +93,9 @@ struct KODEMascotAvatar: View {
     private var colors: [Color] {
         switch style {
         case .classicOne:
-            return [Color(hex: "6EE7A8"), Color(hex: "0F766E"), Color(hex: "0B111C")]
+            return [Color(hex: "6EE7A8"), Color(hex: "0F766E"), Color(hex: "07080C")]
         case .classicTwo:
-            return [Color(hex: "93C5FD"), Color(hex: "1E3A8A"), Color(hex: "0B111C")]
+            return [Color(hex: "93C5FD"), Color(hex: "1E3A8A"), Color(hex: "07080C")]
         case .spark:
             return [Color(hex: "FFF4C2"), Color(hex: "F5B544"), Color(hex: "7C3AED")]
         case .mistik:
@@ -140,24 +125,30 @@ struct KODEMascotAvatar: View {
 }
 
 struct AvatarFrameRing: View {
-    @EnvironmentObject var model: AppModel
     var frameID: String?
     var size: CGFloat
     var animated: Bool = true
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var onScreen = false
-
-    private var motion: Bool { animated && onScreen && model.sparkAvatarMotionEnabled && !reduceMotion }
 
     var body: some View {
         if SparkCharacterID.from(frameID: frameID) != nil {
             // Spark character frames are drawn inside SparkCharacterBadge.
             EmptyView()
         } else if frameID == "spark" {
-            KlasikSparkRingOverlay(size: size, animated: animated)
-                .onAppear { onScreen = true }
-                .onDisappear { onScreen = false }
+            TimelineView(.animation(minimumInterval: animated ? 1.0 / 20.0 : 10, paused: !animated)) { context in
+                let t = context.date.timeIntervalSinceReferenceDate
+                Circle()
+                    .stroke(
+                        AngularGradient(
+                            colors: [Color(hex: "FFF4C2"), Color(hex: "F5B544"), Color(hex: "F472B6"), Color(hex: "FFF4C2")],
+                            center: .center,
+                            angle: .degrees(animated ? t * 50 : 0)
+                        ),
+                        lineWidth: max(2.5, size * 0.08)
+                    )
+                    .frame(width: size + 8, height: size + 8)
+                    .shadow(color: Color(hex: "F5B544").opacity(0.7), radius: 6)
+            }
+            .frame(width: size + 8, height: size + 8)
         }
     }
 }
@@ -178,7 +169,7 @@ struct AvatarPresetPicker: View {
                 let locked = preset.requiredStoreItemID.map { !model.ownedSparkItems.contains($0) } ?? false
                 Button {
                     if locked {
-                        model.openKODEWorld(tab: "magaza")
+                        model.showSpark = true
                         return
                     }
                     onPick(preset)

@@ -30,10 +30,9 @@ struct HowKODEWorksView: View {
     var body: some View {
         VStack(spacing: 22) {
             HStack {
-                Button(english ? "Skip" : "Atla", action: onFinished)
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(Color(hex: "2DD4BF"))
                 Spacer()
+                Button(english ? "Skip" : "Atla", action: onFinished)
+                    .foregroundStyle(model.palette.secondary)
             }
             Spacer()
             Text(cards[page].0)
@@ -150,190 +149,128 @@ struct AccountOnboardingView: View {
     @State private var busy = false
     @State private var availability = ""
     @State private var availabilityTask: Task<Void, Never>?
-    @State private var regStep = 1
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var aurora = false
 
     var body: some View {
         ZStack {
-            Color(hex: "07080C").ignoresSafeArea()
-            Circle()
-                .fill(Color(hex: "2DD4BF").opacity(0.16))
-                .frame(width: 260, height: 260)
-                .blur(radius: 40)
-                .offset(x: 120, y: -220)
-            VStack(spacing: 16) {
-                HStack {
-                    KODELogo(size: 38)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("KODE").font(.headline.weight(.heavy)).foregroundStyle(.white)
-                        Text("Parola cihazından çıkmaz").font(.caption2).foregroundStyle(Color(hex: "94A3B8"))
-                    }
-                    Spacer()
-                    HStack(spacing: 4) {
-                        modeChip("Giriş", 0)
-                        modeChip("Kayıt", 1)
-                    }
-                    .padding(3)
-                    .background(Color(hex: "101218"))
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                }
-                if mode == 1 {
-                    HStack(spacing: 8) {
-                        Capsule().fill(Color(hex: "2DD4BF")).frame(height: 4)
-                        Capsule().fill(regStep == 2 ? Color(hex: "2DD4BF") : Color(hex: "242938")).frame(height: 4)
-                        Text("Adım \(regStep)/2").font(.caption2.weight(.bold)).foregroundStyle(Color(hex: "94A3B8"))
-                    }
-                }
-                VStack(alignment: .leading, spacing: 10) {
-                    if mode == 0 {
-                        Text("Tekrar hoş geldin").font(.headline.weight(.heavy)).foregroundStyle(.white)
+            authBackground
+            ScrollView {
+                VStack(spacing: 16) {
+                    KODELogo(size: 76)
+                        .shadow(color: Color(hex: "34D399").opacity(aurora ? 0.7 : 0.28), radius: aurora ? 18 : 8)
+                    Text("KODE")
+                        .font(.system(size: 36, weight: .bold, design: .rounded))
+                        .foregroundStyle(model.palette.accent)
+                    Text("KODE ADI ve parolayla gir. Parola cihazından çıkmaz.")
+                        .font(.subheadline)
+                        .foregroundStyle(model.palette.secondary)
+                        .multilineTextAlignment(.center)
+                    VStack(spacing: 12) {
+                        Picker("Hesap", selection: $mode) {
+                            Text("Giriş").tag(0)
+                            Text("Kayıt").tag(1)
+                        }
+                        .pickerStyle(.segmented)
+                        if mode == 1 {
+                            authField("Takma ad", text: $nick)
+                            ProfileAvatarView(size: 72)
+                            AvatarPresetPicker(includeSpark: false) { preset in
+                                model.chooseAvatarPreset(preset)
+                            }
+                        }
                         authField("KODE ADI", text: $username)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
-                        passwordRow
-                    } else if regStep == 1 {
-                        Text("Kimliğini ve parolanı belirle").font(.headline.weight(.heavy)).foregroundStyle(.white)
                         HStack {
-                            Text("KODE ADI").font(.caption.weight(.bold)).foregroundStyle(Color(hex: "94A3B8"))
-                            Spacer()
-                            Text(availability.isEmpty ? "3–20 karakter" : availability)
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(availability == "Kullanılabilir" ? Color(hex: "2DD4BF") : Color(hex: "94A3B8"))
+                            Group {
+                                if showPassword {
+                                    TextField("Parola", text: $password)
+                                } else {
+                                    SecureField("Parola", text: $password)
+                                }
+                            }
+                            Button(showPassword ? "Gizle" : "Göster") { showPassword.toggle() }
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(model.palette.accent)
                         }
-                        authField("KODE ADI", text: $username)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                        passwordRow
-                        confirmRow
-                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 6) {
-                            ruleChip("8+ karakter", password.count >= 8)
-                            ruleChip("En az 1 harf", password.contains(where: \.isLetter))
-                            ruleChip("En az 1 rakam", password.contains(where: \.isNumber))
-                            ruleChip("Eşleşiyor", !confirm.isEmpty && confirm == password)
+                        .padding(14)
+                        .background(.ultraThinMaterial)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(model.palette.accent.opacity(0.28), lineWidth: 1))
+                        if mode == 1 {
+                            SecureField("Parolayı doğrula", text: $confirm)
+                                .padding(14)
+                                .background(.ultraThinMaterial)
+                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(model.palette.accent.opacity(0.28), lineWidth: 1))
+                            passwordRule("En az 8 karakter", password.count >= 8)
+                            passwordRule("En az 1 harf", password.contains(where: \.isLetter))
+                            passwordRule("En az 1 rakam", password.contains(where: \.isNumber))
+                            passwordRule("Parolalar eşleşiyor", !confirm.isEmpty && confirm == password)
+                            if !password.isEmpty, password.allSatisfy(\.isNumber) {
+                                Text("Parola yalnızca rakamlardan oluşamaz. Bir harf ekleyin.")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(model.palette.danger)
+                            } else if !password.isEmpty, !passwordReady {
+                                Text(passwordHint)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(model.palette.danger)
+                            }
+                            authField("Davet eden KODE ADI (isteğe bağlı)", text: $invitedBy)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                            Text("KODE ADI: 3–20 karakter, a–z, 0–9, _ ve .")
+                                .font(.caption)
+                                .foregroundStyle(model.palette.secondary)
+                            if !availability.isEmpty {
+                                Text(availability)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(availability == "Kullanılabilir" ? model.palette.accent : model.palette.danger)
+                            }
                         }
-                    } else {
-                        Text("Son dokunuş").font(.headline.weight(.heavy)).foregroundStyle(.white)
-                        authField("Takma ad", text: $nick)
-                        AvatarPresetPicker(includeSpark: false) { preset in
-                            model.chooseAvatarPreset(preset)
+                        Button(busy ? "Bekleyin" : (mode == 0 ? "Giriş yap" : "Hesap oluştur")) {
+                            busy = true
+                            Task {
+                                if mode == 0 {
+                                    _ = await model.loginAccount(username: username, password: password)
+                                } else {
+                                    _ = await model.registerAccount(username: username, password: password, displayName: nick, invitedBy: invitedBy)
+                                }
+                                busy = false
+                            }
                         }
-                        authField("Davet eden KODE ADI (isteğe bağlı)", text: $invitedBy)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                    }
-                }
-                .padding(16)
-                .background(Color(hex: "101218"))
-                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 22).stroke(Color(hex: "242938"), lineWidth: 1))
-                Spacer()
-                HStack(spacing: 8) {
-                    if mode == 1 && regStep == 2 {
-                        Button("Geri") { regStep = 1 }
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 13)
-                            .background(Color(hex: "101218"))
-                            .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
-                    }
-                    Button(primaryTitle) { submit() }
-                        .font(.headline.weight(.heavy))
-                        .foregroundStyle(Color(hex: "042F2E"))
+                        .font(.headline)
+                        .foregroundStyle(Color(hex: "07080C"))
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 13)
-                        .background(primaryEnabled ? Color(hex: "2DD4BF") : Color(hex: "181C26"))
-                        .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
-                        .disabled(!primaryEnabled || busy)
+                        .padding(.vertical, 14)
+                        .background(
+                            LinearGradient(
+                                colors: [Color(hex: "6EE7A8"), Color(hex: "2DD4BF"), Color(hex: "14B8A6")],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .shadow(color: Color(hex: "2DD4BF").opacity(0.45), radius: 12, y: 4)
+                        .disabled(busy || (mode == 1 && (!passwordReady || availability == "Alınmış")))
+                    }
+                    .padding(18)
+                    .background(.ultraThinMaterial)
+                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 1))
                 }
+                .padding(24)
             }
-            .padding(18)
         }
         .foregroundStyle(model.palette.text)
+        .onAppear {
+            guard !reduceMotion, !model.settings.reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 3.2).repeatForever(autoreverses: true)) { aurora = true }
+        }
         .onChange(of: username) { _, _ in scheduleAvailability() }
-        .onChange(of: mode) { _, _ in
-            regStep = 1
-            scheduleAvailability()
-        }
-    }
-
-    private var passwordRow: some View {
-        HStack {
-            Group {
-                if showPassword { TextField("Parola", text: $password) }
-                else { SecureField("Parola", text: $password) }
-            }
-            Button(showPassword ? "Gizle" : "Göster") { showPassword.toggle() }
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(Color(hex: "2DD4BF"))
-        }
-        .padding(12)
-        .background(Color(hex: "181C26"))
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }
-
-    private var confirmRow: some View {
-        Group {
-            if showPassword { TextField("Parolayı doğrula", text: $confirm) }
-            else { SecureField("Parolayı doğrula", text: $confirm) }
-        }
-        .padding(12)
-        .background(Color(hex: "181C26"))
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }
-
-    private func modeChip(_ title: String, _ value: Int) -> some View {
-        Button(title) { mode = value }
-            .font(.caption.weight(.heavy))
-            .foregroundStyle(mode == value ? Color(hex: "042F2E") : Color(hex: "94A3B8"))
-            .padding(.horizontal, 11)
-            .padding(.vertical, 6)
-            .background(mode == value ? Color(hex: "2DD4BF") : Color.clear)
-            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-    }
-
-    private func ruleChip(_ title: String, _ ok: Bool) -> some View {
-        Text("\(ok ? "✓" : "○") \(title)")
-            .font(.caption2.weight(.semibold))
-            .foregroundStyle(ok ? Color(hex: "2DD4BF") : Color(hex: "64748B"))
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(8)
-            .background(ok ? Color(hex: "2DD4BF").opacity(0.14) : Color(hex: "07080C"))
-            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-    }
-
-    private var step1Ready: Bool {
-        passwordReady && availability != "Alınmış" && AccountUsername.normalize(username) != nil
-    }
-
-    private var primaryEnabled: Bool {
-        if mode == 0 { return !username.isEmpty && !password.isEmpty }
-        if regStep == 1 { return step1Ready }
-        return passwordReady && availability != "Alınmış"
-    }
-
-    private var primaryTitle: String {
-        if busy { return "Bekleyin" }
-        if mode == 0 { return "Giriş Yap" }
-        return regStep == 1 ? "Devam Et" : "Hesap Oluştur"
-    }
-
-    private func submit() {
-        if mode == 1 && regStep == 1 {
-            regStep = 2
-            return
-        }
-        busy = true
-        Task {
-            if mode == 0 {
-                _ = await model.loginAccount(username: username, password: password)
-            } else {
-                _ = await model.registerAccount(username: username, password: password, displayName: nick, invitedBy: invitedBy)
-            }
-            busy = false
-        }
+        .onChange(of: mode) { _, _ in scheduleAvailability() }
     }
 
     private var authBackground: some View {

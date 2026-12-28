@@ -10,7 +10,6 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
     var onFailed: (() -> Void)?
     var onRemoteVideo: ((RTCVideoTrack?) -> Void)?
     var onRemoteVideos: (([RTCVideoTrack]) -> Void)?
-    var onRemoteVideosByIdentity: (([String: RTCVideoTrack]) -> Void)?
     var onLocalVideo: ((RTCVideoTrack?) -> Void)?
     var onRoster: ((SFURosterSnapshot) -> Void)?
 
@@ -49,6 +48,7 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
     private(set) var e2eeReady = false
     private var speaking = Set<String>()
     private var speakingAt: [String: Date] = [:]
+    private(set) var speakingLevels: [String: Double] = [:]
     private var remoteIdentityByTrack: [String: String] = [:]
     private var remoteIdentityByMid: [String: String] = [:]
     private var levelTask: Task<Void, Never>?
@@ -154,6 +154,17 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
         let now = Date()
         for stat in report.statistics.values {
             let level = (stat.values["audioLevel"] as? NSNumber)?.doubleValue ?? 0
+            if stat.type == "media-source" || (stat.type == "track" && ((stat.values["kind"] as? String) ?? "") == "audio" && stat.id.contains("local")) {
+                speakingLevels[localIdentity] = level
+            } else if stat.type == "inbound-rtp" {
+                let mid = stat.values["mid"] as? String
+                let trackID = stat.values["trackIdentifier"] as? String
+                if let mid, let mapped = remoteIdentityByMid[mid] {
+                    speakingLevels[mapped] = level
+                } else if let trackID, let mapped = remoteIdentityByTrack[trackID] {
+                    speakingLevels[mapped] = level
+                }
+            }
             guard level > 0.012 else { continue }
             let kind = (stat.values["kind"] as? String) ?? (stat.values["mediaType"] as? String) ?? "audio"
             if stat.type == "media-source" || (stat.type == "track" && kind == "audio" && stat.id.contains("local")) {
@@ -233,16 +244,6 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
         _ = bluetooth
     }
 
-    func remoteVideoTracksByIdentity() -> [String: RTCVideoTrack] {
-        var map: [String: RTCVideoTrack] = [:]
-        for track in remoteVideoTracks {
-            if let identity = remoteIdentityByTrack[track.trackId] {
-                map[identity] = track
-            }
-        }
-        return map
-    }
-
     func stop() {
         rosterTask?.cancel()
         rosterTask = nil
@@ -275,7 +276,6 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
         remoteVideoTracks.removeAll()
         onRemoteVideo?(nil)
         onRemoteVideos?([])
-        onRemoteVideosByIdentity?([:])
         onLocalVideo?(nil)
         let closingRoom = room
         let closingSession = sessionId
@@ -634,7 +634,6 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
                 }
                 self.onRemoteVideo?(track)
                 self.onRemoteVideos?(self.remoteVideoTracks)
-                self.onRemoteVideosByIdentity?(self.remoteVideoTracksByIdentity())
             }
         }
     }

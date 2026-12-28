@@ -29,7 +29,6 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var feedItems: [KodeFeedItem] = []
     @Published var regionBlocked = false
     @Published var groupRemoteVideoTracks: [RTCVideoTrack] = []
-    @Published var groupRemoteVideoByIdentity: [String: RTCVideoTrack] = [:]
     @Published var alanMasaPresentation: AlanMasaPresentation = .orta
     @Published var masaSeatJoinedAt: [String: Date] = [:]
     @Published var masaPreferredSeat: Int?
@@ -55,11 +54,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     var pendingBackgroundPushEventID: String? = nil
     var pendingBackgroundPushKind: String? = nil
     @Published var showWorldViewer = false
-    @Published var worldViewerStartAuthorID: String? = nil
-    @Published var worldHubScopeKWorld = false
     @Published var showWorldRules = false
     @Published var worldRulesAccepted = UserDefaults.standard.bool(forKey: "kode.worldRulesAccepted")
-    @Published var powerModeEnabled = UserDefaults.standard.bool(forKey: "kode.powerModeEnabled")
     @Published var worldStories: [WorldStory] = []
     @Published var worldCursor: String?
     @Published var worldLoading = false
@@ -67,11 +63,6 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var showCallHistory = false
     @Published var showSettings = false
     @Published var showIdentity = false
-    @Published var showProfileCard = false
-    @Published var personCardContact: Contact?
-    @Published var worldHubOpenStudio = false
-    @Published var worldHubRequestedTab: String? = nil
-    @Published var showWelcomeSparkReward = false
     @Published var showFeedActivity = false
     @Published var miniPlayer: FeedVideoCard?
     @Published var incomingBanner: IncomingBanner?
@@ -186,15 +177,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var activeCall: CallRecord?
     @Published var conversationChromeIDs: Set<String> = []
     var hidesTabBar: Bool {
-        let chatPresented = selectedTab == 0 && (
-            pendingOpenChatID.map { id in contacts.contains(where: { $0.id == id }) } == true
-            || pendingOpenGroupID.map { id in groups.contains(where: { $0.id == id }) } == true
-        )
-        let overlayOpen = showWorldViewer
-            || showsExpandedAlanMasa
+        !conversationChromeIDs.isEmpty
             || (activeCall != nil && !callMinimized && !isAlanHangout)
-        // Safety net: hide chrome only while a real conversation or overlay is on screen.
-        return chatPresented || overlayOpen
+            || showsExpandedAlanMasa
     }
 
     func enterConversationChrome(_ id: String) {
@@ -251,6 +236,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var presenceClock = Date()
     @Published var decryptNotice: String?
     @Published var speakingIDs: Set<String> = []
+    @Published var speakingLevels: [String: Double] = [:]
     @Published var pendingInvites: [PendingInvite] = []
     @Published var feedActivity: [FeedActivityItem] = []
     @Published var storyAudience: [String: StoryAudience] = [:]
@@ -436,31 +422,12 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         return nil
     }
 
-    /// Global Spark avatar motion. Güç Modu stops every Spark avatar animation in the app.
-    var sparkAvatarMotionEnabled: Bool {
-        !powerModeEnabled && !settings.reduceMotion && !UIAccessibility.isReduceMotionEnabled
-    }
-
     func avatarAnimated(personID: String? = nil, name: String = "", callIdentity: String? = nil) -> Bool {
-        guard sparkAvatarMotionEnabled else { return false }
         if let resolved = resolvedPersonID(personID: personID, name: name, callIdentity: callIdentity) {
-            if resolved == kodeID { return true }
+            if resolved == kodeID { return profile.avatarAnimated }
             if let contact = contacts.first(where: { $0.id == resolved }) { return contact.avatarAnimated }
         }
         return true
-    }
-
-    func togglePowerMode() {
-        setPowerModeEnabled(!powerModeEnabled)
-    }
-
-    func setPowerModeEnabled(_ enabled: Bool) {
-        powerModeEnabled = enabled
-        UserDefaults.standard.set(enabled, forKey: "kode.powerModeEnabled")
-        if !enabled, !profile.avatarAnimated {
-            updateProfile { $0.avatarAnimated = true }
-        }
-        toast = enabled ? "Güç Modu açık · animasyonlar durdu" : "Güç Modu kapalı"
     }
 
     var ownsSparkleMistik: Bool {
@@ -483,17 +450,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         return ch
     }
 
-    func openKODEWorld(tab: String = "magaza") {
-        showSpark = false
-        selectedTab = 1
-        worldHubRequestedTab = tab
-        if tab == "studyo" { worldHubOpenStudio = true }
-    }
-
     func setSparkFrameStyle(_ style: SparkFrameStyle, for character: SparkCharacterID) {
         guard ownsSparkCharacter(character) else {
             toast = "Bu çerçeve \(character.displayName) paketiyle açılır"
-            openKODEWorld(tab: "magaza")
+            showSpark = true
             return
         }
         updateProfile {
@@ -512,7 +472,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     func setSparkInviteCardStyle(_ style: SparkInviteCardStyle, for character: SparkCharacterID) {
         if style.isPremium && !ownsSparkCharacter(character) {
             toast = "Özel davet kartları \(character.displayName) paketiyle açılır"
-            openKODEWorld(tab: "magaza")
+            showSpark = true
             return
         }
         updateProfile {
@@ -553,7 +513,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     func setProfileCoverStyle(_ style: SparkProfileCoverStyle) {
         guard ownsSparkCharacter(style.character) else {
             toast = "Bu kapak \(style.character.displayName) paketiyle açılır"
-            openKODEWorld(tab: "magaza")
+            showSpark = true
             return
         }
         guard activeSparkCharacter != nil else {
@@ -587,7 +547,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     func setCallWallpaperStyle(_ style: SparkCallWallpaperStyle) {
         guard ownsSparkCharacter(style.character) else {
             toast = "Bu arama ekranı \(style.character.displayName) paketiyle açılır"
-            openKODEWorld(tab: "magaza")
+            showSpark = true
             return
         }
         updateProfile {
@@ -600,7 +560,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     func setMistikFrameStyle(_ style: MistikFrameStyle) {
         guard ownsSparkleMistik else {
             toast = "Bu çerçeve Sparkle Mıstık paketiyle açılır"
-            openKODEWorld(tab: "magaza")
+            showSpark = true
             return
         }
         updateProfile { $0.mistikFrameStyle = style.rawValue }
@@ -611,7 +571,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     func setMistikInviteCardStyle(_ style: MistikInviteCardStyle) {
         if style.isPremium && !ownsSparkleMistik {
             toast = "Özel davet kartları Sparkle Mıstık paketiyle açılır"
-            openKODEWorld(tab: "magaza")
+            showSpark = true
             return
         }
         updateProfile { $0.mistikInviteCardStyle = style.rawValue }
@@ -620,11 +580,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     private func resolvedPersonID(personID: String?, name: String, callIdentity: String?) -> String? {
-        if let personID, !personID.isEmpty {
-            if personID == kodeID { return personID }
-            if contacts.contains(where: { $0.id == personID }) { return personID }
-            if memberAvatarPreset[personID] != nil || memberAvatarFiles[personID] != nil { return personID }
-        }
+        if let personID, !personID.isEmpty { return personID }
         if let callIdentity {
             if callIdentity == localCallIdentity { return kodeID }
             if let contact = contacts.first(where: { callIdentityHex($0.signingPub) == callIdentity }) { return contact.id }
@@ -959,17 +915,12 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
         calls = snap.calls
         profile = snap.profile
-        if UserDefaults.standard.object(forKey: "kode.powerModeEnabled") == nil, profile.avatarAnimated == false {
-            powerModeEnabled = true
-            UserDefaults.standard.set(true, forKey: "kode.powerModeEnabled")
-        }
         settings = snap.settings
         settings.relayURL = Self.liveRelayURL
         settings.demoMode = false
         sessions = snap.sessions
         outbox = snap.outbox
         onboarded = snap.onboarded
-        refreshWelcomeSparkReward()
         restoreSocial(snap)
         if onboarded && !profile.setupComplete && profile.displayName.isEmpty == false {
             profile.setupComplete = true
@@ -1841,37 +1792,6 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         onboarded = true
         persist()
         broadcastProfile()
-        refreshWelcomeSparkReward()
-    }
-
-    private var welcomeSparkKey: String {
-        let name = UserDefaults.standard.string(forKey: "kode.username") ?? kodeID
-        return "kode.welcomeSpark.\(name)"
-    }
-
-    func presentClassicSparkQuestReward() {
-        let seen = UserDefaults.standard.bool(forKey: welcomeSparkKey + ".seen")
-        guard !seen else { return }
-        UserDefaults.standard.set(true, forKey: welcomeSparkKey + ".pending")
-        refreshWelcomeSparkReward()
-    }
-
-    func refreshWelcomeSparkReward() {
-        let pending = UserDefaults.standard.bool(forKey: welcomeSparkKey + ".pending")
-        let seen = UserDefaults.standard.bool(forKey: welcomeSparkKey + ".seen")
-        let owned = ownedSparkItems.contains(SparkStoreCatalog.sparkAvatarItemID)
-        showWelcomeSparkReward = onboarded && pending && !seen && owned
-    }
-
-    func claimWelcomeClassicSpark() {
-        guard ownedSparkItems.contains(SparkStoreCatalog.sparkAvatarItemID) else {
-            showWelcomeSparkReward = false
-            return
-        }
-        equipSparkAvatar()
-        UserDefaults.standard.set(true, forKey: welcomeSparkKey + ".seen")
-        UserDefaults.standard.set(false, forKey: welcomeSparkKey + ".pending")
-        showWelcomeSparkReward = false
     }
 
     func updateProfile(_ mutate: (inout ProfileState) -> Void) {
@@ -2393,7 +2313,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         profile.displayName = "Kaan"
         profile.setupComplete = true
         UserDefaults.standard.set("kaan", forKey: "kode.username")
-        selectedTab = 3
+        selectedTab = 4
     }
 
     func ensureAlanScreenshotDemo() {
@@ -2401,7 +2321,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         locked = false
         profile.displayName = "Kaan"
         profile.setupComplete = true
-        selectedTab = 2
+        selectedTab = 3
         if alanlar.contains(where: { $0.name == "Kod Ekibi" }) {
             pendingOpenAlanID = alanlar.first(where: { $0.name == "Kod Ekibi" })?.id
             if ProcessInfo.processInfo.arguments.contains("-KODEAlanChatDemo") {
@@ -2676,7 +2596,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     func sendSparkSticker(_ sticker: SparkSticker, to contact: Contact, replyTo: String? = nil) {
         guard KODEStickerWire.canSend(pack: sticker.packID, ownedItems: ownedSparkItems) else {
             toast = "Bu çıkartmalar \(sticker.character.displayName) paketiyle açılır"
-            openKODEWorld(tab: "magaza")
+            showSpark = true
             return
         }
         if !isChatMuted(contact.id) {
@@ -2688,7 +2608,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     func sendMistikSticker(_ sticker: MistikSticker, to contact: Contact, replyTo: String? = nil) {
         guard KODEStickerWire.canSend(pack: MistikSticker.packID, ownedItems: ownedSparkItems) else {
             toast = "Bu çıkartmalar Sparkle Mıstık paketiyle açılır"
-            openKODEWorld(tab: "magaza")
+            showSpark = true
             return
         }
         if !isChatMuted(contact.id) {
@@ -2739,7 +2659,6 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         persist()
         noteUserActivity()
         haptics.softTick()
-        SparkSignatureEngine.shared.playSendTick()
         let sendStarted = Date()
         let body = payloadJSON.flatMap { Data($0.utf8) } ?? Data(trimmed.utf8)
         transmit(kind: .text, body: body, to: contact, replyTo: replyTo, messageID: message.id, suppressPush: suppressPush)
@@ -2779,7 +2698,6 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         )
         messages.append(message)
         persist()
-        SparkSignatureEngine.shared.playSendTick()
         transmit(kind: .voice, body: data, to: contact, replyTo: replyTo, messageID: message.id)
         sendActivity(.idle, to: contact)
         if contact.isDemo {
@@ -2808,11 +2726,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func sendNudge(to contact: Contact) {
-        guard usesSparkAvatar() else { return }
         guard settings.nudgeEnabled else { return }
         let decision = nudgeDecision(for: contact.id)
         guard decision.allowed else {
-            toast = "Lightning \(NudgePolicy.countdownLabel(decision.retryAfter)) sn sonra"
+            toast = "Titreşim \(NudgePolicy.countdownLabel(decision.retryAfter)) sn sonra"
             return
         }
         let now = Date()
@@ -2822,18 +2739,16 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         nudgeBurst = nil
         emojiFX = nil
         if let senderChar = activeSparkCharacter {
-            SparkSignatureEngine.shared.playSparkla(character: senderChar)
             playClassicNudge(spark: true, mistik: senderChar == .mistik, character: senderChar, from: contact)
         } else {
-            SparkSignatureEngine.shared.playSparkla(character: nil)
-            playClassicNudge(spark: true, mistik: false, from: contact)
+            playClassicNudge(spark: false, mistik: false)
         }
         messages.append(
             ChatMessage(
                 id: UUID().uuidString,
                 contactID: contact.id,
                 kind: .nudge,
-                text: "⚡ Lightning gönderdin",
+                text: activeSparkCharacter == .mistik ? "Sparkle Mıstık titreşim gönderdin" : (usesSparkAvatar() ? "Spark titreşim gönderdin" : "Titreşim gönderdin"),
                 audioFile: nil,
                 mediaFile: nil,
                 outgoing: true,
@@ -3712,7 +3627,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     private var speakingTask: Task<Void, Never>?
 
-    func startSpeakingLoop() {
+    private func startSpeakingLoop() {
         speakingTask?.cancel()
         speakingTask = Task { [weak self] in
             while let self, !Task.isCancelled, self.activeCall != nil {
@@ -3749,6 +3664,19 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             }
         }
         if speakingIDs != next { speakingIDs = next }
+        var levels = sfu.speakingLevels
+        if let local = levels[localCallIdentity] {
+            levels[kodeID] = local
+        }
+        if speakingLevels != levels { speakingLevels = levels }
+    }
+
+    func speakingLevel(for identity: String) -> Double {
+        if let level = speakingLevels[identity] { return level }
+        if identity == localCallIdentity || identity == kodeID {
+            return speakingLevels[localCallIdentity] ?? speakingLevels[kodeID] ?? 0
+        }
+        return speakingIDs.contains(identity) ? 0.35 : 0
     }
 
     static func shouldRecordInCallHistory(contactID: String) -> Bool {
@@ -4033,11 +3961,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         pendingOpenRoomID = nil
         switch kind {
         case PushNotificationKind.story.rawValue, PushNotificationKind.spark.rawValue:
-            selectedTab = 1
-        case PushNotificationKind.alan.rawValue:
             selectedTab = 2
+        case PushNotificationKind.alan.rawValue:
+            selectedTab = 3
         case PushNotificationKind.friendRequest.rawValue, PushNotificationKind.friendAccept.rawValue:
-            selectedTab = 0
+            selectedTab = 1
         case PushNotificationKind.dm.rawValue, PushNotificationKind.voice.rawValue,
              PushNotificationKind.nudge.rawValue, PushNotificationKind.group.rawValue,
              PushNotificationKind.mention.rawValue, PushNotificationKind.invite.rawValue:
@@ -4164,13 +4092,13 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             return
         }
         if let room = CallChrome.alanRoomIDs(from: call.contactID) {
-            selectedTab = 2
+            selectedTab = 3
             pendingOpenAlanID = room.alanID
             pendingOpenRoomID = room.roomID
             return
         }
         if call.contactID.hasPrefix("a:") {
-            selectedTab = 2
+            selectedTab = 3
             pendingOpenAlanID = String(call.contactID.dropFirst(2))
             return
         }
@@ -4257,17 +4185,13 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     var showsExpandedAlanMasa: Bool {
-        selectedTab == 2 && alanMasaPresentation == .buyuk && (isAlanHangout || previewAlanMasaID != nil)
+        selectedTab == 3 && alanMasaPresentation == .buyuk && (isAlanHangout || previewAlanMasaID != nil)
     }
 
     var showsMiniMasaBar: Bool {
         guard isAlanHangout else { return false }
         if showsExpandedAlanMasa { return false }
-        return alanMasaPresentation == .kucuk || selectedTab != 2
-    }
-
-    var showsOrtaAlanMasa: Bool {
-        isAlanHangout && selectedTab == 2 && alanMasaPresentation == .orta
+        return alanMasaPresentation == .kucuk || selectedTab != 3
     }
 
     func masaRoom(for alan: KodeAlan) -> KodeAlanRoom? {
@@ -4314,7 +4238,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         startAlanRoomCall(alan: alan, room: room)
         alanMasaPresentation = keepExpanded ? .buyuk : .orta
         previewAlanMasaID = nil
-        selectedTab = 2
+        selectedTab = 3
         pendingOpenAlanID = alan.id
         if !callSpeaker { setCallSpeaker(true) }
     }
@@ -4329,7 +4253,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func expandAlanMasa(alan: KodeAlan? = nil) {
-        selectedTab = 2
+        selectedTab = 3
         if isAlanHangout {
             if let alanID = hangoutAlanID { pendingOpenAlanID = alanID }
             previewAlanMasaID = nil
@@ -4343,7 +4267,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func restoreAlanMasaOrta() {
-        selectedTab = 2
+        selectedTab = 3
         if isAlanHangout {
             if let alanID = hangoutAlanID { pendingOpenAlanID = alanID }
             alanMasaPresentation = .orta
@@ -4430,15 +4354,13 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     func masaSeatDurationLabel(for identity: String, now: Date = Date()) -> String {
         let started = masaSeatJoinedAt[identity] ?? activeCall?.startedAt ?? now
-        let minutes = max(0, Int(now.timeIntervalSince(started) / 60))
-        if minutes < 60 { return "\(max(minutes, 1)) dk" }
-        let hours = minutes / 60
-        let remain = minutes % 60
-        return remain == 0 ? "\(hours) sa" : "\(hours) sa \(remain) dk"
+        let seconds = max(0, Int(now.timeIntervalSince(started)))
+        if seconds < 60 { return "\(seconds) sn" }
+        return "\(seconds / 60) dk"
     }
 
     func noteMasaRoster(_ snapshot: SFURosterSnapshot?) {
-        guard isAlanHangout, let snapshot else {
+        guard let snapshot else {
             if !isAlanHangout { masaSeatJoinedAt = [:] }
             return
         }
@@ -4446,27 +4368,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         var next = masaSeatJoinedAt.filter { live.contains($0.key) }
         let now = Date()
         for identity in live where next[identity] == nil {
-            if identity == localCallIdentity || identity == kodeID, let started = activeCall?.startedAt {
-                next[identity] = started
-            } else {
-                next[identity] = now
-            }
+            next[identity] = now
         }
         masaSeatJoinedAt = next
-        refreshMasaVideoMap()
-    }
-
-    func refreshMasaVideoMap() {
-        var map = sfu.remoteVideoTracksByIdentity()
-        if map.isEmpty, let roster = sfuRoster {
-            let cameraPeople = roster.participants.filter {
-                $0.cameraOn && $0.identity != localCallIdentity && $0.identity != kodeID
-            }
-            for (index, person) in cameraPeople.enumerated() where index < groupRemoteVideoTracks.count {
-                map[person.identity] = groupRemoteVideoTracks[index]
-            }
-        }
-        groupRemoteVideoByIdentity = map
     }
 
     func groupCallRoom(_ groupID: String) -> String {
@@ -4542,15 +4446,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     var minimizedCallElapsed: TimeInterval {
-        guard callPhase == "active", let started = callConnectedAt else { return 0 }
+        let started = callConnectedAt ?? activeCall?.startedAt ?? Date()
         return Date().timeIntervalSince(started)
-    }
-
-    var minimizedCallBarText: String {
-        CallChrome.minimizedBarText(
-            phase: callPhase,
-            connectedElapsed: callPhase == "active" ? minimizedCallElapsed : nil
-        )
     }
 
     private func sendCallSignal(type: String, callID: String, to contact: Contact, extra: [String: String] = [:]) {
@@ -4663,17 +4560,6 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         sfu.onRemoteVideos = { [weak self] tracks in
             Task { @MainActor in
                 self?.groupRemoteVideoTracks = tracks
-                self?.refreshMasaVideoMap()
-            }
-        }
-        sfu.onRemoteVideosByIdentity = { [weak self] map in
-            Task { @MainActor in
-                guard let self else { return }
-                if map.isEmpty {
-                    self.refreshMasaVideoMap()
-                } else {
-                    self.groupRemoteVideoByIdentity = map
-                }
             }
         }
         sfu.onLocalVideo = { [weak self] track in
@@ -4686,7 +4572,6 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 guard let self else { return }
                 let previous = self.sfuRoster?.participants.count ?? 0
                 self.sfuRoster = snapshot
-                self.noteMasaRoster(snapshot)
                 let remoteSharing = KODEFeatureFlags.screenSharingEnabled && snapshot.participants.contains {
                     $0.screenShare && $0.identity != self.localCallIdentity && $0.identity != self.kodeID
                 }
@@ -5116,11 +5001,6 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         mediaEpoch = 1
         sfuRoster = nil
         groupRemoteVideoTracks = []
-        groupRemoteVideoByIdentity = [:]
-        masaSeatJoinedAt = [:]
-        masaPreferredSeat = nil
-        previewAlanMasaID = nil
-        alanMasaPresentation = .orta
         webrtcRemoteTrack = nil
         webrtcLocalTrack = nil
         remoteWebRTCVideo = false
@@ -6026,7 +5906,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             waveform = VoiceNoteFormat.fallbackBars(seed: audio ?? payload.senderKodeID)
         case .nudge:
             kind = .nudge
-            text = "⚡ Lightning geldi"
+            text = usesSparkAvatar(contact: contact) ? "Spark titreşim" : "\(contact.shownName) titreşim gönderdi"
         case .viewOnce:
             if let wire = try? JSONDecoder().decode(ViewOncePhotoWire.self, from: payload.body) {
                 Task { await self.ingestViewOncePhoto(wire, from: contact, messageID: payload.messageID) }
@@ -6211,10 +6091,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 haptics.playMistikEffectSound()
             }
             let mentioned = MentionParse.mentioned(text: text, myName: profile.displayName)
-            let shown = CommunityCardWire.visibleCaption(text)
-            let notifPreview = kind == .voice ? "🎤 Ses İzi" : (stickerPreview ?? shown)
+            let notifPreview = kind == .voice ? "🎤 Telsiz mesajı" : (stickerPreview ?? text)
             if mentioned || !isChatMuted(contact.id) {
-                presentIncoming(from: contact, preview: stickerPreview ?? shown)
+                presentIncoming(from: contact, preview: stickerPreview ?? text)
             }
             postDecryptedDMNotification(from: contact, messageID: incomingID, preview: notifPreview, isMention: mentioned)
         }
@@ -6364,6 +6243,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             haptics.playEffectSound(effect.soundName)
             return effect
         }
+        if let reaction = message.reaction, let effect = EmojiEffect.detect(in: reaction), markEmojiFXPlayed("\(message.id):reaction") {
+            haptics.playEffectSound(effect.soundName)
+            return effect
+        }
         return nil
     }
 
@@ -6399,7 +6282,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             incomingBanner = IncomingBanner(
                 contactID: contact.id,
                 name: contact.shownName,
-                preview: "Lightning",
+                preview: usesSparkAvatar(contact: contact) ? "Spark titreşim" : "Titreşim",
                 isNudge: true
             )
             if usesSparkAvatar(contact: contact) {
@@ -6492,11 +6375,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             }
         } else {
             if settings.hapticPattern || settings.nudgeEnabled { haptics.nudgeBurst() }
-            if spark {
-                SparkSignatureEngine.shared.playSparkla(character: nil)
-            } else {
-                haptics.playNudgeSound()
-            }
+            haptics.playNudgeSound()
         }
         if settings.shakeAnimation, !settings.reduceMotion {
             nudgeShake = true
@@ -6546,11 +6425,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             pendingOpenChatID = nil
             pendingOpenGroupID = groupID
         } else if let room = CallChrome.alanRoomIDs(from: banner.contactID) {
-            selectedTab = 2
+            selectedTab = 3
             pendingOpenAlanID = room.alanID
             pendingOpenRoomID = room.roomID
         } else if banner.contactID.hasPrefix("a:") {
-            selectedTab = 2
+            selectedTab = 3
             pendingOpenAlanID = String(banner.contactID.dropFirst(2))
         } else {
             selectedTab = 0

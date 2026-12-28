@@ -1,15 +1,15 @@
 import Foundation
 import KODECore
 
+enum AlanMasaPresentation: String, Equatable {
+    case orta
+    case kucuk
+    case buyuk
+}
+
 enum AlanDefaults {
     static let mistikIconStyle = "mistik"
     static let welcomeDescription = "Bu Alan'a hoş geldiniz."
-}
-
-enum AlanMasaPresentation: String, Equatable {
-    case orta
-    case buyuk
-    case kucuk
 }
 
 struct KodeGroup: Identifiable, Codable, Equatable {
@@ -143,13 +143,13 @@ struct KodeAlan: Identifiable, Codable, Equatable {
     var inviteCode: String
     var members: [GroupMember]
     var rooms: [KodeAlanRoom]
+    var chatRooms: [KodeAlanRoom] { rooms.filter { !$0.isVoice } }
     var createdAt: Date
     var profileUpdatedAt: Date? = nil
 
     var sparkAvatarCharacter: SparkCharacterID? { SparkCharacterID.from(presetRaw: iconStyle) }
     var usesMistikAvatar: Bool { iconStyle == "mistik" }
     var usesSparkCharacterAvatar: Bool { sparkAvatarCharacter != nil }
-    var chatRooms: [KodeAlanRoom] { rooms.filter { !$0.isVoice } }
 
     enum CodingKeys: String, CodingKey {
         case id, name, detail, iconJPEG, iconStyle, iconFrameStyle, inviteCardStyle, key, inviteCode, members, rooms, createdAt, profileUpdatedAt
@@ -219,8 +219,6 @@ struct KodeFeedItem: Identifiable, Codable, Equatable {
 
     var isExpired: Bool { Date() >= expiresAt }
     var isCloseFriendsStory: Bool { CloseFriendsStoryRules.isCloseFriendsAudience(audience) }
-    var visibleCaption: String { CommunityCardWire.visibleCaption(caption) }
-    var communityCard: CommunityCardPayload? { CommunityCardWire.card(from: caption) }
 }
 
 struct KodeFeedComment: Identifiable, Codable, Equatable {

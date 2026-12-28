@@ -85,7 +85,7 @@ struct StoryCloseFriendsBadge: View {
             Text("Yakın Arkadaşlar")
                 .font(.caption2.weight(.bold))
         }
-        .foregroundStyle(Color(hex: "0B111C"))
+        .foregroundStyle(Color(hex: "07080C"))
         .padding(.horizontal, 8)
         .padding(.vertical, 3)
         .background(Color(hex: "2DD4BF"))

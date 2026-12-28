@@ -32,7 +32,7 @@ enum KODEStickers {
         ("Kilit", "lock.fill"),
         ("Sessiz", "speaker.slash.fill"),
         ("Nöbet", "eye.fill"),
-        ("Lightning", "bolt.fill"),
+        ("Titreşim", "bell.and.waves.left.and.right.fill"),
         ("Röle", "antenna.radiowaves.left.and.right"),
         ("İmha", "flame.fill"),
         ("Yıldız", "star.fill"),
