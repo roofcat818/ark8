@@ -3,7 +3,7 @@ import SwiftUI
 
 struct CloseFriendsPickerSheet: View {
     @EnvironmentObject var model: AppModel
-    @Environment(.dismiss) private var dismiss
+    @Environment(\.dismiss) private var dismiss
     @State private var search = ""
 
     private var mutualFriends: [Contact] {

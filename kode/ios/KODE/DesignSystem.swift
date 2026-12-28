@@ -1084,7 +1084,7 @@ struct KODESparkPillButtonStyle: ButtonStyle {
             .clipShape(Capsule())
             .overlay(
                 Capsule().stroke(
-                    active ? Color.white.opacity(0.35) : KODESparkPalette.borderGradient,
+                    active ? AnyShapeStyle(Color.white.opacity(0.35)) : AnyShapeStyle(KODESparkPalette.borderGradient),
                     lineWidth: active ? 1.0 : 1.25
                 )
             )

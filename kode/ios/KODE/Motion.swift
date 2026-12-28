@@ -6,6 +6,7 @@ enum KODEMotion {
     static let crisp = Animation.spring(response: 0.18, dampingFraction: 0.92, blendDuration: 0.02)
     static let fade = Animation.easeOut(duration: 0.18)
     static let dissolve = Animation.easeIn(duration: 0.22)
+    static let press = Animation.spring(response: 0.18, dampingFraction: 0.92, blendDuration: 0.02)
 }
 
 struct SnappyAppear: ViewModifier {

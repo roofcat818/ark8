@@ -150,7 +150,7 @@ struct PollBubbleCard: View {
 
 struct PollComposerSheet: View {
     @EnvironmentObject var model: AppModel
-    @Environment(.dismiss) private var dismiss
+    @Environment(\.dismiss) private var dismiss
     let threadID: String
 
     @State private var question = ""

@@ -1763,9 +1763,9 @@ struct SparkProfileCoverView: View {
 
     var body: some View {
         switch style {
-        case .kaptan:
+        case .kaptanHarbor:
             KaptanAnimatedProfileCoverView(height: height, animated: animated, fadeToColor: fadeToColor)
-        case .yanki:
+        case .yankiMirror:
             YankiAnimatedProfileCoverView(height: height, animated: animated, fadeToColor: fadeToColor)
         default:
             standardCoverBody

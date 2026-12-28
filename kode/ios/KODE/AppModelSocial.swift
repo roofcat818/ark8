@@ -1968,7 +1968,8 @@ extension AppModel {
         createdAt: Double?,
         signature: Data?,
         poll: KodePollWire? = nil,
-        pollVote: KodePollVoteWire? = nil
+        pollVote: KodePollVoteWire? = nil,
+        notify: Bool = true
     ) {
         if kind == "pin" || kind == "unpin" {
             if let targetID {
