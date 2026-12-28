@@ -216,6 +216,8 @@ struct KodeFeedItem: Identifiable, Codable, Equatable {
     var viewCount: Int
     var likeCount: Int? = nil
     var audience: String? = nil
+    var alanInviteCode: String? = nil
+    var alanInviteName: String? = nil
 
     var isExpired: Bool { Date() >= expiresAt }
     var isCloseFriendsStory: Bool { CloseFriendsStoryRules.isCloseFriendsAudience(audience) }

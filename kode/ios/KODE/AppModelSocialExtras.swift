@@ -374,7 +374,7 @@ extension AppModel {
     }
 
     @discardableResult
-    func publishCloseFriendsStory(caption: String, imageJPEG: Data?) async -> Bool {
+    func publishCloseFriendsStory(caption: String, imageJPEG: Data?, alanInvite: KodeAlan? = nil) async -> Bool {
         let recipients = eligibleCloseFriends()
         guard !recipients.isEmpty else {
             toast = "Önce en az bir yakın arkadaş seç"
@@ -394,8 +394,13 @@ extension AppModel {
             comments: [],
             viewCount: 0,
             likeCount: nil,
-            audience: CloseFriendsStoryRules.closeFriendsTag
+            audience: CloseFriendsStoryRules.closeFriendsTag,
+            alanInviteCode: alanInvite?.inviteCode,
+            alanInviteName: alanInvite?.name
         )
+        if let alanInvite {
+            publishAlanInvite(alanInvite)
+        }
         if let imageJPEG {
             guard let compressed = MediaSanitizer.feedJPEG(from: imageJPEG) else {
                 toast = "Fotoğraf hazırlanamadı"

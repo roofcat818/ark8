@@ -986,7 +986,39 @@ extension AppModel {
     }
 
     @discardableResult
-    func publishFeed(caption: String, imageJPEG: Data?, story: Bool) async -> Bool {
+    func adminAlanlar() -> [KodeAlan] {
+        alanlar.filter { $0.members.contains(where: { $0.id == kodeID && $0.role == .admin }) }
+    }
+
+    func storyInviteCode(in caption: String) -> String? {
+        let lower = caption.lowercased()
+        guard lower.contains("kode://a/") || lower.contains("/a/") else { return nil }
+        return AlanInvite.code(from: caption)
+    }
+
+    func visibleStoryCaption(_ caption: String) -> String {
+        caption
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .filter { line in
+                let text = String(line)
+                let lower = text.lowercased()
+                return !(lower.contains("kode://a/") || lower.contains("/a/"))
+            }
+            .joined(separator: "\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    func jumpToAlanInvite(code: String) {
+        let normalized = AlanInvite.normalize(code)
+        selectedTab = 3
+        if let alan = alanlar.first(where: { AlanInvite.normalize($0.inviteCode) == normalized }) {
+            pendingOpenAlanID = alan.id
+            return
+        }
+        joinAlan(code: normalized)
+    }
+
+    func publishFeed(caption: String, imageJPEG: Data?, story: Bool, alanInvite: KodeAlan? = nil) async -> Bool {
         let kind = story ? "story" : "post"
         let item = KodeFeedItem(
             id: UUID().uuidString.replacingOccurrences(of: "-", with: ""),
@@ -999,9 +1031,14 @@ extension AppModel {
             expiresAt: FeedTTL.expiry(kind: kind),
             liked: false,
             comments: [],
-            viewCount: 0
+            viewCount: 0,
+            alanInviteCode: story ? alanInvite?.inviteCode : nil,
+            alanInviteName: story ? alanInvite?.name : nil
         )
         var prepared = item
+        if story, let alanInvite {
+            publishAlanInvite(alanInvite)
+        }
         if let imageJPEG {
             guard let compressed = MediaSanitizer.feedJPEG(from: imageJPEG) else {
                 toast = "Fotoğraf hazırlanamadı"
@@ -1059,7 +1096,7 @@ extension AppModel {
         showWorldRules = false
     }
 
-    func publishWorldStory(caption: String, imageJPEG: Data) async -> Bool {
+    func publishWorldStory(caption: String, imageJPEG: Data, alanInvite: KodeAlan? = nil) async -> Bool {
         guard worldRulesAccepted else {
             showWorldRules = true
             toast = "KODE World kurallarını kabul etmelisin"
@@ -1070,10 +1107,16 @@ extension AppModel {
             return false
         }
         let id = UUID().uuidString.replacingOccurrences(of: "-", with: "")
+        var worldCaption = caption.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let alanInvite {
+            publishAlanInvite(alanInvite)
+            let link = AlanInvite.link(for: alanInvite.inviteCode)
+            worldCaption = worldCaption.isEmpty ? link : String((worldCaption + "\n" + link).prefix(280))
+        }
         let result = await relay.putWorldStory(
             id: id,
             name: ownFeedAuthorName(),
-            caption: caption.trimmingCharacters(in: .whitespacesAndNewlines),
+            caption: worldCaption,
             jpeg: compressed,
             acceptRules: true
         )
@@ -2238,7 +2281,7 @@ extension AppModel {
         }
     }
 
-    private func publishAlanInvite(_ alan: KodeAlan) {
+    func publishAlanInvite(_ alan: KodeAlan) {
         let safeAlan = styledAlanForOutgoing(alan)
         guard let plain = try? JSONEncoder().encode(AlanInviteCard(alan: safeAlan, inviteID: nil, expiresAt: Date().addingTimeInterval(7 * 24 * 3600))),
               let blob = try? PacketPadding.pad(plain) else { return }

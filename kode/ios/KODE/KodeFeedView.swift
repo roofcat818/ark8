@@ -838,6 +838,9 @@ struct StoryCreatorView: View {
     @State private var showWorldRulesGate = false
     @State private var showCloseFriendsPicker = false
     @State private var filteredPreview: UIImage?
+    @State private var publishAlanInvite = false
+    @State private var selectedInviteAlanID: String?
+    @State private var showAlanInvitePicker = false
     private var textColor: Color { colors[colorIndex] }
     private var brushColor: Color { colors[brushColorIndex] }
 
@@ -984,6 +987,7 @@ struct StoryCreatorView: View {
                         .foregroundStyle(.white.opacity(0.75))
                         .multilineTextAlignment(.center)
                     audienceTogglePill
+                    alanInviteControls
                     HStack(spacing: KODESpace.md) {
                         PhotosPicker(selection: $pickerItem, matching: .images) {
                             Label("Galeri", systemImage: "photo.on.rectangle")
@@ -1094,6 +1098,7 @@ struct StoryCreatorView: View {
                                 .foregroundStyle(Color(hex: "6EE7A8"))
                         }
                     }
+                    alanInviteControls
                     HStack(spacing: 10) {
                         audienceTogglePill
                         Button(action: shareStory) {
@@ -1128,6 +1133,17 @@ struct StoryCreatorView: View {
         .sheet(isPresented: $showCloseFriendsPicker) {
             CloseFriendsPickerSheet()
                 .environmentObject(model)
+        }
+        .confirmationDialog("Hangi Alan için?", isPresented: $showAlanInvitePicker, titleVisibility: .visible) {
+            ForEach(model.adminAlanlar()) { alan in
+                Button(alan.name) {
+                    selectedInviteAlanID = alan.id
+                    publishAlanInvite = true
+                }
+            }
+            Button("Vazgeç", role: .cancel) {
+                publishAlanInvite = false
+            }
         }
         .sheet(isPresented: $showStickers) {
             NavigationStack {
@@ -1208,6 +1224,43 @@ struct StoryCreatorView: View {
                 updateFilteredPreview()
             }
             .ignoresSafeArea()
+        }
+    }
+
+    private var selectedInviteAlan: KodeAlan? {
+        let admins = model.adminAlanlar()
+        if admins.count == 1 { return admins[0] }
+        return admins.first(where: { $0.id == selectedInviteAlanID })
+    }
+
+    @ViewBuilder
+    private var alanInviteControls: some View {
+        let admins = model.adminAlanlar()
+        if !admins.isEmpty {
+            Button {
+                if publishAlanInvite {
+                    publishAlanInvite = false
+                    selectedInviteAlanID = nil
+                } else if admins.count == 1 {
+                    selectedInviteAlanID = admins[0].id
+                    publishAlanInvite = true
+                } else {
+                    showAlanInvitePicker = true
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: publishAlanInvite ? "checkmark.circle.fill" : "link")
+                    Text(publishAlanInvite ? "Alan daveti: \(selectedInviteAlan?.name ?? "Alan")" : "Alan daveti yayınla")
+                        .lineLimit(1)
+                }
+                .font(.caption.weight(.bold))
+                .foregroundStyle(publishAlanInvite ? Color(hex: "07120C") : .white)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(publishAlanInvite ? Color(hex: "6EE7A8") : Color(hex: "181C26").opacity(0.92))
+                .clipShape(Capsule())
+            }
+            .buttonStyle(KODEPressButtonStyle())
         }
     }
 
@@ -1459,13 +1512,19 @@ struct StoryCreatorView: View {
         publishError = nil
         Task {
             let rendered = renderStory(photoJPEG) ?? photoJPEG
+            let inviteAlan = publishAlanInvite ? selectedInviteAlan : nil
+            if publishAlanInvite && inviteAlan == nil {
+                publishing = false
+                showAlanInvitePicker = true
+                return
+            }
             let ok: Bool
             if model.storyAudienceWorld {
-                ok = await model.publishWorldStory(caption: overlay, imageJPEG: rendered)
+                ok = await model.publishWorldStory(caption: overlay, imageJPEG: rendered, alanInvite: inviteAlan)
             } else if model.storyAudienceCloseFriends {
-                ok = await model.publishCloseFriendsStory(caption: overlay, imageJPEG: rendered)
+                ok = await model.publishCloseFriendsStory(caption: overlay, imageJPEG: rendered, alanInvite: inviteAlan)
             } else {
-                ok = await model.publishFeed(caption: overlay, imageJPEG: rendered, story: true)
+                ok = await model.publishFeed(caption: overlay, imageJPEG: rendered, story: true, alanInvite: inviteAlan)
             }
             publishing = false
             if ok { dismiss() }
@@ -1786,6 +1845,21 @@ struct StoryViewer: View {
                             }
                         }
                     }
+                }
+                if let live, let code = live.alanInviteCode, !code.isEmpty {
+                    Button {
+                        model.jumpToAlanInvite(code: code)
+                        dismiss()
+                    } label: {
+                        Text("Zıpla")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(Color(hex: "07080C"))
+                            .padding(.horizontal, 22)
+                            .padding(.vertical, 10)
+                            .background(Color(hex: "6EE7A8"))
+                            .clipShape(Capsule())
+                    }
+                    .accessibilityLabel(live.alanInviteName.map { "\($0) Alanına zıpla" } ?? "Alan'a zıpla")
                 }
                 HStack(spacing: 12) {
                     TextField("Yanıtla", text: $reply)

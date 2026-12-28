@@ -408,8 +408,24 @@ struct WorldStoryViewer: View {
     private func bottomOverlay(_ story: WorldStory) -> some View {
         let pos = globalStoryPosition
         return VStack(alignment: .leading, spacing: 10) {
-            if !story.caption.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Text(story.caption)
+            if let code = model.storyInviteCode(in: story.caption) {
+                Button {
+                    model.jumpToAlanInvite(code: code)
+                    closeViewer()
+                } label: {
+                    Text("Zıpla")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(Color(hex: "07080C"))
+                        .padding(.horizontal, 22)
+                        .padding(.vertical, 10)
+                        .background(Color(hex: "6EE7A8"))
+                        .clipShape(Capsule())
+                }
+                .accessibilityLabel("Alan'a zıpla")
+            }
+            let visibleCaption = model.visibleStoryCaption(story.caption)
+            if !visibleCaption.isEmpty {
+                Text(visibleCaption)
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.white)
                     .lineLimit(captionExpanded ? 8 : 2)
