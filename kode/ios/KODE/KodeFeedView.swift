@@ -6,7 +6,6 @@ struct KodeFeedView: View {
     @EnvironmentObject var model: AppModel
     @State private var selected: KodeFeedItem?
     @State private var likesItem: KodeFeedItem?
-    @State private var showActivity = false
 
     var body: some View {
         NavigationStack {
@@ -40,12 +39,6 @@ struct KodeFeedView: View {
             .background(model.palette.background)
             .kodeReadableWidth()
             .kodeTabRoot()
-            .onChange(of: model.showFeedActivity) { _, open in
-                if open { showActivity = true; model.showFeedActivity = false }
-            }
-            .sheet(isPresented: $showActivity) {
-                FeedActivityView()
-            }
             .refreshable { await model.refreshFeed() }
             .fullScreenCover(item: $selected) { item in
                 StoryViewer(startID: item.id)
@@ -1251,11 +1244,10 @@ struct FeedLikesSheet: View {
 
 struct FeedActivityView: View {
     @EnvironmentObject var model: AppModel
-    @Environment(\.dismiss) private var dismiss
     @State private var confirmClear = false
 
     var groups: [(String, [FeedActivityItem])] {
-        Dictionary(grouping: model.feedActivity, by: \.postID)
+        Dictionary(grouping: model.feedActivity.filter { NotificationCopy.belongsInInbox(kind: $0.kind) }, by: \.postID)
             .map { ($0.key, $0.value) }
             .sorted { lhs, rhs in
                 let leftUnread = lhs.1.contains { !$0.read }
@@ -1266,137 +1258,100 @@ struct FeedActivityView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                    let missed = model.calls.filter(\.missed)
-                    if groups.isEmpty && missed.isEmpty {
-                        KODEEmptyState(
-                            icon: "bell",
-                            title: "Henüz bildirim yok",
-                            detail: "Beğeniler, arkadaşlık istekleri ve cevapsız aramalar burada toplanır."
-                        )
-                        .listRowBackground(Color.clear)
-                    }
-                    if !missed.isEmpty {
-                        Section("Aramalar") {
-                            ForEach(missed) { call in
-                                Button {
-                                    model.pendingOpenChatID = call.contactID
-                                    model.selectedTab = 0
-                                    dismiss()
-                                } label: {
-                                    KODEPersonRow(name: call.contactName, subtitle: "Sohbete gider")
-                                }
-                                .buttonStyle(KODEPressButtonStyle())
-                                .listRowBackground(model.palette.surface)
-                            }
-                        }
-                    }
-                    if !groups.isEmpty {
-                        Section("Bildirimler") {
-                            ForEach(groups, id: \.0) { postID, rows in
-                                VStack(alignment: .leading, spacing: 8) {
-                                    Button {
-                                        model.markActivityRead(postID: postID)
-                                        if rows.first?.kind == "friend" {
-                                            model.selectedTab = 1
-                                            dismiss()
-                                        } else if rows.first?.kind == "alanInvite" || rows.first?.kind == "groupInvite" {
-                                            if let actor = rows.first?.actorID {
-                                                model.pendingOpenChatID = actor
-                                                model.selectedTab = 0
-                                            }
-                                            dismiss()
-                                        } else if let item = model.feedItems.first(where: { $0.id == postID }) {
-                                            dismiss()
-                                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                                                NotificationCenter.default.post(name: Notification.Name("kode.openFeed"), object: item.id)
-                                            }
-                                        }
-                                    } label: {
-                                        KODEPersonRow(
-                                            name: rows.first?.actorName ?? "KODE",
-                                            personID: rows.first?.actorID,
-                                            subtitle: "\(activityTitle(rows)) · \(activityDestination(rows))",
-                                            unread: rows.contains(where: { !$0.read }) ? 1 : 0
-                                        )
-                                        .opacity(rows.allSatisfy(\.read) ? 0.55 : 1)
-                                    }
-                                    .buttonStyle(KODEPressButtonStyle())
-                                    if rows.first?.kind == "friend", let contact = model.contacts.first(where: { $0.id == postID && $0.friendship == "pendingIn" }) {
-                                        HStack(spacing: 8) {
-                                            Button("Kabul et") { model.acceptFriend(contact) }
-                                                .buttonStyle(KODEPrimaryButtonStyle())
-                                            Button("Reddet") { model.declineFriend(contact) }
-                                                .buttonStyle(KODESecondaryButtonStyle())
-                                        }
-                                        .padding(.horizontal, 14)
-                                        .padding(.bottom, 10)
-                                    }
-                                    if (rows.first?.kind == "alanInvite" || rows.first?.kind == "groupInvite"),
-                                       let invite = model.pendingInvites.first(where: { $0.id == postID && $0.status == "pending" && !$0.outgoing }) {
-                                        HStack(spacing: 8) {
-                                            Button("Katıl") { model.acceptInvite(invite) }
-                                                .buttonStyle(KODEPrimaryButtonStyle())
-                                            Button("Reddet") { model.declineInvite(invite) }
-                                                .buttonStyle(KODESecondaryButtonStyle())
-                                        }
-                                        .padding(.horizontal, 14)
-                                        .padding(.bottom, 10)
-                                    }
-                                }
-                                .contextMenu {
-                                    Button("Okundu yap") { model.markActivityRead() }
-                                    Button("Sil", role: .destructive) {
-                                        model.deleteActivity(postID: postID)
-                                    }
-                                }
-                                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                    Button("Sil", role: .destructive) {
-                                        model.deleteActivity(postID: postID)
-                                    }
-                                }
-                                .listRowBackground(model.palette.surface)
-                            }
-                        }
-                    }
+        VStack(spacing: 0) {
+            HStack {
+                Spacer()
+                Button("Temizle") { confirmClear = true }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(model.palette.accent)
+                    .disabled(model.feedActivity.isEmpty)
             }
-            .scrollContentBackground(.hidden)
-            .background(model.palette.background.ignoresSafeArea())
-            .navigationTitle("Bildirimler")
-            .kodeScrollChrome()
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Temizle") { confirmClear = true }
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(model.palette.accent)
-                        .disabled(model.feedActivity.isEmpty && model.calls.filter(\.missed).isEmpty)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 4) {
+                    if groups.isEmpty {
+                        Text("Henüz bildirim yok")
+                            .font(.caption)
+                            .foregroundStyle(model.palette.secondary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 24)
+                    }
+                    ForEach(groups, id: \.0) { postID, rows in
+                        notificationRow(postID: postID, rows: rows)
+                    }
                 }
-                ToolbarItem(placement: .topBarTrailing) { KCloseButton() }
+                .padding(.horizontal, 10)
+                .padding(.bottom, 10)
             }
-            .confirmationDialog("Tüm bildirimler silinsin mi?", isPresented: $confirmClear, titleVisibility: .visible) {
-                Button("Temizle", role: .destructive) { model.clearNotifications() }
-                Button("Vazgeç", role: .cancel) {}
+        }
+        .background(model.palette.background)
+        .confirmationDialog("Tüm bildirimler silinsin mi?", isPresented: $confirmClear, titleVisibility: .visible) {
+            Button("Temizle", role: .destructive) { model.clearNotifications() }
+            Button("Vazgeç", role: .cancel) {}
+        }
+    }
+
+    private func notificationRow(postID: String, rows: [FeedActivityItem]) -> some View {
+        let item = rows[0]
+        let unread = rows.contains { !$0.read }
+        return VStack(alignment: .leading, spacing: 6) {
+            Button {
+                open(item, postID: postID)
+            } label: {
+                HStack(spacing: 10) {
+                    KAvatar(name: item.actorName, personID: item.actorID, size: 32)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.actorName)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(model.palette.text)
+                            .lineLimit(1)
+                        Text(NotificationCopy.action(kind: item.kind, text: item.text))
+                            .font(.caption)
+                            .foregroundStyle(model.palette.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 6)
+                    Text(NotificationCopy.relativeTime(from: item.createdAt))
+                        .font(.caption2)
+                        .foregroundStyle(model.palette.secondary)
+                    if unread {
+                        Circle()
+                            .fill(model.palette.accent)
+                            .frame(width: 7, height: 7)
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 8)
+                .opacity(unread ? 1 : 0.62)
+            }
+            .buttonStyle(KODEPressButtonStyle())
+            if item.kind == "friend", let contact = model.contacts.first(where: { $0.id == postID && $0.friendship == "pendingIn" }) {
+                HStack(spacing: 8) {
+                    Button("Kabul et") { model.acceptFriend(contact) }
+                        .font(.caption.weight(.semibold))
+                    Button("Reddet") { model.declineFriend(contact) }
+                        .font(.caption.weight(.semibold))
+                }
+                .padding(.leading, 50)
             }
         }
     }
 
-    private func activityTitle(_ rows: [FeedActivityItem]) -> String {
-        let names = rows.map(\.actorName)
-        if rows[0].kind == "friend" { return "Arkadaşlık isteği" }
-        if rows[0].kind == "alanInvite" || rows[0].kind == "groupInvite" { return rows[0].text }
-        if rows[0].kind == "mention" { return "\(names[0]) senden bahsetti" }
-        if rows[0].kind == "comment" { return rows[0].text }
-        if rows[0].kind == "spark" { return "\(names[0]) hikâyene Spark gönderdi" }
-        if names.count == 1 { return "\(names[0]) \(rows[0].text.contains("hikâye") || rows[0].text.localizedCaseInsensitiveContains("spark") || rows[0].text.contains("kıvılcım") ? "hikâyene Spark gönderdi" : "gönderini beğendi")" }
-        if names.count == 2 { return "\(names[0]) ve \(names[1]) beğendi" }
-        return "\(names[0]), \(names[1]) ve \(names.count - 2) kişi beğendi"
-    }
-
-    private func activityDestination(_ rows: [FeedActivityItem]) -> String {
-        if rows.first?.kind == "friend" { return "Kişilere gider" }
-        if rows.first?.kind == "alanInvite" || rows.first?.kind == "groupInvite" { return "Sohbete gider" }
-        return "Akışa gider"
+    private func open(_ item: FeedActivityItem, postID: String) {
+        model.markActivityRead(postID: postID)
+        model.showFeedActivity = false
+        if item.kind == "friend" {
+            model.selectedTab = 1
+        } else if item.kind == "missed" || item.kind == "nudge" {
+            model.pendingOpenChatID = item.actorID
+            model.selectedTab = 0
+        } else if let feed = model.feedItems.first(where: { $0.id == postID }) {
+            model.selectedTab = 2
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                NotificationCenter.default.post(name: Notification.Name("kode.openFeed"), object: feed.id)
+            }
+        }
     }
 }
 

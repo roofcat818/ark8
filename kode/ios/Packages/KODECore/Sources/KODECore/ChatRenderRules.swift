@@ -122,3 +122,55 @@ public enum ScreenShareSafety {
         return fallbackRoot.appendingPathComponent(fallbackFolder, isDirectory: true)
     }
 }
+
+public enum NotificationCopy {
+    /// Group and Alan invites live only as 1:1 chat cards, never in Bildirimler.
+    public static func belongsInInbox(kind: String) -> Bool {
+        kind != "groupInvite" && kind != "alanInvite"
+    }
+
+    public static func action(kind: String, text: String) -> String {
+        switch kind {
+        case "spark", "like":
+            return "Spark gönderdi"
+        case "groupInvite":
+            return "Gruba davet etti · \(inviteTitle(text, fallback: "Grup"))"
+        case "alanInvite":
+            return "Alana davet etti · \(inviteTitle(text, fallback: "Alan"))"
+        case "nudge":
+            return "Titreşim gönderdi"
+        case "missed":
+            return "Cevapsız arama"
+        case "friend":
+            return "Arkadaşlık isteği"
+        case "mention":
+            return "Senden bahsetti"
+        case "comment":
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? "Yorum yaptı" : trimmed
+        default:
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.localizedCaseInsensitiveContains("spark") { return "Spark gönderdi" }
+            if trimmed.localizedCaseInsensitiveContains("titreşim") { return "Titreşim gönderdi" }
+            return trimmed.isEmpty ? "Bildirim" : trimmed
+        }
+    }
+
+    public static func relativeTime(from date: Date, now: Date = Date()) -> String {
+        let seconds = max(0, Int(now.timeIntervalSince(date)))
+        if seconds < 60 { return "şimdi" }
+        if seconds < 3600 { return "\(seconds / 60) dk" }
+        if seconds < 86_400 { return "\(seconds / 3600) sa" }
+        return "\(seconds / 86_400) g"
+    }
+
+    private static func inviteTitle(_ text: String, fallback: String) -> String {
+        var value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        for suffix in [" grup daveti", " Alan daveti", " alan daveti", " Grup daveti"] {
+            if value.hasSuffix(suffix) {
+                value = String(value.dropLast(suffix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+        }
+        return value.isEmpty ? fallback : value
+    }
+}

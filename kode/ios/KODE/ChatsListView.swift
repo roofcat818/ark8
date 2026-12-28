@@ -15,7 +15,6 @@ struct ChatsListView: View {
     @State private var chatQuery = ""
     @State private var unreadOnly = false
     @State private var groupsOnly = false
-    @State private var showActivity = false
     @State private var showCreateGroup = false
     @State private var groupNameDraft = ""
 
@@ -131,9 +130,6 @@ struct ChatsListView: View {
                 .padding(.trailing, 18)
                 .padding(.bottom, 96)
                 .accessibilityLabel("Yeni")
-            }
-            .sheet(isPresented: $showActivity) {
-                FeedActivityView()
             }
             .sheet(isPresented: $showAddFriend) {
                 AddFriendSheet()

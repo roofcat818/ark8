@@ -6,6 +6,7 @@ import KODECore
 struct CallsHistoryView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
+    @State private var showNewCall = false
 
     var body: some View {
         NavigationStack {
@@ -33,9 +34,27 @@ struct CallsHistoryView: View {
             .navigationTitle("Aramalar")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        showNewCall = true
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 16, weight: .semibold))
+                    }
+                    .accessibilityLabel("Yeni arama")
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     KCloseButton()
                 }
+            }
+            .sheet(isPresented: $showNewCall) {
+                CallContactPickerSheet {
+                    showNewCall = false
+                    model.showCallHistory = false
+                }
+                .presentationDetents([.height(420), .medium])
+                .presentationDragIndicator(.visible)
+                .presentationBackground(model.palette.background)
             }
         }
         .presentationDetents([.medium, .large])
@@ -69,6 +88,108 @@ struct CallsHistoryView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
+    }
+}
+
+struct CallContactPickerSheet: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    var onStarted: () -> Void
+    @State private var query = ""
+
+    private var friends: [Contact] {
+        let base = model.contacts.filter { $0.friendship == "friends" && !$0.blocked }
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let filtered = q.isEmpty ? base : base.filter {
+            $0.shownName.localizedCaseInsensitiveContains(q) || $0.username.localizedCaseInsensitiveContains(q)
+        }
+        return filtered.sorted {
+            let leftOffline = $0.displayedPresence == .offline
+            let rightOffline = $1.displayedPresence == .offline
+            if leftOffline != rightOffline { return !leftOffline && rightOffline }
+            return $0.shownName.localizedCaseInsensitiveCompare($1.shownName) == .orderedAscending
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 10) {
+            KTextField(placeholder: "Kişi ara", text: $query)
+                .textInputAutocapitalization(.never)
+                .padding(.horizontal, 14)
+                .padding(.top, 12)
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    if friends.isEmpty {
+                        Text("Kişi yok")
+                            .font(.caption)
+                            .foregroundStyle(model.palette.secondary)
+                            .padding(.vertical, 24)
+                    }
+                    ForEach(friends) { contact in
+                        contactRow(contact)
+                    }
+                }
+                .padding(.bottom, 12)
+            }
+        }
+        .background(model.palette.background)
+    }
+
+    private func contactRow(_ contact: Contact) -> some View {
+        let offline = contact.displayedPresence == .offline
+        return HStack(spacing: 10) {
+            ContactAvatarView(contact: contact, size: 36, showsOnlineDot: true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(contact.shownName)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(model.palette.text)
+                    .lineLimit(1)
+                Text(offline ? "Çevrimdışı" : (contact.presenceNote.isEmpty ? contact.displayedPresence.pillLabel : contact.presenceNote))
+                    .font(.caption)
+                    .foregroundStyle(offline ? model.palette.secondary : model.palette.accent)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 6)
+            Button {
+                start(contact, video: false)
+            } label: {
+                Image(systemName: "phone.fill")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(offline ? model.palette.secondary : model.palette.onAccent)
+                    .frame(width: 34, height: 34)
+                    .background(offline ? model.palette.elevated : model.palette.accent)
+                    .clipShape(Circle())
+            }
+            .disabled(offline)
+            .accessibilityLabel("Ara")
+            Button {
+                start(contact, video: true)
+            } label: {
+                Image(systemName: "video.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(offline ? model.palette.secondary : model.palette.accent)
+                    .frame(width: 34, height: 34)
+                    .background(model.palette.elevated)
+                    .clipShape(Circle())
+            }
+            .disabled(offline)
+            .accessibilityLabel("Görüntülü")
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .opacity(offline ? 0.55 : 1)
+    }
+
+    private func start(_ contact: Contact, video: Bool) {
+        guard contact.displayedPresence != .offline, !contact.blocked else { return }
+        dismiss()
+        onStarted()
+        model.startCall(with: contact)
+        if video {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                model.toggleCallCamera()
+            }
+        }
     }
 }
 

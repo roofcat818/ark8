@@ -58,7 +58,10 @@ extension AppModel {
         feedItems = snap.feedItems.filter { !$0.isExpired }
         feedKeys = snap.feedKeys
         pendingInvites = snap.pendingInvites.filter { !$0.isExpired }
-        feedActivity = snap.feedActivity
+        feedActivity = snap.feedActivity.filter { NotificationCopy.belongsInInbox(kind: $0.kind) }
+        if feedActivity.count != snap.feedActivity.count {
+            persist()
+        }
         messages.removeAll { $0.kind == .notice && $0.text.contains("beğendi") }
         ensureFeedKey()
         watchOwnInbox()
@@ -1874,20 +1877,7 @@ extension AppModel {
         if pendingInvites.contains(where: { $0.id == invite.id }) { return }
         pendingInvites.insert(invite, at: 0)
         appendInviteMessage(invite, contactID: contact.id, outgoing: false)
-        feedActivity.removeAll { $0.id == "invite-\(invite.id)" }
-        feedActivity.insert(
-            FeedActivityItem(
-                id: "invite-\(invite.id)",
-                postID: invite.id,
-                kind: invite.kind == "alan" ? "alanInvite" : "groupInvite",
-                actorID: contact.id,
-                actorName: contact.shownName,
-                text: invite.kind == "alan" ? "\(invite.title) Alan daveti" : "\(invite.title) grup daveti",
-                createdAt: Date(),
-                read: false
-            ),
-            at: 0
-        )
+        feedActivity.removeAll { $0.id == "invite-\(invite.id)" || $0.kind == "groupInvite" || $0.kind == "alanInvite" }
         persist()
     }
 

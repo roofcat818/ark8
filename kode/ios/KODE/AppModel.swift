@@ -153,7 +153,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var pendingInvites: [PendingInvite] = []
     @Published var feedActivity: [FeedActivityItem] = []
     @Published var storyAudience: [String: StoryAudience] = [:]
-    var unreadActivityCount: Int { feedActivity.filter { !$0.read }.count }
+    var unreadActivityCount: Int { feedActivity.filter { !$0.read && NotificationCopy.belongsInInbox(kind: $0.kind) }.count }
 
     let identity: IdentityStore
     let vault: SecureVault

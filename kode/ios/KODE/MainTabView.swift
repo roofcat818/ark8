@@ -11,6 +11,31 @@ struct MainTabView: View {
             tabPage(2) { KodeFeedView() }
             tabPage(3) { AlanlarView() }
             tabPage(4) { SettingsHubView(embedded: true) }
+            if model.showFeedActivity, !model.hidesTabBar {
+                Color.black.opacity(0.18)
+                    .ignoresSafeArea()
+                    .onTapGesture { model.showFeedActivity = false }
+                VStack {
+                    HStack {
+                        Spacer()
+                        FeedActivityView()
+                            .frame(
+                                width: min(320, UIScreen.main.bounds.width - 24),
+                                height: min(UIScreen.main.bounds.height * 0.6, 460)
+                            )
+                            .background(model.palette.background)
+                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                    .stroke(model.palette.hairline, lineWidth: 1)
+                            )
+                            .shadow(color: .black.opacity(0.35), radius: 16, y: 8)
+                            .padding(.trailing, 16)
+                    }
+                    Spacer()
+                }
+                .padding(.top, 8)
+            }
         }
         .animation(KODEMotion.fade, value: model.selectedTab)
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -165,30 +190,30 @@ struct KODEPersistentTopBar: View {
     private var compact: Bool { width <= 375 }
     private var iconSide: CGFloat { width <= 320 ? 32 : (compact ? 36 : 38) }
     private var iconSpacing: CGFloat { width <= 320 ? 2 : 4 }
-    private var barHeight: CGFloat { UIDevice.current.userInterfaceIdiom == .pad ? 64 : 56 }
+    private var barHeight: CGFloat { UIDevice.current.userInterfaceIdiom == .pad ? 68 : (compact ? 58 : 62) }
+    private var logoSide: CGFloat { compact ? 28 : 32 }
+    private var avatarSide: CGFloat { compact ? 34 : 40 }
 
     var body: some View {
         HStack(spacing: 12) {
             Button { model.showSettings = true } label: {
-                HStack(spacing: compact ? 6 : 8) {
-                    KODELogo(size: compact ? 22 : 26)
+                HStack(spacing: compact ? 8 : 10) {
+                    KODELogo(size: logoSide)
                     ZStack {
-                        Circle()
-                            .stroke(model.profile.presence.semanticColor, lineWidth: 2)
-                            .frame(width: compact ? 28 : 32, height: compact ? 28 : 32)
-                        Group {
-                            if let image = model.profileImage() {
-                                Image(uiImage: image).resizable().scaledToFill()
-                            } else {
-                                KAvatar(name: model.ownFeedAuthorName(), size: compact ? 22 : 26)
-                            }
-                        }
-                        .frame(width: compact ? 22 : 26, height: compact ? 22 : 26)
-                        .clipShape(Circle())
-                        .compositingGroup()
+                        RoundedRectangle(cornerRadius: avatarSide * 0.32, style: .continuous)
+                            .fill(Color(hex: "0B111C").opacity(0.55))
+                            .frame(width: avatarSide + 8, height: avatarSide + 8)
+                        KAvatar(
+                            name: model.ownFeedAuthorName(),
+                            personID: model.kodeID,
+                            size: avatarSide,
+                            animated: model.profile.avatarPreset == .spark
+                        )
                     }
+                    .frame(width: avatarSide + 10, height: avatarSide + 10)
                 }
-                .padding(.horizontal, 8)
+                .padding(.leading, 12)
+                .padding(.trailing, 10)
                 .padding(.vertical, 6)
                 .background(Color(hex: "1A2436").opacity(0.92))
                 .clipShape(Capsule())
@@ -204,17 +229,32 @@ struct KODEPersistentTopBar: View {
                     model.showCallHistory = true
                 }
                 topIcon("bell", label: "Bildirimler", badge: model.unreadActivityCount, dotOnly: true) {
-                    model.selectedTab = 2
-                    model.showFeedActivity = true
+                    model.showFeedActivity.toggle()
                 }
                 NowPlayingTopButton(side: iconSide)
                 SparkTopButton(side: iconSide)
             }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 4)
-            .background(Color(hex: "1A2436").opacity(0.92))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background {
+                ZStack {
+                    Capsule().fill(.ultraThinMaterial)
+                    Capsule().fill(
+                        LinearGradient(
+                            colors: [
+                                Color(hex: "064E3B").opacity(0.78),
+                                Color(hex: "0F766E").opacity(0.62),
+                                Color(hex: "134E4A").opacity(0.72)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                }
+            }
             .clipShape(Capsule())
-            .overlay(Capsule().stroke(Color(hex: "243047"), lineWidth: 1))
+            .overlay(Capsule().stroke(Color(hex: "34D399").opacity(0.45), lineWidth: 1))
+            .shadow(color: Color(hex: "14B8A6").opacity(0.28), radius: 8, y: 1)
         }
         .padding(.horizontal, 16)
         .frame(maxWidth: .infinity)
