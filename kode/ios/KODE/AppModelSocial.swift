@@ -361,6 +361,61 @@ extension AppModel {
         relay.put(mailbox: mailbox, id: Hex.encode(Data((0..<16).map { _ in UInt8.random(in: 0...255) })), blob: sealed) { [weak self] ok in
             if storeLocal { self?.markStatus(messageID, ok ? .sent : .failed) }
         }
+        notifyThreadPush(
+            threadID: threadID,
+            messageID: messageID,
+            messageKind: kind,
+            text: text,
+            groupID: groupID,
+            alanID: alanID
+        )
+    }
+
+    private func notifyThreadPush(
+        threadID: String,
+        messageID: String,
+        messageKind: String,
+        text: String,
+        groupID: String?,
+        alanID: String?
+    ) {
+        let members: [GroupMember]
+        if let groupID, let group = groups.first(where: { $0.id == groupID }) {
+            members = group.members
+        } else if let alanID, let alan = alanlar.first(where: { $0.id == alanID }) {
+            members = alan.members
+        } else {
+            return
+        }
+        let split = PushNotificationRules.partitionThreadRecipients(
+            members: members,
+            selfID: kodeID,
+            text: text
+        ) { member in
+            self.relayIdentity(for: member.signingPub)
+                ?? self.contacts.first(where: { $0.id == member.id }).flatMap { self.relayIdentity(for: $0.signingPub) }
+        }
+        let baseKind = PushNotificationRules.threadKind(isGroup: groupID != nil, messageKind: messageKind, text: text)
+        if !split.mentioned.isEmpty {
+            Task {
+                await self.relay.sendPushNotify(
+                    to: split.mentioned,
+                    kind: PushNotificationKind.mention.rawValue,
+                    eventId: "\(messageID):m",
+                    threadId: threadID
+                )
+            }
+        }
+        if !split.regular.isEmpty {
+            Task {
+                await self.relay.sendPushNotify(
+                    to: split.regular,
+                    kind: baseKind.rawValue,
+                    eventId: messageID,
+                    threadId: threadID
+                )
+            }
+        }
     }
 
     func startGroupCall(_ group: KodeGroup, announce: Bool = true, callID: String? = nil) {
@@ -1473,7 +1528,7 @@ extension AppModel {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         wire.body = trimmed.isEmpty ? (quote.spark ? "Hikayene Spark gönderdi" : (quote.caption.isEmpty ? "Gönderi" : quote.caption)) : trimmed
         guard let payload = wire.pack(), let json = String(data: payload, encoding: .utf8) else { return }
-        sendTextPlain(wire.body, to: contact, replyTo: nil, payloadJSON: json)
+        sendTextPlain(wire.body, to: contact, replyTo: nil, payloadJSON: json, suppressPush: wire.spark)
         if wire.spark {
             playSparkCollect(messageID: "out-\(contact.id)-\(wire.postID)", credit: false)
         }
@@ -1501,7 +1556,9 @@ extension AppModel {
         guard item.authorID != kodeID, let contact = contacts.first(where: { $0.id == item.authorID }) else { return }
         let notice = FeedActivityNotice(postID: item.id, kind: kind, text: "\(profile.displayName) \(text)")
         if let data = try? JSONEncoder().encode(notice) {
-            transmit(kind: .alan, body: data, to: contact, replyTo: nil, messageID: nil)
+            let pushOverride: PushNotificationKind? = (kind == "spark" || kind == "like") ? .spark : nil
+            let eventId = "spark:\(item.id.prefix(32)):\(ownRelayIdentity.prefix(12))"
+            transmit(kind: .alan, body: data, to: contact, replyTo: nil, messageID: eventId, pushKindOverride: pushOverride)
         }
     }
 
@@ -2193,10 +2250,10 @@ extension AppModel {
     private func sendInviteCard(_ invite: PendingInvite, to contact: Contact) {
         if invite.kind == "group", let group = invite.group,
            let data = try? JSONEncoder().encode(GroupInviteCard(group: group, inviteID: invite.id, expiresAt: invite.expiresAt)) {
-            transmit(kind: .group, body: data, to: contact, replyTo: nil, messageID: invite.id)
+            transmit(kind: .group, body: data, to: contact, replyTo: nil, messageID: invite.id, pushKindOverride: .invite)
         } else if invite.kind == "alan", let alan = invite.alan,
                   let data = try? JSONEncoder().encode(AlanInviteCard(alan: styledAlanForOutgoing(alan), inviteID: invite.id, expiresAt: invite.expiresAt)) {
-            transmit(kind: .alan, body: data, to: contact, replyTo: nil, messageID: invite.id)
+            transmit(kind: .alan, body: data, to: contact, replyTo: nil, messageID: invite.id, pushKindOverride: .invite)
         }
     }
 
@@ -2407,12 +2464,24 @@ extension AppModel {
     private func shareFeedKeyAndNotice(_ item: KodeFeedItem) {
         let keyCard = FeedKeyCard(authorID: kodeID, feedKey: localFeedKey())
         let notice = FeedNotice(postID: item.id, authorID: kodeID, kind: item.kind)
-        for contact in mutualFeedFriends() {
+        let friends = mutualFeedFriends()
+        for contact in friends {
             if let data = try? JSONEncoder().encode(keyCard) {
                 transmit(kind: .feed, body: data, to: contact, replyTo: nil, messageID: nil)
             }
             if let data = try? JSONEncoder().encode(notice) {
                 transmit(kind: .feed, body: data, to: contact, replyTo: nil, messageID: nil)
+            }
+        }
+        let recipients = friends.compactMap { relayIdentity(for: $0.signingPub) }
+        if !recipients.isEmpty {
+            let eventId = "story:\(item.id.prefix(48))"
+            Task {
+                await self.relay.sendPushNotify(
+                    to: recipients,
+                    kind: PushNotificationKind.story.rawValue,
+                    eventId: eventId
+                )
             }
         }
     }

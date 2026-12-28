@@ -530,6 +530,42 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         }
     }
 
+    func registerPushToken(_ token: String, prefs: [String: Any]? = nil) async {
+        var body: [String: Any] = ["token": token]
+        if let prefs {
+            body["prefs"] = prefs
+        }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            postJSON(path: "/v1/push/register", body: body) { _, _ in
+                continuation.resume()
+            }
+        }
+    }
+
+    func updatePushPrefs(_ prefs: [String: Any]) async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            postJSON(path: "/v1/push/prefs", body: ["prefs": prefs]) { _, _ in
+                continuation.resume()
+            }
+        }
+    }
+
+    func sendPushNotify(to recipients: [String], kind: String, eventId: String? = nil, threadId: String? = nil) async {
+        guard !recipients.isEmpty else { return }
+        var body: [String: Any] = ["to": recipients, "kind": kind]
+        if let eventId, !eventId.isEmpty {
+            body["eventId"] = eventId
+        }
+        if let threadId, !threadId.isEmpty {
+            body["threadId"] = threadId
+        }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            postJSON(path: "/v1/push/notify", body: body) { _, _ in
+                continuation.resume()
+            }
+        }
+    }
+
     func getFeed(id: String) async -> Data? {
         await withCheckedContinuation { continuation in
             postJSON(path: "/v1/feed/get", body: ["id": id]) { ok, json in
