@@ -1008,6 +1008,56 @@ extension AppModel {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    func sparkAdminCommandReply(_ raw: String, alanID: String? = nil) -> (reply: String, pickAlan: Bool, confirmMemberID: String?, confirmAlanID: String?)? {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lower = text.lowercased()
+        let admins = adminAlanlar()
+        if lower.hasPrefix("yeni oda aç") || lower.hasPrefix("yeni oda ac") {
+            guard !admins.isEmpty else { return ("Oda açmak için bir Alan yöneticisi olmalısın.", false, nil, nil) }
+            let name = text.drop(while: { $0 != " " }).dropFirst().trimmingCharacters(in: .whitespacesAndNewlines)
+            let roomName: String
+            if lower.hasPrefix("yeni oda aç ") {
+                roomName = String(text.dropFirst("yeni oda aç ".count)).trimmingCharacters(in: .whitespacesAndNewlines)
+            } else if lower.hasPrefix("yeni oda ac ") {
+                roomName = String(text.dropFirst("yeni oda ac ".count)).trimmingCharacters(in: .whitespacesAndNewlines)
+            } else {
+                roomName = ""
+            }
+            _ = name
+            guard !roomName.isEmpty else { return ("Oda adı yaz: yeni oda aç <ad>", false, nil, nil) }
+            if alanID == nil && admins.count > 1 { return ("Hangi Alan için oda açayım?", true, nil, nil) }
+            guard let alan = admins.first(where: { $0.id == (alanID ?? admins[0].id) }) else {
+                return ("Bu Alan için yetkin yok.", false, nil, nil)
+            }
+            let before = alan.rooms.count
+            addAlanRoom(alanID: alan.id, name: roomName)
+            let after = alanlar.first(where: { $0.id == alan.id })?.rooms.count ?? before
+            if after > before {
+                return ("\(alan.name) alanına \(roomName) odası açıldı.", false, nil, nil)
+            }
+            return (toast ?? "Oda açılamadı.", false, nil, nil)
+        }
+        if lower.hasSuffix(" yönetici yap") || lower.hasSuffix(" yonetici yap") {
+            guard !admins.isEmpty else { return ("Yönetici yapmak için bir Alan yöneticisi olmalısın.", false, nil, nil) }
+            let suffix = lower.hasSuffix(" yönetici yap") ? " yönetici yap" : " yonetici yap"
+            let person = String(text.dropLast(suffix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !person.isEmpty else { return ("Kişi adı yaz: <kişi> yönetici yap", false, nil, nil) }
+            if alanID == nil && admins.count > 1 { return ("Hangi Alan için yönetici yapayım?", true, nil, nil) }
+            guard let alan = admins.first(where: { $0.id == (alanID ?? admins[0].id) }) else {
+                return ("Bu Alan için yetkin yok.", false, nil, nil)
+            }
+            let matches = alan.members.filter {
+                $0.id != kodeID && $0.displayName.localizedCaseInsensitiveContains(person)
+            }
+            if matches.isEmpty { return ("\(alan.name) içinde \(person) bulunamadı.", false, nil, nil) }
+            if matches.count > 1 { return ("Birden fazla eşleşme var. Tam adı yaz.", false, nil, nil) }
+            let member = matches[0]
+            if member.role == .admin { return ("\(member.displayName) zaten yönetici.", false, nil, nil) }
+            return ("\(member.displayName) kişisini \(alan.name) alanında yönetici yapayım mı?", false, member.id, alan.id)
+        }
+        return nil
+    }
+
     func jumpToAlanInvite(code: String) {
         let normalized = AlanInvite.normalize(code)
         selectedTab = 3

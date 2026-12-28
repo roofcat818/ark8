@@ -788,6 +788,11 @@ struct SparkHelperChatView: View {
     @EnvironmentObject var model: AppModel
     @State private var draft = ""
     @State private var log: [(cmd: String, reply: String)] = []
+    @State private var pendingAdminCommand: String?
+    @State private var showAlanPick = false
+    @State private var confirmMemberID: String?
+    @State private var confirmAlanID: String?
+    @State private var confirmText = ""
 
     var body: some View {
         VStack(spacing: 0) {
@@ -846,11 +851,50 @@ struct SparkHelperChatView: View {
         .background(model.palette.background.ignoresSafeArea())
         .navigationTitle("Spark")
         .navigationBarTitleDisplayMode(.inline)
+        .confirmationDialog("Hangi Alan için?", isPresented: $showAlanPick, titleVisibility: .visible) {
+            ForEach(model.adminAlanlar()) { alan in
+                Button(alan.name) {
+                    if let pendingAdminCommand {
+                        applyAdminCommand(pendingAdminCommand, alanID: alan.id)
+                    }
+                }
+            }
+            Button("Vazgeç", role: .cancel) { pendingAdminCommand = nil }
+        }
+        .alert("Yönetici yap", isPresented: Binding(
+            get: { confirmMemberID != nil },
+            set: { if !$0 { confirmMemberID = nil; confirmAlanID = nil } }
+        )) {
+            Button("Vazgeç", role: .cancel) {
+                log.append(("Spark", "Yönetici işlemi iptal edildi."))
+                confirmMemberID = nil
+                confirmAlanID = nil
+            }
+            Button("Onayla") {
+                guard let memberID = confirmMemberID, let alanID = confirmAlanID else { return }
+                model.setAlanMemberRole(memberID, alanID: alanID, role: .admin)
+                let name = model.alanlar.first(where: { $0.id == alanID })?.members.first(where: { $0.id == memberID })
+                if name?.role == .admin {
+                    log.append(("Spark", "\(name?.displayName ?? "Üye") yönetici yapıldı."))
+                } else {
+                    log.append(("Spark", "Yönetici yapılamadı."))
+                }
+                confirmMemberID = nil
+                confirmAlanID = nil
+            }
+        } message: {
+            Text(confirmText)
+        }
     }
 
     private func ask(_ raw: String) {
         let cmd = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cmd.isEmpty else { return }
+        if model.sparkAdminCommandReply(cmd) != nil {
+            applyAdminCommand(cmd, alanID: nil)
+            draft = ""
+            return
+        }
         let reply = SparkHelper.reply(
             command: cmd,
             voice: SparkHelperVoice.from(character: model.activeSparkCharacter),
@@ -858,6 +902,25 @@ struct SparkHelperChatView: View {
         )
         log.append((cmd, reply))
         draft = ""
+    }
+
+    private func applyAdminCommand(_ cmd: String, alanID: String?) {
+        guard let result = model.sparkAdminCommandReply(cmd, alanID: alanID) else { return }
+        if result.pickAlan {
+            pendingAdminCommand = cmd
+            showAlanPick = true
+            log.append((cmd, result.reply))
+            return
+        }
+        if let memberID = result.confirmMemberID, let confirmAlan = result.confirmAlanID {
+            confirmMemberID = memberID
+            confirmAlanID = confirmAlan
+            confirmText = result.reply
+            log.append((cmd, result.reply))
+            return
+        }
+        log.append((cmd, result.reply))
+        pendingAdminCommand = nil
     }
 }
 
