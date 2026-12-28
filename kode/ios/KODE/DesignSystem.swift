@@ -56,17 +56,7 @@ struct KODELogo: View {
     var size: CGFloat = 28
 
     var body: some View {
-        Image("KODELogo")
-            .resizable()
-            .interpolation(.high)
-            .scaledToFit()
-            .frame(width: size, height: size)
-            .clipShape(RoundedRectangle(cornerRadius: size * 0.223, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: size * 0.223, style: .continuous)
-                    .stroke(Color(hex: "2DD4BF").opacity(0.55), lineWidth: max(0.8, size * 0.035))
-            )
-            .shadow(color: Color(hex: "2DD4BF").opacity(0.28), radius: size * 0.16, y: 0)
+        KODEHeaderHexMark(size: size)
             .accessibilityHidden(true)
     }
 }
@@ -1354,8 +1344,9 @@ enum ChatPreview {
         if let quote = message.payloadJSON.flatMap({ FeedQuoteWire.unpack(Data($0.utf8)) }) {
             if quote.spark { return "Spark ✨" }
             if quote.story, JumboEmoji.isJumbo(quote.body) { return "Hikâye \(quote.body)" }
-            if quote.story { return quote.body.isEmpty ? "Hikâye" : quote.body }
-            return quote.caption.isEmpty ? "Gönderi" : quote.caption
+            if quote.story { return quote.body.isEmpty ? "Hikâye" : CommunityCardWire.visibleCaption(quote.body) }
+            let caption = CommunityCardWire.visibleCaption(quote.caption)
+            return caption.isEmpty ? "Gönderi" : caption
         }
         switch message.kind {
         case .voice, .destructedVoice: return "Sesli not"
@@ -1367,7 +1358,7 @@ enum ChatPreview {
             return message.outgoing ? "⚡ Lightning gönderdin" : "⚡ Lightning geldi"
         default: break
         }
-        let text = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = CommunityCardWire.visibleCaption(message.text)
         let lower = text.lowercased()
         if lower.contains("/l/group/") || lower.contains("kode://group/") { return "Grup daveti" }
         if ChatKodeLink.alanCode(in: text) != nil { return "Alan daveti" }

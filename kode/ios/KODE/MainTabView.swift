@@ -169,7 +169,7 @@ struct MainTabView: View {
     private var feedWorldTabButton: some View {
         let onTab = model.selectedTab == 2
         let offersWorld = onTab && !model.showWorldViewer
-        let label = offersWorld ? "K-WORLD" : "Akış"
+        let label = offersWorld ? "KODE World" : "Akış"
         let reduceMotion = model.settings.reduceMotion || UIAccessibility.isReduceMotionEnabled
         return Button {
             KODEHaptics.selection()

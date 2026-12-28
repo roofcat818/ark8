@@ -351,7 +351,7 @@ struct ThreadChatScreen: View {
                     }
                 } else if ChatRenderRules.showsAsPlainText(kind: message.kind.rawValue, text: message.text) {
                     MentionText(
-                        text: message.text,
+                        text: CommunityCardWire.visibleCaption(message.text),
                         color: model.palette.text,
                         accent: model.palette.accent
                     )

@@ -718,7 +718,7 @@ struct AlanRoomChatScreen: View {
         } else if JumboEmoji.isJumbo(message.text) {
             Text(message.text).font(.system(size: 42))
         } else if ChatRenderRules.showsAsPlainText(kind: message.kind.rawValue, text: message.text) {
-            Text(message.text)
+            Text(CommunityCardWire.visibleCaption(message.text))
                 .font(.system(size: model.settings.fontSize))
                 .foregroundStyle(model.palette.text)
         } else {

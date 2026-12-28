@@ -16,6 +16,9 @@ struct KodeWorldScreen: View {
     @State private var kworld = false
     @State private var helperDraft = ""
     @State private var helperLog: [(String, String)] = []
+    @State private var showShare = false
+    @State private var showPost = false
+    @State private var showStory = false
 
     var body: some View {
         NavigationStack {
@@ -45,6 +48,32 @@ struct KodeWorldScreen: View {
             apply(requested)
         }
         .onAppear { apply(model.worldHubRequestedTab) }
+        .sheet(isPresented: $showShare) {
+            FeedShareSheet(
+                onPost: {
+                    showShare = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { showPost = true }
+                },
+                onStory: {
+                    showShare = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { showStory = true }
+                }
+            )
+            .environmentObject(model)
+        }
+        .sheet(isPresented: $showPost) {
+            NewPostView()
+                .environmentObject(model)
+        }
+        .fullScreenCover(isPresented: $showStory) {
+            StoryCreatorView()
+                .environmentObject(model)
+        }
+    }
+
+    private func openComposer() {
+        model.storyAudienceWorld = kworld
+        showShare = true
     }
 
     private var header: some View {
@@ -66,30 +95,48 @@ struct KodeWorldScreen: View {
                 .padding(.vertical, 7)
                 .background(Color(hex: "140D22"))
                 .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+            Button(action: openComposer) {
+                KODEIcon(kind: .plus, size: 16, stroke: 1.9, style: .chrome)
+                    .frame(width: 36, height: 36)
+                    .background(Color(hex: "101218"))
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .stroke(Color(hex: "242938"), lineWidth: 1)
+                    )
+            }
+            .buttonStyle(KODEPressButtonStyle())
+            .accessibilityLabel("Paylaş")
         }
         .padding(.horizontal, 16)
     }
 
     private var panes: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(WorldPane.allCases, id: \.self) { item in
-                    Button {
-                        pane = item
-                    } label: {
-                        Text(item.rawValue)
-                            .font(.caption.weight(.bold))
-                            .kodeFitLabel()
-                            .foregroundStyle(pane == item ? Color(hex: "2DD4BF") : Color(hex: "A1A7B5"))
-                            .padding(.horizontal, 10)
-                            .frame(height: 32)
-                            .background(pane == item ? Color(hex: "112A2B") : Color(hex: "101218"))
-                            .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-                    }
-                    .buttonStyle(KODEPressButtonStyle())
+        VStack(spacing: 6) {
+            paneRow([.akis, .studyo, .magaza])
+            paneRow([.gorevler, .yardimci])
+        }
+        .padding(.horizontal, 16)
+    }
+
+    private func paneRow(_ items: [WorldPane]) -> some View {
+        HStack(spacing: 6) {
+            ForEach(items, id: \.self) { item in
+                Button {
+                    pane = item
+                } label: {
+                    Text(item.rawValue)
+                        .font(.caption.weight(.bold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .foregroundStyle(pane == item ? Color(hex: "2DD4BF") : Color(hex: "A1A7B5"))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 32)
+                        .background(pane == item ? Color(hex: "112A2B") : Color(hex: "101218"))
+                        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
                 }
+                .buttonStyle(KODEPressButtonStyle())
             }
-            .padding(.horizontal, 16)
         }
     }
 
@@ -98,9 +145,9 @@ struct KodeWorldScreen: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
                     scopeChip("Arkadaşlar", on: !kworld) { kworld = false }
-                    scopeChip("K-WORLD", on: kworld) { kworld = true }
+                    scopeChip("KODE World", on: kworld) { kworld = true }
                     Spacer()
-                    Button("Paylaş") { model.showFeedCreateSheet = true }
+                    Button("Paylaş", action: openComposer)
                         .font(.caption.weight(.heavy))
                         .foregroundStyle(Color(hex: "042423"))
                         .padding(.horizontal, 12)
@@ -127,19 +174,35 @@ struct KodeWorldScreen: View {
     private var storyStrip: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
+                Button(action: openComposer) {
+                    VStack(spacing: 4) {
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .stroke(Color(hex: "2DD4BF"), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                            .frame(width: 54, height: 54)
+                            .overlay {
+                                KODEIcon(kind: .plus, size: 18, stroke: 1.8)
+                                    .foregroundStyle(Color(hex: "2DD4BF"))
+                            }
+                        Text("Ekle")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(Color(hex: "A1A7B5"))
+                    }
+                }
+                .buttonStyle(KODEPressButtonStyle())
+                .accessibilityLabel("Hikâye veya gönderi ekle")
                 if kworld {
-                    ForEach(model.worldStories) { story in
+                    ForEach(worldStoryAuthors, id: \.authorID) { group in
                         Button {
-                            model.worldViewerStartAuthorID = story.authorID
+                            model.worldViewerStartAuthorID = group.authorID
                             model.showWorldViewer = true
                         } label: {
-                            storyBubble(name: story.authorName, personID: story.authorID)
+                            storyBubble(name: group.name, personID: group.authorID)
                         }
                         .buttonStyle(KODEPressButtonStyle())
                     }
                 } else {
-                    ForEach(model.feedItems.filter { $0.kind == "story" && !$0.isExpired }) { item in
-                        storyBubble(name: item.authorName, personID: item.authorID)
+                    ForEach(friendStoryAuthors, id: \.authorID) { group in
+                        storyBubble(name: group.name, personID: group.authorID)
                     }
                 }
             }
@@ -235,23 +298,53 @@ struct KodeWorldScreen: View {
         .buttonStyle(KODEPressButtonStyle())
     }
 
+    private var worldStoryAuthors: [(authorID: String, name: String)] {
+        var seen = Set<String>()
+        var groups: [(String, String)] = []
+        for story in model.worldStories where story.expiresAt > Date() {
+            guard seen.insert(story.authorID).inserted else { continue }
+            groups.append((story.authorID, model.shownFeedName(authorID: story.authorID, stored: story.authorName)))
+        }
+        return groups.map { (authorID: $0.0, name: $0.1) }
+    }
+
+    private var friendStoryAuthors: [(authorID: String, name: String)] {
+        var seen = Set<String>()
+        var groups: [(String, String)] = []
+        for item in model.feedItems where item.kind == "story" && !item.isExpired {
+            guard seen.insert(item.authorID).inserted else { continue }
+            groups.append((item.authorID, model.shownFeedName(authorID: item.authorID, stored: item.authorName)))
+        }
+        return groups.map { (authorID: $0.0, name: $0.1) }
+    }
+
     private func storyBubble(name: String, personID: String) -> some View {
         VStack(spacing: 4) {
-            KAvatar(name: name, personID: personID, size: 44, animated: false, staticRender: true)
-                .overlay(Circle().stroke(Color(hex: "C084FC"), lineWidth: 2).padding(-3))
+            Group {
+                if let contact = model.contacts.first(where: { $0.id == personID }) {
+                    ContactAvatarView(contact: contact, size: 48, isAnimated: false, showsOnlineDot: false)
+                } else {
+                    KAvatar(name: name, personID: personID, size: 48, animated: false)
+                }
+            }
+            .overlay(Circle().stroke(Color(hex: "C084FC"), lineWidth: 2).padding(-3))
             Text(name)
                 .font(.caption2)
                 .foregroundStyle(Color(hex: "F3F4F6"))
                 .lineLimit(1)
-                .frame(width: 64)
+                .frame(width: 68)
         }
     }
 
     private func feedCard(_ item: KodeFeedItem) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(item.authorName)
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(Color(hex: "F3F4F6"))
+        let decoded = CommunityCardWire.decode(item.caption)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                storyAvatar(name: model.shownFeedName(authorID: item.authorID, stored: item.authorName), personID: item.authorID, size: 32)
+                Text(model.shownFeedName(authorID: item.authorID, stored: item.authorName))
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(Color(hex: "F3F4F6"))
+            }
             if let data = item.imageJPEG, let image = UIImage(data: data) {
                 Image(uiImage: image)
                     .resizable()
@@ -261,9 +354,14 @@ struct KodeWorldScreen: View {
                     .clipped()
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
-            Text(item.visibleCaption)
-                .font(.subheadline)
-                .foregroundStyle(Color(hex: "F3F4F6"))
+            if !decoded.caption.isEmpty {
+                Text(decoded.caption)
+                    .font(.subheadline)
+                    .foregroundStyle(Color(hex: "F3F4F6"))
+            }
+            if let card = decoded.card {
+                CommunityCardActionRow(card: card, authorID: item.authorID)
+            }
             Button(item.liked ? "Sparklandı" : "Sparkla") { model.sparkFeed(item) }
                 .font(.caption.weight(.heavy))
                 .foregroundStyle(Color(hex: "C084FC"))
@@ -274,13 +372,22 @@ struct KodeWorldScreen: View {
     }
 
     private func worldCard(_ story: WorldStory) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(story.authorName)
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(Color(hex: "F3F4F6"))
-            Text(story.visibleCaption)
-                .font(.subheadline)
-                .foregroundStyle(Color(hex: "F3F4F6"))
+        let decoded = CommunityCardWire.decode(story.caption)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                storyAvatar(name: model.shownFeedName(authorID: story.authorID, stored: story.authorName), personID: story.authorID, size: 32)
+                Text(model.shownFeedName(authorID: story.authorID, stored: story.authorName))
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(Color(hex: "F3F4F6"))
+            }
+            if !decoded.caption.isEmpty {
+                Text(decoded.caption)
+                    .font(.subheadline)
+                    .foregroundStyle(Color(hex: "F3F4F6"))
+            }
+            if let card = decoded.card {
+                CommunityCardActionRow(card: card, authorID: story.authorID)
+            }
             Button {
                 model.worldViewerStartAuthorID = story.authorID
                 model.showWorldViewer = true
@@ -294,6 +401,15 @@ struct KodeWorldScreen: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(hex: "101218"))
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    @ViewBuilder
+    private func storyAvatar(name: String, personID: String, size: CGFloat) -> some View {
+        if let contact = model.contacts.first(where: { $0.id == personID }) {
+            ContactAvatarView(contact: contact, size: size, isAnimated: false, showsOnlineDot: false)
+        } else {
+            KAvatar(name: name, personID: personID, size: size, animated: false)
+        }
     }
 
     private func apply(_ requested: String?) {

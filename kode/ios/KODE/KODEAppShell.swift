@@ -97,9 +97,10 @@ struct KODEAppShell: View {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { model.showStoryCreator = true }
                 }
             )
+            .environmentObject(model)
         }
-        .sheet(isPresented: $model.showNewPost) { NewPostView() }
-        .fullScreenCover(isPresented: $model.showStoryCreator) { StoryCreatorView() }
+        .sheet(isPresented: $model.showNewPost) { NewPostView().environmentObject(model) }
+        .fullScreenCover(isPresented: $model.showStoryCreator) { StoryCreatorView().environmentObject(model) }
     }
 
     private var shellTopBar: some View {

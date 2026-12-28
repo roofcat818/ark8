@@ -331,7 +331,7 @@ struct KWorldHubView: View {
                     model.showFeedCreateSheet = true
                 }
                 shareTile("Masaya Zıpla") { composerKind = .masaJump }
-                shareTile("Pre / Oyun Bul") { composerKind = .preFind }
+                shareTile("Oyun Arkadaşı Bul") { composerKind = .preFind }
                 shareTile("Alan Daveti") { composerKind = .alanInvite }
             }
         }
@@ -693,7 +693,7 @@ struct CommunityCardActionRow: View {
                 Text(card.meta).font(.caption).foregroundStyle(Color(hex: "A1A7B5"))
             }
             Spacer()
-            Button(card.cta) { model.openCommunityCard(card, authorID: authorID) }
+            Button(card.kind == .preFind ? "Oyun Arkadaşı Bul" : card.cta) { model.openCommunityCard(card, authorID: authorID) }
                 .font(.caption.weight(.heavy))
                 .foregroundStyle(Color(hex: "042423"))
                 .padding(.horizontal, 10)

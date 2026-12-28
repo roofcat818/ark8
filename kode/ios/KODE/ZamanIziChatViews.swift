@@ -359,7 +359,7 @@ private struct ZamanIziMessageBody: View {
             } else if MediaCard.parse(message.text) != nil {
                 MediaBubble(message: message)
             } else {
-                Text(message.text)
+                Text(CommunityCardWire.visibleCaption(message.text))
                     .font(.system(size: model.settings.fontSize))
                     .foregroundStyle(Color(hex: "F3F4F6"))
             }

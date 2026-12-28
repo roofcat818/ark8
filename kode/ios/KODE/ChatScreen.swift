@@ -761,7 +761,7 @@ struct ChatScreen: View {
                         .clipShape(RoundedRectangle(cornerRadius: 12))
                 } else {
                         ChatLinkedText(
-                            text: message.text,
+                            text: CommunityCardWire.visibleCaption(message.text),
                             outgoing: message.outgoing,
                             fontSize: model.settings.fontSize,
                             bold: model.settings.boldText,
@@ -1954,9 +1954,10 @@ struct FeedQuoteCard: View {
     }
 
     private var cardSubtitle: String {
-        let body = quote.body.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !body.isEmpty, body != quote.caption, body != cardTitle { return body }
-        if !quote.caption.isEmpty, quote.caption != cardTitle { return quote.caption }
+        let body = CommunityCardWire.visibleCaption(quote.body)
+        let caption = CommunityCardWire.visibleCaption(quote.caption)
+        if !body.isEmpty, body != caption, body != cardTitle { return body }
+        if !caption.isEmpty, caption != cardTitle { return caption }
         return quote.story ? "Hikâye yanıtı" : "Gönderi"
     }
 }

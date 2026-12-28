@@ -2165,7 +2165,7 @@ extension AppModel {
         } else if ChatRenderRules.isVoiceMedia(text) {
             threadNotifPreview = "🎤 Ses İzi"
         } else {
-            threadNotifPreview = KODEStickerWire.previewText(for: text) ?? text
+            threadNotifPreview = KODEStickerWire.previewText(for: text) ?? CommunityCardWire.visibleCaption(text)
         }
         if notify {
             postDecryptedThreadNotification(

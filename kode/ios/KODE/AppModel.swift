@@ -6200,9 +6200,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 haptics.playMistikEffectSound()
             }
             let mentioned = MentionParse.mentioned(text: text, myName: profile.displayName)
-            let notifPreview = kind == .voice ? "🎤 Ses İzi" : (stickerPreview ?? text)
+            let shown = CommunityCardWire.visibleCaption(text)
+            let notifPreview = kind == .voice ? "🎤 Ses İzi" : (stickerPreview ?? shown)
             if mentioned || !isChatMuted(contact.id) {
-                presentIncoming(from: contact, preview: stickerPreview ?? text)
+                presentIncoming(from: contact, preview: stickerPreview ?? shown)
             }
             postDecryptedDMNotification(from: contact, messageID: incomingID, preview: notifPreview, isMention: mentioned)
         }

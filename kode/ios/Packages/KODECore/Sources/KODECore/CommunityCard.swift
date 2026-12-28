@@ -9,7 +9,7 @@ public enum CommunityCardKind: String, Codable, Sendable, Equatable {
         switch self {
         case .masaJump: return "AÇIK MASA"
         case .alanInvite: return "ALAN DAVETİ"
-        case .preFind: return "PRE / OYUN"
+        case .preFind: return "OYUN ARKADAŞI"
         }
     }
 
@@ -17,7 +17,7 @@ public enum CommunityCardKind: String, Codable, Sendable, Equatable {
         switch self {
         case .masaJump: return "Masaya Zıpla"
         case .alanInvite: return "Alana Katıl"
-        case .preFind: return "Pre Ol"
+        case .preFind: return "Oyun Arkadaşı Bul"
         }
     }
 }
@@ -91,25 +91,40 @@ public enum CommunityCardWire {
     }
 
     public static func decode(_ raw: String) -> (caption: String, card: CommunityCardPayload?) {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let start = trimmed.range(of: marker),
-              let end = trimmed.range(of: markerEnd, range: start.upperBound..<trimmed.endIndex) else {
-            return (trimmed, nil)
+        let visible = stripTokens(raw)
+        guard let start = raw.range(of: marker),
+              let end = raw.range(of: markerEnd, range: start.upperBound..<raw.endIndex) else {
+            return (visible, nil)
         }
-        let encoded = String(trimmed[start.upperBound..<end.lowerBound])
-        let before = String(trimmed[..<start.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
-        let after = String(trimmed[end.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
-        let visible = [before, after].filter { !$0.isEmpty }.joined(separator: "\n")
-        guard let data = Data(base64Encoded: encoded),
+        let encoded = String(raw[start.upperBound..<end.lowerBound])
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let data = Data(base64Encoded: encoded, options: [.ignoreUnknownCharacters]),
               let card = try? JSONDecoder().decode(CommunityCardPayload.self, from: data),
               card.v == 1 else {
-            return (visible.isEmpty ? trimmed : visible, nil)
+            return (visible, nil)
         }
         return (visible, card)
     }
 
+    /// Removes every `⟦kode-card:v1:…⟧` payload. Display text must never include the raw token.
+    public static func stripTokens(_ raw: String) -> String {
+        var text = raw
+        while let start = text.range(of: marker) {
+            let search = start.upperBound..<text.endIndex
+            let end = text.range(of: markerEnd, range: search)?.upperBound ?? text.endIndex
+            text.removeSubrange(start.lowerBound..<end)
+        }
+        if let loose = text.range(of: "kode-card:v1:") {
+            let lineStart = text[..<loose.lowerBound].lastIndex(of: "\n").map { text.index(after: $0) } ?? text.startIndex
+            text.removeSubrange(lineStart..<text.endIndex)
+        }
+        return text
+            .replacingOccurrences(of: "\n\n", with: "\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     public static func visibleCaption(_ raw: String) -> String {
-        decode(raw).caption
+        stripTokens(raw)
     }
 
     public static func card(from raw: String) -> CommunityCardPayload? {
