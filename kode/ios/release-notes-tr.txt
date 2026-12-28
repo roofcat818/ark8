@@ -1,0 +1,11 @@
+Build 20
+
+Alanlar & Canlı Masa: Mat obsidyen yeni tasarım. Alanlar şeridi ve sohbet tek ekranda; # işaretleri kaldırıldı.
+
+3 Modlu Canlı Masa: Orta (masa + sohbet), Büyüt (1–4 kişi tek masa, 5–8 kişi iki ayrı 4’lü masa) ve Küçült (tüm sekmelerin üstünde gezen Mini Masa).
+
+Masa Kontrolleri ve Kamera: Masadayken Mikrofon, Hoparlör, Kamera aç/kapa ve Ayrıl her an görünür. Her kişi için canlı oturma süresi ve Spark avatar çerçevesi içinde dairesel kamera görünümü.
+
+Alan Ayarları: Ekranı karartan pencere yerine başlıktan aşağı açılan temiz menü.
+
+Güç Modu: Ana üst bara tek dokunuşluk Güç Modu düğmesi eklendi. Açıldığında tüm Spark avatar, çerçeve, arma ve mağaza animasyonları durur.
