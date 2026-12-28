@@ -793,46 +793,49 @@ struct SparkHelperChatView: View {
     @State private var confirmMemberID: String?
     @State private var confirmAlanID: String?
     @State private var confirmText = ""
+    @State private var sparkStep: SparkAdminStep = .commands
+    @State private var pendingMemberName = ""
+
+    private enum SparkAdminStep: Equatable {
+        case commands
+        case roomAlans
+        case adminAlans
+        case adminMembers(String)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(SparkHelper.privacyLine)
-                        .font(.caption)
-                        .foregroundStyle(model.palette.secondary)
-                    ForEach(SparkHelper.commands, id: \.cmd) { item in
-                        Button {
-                            ask(item.cmd)
-                        } label: {
-                            HStack {
-                                Text(item.cmd)
+                    switch sparkStep {
+                    case .commands:
+                        commandList
+                    case .roomAlans:
+                        alanPickList(title: "Oda açılacak Alan") { alan in
+                            createRoom(in: alan)
+                        }
+                    case .adminAlans:
+                        alanPickList(title: "Yönetici yapılacak Alan") { alan in
+                            sparkStep = .adminMembers(alan.id)
+                        }
+                    case .adminMembers(let alanID):
+                        memberPickList(alanID: alanID)
+                    }
+                    if sparkStep == .commands {
+                        ForEach(Array(log.enumerated()), id: \.offset) { _, entry in
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(entry.cmd)
                                     .font(.caption.weight(.bold))
                                     .foregroundStyle(model.palette.accent)
-                                Text(item.label)
-                                    .font(.caption)
-                                    .foregroundStyle(model.palette.secondary)
-                                Spacer()
+                                Text(entry.reply)
+                                    .font(.subheadline)
+                                    .foregroundStyle(model.palette.text)
                             }
                             .padding(10)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                             .background(model.palette.surface)
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                         }
-                        .buttonStyle(KODEPressButtonStyle())
-                    }
-                    ForEach(Array(log.enumerated()), id: \.offset) { _, entry in
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(entry.cmd)
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(model.palette.accent)
-                            Text(entry.reply)
-                                .font(.subheadline)
-                                .foregroundStyle(model.palette.text)
-                        }
-                        .padding(10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(model.palette.surface)
-                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
                 }
                 .padding(16)
@@ -875,16 +878,104 @@ struct SparkHelperChatView: View {
                 model.setAlanMemberRole(memberID, alanID: alanID, role: .admin)
                 let name = model.alanlar.first(where: { $0.id == alanID })?.members.first(where: { $0.id == memberID })
                 if name?.role == .admin {
+                    model.toast = "\(name?.displayName ?? pendingMemberName) yönetici yapıldı"
                     log.append(("Spark", "\(name?.displayName ?? "Üye") yönetici yapıldı."))
                 } else {
                     log.append(("Spark", "Yönetici yapılamadı."))
                 }
                 confirmMemberID = nil
                 confirmAlanID = nil
+                sparkStep = .commands
             }
         } message: {
             Text(confirmText)
         }
+    }
+
+    private var commandList: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(SparkHelper.commands, id: \.cmd) { item in
+                commandRow(item.cmd, item.label) { ask(item.cmd) }
+            }
+            if !model.adminAlanlar().isEmpty {
+                commandRow("/oda-ac", "Oda Aç") { sparkStep = .roomAlans }
+                commandRow("/yonetici-yap", "Yönetici Yap") { sparkStep = .adminAlans }
+            }
+        }
+    }
+
+    private func commandRow(_ cmd: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                Text(cmd)
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(model.palette.accent)
+                Text(label)
+                    .font(.caption)
+                    .foregroundStyle(model.palette.secondary)
+                Spacer()
+            }
+            .padding(10)
+            .background(model.palette.surface)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(KODEPressButtonStyle())
+    }
+
+    private func alanPickList(title: String, onPick: @escaping (KodeAlan) -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            backButton { sparkStep = .commands }
+            Text(title)
+                .font(.caption.weight(.bold))
+                .foregroundStyle(model.palette.secondary)
+            ForEach(model.adminAlanlar()) { alan in
+                commandRow(alan.name, "\(alan.members.count) üye") { onPick(alan) }
+            }
+        }
+    }
+
+    private func memberPickList(alanID: String) -> some View {
+        let alan = model.alanlar.first(where: { $0.id == alanID })
+        let members = (alan?.members ?? []).filter { $0.id != model.kodeID && $0.role != .admin }
+        return VStack(alignment: .leading, spacing: 10) {
+            backButton { sparkStep = .adminAlans }
+            Text(alan?.name ?? "Üyeler")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(model.palette.secondary)
+            if members.isEmpty {
+                Text("Yönetici yapılabilecek üye yok.")
+                    .font(.subheadline)
+                    .foregroundStyle(model.palette.secondary)
+            }
+            ForEach(members) { member in
+                commandRow(member.displayName, "Üye") {
+                    confirmMemberID = member.id
+                    confirmAlanID = alanID
+                    pendingMemberName = member.displayName
+                    confirmText = "\(member.displayName) yönetici yapılsın mı?"
+                }
+            }
+        }
+    }
+
+    private func backButton(action: @escaping () -> Void) -> some View {
+        Button("Geri", action: action)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(model.palette.accent)
+    }
+
+    private func createRoom(in alan: KodeAlan) {
+        let names = Set(alan.rooms.map(\.name))
+        var number = 1
+        while names.contains("Oda \(number)") { number += 1 }
+        let roomName = "Oda \(number)"
+        let before = alan.rooms.count
+        model.addAlanRoom(alanID: alan.id, name: roomName)
+        let after = model.alanlar.first(where: { $0.id == alan.id })?.rooms.count ?? before
+        if after > before {
+            model.toast = "\(roomName) açıldı"
+        }
+        sparkStep = .commands
     }
 
     private func ask(_ raw: String) {
