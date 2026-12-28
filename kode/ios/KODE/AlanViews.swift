@@ -1053,13 +1053,18 @@ struct AlanRoomChatScreen: View {
     }
 
     private func messageList(alan: KodeAlan) -> some View {
-        let thread = model.messages(for: threadID)
+        let thread = (model.messages(for: threadID) + model.callTimelineMessages(for: threadID)).sorted { $0.createdAt < $1.createdAt }
         return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     ForEach(Array(thread.enumerated()), id: \.element.id) { index, message in
-                        roomBubble(message, alan: alan, collapsed: isCollapsed(thread, at: index))
-                            .id(message.id)
+                        if let call = model.callRecord(forTimelineMessage: message) {
+                            CallSystemLine(call: call)
+                                .id(message.id)
+                        } else {
+                            roomBubble(message, alan: alan, collapsed: isCollapsed(thread, at: index))
+                                .id(message.id)
+                        }
                     }
                     ChatBottomAnchor()
                 }
@@ -1137,18 +1142,30 @@ struct AlanRoomChatScreen: View {
 
     @ViewBuilder
     private func roomBody(_ message: ChatMessage) -> some View {
-        if let card = MediaCard.parse(message.text), card.name.contains("voice") || card.name.hasSuffix(".m4a") {
-            RoomVoiceBubble(message: message)
+        if message.kind == .destructedVoice {
+            Text(TelsizLifecycle.destroyedCopy)
+                .italic()
+                .foregroundStyle(model.palette.secondary)
+        } else if message.outgoing && message.text == TelsizLifecycle.listenedCopy {
+            Text(TelsizLifecycle.listenedCopy)
+                .italic()
+                .foregroundStyle(model.palette.secondary)
+        } else if message.kind == .voice || ChatRenderRules.isVoiceMedia(message.text) {
+            VoiceNoteBubble(message: message)
         } else if MediaCard.parse(message.text) != nil {
             MediaBubble(message: message)
         } else if ChatKodeLink.isRemoteMediaMessage(message.text) {
             GIFBubble(url: GIFProxy.displayURL(message.text))
         } else if JumboEmoji.isJumbo(message.text) {
             Text(message.text).font(.system(size: 42))
-        } else {
+        } else if ChatRenderRules.showsAsPlainText(kind: message.kind.rawValue, text: message.text) {
             Text(message.text)
                 .font(.system(size: model.settings.fontSize))
                 .foregroundStyle(model.palette.text)
+        } else {
+            Text("Medya")
+                .font(.caption)
+                .foregroundStyle(model.palette.secondary)
         }
     }
 
@@ -1156,7 +1173,7 @@ struct AlanRoomChatScreen: View {
         VStack(spacing: 8) {
             if let replyTo {
                 HStack {
-                    Text(replyTo.text).font(.caption).lineLimit(1)
+                    Text(ChatPreview.label(for: replyTo)).font(.caption).lineLimit(1)
                     Spacer()
                     Button("Kapat") { self.replyTo = nil }
                 }
@@ -1181,26 +1198,6 @@ struct AlanRoomChatScreen: View {
                         .padding(.vertical, 4)
                         .overlay(Capsule().stroke(model.palette.hairline))
                 }
-                WalkieHoldButton(
-                    holding: $holding,
-                    cancelArmed: $cancelArmed,
-                    startedAt: $recordStartedAt,
-                    onStart: {
-                        KODEHaptics.soft()
-                        if model.settings.radioChirp { model.haptics.chirp() }
-                        try? model.haptics.startRecording()
-                    },
-                    onFinish: { send in
-                        KODEHaptics.soft()
-                        if send, let recorded = model.haptics.stopRecording(), recorded.duration >= 0.28 {
-                            Task { await model.sendEncryptedMedia(data: recorded.data, name: "voice.m4a", video: false, contact: nil, threadID: threadID) }
-                        } else {
-                            model.haptics.cancelRecording()
-                        }
-                        holding = false
-                        recordStartedAt = nil
-                    }
-                )
                 Button {
                     model.sendAlanRoomText(draft, alan: alan, room: room, replyTo: replyTo?.id)
                     draft = ""
@@ -1211,17 +1208,20 @@ struct AlanRoomChatScreen: View {
                 }
                 .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
+            .foregroundStyle(model.palette.text)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(.ultraThinMaterial)
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .stroke(model.palette.hairline, lineWidth: 1)
+            )
+            .padding(.horizontal, 12)
+            TelsizComposerBar(threadID: threadID, replyTo: replyTo?.id) {
+                replyTo = nil
+            }
         }
-        .foregroundStyle(model.palette.text)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(.ultraThinMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(model.palette.hairline, lineWidth: 1)
-        )
-        .padding(.horizontal, 12)
         .padding(.vertical, 10)
     }
 

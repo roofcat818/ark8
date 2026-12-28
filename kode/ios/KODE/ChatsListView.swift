@@ -40,7 +40,7 @@ struct ChatsListView: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .padding(.horizontal, 16)
-                    .padding(.top, 4)
+                    .padding(.top, 8)
                 HStack(spacing: 8) {
                     KODEChip(title: "Tümü", selected: !unreadOnly && !groupsOnly) { unreadOnly = false; groupsOnly = false }
                     KODEChip(title: "Okunmamış", selected: unreadOnly) { unreadOnly = true; groupsOnly = false }

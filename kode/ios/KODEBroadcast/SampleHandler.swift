@@ -78,7 +78,11 @@ final class SampleHandler: RPBroadcastSampleHandler {
         }
         fd = open(path, O_RDWR)
         guard fd >= 0 else { return }
-        ftruncate(fd, off_t(ScreenShareIPC.fileSize))
+        guard ftruncate(fd, off_t(ScreenShareIPC.fileSize)) == 0 else {
+            close(fd)
+            fd = -1
+            return
+        }
         mappedSize = ScreenShareIPC.fileSize
         let ptr = mmap(nil, mappedSize, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0)
         mapped = (ptr == MAP_FAILED) ? nil : ptr

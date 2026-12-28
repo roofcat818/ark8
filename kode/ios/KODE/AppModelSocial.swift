@@ -321,7 +321,7 @@ extension AppModel {
         let signature = (try? RoomHistoryAuth.sign(RoomHistoryAuth.messageCanonical(item), privateKey: identity.identity.signingPrivate)) ?? Data()
         if storeLocal {
             let meta = GroupSenderMeta(senderID: kodeID, senderName: senderName)
-            messages.append(ChatMessage(
+            messages.append(hydrateMediaMessage(ChatMessage(
                 id: messageID,
                 contactID: threadID,
                 kind: .text,
@@ -337,7 +337,7 @@ extension AppModel {
                 listened: true,
                 collapsed: false,
                 payloadJSON: (try? JSONEncoder().encode(meta)).flatMap { String(data: $0, encoding: .utf8) }
-            ))
+            )))
             persist()
         }
         let blobPlain: Data?
@@ -828,6 +828,143 @@ extension AppModel {
         case "region_not_allowed": return "KODE şu an yalnızca Türkiye'de kullanılabilir."
         case "rate_limited": return "Çok hızlı denendi. Biraz sonra yeniden deneyin."
         default: return story ? "Hikâye yüklenemedi. Yeniden deneyin." : "Gönderi yüklenemedi. Yeniden deneyin."
+        }
+    }
+
+    func acceptWorldRules() {
+        worldRulesAccepted = true
+        UserDefaults.standard.set(true, forKey: "kode.worldRulesAccepted")
+        showWorldRules = false
+    }
+
+    func publishWorldStory(caption: String, imageJPEG: Data) async -> Bool {
+        guard worldRulesAccepted else {
+            showWorldRules = true
+            toast = "KODE World kurallarını kabul etmelisin"
+            return false
+        }
+        guard let compressed = MediaSanitizer.feedJPEG(from: imageJPEG, maxSide: 1280, maxBytes: WorldStories.maxBytes) else {
+            toast = "Fotoğraf hazırlanamadı"
+            return false
+        }
+        let id = UUID().uuidString.replacingOccurrences(of: "-", with: "")
+        let result = await relay.putWorldStory(
+            id: id,
+            name: ownFeedAuthorName(),
+            caption: caption.trimmingCharacters(in: .whitespacesAndNewlines),
+            jpeg: compressed,
+            acceptRules: true
+        )
+        if !result.ok {
+            toast = worldUploadError(result.code)
+            return false
+        }
+        await refreshWorldStories(reset: true)
+        return true
+    }
+
+    private func worldUploadError(_ code: String?) -> String {
+        switch code {
+        case "too_large": return "Fotoğraf sunucu sınırını aşıyor"
+        case "world_daily_limit": return "Bugün en fazla 10 KODE World hikâyesi paylaşabilirsin"
+        case "world_rules_required": return "KODE World kurallarını kabul etmelisin"
+        case "feed_unavailable": return "KODE World şu an kullanılamıyor"
+        case "rate_limited": return "Çok hızlı denendi. Biraz sonra yeniden deneyin."
+        default: return "KODE World hikâyesi yüklenemedi"
+        }
+    }
+
+    func refreshWorldStories(reset: Bool) async {
+        if reset {
+            worldCursor = nil
+            worldStories = []
+        }
+        worldLoading = true
+        defer { worldLoading = false }
+        worldBlockedIDs = Set(await relay.listWorldBlocks())
+        let page = await relay.listWorldStories(cursor: reset ? nil : worldCursor, limit: WorldStories.pageSize)
+        worldCursor = page.nextCursor
+        for row in page.items {
+            guard let id = row["id"] as? String, !worldStories.contains(where: { $0.id == id }) else { continue }
+            let author = row["author"] as? String ?? ""
+            if worldBlockedIDs.contains(author) { continue }
+            worldStories.append(
+                WorldStory(
+                    id: id,
+                    authorID: author,
+                    authorName: row["name"] as? String ?? "KODE",
+                    caption: row["caption"] as? String ?? "",
+                    imageJPEG: nil,
+                    createdAt: Self.worldDate(row["createdAt"]),
+                    expiresAt: Self.worldDate(row["expiresAt"])
+                )
+            )
+        }
+        if let first = worldStories.first {
+            await prefetchWorld(around: first.id)
+        }
+    }
+
+    private static func worldDate(_ value: Any?) -> Date {
+        let raw: Double
+        if let number = value as? Double { raw = number }
+        else if let number = value as? Int { raw = Double(number) }
+        else if let number = value as? NSNumber { raw = number.doubleValue }
+        else { raw = 0 }
+        return Date(timeIntervalSince1970: raw / 1000)
+    }
+
+    func prefetchWorld(around id: String) async {
+        guard let index = worldStories.firstIndex(where: { $0.id == id }) else { return }
+        let targets = [index, index + 1, index + 2].filter { worldStories.indices.contains($0) }
+        for target in targets where worldStories[target].imageJPEG == nil {
+            if let data = await relay.getWorldStory(id: worldStories[target].id) {
+                worldStories[target].imageJPEG = data
+            }
+        }
+        if index >= worldStories.count - 2, worldCursor != nil, !worldLoading {
+            await refreshWorldStories(reset: false)
+        }
+    }
+
+    func deleteWorldStory(_ story: WorldStory) async {
+        guard story.authorID == kodeID else { return }
+        if await relay.deleteWorldStory(id: story.id) {
+            worldStories.removeAll { $0.id == story.id }
+        }
+    }
+
+    func reportWorldStory(_ story: WorldStory, reason: String) async {
+        let result = await relay.reportWorldStory(id: story.id, reason: reason)
+        if result.code == "duplicate_report" {
+            toast = "Bu hikâyeyi zaten şikayet ettin"
+            return
+        }
+        if result.ok {
+            toast = "Şikayet alındı"
+            worldStories.removeAll { $0.id == story.id }
+        } else {
+            toast = "Şikayet gönderilemedi"
+        }
+    }
+
+    func blockWorldAuthor(_ authorID: String) async {
+        worldBlockedIDs.insert(authorID)
+        worldStories.removeAll { $0.authorID == authorID }
+        await relay.setWorldBlock(target: authorID, blocked: true)
+        if let contact = contacts.first(where: { $0.id == authorID }) {
+            setBlocked(contact, true)
+        }
+        toast = "Engellendi"
+    }
+
+    func syncWorldBlock(_ target: String, blocked: Bool) async {
+        await relay.setWorldBlock(target: target, blocked: blocked)
+        if blocked {
+            worldBlockedIDs.insert(target)
+            worldStories.removeAll { $0.authorID == target }
+        } else {
+            worldBlockedIDs.remove(target)
         }
     }
 
@@ -1447,6 +1584,10 @@ extension AppModel {
             }
             return
         }
+        if kind == "voiceListened" {
+            markSenderTelsizListened(targetID ?? text)
+            return
+        }
         if messages.contains(where: { $0.id == messageID }) { return }
         if kind == "avatar", let data = text.data(using: .utf8), let wire = try? JSONDecoder().decode(MemberAvatarWire.self, from: data) {
             applyMemberAvatar(wire)
@@ -1463,7 +1604,7 @@ extension AppModel {
             guard RoomHistoryAuth.verifyMessage(item, senderPublicKey: pub) else { return }
         }
         let meta = GroupSenderMeta(senderID: senderID ?? "", senderName: senderName)
-        messages.append(ChatMessage(
+        messages.append(hydrateMediaMessage(ChatMessage(
             id: messageID,
             contactID: threadID,
             kind: .text,
@@ -1476,10 +1617,10 @@ extension AppModel {
             status: .delivered,
             replyTo: replyTo,
             reaction: nil,
-            listened: true,
+            listened: senderID == kodeID,
             collapsed: false,
             payloadJSON: (try? JSONEncoder().encode(meta)).flatMap { String(data: $0, encoding: .utf8) }
-        ))
+        )))
         if activeChatID == threadID {
             markChatRead(threadID)
         } else {

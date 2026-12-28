@@ -72,7 +72,7 @@ struct MainTabView: View {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { model.showStoryCreator = true }
                 }
             )
-            .presentationDetents([.height(280)])
+            .presentationDetents([.height(420)])
             .presentationDragIndicator(.visible)
             .presentationBackground(model.palette.background)
         }

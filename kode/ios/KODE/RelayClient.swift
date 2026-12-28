@@ -405,6 +405,73 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         }
     }
 
+    func putWorldStory(id: String, name: String, caption: String, jpeg: Data, acceptRules: Bool) async -> (ok: Bool, code: String?) {
+        await withCheckedContinuation { continuation in
+            postJSON(path: "/v1/world/put", body: [
+                "id": id,
+                "name": name,
+                "caption": caption,
+                "b": jpeg.base64EncodedString(),
+                "acceptRules": acceptRules,
+            ]) { ok, json in
+                continuation.resume(returning: (ok, json?["c"] as? String))
+            }
+        }
+    }
+
+    func listWorldStories(cursor: String?, limit: Int) async -> (items: [[String: Any]], nextCursor: String?) {
+        await withCheckedContinuation { continuation in
+            var body: [String: Any] = ["limit": limit]
+            if let cursor { body["cursor"] = cursor }
+            postJSON(path: "/v1/world/list", body: body) { ok, json in
+                continuation.resume(returning: (
+                    (ok ? json?["items"] as? [[String: Any]] : nil) ?? [],
+                    json?["nextCursor"] as? String
+                ))
+            }
+        }
+    }
+
+    func getWorldStory(id: String) async -> Data? {
+        await withCheckedContinuation { continuation in
+            postJSON(path: "/v1/world/get", body: ["id": id]) { ok, json in
+                continuation.resume(returning: ok ? (json?["b"] as? String).flatMap { Data(base64Encoded: $0) } : nil)
+            }
+        }
+    }
+
+    func deleteWorldStory(id: String) async -> Bool {
+        await withCheckedContinuation { continuation in
+            postJSON(path: "/v1/world/delete", body: ["id": id]) { ok, _ in
+                continuation.resume(returning: ok)
+            }
+        }
+    }
+
+    func reportWorldStory(id: String, reason: String) async -> (ok: Bool, code: String?) {
+        await withCheckedContinuation { continuation in
+            postJSON(path: "/v1/world/report", body: ["id": id, "reason": reason]) { ok, json in
+                continuation.resume(returning: (ok, json?["c"] as? String))
+            }
+        }
+    }
+
+    func setWorldBlock(target: String, blocked: Bool) async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            postJSON(path: blocked ? "/v1/world/block" : "/v1/world/unblock", body: ["target": target]) { _, _ in
+                continuation.resume()
+            }
+        }
+    }
+
+    func listWorldBlocks() async -> [String] {
+        await withCheckedContinuation { continuation in
+            postJSON(path: "/v1/world/blocks", body: [:]) { ok, json in
+                continuation.resume(returning: (ok ? json?["blocked"] as? [String] : nil) ?? [])
+            }
+        }
+    }
+
     func registerVoIP(token: String) async {
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             postJSON(path: "/v1/voip/register", body: ["token": token]) { _, _ in

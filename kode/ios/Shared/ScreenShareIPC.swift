@@ -22,7 +22,14 @@ enum ScreenShareIPC {
     static let defaultsStopKey = "kode.screenshare.stop"
 
     static func containerURL() -> URL? {
-        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)
+        if let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup) {
+            return group
+        }
+        let root = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        let fallback = root.appendingPathComponent("kode-screenshare-fallback", isDirectory: true)
+        try? FileManager.default.createDirectory(at: fallback, withIntermediateDirectories: true)
+        return fallback
     }
 
     static func frameFileURL() -> URL? {
@@ -30,7 +37,11 @@ enum ScreenShareIPC {
     }
 
     static func defaults() -> UserDefaults? {
-        UserDefaults(suiteName: appGroup)
+        if FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup) != nil,
+           let suite = UserDefaults(suiteName: appGroup) {
+            return suite
+        }
+        return UserDefaults.standard
     }
 
     static func scaledSize(width: Int, height: Int) -> (Int, Int) {

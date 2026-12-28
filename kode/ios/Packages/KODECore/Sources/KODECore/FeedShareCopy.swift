@@ -15,6 +15,16 @@ public enum FeedShareCopy {
     public static let storyTTL = "12 saat sonra silinir"
     public static let storyTitle = "Hikâye"
     public static let overlayPlaceholder = "Aa"
+    public static let chooseKind = "Ne paylaşmak istersin?"
+    public static let storyCard = "Hikâye"
+    public static let postCard = "Gönderi"
+    public static let storyCardDetail = "12 saat sonra silinir"
+    public static let postCardDetail = "24 saat · yalnızca arkadaşların"
+    public static let audienceTitle = "Hikâyeyi kimler görsün?"
+    public static let audienceFriends = "Kişilerim"
+    public static let audienceFriendsDetail = "Uçtan uca şifreli, yalnızca arkadaşların"
+    public static let audienceWorld = "KODE World"
+    public static let audienceWorldDetail = "Tüm KODE kullanıcılarına açık"
 }
 
 public enum StoryOverlayLayout {

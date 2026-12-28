@@ -72,31 +72,29 @@ struct CallsHistoryView: View {
     }
 }
 
-struct CallHistoryStrip: View {
+struct CallSystemLine: View {
     @EnvironmentObject var model: AppModel
-    let threadID: String
+    let call: CallRecord
 
     var body: some View {
-        let rows = model.calls(for: threadID).prefix(3)
-        if !rows.isEmpty {
-            VStack(alignment: .leading, spacing: 4) {
-                ForEach(Array(rows)) { call in
-                    HStack(spacing: 8) {
-                        Image(systemName: call.missed ? "phone.down.fill" : "phone.fill")
-                            .foregroundStyle(call.missed ? model.palette.danger : model.palette.accent)
-                        Text(call.missed ? "Cevapsız arama" : (call.outgoing ? "Giden arama" : "Gelen arama"))
-                            .font(.caption.weight(.semibold))
-                        Spacer()
-                        Text(call.startedAt, style: .time)
-                            .font(.caption2)
-                            .foregroundStyle(model.palette.secondary)
-                    }
-                }
+        Button {
+            model.callBack(call)
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: CallTimelineCopy.icon(missed: call.missed, outgoing: call.outgoing))
+                Text(CallTimelineCopy.line(missed: call.missed, outgoing: call.outgoing, duration: call.duration))
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(call.missed ? model.palette.danger : model.palette.secondary)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
             .background(model.palette.surface)
+            .clipShape(Capsule())
+            .frame(maxWidth: .infinity)
         }
+        .buttonStyle(KODEPressButtonStyle())
+        .accessibilityLabel(CallTimelineCopy.line(missed: call.missed, outgoing: call.outgoing, duration: call.duration))
+        .accessibilityHint("Geri ara")
     }
 }
 

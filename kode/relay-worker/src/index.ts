@@ -22,6 +22,15 @@ import {
 import { getFeedObject, listFeedByAuthor, listFeedChildren, putFeedObject, type FeedKind } from "./feedstore";
 import { addScore, readScore } from "./score";
 import { purchaseItem, readStore } from "./sparkstore";
+import {
+  deleteWorldStory,
+  getWorldStory,
+  listWorldBlocks,
+  listWorldStories,
+  putWorldStory,
+  reportWorldStory,
+  setWorldBlock,
+} from "./world";
 import { apnsConfigured, isCallID, isIdentityHex, normalizeVoipToken, sendVoipPush } from "./apns";
 import { regionAllowed } from "./geo";
 import { proxyGifFile, rewriteGifItems, searchGifs, type GifItem } from "./gif";
@@ -58,6 +67,8 @@ const PUBLIC_GET = new Set([
 ]);
 
 const FEED_PATHS = new Set(["/v1/feed/put", "/v1/feed/get", "/v1/feed/list", "/v1/score/add", "/v1/score/get", "/v1/store/inventory", "/v1/store/purchase"]);
+
+const WORLD_PATHS = new Set(["/v1/world/put", "/v1/world/get", "/v1/world/list", "/v1/world/delete", "/v1/world/report", "/v1/world/block", "/v1/world/unblock", "/v1/world/blocks"]);
 
 const SFU_PATHS = new Set([
   "/v1/sfu/status",
@@ -165,10 +176,11 @@ export default {
     const isTurn = request.method === "POST" && path === "/v1/turn-credentials";
     const isSfu = request.method === "POST" && SFU_PATHS.has(path);
     const isFeed = request.method === "POST" && FEED_PATHS.has(path);
+    const isWorld = request.method === "POST" && WORLD_PATHS.has(path);
     const isHub = HUB_PATHS.has(path) || isWs;
     const isAccount = request.method === "POST" && (path === "/v1/account/lookup" || path === "/v1/account/password" || path === "/v1/account/delete" || path === "/v1/account/privacy");
     const isVoip = request.method === "POST" && (path === "/v1/voip/register" || path === "/v1/voip/wake");
-    if (!isHub && !isTurn && !isSfu && !isFeed && !isAccount && !isVoip) {
+    if (!isHub && !isTurn && !isSfu && !isFeed && !isWorld && !isAccount && !isVoip) {
       return new Response(null, { status: 404, headers: { "cache-control": "no-store" } });
     }
 
@@ -198,6 +210,11 @@ export default {
     if (isFeed) {
       if (!(await allowIdentity(env, auth.identity))) return json(429, { ok: false, c: "rate_limited" });
       return handleFeed(path, body, env, auth.identity);
+    }
+
+    if (isWorld) {
+      if (!(await allowIdentity(env, auth.identity))) return json(429, { ok: false, c: "rate_limited" });
+      return handleWorld(path, body, env, auth.identity);
     }
 
     if (isVoip) {
@@ -642,6 +659,65 @@ async function handleFeed(path: string, bodyBuf: ArrayBuffer, env: Env, identity
       owned: bought.snapshot.owned,
       catalog: bought.snapshot.catalog,
     });
+  }
+  return json(404, { ok: false, c: "not_found" });
+}
+
+async function handleWorld(path: string, bodyBuf: ArrayBuffer, env: Env, identity: string): Promise<Response> {
+  const body = parseJson(bodyBuf);
+  if (path === "/v1/world/put") {
+    const id = typeof body.id === "string" ? body.id : "";
+    const name = typeof body.name === "string" ? body.name : "";
+    const caption = typeof body.caption === "string" ? body.caption : "";
+    const b64 = typeof body.b === "string" ? body.b : "";
+    let bytes: Uint8Array;
+    try {
+      bytes = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
+    } catch {
+      return json(400, { ok: false, c: "bad_world" });
+    }
+    const stored = await putWorldStory(env, identity, { id, name, caption, bytes, acceptRules: body.acceptRules === true });
+    if (!stored.ok) return json(stored.status, { ok: false, c: stored.c });
+    return jsonBody(200, { ok: true, item: stored.item });
+  }
+  if (path === "/v1/world/list") {
+    const cursor = typeof body.cursor === "string" ? body.cursor : undefined;
+    const limit = typeof body.limit === "number" ? body.limit : 8;
+    const listed = await listWorldStories(env, identity, cursor, Math.min(20, Math.max(1, limit)));
+    if (!listed.ok) return json(listed.status, { ok: false, c: listed.c });
+    return jsonBody(200, { ok: true, items: listed.items, nextCursor: listed.nextCursor });
+  }
+  if (path === "/v1/world/get") {
+    const id = typeof body.id === "string" ? body.id : "";
+    const got = await getWorldStory(env, identity, id);
+    if (!got.ok) return json(got.status, { ok: false, c: got.c });
+    let binary = "";
+    for (const byte of got.bytes) binary += String.fromCharCode(byte);
+    return jsonBody(200, { ok: true, item: got.item, b: btoa(binary) });
+  }
+  if (path === "/v1/world/delete") {
+    const id = typeof body.id === "string" ? body.id : "";
+    const removed = await deleteWorldStory(env, identity, id);
+    if (!removed.ok) return json(removed.status, { ok: false, c: removed.c });
+    return jsonBody(200, { ok: true });
+  }
+  if (path === "/v1/world/report") {
+    const id = typeof body.id === "string" ? body.id : "";
+    const reason = typeof body.reason === "string" ? body.reason : "";
+    const reported = await reportWorldStory(env, identity, id, reason);
+    if (!reported.ok) return json(reported.status, { ok: false, c: reported.c });
+    return jsonBody(200, { ok: true, hidden: reported.hidden });
+  }
+  if (path === "/v1/world/block" || path === "/v1/world/unblock") {
+    const target = typeof body.target === "string" ? body.target.toLowerCase() : "";
+    const blocked = await setWorldBlock(env, identity, target, path.endsWith("/block"));
+    if (!blocked.ok) return json(blocked.status, { ok: false, c: blocked.c });
+    return jsonBody(200, { ok: true });
+  }
+  if (path === "/v1/world/blocks") {
+    const listed = await listWorldBlocks(env, identity);
+    if (!listed.ok) return json(listed.status, { ok: false, c: listed.c });
+    return jsonBody(200, { ok: true, blocked: listed.blocked });
   }
   return json(404, { ok: false, c: "not_found" });
 }

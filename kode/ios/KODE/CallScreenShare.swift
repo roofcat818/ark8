@@ -53,7 +53,7 @@ final class CallScreenShare: NSObject {
     }
 
     private func readBroadcastFrame() {
-        guard let dir = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: KODEIdentifiers.appGroup) else { return }
+        guard let dir = ScreenShareIPC.containerURL() else { return }
         let active = (try? String(contentsOf: dir.appendingPathComponent("kode-screen.active"), encoding: .utf8)) == "1"
         guard active else { return }
         let seq = (try? String(contentsOf: dir.appendingPathComponent("kode-screen.seq"), encoding: .utf8)) ?? ""

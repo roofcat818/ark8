@@ -669,6 +669,8 @@ final class KODECoreTests: XCTestCase {
         XCTAssertFalse(FriendshipRepair.shouldSurfaceRepair(decryptStillFailing: true, messagingWorks: true))
         XCTAssertTrue(FriendshipRepair.shouldSurfaceRepair(decryptStillFailing: true, messagingWorks: false))
         XCTAssertFalse(FriendshipRepair.shouldSurfaceRepair(decryptStillFailing: false, messagingWorks: false))
+        XCTAssertFalse(FriendshipRepair.shouldNotifyRepair())
+        XCTAssertFalse(FriendshipRepair.shouldSurfaceRepair(decryptStillFailing: true, messagingWorks: true))
         XCTAssertTrue(FriendshipRepair.shouldClearRepair(keysUpdated: true, decrypted: false))
         XCTAssertTrue(FriendshipRepair.shouldClearRepair(keysUpdated: false, decrypted: true))
         XCTAssertFalse(FriendshipRepair.shouldClearRepair(keysUpdated: false, decrypted: false))
@@ -1265,6 +1267,36 @@ final class KODECoreTests: XCTestCase {
         XCTAssertNil(ChatKodeLink.alanCode(in: "Hikayene Spark gönderdi"))
         XCTAssertNil(ChatKodeLink.profileUsername(in: "https://example.com/naber"))
         XCTAssertTrue(ChatKodeLink.isRemoteMediaMessage("https://media.giphy.com/media/abc/giphy.gif"))
+        let mediaKey = Data(repeating: 7, count: 32).base64EncodedString()
+        let voiceCard = "kode-media:abc123:\(mediaKey):voice.m4a"
+        let photoCard = "kode-media:abc123:\(mediaKey):photo.jpg"
+        for chatType in ["direct", "group", "alan"] {
+            XCTAssertFalse(ChatRenderRules.showsAsPlainText(kind: "text", text: voiceCard), chatType)
+            XCTAssertFalse(ChatRenderRules.showsAsPlainText(kind: "text", text: photoCard), chatType)
+            XCTAssertEqual(ChatRenderRules.mediaDisplay(text: voiceCard), .voice, chatType)
+            XCTAssertTrue(ChatRenderRules.isVoiceMedia(voiceCard), chatType)
+        }
+        XCTAssertTrue(ChatRenderRules.showsAsPlainText(kind: "text", text: "naber"))
+        XCTAssertFalse(ChatRenderRules.showsAsPlainText(kind: "text", text: "kode-media:broken"))
+        XCTAssertEqual(TelsizLifecycle.maxDuration, 120)
+        XCTAssertTrue(TelsizLifecycle.shouldAutoStop(duration: 120))
+        XCTAssertFalse(TelsizLifecycle.shouldAutoStop(duration: 12))
+        let ended = Date(timeIntervalSince1970: 2_000)
+        XCTAssertFalse(TelsizLifecycle.shouldDestructAfterPlayback(playbackEndedAt: ended, lastReplayAt: nil, now: ended.addingTimeInterval(4)))
+        XCTAssertTrue(TelsizLifecycle.shouldDestructAfterPlayback(playbackEndedAt: ended, lastReplayAt: nil, now: ended.addingTimeInterval(5)))
+        XCTAssertFalse(TelsizLifecycle.shouldDestructAfterPlayback(playbackEndedAt: ended, lastReplayAt: ended.addingTimeInterval(1), now: ended.addingTimeInterval(6)))
+        XCTAssertEqual(TelsizLifecycle.destroyedCopy, "Telsiz mesajı imha edildi")
+        XCTAssertEqual(TelsizLifecycle.listenedCopy, "Dinlendi")
+        XCTAssertEqual(CallTimelineCopy.line(missed: false, outgoing: false, duration: 120), "Gelen arama · 2 dk")
+        XCTAssertEqual(CallTimelineCopy.line(missed: false, outgoing: true, duration: 118), "Giden arama · 2 dk")
+        XCTAssertEqual(CallTimelineCopy.line(missed: true, outgoing: false, duration: 0), "Cevapsız arama")
+        XCTAssertTrue(ScreenShareSafety.shareContinues(liveActivityStarted: false, appGroupAvailable: false))
+        let fallback = ScreenShareSafety.resolvedContainer(groupURL: nil, fallbackRoot: URL(fileURLWithPath: "/tmp/kode"))
+        XCTAssertEqual(fallback.path, "/tmp/kode/kode-screenshare-fallback")
+        XCTAssertEqual(
+            ScreenShareSafety.resolvedContainer(groupURL: URL(fileURLWithPath: "/tmp/group"), fallbackRoot: URL(fileURLWithPath: "/tmp/kode")).path,
+            "/tmp/group"
+        )
         XCTAssertEqual(KodeLinkConfig.KODE_LINK_BASE, "https://k.kode-relay.workers.dev")
         XCTAssertTrue(CallSignaling.allowedTypes.contains("screen"))
         let created = Date(timeIntervalSince1970: 1_000)
@@ -1295,6 +1327,16 @@ final class KODECoreTests: XCTestCase {
         XCTAssertEqual(SparkStoreCatalog.sparkAvatarFinalPrice, 50)
         XCTAssertEqual(SparkStoreCatalog.sparkAvatarTestPrice, 1)
         XCTAssertEqual(SparkStoreCatalog.sparkAvatarPrice, SparkStoreCatalog.sparkAvatarTestPrice)
+    }
+
+    func testWorldStoryModerationConstants() {
+        XCTAssertEqual(WorldStories.dailyLimit, 10)
+        XCTAssertEqual(WorldStories.hideAfterReports, 3)
+        XCTAssertEqual(WorldStories.ttl, 12 * 60 * 60)
+        XCTAssertEqual(WorldStories.reasons, ["uygunsuz", "taciz", "spam", "siddet", "diger"])
+        XCTAssertEqual(WorldStories.turkishReason("siddet"), "Şiddet")
+        XCTAssertEqual(FeedShareCopy.audienceWorld, "KODE World")
+        XCTAssertEqual(FeedShareCopy.audienceFriends, "Kişilerim")
     }
 
     func testSpotifyPKCEAndPlaybackParsing() {

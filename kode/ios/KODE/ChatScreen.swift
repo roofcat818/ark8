@@ -61,7 +61,6 @@ struct ChatScreen: View {
                 .background(model.palette.elevated)
             }
             securityPill
-            CallHistoryStrip(threadID: contact.id)
             ScrollViewReader { proxy in
                 ScrollView {
                     threadStack
@@ -203,9 +202,6 @@ struct ChatScreen: View {
             }
         }
         .overlay {
-            if holding { waveformOverlay }
-        }
-        .overlay {
             if let actionMessage {
                 MessageActionBar(
                     message: actionMessage,
@@ -332,6 +328,11 @@ struct ChatScreen: View {
                 .id(message.id)
                 .snappyAppear()
                 .modifier(ChatEmojiFXHost(message: message, effect: $chatEmojiFX, trigger: $chatEmojiFXTick))
+                .onAppear {
+                    if ChatRenderRules.isLegacyNudge(kind: message.kind.rawValue, text: message.text) {
+                        chatEmojiFX = nil
+                    }
+                }
                 .gesture(replySwipe(message))
             }
             ChatBottomAnchor()
@@ -339,7 +340,8 @@ struct ChatScreen: View {
     }
 
     private var visibleThread: [ChatMessage] {
-        ChatTimeline.collapseScreenshotNotices(model.messages(for: contact.id))
+        let messages = ChatTimeline.collapseScreenshotNotices(model.messages(for: contact.id))
+        return (messages + model.callTimelineMessages(for: contact.id)).sorted { $0.createdAt < $1.createdAt }
     }
 
     @ViewBuilder
@@ -543,15 +545,24 @@ struct ChatScreen: View {
                     }
                 }
                 if message.kind == .destructedVoice {
-                    Text(model.t("chat.listened"))
+                    Text(TelsizLifecycle.destroyedCopy)
                         .italic()
                         .foregroundStyle(model.palette.secondary)
                         .padding(10)
                         .background(model.palette.surface)
                         .clipShape(RoundedRectangle(cornerRadius: 12))
                         .transition(.asymmetric(insertion: .opacity, removal: .move(edge: .leading).combined(with: .opacity)))
-                } else if message.kind == .voice {
-                    VoiceNoteBubble(message: message)
+                } else if message.kind == .voice || ChatRenderRules.isVoiceMedia(message.text) {
+                    if message.outgoing && message.text == TelsizLifecycle.listenedCopy {
+                        Text(TelsizLifecycle.listenedCopy)
+                            .italic()
+                            .foregroundStyle(model.palette.secondary)
+                            .padding(10)
+                            .background(model.palette.surface)
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                    } else {
+                        VoiceNoteBubble(message: message)
+                    }
                 } else if message.kind == .videoNote {
                     VideoNoteBubble(message: message)
                 } else if message.kind == .text, ChatKodeLink.isRemoteMediaMessage(message.text) {
@@ -572,6 +583,8 @@ struct ChatScreen: View {
                         personID: message.outgoing ? model.kodeID : contact.id,
                         name: message.outgoing ? (model.profile.displayName.isEmpty ? "Sen" : model.profile.displayName) : model.displayName(for: contact)
                     )
+                } else if let call = model.callRecord(forTimelineMessage: message) {
+                    CallSystemLine(call: call)
                 } else if message.kind == .system {
                     Text(message.text)
                         .font(.caption.weight(.semibold))
@@ -597,8 +610,12 @@ struct ChatScreen: View {
                         .background(model.palette.surface)
                         .clipShape(RoundedRectangle(cornerRadius: 14))
                 } else if let card = MediaCard.parse(message.text) {
-                    MediaBubble(message: message)
-                        .accessibilityLabel(card.name)
+                    if ChatRenderRules.isVoiceMedia(message.text) {
+                        VoiceNoteBubble(message: message)
+                    } else {
+                        MediaBubble(message: message)
+                            .accessibilityLabel(card.name)
+                    }
                 } else if let preview = message.payloadJSON.flatMap({ LinkPreviewWire.unpack(Data($0.utf8)) }) {
                     VStack(alignment: message.outgoing ? .trailing : .leading, spacing: 6) {
                         ChatLinkedText(
@@ -617,8 +634,8 @@ struct ChatScreen: View {
                         .font(.system(size: 46))
                         .padding(.horizontal, 2)
                         .background(Color.clear)
-                } else if message.kind != .text && message.kind != .system {
-                    Text("Mesaj")
+                } else if !ChatRenderRules.showsAsPlainText(kind: message.kind.rawValue, text: message.text) {
+                    Text("Medya")
                         .font(.caption)
                         .foregroundStyle(model.palette.secondary)
                         .padding(10)
@@ -771,55 +788,22 @@ struct ChatScreen: View {
                     .stroke(model.palette.hairline, lineWidth: 1)
             )
             .padding(.horizontal, 12)
-            HStack(spacing: 10) {
-                WalkieHoldButton(
-                    holding: $holding,
-                    cancelArmed: $cancelArmed,
-                    startedAt: $recordStartedAt,
-                    onStart: {
-                        model.destructListenedVoiceIfNeeded(contactID: contact.id, replyStarted: true)
-                        model.sendActivity(.recordingAudio, to: contact)
-                        KODEHaptics.soft()
-                        if model.settings.radioChirp { model.haptics.chirp() }
-                        try? model.haptics.startRecording()
-                    },
-                    onFinish: { send in
-                        KODEHaptics.soft()
-                        if send, let recorded = model.haptics.stopRecording(), recorded.duration >= 0.28 {
-                            model.sendVoice(recorded.data, to: contact, duration: recorded.duration, waveform: recorded.samples, replyTo: replyTo?.id)
-                            replyTo = nil
-                        } else {
-                            model.haptics.cancelRecording()
-                            model.sendActivity(.idle, to: contact)
-                        }
-                        recordStartedAt = nil
-                    }
-                )
-                Text("Bas-konuş")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(model.palette.secondary)
-                Spacer()
-                NudgeComposerButton(contact: contact)
-                Text("Titreşim")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(model.palette.secondary)
-            }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 8)
-            .onChange(of: draft) { _, value in
-                if !value.isEmpty {
-                    model.destructListenedVoiceIfNeeded(contactID: contact.id, replyStarted: true)
-                    model.sendActivity(.typing, to: contact)
-                } else {
-                    model.sendActivity(.idle, to: contact)
-                }
-                if model.settings.enterToSend, value.contains("\n") {
-                    sendDraft()
-                }
+            TelsizComposerBar(contact: contact, replyTo: replyTo?.id) {
+                replyTo = nil
             }
         }
         .background(model.palette.surface)
         .foregroundStyle(model.palette.text)
+        .onChange(of: draft) { _, value in
+            if !value.isEmpty {
+                model.sendActivity(.typing, to: contact)
+            } else {
+                model.sendActivity(.idle, to: contact)
+            }
+            if model.settings.enterToSend, value.contains("\n") {
+                sendDraft()
+            }
+        }
     }
 
     private var radioGesture: some Gesture {
@@ -1349,75 +1333,91 @@ struct ContactDetailSheet: View {
     @Environment(\.dismiss) private var dismiss
     let contact: Contact
     var editNickname: () -> Void
+    @State private var confirmClear = false
+    @State private var confirmDelete = false
+    @State private var confirmBlock = false
+    @State private var confirmReport = false
+
+    private var live: Contact {
+        model.contacts.first(where: { $0.id == contact.id }) ?? contact
+    }
+
+    private var isFriend: Bool {
+        live.friendship == "friends" || live.friendship.isEmpty
+    }
+
+    private var slogan: String {
+        guard !live.aboutHidden else { return "" }
+        let bio = live.bio.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !bio.isEmpty { return bio }
+        return live.presenceNote.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 
     var body: some View {
         NavigationStack {
-            List {
-                Section {
-                    HStack(spacing: 12) {
-                        ContactAvatarView(contact: contact, size: 52)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(contact.shownName).font(.headline)
-                            if !contact.username.isEmpty && !contact.hideUsername {
-                                Text("@\(contact.username)").font(.caption).foregroundStyle(model.palette.secondary)
-                            }
-                            Text(contact.presenceLine.isEmpty ? contact.displayedPresence.pillLabel : contact.presenceLine)
-                                .font(.caption)
-                                .foregroundStyle(model.palette.secondary)
-                            if !contact.aboutHidden, !contact.bio.isEmpty {
-                                Text(contact.bio)
-                                    .font(.caption2)
-                                    .foregroundStyle(model.palette.secondary)
-                            }
-                            NowPlayingLine(track: contact.aboutHidden ? nil : contact.nowPlaying)
+            ScrollView {
+                VStack(spacing: 18) {
+                    hero
+                    quickActions
+                    if !isFriend {
+                        detailButton("Kişilere ekle", icon: "person.badge.plus") {
+                            Task { await model.addFriend(username: live.username) }
                         }
+                        .padding(.horizontal, 16)
                     }
+                    KODEGroupedCard(title: "Kişi") {
+                        detailButton("Takma ad düzenle", icon: "pencil") {
+                            dismiss()
+                            editNickname()
+                        }
+                        KODEHairline()
+                        if let link = live.username.isEmpty || live.hideUsername ? nil : KodeLink.profileURL(username: live.username) {
+                            ShareLink(item: link) {
+                                detailLabel("Profil bağlantısı paylaş", icon: "square.and.arrow.up")
+                            }
+                            KODEHairline()
+                        }
+                        Toggle(isOn: Binding(
+                            get: { live.hideUsername },
+                            set: { model.setHideUsername(live, $0) }
+                        )) {
+                            detailLabel("Bu kişiden KODE ADI’nı gizle", icon: "eye.slash")
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .tint(model.palette.accent)
+                    }
+                    KODEGroupedCard(title: "Sohbet") {
+                        detailButton(live.archived ? "Arşivden çıkar" : "Arşivle", icon: "archivebox") {
+                            model.setArchived(live, !live.archived)
+                            dismiss()
+                        }
+                        KODEHairline()
+                        Toggle(isOn: Binding(
+                            get: { model.isNudgeMuted(live.id) },
+                            set: { model.setNudgeMuted(live.id, muted: $0) }
+                        )) {
+                            detailLabel("Titreşimleri sessize al", icon: "bell.slash")
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .tint(model.palette.accent)
+                        KODEHairline()
+                        detailButton("Sohbeti temizle", icon: "eraser") { confirmClear = true }
+                    }
+                    dangerCard
                 }
-                Section {
-                    Button(contact.localNickname.isEmpty ? "Kişilere ekle / Takma ad düzenle" : "Takma ad düzenle") {
-                        dismiss()
-                        editNickname()
-                    }
-                    Button("Sohbeti temizle") {
-                        model.clearChat(contact)
-                        dismiss()
-                    }
-                    Button("Sohbeti sil", role: .destructive) {
-                        model.deleteChat(contact)
-                        dismiss()
-                    }
-                    Toggle("Bu kişiden KODE ADI’nı gizle", isOn: Binding(
-                        get: { contact.hideUsername },
-                        set: { model.setHideUsername(contact, $0) }
-                    ))
-                    Button(contact.archived ? "Arşivden çıkar" : "Arşivle") {
-                        model.setArchived(contact, !contact.archived)
-                        dismiss()
-                    }
-                    Button(contact.blocked ? "Engeli kaldır" : "Engelle", role: contact.blocked ? nil : .destructive) {
-                        model.setBlocked(contact, !contact.blocked)
-                        dismiss()
-                    }
-                    Button("Mesaj") { dismiss() }
-                    Button("Ara") {
-                        dismiss()
-                        model.startCall(with: contact)
-                    }
-                    Toggle("Titreşimleri sessize al", isOn: Binding(
-                        get: { model.isNudgeMuted(contact.id) },
-                        set: { model.setNudgeMuted(contact.id, muted: $0) }
-                    ))
-                    Button("Bildir") {
-                        dismiss()
-                        model.reportTarget = contact.shownName
-                    }
-                    if let link = contact.username.isEmpty ? nil : KodeLink.profileURL(username: contact.username) {
-                        ShareLink(item: link) { Text("Profil bağlantısı") }
-                    }
-                }
+                .padding(.top, 8)
+                .padding(.bottom, 28)
             }
-            .scrollContentBackground(.hidden)
-            .background(model.palette.background)
+            .background(
+                LinearGradient(
+                    colors: [Color(hex: "0B111C"), Color(hex: "131B29"), Color(hex: "0B111C")],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .ignoresSafeArea()
+            )
             .navigationTitle("Kişi Detayı")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1425,8 +1425,181 @@ struct ContactDetailSheet: View {
                     KCloseButton()
                 }
             }
+            .confirmationDialog("Sohbeti temizle", isPresented: $confirmClear, titleVisibility: .visible) {
+                Button("Sohbeti temizle", role: .destructive) {
+                    model.clearChat(live)
+                    dismiss()
+                }
+                Button("Vazgeç", role: .cancel) {}
+            }
+            .confirmationDialog("Sohbeti sil", isPresented: $confirmDelete, titleVisibility: .visible) {
+                Button("Sohbeti sil", role: .destructive) {
+                    model.deleteChat(live)
+                    dismiss()
+                }
+                Button("Vazgeç", role: .cancel) {}
+            }
+            .confirmationDialog(live.blocked ? "Engeli kaldır" : "Engelle", isPresented: $confirmBlock, titleVisibility: .visible) {
+                Button(live.blocked ? "Engeli kaldır" : "Engelle", role: live.blocked ? nil : .destructive) {
+                    model.setBlocked(live, !live.blocked)
+                    dismiss()
+                }
+                Button("Vazgeç", role: .cancel) {}
+            }
+            .confirmationDialog("Bildir", isPresented: $confirmReport, titleVisibility: .visible) {
+                Button("Bildir", role: .destructive) {
+                    model.reportTarget = live.shownName
+                    dismiss()
+                }
+                Button("Vazgeç", role: .cancel) {}
+            }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private var hero: some View {
+        VStack(spacing: 10) {
+            ZStack {
+                Circle()
+                    .fill(model.palette.elevated)
+                    .frame(width: 118, height: 118)
+                    .shadow(color: Color(hex: "22C55E").opacity(0.22), radius: 18)
+                KAvatar(
+                    name: live.shownName,
+                    personID: live.id,
+                    size: 96,
+                    animated: model.usesSparkAvatar(contact: live) && !model.settings.reduceMotion
+                )
+            }
+            Text(live.shownName)
+                .font(KODEType.title)
+                .foregroundStyle(model.palette.text)
+            if !live.username.isEmpty && !live.hideUsername {
+                Text("@\(live.username)")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(model.palette.secondary)
+            }
+            Text(live.displayedPresence.pillLabel)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(model.palette.text)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(model.palette.elevated)
+                .clipShape(Capsule())
+                .overlay(Capsule().stroke(live.displayedPresence.semanticColor.opacity(0.7), lineWidth: 1))
+            if !slogan.isEmpty {
+                Text(slogan)
+                    .font(.caption)
+                    .foregroundStyle(model.palette.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 28)
+            }
+            NowPlayingLine(track: live.aboutHidden ? nil : live.nowPlaying)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 8)
+    }
+
+    private var quickActions: some View {
+        HStack(spacing: 16) {
+            quickAction("Mesaj", icon: "bubble.left.fill") { dismiss() }
+            quickAction("Ara", icon: "phone.fill", disabled: live.blocked || live.displayedPresence == .offline) {
+                dismiss()
+                model.startCall(with: live)
+            }
+            quickAction("Görüntülü", icon: "video.fill", disabled: live.blocked || live.displayedPresence == .offline) {
+                dismiss()
+                model.startCall(with: live)
+                model.toggleCallCamera()
+            }
+            quickAction("Titreşim", icon: "iphone.radiowaves.left.and.right", disabled: live.blocked) {
+                dismiss()
+                model.sendNudge(to: live)
+            }
+        }
+        .padding(.horizontal, 16)
+    }
+
+    private var dangerCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Tehlikeli")
+                .font(KODEType.caption.weight(.semibold))
+                .foregroundStyle(model.palette.danger)
+                .padding(.horizontal, 16)
+            VStack(spacing: 0) {
+                dangerButton(live.blocked ? "Engeli kaldır" : "Engelle") { confirmBlock = true }
+                KODEHairline()
+                dangerButton("Bildir") { confirmReport = true }
+                KODEHairline()
+                dangerButton("Sohbeti sil") { confirmDelete = true }
+            }
+            .background(model.palette.danger.opacity(0.10))
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(model.palette.danger.opacity(0.45), lineWidth: 1)
+            )
+            .padding(.horizontal, 16)
+        }
+    }
+
+    private func quickAction(_ title: String, icon: String, disabled: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 8) {
+                Image(systemName: icon)
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(disabled ? model.palette.secondary : Color(hex: "0B111C"))
+                    .frame(width: 56, height: 56)
+                    .background(
+                        Circle().fill(
+                            disabled
+                            ? model.palette.elevated
+                            : Color(hex: "22C55E")
+                        )
+                    )
+                    .shadow(color: disabled ? .clear : Color(hex: "22C55E").opacity(0.35), radius: 10)
+                Text(title)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(model.palette.text)
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(KODEPressButtonStyle())
+        .disabled(disabled)
+        .accessibilityLabel(title)
+    }
+
+    private func detailButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            detailLabel(title, icon: icon)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+        }
+        .buttonStyle(KODEPressButtonStyle())
+    }
+
+    private func detailLabel(_ title: String, icon: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .foregroundStyle(model.palette.accent)
+                .frame(width: 22)
+            Text(title)
+                .foregroundStyle(model.palette.text)
+            Spacer()
+        }
+    }
+
+    private func dangerButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(model.palette.danger)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 13)
+        }
+        .buttonStyle(KODEPressButtonStyle())
     }
 }
 

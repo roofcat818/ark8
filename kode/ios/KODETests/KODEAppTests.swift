@@ -143,6 +143,13 @@ final class KODEAppTests: XCTestCase {
         XCTAssertEqual(scaled.0 % 2, 0)
         XCTAssertEqual(scaled.1 % 2, 0)
         XCTAssertEqual(ScreenShareIPC.broadcastExtensionID, "app.kode.messenger.R2LHCCP78B.broadcast")
+        XCTAssertNotNil(ScreenShareIPC.containerURL())
+        XCTAssertNotNil(ScreenShareIPC.frameFileURL())
+        XCTAssertNotNil(ScreenShareIPC.defaults())
+        XCTAssertTrue(ScreenShareSafety.shareContinues(liveActivityStarted: false, appGroupAvailable: false))
+        let voice = "kode-media:abc:\(Data(repeating: 3, count: 32).base64EncodedString()):voice.m4a"
+        XCTAssertFalse(ChatRenderRules.showsAsPlainText(kind: "text", text: voice))
+        XCTAssertTrue(ChatRenderRules.isVoiceMedia(voice))
         XCTAssertEqual(KodeLink.parse(url: URL(string: "https://k.kode-relay.workers.dev/a/ABCD1234")!), .alan("ABCD1234"))
         XCTAssertEqual(KodeLink.parse(url: URL(string: "https://k.kode-relay.workers.dev/a/MBY2QQ")!), .alan("MBY2QQ"))
         XCTAssertEqual(KodeLink.parse(url: URL(string: "kode://alan/MBY2QQ")!), .alan("MBY2QQ"))

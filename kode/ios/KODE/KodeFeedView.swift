@@ -50,6 +50,9 @@ struct KodeFeedView: View {
             .fullScreenCover(item: $selected) { item in
                 StoryViewer(startID: item.id)
             }
+            .fullScreenCover(isPresented: $model.showWorldViewer) {
+                WorldStoryViewer()
+            }
             .sheet(item: $likesItem) { item in
                 FeedLikesSheet(item: item)
                     .presentationDetents([.medium, .large])
@@ -70,6 +73,26 @@ struct KodeFeedView: View {
     private var stories: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: KODESpace.sm) {
+                Button {
+                    model.showWorldViewer = true
+                } label: {
+                    VStack(spacing: 6) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                .stroke(Color(hex: "22C55E"), lineWidth: 2.4)
+                                .frame(width: 62, height: 62)
+                                .shadow(color: Color(hex: "22C55E").opacity(0.85), radius: 10)
+                            Image(systemName: "globe.europe.africa.fill")
+                                .font(.title2.weight(.bold))
+                                .foregroundStyle(Color(hex: "6EE7A8"))
+                        }
+                        Text("KODE World")
+                            .font(KODEType.micro)
+                            .foregroundStyle(Color(hex: "6EE7A8"))
+                            .lineLimit(1)
+                            .frame(width: 72)
+                    }
+                }
                 Button {
                     if let own = model.feedItems.first(where: { $0.kind == "story" && !$0.isExpired && $0.authorID == model.kodeID }) {
                         selected = own
@@ -209,45 +232,115 @@ struct FeedShareSheet: View {
     @Environment(\.dismiss) private var dismiss
     var onPost: () -> Void
     var onStory: () -> Void
+    @State private var pickingAudience = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: KODESpace.md) {
-            Text(FeedShareCopy.sheetTitle)
-                .font(KODEType.headline)
-                .foregroundStyle(model.palette.text)
-            shareRow(title: FeedShareCopy.postOption, icon: "square.and.pencil", action: onPost)
-            shareRow(title: FeedShareCopy.storyOption, icon: "circle.dashed", action: onStory)
-            KCloseButton()
-                .frame(maxWidth: .infinity)
-                .padding(.top, 4)
-            Text(FeedShareCopy.friendsOnly)
-                .font(KODEType.caption)
-                .foregroundStyle(model.palette.secondary)
-            Spacer(minLength: 0)
-        }
-        .padding(KODESpace.lg)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(model.palette.background)
-    }
-
-    private func shareRow(title: String, icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: KODESpace.sm) {
-                Image(systemName: icon)
-                    .foregroundStyle(model.palette.accent)
-                    .frame(width: 28)
-                Text(title)
-                    .font(KODEType.body)
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Text(pickingAudience ? FeedShareCopy.audienceTitle : FeedShareCopy.chooseKind)
+                    .font(KODEType.title)
                     .foregroundStyle(model.palette.text)
                 Spacer()
+                KCloseButton { dismiss() }
             }
-            .padding(KODESpace.md)
-            .background(model.palette.surface)
-            .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous)
-                    .stroke(model.palette.accent.opacity(0.28), lineWidth: 1)
+            if pickingAudience {
+                audienceCard(
+                    title: FeedShareCopy.audienceFriends,
+                    detail: FeedShareCopy.audienceFriendsDetail,
+                    icon: "person.2.fill",
+                    glow: Color(hex: "6EE7A8")
+                ) {
+                    model.storyAudienceWorld = false
+                    onStory()
+                }
+                audienceCard(
+                    title: FeedShareCopy.audienceWorld,
+                    detail: FeedShareCopy.audienceWorldDetail,
+                    icon: "globe.europe.africa.fill",
+                    glow: Color(hex: "22C55E")
+                ) {
+                    if model.worldRulesAccepted {
+                        model.storyAudienceWorld = true
+                        onStory()
+                    } else {
+                        model.showWorldRules = true
+                    }
+                }
+            } else {
+                shareCard(title: FeedShareCopy.storyCard, detail: FeedShareCopy.storyCardDetail, icon: "circle.dashed") {
+                    pickingAudience = true
+                }
+                shareCard(title: FeedShareCopy.postCard, detail: FeedShareCopy.postCardDetail, icon: "square.and.pencil") {
+                    model.storyAudienceWorld = false
+                    onPost()
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(
+            LinearGradient(
+                colors: [Color(hex: "0B111C"), Color(hex: "132033"), Color(hex: "0B111C")],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
             )
+            .ignoresSafeArea()
+        )
+        .sheet(isPresented: $model.showWorldRules) {
+            WorldRulesSheet {
+                model.showWorldRules = false
+                model.storyAudienceWorld = true
+                onStory()
+            }
+        }
+    }
+
+    private func shareCard(title: String, detail: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Image(systemName: icon)
+                    .font(.title2.weight(.semibold))
+                    .foregroundStyle(Color(hex: "0B111C"))
+                    .frame(width: 52, height: 52)
+                    .background(LinearGradient(colors: [Color(hex: "6EE7A8"), Color(hex: "22C55E")], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).font(.title3.weight(.bold)).foregroundStyle(model.palette.text)
+                    Text(detail).font(.caption).foregroundStyle(model.palette.secondary)
+                }
+                Spacer()
+            }
+            .padding(16)
+            .background(model.palette.surface.opacity(0.92))
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .stroke(Color(hex: "6EE7A8").opacity(0.35), lineWidth: 1)
+            )
+            .shadow(color: Color(hex: "22C55E").opacity(0.18), radius: 16, y: 8)
+        }
+        .buttonStyle(KODEPressButtonStyle())
+    }
+
+    private func audienceCard(title: String, detail: String, icon: String, glow: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 10) {
+                Image(systemName: icon)
+                    .font(.title)
+                    .foregroundStyle(glow)
+                Text(title).font(.title3.weight(.bold)).foregroundStyle(model.palette.text)
+                Text(detail).font(.caption).foregroundStyle(model.palette.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(18)
+            .background(model.palette.surface.opacity(0.94))
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .stroke(glow.opacity(0.55), lineWidth: 1.2)
+            )
+            .shadow(color: glow.opacity(0.28), radius: 18, y: 8)
         }
         .buttonStyle(KODEPressButtonStyle())
     }
@@ -551,7 +644,7 @@ struct StoryCreatorView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if photoJPEG != nil, !editingOverlay {
                 Button(action: shareStory) {
-                    Text(publishing ? "Yükleniyor" : "Hikayende paylaş")
+                    Text(publishing ? "Yükleniyor" : (model.storyAudienceWorld ? "KODE World’de paylaş" : "Hikayende paylaş"))
                         .font(.headline)
                         .foregroundStyle(model.palette.onAccent)
                         .frame(maxWidth: .infinity)
@@ -727,7 +820,9 @@ struct StoryCreatorView: View {
         publishError = nil
         Task {
             let rendered = renderStory(photoJPEG) ?? photoJPEG
-            let ok = await model.publishFeed(caption: overlay, imageJPEG: rendered, story: true)
+            let ok = model.storyAudienceWorld
+                ? await model.publishWorldStory(caption: overlay, imageJPEG: rendered)
+                : await model.publishFeed(caption: overlay, imageJPEG: rendered, story: true)
             publishing = false
             if ok { dismiss() }
             else { publishError = model.toast ?? "Hikâye yüklenemedi. Yeniden deneyin." }

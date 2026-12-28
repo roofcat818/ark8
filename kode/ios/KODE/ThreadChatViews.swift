@@ -47,7 +47,7 @@ struct ThreadChatScreen: View {
     @State private var revealID: String?
 
     private var visibleMessages: [ChatMessage] {
-        let thread = model.messages(for: threadID)
+        let thread = (model.messages(for: threadID) + model.callTimelineMessages(for: threadID)).sorted { $0.createdAt < $1.createdAt }
         let q = search.trimmingCharacters(in: .whitespacesAndNewlines)
         guard showSearch, !q.isEmpty else { return thread }
         return thread.filter { $0.text.localizedCaseInsensitiveContains(q) }
@@ -250,7 +250,25 @@ struct ThreadChatScreen: View {
                         .background(model.palette.elevated)
                         .clipShape(RoundedRectangle(cornerRadius: 10))
                 }
-                if message.kind == .viewOncePhoto {
+                if let call = model.callRecord(forTimelineMessage: message) {
+                    CallSystemLine(call: call)
+                } else if message.kind == .destructedVoice {
+                    Text(TelsizLifecycle.destroyedCopy)
+                        .italic()
+                        .foregroundStyle(model.palette.secondary)
+                        .padding(10)
+                        .background(model.palette.surface)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                } else if message.outgoing && message.text == TelsizLifecycle.listenedCopy {
+                    Text(TelsizLifecycle.listenedCopy)
+                        .italic()
+                        .foregroundStyle(model.palette.secondary)
+                        .padding(10)
+                        .background(model.palette.surface)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                } else if message.kind == .voice || ChatRenderRules.isVoiceMedia(message.text) {
+                    VoiceNoteBubble(message: message)
+                } else if message.kind == .viewOncePhoto {
                     ViewOnceCard(message: message, revealed: revealID == message.id) {
                         revealID = message.id
                         model.openViewOnce(message)
@@ -268,7 +286,10 @@ struct ThreadChatScreen: View {
                     )
                 } else if let username = ChatRenderRules.contactCardUsername(kind: message.kind.rawValue, payloadJSON: message.payloadJSON) {
                     ProfileLinkCard(username: username)
-                } else {
+                } else if let card = MediaCard.parse(message.text) {
+                    MediaBubble(message: message)
+                        .accessibilityLabel(card.name)
+                } else if ChatRenderRules.showsAsPlainText(kind: message.kind.rawValue, text: message.text) {
                     MentionText(
                         text: message.text,
                         color: message.outgoing ? model.palette.onAccent : model.palette.text,
@@ -278,6 +299,13 @@ struct ThreadChatScreen: View {
                         .background(message.outgoing ? model.palette.bubbleMine : model.palette.bubbleTheirs)
                         .foregroundStyle(message.outgoing ? model.palette.onAccent : model.palette.text)
                         .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
+                } else {
+                    Text("Medya")
+                        .font(.caption)
+                        .foregroundStyle(model.palette.secondary)
+                        .padding(10)
+                        .background(model.palette.surface)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
                 }
                 if message.payloadJSON?.contains("\"edited\":true") == true {
                     Text("düzenlendi").font(.caption2).foregroundStyle(model.palette.secondary)
@@ -329,7 +357,7 @@ struct ThreadChatScreen: View {
         VStack(spacing: 8) {
             if let replyTo {
                 HStack {
-                    Text(replyTo.text).font(.caption).lineLimit(1)
+                    Text(ChatPreview.label(for: replyTo)).font(.caption).lineLimit(1)
                     Spacer()
                     Button("Kapat") { self.replyTo = nil }
                 }
@@ -354,43 +382,49 @@ struct ThreadChatScreen: View {
             HStack(spacing: 8) {
                 PhotosPicker(selection: $pickerItems, maxSelectionCount: 1, matching: .images) {
                     Image(systemName: "plus")
+                        .font(.system(size: 18, weight: .semibold))
+                        .frame(width: 36, height: 36)
                 }
-                Button { showDrawer.toggle(); showGIF = false } label: { Image(systemName: "face.smiling") }
-                Button { showGIF.toggle(); showDrawer = false } label: { Image(systemName: "gift") }
-                WalkieHoldButton(
-                    holding: $holding,
-                    cancelArmed: $cancelArmed,
-                    startedAt: $recordStartedAt,
-                    onStart: {
-                        _ = try? model.haptics.startRecording()
-                    },
-                    onFinish: { send in
-                        let recorded = model.haptics.stopRecording()
-                        if send, let data = recorded?.data, !data.isEmpty, (recorded?.duration ?? 0) >= 0.28 {
-                            Task { await model.sendEncryptedMedia(data: data, name: "voice.m4a", video: false, contact: nil, threadID: threadID) }
-                        } else {
-                            model.haptics.cancelRecording()
-                        }
-                        recordStartedAt = nil
-                    }
-                )
-                TextField("Mesaj", text: $draft)
-                    .padding(10)
-                    .background(model.palette.elevated)
-                    .clipShape(RoundedRectangle(cornerRadius: KODERadius.sm, style: .continuous))
+                Button { showDrawer.toggle(); showGIF = false } label: {
+                    Image(systemName: "face.smiling")
+                        .font(.system(size: 18, weight: .semibold))
+                }
+                TextField("Mesaj yaz...", text: $draft, axis: .vertical)
                     .onChange(of: draft) { _, value in
                         model.saveDraft(value, threadID: threadID)
                         model.sendThreadActivity(value.isEmpty ? .idle : .typing, threadID: threadID, mailbox: mailbox, key: key)
                     }
-                Button("Gönder") {
+                Button { showGIF.toggle(); showDrawer = false } label: {
+                    Text("GIF")
+                        .font(KODEType.micro.weight(.bold))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .overlay(Capsule().stroke(model.palette.hairline))
+                }
+                Button {
                     onSend(draft, replyTo?.id, false)
                     draft = ""
                     model.saveDraft("", threadID: threadID)
                     replyTo = nil
+                } label: {
+                    Image(systemName: "paperplane.fill")
+                        .foregroundStyle(model.palette.accent)
                 }
                 .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
-            .padding(KODESpace.md)
+            .foregroundStyle(model.palette.text)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(.ultraThinMaterial)
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .stroke(model.palette.hairline, lineWidth: 1)
+            )
+            .padding(.horizontal, 12)
+            TelsizComposerBar(threadID: threadID, replyTo: replyTo?.id) {
+                replyTo = nil
+            }
         }
         .background(model.palette.surface)
         .onChange(of: pickerItems) { _, items in

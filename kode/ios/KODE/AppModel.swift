@@ -40,6 +40,14 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var showFeedCreateSheet = false
     @Published var showNewPost = false
     @Published var showStoryCreator = false
+    @Published var storyAudienceWorld = false
+    @Published var showWorldViewer = false
+    @Published var showWorldRules = false
+    @Published var worldRulesAccepted = UserDefaults.standard.bool(forKey: "kode.worldRulesAccepted")
+    @Published var worldStories: [WorldStory] = []
+    @Published var worldCursor: String?
+    @Published var worldLoading = false
+    @Published var worldBlockedIDs: Set<String> = []
     @Published var showCallHistory = false
     @Published var showSettings = false
     @Published var showIdentity = false
@@ -59,6 +67,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var screenShareStartedAt: Date?
     private var screenShareActivity: Activity<ScreenShareAttributes>?
     private var screenShareWatch: Timer?
+    private var screenShareWatching = false
     var pendingVoIPCallID: String?
     var voipToken = ""
     private var applyingCallKitEnd = false
@@ -135,6 +144,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var voicePlaybackProgress: Double = 0
     @Published var voicePlaybackPlaying = false
     @Published var voicePlaybackRate: Float = 1
+    var telsizDestructTasks: [String: Task<Void, Never>] = [:]
+    var telsizPlaybackEndedAt: [String: Date] = [:]
+    var telsizReplayAt: [String: Date] = [:]
     @Published var presenceClock = Date()
     @Published var decryptNotice: String?
     @Published var speakingIDs: Set<String> = []
@@ -420,6 +432,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 if self.activeCall != nil {
                     self.restoreCallAudio()
                 } else if let finished {
+                    self.noteTelsizPlaybackEnded(finished)
                     self.playNextUnplayedVoice(after: finished)
                 }
             }
@@ -619,7 +632,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 expiresAt: message.expiresAt,
                 sharedThread: ConversationRetentionPolicy.isSharedThread(message.contactID)
             )
-            return copy
+            return hydrateMediaMessage(copy)
         }
         calls = snap.calls
         profile = snap.profile
@@ -937,15 +950,13 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     private func messagingWorks(with contactID: String) -> Bool {
-        if let last = lastPeerTrafficAt[contactID], Date().timeIntervalSince(last) < 10 * 60 {
-            return true
-        }
-        let cutoff = Date().addingTimeInterval(-10 * 60)
+        if lastPeerTrafficAt[contactID] != nil { return true }
         if messages.contains(where: {
-            $0.contactID == contactID && $0.createdAt > cutoff && (!$0.outgoing || $0.status == .delivered || $0.status == .read)
+            $0.contactID == contactID && (!$0.outgoing || $0.status == .delivered || $0.status == .read)
         }) {
             return true
         }
+        if calls.contains(where: { $0.contactID == contactID && !$0.missed }) { return true }
         return activeCall?.contactID == contactID || incomingCall?.contactID == contactID
     }
 
@@ -1228,6 +1239,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         guard let idx = contacts.firstIndex(where: { $0.id == contact.id }) else { return }
         contacts[idx].blocked = blocked
         persist()
+        Task { await syncWorldBlock(contact.id, blocked: blocked) }
     }
 
     func setPresence(_ presence: PresenceStatus, note: String? = nil, duration: PresenceDuration = .untilChanged) {
@@ -1826,6 +1838,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         nudgeSentAt[contact.id, default: []].append(now)
         lastNudgeAt[contact.id] = now
         noteUserActivity()
+        nudgeBurst = nil
+        emojiFX = nil
         playClassicNudge(spark: false)
         messages.append(
             ChatMessage(
@@ -2023,30 +2037,80 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     func markVoiceListened(_ message: ChatMessage) {
         guard let idx = messages.firstIndex(where: { $0.id == message.id }) else { return }
         messages[idx].listened = true
-        if VoiceNoteLifecycle.shouldDestruct(
-            rule: settings.voiceRule,
-            isInbound: !messages[idx].outgoing,
-            listened: true,
-            userStartedReply: false
-        ) {
-            collapseVoice(at: idx)
-        }
         persist()
     }
 
     func destructListenedVoiceIfNeeded(contactID: String, replyStarted: Bool) {
-        for idx in messages.indices {
-            let msg = messages[idx]
-            guard msg.contactID == contactID, msg.kind == .voice else { continue }
-            if VoiceNoteLifecycle.shouldDestruct(
-                rule: settings.voiceRule,
-                isInbound: !msg.outgoing,
-                listened: msg.listened,
-                userStartedReply: replyStarted
-            ) {
-                collapseVoice(at: idx)
-            }
+        _ = contactID
+        _ = replyStarted
+    }
+
+    func noteTelsizPlaybackEnded(_ messageID: String) {
+        guard let message = messages.first(where: { $0.id == messageID }) else { return }
+        guard message.kind == .voice || ChatRenderRules.isVoiceMedia(message.text) else { return }
+        telsizPlaybackEndedAt[messageID] = Date()
+        telsizReplayAt[messageID] = nil
+        if !message.outgoing {
+            notifyTelsizListened(message)
+            scheduleTelsizDestruct(messageID)
         }
+    }
+
+    func cancelTelsizDestruct(_ messageID: String) {
+        telsizDestructTasks[messageID]?.cancel()
+        telsizDestructTasks[messageID] = nil
+        telsizReplayAt[messageID] = Date()
+    }
+
+    private func scheduleTelsizDestruct(_ messageID: String) {
+        telsizDestructTasks[messageID]?.cancel()
+        telsizDestructTasks[messageID] = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64(TelsizLifecycle.replayWindow * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            guard let ended = self.telsizPlaybackEndedAt[messageID] else { return }
+            guard TelsizLifecycle.shouldDestructAfterPlayback(
+                playbackEndedAt: ended,
+                lastReplayAt: self.telsizReplayAt[messageID],
+                now: Date()
+            ) else { return }
+            self.destructTelsiz(messageID)
+        }
+    }
+
+    private func notifyTelsizListened(_ message: ChatMessage) {
+        if message.contactID.hasPrefix("g:"), let group = groups.first(where: { "g:\($0.id)" == message.contactID }) {
+            sendThreadPayload(threadID: message.contactID, mailbox: group.mailbox, key: group.key, retention: group.retention, text: message.id, replyTo: nil, kind: "voiceListened", groupID: group.id, targetID: message.id, storeLocal: false)
+        } else if let ids = CallChrome.alanRoomIDs(from: message.contactID), let alan = alanlar.first(where: { $0.id == ids.alanID }) {
+            let key = GroupCrypto.alanRoomKey(alanKey: alan.key, roomID: ids.roomID)
+            let retention = alan.rooms.first(where: { $0.id == ids.roomID })?.retention ?? .hours24
+            sendThreadPayload(threadID: message.contactID, mailbox: alanRoomMailbox(alan: alan, roomID: ids.roomID), key: key, retention: retention, text: message.id, replyTo: nil, kind: "voiceListened", alanID: alan.id, roomID: ids.roomID, targetID: message.id, storeLocal: false)
+        } else if let contact = contacts.first(where: { $0.id == message.contactID }) {
+            transmit(kind: .voiceListened, body: Data(message.id.utf8), to: contact, replyTo: nil, messageID: nil)
+        }
+    }
+
+    func markSenderTelsizListened(_ messageID: String) {
+        guard let idx = messages.firstIndex(where: { $0.id == messageID && $0.outgoing }) else { return }
+        messages[idx].listened = true
+        messages[idx].text = TelsizLifecycle.listenedCopy
+        persist()
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64(TelsizLifecycle.replayWindow * 1_000_000_000))
+            self.removeTelsizCopy(messageID)
+        }
+    }
+
+    private func destructTelsiz(_ messageID: String) {
+        guard let idx = messages.firstIndex(where: { $0.id == messageID }) else { return }
+        collapseVoice(at: idx)
+        persist()
+    }
+
+    private func removeTelsizCopy(_ messageID: String) {
+        guard let idx = messages.firstIndex(where: { $0.id == messageID && $0.outgoing }) else { return }
+        if let file = messages[idx].audioFile { vault.deleteBlob(file) }
+        messages.remove(at: idx)
+        persist()
     }
 
     private func collapseVoice(at idx: Int) {
@@ -2054,7 +2118,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             vault.deleteBlob(file)
         }
         messages[idx].kind = .destructedVoice
-        messages[idx].text = "Dinlendi ve silindi"
+        messages[idx].text = TelsizLifecycle.destroyedCopy
         messages[idx].audioFile = nil
         messages[idx].collapsed = true
         messages[idx].waveform = []
@@ -2082,7 +2146,23 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     func quotedPreview(for message: ChatMessage) -> String? {
         guard let replyTo = message.replyTo,
               let original = messages.first(where: { $0.id == replyTo }) else { return nil }
-        return original.text
+        return ChatPreview.label(for: original)
+    }
+
+    func hydrateMediaMessage(_ message: ChatMessage) -> ChatMessage {
+        var copy = message
+        guard ChatRenderRules.isVoiceMedia(copy.text) else { return copy }
+        if copy.kind == .text || copy.kind == .voice {
+            copy.kind = .voice
+            if !copy.outgoing, copy.audioFile == nil, copy.text.hasPrefix("kode-media:") {
+                copy.listened = false
+            }
+        }
+        return copy
+    }
+
+    func hydrateStoredMediaMessages() {
+        messages = messages.map(hydrateMediaMessage)
     }
 
     func reactOrEditThread(_ message: ChatMessage, text: String, kind: String) {
@@ -2115,6 +2195,14 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             sendGroupText(card, group: group)
         } else if let threadID, let ids = CallChrome.alanRoomIDs(from: threadID), let alan = alanlar.first(where: { $0.id == ids.alanID }), let room = alan.rooms.first(where: { $0.id == ids.roomID }) {
             sendAlanRoomText(card, alan: alan, room: room)
+        }
+        if ChatRenderRules.isVoiceMedia(card), let threadID = threadID ?? contact?.id,
+           let idx = messages.lastIndex(where: { $0.contactID == threadID && $0.outgoing && $0.text == card }) {
+            messages[idx].kind = .voice
+            messages[idx].audioFile = vault.writeBlob(data, name: "voice-\(messages[idx].id).m4a")
+            messages[idx].duration = HapticsAudio.duration(of: data)
+            messages[idx].listened = true
+            persist()
         }
     }
 
@@ -2200,6 +2288,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func playVoice(_ message: ChatMessage) {
+        cancelTelsizDestruct(message.id)
+        if message.audioFile == nil, ChatRenderRules.isVoiceMedia(message.text) || MediaCard.parse(message.text) != nil {
+            playRoomVoice(message)
+            return
+        }
         if playingVoiceID == message.id {
             if voicePlaybackPlaying {
                 haptics.pausePlayback()
@@ -2217,9 +2310,6 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             messages[idx].duration = HapticsAudio.duration(of: data)
         }
         markVoiceListened(message)
-        if !message.outgoing {
-            transmit(kind: .voiceListened, body: Data(message.id.utf8), to: contacts.first(where: { $0.id == message.contactID }) ?? Contact(id: message.contactID, displayName: "", statusText: "", agreementPub: Data(), signingPub: Data(), verified: false, blockedUnknown: false, isDemo: false), replyTo: nil, messageID: nil)
-        }
     }
 
     func cycleVoicePlaybackRate() {
@@ -2772,6 +2862,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 }
             }
         }
+        guard !screenShareWatching else { return }
+        screenShareWatching = true
         let observer = Unmanaged.passUnretained(self).toOpaque()
         CFNotificationCenterAddObserver(
             CFNotificationCenterGetDarwinNotifyCenter(),
@@ -2793,24 +2885,42 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     private func stopScreenShareWatch() {
         screenShareWatch?.invalidate()
         screenShareWatch = nil
+        if screenShareWatching {
+            CFNotificationCenterRemoveObserver(
+                CFNotificationCenterGetDarwinNotifyCenter(),
+                Unmanaged.passUnretained(self).toOpaque(),
+                CFNotificationName(ScreenShareIPC.darwinStop),
+                nil
+            )
+            screenShareWatching = false
+        }
     }
 
     private func startScreenShareActivity() {
+        guard ScreenShareSafety.shareContinues(liveActivityStarted: false, appGroupAvailable: ScreenShareIPC.containerURL() != nil) else { return }
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         let state = ScreenShareAttributes.ContentState(
             startedAt: screenShareStartedAt ?? Date(),
             peerName: activeCall?.contactName ?? "KODE"
         )
         if let screenShareActivity {
-            Task { await screenShareActivity.update(ActivityContent(state: state, staleDate: nil)) }
+            Task {
+                await screenShareActivity.update(ActivityContent(state: state, staleDate: nil))
+            }
             return
         }
         let attributes = ScreenShareAttributes(callID: activeCall?.id ?? UUID().uuidString)
-        screenShareActivity = try? Activity.request(
-            attributes: attributes,
-            content: ActivityContent(state: state, staleDate: nil),
-            pushType: nil
-        )
+        Task { @MainActor in
+            do {
+                self.screenShareActivity = try Activity.request(
+                    attributes: attributes,
+                    content: ActivityContent(state: state, staleDate: nil),
+                    pushType: nil
+                )
+            } catch {
+                self.screenShareActivity = nil
+            }
+        }
     }
 
     private func endScreenShareActivity() {
@@ -3000,6 +3110,50 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     func calls(for threadID: String) -> [CallRecord] {
         calls.filter { $0.contactID == threadID }
+    }
+
+    func callTimelineMessages(for threadID: String) -> [ChatMessage] {
+        calls(for: threadID).map { call in
+            ChatMessage(
+                id: "call-\(call.id)",
+                contactID: call.contactID,
+                kind: .system,
+                text: CallTimelineCopy.line(missed: call.missed, outgoing: call.outgoing, duration: call.duration),
+                audioFile: nil,
+                mediaFile: nil,
+                outgoing: call.outgoing,
+                createdAt: call.startedAt,
+                expiresAt: call.expiresAt,
+                status: .delivered,
+                replyTo: nil,
+                reaction: nil,
+                listened: true,
+                collapsed: false,
+                payloadJSON: "{\"card\":\"call\",\"callID\":\"\(call.id)\"}"
+            )
+        }
+    }
+
+    func callRecord(forTimelineMessage message: ChatMessage) -> CallRecord? {
+        guard message.payloadJSON?.contains("\"card\":\"call\"") == true else { return nil }
+        let id = message.id.hasPrefix("call-") ? String(message.id.dropFirst(5)) : message.id
+        return calls.first(where: { $0.id == id })
+    }
+
+    func callBack(_ call: CallRecord) {
+        if call.contactID.hasPrefix("g:"), let group = groups.first(where: { "g:\($0.id)" == call.contactID }) {
+            startGroupCall(group)
+            return
+        }
+        if let ids = CallChrome.alanRoomIDs(from: call.contactID),
+           let alan = alanlar.first(where: { $0.id == ids.alanID }),
+           let room = alan.rooms.first(where: { $0.id == ids.roomID }) {
+            startAlanRoomCall(alan: alan, room: room)
+            return
+        }
+        if let contact = contacts.first(where: { $0.id == call.contactID }) {
+            startCall(with: contact)
+        }
     }
 
     func noteMissedCall(_ record: CallRecord) {
@@ -4460,9 +4614,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             }
             return
         case .voiceListened:
-            if let id = String(data: payload.body, encoding: .utf8),
-               let idx = messages.firstIndex(where: { $0.contactID == contact.id && $0.outgoing && $0.kind == .voice && ($0.id == id || id == "voice") }) {
-                collapseVoice(at: idx)
+            if let id = String(data: payload.body, encoding: .utf8) {
+                markSenderTelsizListened(id == "voice" ? (messages.last(where: { $0.contactID == contact.id && $0.outgoing && $0.kind == .voice })?.id ?? id) : id)
             }
             return
         case .callSignal:
@@ -4526,7 +4679,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
         let incomingID = payload.messageID ?? UUID().uuidString
         transmit(kind: .receipt, body: Data(incomingID.utf8), to: contact, replyTo: nil, messageID: nil)
-        messages.append(
+        messages.append(hydrateMediaMessage(
             ChatMessage(
                 id: incomingID,
                 contactID: contact.id,
@@ -4546,7 +4699,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 waveform: waveform,
                 payloadJSON: payload.kind == .text ? String(data: payload.body, encoding: .utf8) : nil
             )
-        )
+        ))
         if settings.hideNotificationPreview {
             notify(body: "Yeni şifreli mesaj")
         }
@@ -4686,6 +4839,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func takeEmojiEffect(for message: ChatMessage) -> EmojiEffect? {
+        if ChatRenderRules.isLegacyNudge(kind: message.kind.rawValue, text: message.text) { return nil }
         if let effect = messageEmojiEffect(message), markEmojiFXPlayed(message.id) {
             haptics.playEffectSound(effect.soundName)
             return effect
@@ -4732,7 +4886,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 preview: "Titreşim",
                 isNudge: true
             )
-            playClassicNudge(spark: false)
+            if usesSparkAvatar(contact: contact) {
+                playNudgeBurst(from: contact)
+            } else {
+                playClassicNudge(spark: false)
+            }
             let shown = contact.id
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
                 guard let self, self.incomingBanner?.contactID == shown else { return }

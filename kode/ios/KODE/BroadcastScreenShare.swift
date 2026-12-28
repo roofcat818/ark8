@@ -89,7 +89,11 @@ final class BroadcastScreenShareReceiver {
         }
         fd = open(path, O_RDWR)
         guard fd >= 0 else { return }
-        ftruncate(fd, off_t(ScreenShareIPC.fileSize))
+        guard ftruncate(fd, off_t(ScreenShareIPC.fileSize)) == 0 else {
+            close(fd)
+            fd = -1
+            return
+        }
         mappedSize = ScreenShareIPC.fileSize
         let ptr = mmap(nil, mappedSize, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0)
         mapped = (ptr == MAP_FAILED) ? nil : ptr
@@ -150,20 +154,28 @@ final class BroadcastScreenShareReceiver {
 
 enum BroadcastPicker {
     static func present(from view: UIView?) {
-        let picker = RPSystemBroadcastPickerView(frame: CGRect(x: 0, y: 0, width: 44, height: 44))
-        picker.preferredExtension = ScreenShareIPC.broadcastExtensionID
-        picker.showsMicrophoneButton = false
-        picker.isHidden = true
-        let host = view ?? UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .flatMap(\.windows)
-            .first(where: \.isKeyWindow)
-        host?.addSubview(picker)
-        if let button = picker.subviews.compactMap({ $0 as? UIButton }).first {
-            button.sendActions(for: .touchUpInside)
+        let work = {
+            let picker = RPSystemBroadcastPickerView(frame: CGRect(x: 0, y: 0, width: 44, height: 44))
+            picker.preferredExtension = ScreenShareIPC.broadcastExtensionID
+            picker.showsMicrophoneButton = false
+            picker.isHidden = true
+            let host = view ?? UIApplication.shared.connectedScenes
+                .compactMap { $0 as? UIWindowScene }
+                .flatMap(\.windows)
+                .first(where: \.isKeyWindow)
+            guard let host else { return }
+            host.addSubview(picker)
+            if let button = picker.subviews.compactMap({ $0 as? UIButton }).first {
+                button.sendActions(for: .touchUpInside)
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                picker.removeFromSuperview()
+            }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-            picker.removeFromSuperview()
+        if Thread.isMainThread {
+            work()
+        } else {
+            DispatchQueue.main.async(execute: work)
         }
     }
 }

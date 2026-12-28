@@ -475,7 +475,8 @@ struct MediaBubble: View {
     }
 
     private func load() async {
-        guard let card = MediaCard.parse(message.text), let data = await model.loadMedia(card) else { return }
+        guard let card = MediaCard.parse(message.text), !ChatRenderRules.isVoiceMedia(message.text),
+              let data = await model.loadMedia(card) else { return }
         image = UIImage(data: data)
     }
 }
@@ -856,6 +857,184 @@ struct RadioComposer: View {
     }
 }
 
+enum TelsizRecordPhase {
+    case idle
+    case recording
+    case ready
+}
+
+struct TelsizComposerBar: View {
+    @EnvironmentObject var model: AppModel
+    var contact: Contact? = nil
+    var threadID: String? = nil
+    var replyTo: String? = nil
+    var onSent: () -> Void = {}
+
+    @State private var phase: TelsizRecordPhase = .idle
+    @State private var readyClip: (data: Data, duration: TimeInterval, samples: [Float])?
+    @State private var pulse = false
+
+    var body: some View {
+        Group {
+            if phase == .idle {
+                idleRow
+            } else {
+                liveRow
+            }
+        }
+        .onDisappear {
+            if phase != .idle {
+                model.haptics.cancelRecording()
+                phase = .idle
+                readyClip = nil
+            }
+        }
+    }
+
+    private var idleRow: some View {
+        HStack(spacing: 10) {
+            Button(action: start) {
+                Image(systemName: "wave.3.right.circle.fill")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(model.palette.accent)
+                    .frame(width: 44, height: 44)
+                    .background(Circle().fill(model.palette.accent.opacity(0.18)))
+                    .overlay(Circle().stroke(model.palette.accent.opacity(0.85), lineWidth: 1.2))
+            }
+            .accessibilityLabel("Telsiz")
+            Text("Telsiz")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(model.palette.secondary)
+            Spacer()
+            if let contact {
+                NudgeComposerButton(contact: contact)
+                Text("Titreşim")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(model.palette.secondary)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
+    }
+
+    private var liveRow: some View {
+        TimelineView(.periodic(from: .now, by: 0.08)) { _ in
+            let snap = model.haptics.recordingSnapshot()
+            let duration = phase == .ready ? (readyClip?.duration ?? snap.duration) : snap.duration
+            let bars = Array((phase == .ready ? (readyClip?.samples ?? []) : snap.samples).suffix(22))
+            VStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    Circle()
+                        .fill(model.palette.danger)
+                        .frame(width: 8, height: 8)
+                        .opacity(phase == .recording ? (pulse ? 1 : 0.35) : 0.4)
+                        .scaleEffect(phase == .recording && pulse ? 1.25 : 1)
+                    Text(phase == .recording ? "LIVE" : "Hazır")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(model.palette.danger)
+                    HStack(alignment: .center, spacing: 2) {
+                        ForEach(Array(bars.enumerated()), id: \.offset) { _, value in
+                            Capsule()
+                                .fill(model.palette.accent)
+                                .frame(width: 3, height: 6 + CGFloat(value) * 18)
+                        }
+                    }
+                    .frame(height: 26)
+                    Spacer()
+                    Text(VoiceNoteFormat.durationLabel(duration))
+                        .font(.caption.monospacedDigit().weight(.semibold))
+                        .foregroundStyle(model.palette.text)
+                }
+                HStack(spacing: 12) {
+                    Button("İptal") { cancel() }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(model.palette.danger)
+                    Spacer()
+                    if phase == .recording {
+                        Button("Durdur") { stop() }
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(model.palette.onAccent)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background(model.palette.accent)
+                            .clipShape(Capsule())
+                    } else {
+                        Button("Gönder") { send() }
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(model.palette.onAccent)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background(model.palette.accent)
+                            .clipShape(Capsule())
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 8)
+            .onChange(of: duration) { _, value in
+                if phase == .recording, TelsizLifecycle.shouldAutoStop(duration: value) {
+                    stop()
+                }
+            }
+        }
+        .onAppear {
+            withAnimation(.easeInOut(duration: 0.55).repeatForever(autoreverses: true)) {
+                pulse = true
+            }
+        }
+    }
+
+    private func start() {
+        if let contact {
+            model.destructListenedVoiceIfNeeded(contactID: contact.id, replyStarted: true)
+            model.sendActivity(.recordingAudio, to: contact)
+        }
+        KODEHaptics.soft()
+        if model.settings.radioChirp { model.haptics.chirp() }
+        do {
+            _ = try model.haptics.startRecording()
+            readyClip = nil
+            phase = .recording
+        } catch {
+            model.toast = "Kayıt başlatılamadı"
+        }
+    }
+
+    private func stop() {
+        guard phase == .recording else { return }
+        if let recorded = model.haptics.stopRecording(), recorded.duration >= 0.28, !recorded.data.isEmpty {
+            readyClip = recorded
+            phase = .ready
+        } else {
+            cancel()
+        }
+        KODEHaptics.soft()
+    }
+
+    private func cancel() {
+        model.haptics.cancelRecording()
+        if let contact { model.sendActivity(.idle, to: contact) }
+        readyClip = nil
+        phase = .idle
+        KODEHaptics.soft()
+    }
+
+    private func send() {
+        guard let clip = readyClip else { return }
+        if let contact {
+            model.sendVoice(clip.data, to: contact, duration: clip.duration, waveform: clip.samples, replyTo: replyTo)
+        } else if let threadID {
+            Task {
+                await model.sendEncryptedMedia(data: clip.data, name: "voice.m4a", video: false, contact: nil, threadID: threadID)
+            }
+        }
+        readyClip = nil
+        phase = .idle
+        onSent()
+        KODEHaptics.soft()
+    }
+}
+
 struct WalkieHoldButton: View {
     @EnvironmentObject var model: AppModel
     @Binding var holding: Bool
@@ -865,36 +1044,27 @@ struct WalkieHoldButton: View {
     var onFinish: (Bool) -> Void
 
     var body: some View {
-        Image(systemName: holding ? "wave.3.right.circle.fill" : "wave.3.right.circle")
-            .font(.system(size: 18, weight: .bold))
-            .foregroundStyle(holding ? model.palette.onAccent : model.palette.accent)
-            .frame(width: 44, height: 44)
-            .background(
-                Circle()
-                    .fill(holding ? model.palette.accent : model.palette.accent.opacity(0.18))
-                    .shadow(color: model.palette.accent.opacity(holding ? 0.75 : 0.35), radius: holding ? 12 : 6)
-            )
-            .overlay(Circle().stroke(model.palette.accent.opacity(0.85), lineWidth: 1.2))
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { value in
-                        if !holding {
-                            holding = true
-                            cancelArmed = false
-                            startedAt = Date()
-                            onStart()
-                        }
-                        let nextCancel = value.translation.width < -70 || value.translation.height < -70
-                        if nextCancel != cancelArmed { cancelArmed = nextCancel }
-                    }
-                    .onEnded { _ in
-                        let cancelled = cancelArmed
-                        holding = false
-                        cancelArmed = false
-                        onFinish(!cancelled)
-                    }
-            )
-            .accessibilityLabel("Bas-konuş telsiz")
+        Button {
+            if holding {
+                holding = false
+                onFinish(true)
+            } else {
+                holding = true
+                cancelArmed = false
+                startedAt = Date()
+                onStart()
+            }
+        } label: {
+            Image(systemName: holding ? "wave.3.right.circle.fill" : "wave.3.right.circle")
+                .font(.system(size: 18, weight: .bold))
+                .foregroundStyle(holding ? model.palette.onAccent : model.palette.accent)
+                .frame(width: 44, height: 44)
+                .background(
+                    Circle()
+                        .fill(holding ? model.palette.accent : model.palette.accent.opacity(0.18))
+                )
+        }
+        .accessibilityLabel("Telsiz")
     }
 }
 

@@ -96,7 +96,7 @@ enum L10n {
         "onboard.share": "Bu kodu paylaşarak seni ekleyebilirler.",
         "lock.title": "KODE kilitli", "lock.bio": "Face ID / Touch ID ile aç", "lock.pin": "PIN",
         "chat.placeholder": "Mesaj", "chat.send": "Gönder", "chat.keyboard": "Klavye", "chat.radio": "Telsiz",
-        "chat.hold": "Basılı Tut & Konuş", "chat.listened": "Dinlendi ve silindi",
+        "chat.hold": "Telsiz", "chat.listened": "Telsiz mesajı imha edildi",
         "chat.slideCancel": "← İptal", "chat.cancel": "İptal",
         "chat.voice": "Sesli not", "chat.nudge": "Titreşim", "chat.reply": "Yanıtla",
         "chat.react": "Tepki", "chat.delete": "Sil", "chat.security": "Güvenlik",

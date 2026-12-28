@@ -63,9 +63,6 @@ struct GroupChatScreen: View {
                     .background(model.palette.surface)
                 }
             }
-            .safeAreaInset(edge: .top, spacing: 0) {
-                CallHistoryStrip(threadID: "g:\(group.id)")
-            }
             .task {
                 while !Task.isCancelled {
                     await model.refreshGroupVoice(group)

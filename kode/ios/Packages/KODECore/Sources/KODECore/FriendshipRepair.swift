@@ -64,6 +64,11 @@ public enum FriendshipRepair {
         decryptStillFailing && !messagingWorks
     }
 
+    /// Repair stays silent: no lock-screen or in-app notification while healing.
+    public static func shouldNotifyRepair() -> Bool {
+        false
+    }
+
     public static func shouldClearRepair(keysUpdated: Bool, decrypted: Bool) -> Bool {
         keysUpdated || decrypted
     }

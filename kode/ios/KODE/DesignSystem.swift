@@ -814,6 +814,7 @@ enum ChatPreview {
             if lower.contains(".jpg") || lower.contains(".png") || lower.contains("photo") { return "Fotoğraf" }
             return "Bağlantı"
         }
+        if ChatRenderRules.isVoiceMedia(text) { return "Telsiz" }
         if MediaCard.parse(text) != nil { return "Fotoğraf" }
         return text
     }
@@ -879,6 +880,7 @@ struct ChatEmojiFXHost: ViewModifier {
     }
 
     private func play() {
+        if ChatRenderRules.isLegacyNudge(kind: message.kind.rawValue, text: message.text) { return }
         guard let next = model.takeEmojiEffect(for: message) else { return }
         effect = next
         trigger += 1

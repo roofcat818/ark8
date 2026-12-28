@@ -154,8 +154,10 @@ struct ScreenShareStopPill: View {
                 Text("Durdur")
                     .font(.caption.weight(.bold))
                 if let started = model.screenShareStartedAt {
-                    Text(started, style: .timer)
-                        .font(.caption.monospacedDigit().weight(.semibold))
+                    TimelineView(.periodic(from: started, by: 1)) { context in
+                        Text(Self.elapsed(from: started, now: context.date))
+                            .font(.caption.monospacedDigit().weight(.semibold))
+                    }
                 }
             }
             .foregroundStyle(.white)
@@ -168,5 +170,10 @@ struct ScreenShareStopPill: View {
         .buttonStyle(KODEPressButtonStyle())
         .accessibilityLabel("Ekran paylaşımını durdur")
         .accessibilityIdentifier("screenshare.stop")
+    }
+
+    private static func elapsed(from started: Date, now: Date) -> String {
+        let seconds = max(0, Int(now.timeIntervalSince(started)))
+        return String(format: "%d:%02d", seconds / 60, seconds % 60)
     }
 }
