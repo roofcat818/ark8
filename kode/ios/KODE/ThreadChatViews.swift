@@ -43,6 +43,7 @@ struct ThreadChatScreen: View {
     @State private var pickerItems: [PhotosPickerItem] = []
     @State private var pendingMedia: [PendingMedia] = []
     @State private var showMediaPreview = false
+    @StateObject private var telsizSession = TelsizComposerSession()
     @State private var preparingMedia = false
     @State private var revealID: String?
 
@@ -446,6 +447,9 @@ struct ThreadChatScreen: View {
                         .padding(.vertical, 4)
                         .overlay(Capsule().stroke(model.palette.hairline))
                 }
+                if telsizSession.phase == .idle {
+                    TelsizInlineButton(session: telsizSession)
+                }
                 Button {
                     onSend(draft, replyTo?.id, false)
                     draft = ""
@@ -467,8 +471,11 @@ struct ThreadChatScreen: View {
                     .stroke(model.palette.hairline, lineWidth: 1)
             )
             .padding(.horizontal, 12)
-            TelsizComposerBar(threadID: threadID, replyTo: replyTo?.id) {
-                replyTo = nil
+            .padding(.bottom, 8)
+            if telsizSession.phase != .idle {
+                TelsizComposerPanel(threadID: threadID, replyTo: replyTo?.id, onSent: {
+                    replyTo = nil
+                }, session: telsizSession, liveOnly: true)
             }
         }
         .background(model.palette.surface)

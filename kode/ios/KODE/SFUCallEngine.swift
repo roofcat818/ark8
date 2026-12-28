@@ -46,6 +46,9 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
     private(set) var screenEnabled = false
     private(set) var e2eeReady = false
     private var speaking = Set<String>()
+    private var speakingAt: [String: Date] = [:]
+    private var remoteIdentityByTrack: [String: String] = [:]
+    private var remoteIdentityByMid: [String: String] = [:]
     private var levelTask: Task<Void, Never>?
 
     func isSpeaking(_ identity: String) -> Bool {
@@ -135,7 +138,7 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
         levelTask = Task { [weak self] in
             while let self, !Task.isCancelled {
                 await self.sampleLevels()
-                try? await Task.sleep(nanoseconds: 400_000_000)
+                try? await Task.sleep(nanoseconds: 250_000_000)
             }
         }
     }
@@ -146,19 +149,26 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
             peer.statistics { continuation.resume(returning: $0) }
         }
         guard let report else { return }
-        var next = Set<String>()
+        let now = Date()
         for stat in report.statistics.values {
             let level = (stat.values["audioLevel"] as? NSNumber)?.doubleValue ?? 0
-            if level > 0.04 {
-                if stat.type == "media-source" || stat.type == "track" && (stat.values["kind"] as? String) == "audio" && stat.id.contains("local") {
-                    next.insert(localIdentity)
-                }
-                if stat.type == "inbound-rtp", (stat.values["kind"] as? String ?? "audio") == "audio" {
-                    next.insert("remote")
+            guard level > 0.012 else { continue }
+            let kind = (stat.values["kind"] as? String) ?? (stat.values["mediaType"] as? String) ?? "audio"
+            if stat.type == "media-source" || (stat.type == "track" && kind == "audio" && stat.id.contains("local")) {
+                speakingAt[localIdentity] = now
+            } else if stat.type == "inbound-rtp", kind == "audio" {
+                let mid = stat.values["mid"] as? String
+                let trackID = stat.values["trackIdentifier"] as? String
+                if let mid, let mapped = remoteIdentityByMid[mid] {
+                    speakingAt[mapped] = now
+                } else if let trackID, let mapped = remoteIdentityByTrack[trackID] {
+                    speakingAt[mapped] = now
+                } else {
+                    speakingAt["remote"] = now
                 }
             }
         }
-        speaking = next
+        speaking = Set(speakingAt.compactMap { now.timeIntervalSince($0.value) < 0.55 ? $0.key : nil })
     }
 
     func rotateMediaKey(_ mediaKey: Data, epoch: UInt32 = 1) {
@@ -227,6 +237,9 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
         levelTask?.cancel()
         levelTask = nil
         speaking.removeAll()
+        speakingAt.removeAll()
+        remoteIdentityByTrack.removeAll()
+        remoteIdentityByMid.removeAll()
         capturer?.stopCapture()
         capturer = nil
         stopScreenCapture()
@@ -331,12 +344,22 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
               let sdp = desc["sdp"] as? String
         else { return }
         var failedKeys = Set<String>()
+        var sessionOwner: [String: String] = [:]
+        for person in snapshot.participants {
+            for tr in person.tracks {
+                sessionOwner["\(tr.sessionId)|\(tr.trackName)"] = person.identity
+                remoteIdentityByTrack[tr.trackName] = person.identity
+            }
+        }
         if let returnedTracks = response["tracks"] as? [[String: Any]] {
             for item in returnedTracks {
-                if item["errorCode"] != nil,
-                   let sid = item["sessionId"] as? String,
-                   let name = item["trackName"] as? String {
+                let sid = item["sessionId"] as? String
+                let name = item["trackName"] as? String
+                if item["errorCode"] != nil, let sid, let name {
                     failedKeys.insert("\(sid)|\(name)")
+                } else if let sid, let name, let mid = item["mid"] as? String,
+                          let owner = sessionOwner["\(sid)|\(name)"] {
+                    remoteIdentityByMid[mid] = owner
                 }
             }
         }

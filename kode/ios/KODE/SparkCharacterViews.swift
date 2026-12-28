@@ -199,11 +199,12 @@ struct DumanFrameRing: View {
     var animated: Bool = true
 
     var body: some View {
-        let ringWidth = max(2.2, size * 0.056)
+        let ringWidth = max(2.4, size * 0.062)
+        let innerDiameter = max(4, size - ringWidth * 1.9)
         TimelineView(.animation(minimumInterval: animated ? 1.0 / 24.0 : 12, paused: !animated)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
-            let angle = animated ? (t * 62).truncatingRemainder(dividingBy: 360) : 20
-            let pulse = animated ? (0.78 + 0.22 * sin(t * 4.2)) : 0.85
+            let angle = animated ? (t * 62).truncatingRemainder(dividingBy: 360) : 22
+            let pulse = animated ? (0.76 + 0.24 * sin(t * 4.2)) : 0.88
 
             ZStack {
                 switch style {
@@ -211,22 +212,50 @@ struct DumanFrameRing: View {
                     Circle()
                         .stroke(
                             AngularGradient(
-                                colors: [DumanPalette.violet, DumanPalette.teal, Color.white.opacity(0.6), DumanPalette.burgundy, DumanPalette.violet],
+                                colors: [DumanPalette.violet, DumanPalette.teal, Color.white.opacity(0.65), DumanPalette.burgundy, DumanPalette.violet],
+                                center: .center,
+                                angle: .degrees(-angle * 0.7)
+                            ),
+                            lineWidth: ringWidth * 1.5
+                        )
+                        .blur(radius: max(1.2, size * 0.035))
+                        .opacity(0.45 * pulse)
+                    Circle()
+                        .stroke(
+                            AngularGradient(
+                                colors: [DumanPalette.violet, DumanPalette.teal, Color.white.opacity(0.75), DumanPalette.burgundy, DumanPalette.violet],
                                 center: .center,
                                 angle: .degrees(-angle * 0.7)
                             ),
                             lineWidth: ringWidth
                         )
-                        .shadow(color: DumanPalette.violet.opacity(0.42 * pulse), radius: max(3, size * 0.07))
-                    if animated && size >= 34 {
-                        Circle()
-                            .fill(DumanPalette.teal.opacity(0.9))
-                            .frame(width: max(3, size * 0.08), height: max(3, size * 0.08))
-                            .offset(y: -(size - ringWidth) * 0.5)
-                            .rotationEffect(.degrees(-angle * 0.9))
+                    Circle()
+                        .stroke(DumanPalette.teal.opacity(0.55), style: StrokeStyle(lineWidth: max(0.8, ringWidth * 0.28), lineCap: .round, dash: [max(3, size * 0.07), max(3, size * 0.07)]))
+                        .frame(width: innerDiameter, height: innerDiameter)
+                        .rotationEffect(.degrees(angle * 0.5))
+                    if size >= 30 {
+                        ForEach(0..<3, id: \.self) { i in
+                            Circle()
+                                .fill(i == 0 ? DumanPalette.teal : DumanPalette.violet)
+                                .frame(width: max(3, size * 0.085), height: max(3, size * 0.085))
+                                .shadow(color: DumanPalette.teal.opacity(0.85), radius: 3)
+                                .offset(y: -(size - ringWidth) * 0.5)
+                                .rotationEffect(.degrees(Double(i) * 120 - angle * 0.85))
+                        }
                     }
 
                 case .dumanLime:
+                    Circle()
+                        .stroke(
+                            AngularGradient(
+                                colors: [DumanPalette.lime, DumanPalette.burgundy, DumanPalette.amber, DumanPalette.teal, DumanPalette.lime],
+                                center: .center,
+                                angle: .degrees(angle * 1.15)
+                            ),
+                            lineWidth: ringWidth * 1.45
+                        )
+                        .blur(radius: max(1, size * 0.03))
+                        .opacity(0.48 * pulse)
                     Circle()
                         .stroke(
                             AngularGradient(
@@ -236,30 +265,104 @@ struct DumanFrameRing: View {
                             ),
                             lineWidth: ringWidth
                         )
-                        .shadow(color: DumanPalette.lime.opacity(0.40 * pulse), radius: max(3, size * 0.07))
                     Circle()
-                        .stroke(DumanPalette.lime.opacity(0.42), style: StrokeStyle(lineWidth: max(1, ringWidth * 0.32), dash: [4, 4]))
-                        .padding(ringWidth * 0.85)
-                        .rotationEffect(.degrees(-angle * 0.6))
+                        .stroke(DumanPalette.lime.opacity(0.7), style: StrokeStyle(lineWidth: max(1, ringWidth * 0.34), lineCap: .round, dash: [max(3, size * 0.06), max(2.5, size * 0.05)]))
+                        .frame(width: innerDiameter, height: innerDiameter)
+                        .rotationEffect(.degrees(-angle * 0.75))
+                    if size >= 30 {
+                        ForEach(0..<4, id: \.self) { i in
+                            Image(systemName: "sparkle")
+                                .font(.system(size: max(4, size * 0.12), weight: .black))
+                                .foregroundStyle(i % 2 == 0 ? DumanPalette.lime : DumanPalette.amber)
+                                .offset(y: -(size - ringWidth) * 0.5)
+                                .rotationEffect(.degrees(Double(i) * 90 + angle * 0.9))
+                        }
+                    }
 
                 case .dumanVelvet:
                     Circle()
                         .stroke(
                             AngularGradient(
-                                colors: [DumanPalette.burgundy, DumanPalette.amber, DumanPalette.cream, DumanPalette.burgundy],
+                                colors: [DumanPalette.burgundy, DumanPalette.amber, Color(hex: "FDE68A"), DumanPalette.burgundy],
                                 center: .center,
                                 angle: .degrees(angle * 0.65)
                             ),
+                            lineWidth: ringWidth * 1.15
+                        )
+                        .shadow(color: DumanPalette.amber.opacity(0.48 * pulse), radius: max(3, size * 0.07))
+                    Circle()
+                        .stroke(Color(hex: "FDE68A").opacity(0.6), lineWidth: max(0.7, ringWidth * 0.22))
+                        .frame(width: innerDiameter, height: innerDiameter)
+                    if size >= 30 {
+                        ForEach(0..<6, id: \.self) { i in
+                            Circle()
+                                .fill(i % 2 == 0 ? Color(hex: "FDE68A") : DumanPalette.amber)
+                                .frame(width: max(2.8, size * 0.078), height: max(2.8, size * 0.078))
+                                .shadow(color: DumanPalette.amber.opacity(0.8), radius: 2.5)
+                                .offset(y: -(size - ringWidth) * 0.5)
+                                .rotationEffect(.degrees(Double(i) * 60 + angle * 0.45))
+                        }
+                    }
+
+                case .dumanInferno:
+                    Circle()
+                        .stroke(
+                            AngularGradient(
+                                colors: [Color(hex: "FEF08A"), DumanPalette.flame, Color(hex: "DC2626"), DumanPalette.amber, Color(hex: "FEF08A")],
+                                center: .center,
+                                angle: .degrees(angle * 1.35)
+                            ),
+                            lineWidth: ringWidth * 1.65
+                        )
+                        .blur(radius: max(1.5, size * 0.04))
+                        .opacity(0.6 * pulse)
+                    Circle()
+                        .stroke(
+                            AngularGradient(
+                                colors: [Color(hex: "FEF08A"), DumanPalette.flame, Color(hex: "B91C1C"), DumanPalette.amber, Color(hex: "FEF08A")],
+                                center: .center,
+                                angle: .degrees(angle * 1.35)
+                            ),
                             lineWidth: ringWidth * 1.05
                         )
-                        .shadow(color: DumanPalette.amber.opacity(0.38 * pulse), radius: max(3, size * 0.06))
-                    if size >= 34 {
+                    Circle()
+                        .stroke(DumanPalette.amber.opacity(0.75), style: StrokeStyle(lineWidth: max(0.9, ringWidth * 0.3), dash: [max(2.5, size * 0.05), max(3, size * 0.06)]))
+                        .frame(width: innerDiameter, height: innerDiameter)
+                        .rotationEffect(.degrees(-angle * 1.1))
+                    if size >= 30 {
                         ForEach(0..<4, id: \.self) { i in
-                            Circle()
-                                .fill(DumanPalette.amber)
-                                .frame(width: max(2.8, size * 0.075), height: max(2.8, size * 0.075))
+                            Image(systemName: "flame.fill")
+                                .font(.system(size: max(4.5, size * 0.125), weight: .bold))
+                                .foregroundStyle(i % 2 == 0 ? Color(hex: "FEF08A") : DumanPalette.flame)
+                                .shadow(color: DumanPalette.flame.opacity(0.9), radius: 3)
                                 .offset(y: -(size - ringWidth) * 0.5)
-                                .rotationEffect(.degrees(Double(i) * 90 + angle * 0.45))
+                                .rotationEffect(.degrees(Double(i) * 90 + angle * 1.1))
+                        }
+                    }
+
+                case .dumanCabaretGold:
+                    Circle()
+                        .stroke(
+                            AngularGradient(
+                                colors: [DumanPalette.violet, DumanPalette.burgundy, Color(hex: "FDE68A"), DumanPalette.amber, DumanPalette.violet],
+                                center: .center,
+                                angle: .degrees(-angle * 0.6)
+                            ),
+                            lineWidth: ringWidth * 1.15
+                        )
+                        .shadow(color: DumanPalette.violet.opacity(0.55 * pulse), radius: max(3.5, size * 0.08))
+                    Circle()
+                        .stroke(DumanPalette.burgundy.opacity(0.85), lineWidth: max(1, ringWidth * 0.42))
+                        .frame(width: innerDiameter, height: innerDiameter)
+                    if size >= 30 {
+                        ForEach(0..<8, id: \.self) { i in
+                            let lit = !animated || Int(t * 4.5 + Double(i)) % 2 == 0
+                            Circle()
+                                .fill(lit ? Color(hex: "FEF9C3") : DumanPalette.amber.opacity(0.55))
+                                .frame(width: max(2.4, size * 0.072), height: max(2.4, size * 0.072))
+                                .shadow(color: lit ? DumanPalette.amber : .clear, radius: 3)
+                                .offset(y: -(size - ringWidth) * 0.5)
+                                .rotationEffect(.degrees(Double(i) * 45 + angle * 0.25))
                         }
                     }
 
@@ -271,16 +374,31 @@ struct DumanFrameRing: View {
                                 center: .center,
                                 angle: .degrees(angle)
                             ),
+                            lineWidth: ringWidth * 1.5
+                        )
+                        .blur(radius: max(1.2, size * 0.035))
+                        .opacity(0.5 * pulse)
+                    Circle()
+                        .stroke(
+                            AngularGradient(
+                                colors: [DumanPalette.amber, DumanPalette.flame, DumanPalette.violet, DumanPalette.flame, DumanPalette.amber],
+                                center: .center,
+                                angle: .degrees(angle)
+                            ),
                             lineWidth: ringWidth
                         )
-                        .shadow(color: DumanPalette.flame.opacity(0.50 * pulse), radius: max(3.5, size * 0.08))
-                    if animated && size >= 34 {
-                        Circle()
-                            .fill(Color.white)
-                            .frame(width: max(3.2, size * 0.088), height: max(3.2, size * 0.088))
-                            .shadow(color: DumanPalette.amber, radius: 4)
-                            .offset(y: -(size - ringWidth) * 0.5)
-                            .rotationEffect(.degrees(angle * 1.25))
+                    Circle()
+                        .stroke(Color.white.opacity(0.55), lineWidth: max(0.6, ringWidth * 0.22))
+                        .frame(width: innerDiameter, height: innerDiameter)
+                    if size >= 30 {
+                        ForEach(0..<3, id: \.self) { i in
+                            Circle()
+                                .fill(i == 0 ? Color.white : DumanPalette.amber)
+                                .frame(width: max(3.0, size * 0.085), height: max(3.0, size * 0.085))
+                                .shadow(color: DumanPalette.flame, radius: 4)
+                                .offset(y: -(size - ringWidth) * 0.5)
+                                .rotationEffect(.degrees(Double(i) * 120 + angle * 1.25))
+                        }
                     }
                 }
             }
@@ -393,35 +511,51 @@ struct PeraFrameRing: View {
     var animated: Bool = true
 
     var body: some View {
-        let ringWidth = max(2.2, size * 0.056)
+        let ringWidth = max(2.4, size * 0.062)
+        let innerDiameter = max(4, size - ringWidth * 1.9)
         TimelineView(.animation(minimumInterval: animated ? 1.0 / 24.0 : 12, paused: !animated)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
-            let angle = animated ? (t * 54).truncatingRemainder(dividingBy: 360) : 15
-            let sway = animated ? sin(t * 2.6) * 14.0 : 0
+            let angle = animated ? (t * 54).truncatingRemainder(dividingBy: 360) : 18
+            let sway = animated ? sin(t * 2.6) * 10.0 : 0
+            let pulse = animated ? (0.76 + 0.24 * sin(t * 3.8)) : 0.88
 
             ZStack {
                 switch style {
                 case .peraMirror:
-                    // Split heterochromatic mirror ring (sky blue vs amber gold)
                     Circle()
                         .stroke(
                             AngularGradient(
                                 colors: [PeraPalette.sky, PeraPalette.porcelain, PeraPalette.amber, PeraPalette.pink, PeraPalette.sky],
                                 center: .center,
-                                angle: .degrees(angle * 0.9)
+                                angle: .degrees(angle)
+                            ),
+                            lineWidth: ringWidth * 1.5
+                        )
+                        .blur(radius: max(1.2, size * 0.035))
+                        .opacity(0.48 * pulse)
+                    Circle()
+                        .stroke(
+                            AngularGradient(
+                                colors: [PeraPalette.sky, PeraPalette.porcelain, PeraPalette.amber, PeraPalette.pink, PeraPalette.sky],
+                                center: .center,
+                                angle: .degrees(angle)
                             ),
                             lineWidth: ringWidth
                         )
-                        .shadow(color: PeraPalette.sky.opacity(0.42), radius: max(3, size * 0.07))
-                    if size >= 34 {
+                    Circle()
+                        .stroke(PeraPalette.porcelain.opacity(0.6), lineWidth: max(0.7, ringWidth * 0.24))
+                        .frame(width: innerDiameter, height: innerDiameter)
+                    if size >= 30 {
                         Circle()
                             .fill(PeraPalette.sky)
-                            .frame(width: max(3.2, size * 0.082), height: max(3.2, size * 0.082))
+                            .frame(width: max(3.4, size * 0.09), height: max(3.4, size * 0.09))
+                            .shadow(color: PeraPalette.sky, radius: 4)
                             .offset(y: -(size - ringWidth) * 0.5)
                             .rotationEffect(.degrees(angle))
                         Circle()
                             .fill(PeraPalette.amber)
-                            .frame(width: max(3.2, size * 0.082), height: max(3.2, size * 0.082))
+                            .frame(width: max(3.4, size * 0.09), height: max(3.4, size * 0.09))
+                            .shadow(color: PeraPalette.amber, radius: 4)
                             .offset(y: (size - ringWidth) * 0.5)
                             .rotationEffect(.degrees(angle))
                     }
@@ -434,16 +568,20 @@ struct PeraFrameRing: View {
                                 center: .center,
                                 angle: .degrees(-angle * 0.5)
                             ),
-                            lineWidth: ringWidth
+                            lineWidth: ringWidth * 1.1
                         )
-                        .shadow(color: PeraPalette.pastelPink.opacity(0.4), radius: max(3, size * 0.06))
-                    if size >= 34 {
-                        ForEach(0..<6, id: \.self) { i in
+                        .shadow(color: PeraPalette.pastelPink.opacity(0.55 * pulse), radius: max(3.5, size * 0.07))
+                    Circle()
+                        .stroke(PeraPalette.amber.opacity(0.55), lineWidth: max(0.7, ringWidth * 0.22))
+                        .frame(width: innerDiameter, height: innerDiameter)
+                    if size >= 30 {
+                        ForEach(0..<8, id: \.self) { i in
                             Circle()
-                                .fill(PeraPalette.porcelain)
-                                .frame(width: max(2.4, size * 0.062), height: max(2.4, size * 0.062))
+                                .fill(i % 2 == 0 ? PeraPalette.porcelain : PeraPalette.pastelPink)
+                                .frame(width: max(2.6, size * 0.072), height: max(2.6, size * 0.072))
+                                .shadow(color: Color.white.opacity(0.7), radius: 2)
                                 .offset(y: -(size - ringWidth) * 0.5)
-                                .rotationEffect(.degrees(Double(i) * 60 + sway))
+                                .rotationEffect(.degrees(Double(i) * 45 + sway))
                         }
                     }
 
@@ -455,13 +593,98 @@ struct PeraFrameRing: View {
                                 center: .center,
                                 angle: .degrees(angle * 1.1)
                             ),
+                            lineWidth: ringWidth * 1.45
+                        )
+                        .blur(radius: max(1.2, size * 0.032))
+                        .opacity(0.48 * pulse)
+                    Circle()
+                        .stroke(
+                            AngularGradient(
+                                colors: [PeraPalette.pink, PeraPalette.teal, PeraPalette.amber, PeraPalette.crimson, PeraPalette.pink],
+                                center: .center,
+                                angle: .degrees(angle * 1.1)
+                            ),
                             lineWidth: ringWidth
                         )
-                        .shadow(color: PeraPalette.pink.opacity(0.45), radius: max(3.5, size * 0.075))
                     Circle()
-                        .stroke(PeraPalette.pastelPink.opacity(0.45), style: StrokeStyle(lineWidth: max(1, ringWidth * 0.3), dash: [3, 5]))
-                        .padding(ringWidth * 0.85)
+                        .stroke(PeraPalette.pastelPink.opacity(0.65), style: StrokeStyle(lineWidth: max(1, ringWidth * 0.32), lineCap: .round, dash: [max(3, size * 0.06), max(3.5, size * 0.07)]))
+                        .frame(width: innerDiameter, height: innerDiameter)
                         .rotationEffect(.degrees(-angle * 0.7))
+                    if size >= 30 {
+                        ForEach(0..<4, id: \.self) { i in
+                            Image(systemName: "sparkle")
+                                .font(.system(size: max(4, size * 0.12), weight: .black))
+                                .foregroundStyle(i % 2 == 0 ? PeraPalette.teal : PeraPalette.pastelPink)
+                                .offset(y: -(size - ringWidth) * 0.5)
+                                .rotationEffect(.degrees(Double(i) * 90 + angle * 0.8))
+                        }
+                    }
+
+                case .peraTwinEclipse:
+                    Circle()
+                        .stroke(
+                            AngularGradient(
+                                colors: [Color(hex: "312E81"), PeraPalette.sky, PeraPalette.porcelain, PeraPalette.crimson, Color(hex: "312E81")],
+                                center: .center,
+                                angle: .degrees(angle * 0.85)
+                            ),
+                            lineWidth: ringWidth * 1.5
+                        )
+                        .blur(radius: max(1.2, size * 0.035))
+                        .opacity(0.55 * pulse)
+                    Circle()
+                        .stroke(
+                            AngularGradient(
+                                colors: [Color(hex: "1E1B4B"), PeraPalette.sky, PeraPalette.porcelain, PeraPalette.pink, PeraPalette.crimson, Color(hex: "1E1B4B")],
+                                center: .center,
+                                angle: .degrees(angle * 0.85)
+                            ),
+                            lineWidth: ringWidth * 1.05
+                        )
+                    Circle()
+                        .stroke(PeraPalette.sky.opacity(0.55), style: StrokeStyle(lineWidth: max(0.8, ringWidth * 0.28), dash: [max(4, size * 0.08), max(3, size * 0.06)]))
+                        .frame(width: innerDiameter, height: innerDiameter)
+                        .rotationEffect(.degrees(-angle * 0.5))
+                    if size >= 30 {
+                        Image(systemName: "moon.stars.fill")
+                            .font(.system(size: max(4.5, size * 0.125), weight: .bold))
+                            .foregroundStyle(PeraPalette.sky)
+                            .shadow(color: PeraPalette.sky, radius: 3)
+                            .offset(y: -(size - ringWidth) * 0.5)
+                            .rotationEffect(.degrees(angle * 0.7))
+                        Image(systemName: "sun.max.fill")
+                            .font(.system(size: max(4.5, size * 0.125), weight: .bold))
+                            .foregroundStyle(PeraPalette.amber)
+                            .shadow(color: PeraPalette.amber, radius: 3)
+                            .offset(y: (size - ringWidth) * 0.5)
+                            .rotationEffect(.degrees(angle * 0.7))
+                    }
+
+                case .peraMusicBox:
+                    Circle()
+                        .stroke(
+                            AngularGradient(
+                                colors: [Color(hex: "FDE68A"), PeraPalette.pastelPink, PeraPalette.crimson, PeraPalette.porcelain, Color(hex: "FDE68A")],
+                                center: .center,
+                                angle: .degrees(-angle * 0.65)
+                            ),
+                            lineWidth: ringWidth * 1.1
+                        )
+                        .shadow(color: PeraPalette.amber.opacity(0.5 * pulse), radius: max(3, size * 0.07))
+                    Circle()
+                        .stroke(Color(hex: "FDE68A").opacity(0.7), style: StrokeStyle(lineWidth: max(1, ringWidth * 0.34), dash: [max(2, size * 0.04), max(3, size * 0.06)]))
+                        .frame(width: innerDiameter, height: innerDiameter)
+                        .rotationEffect(.degrees(angle * 0.4))
+                    if size >= 30 {
+                        ForEach(0..<4, id: \.self) { i in
+                            Image(systemName: i % 2 == 0 ? "star.fill" : "music.note")
+                                .font(.system(size: max(4, size * 0.115), weight: .bold))
+                                .foregroundStyle(i % 2 == 0 ? PeraPalette.porcelain : PeraPalette.crimson)
+                                .shadow(color: PeraPalette.pink.opacity(0.85), radius: 2.5)
+                                .offset(y: -(size - ringWidth) * 0.5)
+                                .rotationEffect(.degrees(Double(i) * 90 + sway))
+                        }
+                    }
 
                 default: // .peraRibbon
                     Circle()
@@ -471,19 +694,33 @@ struct PeraFrameRing: View {
                                 center: .center,
                                 angle: .degrees(angle * 0.8)
                             ),
+                            lineWidth: ringWidth * 1.45
+                        )
+                        .blur(radius: max(1.1, size * 0.032))
+                        .opacity(0.45 * pulse)
+                    Circle()
+                        .stroke(
+                            AngularGradient(
+                                colors: [PeraPalette.crimson, PeraPalette.pink, PeraPalette.pastelPink, PeraPalette.crimson],
+                                center: .center,
+                                angle: .degrees(angle * 0.8)
+                            ),
                             lineWidth: ringWidth
                         )
-                        .shadow(color: PeraPalette.pink.opacity(0.48), radius: max(3.5, size * 0.075))
-                    if size >= 34 {
-                        // Two mirrored crimson ribbon accents at top & bottom
+                    Circle()
+                        .stroke(PeraPalette.porcelain.opacity(0.6), lineWidth: max(0.6, ringWidth * 0.22))
+                        .frame(width: innerDiameter, height: innerDiameter)
+                    if size >= 30 {
                         Capsule()
                             .fill(PeraPalette.crimson)
-                            .frame(width: max(6, size * 0.17), height: max(3, size * 0.065))
+                            .frame(width: max(6.5, size * 0.18), height: max(3.2, size * 0.072))
+                            .overlay(Capsule().stroke(PeraPalette.porcelain.opacity(0.65), lineWidth: 0.6))
                             .offset(y: -(size - ringWidth) * 0.5)
                             .rotationEffect(.degrees(sway))
                         Capsule()
                             .fill(PeraPalette.pink)
-                            .frame(width: max(6, size * 0.17), height: max(3, size * 0.065))
+                            .frame(width: max(6.5, size * 0.18), height: max(3.2, size * 0.072))
+                            .overlay(Capsule().stroke(PeraPalette.porcelain.opacity(0.65), lineWidth: 0.6))
                             .offset(y: (size - ringWidth) * 0.5)
                             .rotationEffect(.degrees(sway))
                     }
@@ -689,56 +926,115 @@ struct SparkUnlockCelebrationOverlay: View {
     }
 }
 
-// MARK: - Distinct Call Backdrops & Call Stage Views (Animates while ringing, static when answered!)
+// MARK: - Distinct Call Backdrops & Call Stage Views (Animates while ringing, switches to fixed Call Wallpaper when answered!)
 
 struct SparkCallBackdrop: View {
     var character: SparkCharacterID
+    var wallpaperStyle: SparkCallWallpaperStyle? = nil
     var quiet: Bool
+    var settled: Bool = false
+
+    private var resolvedWallpaper: SparkCallWallpaperStyle {
+        wallpaperStyle ?? character.defaultCallWallpaperStyle
+    }
 
     var body: some View {
+        ZStack {
+            if settled {
+                Image(resolvedWallpaper.assetName)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFill()
+                    .ignoresSafeArea()
+                    .overlay(
+                        RadialGradient(
+                            colors: [Color(hex: "0B111C").opacity(0.28), Color(hex: "0B111C").opacity(0.52)],
+                            center: .center,
+                            startRadius: 40,
+                            endRadius: 520
+                        )
+                        .ignoresSafeArea()
+                    )
+                    .transition(.opacity)
+            } else {
+                ringingBackdrop
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.45), value: settled)
+    }
+
+    @ViewBuilder
+    private var ringingBackdrop: some View {
         switch character {
         case .mistik:
             MistikCallBackdrop(quiet: quiet)
         case .duman:
-            TimelineView(.animation(minimumInterval: quiet ? 10 : 1.0 / 20.0, paused: quiet)) { context in
+            TimelineView(.animation(minimumInterval: quiet ? 10 : 1.0 / 24.0, paused: quiet)) { context in
                 let t = context.date.timeIntervalSinceReferenceDate
                 ZStack {
                     LinearGradient(
-                        colors: [Color(hex: "160E21"), Color(hex: "0E0A16"), Color(hex: "1C1118")],
+                        colors: [Color(hex: "1B0E24"), Color(hex: "0E0A16"), Color(hex: "241118")],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )
+                    .ignoresSafeArea()
                     Circle()
-                        .fill(DumanPalette.flame.opacity(quiet ? 0.14 : 0.24 + 0.06 * sin(t * 3.0)))
-                        .frame(width: 340, height: 340)
-                        .blur(radius: 65)
-                        .offset(x: quiet ? -40 : CGFloat(sin(t * 0.7) * 60), y: -150)
+                        .fill(DumanPalette.flame.opacity(quiet ? 0.16 : 0.28 + 0.08 * sin(t * 3.2)))
+                        .frame(width: 360, height: 360)
+                        .blur(radius: 68)
+                        .offset(x: quiet ? -40 : CGFloat(sin(t * 0.8) * 65), y: -140)
                     Circle()
-                        .fill(DumanPalette.violet.opacity(quiet ? 0.12 : 0.22))
-                        .frame(width: 300, height: 300)
-                        .blur(radius: 70)
-                        .offset(x: quiet ? 50 : CGFloat(cos(t * 0.6) * 55), y: 170)
+                        .fill(DumanPalette.violet.opacity(quiet ? 0.14 : 0.26 + 0.06 * cos(t * 2.3)))
+                        .frame(width: 320, height: 320)
+                        .blur(radius: 72)
+                        .offset(x: quiet ? 50 : CGFloat(cos(t * 0.7) * 60), y: 170)
+                    if !quiet {
+                        ForEach(0..<10, id: \.self) { i in
+                            let u = (t * 0.35 + Double(i) * 0.11).truncatingRemainder(dividingBy: 1.0)
+                            let xOff = CGFloat(sin(t * 1.6 + Double(i) * 1.4) * 130)
+                            let yOff = CGFloat(340 - u * 680)
+                            Circle()
+                                .fill(i % 3 == 0 ? DumanPalette.lime : (i % 2 == 0 ? DumanPalette.amber : DumanPalette.flame))
+                                .frame(width: i % 2 == 0 ? 5 : 3.5, height: i % 2 == 0 ? 5 : 3.5)
+                                .shadow(color: DumanPalette.flame, radius: 5)
+                                .offset(x: xOff, y: yOff)
+                                .opacity(sin(u * .pi) * 0.85)
+                        }
+                    }
                 }
             }
         case .pera:
-            TimelineView(.animation(minimumInterval: quiet ? 10 : 1.0 / 20.0, paused: quiet)) { context in
+            TimelineView(.animation(minimumInterval: quiet ? 10 : 1.0 / 24.0, paused: quiet)) { context in
                 let t = context.date.timeIntervalSinceReferenceDate
                 ZStack {
                     LinearGradient(
-                        colors: [Color(hex: "1E0F24"), Color(hex: "0F0A18"), Color(hex: "141B29")],
+                        colors: [Color(hex: "22102A"), Color(hex: "0F0A18"), Color(hex: "161D30")],
                         startPoint: .top,
                         endPoint: .bottom
                     )
+                    .ignoresSafeArea()
                     Circle()
-                        .fill(PeraPalette.pink.opacity(quiet ? 0.14 : 0.24 + 0.06 * sin(t * 2.4)))
-                        .frame(width: 330, height: 330)
+                        .fill(PeraPalette.pink.opacity(quiet ? 0.16 : 0.28 + 0.07 * sin(t * 2.6)))
+                        .frame(width: 350, height: 350)
                         .blur(radius: 68)
-                        .offset(x: quiet ? 45 : CGFloat(cos(t * 0.8) * 55), y: -130)
+                        .offset(x: quiet ? 45 : CGFloat(cos(t * 0.85) * 60), y: -130)
                     Circle()
-                        .fill(PeraPalette.sky.opacity(quiet ? 0.10 : 0.20))
-                        .frame(width: 280, height: 280)
-                        .blur(radius: 65)
-                        .offset(x: quiet ? -45 : CGFloat(sin(t * 0.7) * 50), y: 160)
+                        .fill(PeraPalette.sky.opacity(quiet ? 0.12 : 0.24 + 0.06 * sin(t * 1.9)))
+                        .frame(width: 300, height: 300)
+                        .blur(radius: 66)
+                        .offset(x: quiet ? -45 : CGFloat(sin(t * 0.75) * 55), y: 165)
+                    if !quiet {
+                        ForEach(0..<10, id: \.self) { i in
+                            let ang = t * 0.45 + Double(i) * (.pi * 2 / 10)
+                            let r: CGFloat = 125 + CGFloat(i % 3) * 42
+                            Image(systemName: i % 2 == 0 ? "sparkle" : "star.fill")
+                                .font(.system(size: i % 3 == 0 ? 13 : 9, weight: .bold))
+                                .foregroundStyle(i % 3 == 0 ? PeraPalette.porcelain : (i % 2 == 0 ? PeraPalette.pink : PeraPalette.sky))
+                                .offset(x: cos(ang) * r, y: sin(ang) * r * 1.4)
+                                .opacity(0.45 + 0.45 * sin(t * 3.0 + Double(i)))
+                        }
+                    }
                 }
             }
         }
@@ -751,39 +1047,61 @@ struct SparkCallStageView: View {
     var quiet: Bool
     var ringing: Bool
     var settled: Bool = false
+    var speaking: Bool = false
 
     private var animate: Bool { !quiet && ringing && !settled }
 
     var body: some View {
+        ZStack {
+            stageBody
+            if speaking {
+                Circle()
+                    .stroke(
+                        LinearGradient(
+                            colors: [Color(hex: "6EE7A8"), Color(hex: "22C55E")],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 4.5
+                    )
+                    .frame(width: size + 14, height: size + 14)
+                    .shadow(color: Color(hex: "22C55E").opacity(0.9), radius: 18)
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            }
+        }
+        .animation(.easeInOut(duration: 0.18), value: speaking)
+    }
+
+    @ViewBuilder
+    private var stageBody: some View {
         switch character {
         case .mistik:
             MistikCallStageView(size: size, quiet: quiet, ringing: ringing, settled: settled)
         case .duman:
-            TimelineView(.animation(minimumInterval: animate ? 1.0 / 18.0 : 10, paused: !animate)) { context in
+            TimelineView(.animation(minimumInterval: animate ? 1.0 / 20.0 : 10, paused: !animate)) { context in
                 let t = context.date.timeIntervalSinceReferenceDate
-                let idx = animate ? Int(t * 6.0) % 4 : 0
-                let sway = animate ? sin(t * 3.0) * 3.5 : 0
-                let bob = animate ? CGFloat(sin(t * 4.2) * 5.0) : 0
+                let idx = animate ? Int(t * 6.5) % 4 : 0
+                let sway = animate ? sin(t * 3.2) * 4.5 : 0
+                let bob = animate ? CGFloat(sin(t * 4.4) * 6.0) : 0
 
                 ZStack {
-                    // Expanding ember pulse rings while ringing
                     if animate {
                         ForEach(0..<3, id: \.self) { i in
-                            let u = (t * 0.75 + Double(i) * 0.33).truncatingRemainder(dividingBy: 1.0)
+                            let u = (t * 0.78 + Double(i) * 0.33).truncatingRemainder(dividingBy: 1.0)
                             Circle()
-                                .stroke(i == 0 ? DumanPalette.amber : DumanPalette.violet, lineWidth: 2)
-                                .frame(width: size * (0.85 + 0.55 * CGFloat(u)), height: size * (0.85 + 0.55 * CGFloat(u)))
-                                .opacity((1.0 - u) * 0.55)
+                                .stroke(i == 0 ? DumanPalette.amber : (i == 1 ? DumanPalette.flame : DumanPalette.violet), lineWidth: 2.2)
+                                .frame(width: size * (0.85 + 0.58 * CGFloat(u)), height: size * (0.85 + 0.58 * CGFloat(u)))
+                                .opacity((1.0 - u) * 0.6)
                         }
                     }
 
                     Circle()
                         .fill(
                             RadialGradient(
-                                colors: [DumanPalette.flame.opacity(0.32), DumanPalette.stageBg, DumanPalette.deepBg],
+                                colors: [DumanPalette.flame.opacity(settled ? 0.24 : 0.36), DumanPalette.stageBg, DumanPalette.deepBg],
                                 center: .center,
-                                startRadius: size * 0.1,
-                                endRadius: size * 0.55
+                                startRadius: size * 0.08,
+                                endRadius: size * 0.56
                             )
                         )
                         .frame(width: size, height: size)
@@ -796,35 +1114,34 @@ struct SparkCallStageView: View {
                         .rotationEffect(.degrees(sway))
                         .offset(y: bob)
 
-                    DumanFrameRing(style: .dumanEmber, size: size, animated: animate)
+                    DumanFrameRing(style: .dumanInferno, size: size, animated: animate)
                 }
                 .frame(width: size * 1.15, height: size * 1.15)
             }
         case .pera:
             TimelineView(.animation(minimumInterval: animate ? 1.0 / 24.0 : 10, paused: !animate)) { context in
                 let t = context.date.timeIntervalSinceReferenceDate
-                // Pendulum swing while ringing; calm centered static when answered!
-                let swingAngle = animate ? sin(t * 2.5) * 8.5 : 0
-                let lift = animate ? CGFloat(abs(sin(t * 2.5)) * -5.0) : 0
+                let swingAngle = animate ? sin(t * 2.6) * 9.5 : 0
+                let lift = animate ? CGFloat(abs(sin(t * 2.6)) * -6.0) : 0
 
                 ZStack {
                     if animate {
                         ForEach(0..<3, id: \.self) { i in
-                            let u = (t * 0.70 + Double(i) * 0.33).truncatingRemainder(dividingBy: 1.0)
+                            let u = (t * 0.72 + Double(i) * 0.33).truncatingRemainder(dividingBy: 1.0)
                             Circle()
-                                .stroke(i % 2 == 0 ? PeraPalette.pink : PeraPalette.sky, lineWidth: 2)
-                                .frame(width: size * (0.85 + 0.55 * CGFloat(u)), height: size * (0.85 + 0.55 * CGFloat(u)))
-                                .opacity((1.0 - u) * 0.55)
+                                .stroke(i % 2 == 0 ? PeraPalette.pink : PeraPalette.sky, lineWidth: 2.2)
+                                .frame(width: size * (0.85 + 0.58 * CGFloat(u)), height: size * (0.85 + 0.58 * CGFloat(u)))
+                                .opacity((1.0 - u) * 0.6)
                         }
                     }
 
                     Circle()
                         .fill(
                             RadialGradient(
-                                colors: [PeraPalette.pink.opacity(0.32), PeraPalette.stageBg, PeraPalette.deepBg],
+                                colors: [PeraPalette.pink.opacity(settled ? 0.24 : 0.36), PeraPalette.stageBg, PeraPalette.deepBg],
                                 center: .center,
-                                startRadius: size * 0.1,
-                                endRadius: size * 0.55
+                                startRadius: size * 0.08,
+                                endRadius: size * 0.56
                             )
                         )
                         .frame(width: size, height: size)
@@ -845,7 +1162,7 @@ struct SparkCallStageView: View {
     }
 }
 
-// MARK: - Distinct Nudge / Vibration Flood Overlays
+// MARK: - Distinct Theatrical Nudge / Vibration Flood Overlays
 
 struct SparkNudgeFloodOverlay: View {
     var character: SparkCharacterID
@@ -853,129 +1170,201 @@ struct SparkNudgeFloodOverlay: View {
     var reduceMotionSetting: Bool
 
     @State private var startedAt = Date()
+    @State private var launched = false
+    @State private var fading = false
+
+    private struct FloodSlot: Identifiable {
+        let id: Int
+        let asset: String
+        let xFrac: CGFloat
+        let yFrac: CGFloat
+        let size: CGFloat
+        let rotation: Double
+        let wobbleAmp: Double
+        let inverted: Bool
+    }
+
+    private static let dumanSlots: [FloodSlot] = [
+        .init(id: 0, asset: "DumanPose_ates", xFrac: 0.50, yFrac: 0.44, size: 176, rotation: 0, wobbleAmp: 8, inverted: false),
+        .init(id: 1, asset: "DumanFull_1", xFrac: 0.16, yFrac: 0.22, size: 102, rotation: -14, wobbleAmp: 12, inverted: false),
+        .init(id: 2, asset: "DumanPose_duman", xFrac: 0.84, yFrac: 0.22, size: 102, rotation: 14, wobbleAmp: 12, inverted: false),
+        .init(id: 3, asset: "DumanPose_efsane", xFrac: 0.14, yFrac: 0.48, size: 96, rotation: -18, wobbleAmp: 14, inverted: false),
+        .init(id: 4, asset: "DumanPose_havali", xFrac: 0.86, yFrac: 0.48, size: 96, rotation: 18, wobbleAmp: 14, inverted: false),
+        .init(id: 5, asset: "DumanPose_kahkaha", xFrac: 0.22, yFrac: 0.72, size: 100, rotation: -10, wobbleAmp: 11, inverted: false),
+        .init(id: 6, asset: "DumanPose_keyif", xFrac: 0.78, yFrac: 0.72, size: 100, rotation: 10, wobbleAmp: 11, inverted: false),
+        .init(id: 7, asset: "DumanFull_2", xFrac: 0.50, yFrac: 0.15, size: 92, rotation: 6, wobbleAmp: 10, inverted: false),
+        .init(id: 8, asset: "DumanPose_selam", xFrac: 0.50, yFrac: 0.79, size: 94, rotation: -6, wobbleAmp: 10, inverted: false),
+        .init(id: 9, asset: "DumanAvatar_2", xFrac: 0.34, yFrac: 0.30, size: 74, rotation: -22, wobbleAmp: 15, inverted: false),
+        .init(id: 10, asset: "DumanAvatar_5", xFrac: 0.66, yFrac: 0.30, size: 74, rotation: 22, wobbleAmp: 15, inverted: false),
+        .init(id: 11, asset: "DumanAvatar_1", xFrac: 0.32, yFrac: 0.61, size: 76, rotation: 15, wobbleAmp: 13, inverted: false),
+        .init(id: 12, asset: "DumanAvatar_6", xFrac: 0.68, yFrac: 0.61, size: 76, rotation: -15, wobbleAmp: 13, inverted: false),
+        .init(id: 13, asset: "DumanFull_3", xFrac: 0.12, yFrac: 0.85, size: 80, rotation: 20, wobbleAmp: 12, inverted: false),
+    ]
+
+    private static let peraSlots: [FloodSlot] = [
+        .init(id: 0, asset: "PeraFull_swing", xFrac: 0.50, yFrac: 0.43, size: 178, rotation: 0, wobbleAmp: 10, inverted: false),
+        .init(id: 1, asset: "PeraPose_tersyuz", xFrac: 0.17, yFrac: 0.21, size: 102, rotation: -16, wobbleAmp: 12, inverted: true),
+        .init(id: 2, asset: "PeraFull_handstand", xFrac: 0.83, yFrac: 0.21, size: 102, rotation: 16, wobbleAmp: 12, inverted: false),
+        .init(id: 3, asset: "PeraPose_dortgoz", xFrac: 0.14, yFrac: 0.47, size: 96, rotation: -12, wobbleAmp: 14, inverted: false),
+        .init(id: 4, asset: "PeraPose_sallan", xFrac: 0.86, yFrac: 0.47, size: 96, rotation: 12, wobbleAmp: 14, inverted: true),
+        .init(id: 5, asset: "PeraPose_saka", xFrac: 0.22, yFrac: 0.72, size: 98, rotation: -10, wobbleAmp: 12, inverted: false),
+        .init(id: 6, asset: "PeraPose_tatli", xFrac: 0.78, yFrac: 0.72, size: 98, rotation: 10, wobbleAmp: 12, inverted: false),
+        .init(id: 7, asset: "PeraFull_pencil", xFrac: 0.50, yFrac: 0.15, size: 94, rotation: 180, wobbleAmp: 9, inverted: false),
+        .init(id: 8, asset: "PeraPose_bayildim", xFrac: 0.50, yFrac: 0.79, size: 94, rotation: -6, wobbleAmp: 10, inverted: false),
+        .init(id: 9, asset: "PeraAvatar_1", xFrac: 0.34, yFrac: 0.30, size: 74, rotation: -20, wobbleAmp: 15, inverted: true),
+        .init(id: 10, asset: "PeraAvatar_4", xFrac: 0.66, yFrac: 0.30, size: 74, rotation: 20, wobbleAmp: 15, inverted: false),
+        .init(id: 11, asset: "PeraAvatar_2", xFrac: 0.32, yFrac: 0.61, size: 76, rotation: 14, wobbleAmp: 13, inverted: false),
+        .init(id: 12, asset: "PeraAvatar_6", xFrac: 0.68, yFrac: 0.61, size: 76, rotation: -14, wobbleAmp: 13, inverted: true),
+        .init(id: 13, asset: "PeraPose_selam", xFrac: 0.88, yFrac: 0.85, size: 80, rotation: -18, wobbleAmp: 12, inverted: false),
+    ]
 
     var body: some View {
         switch character {
         case .mistik:
             MistikNudgeFloodOverlay(burst: burst, reduceMotionSetting: reduceMotionSetting)
         case .duman:
-            dumanFlood
+            choreographedFlood(
+                slots: Self.dumanSlots,
+                primary: DumanPalette.flame,
+                secondary: DumanPalette.violet,
+                tertiary: DumanPalette.lime,
+                bannerIcon: "flame.fill",
+                bannerTitle: "Kibritçi Duman · \(burst.senderName) titretti!"
+            )
         case .pera:
-            peraFlood
+            choreographedFlood(
+                slots: Self.peraSlots,
+                primary: PeraPalette.pink,
+                secondary: PeraPalette.sky,
+                tertiary: PeraPalette.crimson,
+                bannerIcon: "sparkles",
+                bannerTitle: "Tersyüz Pera · \(burst.senderName) titretti!"
+            )
         }
     }
 
-    private var dumanFlood: some View {
+    private func choreographedFlood(
+        slots: [FloodSlot],
+        primary: Color,
+        secondary: Color,
+        tertiary: Color,
+        bannerIcon: String,
+        bannerTitle: String
+    ) -> some View {
         TimelineView(.animation(minimumInterval: reduceMotionSetting ? 0.5 : 1.0 / 30.0)) { context in
-            let elapsed = max(0, context.date.timeIntervalSince(startedAt))
-            let fade = elapsed > 1.7 ? max(0, 1.0 - (elapsed - 1.7) / 0.55) : 1.0
+            let t = max(0, context.date.timeIntervalSince(startedAt))
             GeometryReader { geo in
                 ZStack {
                     RadialGradient(
-                        colors: [DumanPalette.flame.opacity(0.30 * fade), DumanPalette.violet.opacity(0.18 * fade), Color.clear],
+                        colors: [
+                            primary.opacity(fading ? 0 : 0.34),
+                            secondary.opacity(fading ? 0 : 0.22),
+                            Color.clear
+                        ],
                         center: .center,
-                        startRadius: 10,
-                        endRadius: max(geo.size.width, geo.size.height) * 0.65
+                        startRadius: 12,
+                        endRadius: max(geo.size.width, geo.size.height) * 0.7
                     )
                     .ignoresSafeArea()
 
                     if !reduceMotionSetting {
-                        ForEach(0..<10, id: \.self) { i in
-                            let u = min(1.0, elapsed / 2.0)
-                            let xFrac = CGFloat((i * 37 + 13) % 86 + 7) / 100.0
-                            let yStart = geo.size.height + 60
-                            let yEnd = -80.0
-                            let y = yStart + (yEnd - yStart) * CGFloat(min(1.0, max(0, u * 1.35 - Double(i % 4) * 0.12)))
-                            Image(i % 2 == 0 ? "DumanAvatar_\(i % 8)" : "DumanPose_ates")
+                        ForEach(0..<3, id: \.self) { i in
+                            let u = min(1.0, max(0, (t - Double(i) * 0.14) / 0.95))
+                            let ringColor = i == 0 ? primary : (i == 1 ? secondary : tertiary)
+                            Circle()
+                                .stroke(ringColor, lineWidth: i == 0 ? 4 : 2.5)
+                                .frame(width: 70 + CGFloat(u) * geo.size.width * 1.15, height: 70 + CGFloat(u) * geo.size.width * 1.15)
+                                .position(x: geo.size.width / 2, y: geo.size.height * 0.44)
+                                .opacity(fading ? 0 : (1.0 - u) * 0.78)
+                        }
+
+                        ForEach(0..<18, id: \.self) { idx in
+                            let angle = Double(idx) / 18.0 * .pi * 2 + t * 0.35
+                            let dist: CGFloat = launched ? CGFloat(min(1.0, t * 1.4)) * (135 + CGFloat(idx % 3) * 58) : 12
+                            let col = idx % 3 == 0 ? primary : (idx % 3 == 1 ? secondary : tertiary)
+                            let sym = character == .duman
+                                ? (idx.isMultiple(of: 2) ? "flame.fill" : "sparkle")
+                                : (idx.isMultiple(of: 3) ? "heart.fill" : (idx.isMultiple(of: 2) ? "star.fill" : "sparkle"))
+                            Image(systemName: sym)
+                                .font(.system(size: idx.isMultiple(of: 2) ? 18 : 13, weight: .bold))
+                                .foregroundStyle(col)
+                                .shadow(color: col.opacity(0.85), radius: 6)
+                                .position(
+                                    x: geo.size.width / 2 + cos(angle) * dist,
+                                    y: geo.size.height * 0.44 + sin(angle) * dist
+                                )
+                                .opacity(fading ? 0 : (launched ? 0.92 : 0))
+                        }
+
+                        ForEach(slots) { slot in
+                            let wobble = sin(t * 7.2 + Double(slot.id) * 0.85) * slot.wobbleAmp
+                            let bounceY = -abs(sin(t * 5.8 + Double(slot.id) * 0.7)) * (slot.id == 0 ? 15 : 9)
+                            let baseRot = slot.rotation + (slot.inverted ? 180 : 0)
+                            Image(slot.asset)
                                 .resizable()
+                                .interpolation(.high)
                                 .scaledToFit()
-                                .frame(width: i % 3 == 0 ? 78 : 58, height: i % 3 == 0 ? 78 : 58)
-                                .rotationEffect(.degrees(sin(elapsed * 6 + Double(i)) * 18))
-                                .position(x: geo.size.width * xFrac, y: y)
-                                .opacity(fade * 0.92)
+                                .frame(width: slot.size, height: slot.size)
+                                .rotationEffect(.degrees(launched ? baseRot + wobble : baseRot + 40))
+                                .scaleEffect(launched ? (fading ? 0.65 : 1.0) : 0.12)
+                                .opacity(fading ? 0 : (launched ? 1.0 : 0))
+                                .shadow(
+                                    color: (slot.id.isMultiple(of: 2) ? primary : secondary).opacity(0.68),
+                                    radius: slot.id == 0 ? 26 : 12
+                                )
+                                .position(
+                                    x: geo.size.width * slot.xFrac,
+                                    y: geo.size.height * slot.yFrac + CGFloat(bounceY)
+                                )
+                                .animation(
+                                    .spring(response: 0.42, dampingFraction: 0.62).delay(Double(slot.id) * 0.025),
+                                    value: launched
+                                )
                         }
                     }
 
-                    VStack(spacing: 10) {
-                        Image("DumanFull_0")
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 148, height: 148)
-                            .shadow(color: DumanPalette.flame.opacity(0.65), radius: 18)
-                            .scaleEffect(reduceMotionSetting ? 1.0 : (0.94 + 0.08 * sin(elapsed * 12)))
-                        Text("\(burst.name) seni alevledi!")
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(Color(hex: "0B111C"))
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 8)
-                            .background(
-                                LinearGradient(colors: [DumanPalette.amber, DumanPalette.flame], startPoint: .leading, endPoint: .trailing)
-                            )
-                            .clipShape(Capsule())
-                    }
-                    .opacity(fade)
-                }
-            }
-        }
-        .allowsHitTesting(false)
-        .onAppear { startedAt = Date() }
-        .onChange(of: burst.trigger) { _, _ in startedAt = Date() }
-    }
-
-    private var peraFlood: some View {
-        TimelineView(.animation(minimumInterval: reduceMotionSetting ? 0.5 : 1.0 / 30.0)) { context in
-            let elapsed = max(0, context.date.timeIntervalSince(startedAt))
-            let fade = elapsed > 1.7 ? max(0, 1.0 - (elapsed - 1.7) / 0.55) : 1.0
-            let poses = ["PeraFull_handstand", "PeraFull_swing", "PeraFull_pencil"]
-            GeometryReader { geo in
-                ZStack {
-                    RadialGradient(
-                        colors: [PeraPalette.pink.opacity(0.30 * fade), PeraPalette.sky.opacity(0.18 * fade), Color.clear],
-                        center: .center,
-                        startRadius: 10,
-                        endRadius: max(geo.size.width, geo.size.height) * 0.65
-                    )
-                    .ignoresSafeArea()
-
-                    if !reduceMotionSetting {
-                        ForEach(0..<10, id: \.self) { i in
-                            let u = min(1.0, elapsed / 2.0)
-                            let xFrac = CGFloat((i * 41 + 9) % 86 + 7) / 100.0
-                            let y = -70 + (geo.size.height + 150) * CGFloat(min(1.0, max(0, u * 1.3 - Double(i % 4) * 0.11)))
-                            Image(poses[i % poses.count])
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: i % 3 == 0 ? 82 : 60, height: i % 3 == 0 ? 82 : 60)
-                                .rotationEffect(.degrees(elapsed * (i % 2 == 0 ? 110 : -110)))
-                                .position(x: geo.size.width * xFrac, y: y)
-                                .opacity(fade * 0.92)
+                    VStack {
+                        Spacer()
+                        HStack(spacing: 8) {
+                            Image(systemName: bannerIcon)
+                                .foregroundStyle(primary)
+                            Text(bannerTitle)
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
                         }
-                    }
-
-                    VStack(spacing: 10) {
-                        Image("PeraFull_handstand")
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 148, height: 148)
-                            .shadow(color: PeraPalette.pink.opacity(0.65), radius: 18)
-                            .rotationEffect(.degrees(reduceMotionSetting ? 0 : sin(elapsed * 8) * 10))
-                        Text("\(burst.name) seni tersyüz etti!")
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(Color(hex: "0B111C"))
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 8)
-                            .background(
-                                LinearGradient(colors: [PeraPalette.pink, PeraPalette.amber], startPoint: .leading, endPoint: .trailing)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 11)
+                        .background(
+                            LinearGradient(
+                                colors: [Color(hex: "0B111C").opacity(0.92), secondary.opacity(0.45)],
+                                startPoint: .leading,
+                                endPoint: .trailing
                             )
-                            .clipShape(Capsule())
+                        )
+                        .clipShape(Capsule())
+                        .overlay(Capsule().stroke(primary.opacity(0.75), lineWidth: 1.4))
+                        .shadow(color: primary.opacity(0.45), radius: 14)
+                        .opacity(fading ? 0 : (launched ? 1 : 0))
+                        .padding(.bottom, 108)
                     }
-                    .opacity(fade)
+                }
+            }
+            .allowsHitTesting(false)
+            .onAppear {
+                startedAt = Date()
+                launched = false
+                fading = false
+                withAnimation(.spring(response: 0.38, dampingFraction: 0.66)) {
+                    launched = true
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.75) {
+                    withAnimation(.easeOut(duration: 0.45)) {
+                        fading = true
+                    }
                 }
             }
         }
-        .allowsHitTesting(false)
-        .onAppear { startedAt = Date() }
-        .onChange(of: burst.trigger) { _, _ in startedAt = Date() }
     }
 }
 

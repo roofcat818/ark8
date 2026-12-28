@@ -592,6 +592,21 @@ struct KAvatar: View {
                     animated: sparkCharAnimated,
                     frameStyle: SparkFrameStyle.resolved(rawFrame, for: sparkChar)
                 )
+                .overlay {
+                    if speaking {
+                        Circle()
+                            .stroke(
+                                LinearGradient(
+                                    colors: [Color(hex: "6EE7A8"), Color(hex: "22C55E")],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                lineWidth: max(2.8, size * 0.085)
+                            )
+                            .padding(-max(2, size * 0.05))
+                    }
+                }
+                .shadow(color: speaking ? Color(hex: "22C55E").opacity(glow ? 0.92 : 0.62) : .clear, radius: speaking ? max(8, size * 0.24) : 0)
             } else {
             if !staticRender {
                 AvatarFrameRing(frameID: model.avatarFrame(personID: personID, name: name, callIdentity: callIdentity), size: size, animated: shouldAnimateFrame)
@@ -620,17 +635,30 @@ struct KAvatar: View {
                 .clipShape(RoundedRectangle(cornerRadius: size * 0.32, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
-                        .stroke(speaking ? model.palette.accent : model.palette.accent.opacity(0.35), lineWidth: speaking ? 2 : 1.5)
+                        .stroke(
+                            speaking
+                                ? AnyShapeStyle(LinearGradient(colors: [Color(hex: "6EE7A8"), Color(hex: "22C55E")], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                : AnyShapeStyle(model.palette.accent.opacity(0.35)),
+                            lineWidth: speaking ? max(2.8, size * 0.08) : 1.5
+                        )
                 )
-                .shadow(color: speaking ? model.palette.accent.opacity(glow ? 0.55 : 0.28) : .clear, radius: speaking ? 12 : 0)
-                .onAppear {
-                    guard speaking else { return }
-                    withAnimation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true)) { glow = true }
-                }
+                .shadow(color: speaking ? Color(hex: "22C55E").opacity(glow ? 0.9 : 0.55) : .clear, radius: speaking ? max(10, size * 0.24) : 0)
             }
             if let online {
                 KODEPulseDot(active: online, size: max(8, size * 0.28))
                     .frame(width: size, height: size, alignment: .bottomTrailing)
+            }
+        }
+        .onAppear {
+            if speaking {
+                withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { glow = true }
+            }
+        }
+        .onChange(of: speaking) { _, isNowSpeaking in
+            if isNowSpeaking {
+                withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { glow = true }
+            } else {
+                glow = false
             }
         }
     }

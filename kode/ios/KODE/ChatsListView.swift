@@ -27,6 +27,17 @@ struct ChatsListView: View {
                 || model.messages(for: contact.id).contains { $0.text.localizedCaseInsensitiveContains(q) }
         }
     }
+
+    private var filteredGroups: [KodeGroup] {
+        let q = chatQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let base = unreadOnly ? model.activeGroups.filter { model.unreadCount(for: "g:\($0.id)") > 0 } : model.activeGroups
+        guard !q.isEmpty else { return base }
+        return base.filter { group in
+            let thread = "g:\(group.id)"
+            return group.name.localizedCaseInsensitiveContains(q)
+                || model.messages(for: thread).contains { $0.text.localizedCaseInsensitiveContains(q) }
+        }
+    }
     var body: some View {
         NavigationStack {
             chatList
@@ -55,8 +66,8 @@ struct ChatsListView: View {
                     Text("Arşiv")
                         .font(.caption.weight(.semibold))
                         .lineLimit(1)
-                    if !model.archivedContacts.isEmpty {
-                        Text(model.archivedContacts.count > 99 ? "99+" : "\(model.archivedContacts.count)")
+                    if model.totalArchivedChatsCount > 0 {
+                        Text(model.totalArchivedChatsCount > 99 ? "99+" : "\(model.totalArchivedChatsCount)")
                             .font(.caption2.weight(.bold))
                             .lineLimit(1)
                             .monospacedDigit()
@@ -108,7 +119,7 @@ struct ChatsListView: View {
                 }
                 .padding(.horizontal, 16)
                 List {
-                    if !model.archivedContacts.isEmpty {
+                    if model.totalArchivedChatsCount > 0 {
                         NavigationLink {
                             ArchivedChatsList()
                         } label: {
@@ -119,7 +130,7 @@ struct ChatsListView: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("Arşivlenenler")
                                         .foregroundStyle(model.palette.text)
-                                    Text("\(model.archivedContacts.count) sohbet")
+                                    Text("\(model.totalArchivedChatsCount) sohbet")
                                         .font(.caption)
                                         .foregroundStyle(model.palette.secondary)
                                 }
@@ -134,7 +145,9 @@ struct ChatsListView: View {
                         .listRowBackground(model.palette.surface)
                         .listRowInsets(EdgeInsets(top: KODESpace.sm, leading: 14, bottom: KODESpace.sm, trailing: 14))
                     }
-                    if inboxItems.isEmpty {
+                    let shownContacts = groupsOnly ? [] : filteredContacts
+                    let shownGroups = filteredGroups
+                    if shownContacts.isEmpty && shownGroups.isEmpty {
                         KODEEmptyState(
                             icon: groupsOnly ? "person.3" : (unreadOnly ? "checkmark.bubble" : "bubble.left.and.bubble.right"),
                             title: groupsOnly ? "Henüz grup yok" : (unreadOnly ? "Okunmamış mesaj yok" : "Henüz sohbet yok"),
@@ -145,21 +158,64 @@ struct ChatsListView: View {
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                     } else {
-                        ForEach(inboxItems) { item in
-                            switch item {
-                            case .contact(let contact):
-                                chatRow(contact)
-                                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                        Button("Arşivle") { model.setArchived(contact, true) }
-                                            .tint(model.palette.accent)
-                                    }
-                            case .group(let group):
-                                groupRow(group)
+                        if !shownContacts.isEmpty {
+                            Section {
+                                ForEach(shownContacts) { contact in
+                                    chatRow(contact)
+                                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                            Button("Arşivle") { model.setArchived(contact, true) }
+                                                .tint(model.palette.accent)
+                                        }
+                                        .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                                            Button(model.unreadCount(for: contact.id) > 0 ? "Okundu" : "Okunmadı") {
+                                                if model.unreadCount(for: contact.id) > 0 { model.markChatRead(contact.id) }
+                                                else { model.markChatUnread(contact.id) }
+                                            }
+                                            .tint(Color(hex: "38BDF8"))
+                                            Button(model.pinnedChatIDs.contains(contact.id) ? "Sabiti kaldır" : "Sabitle") {
+                                                model.togglePin(contact.id)
+                                            }
+                                            .tint(Color(hex: "F5B544"))
+                                        }
+                                }
+                                .listRowBackground(model.palette.surface)
+                                .listRowInsets(EdgeInsets(top: KODESpace.sm, leading: 4, bottom: KODESpace.sm, trailing: 8))
+                                .listRowSeparator(.hidden)
+                            } header: {
+                                if !shownGroups.isEmpty {
+                                    sectionCategoryHeader(icon: "bubble.left.and.bubble.right.fill", title: "SOHBETLER", count: shownContacts.count)
+                                }
                             }
                         }
-                        .listRowBackground(model.palette.surface)
-                        .listRowInsets(EdgeInsets(top: KODESpace.sm, leading: 4, bottom: KODESpace.sm, trailing: 8))
-                        .listRowSeparator(.hidden)
+
+                        if !shownGroups.isEmpty {
+                            Section {
+                                ForEach(shownGroups) { group in
+                                    let thread = "g:\(group.id)"
+                                    groupRow(group)
+                                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                            Button("Arşivle") { model.setGroupArchived(group, true) }
+                                                .tint(model.palette.accent)
+                                        }
+                                        .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                                            Button(model.unreadCount(for: thread) > 0 ? "Okundu" : "Okunmadı") {
+                                                if model.unreadCount(for: thread) > 0 { model.markChatRead(thread) }
+                                                else { model.markChatUnread(thread) }
+                                            }
+                                            .tint(Color(hex: "38BDF8"))
+                                            Button(model.pinnedChatIDs.contains(thread) ? "Sabiti kaldır" : "Sabitle") {
+                                                model.togglePin(thread)
+                                            }
+                                            .tint(Color(hex: "F5B544"))
+                                        }
+                                }
+                                .listRowBackground(model.palette.surface)
+                                .listRowInsets(EdgeInsets(top: KODESpace.sm, leading: 4, bottom: KODESpace.sm, trailing: 8))
+                                .listRowSeparator(.hidden)
+                            } header: {
+                                sectionCategoryHeader(icon: "person.3.fill", title: "GRUPLAR", count: shownGroups.count)
+                            }
+                        }
                     }
                 }
                 .listStyle(.plain)
@@ -317,6 +373,16 @@ struct ChatsListView: View {
                 }
             }
             Spacer()
+            if model.pinnedChatIDs.contains(thread) {
+                Image(systemName: "pin.fill")
+                    .font(.caption2)
+                    .foregroundStyle(model.palette.secondary)
+            }
+            if model.isChatMuted(thread) {
+                Image(systemName: "bell.slash.fill")
+                    .font(.caption2)
+                    .foregroundStyle(model.palette.secondary)
+            }
             let unread = model.unreadCount(for: thread)
             if unread > 0 {
                 Text(unread > 99 ? "99+" : "\(unread)")
@@ -335,6 +401,51 @@ struct ChatsListView: View {
         }
         return NavigationLink { GroupChatScreen(groupID: group.id) } label: { label }
             .buttonStyle(.plain)
+            .contextMenu {
+                Button(model.pinnedChatIDs.contains(thread) ? "Sabiti kaldır" : "Sabitle") {
+                    model.togglePin(thread)
+                }
+                Menu("Sessize al") {
+                    Button("1 saat") { model.muteChat(thread, option: "1h") }
+                    Button("8 saat") { model.muteChat(thread, option: "8h") }
+                    Button("Her zaman") { model.muteChat(thread, option: "forever") }
+                    if model.isChatMuted(thread) {
+                        Button("Sesi aç") { model.muteChat(thread, option: "off") }
+                    }
+                }
+                Button(group.archived ? "Arşivden çıkar" : "Arşive taşı") {
+                    model.setGroupArchived(group, !group.archived)
+                }
+                Button(model.unreadCount(for: thread) > 0 ? "Okundu" : "Okunmadı") {
+                    if model.unreadCount(for: thread) > 0 { model.markChatRead(thread) }
+                    else { model.markChatUnread(thread) }
+                }
+                Button("Gruptan ayrıl", role: .destructive) {
+                    model.leaveGroup(group)
+                }
+            }
+    }
+
+    private func sectionCategoryHeader(icon: String, title: String, count: Int) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon)
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(model.palette.accent)
+            Text(title)
+                .font(KODEType.micro.weight(.bold))
+                .tracking(0.8)
+                .foregroundStyle(model.palette.secondary)
+            Text("\(count)")
+                .font(.system(size: 10, weight: .bold).monospacedDigit())
+                .foregroundStyle(model.palette.accent)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 1.5)
+                .background(model.palette.accent.opacity(0.16))
+                .clipShape(Capsule())
+            Spacer()
+        }
+        .padding(.vertical, 4)
+        .textCase(nil)
     }
 
     private func groupPreview(_ group: KodeGroup) -> String {
@@ -437,13 +548,86 @@ struct ArchivedChatsList: View {
 
     var body: some View {
         List {
-            if model.archivedContacts.isEmpty {
+            if model.archivedContacts.isEmpty && model.archivedGroups.isEmpty {
                 KODEEmptyState(
                     icon: "archivebox",
                     title: "Arşiv boş",
-                    detail: "Arşivlediğin sohbetler burada durur."
+                    detail: "Arşivlediğin sohbetler ve gruplar burada durur."
                 )
                 .listRowBackground(Color.clear)
+            }
+            ForEach(model.archivedGroups) { group in
+                let thread = "g:\(group.id)"
+                HStack(spacing: 10) {
+                    NavigationLink {
+                        GroupChatScreen(groupID: group.id)
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "person.3.fill")
+                                .foregroundStyle(model.palette.accent)
+                                .frame(width: 40, height: 40)
+                                .background(model.palette.elevated)
+                                .clipShape(Circle())
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(group.name).foregroundStyle(model.palette.text)
+                                Text("\(group.members.count) üye")
+                                    .font(.caption)
+                                    .foregroundStyle(model.palette.secondary)
+                            }
+                            Spacer(minLength: 8)
+                            let unread = model.unreadCount(for: thread)
+                            if unread > 0 {
+                                Text("\(unread)")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 6)
+                                    .background(model.palette.accent)
+                                    .clipShape(Capsule())
+                            }
+                        }
+                        .frame(maxWidth: .infinity, minHeight: KODESpace.listMinRow, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        model.setGroupArchived(group, false)
+                    } label: {
+                        Text("Çıkar")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(model.palette.accent)
+                            .lineLimit(1)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(model.palette.accent.opacity(0.14))
+                            .clipShape(Capsule())
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("\(group.name) grubunu arşivden çıkar")
+                }
+                .padding(.vertical, KODESpace.sm)
+                .frame(minHeight: KODESpace.listMinRow)
+                .listRowBackground(model.palette.surface)
+                .contextMenu {
+                    Button {
+                        model.setGroupArchived(group, false)
+                    } label: {
+                        Label("Arşivden çıkar", systemImage: "tray.and.arrow.up")
+                    }
+                    Button(model.pinnedChatIDs.contains(thread) ? "Sabiti kaldır" : "Sabitle") { model.togglePin(thread) }
+                    Button(model.unreadCount(for: thread) > 0 ? "Okundu" : "Okunmadı") {
+                        if model.unreadCount(for: thread) > 0 { model.markChatRead(thread) }
+                        else { model.markChatUnread(thread) }
+                    }
+                    Button("Gruptan ayrıl", role: .destructive) { model.leaveGroup(group) }
+                }
+                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                    Button("Arşivden çıkar") { model.setGroupArchived(group, false) }.tint(model.palette.accent)
+                }
+                .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                    Button("Arşivden çıkar") { model.setGroupArchived(group, false) }.tint(model.palette.accent)
+                }
             }
             ForEach(model.archivedContacts) { contact in
                 // "Çıkar" NavigationLink etiketinin içindeyken dokunuş satıra gidip sohbeti açıyordu.

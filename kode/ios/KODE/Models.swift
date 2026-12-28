@@ -26,6 +26,8 @@ struct Contact: Identifiable, Codable, Equatable {
     var avatarAnimated: Bool = true
     var profileCoverStyle: String? = nil
     var profileCoverEnabled: Bool = true
+    var callWallpaperStyle: String? = nil
+    var callWallpaperEnabled: Bool = true
     var mistikFrameStyle: String = MistikFrameStyle.prismatic.rawValue
     var mistikInviteCardStyle: String = MistikInviteCardStyle.prism.rawValue
     var isInitiator: Bool = true
@@ -54,7 +56,7 @@ struct Contact: Identifiable, Codable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case id, displayName, statusText, agreementPub, signingPub, verified, blockedUnknown, isDemo
-        case localNickname, archived, blocked, avatarPreset, avatarFrame, avatarAnimated, profileCoverStyle, profileCoverEnabled, mistikFrameStyle, mistikInviteCardStyle, isInitiator, inboxToken
+        case localNickname, archived, blocked, avatarPreset, avatarFrame, avatarAnimated, profileCoverStyle, profileCoverEnabled, callWallpaperStyle, callWallpaperEnabled, mistikFrameStyle, mistikInviteCardStyle, isInitiator, inboxToken
         case bio, presence, photoFile, avatarHidden, aboutHidden, nowPlaying, lastSeenAt, keyChanged
         case username, hideUsername, chatHidden, friendship
     }
@@ -126,6 +128,8 @@ struct Contact: Identifiable, Codable, Equatable {
         avatarAnimated = try c.decodeIfPresent(Bool.self, forKey: .avatarAnimated) ?? true
         profileCoverStyle = try c.decodeIfPresent(String.self, forKey: .profileCoverStyle)
         profileCoverEnabled = try c.decodeIfPresent(Bool.self, forKey: .profileCoverEnabled) ?? true
+        callWallpaperStyle = try c.decodeIfPresent(String.self, forKey: .callWallpaperStyle)
+        callWallpaperEnabled = try c.decodeIfPresent(Bool.self, forKey: .callWallpaperEnabled) ?? true
         mistikFrameStyle = try c.decodeIfPresent(String.self, forKey: .mistikFrameStyle) ?? MistikFrameStyle.prismatic.rawValue
         mistikInviteCardStyle = try c.decodeIfPresent(String.self, forKey: .mistikInviteCardStyle) ?? MistikInviteCardStyle.prism.rawValue
         isInitiator = try c.decodeIfPresent(Bool.self, forKey: .isInitiator) ?? true
@@ -171,6 +175,14 @@ struct Contact: Identifiable, Codable, Equatable {
         SparkProfileCoverStyle.resolvedForPeer(
             selected: profileCoverStyle,
             enabled: profileCoverEnabled,
+            peerCharacter: effectiveSparkCharacter
+        )
+    }
+
+    var effectiveCallWallpaper: SparkCallWallpaperStyle? {
+        SparkCallWallpaperStyle.resolvedForPeer(
+            selected: callWallpaperStyle,
+            enabled: callWallpaperEnabled,
             peerCharacter: effectiveSparkCharacter
         )
     }
@@ -685,6 +697,8 @@ struct ProfileState: Codable, Equatable {
     var avatarAnimated: Bool = true
     var profileCoverEnabled: Bool = true
     var profileCoverStyle: String? = nil
+    var callWallpaperEnabled: Bool = true
+    var callWallpaperStyle: String? = nil
     var mistikFrameStyle: String = MistikFrameStyle.prismatic.rawValue
     var mistikInviteCardStyle: String = MistikInviteCardStyle.prism.rawValue
     var dumanFrameStyle: String = SparkFrameStyle.dumanEmber.rawValue
@@ -725,6 +739,15 @@ struct ProfileState: Codable, Equatable {
             ownedItems: ownedItems
         )
     }
+
+    func effectiveCallWallpaper(ownedItems: Set<String>) -> SparkCallWallpaperStyle? {
+        SparkCallWallpaperStyle.effectiveForOwner(
+            selected: callWallpaperStyle,
+            enabled: callWallpaperEnabled,
+            activeCharacter: avatarPreset.sparkCharacter,
+            ownedItems: ownedItems
+        )
+    }
     var nowPlaying: NowPlayingTrack? = nil
     var lastSeenAt: Date? = nil
 
@@ -732,7 +755,7 @@ struct ProfileState: Codable, Equatable {
         case displayName, statusText, bio, avatarSymbol, photoFile, presence, avatarPreset, avatarAnimated, setupComplete, nowPlaying, lastSeenAt
         case presenceNote, presenceManual, presenceExpiresAt, notes, selectedNoteIndex
         case mistikFrameStyle, mistikInviteCardStyle, dumanFrameStyle, dumanInviteCardStyle, peraFrameStyle, peraInviteCardStyle
-        case profileCoverEnabled, profileCoverStyle
+        case profileCoverEnabled, profileCoverStyle, callWallpaperEnabled, callWallpaperStyle
     }
 
     init() {}
@@ -755,6 +778,8 @@ struct ProfileState: Codable, Equatable {
         avatarAnimated = try c.decodeIfPresent(Bool.self, forKey: .avatarAnimated) ?? true
         profileCoverEnabled = try c.decodeIfPresent(Bool.self, forKey: .profileCoverEnabled) ?? true
         profileCoverStyle = try c.decodeIfPresent(String.self, forKey: .profileCoverStyle)
+        callWallpaperEnabled = try c.decodeIfPresent(Bool.self, forKey: .callWallpaperEnabled) ?? true
+        callWallpaperStyle = try c.decodeIfPresent(String.self, forKey: .callWallpaperStyle)
         mistikFrameStyle = try c.decodeIfPresent(String.self, forKey: .mistikFrameStyle) ?? MistikFrameStyle.prismatic.rawValue
         mistikInviteCardStyle = try c.decodeIfPresent(String.self, forKey: .mistikInviteCardStyle) ?? MistikInviteCardStyle.prism.rawValue
         dumanFrameStyle = try c.decodeIfPresent(String.self, forKey: .dumanFrameStyle) ?? SparkFrameStyle.dumanEmber.rawValue
@@ -775,6 +800,7 @@ struct ProfileState: Codable, Equatable {
         ownedSparkItems: Set<String> = []
     ) -> SharedProfile {
         let activeCover = effectiveProfileCover(ownedItems: ownedSparkItems)
+        let activeCallTheme = effectiveCallWallpaper(ownedItems: ownedSparkItems)
         let isSparkChar = photoFile == nil && avatarPreset.sparkCharacter != nil
         return ProfilePrivacy.outgoing(
             displayName: displayName,
@@ -785,6 +811,8 @@ struct ProfileState: Codable, Equatable {
             avatarAnimated: avatarAnimated,
             profileCoverStyle: activeCover?.rawValue,
             profileCoverEnabled: isSparkChar ? (activeCover != nil) : false,
+            callWallpaperStyle: activeCallTheme?.rawValue,
+            callWallpaperEnabled: activeCallTheme != nil,
             photoJPEG: photoJPEG,
             shareAvatar: shareAvatar,
             shareAbout: shareAbout,

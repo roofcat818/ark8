@@ -420,13 +420,16 @@ extension AppModel {
         }
         alanlar[idx].name = trimmed
         alanlar[idx].detail = String(detail.trimmingCharacters(in: .whitespacesAndNewlines).prefix(140))
-        alanlar[idx].iconJPEG = normalizedAlanIcon(iconJPEG)
-        if let ch = SparkCharacterID.from(presetRaw: iconStyle) {
-            // Each Spark character pack includes its own exclusive animated Alan avatar.
-            alanlar[idx].iconStyle = ownsSparkCharacter(ch) ? ch.alanIconStyle : alanlar[idx].iconStyle
+        if let ch = SparkCharacterID.from(presetRaw: iconStyle), ownsSparkCharacter(ch) {
+            // Each Spark character pack includes its own exclusive animated Alan avatar;
+            // automatically remove any previously uploaded Alan photo so all devices sync cleanly.
+            alanlar[idx].iconStyle = ch.alanIconStyle
+            alanlar[idx].iconJPEG = nil
         } else {
             alanlar[idx].iconStyle = nil
+            alanlar[idx].iconJPEG = normalizedAlanIcon(iconJPEG)
         }
+        alanlar[idx].profileUpdatedAt = Date()
         alanlar[idx] = styledAlanForOutgoing(alanlar[idx])
         persist()
         publishAlanInvite(alanlar[idx])
@@ -498,7 +501,11 @@ extension AppModel {
 
     func normalizedAlan(_ alan: KodeAlan) -> KodeAlan {
         var copy = alan
-        copy.iconJPEG = normalizedAlanIcon(alan.iconJPEG)
+        if copy.sparkAvatarCharacter != nil {
+            copy.iconJPEG = nil
+        } else {
+            copy.iconJPEG = normalizedAlanIcon(alan.iconJPEG)
+        }
         return copy
     }
 
@@ -549,7 +556,10 @@ extension AppModel {
     func normalizeStoredAlanIcons() -> Bool {
         var changed = false
         for idx in alanlar.indices {
-            if let data = alanlar[idx].iconJPEG, data.count > InviteCardDisplay.maxAlanIconBytes {
+            if alanlar[idx].sparkAvatarCharacter != nil, alanlar[idx].iconJPEG != nil {
+                alanlar[idx].iconJPEG = nil
+                changed = true
+            } else if let data = alanlar[idx].iconJPEG, data.count > InviteCardDisplay.maxAlanIconBytes {
                 alanlar[idx].iconJPEG = MediaSanitizer.alanIconJPEG(from: data)
                 changed = true
             }
@@ -565,12 +575,39 @@ extension AppModel {
 
     private func syncAlanCard(_ alan: KodeAlan) {
         let safeAlan = styledAlanForOutgoing(alan)
+        if let blob = try? JSONEncoder().encode(AlanInviteCard(alan: safeAlan, inviteID: nil, expiresAt: Date().addingTimeInterval(7 * 24 * 3600))),
+           let sealed = try? GroupCrypto.seal(blob, groupKey: safeAlan.key) {
+            relay.put(mailbox: alanMembershipMailbox(safeAlan), id: Hex.encode(Data((0..<16).map { _ in UInt8.random(in: 0...255) })), blob: sealed)
+        }
         for member in safeAlan.members where member.id != kodeID {
             if let contact = contacts.first(where: { $0.id == member.id }),
                let data = try? JSONEncoder().encode(AlanInviteCard(alan: safeAlan)) {
                 transmit(kind: .alan, body: data, to: contact, replyTo: nil, messageID: nil)
             }
         }
+    }
+
+    private func mergeIncomingAlan(_ incoming: KodeAlan, into existing: KodeAlan) -> KodeAlan {
+        let incomingSafe = normalizedAlan(incoming)
+        let existingSafe = normalizedAlan(existing)
+        let incomingTime = incomingSafe.profileUpdatedAt ?? .distantPast
+        let existingTime = existingSafe.profileUpdatedAt ?? .distantPast
+        var merged: KodeAlan
+        if existingTime > incomingTime {
+            merged = existingSafe
+            for room in incomingSafe.rooms where !merged.rooms.contains(where: { $0.id == room.id }) {
+                merged.rooms.append(room)
+            }
+            for member in incomingSafe.members where !merged.members.contains(where: { $0.id == member.id }) {
+                merged.members.append(member)
+            }
+        } else {
+            merged = incomingSafe
+            for member in existingSafe.members where !merged.members.contains(where: { $0.id == member.id }) {
+                merged.members.append(member)
+            }
+        }
+        return normalizedAlan(merged)
     }
 
     func previewAlanInvite(code: String) async -> AlanInviteCard? {
@@ -1586,11 +1623,7 @@ extension AppModel {
                     return true
                 }
                 if let idx = alanlar.firstIndex(where: { $0.id == incomingAlan.id }) {
-                    var merged = incomingAlan
-                    for member in alanlar[idx].members where !merged.members.contains(where: { $0.id == member.id }) {
-                        merged.members.append(member)
-                    }
-                    alanlar[idx] = merged
+                    alanlar[idx] = mergeIncomingAlan(incomingAlan, into: alanlar[idx])
                     if let inviteID = card.inviteID, incomingAlan.members.contains(where: { $0.id == contact.id }) {
                         updateInvite(inviteID, status: "accepted")
                     }
@@ -2573,11 +2606,7 @@ extension AppModel {
               let card = try? JSONDecoder().decode(AlanInviteCard.self, from: plain),
               card.alan.id == alan.id else { return false }
         if let idx = alanlar.firstIndex(where: { $0.id == alan.id }) {
-            var merged = normalizedAlan(card.alan)
-            for member in alanlar[idx].members where !merged.members.contains(where: { $0.id == member.id }) {
-                merged.members.append(member)
-            }
-            alanlar[idx] = merged
+            alanlar[idx] = mergeIncomingAlan(card.alan, into: alanlar[idx])
             persist()
             watchSocialMailboxes()
         }

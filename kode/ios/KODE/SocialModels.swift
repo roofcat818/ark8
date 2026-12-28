@@ -17,6 +17,7 @@ struct KodeGroup: Identifiable, Codable, Equatable {
     var configEpoch: UInt64 = 0
     var inviteCode: String = ""
     var inviteExpiresAt: Date?
+    var archived: Bool = false
 
     var mailbox: String { GroupCrypto.mailboxToken(groupKey: key) }
     var isAdmin: Bool { false }
@@ -26,7 +27,7 @@ struct KodeGroup: Identifiable, Codable, Equatable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, key, members, createdAt, retention, shareHistory, configEpoch, inviteCode, inviteExpiresAt
+        case id, name, key, members, createdAt, retention, shareHistory, configEpoch, inviteCode, inviteExpiresAt, archived
     }
 
     init(id: String, name: String, key: Data, members: [GroupMember], createdAt: Date, retention: ConversationRetention = .hours24, shareHistory: Bool = true, configEpoch: UInt64 = 0, inviteCode: String = "", inviteExpiresAt: Date? = nil) {
@@ -54,6 +55,7 @@ struct KodeGroup: Identifiable, Codable, Equatable {
         configEpoch = try c.decodeIfPresent(UInt64.self, forKey: .configEpoch) ?? 0
         inviteCode = try c.decodeIfPresent(String.self, forKey: .inviteCode) ?? ""
         inviteExpiresAt = try c.decodeIfPresent(Date.self, forKey: .inviteExpiresAt)
+        archived = try c.decodeIfPresent(Bool.self, forKey: .archived) ?? false
     }
 
     func encode(to encoder: Encoder) throws {
@@ -68,6 +70,7 @@ struct KodeGroup: Identifiable, Codable, Equatable {
         try c.encode(configEpoch, forKey: .configEpoch)
         try c.encode(inviteCode, forKey: .inviteCode)
         try c.encodeIfPresent(inviteExpiresAt, forKey: .inviteExpiresAt)
+        try c.encode(archived, forKey: .archived)
     }
 }
 
@@ -135,13 +138,14 @@ struct KodeAlan: Identifiable, Codable, Equatable {
     var members: [GroupMember]
     var rooms: [KodeAlanRoom]
     var createdAt: Date
+    var profileUpdatedAt: Date? = nil
 
     var sparkAvatarCharacter: SparkCharacterID? { SparkCharacterID.from(presetRaw: iconStyle) }
     var usesMistikAvatar: Bool { iconStyle == "mistik" }
     var usesSparkCharacterAvatar: Bool { sparkAvatarCharacter != nil }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, detail, iconJPEG, iconStyle, iconFrameStyle, inviteCardStyle, key, inviteCode, members, rooms, createdAt
+        case id, name, detail, iconJPEG, iconStyle, iconFrameStyle, inviteCardStyle, key, inviteCode, members, rooms, createdAt, profileUpdatedAt
     }
 
     init(id: String, name: String, detail: String = "", iconJPEG: Data? = nil, key: Data, inviteCode: String, members: [GroupMember], rooms: [KodeAlanRoom], createdAt: Date) {
@@ -170,6 +174,7 @@ struct KodeAlan: Identifiable, Codable, Equatable {
         members = try c.decode([GroupMember].self, forKey: .members)
         rooms = try c.decode([KodeAlanRoom].self, forKey: .rooms)
         createdAt = try c.decode(Date.self, forKey: .createdAt)
+        profileUpdatedAt = try c.decodeIfPresent(Date.self, forKey: .profileUpdatedAt)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -186,6 +191,7 @@ struct KodeAlan: Identifiable, Codable, Equatable {
         try c.encode(members, forKey: .members)
         try c.encode(rooms, forKey: .rooms)
         try c.encode(createdAt, forKey: .createdAt)
+        try c.encodeIfPresent(profileUpdatedAt, forKey: .profileUpdatedAt)
     }
 }
 

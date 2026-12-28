@@ -297,7 +297,11 @@ struct GroupMembersSheet: View {
             .background(model.palette.background.ignoresSafeArea())
             .navigationTitle("Üyeler")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
+            .toolbar {
+                if !embedded {
+                    ToolbarItem(placement: .topBarTrailing) { KCloseButton() }
+                }
+            }
             .sheet(isPresented: $showFriendInvite) { GroupFriendInviteSheet(groupID: groupID) }
         }
     }

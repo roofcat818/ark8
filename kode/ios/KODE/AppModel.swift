@@ -474,7 +474,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     func setProfileCoverStyle(_ style: SparkProfileCoverStyle) {
         guard ownsSparkCharacter(style.character) else {
-            toast = "Bu kapak (style.character.displayName) paketiyle açılır"
+            toast = "Bu kapak \(style.character.displayName) paketiyle açılır"
             showSpark = true
             return
         }
@@ -486,7 +486,37 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             $0.profileCoverStyle = style.rawValue
             $0.profileCoverEnabled = true
         }
-        toast = "Profil kapağı: (style.title)"
+        toast = "Profil kapağı: \(style.title)"
+    }
+
+    var activeCallWallpaper: SparkCallWallpaperStyle? {
+        profile.effectiveCallWallpaper(ownedItems: ownedSparkItems)
+    }
+
+    var ownedCallWallpaperStyles: [SparkCallWallpaperStyle] {
+        SparkCallWallpaperStyle.allCases.filter { ownsSparkCharacter($0.character) }
+    }
+
+    func setCallWallpaperEnabled(_ enabled: Bool) {
+        guard ownsAnySparkCharacter else {
+            toast = "Özel arama ekranı Spark karakter paketleriyle açılır"
+            return
+        }
+        updateProfile { $0.callWallpaperEnabled = enabled }
+        toast = enabled ? "Özel arama ekranı açıldı" : "Özel arama ekranı kapatıldı"
+    }
+
+    func setCallWallpaperStyle(_ style: SparkCallWallpaperStyle) {
+        guard ownsSparkCharacter(style.character) else {
+            toast = "Bu arama ekranı \(style.character.displayName) paketiyle açılır"
+            showSpark = true
+            return
+        }
+        updateProfile {
+            $0.callWallpaperStyle = style.rawValue
+            $0.callWallpaperEnabled = true
+        }
+        toast = "Arama ekranı: \(style.title)"
     }
 
     func setMistikFrameStyle(_ style: MistikFrameStyle) {
@@ -1379,9 +1409,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         let validMsgIDs = Set(messages.map(\.id))
         keptMessageIDs = keptMessageIDs.intersection(validMsgIDs)
 
+        let filteredCalls = payload.calls.filter { Self.shouldRecordInCallHistory(contactID: $0.contactID) }
         calls = payload.settings.callLogRule == .twentyFourHours
-            ? payload.calls.filter { now < $0.expiresAt }
-            : payload.calls
+            ? filteredCalls.filter { now < $0.expiresAt }
+            : filteredCalls
         feedItems = payload.feedItems.filter { !$0.isExpired }
         feedKeys = payload.feedKeys
         if let ownKey = payload.ownFeedKey ?? payload.feedKeys[kodeID], ownKey.count == 32 {
@@ -1799,6 +1830,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             contact.avatarPreset = "anonim"
             contact.profileCoverStyle = nil
             contact.profileCoverEnabled = false
+            contact.callWallpaperStyle = nil
+            contact.callWallpaperEnabled = false
         } else {
             if let style = shared.avatarStyle, !style.isEmpty {
                 contact.avatarPreset = style
@@ -1819,6 +1852,16 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 contact.profileCoverStyle = coverStyle
             } else if !SparkStoreCatalog.isSparkCharacterPreset(contact.avatarPreset) {
                 contact.profileCoverStyle = nil
+            }
+            if let callEnabled = shared.callWallpaperEnabled {
+                contact.callWallpaperEnabled = callEnabled
+            } else {
+                contact.callWallpaperEnabled = SparkStoreCatalog.isSparkCharacterPreset(contact.avatarPreset)
+            }
+            if let callStyle = shared.callWallpaperStyle, !callStyle.isEmpty {
+                contact.callWallpaperStyle = callStyle
+            } else if !SparkStoreCatalog.isSparkCharacterPreset(contact.avatarPreset) {
+                contact.callWallpaperStyle = nil
             }
             if SparkStoreCatalog.isSparkPremiumPreset(contact.avatarPreset) {
                 if let old = contact.photoFile { vault.deleteBlob(old) }
@@ -1973,6 +2016,13 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         guard let idx = contacts.firstIndex(where: { $0.id == contact.id }) else { return }
         contacts[idx].archived = archived
         persist()
+    }
+
+    func setGroupArchived(_ group: KodeGroup, _ archived: Bool) {
+        guard let idx = groups.firstIndex(where: { $0.id == group.id }) else { return }
+        groups[idx].archived = archived
+        persist()
+        toast = archived ? "Grup arşivlendi" : "Grup arşivden çıkarıldı"
     }
 
     func setNickname(_ contact: Contact, _ nickname: String) {
@@ -2157,7 +2207,22 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
     }
     var archivedContacts: [Contact] { contacts.filter(\.archived) }
-    var archivedUnreadTotal: Int { archivedContacts.reduce(0) { $0 + unreadCount(for: $1.id) } }
+    var activeGroups: [KodeGroup] {
+        groups.filter { !$0.archived }.sorted { lhs, rhs in
+            let lp = pinnedChatIDs.contains("g:\(lhs.id)")
+            let rp = pinnedChatIDs.contains("g:\(rhs.id)")
+            if lp != rp { return lp }
+            let ld = messages(for: "g:\(lhs.id)").last?.createdAt ?? lhs.createdAt
+            let rd = messages(for: "g:\(rhs.id)").last?.createdAt ?? rhs.createdAt
+            return ld > rd
+        }
+    }
+    var archivedGroups: [KodeGroup] { groups.filter(\.archived) }
+    var totalArchivedChatsCount: Int { archivedContacts.count + archivedGroups.count }
+    var archivedUnreadTotal: Int {
+        archivedContacts.reduce(0) { $0 + unreadCount(for: $1.id) }
+            + archivedGroups.reduce(0) { $0 + unreadCount(for: "g:\($1.id)") }
+    }
     var blockedContacts: [Contact] { contacts.filter(\.blocked) }
 
     func ensureDemoPeer() {
@@ -3362,14 +3427,13 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         callRoom = CallFrame.roomToken()
         callKey = CallFrame.freshCallKey()
         relay.setPollWait(200)
-        sendCallSignal(type: "ring", callID: record.id, to: contact, extra: [
+        let ringExtra: [String: String] = [
             "room": callRoom,
             "callKey": callKey.base64EncodedString(),
-        ])
-        retryMailboxSignal(type: "ring", callID: record.id, to: contact, extra: [
-            "room": callRoom,
-            "callKey": callKey.base64EncodedString(),
-        ])
+            "callWallpaper": activeCallWallpaper?.rawValue ?? "none",
+        ]
+        sendCallSignal(type: "ring", callID: record.id, to: contact, extra: ringExtra)
+        retryMailboxSignal(type: "ring", callID: record.id, to: contact, extra: ringExtra)
         wakeCalleeVoIP(contact: contact, callID: record.id)
         haptics.playCallTone("tone-ringback", loop: true)
         ringTimeout?.cancel()
@@ -3408,14 +3472,13 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         markChatRead(call.contactID)
         callPhase = "connecting"
         callConnectedAt = nil
-        sendCallSignal(type: "answer", callID: call.id, to: contact, extra: [
+        let answerExtra: [String: String] = [
             "room": callRoom,
             "callKey": callKey.base64EncodedString(),
-        ])
-        retryMailboxSignal(type: "answer", callID: call.id, to: contact, extra: [
-            "room": callRoom,
-            "callKey": callKey.base64EncodedString(),
-        ])
+            "callWallpaper": activeCallWallpaper?.rawValue ?? "none",
+        ]
+        sendCallSignal(type: "answer", callID: call.id, to: contact, extra: answerExtra)
+        retryMailboxSignal(type: "answer", callID: call.id, to: contact, extra: answerExtra)
         relay.setPollWait(200)
         // Stop ringtone before CallAudioController claims .playAndRecord; playing an .ambient
         // tone here triggers an AVAudioSession interruption(.began) right as CallKit activates.
@@ -3444,7 +3507,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
         var missed = call
         missed.missed = true
-        if settings.callLogRule == .twentyFourHours { calls.insert(missed, at: 0) }
+        if settings.callLogRule == .twentyFourHours, Self.shouldRecordInCallHistory(contactID: missed.contactID) { calls.insert(missed, at: 0) }
         incomingCall = nil
         callPhase = ""
         if !applyingCallKitEnd, let uuid = UUID(uuidString: call.id) { callsBridge.end(uuid: uuid) }
@@ -3501,26 +3564,42 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         speakingTask = Task { [weak self] in
             while let self, !Task.isCancelled, self.activeCall != nil {
                 self.refreshSpeaking()
-                try? await Task.sleep(nanoseconds: 350_000_000)
+                try? await Task.sleep(nanoseconds: 200_000_000)
             }
         }
     }
 
     func refreshSpeaking() {
         var next = Set<String>()
-        if !callMuted, sfu.isSpeaking(localCallIdentity) {
+        let localActive = !callMuted && !callEngine.muted && (
+            sfu.isSpeaking(localCallIdentity)
+            || webrtc.isLocalSpeaking
+            || callEngine.isLocalSpeaking
+        )
+        if localActive {
             next.insert(localCallIdentity)
+            next.insert(kodeID)
         }
         if let roster = sfuRoster {
+            let anySpecificRemote = roster.participants.contains { $0.identity != localCallIdentity && sfu.isSpeaking($0.identity) }
             for person in roster.participants where person.tracks.contains(where: { $0.kind == "audio" }) {
                 if person.identity == localCallIdentity {
-                    if !callMuted, sfu.isSpeaking(localCallIdentity) { next.insert(person.identity) }
-                } else if sfu.isSpeaking("remote") {
+                    if localActive { next.insert(person.identity) }
+                } else if sfu.isSpeaking(person.identity) || (!anySpecificRemote && sfu.isSpeaking("remote")) {
                     next.insert(person.identity)
                 }
             }
+        } else if let call = activeCall, !call.contactID.hasPrefix("g:"), !call.contactID.hasPrefix("a:") {
+            if webrtc.isRemoteSpeaking || callEngine.isRemoteSpeaking {
+                next.insert(call.contactID)
+                next.insert("remote")
+            }
         }
         if speakingIDs != next { speakingIDs = next }
+    }
+
+    static func shouldRecordInCallHistory(contactID: String) -> Bool {
+        !contactID.hasPrefix("g:") && !contactID.hasPrefix("a:")
     }
 
     func noteCallVideoChanged() {
@@ -3797,7 +3876,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         stopCallAudio()
         record.missed = missed || record.missed
         record.duration = Date().timeIntervalSince(record.startedAt)
-        if settings.callLogRule == .twentyFourHours {
+        if settings.callLogRule == .twentyFourHours, Self.shouldRecordInCallHistory(contactID: record.contactID) {
             calls.insert(record, at: 0)
         }
         noteMissedCall(record)
@@ -3878,7 +3957,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     func unreadCount(for threadID: String) -> Int {
         let stamps = messages(for: threadID).filter { !$0.outgoing }.map(\.createdAt)
-        return CallChrome.unreadCount(incomingCreatedAt: stamps, lastRead: chatLastRead[threadID])
+        let counted = CallChrome.unreadCount(incomingCreatedAt: stamps, lastRead: chatLastRead[threadID])
+        if counted == 0, chatLastRead[threadID] == .distantPast {
+            return 1
+        }
+        return counted
     }
 
     var activeCallUnreadCount: Int {
@@ -4042,6 +4125,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             }
         }
         callRelay.connect(relayURL: Self.liveRelayURL, room: callRoom, secret: callKey)
+        startSpeakingLoop()
         startPreferredCallTransport(with: contact)
     }
 
@@ -5638,6 +5722,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             if let encoded = json["callKey"], let key = Data(base64Encoded: encoded), key.count == 32 {
                 callKey = key
             }
+            if let cw = json["callWallpaper"], let idx = contacts.firstIndex(where: { $0.id == contact.id }) {
+                contacts[idx].callWallpaperEnabled = (cw != "none")
+                contacts[idx].callWallpaperStyle = (cw == "none" ? nil : cw)
+            }
             incomingCall = CallRecord(
                 id: callID,
                 contactID: contact.id,
@@ -5659,7 +5747,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             } else if let missed = incomingCall {
                 incomingCall = nil
                 callPhase = ""
-                if settings.callLogRule == .twentyFourHours {
+                if settings.callLogRule == .twentyFourHours, Self.shouldRecordInCallHistory(contactID: missed.contactID) {
                     calls.insert(missed, at: 0)
                 }
                 noteMissedCall(missed)
@@ -5670,6 +5758,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             if let room = json["room"], !room.isEmpty { callRoom = room }
             if let encoded = json["callKey"], let key = Data(base64Encoded: encoded), key.count == 32 {
                 callKey = key
+            }
+            if let cw = json["callWallpaper"], let idx = contacts.firstIndex(where: { $0.id == contact.id }) {
+                contacts[idx].callWallpaperEnabled = (cw != "none")
+                contacts[idx].callWallpaperStyle = (cw == "none" ? nil : cw)
             }
             callPhase = "connecting"
             callConnectedAt = nil
@@ -5687,7 +5779,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             if incomingCall?.id == callID { incomingCall = nil }
             if var record = activeCall, record.id == callID {
                 record.missed = true
-                if settings.callLogRule == .twentyFourHours { calls.insert(record, at: 0) }
+                if settings.callLogRule == .twentyFourHours, Self.shouldRecordInCallHistory(contactID: record.contactID) { calls.insert(record, at: 0) }
                 noteMissedCall(record)
                 activeCall = nil
                 callMinimized = false
@@ -5826,11 +5918,17 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         return SparkStoreCatalog.character(forPreset: avatarPreset(personID: personID))
     }
 
-    /// Returns the Spark character to animate for a 1:1 call (remote caller takes priority, then local user).
-    func callSparkCharacter(contactID: String) -> SparkCharacterID? {
+    /// Returns the call screen theme/wallpaper selected by the remote participant in their Stüdyom
+    /// (defaults to their active Spark character if they didn't pick a different one).
+    /// Both caller and callee always see the OTHER participant's chosen call screen.
+    func resolvedPeerCallTheme(contactID: String) -> SparkCallWallpaperStyle? {
         if contactID.hasPrefix("g:") || contactID.hasPrefix("a:") { return nil }
-        if let remote = sparkCharacterAvatar(personID: contactID) { return remote }
-        return sparkCharacterAvatar()
+        return contacts.first(where: { $0.id == contactID })?.effectiveCallWallpaper
+    }
+
+    /// Returns the Spark character to animate for a 1:1 call based on the remote participant's call theme.
+    func callSparkCharacter(contactID: String) -> SparkCharacterID? {
+        resolvedPeerCallTheme(contactID: contactID)?.character
     }
 
     /// True for normal 1:1 calls when either caller or local user equips Sparkle Mıstık.
@@ -5992,6 +6090,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             if let file = msg.mediaFile { vault.deleteBlob(file) }
         }
         messages.removeAll { !keepsMessage($0, now: now) }
+        calls.removeAll { !Self.shouldRecordInCallHistory(contactID: $0.contactID) }
         if settings.callLogRule == .twentyFourHours {
             calls.removeAll { now >= $0.expiresAt }
         }

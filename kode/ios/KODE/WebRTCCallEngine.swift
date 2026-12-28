@@ -35,6 +35,46 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
     private var pendingRemoteSDP: (RTCSessionDescription, String)?
     private var remoteReady = false
     private(set) var localFingerprint = ""
+    private var levelTask: Task<Void, Never>?
+    private var lastLocalSpeech = Date.distantPast
+    private var lastRemoteSpeech = Date.distantPast
+
+    var isLocalSpeaking: Bool {
+        audioTrack?.isEnabled == true && Date().timeIntervalSince(lastLocalSpeech) < 0.55
+    }
+
+    var isRemoteSpeaking: Bool {
+        Date().timeIntervalSince(lastRemoteSpeech) < 0.55
+    }
+
+    private func startLevelLoop() {
+        levelTask?.cancel()
+        levelTask = Task { [weak self] in
+            while let self, !Task.isCancelled {
+                await self.sampleLevels()
+                try? await Task.sleep(nanoseconds: 250_000_000)
+            }
+        }
+    }
+
+    private func sampleLevels() async {
+        guard let peer else { return }
+        let report = await withCheckedContinuation { (continuation: CheckedContinuation<RTCStatisticsReport?, Never>) in
+            peer.statistics { continuation.resume(returning: $0) }
+        }
+        guard let report else { return }
+        let now = Date()
+        for stat in report.statistics.values {
+            let level = (stat.values["audioLevel"] as? NSNumber)?.doubleValue ?? 0
+            guard level > 0.012 else { continue }
+            let kind = (stat.values["kind"] as? String) ?? (stat.values["mediaType"] as? String) ?? ""
+            if stat.type == "media-source", (kind.isEmpty || kind == "audio") {
+                lastLocalSpeech = now
+            } else if stat.type == "inbound-rtp", (kind.isEmpty || kind == "audio") {
+                lastRemoteSpeech = now
+            }
+        }
+    }
     private(set) var cameraEnabled = false
     var muted = false {
         didSet { audioTrack?.isEnabled = !muted }
@@ -79,6 +119,7 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
         track.isEnabled = !muted
         peer.add(track, streamIds: ["kode"])
         audioTrack = track
+        startLevelLoop()
 
         if let pending = pendingRemoteSDP {
             pendingRemoteSDP = nil
@@ -221,6 +262,10 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
     }
 
     func stop() {
+        levelTask?.cancel()
+        levelTask = nil
+        lastLocalSpeech = .distantPast
+        lastRemoteSpeech = .distantPast
         screenShare.stop()
         screenShare.onFrame = nil
         broadcastShare.stop(requestExtensionStop: true)

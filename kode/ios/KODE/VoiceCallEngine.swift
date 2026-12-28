@@ -11,6 +11,36 @@ final class VoiceCallEngine {
     private var playbackFormat: AVAudioFormat?
     var onCaptured: ((Data) -> Void)?
     var muted = false
+    private let speechLock = NSLock()
+    private var lastLocalSpeech = Date.distantPast
+    private var lastRemoteSpeech = Date.distantPast
+
+    var isLocalSpeaking: Bool {
+        guard !muted else { return false }
+        speechLock.lock()
+        let last = lastLocalSpeech
+        speechLock.unlock()
+        return Date().timeIntervalSince(last) < 0.55
+    }
+
+    var isRemoteSpeaking: Bool {
+        speechLock.lock()
+        let last = lastRemoteSpeech
+        speechLock.unlock()
+        return Date().timeIntervalSince(last) < 0.55
+    }
+
+    private func noteSpeech(samples: [Float], local: Bool) {
+        guard !samples.isEmpty else { return }
+        var sumSq: Float = 0
+        for v in samples { sumSq += v * v }
+        let rms = sqrt(sumSq / Float(samples.count))
+        guard rms > 0.018 else { return }
+        let now = Date()
+        speechLock.lock()
+        if local { lastLocalSpeech = now } else { lastRemoteSpeech = now }
+        speechLock.unlock()
+    }
 
     func start(preferSpeaker: Bool = false) throws {
         guard !running else { return }
@@ -57,6 +87,7 @@ final class VoiceCallEngine {
                 }
                 guard error == nil, let channel = converted.floatChannelData?[0] else { return }
                 samples = Array(UnsafeBufferPointer(start: channel, count: Int(converted.frameLength)))
+                self.noteSpeech(samples: samples, local: true)
                 let data = CallPCM.encode16k(samples: samples, sourceRate: mono.sampleRate)
                 if !data.isEmpty { self.onCaptured?(data) }
                 return
@@ -65,6 +96,7 @@ final class VoiceCallEngine {
             let count = Int(buffer.frameLength)
             guard count > 0 else { return }
             samples = Array(UnsafeBufferPointer(start: channel, count: count))
+            self.noteSpeech(samples: samples, local: true)
             let data = CallPCM.encode16k(samples: samples, sourceRate: sourceRate)
             if !data.isEmpty { self.onCaptured?(data) }
         }
@@ -77,6 +109,7 @@ final class VoiceCallEngine {
     func play(_ data: Data) {
         guard running, !data.isEmpty, let format = playbackFormat else { return }
         let floats = CallPCM.decode16k(data, targetRate: CallPCM.sampleRate)
+        noteSpeech(samples: floats, local: false)
         let frames = floats.count
         guard frames > 0,
               let sourceFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: CallPCM.sampleRate, channels: 1, interleaved: false),
@@ -123,6 +156,10 @@ final class VoiceCallEngine {
         engine.inputNode.removeTap(onBus: 0)
         player.stop()
         engine.stop()
+        speechLock.lock()
+        lastLocalSpeech = .distantPast
+        lastRemoteSpeech = .distantPast
+        speechLock.unlock()
         running = false
         playbackFormat = nil
         onCaptured = nil

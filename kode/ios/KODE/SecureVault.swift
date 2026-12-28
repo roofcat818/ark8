@@ -287,8 +287,14 @@ final class SecureVault {
                         server: existing.rooms.map(\.id)
                     )
                     combined.rooms = roomOrder.compactMap { roomByID[$0] }
-                    if combined.iconJPEG == nil { combined.iconJPEG = existing.iconJPEG }
-                    if combined.iconStyle == nil { combined.iconStyle = existing.iconStyle }
+                    if combined.sparkAvatarCharacter != nil {
+                        combined.iconJPEG = nil
+                    } else if combined.iconJPEG != nil {
+                        combined.iconStyle = nil
+                    } else {
+                        if combined.iconJPEG == nil { combined.iconJPEG = existing.iconJPEG }
+                        if combined.iconStyle == nil { combined.iconStyle = existing.iconStyle }
+                    }
                     mergedAlanByID[alan.id] = combined
                 } else {
                     mergedAlanByID[alan.id] = alan

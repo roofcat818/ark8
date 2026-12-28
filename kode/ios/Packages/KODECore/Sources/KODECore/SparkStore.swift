@@ -45,11 +45,19 @@ public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Senda
     public var bundleDetail: String {
         switch self {
         case .mistik:
-            return "Büyük hareketli profil avatarı, özel profil kapağı (Kozmik Gece), ek özel hareketli Alan avatarı (Kozmik Arma), 4 özel çerçeve, 3 özel davet kartı, özel titreşim simgesi, 10 çıkartma, arama animasyonu ve zil sesi"
+            return "Büyük hareketli profil avatarı, özel profil kapağı (Kozmik Gece), ek özel hareketli Alan avatarı (Kozmik Arma), 6 özel çerçeve, 3 özel davet kartı, özel titreşim animasyonu, 10 çıkartma, hareketli arama ekranı + sabit arama duvar kâğıdı ve zil sesi"
         case .duman:
-            return "Büyük alevli-dumanlı profil avatarı, özel profil kapağı (Gece Kabaresi), ek özel hareketli Alan avatarı (Alev Arması), 4 özel çerçeve, 3 kabare davet kartı, kibrit titreşim simgesi, 10 özgün çıkartma, dumanlı arama sahnesi ve caz zil sesi"
+            return "Büyük alevli-dumanlı profil avatarı, özel profil kapağı (Gece Kabaresi), ek özel hareketli Alan avatarı (Alev Arması), 6 özel çerçeve, 3 kabare davet kartı, kibrit-duman titreşim animasyonu, 10 özgün çıkartma, hareketli arama sahnesi + sabit kabare duvar kâğıdı ve caz zil sesi"
         case .pera:
-            return "Büyük çift yüz animasyonlu profil avatarı, özel profil kapağı (Ayna Rüyası), ek özel hareketli Alan avatarı (Porselen Ayna), 4 özel çerçeve, 3 kurdele davet kartı, ikiz göz titreşim simgesi, 10 özgün çıkartma, salıncak arama sahnesi ve müzik kutusu zil sesi"
+            return "Büyük çift yüz animasyonlu profil avatarı, özel profil kapağı (Ayna Rüyası), ek özel hareketli Alan avatarı (Porselen Ayna), 6 özel çerçeve, 3 kurdele davet kartı, tersyüz ayna titreşim animasyonu, 10 özgün çıkartma, hareketli salıncak sahnesi + sabit kurdele duvar kâğıdı ve müzik kutusu zil sesi"
+        }
+    }
+
+    public var defaultCallWallpaperStyle: SparkCallWallpaperStyle {
+        switch self {
+        case .mistik: return .mistikCosmos
+        case .duman: return .dumanCabaret
+        case .pera: return .peraMirror
         }
     }
 
@@ -351,6 +359,8 @@ public enum MistikFrameStyle: String, CaseIterable, Codable, Identifiable, Senda
     case aurora = "mistik_aurora"
     case starlight = "mistik_starlight"
     case neonRose = "mistik_rose"
+    case nebula = "mistik_nebula"
+    case solarFlare = "mistik_solar"
 
     public var id: String { rawValue }
 
@@ -360,6 +370,8 @@ public enum MistikFrameStyle: String, CaseIterable, Codable, Identifiable, Senda
         case .aurora: return "Gece Aurora"
         case .starlight: return "Yıldız Tozu"
         case .neonRose: return "Neon Pembe"
+        case .nebula: return "Kozmik Nebula"
+        case .solarFlare: return "Güneş Tacı"
         }
     }
 
@@ -369,6 +381,8 @@ public enum MistikFrameStyle: String, CaseIterable, Codable, Identifiable, Senda
         case .aurora: return "KODE Gece zümrüt-nane aurora ışıltısı"
         case .starlight: return "Altın ve kehribar yıldız tozu çerçevesi"
         case .neonRose: return "Pembe-mor elektrikli çift halka"
+        case .nebula: return "Çift katmanlı turkuaz-eflatun nebula halkası ve yörüngeli yıldızlar"
+        case .solarFlare: return "Altın-mercan korona taç halkası ve kıvılcım parıltıları"
         }
     }
 
@@ -378,35 +392,41 @@ public enum MistikFrameStyle: String, CaseIterable, Codable, Identifiable, Senda
     }
 }
 
-/// All 12 exclusive circular avatar frames across the 3 Spark characters (4 per character).
+/// All 18 exclusive circular avatar frames across the 3 Spark characters (6 per character).
 public enum SparkFrameStyle: String, CaseIterable, Codable, Identifiable, Sendable {
-    // Sparkle Mıstık (4)
+    // Sparkle Mıstık (6)
     case mistikPrismatic = "mistik_orbit"
     case mistikAurora = "mistik_aurora"
     case mistikStarlight = "mistik_starlight"
     case mistikNeonRose = "mistik_rose"
+    case mistikNebula = "mistik_nebula"
+    case mistikSolarFlare = "mistik_solar"
 
-    // Kibritçi Duman (4)
+    // Kibritçi Duman (6)
     case dumanEmber = "duman_ember"
     case dumanSmoke = "duman_smoke"
     case dumanLime = "duman_lime"
     case dumanVelvet = "duman_velvet"
+    case dumanInferno = "duman_inferno"
+    case dumanCabaretGold = "duman_cabaret_gold"
 
-    // Tersyüz Pera (4)
+    // Tersyüz Pera (6)
     case peraRibbon = "pera_ribbon"
     case peraMirror = "pera_mirror"
     case peraPorcelain = "pera_porcelain"
     case peraPrism = "pera_prism"
+    case peraTwinEclipse = "pera_eclipse"
+    case peraMusicBox = "pera_musicbox"
 
     public var id: String { rawValue }
 
     public var character: SparkCharacterID {
         switch self {
-        case .mistikPrismatic, .mistikAurora, .mistikStarlight, .mistikNeonRose:
+        case .mistikPrismatic, .mistikAurora, .mistikStarlight, .mistikNeonRose, .mistikNebula, .mistikSolarFlare:
             return .mistik
-        case .dumanEmber, .dumanSmoke, .dumanLime, .dumanVelvet:
+        case .dumanEmber, .dumanSmoke, .dumanLime, .dumanVelvet, .dumanInferno, .dumanCabaretGold:
             return .duman
-        case .peraRibbon, .peraMirror, .peraPorcelain, .peraPrism:
+        case .peraRibbon, .peraMirror, .peraPorcelain, .peraPrism, .peraTwinEclipse, .peraMusicBox:
             return .pera
         }
     }
@@ -417,14 +437,20 @@ public enum SparkFrameStyle: String, CaseIterable, Codable, Identifiable, Sendab
         case .mistikAurora: return "Gece Aurora"
         case .mistikStarlight: return "Yıldız Tozu"
         case .mistikNeonRose: return "Neon Pembe"
+        case .mistikNebula: return "Kozmik Nebula"
+        case .mistikSolarFlare: return "Güneş Tacı"
         case .dumanEmber: return "Kibrit Alevi"
         case .dumanSmoke: return "Mor Duman"
         case .dumanLime: return "Asit Kıvılcım"
         case .dumanVelvet: return "Bordo Kadife"
+        case .dumanInferno: return "Kor Çemberi"
+        case .dumanCabaretGold: return "Sahne Işığı"
         case .peraRibbon: return "Kızıl Kurdele"
         case .peraMirror: return "Tersyüz Ayna"
         case .peraPorcelain: return "Porselen İnci"
         case .peraPrism: return "Şeker Rüyası"
+        case .peraTwinEclipse: return "İkiz Tutulma"
+        case .peraMusicBox: return "Müzik Kutusu"
         }
     }
 
@@ -434,14 +460,20 @@ public enum SparkFrameStyle: String, CaseIterable, Codable, Identifiable, Sendab
         case .mistikAurora: return "KODE Gece zümrüt-nane aurora ışıltısı"
         case .mistikStarlight: return "Altın ve kehribar yıldız tozu çerçevesi"
         case .mistikNeonRose: return "Pembe-mor elektrikli çift halka"
+        case .mistikNebula: return "Çift katmanlı turkuaz-eflatun nebula halkası ve yörüngeli yıldızlar"
+        case .mistikSolarFlare: return "Altın-mercan korona taç halkası ve kıvılcım parıltıları"
         case .dumanEmber: return "Dans eden kehribar alev halkası ve kibrit kıvılcımları"
-        case .dumanSmoke: return "Mor-turkuaz süzülen duman halkası"
-        case .dumanLime: return "Neon lime ve bordo gece kabaresi çift halkası"
-        case .dumanVelvet: return "Altın düğmeli bordo kadife ve hardal ışıltısı"
-        case .peraRibbon: return "Kızıl saten kurdele ve pamuk şeker pembe halka"
+        case .dumanSmoke: return "Mor-turkuaz süzülen duman halkası ve çift sis izi"
+        case .dumanLime: return "Neon lime ve bordo gece kabaresi çift elektrik halkası"
+        case .dumanVelvet: return "Altın düğmeli bordo kadife ve hardal sahne ışıltısı"
+        case .dumanInferno: return "Çift katmanlı kor alev halkası, dönen köz kıvılcımları ve sıcak hale"
+        case .dumanCabaretGold: return "Altın kabare ampulleri, bordo kadife ve mor sahne sis halkası"
+        case .peraRibbon: return "Kızıl saten kurdele, fiyonk ve pamuk şeker pembe halka"
         case .peraMirror: return "Gök mavisi ve kehribar çift göz ayna halkası"
-        case .peraPorcelain: return "Porselen krem ve pembe altın inci çerçeve"
+        case .peraPorcelain: return "Porselen krem ve pembe altın inci taç çerçeve"
         case .peraPrism: return "Pembe, fuşya ve su yeşili sürreal sarkaç halkası"
+        case .peraTwinEclipse: return "Gündüz-gece tersyüz yarım ay halkası ve ikiz yıldız yörüngesi"
+        case .peraMusicBox: return "Pembe altın kurma çentikleri, inci halka ve kızıl kurdele fiyongu"
         }
     }
 
@@ -683,5 +715,89 @@ public enum SparkProfileCoverStyle: String, CaseIterable, Codable, Identifiable,
             return chosen
         }
         return peerCharacter.defaultProfileCoverStyle
+    }
+}
+
+
+/// Exclusive character-specific call screen animation + settled wallpaper included in each Spark bundle.
+/// Users who own multiple Spark characters can freely pick any owned character's call screen in Stüdyom.
+public enum SparkCallWallpaperStyle: String, CaseIterable, Codable, Identifiable, Sendable {
+    case mistikCosmos = "mistik_call_cosmos"
+    case dumanCabaret = "duman_call_cabaret"
+    case peraMirror = "pera_call_mirror"
+
+    public var id: String { rawValue }
+
+    public var character: SparkCharacterID {
+        switch self {
+        case .mistikCosmos: return .mistik
+        case .dumanCabaret: return .duman
+        case .peraMirror: return .pera
+        }
+    }
+
+    public var title: String {
+        switch self {
+        case .mistikCosmos: return "Kozmik Prizma"
+        case .dumanCabaret: return "Kabare Dumanı"
+        case .peraMirror: return "Kurdele Rüyası"
+        }
+    }
+
+    public var subtitle: String {
+        switch self {
+        case .mistikCosmos: return "Kuzey ışıkları ve yıldız tozu arama duvar kâğıdı"
+        case .dumanCabaret: return "Kadife perde, kibrit koru ve mor duman duvar kâğıdı"
+        case .peraMirror: return "Kızıl saten kurdele, pembe bulutlar ve yıldızlar"
+        }
+    }
+
+    public var assetName: String {
+        switch self {
+        case .mistikCosmos: return "MistikCallWallpaper"
+        case .dumanCabaret: return "DumanCallWallpaper"
+        case .peraMirror: return "PeraCallWallpaper"
+        }
+    }
+
+    public static func style(for character: SparkCharacterID) -> SparkCallWallpaperStyle {
+        character.defaultCallWallpaperStyle
+    }
+
+    public static func resolved(_ raw: String?) -> SparkCallWallpaperStyle? {
+        guard let raw else { return nil }
+        return SparkCallWallpaperStyle(rawValue: raw)
+    }
+
+    /// Resolves the local user's chosen call screen theme/wallpaper.
+    /// Allows choosing any owned Spark character's call screen in Stüdyom.
+    public static func effectiveForOwner(
+        selected: String?,
+        enabled: Bool,
+        activeCharacter: SparkCharacterID?,
+        ownedItems: Set<String>
+    ) -> SparkCallWallpaperStyle? {
+        guard enabled else { return nil }
+        if let chosen = resolved(selected), ownedItems.contains(chosen.character.storeItemID) {
+            return chosen
+        }
+        if let activeCharacter, ownedItems.contains(activeCharacter.storeItemID) {
+            return activeCharacter.defaultCallWallpaperStyle
+        }
+        return nil
+    }
+
+    /// Resolves the call screen theme/wallpaper that the remote peer selected for their calls.
+    /// Shown to the local user both when calling that peer and when receiving a call from them.
+    public static func resolvedForPeer(
+        selected: String?,
+        enabled: Bool?,
+        peerCharacter: SparkCharacterID?
+    ) -> SparkCallWallpaperStyle? {
+        if enabled == false { return nil }
+        if let chosen = resolved(selected) {
+            return chosen
+        }
+        return peerCharacter?.defaultCallWallpaperStyle
     }
 }

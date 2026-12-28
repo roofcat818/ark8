@@ -746,7 +746,137 @@ Alan Arması: \(ch.alanEmblemTitle)
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(borderCol.opacity(0.38), lineWidth: 1))
 
-            // 3. Avatar Frame Picker (4 custom frames — 100% reliably tappable!)
+            // 2b. Call Screen Animation + Fixed Answered Wallpaper Picker (selectable across owned characters!)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("ARAMA EKRANI VE DUVAR KÂĞIDI")
+                        .font(KODEType.micro.weight(.bold))
+                        .foregroundStyle(model.palette.secondary)
+                        .tracking(0.8)
+                    Spacer()
+                    Toggle(
+                        "",
+                        isOn: Binding(
+                            get: { model.profile.callWallpaperEnabled },
+                            set: { model.setCallWallpaperEnabled($0) }
+                        )
+                    )
+                    .labelsHidden()
+                    .tint(model.palette.accent)
+                }
+
+                if model.profile.callWallpaperEnabled {
+                    let activeCallTheme = model.activeCallWallpaper ?? ch.defaultCallWallpaperStyle
+                    HStack(spacing: 10) {
+                        ZStack {
+                            SparkCallBackdrop(character: activeCallTheme.character, wallpaperStyle: activeCallTheme, quiet: model.settings.reduceMotion, settled: false)
+                            SparkCallStageView(character: activeCallTheme.character, size: 68, quiet: model.settings.reduceMotion, ringing: true, settled: false)
+                            VStack {
+                                Spacer()
+                                Text("Çalarken")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(Color.black.opacity(0.55))
+                                    .clipShape(Capsule())
+                                    .padding(.bottom, 6)
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 118)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(model.palette.hairline, lineWidth: 1))
+
+                        ZStack {
+                            Image(activeCallTheme.assetName)
+                                .resizable()
+                                .scaledToFill()
+                            Color(hex: "0B111C").opacity(0.28)
+                            VStack(spacing: 4) {
+                                SparkCharacterBadge(character: activeCallTheme.character, size: 42, animated: false, interactive: false)
+                                Text("00:42")
+                                    .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                                    .foregroundStyle(.white.opacity(0.9))
+                            }
+                            VStack {
+                                Spacer()
+                                Text("Açılınca (Duvar Kâğıdı)")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(Color.black.opacity(0.55))
+                                    .clipShape(Capsule())
+                                    .padding(.bottom, 6)
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 118)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(model.palette.hairline, lineWidth: 1))
+                    }
+
+                    HStack(spacing: 8) {
+                        ForEach(SparkCallWallpaperStyle.allCases) { style in
+                            let styleOwned = model.ownsSparkCharacter(style.character)
+                            let selected = model.activeCallWallpaper == style
+                            Button {
+                                model.setCallWallpaperStyle(style)
+                            } label: {
+                                VStack(spacing: 6) {
+                                    ZStack(alignment: .topTrailing) {
+                                        Image(style.assetName)
+                                            .resizable()
+                                            .scaledToFill()
+                                            .frame(height: 54)
+                                            .frame(maxWidth: .infinity)
+                                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                        if !styleOwned {
+                                            Image(systemName: "lock.fill")
+                                                .font(.system(size: 10, weight: .bold))
+                                                .foregroundStyle(Color(hex: "F5B544"))
+                                                .padding(4)
+                                                .background(Color.black.opacity(0.65))
+                                                .clipShape(Circle())
+                                                .padding(4)
+                                        } else if selected {
+                                            Image(systemName: "checkmark.circle.fill")
+                                                .font(.system(size: 13, weight: .bold))
+                                                .foregroundStyle(model.palette.accent)
+                                                .background(Circle().fill(Color(hex: "0B111C")))
+                                                .padding(4)
+                                        }
+                                    }
+                                    Text(style.title)
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(model.palette.text)
+                                        .lineLimit(1)
+                                    Text(style.character.displayName)
+                                        .font(.system(size: 9))
+                                        .foregroundStyle(selected ? model.palette.accent : model.palette.secondary)
+                                        .lineLimit(1)
+                                }
+                                .padding(7)
+                                .background(model.palette.surface)
+                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                        .stroke(selected ? model.palette.accent : model.palette.hairline, lineWidth: selected ? 1.6 : 1)
+                                )
+                                .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            }
+                            .buttonStyle(KODEPressButtonStyle())
+                        }
+                    }
+
+                    Text("Aramalarda karşı tarafın gördüğü hareketli arama sahnesi ve arama açılınca sabitlenen duvar kâğıdı.")
+                        .font(.caption2)
+                        .foregroundStyle(model.palette.secondary)
+                }
+            }
+
+            // 3. Avatar Frame Picker (6 custom frames per character — 100% reliably tappable!)
             VStack(alignment: .leading, spacing: 10) {
                 Text("AVATAR ÇERÇEVESİ")
                     .font(KODEType.micro.weight(.bold))

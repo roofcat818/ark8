@@ -183,6 +183,10 @@ struct MistikOrbitFrame: View {
             return [Color(hex: "F5B544"), Color(hex: "FDE68A"), Color(hex: "FB923C"), Color(hex: "F5B544")]
         case .neonRose:
             return [Color(hex: "F43F5E"), Color(hex: "F87171"), Color(hex: "C084FC"), Color(hex: "F43F5E")]
+        case .nebula:
+            return [Color(hex: "22D3EE"), Color(hex: "818CF8"), Color(hex: "E879F9"), Color(hex: "22D3EE")]
+        case .solarFlare:
+            return [Color(hex: "FDE047"), Color(hex: "FB923C"), Color(hex: "F43F5E"), Color(hex: "FDE047")]
         }
     }
 
@@ -196,6 +200,10 @@ struct MistikOrbitFrame: View {
             return [Color(hex: "F5B544"), Color(hex: "FEF3C7"), Color(hex: "F59E0B"), Color(hex: "FB923C"), Color(hex: "FDE68A"), Color(hex: "F5B544")]
         case .neonRose:
             return [Color(hex: "FB7185"), Color(hex: "F43F5E"), Color(hex: "E879F9"), Color(hex: "A855F7"), Color(hex: "F87171"), Color(hex: "FB7185")]
+        case .nebula:
+            return [Color(hex: "06B6D4"), Color(hex: "6366F1"), Color(hex: "D946EF"), Color(hex: "38BDF8"), Color(hex: "A78BFA"), Color(hex: "06B6D4")]
+        case .solarFlare:
+            return [Color(hex: "FEF08A"), Color(hex: "F59E0B"), Color(hex: "F97316"), Color(hex: "FB7185"), Color(hex: "FACC15"), Color(hex: "FEF08A")]
         }
     }
 
@@ -209,6 +217,10 @@ struct MistikOrbitFrame: View {
             return [Color(hex: "FFFBEB"), Color(hex: "FDE68A"), Color(hex: "F5B544"), Color(hex: "FBBF24"), Color(hex: "FFFBEB")]
         case .neonRose:
             return [Color(hex: "FCE7F3"), Color(hex: "F87171"), Color(hex: "E879F9"), Color(hex: "F43F5E"), Color(hex: "FCE7F3")]
+        case .nebula:
+            return [Color(hex: "CFFAFE"), Color(hex: "38BDF8"), Color(hex: "E879F9"), Color(hex: "818CF8"), Color(hex: "CFFAFE")]
+        case .solarFlare:
+            return [Color(hex: "FEF9C3"), Color(hex: "FDE047"), Color(hex: "FB923C"), Color(hex: "F43F5E"), Color(hex: "FEF9C3")]
         }
     }
 

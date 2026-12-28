@@ -1965,7 +1965,7 @@ final class KODECoreTests: XCTestCase {
 
         // 4 unique frames per character + 3 premium invite cards per character
         for ch in SparkCharacterID.allCases {
-            XCTAssertEqual(SparkFrameStyle.styles(for: ch).count, 4)
+            XCTAssertEqual(SparkFrameStyle.styles(for: ch).count, 6)
             XCTAssertEqual(SparkInviteCardStyle.styles(for: ch).filter(\.isPremium).count, 3)
             // Frame fallback stays within the character's own set
             XCTAssertEqual(SparkFrameStyle.resolved("invalid_frame", for: ch), ch.defaultFrameStyle)
@@ -2083,4 +2083,99 @@ final class KODECoreTests: XCTestCase {
         XCTAssertNil(decoded.profileCoverEnabled)
     }
 
+
+    func testSparkFrameCatalogHasSixFramesPerCharacter() {
+        XCTAssertEqual(SparkFrameStyle.allCases.count, 18)
+        for ch in SparkCharacterID.allCases {
+            XCTAssertEqual(SparkFrameStyle.styles(for: ch).count, 6)
+        }
+        XCTAssertEqual(MistikFrameStyle.allCases.count, 6)
+        XCTAssertEqual(SparkFrameStyle.mistikNebula.asMistikStyle, .nebula)
+        XCTAssertEqual(SparkFrameStyle.mistikSolarFlare.asMistikStyle, .solarFlare)
+    }
+
+    func testSparkCallWallpaperSelectionAndPeerResolution() {
+        let ownsAll: Set<String> = [
+            SparkStoreCatalog.mistikAvatarItemID,
+            SparkStoreCatalog.dumanAvatarItemID,
+            SparkStoreCatalog.peraAvatarItemID,
+        ]
+        // User wearing Mıstık can select Duman's call screen wallpaper in Stüdyom
+        let chosen = SparkCallWallpaperStyle.effectiveForOwner(
+            selected: SparkCallWallpaperStyle.dumanCabaret.rawValue,
+            enabled: true,
+            activeCharacter: .mistik,
+            ownedItems: ownsAll
+        )
+        XCTAssertEqual(chosen, .dumanCabaret)
+        // Disabled returns nil
+        XCTAssertNil(SparkCallWallpaperStyle.effectiveForOwner(
+            selected: SparkCallWallpaperStyle.dumanCabaret.rawValue,
+            enabled: false,
+            activeCharacter: .mistik,
+            ownedItems: ownsAll
+        ))
+        // Peer resolution prefers peer's explicit selection, else peer's Spark character default
+        XCTAssertEqual(
+            SparkCallWallpaperStyle.resolvedForPeer(selected: SparkCallWallpaperStyle.peraMirror.rawValue, enabled: true, peerCharacter: .duman),
+            .peraMirror
+        )
+        XCTAssertEqual(
+            SparkCallWallpaperStyle.resolvedForPeer(selected: nil, enabled: true, peerCharacter: .duman),
+            .dumanCabaret
+        )
+        XCTAssertNil(
+            SparkCallWallpaperStyle.resolvedForPeer(selected: SparkCallWallpaperStyle.peraMirror.rawValue, enabled: false, peerCharacter: .duman)
+        )
+    }
+
+    func testSharedProfileCallWallpaperRoundTrip() throws {
+        let outgoing = ProfilePrivacy.outgoing(
+            displayName: "Kaan",
+            bio: "Merhaba",
+            presence: "online",
+            avatarStyle: "duman",
+            avatarFrame: "duman_inferno",
+            avatarAnimated: true,
+            profileCoverStyle: SparkProfileCoverStyle.dumanCabaret.rawValue,
+            profileCoverEnabled: true,
+            callWallpaperStyle: SparkCallWallpaperStyle.peraMirror.rawValue,
+            callWallpaperEnabled: true,
+            photoJPEG: nil,
+            shareAvatar: true,
+            shareAbout: true
+        )
+        let data = try JSONEncoder().encode(outgoing)
+        let decoded = try JSONDecoder().decode(SharedProfile.self, from: data)
+        XCTAssertEqual(decoded.callWallpaperStyle, SparkCallWallpaperStyle.peraMirror.rawValue)
+        XCTAssertEqual(decoded.callWallpaperEnabled, true)
+
+        let hidden = ProfilePrivacy.outgoing(
+            displayName: "Kaan",
+            bio: "",
+            presence: "online",
+            avatarStyle: "duman",
+            callWallpaperStyle: SparkCallWallpaperStyle.peraMirror.rawValue,
+            callWallpaperEnabled: true,
+            photoJPEG: nil,
+            shareAvatar: false,
+            shareAbout: true
+        )
+        XCTAssertNil(hidden.callWallpaperStyle)
+        XCTAssertNil(hidden.callWallpaperEnabled)
+    }
+
+    func testFriendStoryGroupingStacksMultipleStoriesPerPerson() {
+        let t0 = Date(timeIntervalSince1970: 1_700_000_000)
+        let slots = WorldStories.groupByAuthor([
+            (id: "nemo-2", authorID: "nemo", createdAt: t0.addingTimeInterval(300)),
+            (id: "yoyo-1", authorID: "yoyo", createdAt: t0.addingTimeInterval(200)),
+            (id: "nemo-1", authorID: "nemo", createdAt: t0.addingTimeInterval(100)),
+        ])
+        XCTAssertEqual(slots.count, 2)
+        XCTAssertEqual(slots[0].authorID, "nemo")
+        XCTAssertEqual(slots[0].storyIDs, ["nemo-1", "nemo-2"])
+        XCTAssertEqual(slots[1].authorID, "yoyo")
+        XCTAssertEqual(slots[1].storyIDs, ["yoyo-1"])
+    }
 }

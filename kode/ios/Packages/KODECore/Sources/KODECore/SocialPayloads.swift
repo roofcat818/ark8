@@ -9,6 +9,8 @@ public struct SharedProfile: Codable, Equatable, Sendable {
     public var avatarAnimated: Bool?
     public var profileCoverStyle: String?
     public var profileCoverEnabled: Bool?
+    public var callWallpaperStyle: String?
+    public var callWallpaperEnabled: Bool?
     public var photoJPEG: Data?
     public var avatarHidden: Bool
     public var aboutHidden: Bool
@@ -24,6 +26,8 @@ public struct SharedProfile: Codable, Equatable, Sendable {
         avatarAnimated: Bool? = nil,
         profileCoverStyle: String? = nil,
         profileCoverEnabled: Bool? = nil,
+        callWallpaperStyle: String? = nil,
+        callWallpaperEnabled: Bool? = nil,
         photoJPEG: Data? = nil,
         avatarHidden: Bool = false,
         aboutHidden: Bool = false,
@@ -38,6 +42,8 @@ public struct SharedProfile: Codable, Equatable, Sendable {
         self.avatarAnimated = avatarAnimated
         self.profileCoverStyle = profileCoverStyle
         self.profileCoverEnabled = profileCoverEnabled
+        self.callWallpaperStyle = callWallpaperStyle
+        self.callWallpaperEnabled = callWallpaperEnabled
         self.photoJPEG = photoJPEG
         self.avatarHidden = avatarHidden
         self.aboutHidden = aboutHidden
@@ -56,6 +62,8 @@ public enum ProfilePrivacy {
         avatarAnimated: Bool? = nil,
         profileCoverStyle: String? = nil,
         profileCoverEnabled: Bool? = nil,
+        callWallpaperStyle: String? = nil,
+        callWallpaperEnabled: Bool? = nil,
         photoJPEG: Data?,
         shareAvatar: Bool,
         shareAbout: Bool,
@@ -73,6 +81,8 @@ public enum ProfilePrivacy {
             avatarAnimated: shareAvatar ? avatarAnimated : nil,
             profileCoverStyle: shareAvatar ? profileCoverStyle : nil,
             profileCoverEnabled: shareAvatar ? profileCoverEnabled : nil,
+            callWallpaperStyle: shareAvatar ? callWallpaperStyle : nil,
+            callWallpaperEnabled: shareAvatar ? callWallpaperEnabled : nil,
             photoJPEG: shareAvatar ? photoJPEG : nil,
             avatarHidden: !shareAvatar,
             aboutHidden: !shareAbout,

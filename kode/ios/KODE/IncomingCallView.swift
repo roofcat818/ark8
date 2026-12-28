@@ -11,13 +11,16 @@ struct IncomingCallView: View {
         model.contacts.first(where: { $0.id == call.contactID })
     }
 
-    private var sparkCallChar: SparkCharacterID? {
-        model.callSparkCharacter(contactID: call.contactID)
+    private var peerCallTheme: SparkCallWallpaperStyle? {
+        model.resolvedPeerCallTheme(contactID: call.contactID)
     }
-    private var mistikCall: Bool { sparkCallChar == .mistik }
+
+    private var sparkCallChar: SparkCharacterID? {
+        peerCallTheme?.character
+    }
 
     private var sparkCaller: Bool {
-        !mistikCall && model.usesSparkAvatar(personID: call.contactID)
+        sparkCallChar == nil && model.usesSparkAvatar(personID: call.contactID)
     }
 
     private var quiet: Bool { reduceMotion || model.settings.reduceMotion }
@@ -64,8 +67,8 @@ struct IncomingCallView: View {
 
     @ViewBuilder
     private var background: some View {
-        if let sparkCallChar {
-            SparkCallBackdrop(character: sparkCallChar, quiet: quiet)
+        if let peerCallTheme {
+            SparkCallBackdrop(character: peerCallTheme.character, wallpaperStyle: peerCallTheme, quiet: quiet, settled: false)
         } else if sparkCaller {
             TimelineView(.animation(minimumInterval: quiet ? 10 : 1.0 / 24.0, paused: quiet)) { context in
                 let t = context.date.timeIntervalSinceReferenceDate
@@ -92,8 +95,8 @@ struct IncomingCallView: View {
 
     private var avatarStage: some View {
         Group {
-            if mistikCall {
-                MistikCallStageView(size: 186, quiet: quiet, ringing: true)
+            if let sparkCallChar {
+                SparkCallStageView(character: sparkCallChar, size: 186, quiet: quiet, ringing: true, settled: false, speaking: false)
             } else {
                 standardAvatarStage
             }

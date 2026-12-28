@@ -101,12 +101,49 @@ struct KodeFeedView: View {
         )
     }
 
+    private struct FriendStoryGroup: Identifiable {
+        var id: String { authorID }
+        let authorID: String
+        let authorName: String
+        let items: [KodeFeedItem]
+        let latest: KodeFeedItem
+        let firstUnseen: KodeFeedItem?
+        var allSeen: Bool { firstUnseen == nil }
+    }
+
     private var friendStories: [KodeFeedItem] {
         model.feedItems.filter { $0.kind == "story" && !$0.isExpired && $0.authorID != model.kodeID }
     }
 
+    /// Groups friend stories by person into a single bubble (like Instagram), with each person's
+    /// stories ordered chronologically (oldest -> newest) and unseen friends surfaced first.
+    private var friendStoryGroups: [FriendStoryGroup] {
+        let byID = Dictionary(uniqueKeysWithValues: friendStories.map { ($0.id, $0) })
+        let slots = WorldStories.groupByAuthor(
+            friendStories.map { (id: $0.id, authorID: $0.authorID, createdAt: $0.createdAt) }
+        )
+        let groups: [FriendStoryGroup] = slots.compactMap { slot in
+            let items = slot.storyIDs.compactMap { byID[$0] }
+            guard let latest = items.last else { return nil }
+            let unseen = items.first(where: { !model.seenStoryIDs.contains($0.id) })
+            return FriendStoryGroup(
+                authorID: slot.authorID,
+                authorName: latest.authorName,
+                items: items,
+                latest: latest,
+                firstUnseen: unseen
+            )
+        }
+        return groups.sorted { lhs, rhs in
+            if lhs.allSeen != rhs.allSeen { return !lhs.allSeen && rhs.allSeen }
+            return lhs.latest.createdAt > rhs.latest.createdAt
+        }
+    }
+
     private var ownActiveStories: [KodeFeedItem] {
-        model.feedItems.filter { $0.kind == "story" && !$0.isExpired && $0.authorID == model.kodeID }
+        model.feedItems
+            .filter { $0.kind == "story" && !$0.isExpired && $0.authorID == model.kodeID }
+            .sorted { $0.createdAt < $1.createdAt }
     }
 
     private var ownActiveStory: KodeFeedItem? {
@@ -114,52 +151,59 @@ struct KodeFeedView: View {
     }
 
     private var stories: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Hikâyeler")
-                    .font(KODEType.caption.weight(.semibold))
-                    .foregroundStyle(model.palette.secondary)
-                Spacer()
-            }
-
-            // Dedicated 3-column story panel keeping KODE World mathematically dead-center
-            HStack(alignment: .top, spacing: 8) {
-                // Left wing: user's own static story bubble (plain container so no
-                // horizontal ScrollView gesture competes with tapping "Sen").
-                HStack(spacing: KODESpace.sm) {
-                    Spacer(minLength: 0)
-                    ownStoryBubble
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(Color(hex: "22C55E"))
+                        .frame(width: 6, height: 6)
+                    Text("Hikâyeler")
+                        .font(KODEType.caption.weight(.bold))
+                        .foregroundStyle(model.palette.text)
                 }
-                .frame(maxWidth: .infinity, alignment: .trailing)
+                Spacer()
+                if !friendStoryGroups.isEmpty {
+                    let unseenCount = friendStoryGroups.filter { !$0.allSeen }.count
+                    Text(unseenCount > 0 ? "\(unseenCount) yeni" : "\(friendStoryGroups.count) kişi")
+                        .font(KODEType.micro.weight(.semibold))
+                        .foregroundStyle(unseenCount > 0 ? Color(hex: "6EE7A8") : model.palette.secondary)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(
+                            Capsule().fill(unseenCount > 0 ? Color(hex: "22C55E").opacity(0.16) : model.palette.elevated)
+                        )
+                }
+            }
+            .padding(.horizontal, 14)
 
-                // Center focal point: KODE World icon exactly in the middle
-                worldCenterBubble
-
-                // Right wing: friends' static story bubbles (same size as everyone else)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: KODESpace.sm) {
-                        // No add-story placeholder here: stories are shared from the
-                        // top-bar "+" or by tapping the "Sen" bubble.
-                        ForEach(friendStories) { story in
-                            friendStoryBubble(story)
+            // Clean, balanced left-aligned story rail with zero empty space on the left:
+            // Sen -> KODE World -> grouped friend story bubbles (1 bubble per friend).
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 12) {
+                    ownStoryBubble
+                    worldCenterBubble
+                    if !friendStoryGroups.isEmpty {
+                        Rectangle()
+                            .fill(model.palette.hairline)
+                            .frame(width: 1, height: 50)
+                            .padding(.top, 6)
+                        ForEach(friendStoryGroups) { group in
+                            friendStoryGroupBubble(group)
                         }
                     }
-                    .frame(minWidth: 74, alignment: .leading)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
+        .padding(.vertical, 14)
         .background {
             ZStack {
                 RoundedRectangle(cornerRadius: 22, style: .continuous)
                     .fill(model.palette.surface)
-                RadialGradient(
-                    colors: [Color(hex: "22C55E").opacity(0.14), .clear],
-                    center: .center,
-                    startRadius: 6,
-                    endRadius: 92
+                LinearGradient(
+                    colors: [Color(hex: "22C55E").opacity(0.10), Color(hex: "131B29").opacity(0.0), Color.clear],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
                 )
                 .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
             }
@@ -237,19 +281,24 @@ struct KodeFeedView: View {
             }
         } label: {
             VStack(spacing: 6) {
-                ZStack(alignment: .bottomTrailing) {
+                ZStack {
                     RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .stroke(ownActiveStory != nil ? Color(hex: "6EE7A8") : model.palette.hairline, lineWidth: ownActiveStory != nil ? 2 : 1.5)
+                        .stroke(
+                            ownActiveStory != nil
+                                ? AnyShapeStyle(LinearGradient(colors: [Color(hex: "6EE7A8"), Color(hex: "22C55E")], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                : AnyShapeStyle(model.palette.hairline),
+                            lineWidth: ownActiveStory != nil ? 2.2 : 1.5
+                        )
                         .frame(width: 62, height: 62)
-                        .overlay {
-                            KAvatar(
-                                name: model.ownFeedAuthorName(),
-                                personID: model.kodeID,
-                                size: 56,
-                                staticRender: true
-                            )
-                            .allowsHitTesting(false)
-                        }
+                    KAvatar(
+                        name: model.ownFeedAuthorName(),
+                        personID: model.kodeID,
+                        size: 55,
+                        staticRender: true
+                    )
+                    .allowsHitTesting(false)
+                }
+                .overlay(alignment: .bottomTrailing) {
                     if ownActiveStory == nil {
                         Image(systemName: "plus.circle.fill")
                             .font(.system(size: 18, weight: .bold))
@@ -258,9 +307,21 @@ struct KodeFeedView: View {
                             .offset(x: 3, y: 3)
                     }
                 }
+                .overlay(alignment: .topTrailing) {
+                    if ownActiveStories.count > 1 {
+                        Text("\(min(99, ownActiveStories.count))")
+                            .font(.system(size: 9, weight: .bold).monospacedDigit())
+                            .foregroundStyle(Color(hex: "0B111C"))
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(Color(hex: "6EE7A8"))
+                            .clipShape(Capsule())
+                            .offset(x: 4, y: -4)
+                    }
+                }
                 Text("Sen")
-                    .font(KODEType.micro)
-                    .foregroundStyle(model.palette.secondary)
+                    .font(KODEType.micro.weight(.medium))
+                    .foregroundStyle(ownActiveStory != nil ? model.palette.text : model.palette.secondary)
                     .lineLimit(1)
                     .frame(width: 64)
             }
@@ -269,38 +330,60 @@ struct KodeFeedView: View {
         .buttonStyle(KODEPressButtonStyle())
     }
 
-    private func friendStoryBubble(_ story: KodeFeedItem) -> some View {
-        let seen = model.seenStoryIDs.contains(story.id)
+    private func friendStoryGroupBubble(_ group: FriendStoryGroup) -> some View {
+        let targetStory = group.firstUnseen ?? group.latest
+        let shownName = model.shownFeedName(authorID: group.authorID, stored: group.authorName)
         return Button {
             KODEHaptics.tap()
-            model.markStorySeen(story.id)
-            model.markFeedViewed(story)
+            model.markStorySeen(targetStory.id)
+            model.markFeedViewed(targetStory)
             model.showWorldViewer = false
-            selected = StoryPresentation(storyID: story.id, opensOwnStories: false)
+            selected = StoryPresentation(storyID: targetStory.id, opensOwnStories: false)
         } label: {
             VStack(spacing: 6) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .stroke(seen ? model.palette.hairline : Color(hex: "6EE7A8"), lineWidth: seen ? 1 : 2)
+                        .stroke(
+                            group.allSeen
+                                ? AnyShapeStyle(model.palette.hairline)
+                                : AnyShapeStyle(LinearGradient(colors: [Color(hex: "6EE7A8"), Color(hex: "22C55E")], startPoint: .topLeading, endPoint: .bottomTrailing)),
+                            lineWidth: group.allSeen ? 1.2 : 2.2
+                        )
                         .frame(width: 62, height: 62)
+                        .shadow(color: group.allSeen ? .clear : Color(hex: "22C55E").opacity(0.35), radius: 6)
                     KAvatar(
-                        name: model.shownFeedName(authorID: story.authorID, stored: story.authorName),
-                        personID: story.authorID,
-                        size: 56,
+                        name: shownName,
+                        personID: group.authorID,
+                        size: 55,
                         staticRender: true
                     )
                     .allowsHitTesting(false)
                 }
-                Text(model.shownFeedName(authorID: story.authorID, stored: story.authorName))
-                    .font(KODEType.micro)
-                    .foregroundStyle(model.palette.secondary)
+                .overlay(alignment: .topTrailing) {
+                    if group.items.count > 1 {
+                        Text("\(min(99, group.items.count))")
+                            .font(.system(size: 9, weight: .bold).monospacedDigit())
+                            .foregroundStyle(group.allSeen ? model.palette.text : Color(hex: "0B111C"))
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(group.allSeen ? model.palette.elevated : Color(hex: "6EE7A8"))
+                            .clipShape(Capsule())
+                            .overlay(
+                                Capsule().stroke(model.palette.surface, lineWidth: 1)
+                            )
+                            .offset(x: 4, y: -4)
+                    }
+                }
+                Text(shownName)
+                    .font(KODEType.micro.weight(group.allSeen ? .regular : .semibold))
+                    .foregroundStyle(group.allSeen ? model.palette.secondary : model.palette.text)
                     .lineLimit(1)
-                    .frame(width: 66)
-                Text(FeedTTLLabel.text(kind: story.kind, expiresAt: story.expiresAt))
-                    .font(KODEType.micro)
+                    .frame(width: 68)
+                Text(FeedTTLLabel.text(kind: group.latest.kind, expiresAt: group.latest.expiresAt))
+                    .font(.system(size: 9, weight: .medium))
                     .foregroundStyle(Color(hex: "F5B544"))
                     .lineLimit(1)
-                    .frame(width: 66)
+                    .frame(width: 68)
             }
             .contentShape(Rectangle())
         }
@@ -1530,14 +1613,32 @@ struct StoryViewer: View {
     private var stories: [KodeFeedItem] {
         let active = model.feedItems.filter { $0.kind == "story" && !$0.isExpired }
         if offersShareAtOwnEnd {
-            return active.filter { $0.authorID == model.kodeID }
+            return active
+                .filter { $0.authorID == model.kodeID }
+                .sorted { $0.createdAt < $1.createdAt }
         }
-        return active
+        let friendsOnly = active.filter { $0.authorID != model.kodeID }
+        let byID = Dictionary(uniqueKeysWithValues: friendsOnly.map { ($0.id, $0) })
+        let slots = WorldStories.groupByAuthor(
+            friendsOnly.map { (id: $0.id, authorID: $0.authorID, createdAt: $0.createdAt) }
+        )
+        let ordered = slots.flatMap { slot in slot.storyIDs.compactMap { byID[$0] } }
+        return ordered.isEmpty ? active : ordered
     }
 
     private var live: KodeFeedItem? {
         guard stories.indices.contains(index) else { return stories.first }
         return stories[index]
+    }
+
+    private var currentAuthorStories: [KodeFeedItem] {
+        guard let live else { return [] }
+        return stories.filter { $0.authorID == live.authorID }
+    }
+
+    private var currentAuthorStoryIndex: Int {
+        guard let live else { return 0 }
+        return currentAuthorStories.firstIndex(where: { $0.id == live.id }) ?? 0
     }
 
     var body: some View {
@@ -1556,23 +1657,41 @@ struct StoryViewer: View {
             .padding(.top, 80)
             .padding(.bottom, 90)
             VStack(spacing: 10) {
+                let authorStories = currentAuthorStories
+                let authorIdx = currentAuthorStoryIndex
                 HStack(spacing: 4) {
-                    ForEach(stories.indices, id: \.self) { i in
+                    ForEach(authorStories.indices, id: \.self) { i in
                         GeometryReader { geo in
                             Capsule().fill(Color.white.opacity(0.28))
                             Capsule().fill(Color.white)
-                                .frame(width: geo.size.width * (i < index ? 1 : (i == index ? progress : 0)))
+                                .frame(width: geo.size.width * (i < authorIdx ? 1 : (i == authorIdx ? progress : 0)))
                         }
                         .frame(height: 3)
                     }
                 }
                 .padding(.horizontal, 12)
-                HStack {
+                HStack(spacing: 10) {
                     if let live {
-                        FeedAuthorAvatar(item: live, size: 28)
-                        Text(model.shownFeedName(authorID: live.authorID, stored: live.authorName))
-                            .font(.headline)
-                            .foregroundStyle(.white)
+                        FeedAuthorAvatar(item: live, size: 32)
+                        VStack(alignment: .leading, spacing: 1) {
+                            HStack(spacing: 6) {
+                                Text(model.shownFeedName(authorID: live.authorID, stored: live.authorName))
+                                    .font(.headline)
+                                    .foregroundStyle(.white)
+                                if authorStories.count > 1 {
+                                    Text("\(authorIdx + 1)/\(authorStories.count)")
+                                        .font(.caption2.weight(.semibold).monospacedDigit())
+                                        .foregroundStyle(Color(hex: "6EE7A8"))
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(Color.white.opacity(0.14))
+                                        .clipShape(Capsule())
+                                }
+                            }
+                            Text(WorldStories.relativeAgeTurkish(createdAt: live.createdAt))
+                                .font(.caption2)
+                                .foregroundStyle(.white.opacity(0.72))
+                        }
                     }
                     Spacer()
                     KCloseButton { dismiss() }
@@ -1678,6 +1797,7 @@ struct StoryViewer: View {
             guard !showOwnEndCard else { return }
             progress = 0
             if let live {
+                model.markStorySeen(live.id)
                 model.markFeedViewed(live)
                 await model.refreshFeedReactions(live)
             }

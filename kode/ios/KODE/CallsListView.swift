@@ -7,12 +7,17 @@ struct CallsHistoryView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @State private var showNewCall = false
+    @State private var confirmClearHistory = false
+
+    private var visibleCalls: [CallRecord] {
+        model.calls.filter { AppModel.shouldRecordInCallHistory(contactID: $0.contactID) }
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    if model.calls.isEmpty {
+                    if visibleCalls.isEmpty {
                         KODEEmptyState(
                             icon: "phone",
                             title: "Arama yok",
@@ -21,7 +26,7 @@ struct CallsHistoryView: View {
                         .padding(.top, 32)
                     } else {
                         KODEGroupedCard(title: "Aramalar") {
-                            ForEach(model.calls) { call in
+                            ForEach(visibleCalls) { call in
                                 callRow(call)
                                 KODEHairline()
                             }
@@ -35,17 +40,37 @@ struct CallsHistoryView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        showNewCall = true
-                    } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 16, weight: .semibold))
+                    HStack(spacing: 12) {
+                        Button {
+                            showNewCall = true
+                        } label: {
+                            Image(systemName: "plus")
+                                .font(.system(size: 16, weight: .semibold))
+                        }
+                        .accessibilityLabel("Yeni arama")
+                        if !visibleCalls.isEmpty {
+                            Button {
+                                confirmClearHistory = true
+                            } label: {
+                                Label("Temizle", systemImage: "trash")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(model.palette.danger)
+                            }
+                            .accessibilityLabel("Arama geçmişini temizle")
+                        }
                     }
-                    .accessibilityLabel("Yeni arama")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     KCloseButton()
                 }
+            }
+            .alert("Arama geçmişi temizlensin mi?", isPresented: $confirmClearHistory) {
+                Button("Vazgeç", role: .cancel) {}
+                Button("Temizle", role: .destructive) {
+                    model.clearCalls()
+                }
+            } message: {
+                Text("Yalnızca arama geçmişin silinir; sohbetlerin, kişilerin ve diğer verilerin etkilenmez.")
             }
             .sheet(isPresented: $showNewCall) {
                 CallContactPickerSheet {
@@ -290,10 +315,19 @@ struct VoiceCallView: View {
         let contact = model.contacts.first(where: { $0.id == call.contactID })
         let videoActive = model.callCameraOn || model.remoteWebRTCVideo || model.remoteCallJPEG != nil
         let groupCall = call.contactID.hasPrefix("g:")
-        let sparkCallChar = (!groupCall && !videoActive) ? model.callSparkCharacter(contactID: call.contactID) : nil
+        let callTheme = (!groupCall && !videoActive) ? model.resolvedPeerCallTheme(contactID: call.contactID) : nil
+        let sparkCallChar = callTheme?.character
+        let settled = model.callPhase != "ringing"
+        let remoteSpeaking = model.speakingIDs.contains(call.contactID) || model.speakingIDs.contains("remote")
+        let localSpeaking = model.speakingIDs.contains(model.localCallIdentity) || model.speakingIDs.contains(model.kodeID)
         ZStack {
-            if let sparkCallChar {
-                SparkCallBackdrop(character: sparkCallChar, quiet: model.settings.reduceMotion || model.callPhase != "ringing")
+            if let callTheme {
+                SparkCallBackdrop(
+                    character: callTheme.character,
+                    wallpaperStyle: callTheme,
+                    quiet: model.settings.reduceMotion,
+                    settled: settled
+                )
             } else {
                 model.palette.background.ignoresSafeArea()
             }
@@ -335,11 +369,22 @@ struct VoiceCallView: View {
                     groupCallGrid
                 } else {
                 if let sparkCallChar {
-                    SparkCallStageView(character: sparkCallChar, size: 182, quiet: model.settings.reduceMotion, ringing: model.callPhase == "ringing", settled: model.callPhase != "ringing")
+                    SparkCallStageView(
+                        character: sparkCallChar,
+                        size: 182,
+                        quiet: model.settings.reduceMotion,
+                        ringing: !settled,
+                        settled: settled,
+                        speaking: remoteSpeaking
+                    )
                 } else if !videoActive {
-                    Image(systemName: "lock.shield.fill")
-                        .font(.system(size: 36))
-                        .foregroundStyle(model.palette.accent)
+                    KAvatar(
+                        name: contact?.shownName ?? call.contactName,
+                        personID: call.contactID,
+                        size: 112,
+                        speaking: remoteSpeaking,
+                        animated: !model.settings.reduceMotion
+                    )
                 }
                 Text(call.contactName).font(.largeTitle.weight(.semibold))
                     .shadow(color: videoActive ? .black.opacity(0.55) : .clear, radius: 8)
@@ -358,6 +403,27 @@ struct VoiceCallView: View {
                     TimelineView(.periodic(from: started, by: 1)) { context in
                         Text(Self.clock(context.date.timeIntervalSince(started)))
                             .font(.title3.monospacedDigit())
+                    }
+                    if !groupCall, !videoActive {
+                        HStack(spacing: 8) {
+                            KAvatar(
+                                name: model.profile.displayName.isEmpty ? "Sen" : model.profile.displayName,
+                                personID: model.kodeID,
+                                size: 28,
+                                speaking: localSpeaking,
+                                staticRender: true
+                            )
+                            Text(model.callMuted ? "Mikrofon kapalı" : (localSpeaking ? "Konuşuyorsun" : "Sen"))
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(localSpeaking ? Color(hex: "6EE7A8") : model.palette.secondary)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(model.palette.surface.opacity(0.75))
+                        .clipShape(Capsule())
+                        .overlay(
+                            Capsule().stroke(localSpeaking ? Color(hex: "22C55E") : model.palette.hairline, lineWidth: localSpeaking ? 1.5 : 1)
+                        )
                     }
                 }
                 if call.relayed || model.callPathStatus == "Relay üzerinden" {

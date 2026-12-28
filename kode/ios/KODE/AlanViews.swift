@@ -1771,6 +1771,7 @@ struct AlanSettingsView: View {
                                 ) {
                                     if ownsChar {
                                         iconStyle = ch.alanIconStyle
+                                        iconJPEG = nil
                                     } else {
                                         model.showSpark = true
                                     }
