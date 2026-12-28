@@ -2228,4 +2228,74 @@ final class KODECoreTests: XCTestCase {
         XCTAssertNil(PushNotificationRules.encodedMuteExpiryMs(until: now.addingTimeInterval(-10), now: now))
         XCTAssertEqual(PushNotificationRules.encodedMuteExpiryMs(until: now.addingTimeInterval(60), now: now), 1_700_000_060_000)
     }
+
+    func testPostPhotoCropMatchesSelectedRatio() {
+        // Portrait 3:4
+        let portraitSquare = PostPhotoCrop.rect(imageWidth: 900, imageHeight: 1200, ratio: .square)
+        XCTAssertEqual(portraitSquare, PostPhotoCropRect(x: 0, y: 150, width: 900, height: 900))
+        let portrait45 = PostPhotoCrop.rect(imageWidth: 900, imageHeight: 1200, ratio: .portrait)
+        XCTAssertEqual(portrait45, PostPhotoCropRect(x: 0, y: 37.5, width: 900, height: 1125))
+
+        // Landscape 4:3
+        let landscapeSquare = PostPhotoCrop.rect(imageWidth: 1600, imageHeight: 1200, ratio: .square)
+        XCTAssertEqual(landscapeSquare, PostPhotoCropRect(x: 200, y: 0, width: 1200, height: 1200))
+        let landscape45 = PostPhotoCrop.rect(imageWidth: 1600, imageHeight: 1200, ratio: .portrait)
+        XCTAssertEqual(landscape45.width / landscape45.height, 0.8, accuracy: 0.0001)
+        XCTAssertEqual(landscape45.height, 1200)
+        XCTAssertEqual(landscape45.x, 320)
+
+        // Very long screenshot and very wide panorama
+        for ratio in [PostPhotoRatio.square, .portrait] {
+            let target = ratio.aspect!
+            let tall = PostPhotoCrop.rect(imageWidth: 1179, imageHeight: 12000, ratio: ratio)
+            XCTAssertEqual(tall.width / tall.height, target, accuracy: 0.0001)
+            XCTAssertEqual(tall.width, 1179)
+            XCTAssertEqual(tall.y, (12000 - tall.height) / 2, accuracy: 0.001)
+            let wide = PostPhotoCrop.rect(imageWidth: 9000, imageHeight: 800, ratio: ratio)
+            XCTAssertEqual(wide.width / wide.height, target, accuracy: 0.0001)
+            XCTAssertEqual(wide.height, 800)
+            XCTAssertEqual(wide.x, (9000 - wide.width) / 2, accuracy: 0.001)
+        }
+
+        // Orijinal never crops, even for extreme shapes
+        XCTAssertEqual(PostPhotoCrop.rect(imageWidth: 1179, imageHeight: 12000, ratio: .original),
+                       PostPhotoCropRect(x: 0, y: 0, width: 1179, height: 12000))
+        // A photo already at the ratio is unchanged
+        XCTAssertEqual(PostPhotoCrop.rect(imageWidth: 800, imageHeight: 1000, ratio: .portrait),
+                       PostPhotoCropRect(x: 0, y: 0, width: 800, height: 1000))
+        XCTAssertFalse(PostPhotoCrop.canReframe(imageWidth: 800, imageHeight: 1000, ratio: .portrait))
+        XCTAssertTrue(PostPhotoCrop.canReframe(imageWidth: 1600, imageHeight: 1200, ratio: .portrait))
+        XCTAssertFalse(PostPhotoCrop.canReframe(imageWidth: 1600, imageHeight: 1200, ratio: .original))
+
+        // EXIF-rotated portrait: the upright size is what callers pass (UIImage.size),
+        // so a stored 4032x3024 landscape buffer shown as 3024x4032 crops like a portrait.
+        let rotated = PostPhotoCrop.rect(imageWidth: 3024, imageHeight: 4032, ratio: .square)
+        XCTAssertEqual(rotated, PostPhotoCropRect(x: 0, y: 504, width: 3024, height: 3024))
+
+        // Focus slides the crop and stays inside the image
+        let top = PostPhotoCrop.rect(imageWidth: 1000, imageHeight: 3000, ratio: .square, focusY: 0)
+        XCTAssertEqual(top.y, 0)
+        let bottom = PostPhotoCrop.rect(imageWidth: 1000, imageHeight: 3000, ratio: .square, focusY: 1)
+        XCTAssertEqual(bottom.y, 2000)
+        let clamped = PostPhotoCrop.rect(imageWidth: 1000, imageHeight: 3000, ratio: .square, focusY: 4)
+        XCTAssertEqual(clamped.y, 2000)
+
+        // Dragging the photo up reveals lower content; scale converts view points to image points
+        let moved = PostPhotoCrop.focus(
+            afterDraggingFrom: (x: 0.5, y: 0.5),
+            translation: (x: 0, y: -500),
+            imageWidth: 1000, imageHeight: 3000, ratio: .square, previewScale: 0.5
+        )
+        XCTAssertEqual(moved.y, 1.0, accuracy: 0.0001)
+        XCTAssertEqual(moved.x, 0.5, accuracy: 0.0001)
+        // No horizontal overflow on a tall photo, so horizontal drags do nothing
+        let sideways = PostPhotoCrop.focus(
+            afterDraggingFrom: (x: 0.5, y: 0.5),
+            translation: (x: 200, y: 0),
+            imageWidth: 1000, imageHeight: 3000, ratio: .square, previewScale: 1
+        )
+        XCTAssertEqual(sideways.x, 0.5, accuracy: 0.0001)
+
+        XCTAssertEqual(PostPhotoRatio.allCases.map(\.title), ["1:1", "4:5", "Orijinal"])
+    }
 }
