@@ -8,11 +8,16 @@ enum ScreenShareIPC {
     static let frameFileName = "screenshare.frame"
     static let magic: UInt32 = 0x4B4F_4445
     static let headerSize = 64
-    static let maxJPEGBytes = 512 * 1024
+    static let maxJPEGBytes = 1_536 * 1024
     static let fileSize = headerSize + maxJPEGBytes
-    static let maxWidth = 1280
-    static let maxHeight = 720
+    static let maxLongEdge = 1600
+    static let maxShortEdge = 900
+    static let maxWidth = maxLongEdge
+    static let maxHeight = maxShortEdge
     static let targetFPS = 15
+    static let jpegQuality: Double = 0.82
+    static let jpegFallbackQuality: Double = 0.68
+    static let screenShareMaxBitrateBps = 1_800_000
     static let flagRunning: UInt32 = 1
     static let flagStopped: UInt32 = 2
     static let darwinFrame = "app.kode.messenger.screenshare.frame" as CFString
@@ -44,9 +49,14 @@ enum ScreenShareIPC {
         return UserDefaults.standard
     }
 
+    /// Orientation-aware scaling so portrait iPhone screens keep crisp readable text
+    /// instead of being crushed to a landscape 720px height cap.
     static func scaledSize(width: Int, height: Int) -> (Int, Int) {
         guard width > 0, height > 0 else { return (2, 2) }
-        let scale = min(1.0, min(Double(maxWidth) / Double(width), Double(maxHeight) / Double(height)))
+        let portrait = height >= width
+        let boundW = portrait ? maxShortEdge : maxLongEdge
+        let boundH = portrait ? maxLongEdge : maxShortEdge
+        let scale = min(1.0, min(Double(boundW) / Double(width), Double(boundH) / Double(height)))
         var w = max(2, Int((Double(width) * scale).rounded()))
         var h = max(2, Int((Double(height) * scale).rounded()))
         if w % 2 != 0 { w -= 1 }
@@ -78,11 +88,11 @@ struct ScreenShareFrameHeader {
 
     func write(to ptr: UnsafeMutableRawPointer) {
         ptr.storeBytes(of: magic, toByteOffset: 0, as: UInt32.self)
-        ptr.storeBytes(of: seq, toByteOffset: 4, as: UInt32.self)
         ptr.storeBytes(of: width, toByteOffset: 8, as: UInt32.self)
         ptr.storeBytes(of: height, toByteOffset: 12, as: UInt32.self)
         ptr.storeBytes(of: jpegLen, toByteOffset: 16, as: UInt32.self)
         ptr.storeBytes(of: flags, toByteOffset: 20, as: UInt32.self)
         ptr.storeBytes(of: timestampNs, toByteOffset: 24, as: UInt64.self)
+        ptr.storeBytes(of: seq, toByteOffset: 4, as: UInt32.self)
     }
 }

@@ -299,12 +299,7 @@ struct KODESaveButton: View {
 
     var body: some View {
         Button(saved ? "Kaydedildi ✓" : "Kaydet", action: action)
-            .font(KODEType.caption.weight(.semibold))
-            .foregroundStyle(saved ? model.palette.accent : model.palette.onAccent)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .background(saved ? model.palette.accent.opacity(0.16) : model.palette.accent)
-            .clipShape(Capsule())
+            .buttonStyle(KODEPillButtonStyle(role: saved ? .accentTint : .primary))
             .disabled(saved)
     }
 }
@@ -327,9 +322,85 @@ struct KODELoadingState: View {
 struct KODEPressButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
             .opacity(configuration.isPressed ? 0.88 : 1)
-            .animation(.spring(response: 0.25, dampingFraction: 0.8), value: configuration.isPressed)
+            .animation(.spring(response: 0.22, dampingFraction: 0.78), value: configuration.isPressed)
+    }
+}
+
+enum KODEPillRole {
+    case primary
+    case secondary
+    case accentTint
+    case destructive
+    case destructiveFilled
+}
+
+struct KODEPillButtonStyle: ButtonStyle {
+    @EnvironmentObject var model: AppModel
+    var role: KODEPillRole = .secondary
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(KODEType.caption.weight(.semibold))
+            .foregroundStyle(foreground)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .frame(minHeight: 36)
+            .background(background)
+            .clipShape(Capsule())
+            .overlay(Capsule().stroke(borderColor, lineWidth: 1))
+            .contentShape(Capsule())
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .opacity(configuration.isPressed ? 0.88 : 1)
+            .animation(.spring(response: 0.22, dampingFraction: 0.78), value: configuration.isPressed)
+    }
+
+    private var foreground: Color {
+        switch role {
+        case .primary: return Color(hex: "07120C")
+        case .secondary: return model.palette.text
+        case .accentTint: return Color(hex: "6EE7A8")
+        case .destructive: return model.palette.danger
+        case .destructiveFilled: return .white
+        }
+    }
+
+    @ViewBuilder
+    private var background: some View {
+        switch role {
+        case .primary:
+            LinearGradient(
+                colors: [Color(hex: "34D399"), model.palette.accent],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        case .secondary:
+            model.palette.elevated
+        case .accentTint:
+            model.palette.accent.opacity(0.16)
+        case .destructive:
+            ZStack {
+                model.palette.surface
+                model.palette.danger.opacity(0.16)
+            }
+        case .destructiveFilled:
+            LinearGradient(
+                colors: [Color(hex: "F87171"), Color(hex: "DC4C4C")],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        }
+    }
+
+    private var borderColor: Color {
+        switch role {
+        case .primary: return Color(hex: "6EE7A8").opacity(0.45)
+        case .secondary: return model.palette.hairline
+        case .accentTint: return model.palette.accent.opacity(0.4)
+        case .destructive: return model.palette.danger.opacity(0.45)
+        case .destructiveFilled: return Color.white.opacity(0.22)
+        }
     }
 }
 
@@ -338,14 +409,26 @@ struct KODEPrimaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(KODEType.headline)
-            .foregroundStyle(model.palette.onAccent)
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .padding(.vertical, 14)
-            .background(model.palette.accent.opacity(configuration.isPressed ? 0.86 : 1))
+            .foregroundStyle(Color(hex: "07120C"))
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .padding(.horizontal, 18)
+            .background(
+                LinearGradient(
+                    colors: [Color(hex: "34D399"), model.palette.accent],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
             .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .opacity(configuration.isPressed ? 0.92 : 1)
-            .animation(.spring(response: 0.25, dampingFraction: 0.8), value: configuration.isPressed)
+            .overlay(
+                RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous)
+                    .stroke(Color(hex: "6EE7A8").opacity(0.42), lineWidth: 1)
+            )
+            .shadow(color: model.palette.accent.opacity(0.24), radius: 10, y: 4)
+            .contentShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .opacity(configuration.isPressed ? 0.88 : 1)
+            .animation(.spring(response: 0.22, dampingFraction: 0.78), value: configuration.isPressed)
     }
 }
 
@@ -355,13 +438,18 @@ struct KODESecondaryButtonStyle: ButtonStyle {
         configuration.label
             .font(KODEType.headline)
             .foregroundStyle(model.palette.text)
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .padding(.vertical, 14)
-            .background(model.palette.elevated.opacity(configuration.isPressed ? 0.82 : 1))
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .padding(.horizontal, 18)
+            .background(model.palette.elevated)
             .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .opacity(configuration.isPressed ? 0.92 : 1)
-            .animation(.spring(response: 0.25, dampingFraction: 0.8), value: configuration.isPressed)
+            .overlay(
+                RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous)
+                    .stroke(model.palette.hairline, lineWidth: 1)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .opacity(configuration.isPressed ? 0.88 : 1)
+            .animation(.spring(response: 0.22, dampingFraction: 0.78), value: configuration.isPressed)
     }
 }
 
@@ -371,16 +459,23 @@ struct KODEDestructiveButtonStyle: ButtonStyle {
         configuration.label
             .font(KODEType.headline)
             .foregroundStyle(model.palette.danger)
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .padding(.vertical, 14)
-            .background(model.palette.surface.opacity(configuration.isPressed ? 0.82 : 1))
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .padding(.horizontal, 18)
+            .background(
+                ZStack {
+                    model.palette.surface
+                    model.palette.danger.opacity(0.14)
+                }
+            )
             .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous)
                     .stroke(model.palette.danger.opacity(0.45), lineWidth: 1)
             )
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.spring(response: 0.25, dampingFraction: 0.8), value: configuration.isPressed)
+            .contentShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .opacity(configuration.isPressed ? 0.88 : 1)
+            .animation(.spring(response: 0.22, dampingFraction: 0.78), value: configuration.isPressed)
     }
 }
 
@@ -411,12 +506,129 @@ struct KODEIconButton: View {
         Button(action: action) {
             Image(systemName: systemName)
                 .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(filled ? model.palette.onAccent : model.palette.text)
+                .foregroundStyle(filled ? Color(hex: "07120C") : model.palette.text)
                 .frame(width: 44, height: 44)
-                .background(filled ? model.palette.accent : model.palette.elevated)
+                .background(
+                    Group {
+                        if filled {
+                            LinearGradient(
+                                colors: [Color(hex: "34D399"), model.palette.accent],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        } else {
+                            model.palette.elevated
+                        }
+                    }
+                )
                 .clipShape(Circle())
+                .overlay(
+                    Circle().stroke(
+                        filled ? Color(hex: "6EE7A8").opacity(0.42) : model.palette.hairline,
+                        lineWidth: 1
+                    )
+                )
+                .contentShape(Circle())
         }
         .buttonStyle(KODEPressButtonStyle())
+    }
+}
+
+struct KODECallControlVisual: View {
+    @EnvironmentObject var model: AppModel
+    let title: String
+    let icon: String
+    var active: Bool = false
+    var badgeCount: Int = 0
+
+    var body: some View {
+        VStack(spacing: 6) {
+            ZStack(alignment: .topTrailing) {
+                Image(systemName: icon)
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundStyle(active ? Color(hex: "6EE7A8") : model.palette.text)
+                    .frame(width: 52, height: 52)
+                    .background(
+                        active
+                            ? model.palette.accent.opacity(0.24)
+                            : model.palette.elevated.opacity(0.92)
+                    )
+                    .clipShape(Circle())
+                    .overlay(
+                        Circle().stroke(
+                            active ? model.palette.accent.opacity(0.55) : model.palette.hairline,
+                            lineWidth: 1
+                        )
+                    )
+                if badgeCount > 0 {
+                    Text(badgeCount > 99 ? "99+" : "\(badgeCount)")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(Color(hex: "07120C"))
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(model.palette.accent)
+                        .clipShape(Capsule())
+                        .offset(x: 6, y: -4)
+                }
+            }
+            Text(title)
+                .font(KODEType.micro)
+                .foregroundStyle(active ? Color(hex: "6EE7A8") : model.palette.text.opacity(0.9))
+                .lineLimit(1)
+                .minimumScaleFactor(0.82)
+        }
+        .frame(minWidth: 56)
+        .contentShape(Rectangle())
+    }
+}
+
+struct KODECallControlButton: View {
+    let title: String
+    let icon: String
+    var active: Bool = false
+    var badgeCount: Int = 0
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            KODECallControlVisual(title: title, icon: icon, active: active, badgeCount: badgeCount)
+        }
+        .buttonStyle(KODEPressButtonStyle())
+        .accessibilityLabel(title)
+    }
+}
+
+struct KODECallHangupButton: View {
+    var title: String = "Kapat"
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: "phone.down.fill")
+                    .font(.system(size: 17, weight: .semibold))
+                Text(title)
+                    .font(KODEType.headline)
+            }
+            .foregroundStyle(.white)
+            .frame(maxWidth: 230, minHeight: 54)
+            .padding(.horizontal, 24)
+            .background(
+                LinearGradient(
+                    colors: [Color(hex: "F87171"), Color(hex: "DC4C4C")],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+            .clipShape(Capsule())
+            .overlay(
+                Capsule().stroke(Color.white.opacity(0.22), lineWidth: 1)
+            )
+            .shadow(color: Color(hex: "F87171").opacity(0.32), radius: 14, y: 6)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(KODEPressButtonStyle())
+        .accessibilityLabel(title)
     }
 }
 
@@ -476,14 +688,20 @@ struct KButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: KODESpace.sm) {
-                if busy { ProgressView().tint(kind == .primary ? model.palette.onAccent : model.palette.text) }
+                if busy { ProgressView().tint(foreground) }
                 Text(title).font(KODEType.headline)
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 14)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .padding(.horizontal, 18)
             .foregroundStyle(foreground)
             .background(background)
             .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous)
+                    .stroke(borderColor, lineWidth: 1)
+            )
+            .shadow(color: kind == .primary ? model.palette.accent.opacity(0.24) : .clear, radius: 10, y: 4)
+            .contentShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
         }
         .disabled(disabled || busy)
         .opacity(disabled ? 0.45 : 1)
@@ -492,17 +710,36 @@ struct KButton: View {
 
     private var foreground: Color {
         switch kind {
-        case .primary: return model.palette.onAccent
+        case .primary: return Color(hex: "07120C")
         case .secondary: return model.palette.text
-        case .destructive: return .white
+        case .destructive: return model.palette.danger
         }
     }
 
-    private var background: Color {
+    @ViewBuilder
+    private var background: some View {
         switch kind {
-        case .primary: return model.palette.accent
-        case .secondary: return model.palette.elevated
-        case .destructive: return model.palette.danger
+        case .primary:
+            LinearGradient(
+                colors: [Color(hex: "34D399"), model.palette.accent],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        case .secondary:
+            model.palette.elevated
+        case .destructive:
+            ZStack {
+                model.palette.surface
+                model.palette.danger.opacity(0.14)
+            }
+        }
+    }
+
+    private var borderColor: Color {
+        switch kind {
+        case .primary: return Color(hex: "6EE7A8").opacity(0.42)
+        case .secondary: return model.palette.hairline
+        case .destructive: return model.palette.danger.opacity(0.45)
         }
     }
 }

@@ -37,11 +37,6 @@ struct RootView: View {
                 IncomingCallView(call: incoming)
             }
 
-            if model.remoteScreenShare, let call = model.activeCall,
-               ScreenShareCallLogic.showsViewer(localOn: model.callScreenOn, remoteOn: true, contactID: call.contactID) {
-                ScreenShareViewer(peerName: call.contactName)
-            }
-
             if model.callScreenOn {
                 VStack {
                     HStack {
@@ -60,13 +55,8 @@ struct RootView: View {
                         model.relay.ensureConnected()
                     } label: {
                         Text(model.relayGaveUp ? "Bağlantı yok · Yeniden dene" : "Bağlanıyor…")
-                            .font(KODEType.caption.weight(.semibold))
-                            .foregroundStyle(model.palette.text)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                            .background(model.palette.elevated)
-                            .clipShape(Capsule())
                     }
+                    .buttonStyle(KODEPillButtonStyle(role: .secondary))
                     .padding(.top, 54)
                     Spacer()
                 }

@@ -71,31 +71,14 @@ struct CallChatButton: View {
     @EnvironmentObject var model: AppModel
 
     var body: some View {
-        Button {
+        KODECallControlButton(
+            title: "Sohbet",
+            icon: "bubble.left.and.bubble.right",
+            active: false,
+            badgeCount: model.activeCallUnreadCount
+        ) {
             model.minimizeCallToChat()
-        } label: {
-            VStack(spacing: 6) {
-                ZStack(alignment: .topTrailing) {
-                    Image(systemName: "bubble.left.and.bubble.right")
-                        .frame(width: 44, height: 44)
-                        .background(model.palette.elevated)
-                        .clipShape(Circle())
-                    if model.activeCallUnreadCount > 0 {
-                        Text(model.activeCallUnreadCount > 99 ? "99+" : "\(model.activeCallUnreadCount)")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2)
-                            .background(model.palette.accent)
-                            .clipShape(Capsule())
-                            .offset(x: 6, y: -4)
-                    }
-                }
-                Text("Sohbet").font(KODEType.micro)
-            }
         }
-        .foregroundStyle(model.palette.text)
-        .accessibilityLabel("Sohbet")
     }
 }
 

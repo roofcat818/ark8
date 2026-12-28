@@ -3738,6 +3738,12 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                     self.toast = "Aynı anda en fazla 4 kamera açılabilir"
                     return
                 }
+                self.sfu.onBroadcastStopped = { [weak self] in
+                    Task { @MainActor in
+                        guard let self, self.callScreenOn else { return }
+                        self.toggleCallScreenShare()
+                    }
+                }
                 let ok = await self.sfu.setScreenShareEnabled(true)
                 if ok {
                     self.callScreenOn = true
@@ -4312,12 +4318,17 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 guard let self else { return }
                 let previous = self.sfuRoster?.participants.count ?? 0
                 self.sfuRoster = snapshot
+                let remoteSharing = snapshot.participants.contains {
+                    $0.screenShare && $0.identity != self.localCallIdentity && $0.identity != self.kodeID
+                }
+                self.remoteScreenShare = remoteSharing
                 let liveVideo = Set(snapshot.participants.filter { $0.cameraOn || $0.screenShare }.map(\.sessionId))
                 if liveVideo.isEmpty {
                     self.groupRemoteVideoTracks = []
                     self.remoteWebRTCVideo = false
                     self.webrtcRemoteTrack = nil
                     self.remoteCallJPEG = nil
+                    self.remoteScreenShare = false
                 }
                 if SFUPullPlan.shouldRotateMediaKey(
                     contactID: self.callContactID ?? "",

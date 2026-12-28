@@ -352,17 +352,9 @@ struct SettingsHubView: View {
                         HStack(spacing: 6) {
                             PresenceDot(status: model.profile.presence, size: 8)
                             Text(model.profile.presence.pillLabel)
-                                .font(.caption.weight(.semibold))
                         }
-                        .foregroundStyle(model.palette.accent)
-                        .padding(.horizontal, 11)
-                        .padding(.vertical, 6)
-                        .background(model.palette.accent.opacity(0.14))
-                        .clipShape(Capsule())
-                        .overlay(Capsule().stroke(model.palette.accent.opacity(0.28), lineWidth: 1))
-                        .contentShape(Capsule())
                     }
-                    .buttonStyle(KODEPressButtonStyle())
+                    .buttonStyle(KODEPillButtonStyle(role: .accentTint))
                     .accessibilityLabel("Durum")
 
                     Button { model.showIdentity = true } label: {
@@ -370,16 +362,9 @@ struct SettingsHubView: View {
                             Image(systemName: "qrcode")
                                 .font(.system(size: 11, weight: .bold))
                             Text(kodeAdi.isEmpty ? "Kimliğim" : "@\(kodeAdi)")
-                                .font(.caption.weight(.bold))
                         }
-                        .foregroundStyle(model.palette.onAccent)
-                        .padding(.horizontal, 13)
-                        .padding(.vertical, 6)
-                        .background(model.palette.accent)
-                        .clipShape(Capsule())
-                        .contentShape(Capsule())
                     }
-                    .buttonStyle(KODEPressButtonStyle())
+                    .buttonStyle(KODEPillButtonStyle(role: .primary))
                 }
 
                 SparkCountBadge(count: model.sparkCount)
@@ -583,7 +568,7 @@ struct DestroyAccountSheet: View {
                     Button(busy ? "Doğrulanıyor" : "Hesabı imha et") {
                         Task { await confirm() }
                     }
-                    .buttonStyle(KODEPrimaryButtonStyle())
+                    .buttonStyle(KODEDestructiveButtonStyle())
                     .disabled(!matches || busy)
                     .opacity(matches ? 1 : 0.45)
                 }

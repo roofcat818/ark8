@@ -28,6 +28,7 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
     private var capturer: RTCCameraVideoCapturer?
     private let screenShare = CallScreenShare()
     private let broadcastShare = BroadcastScreenShareReceiver()
+    var onBroadcastStopped: (() -> Void)?
     private var keyProvider: RTCFrameCryptorKeyProvider?
     private var cryptors: [RTCFrameCryptor] = []
     private let cryptorLock = NSLock()
@@ -444,7 +445,9 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
             videoSource = source
             videoTrack = track
             self.capturer = capturer
-            applyLowBandwidth(trackId: "kode-video")
+        }
+        if let trackId = videoTrack?.trackId {
+            applyLowBandwidth(trackId: trackId)
         }
         videoTrack?.isEnabled = true
         onLocalVideo?(videoTrack)
@@ -470,7 +473,9 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
             _ = peer.addTransceiver(with: track, init: videoInit)
             videoSource = source
             videoTrack = track
-            applyLowBandwidth(trackId: "kode-screen")
+        }
+        if let trackId = videoTrack?.trackId {
+            applyScreenShareEncoding(trackId: trackId)
         }
         videoTrack?.isEnabled = true
         onLocalVideo?(nil)
@@ -480,6 +485,9 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
         }
         screenShare.onFrame = emit
         broadcastShare.onFrame = emit
+        broadcastShare.onStopped = { [weak self] in
+            self?.onBroadcastStopped?()
+        }
     }
 
     private func startScreenCapture() {
@@ -499,6 +507,7 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
     private func applyLowBandwidth(trackId: String) {
         guard let sender = peer?.senders.first(where: { $0.track?.trackId == trackId }) else { return }
         let params = sender.parameters
+        params.degradationPreference = NSNumber(value: RTCDegradationPreference.balanced.rawValue)
         if params.encodings.isEmpty {
             let encoding = RTCRtpEncodingParameters()
             encoding.isActive = true
@@ -509,6 +518,28 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
             for encoding in params.encodings {
                 encoding.maxFramerate = NSNumber(value: KodeLimits.cameraFps)
                 encoding.maxBitrateBps = NSNumber(value: 180_000)
+            }
+        }
+        sender.parameters = params
+    }
+
+    private func applyScreenShareEncoding(trackId: String) {
+        guard let sender = peer?.senders.first(where: { $0.track?.trackId == trackId }) else { return }
+        let params = sender.parameters
+        params.degradationPreference = NSNumber(value: RTCDegradationPreference.maintainResolution.rawValue)
+        if params.encodings.isEmpty {
+            let encoding = RTCRtpEncodingParameters()
+            encoding.isActive = true
+            encoding.maxFramerate = NSNumber(value: ScreenShareIPC.targetFPS)
+            encoding.maxBitrateBps = NSNumber(value: ScreenShareIPC.screenShareMaxBitrateBps)
+            encoding.scaleResolutionDownBy = NSNumber(value: 1.0)
+            params.encodings = [encoding]
+        } else {
+            for encoding in params.encodings {
+                encoding.isActive = true
+                encoding.maxFramerate = NSNumber(value: ScreenShareIPC.targetFPS)
+                encoding.maxBitrateBps = NSNumber(value: ScreenShareIPC.screenShareMaxBitrateBps)
+                encoding.scaleResolutionDownBy = NSNumber(value: 1.0)
             }
         }
         sender.parameters = params
