@@ -424,26 +424,31 @@ struct KodeFeedView: View {
                         .frame(height: 240)
                         .clipped()
                         .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
+                        .contentShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
+                        .allowsHitTesting(false)
                 }
                 if !item.caption.isEmpty {
                     Text(item.caption).font(KODEType.body).foregroundStyle(model.palette.text)
                 }
-                HStack(spacing: 14) {
-                    FeedSparkControl(item: model.feedItems.first(where: { $0.id == item.id }) ?? item) {
-                        likesItem = item
-                        Task { await model.refreshFeedReactions(item) }
+                let liveItem = model.feedItems.first(where: { $0.id == item.id }) ?? item
+                HStack(spacing: 10) {
+                    FeedSparkControl(item: liveItem) {
+                        likesItem = liveItem
+                        Task { await model.refreshFeedReactions(liveItem) }
                     }
-                    if item.authorID != model.kodeID {
+                    if !WorldStories.isOwnStory(authorID: liveItem.authorID, ownIdentity: model.kodeID) {
                         Button {
-                            model.messageAuthor(about: item)
+                            KODEHaptics.tap()
+                            model.messageAuthor(about: liveItem)
                         } label: {
                             Label("Mesaj gönder", systemImage: "paperplane")
+                                .lineLimit(1)
                         }
+                        .buttonStyle(KODEPillButtonStyle(role: .secondary))
                     }
-                    Spacer()
+                    Spacer(minLength: 0)
                 }
-                .font(KODEType.caption)
-                .foregroundStyle(model.palette.text)
+                .zIndex(1)
             }
         }
         .onAppear {
@@ -1829,15 +1834,21 @@ struct StoryViewer: View {
                         }
                     if let live, WorldStories.canSpark(authorID: live.authorID, ownIdentity: model.kodeID, sparkedByMe: false) {
                         Button {
+                            KODEHaptics.tap()
                             model.sparkStory(live)
                         } label: {
                             HStack(spacing: 6) {
                                 SparkGlowMark(size: 26)
+                                    .allowsHitTesting(false)
                                 Text(live.liked ? "Spark’landı" : "Spark")
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(.white)
                             }
+                            .padding(.horizontal, 10)
+                            .frame(minHeight: 36)
+                            .contentShape(Capsule())
                         }
+                        .buttonStyle(KODEPressButtonStyle())
                         .disabled(live.liked)
                         .accessibilityLabel(live.liked ? "Spark’landı" : "Spark")
                     } else if let live, (live.likeCount ?? 0) > 0 {
@@ -2123,6 +2134,7 @@ struct FeedSparkCount: View {
     var body: some View {
         HStack(spacing: 6) {
             SparkGlowMark(size: prominent ? 22 : 18)
+                .allowsHitTesting(false)
                 .opacity(count == 0 ? 0.35 : 1)
             if count == 0 {
                 Text("Henüz Spark yok")
@@ -2144,29 +2156,59 @@ struct FeedSparkControl: View {
     var onCount: () -> Void
 
     var body: some View {
+        let isOwn = WorldStories.isOwnStory(authorID: item.authorID, ownIdentity: model.kodeID)
         HStack(spacing: 8) {
-            if item.authorID == model.kodeID {
-                Button(action: onCount) {
+            if isOwn {
+                Button {
+                    KODEHaptics.tap()
+                    onCount()
+                } label: {
                     FeedSparkCount(count: item.likeCount ?? 0, prominent: true)
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 36)
+                        .background(model.palette.elevated)
+                        .clipShape(Capsule())
+                        .overlay(Capsule().stroke(model.palette.hairline, lineWidth: 1))
+                        .contentShape(Capsule())
                 }
                 .buttonStyle(KODEPressButtonStyle())
             } else {
                 Button {
+                    KODEHaptics.tap()
                     model.sparkFeed(item)
                 } label: {
                     HStack(spacing: 6) {
-                        SparkGlowMark(size: 22)
+                        SparkGlowMark(size: 20)
+                            .allowsHitTesting(false)
                         Text(item.liked ? "Spark’landı" : "Spark")
-                            .font(.caption.weight(.semibold))
+                            .lineLimit(1)
                     }
-                    .foregroundStyle(item.liked ? model.palette.accent : model.palette.text)
                 }
                 .disabled(item.liked)
-                .buttonStyle(KODEPressButtonStyle())
-                Button(action: onCount) {
-                    FeedSparkCount(count: item.likeCount ?? 0)
+                .buttonStyle(KODEPillButtonStyle(role: item.liked ? .accentTint : .secondary))
+                .accessibilityLabel(item.liked ? "Spark’landı" : "Spark gönder")
+
+                Button {
+                    KODEHaptics.tap()
+                    onCount()
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "sparkle")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle((item.likeCount ?? 0) > 0 ? model.palette.accent : model.palette.secondary)
+                        Text("\(item.likeCount ?? 0)")
+                            .font(KODEType.caption.weight(.semibold).monospacedDigit())
+                            .foregroundStyle((item.likeCount ?? 0) > 0 ? model.palette.accent : model.palette.secondary)
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(minHeight: 36)
+                    .background(model.palette.elevated)
+                    .clipShape(Capsule())
+                    .overlay(Capsule().stroke(model.palette.hairline, lineWidth: 1))
+                    .contentShape(Capsule())
                 }
                 .buttonStyle(KODEPressButtonStyle())
+                .accessibilityLabel("\(item.likeCount ?? 0) Spark")
             }
         }
     }

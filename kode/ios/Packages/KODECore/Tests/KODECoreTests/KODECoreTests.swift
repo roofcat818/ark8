@@ -2298,4 +2298,81 @@ final class KODECoreTests: XCTestCase {
 
         XCTAssertEqual(PostPhotoRatio.allCases.map(\.title), ["1:1", "4:5", "Orijinal"])
     }
+
+    func testFeedReactionCaseInsensitiveMergeAndMessageAuthorRules() {
+        // Case-insensitive deduplication and self-spark detection
+        let events: [FeedReactionMath.Event] = [
+            FeedReactionMath.Event(authorID: "  AA11  ", authorName: "Ayşe", kind: "spark"),
+            FeedReactionMath.Event(authorID: "aa11", authorName: "Ayşe", kind: "like"),
+            FeedReactionMath.Event(authorID: "BB22", authorName: "Can", kind: "spark"),
+            FeedReactionMath.Event(authorID: "BB22", authorName: "Can", kind: "unlike"),
+            FeedReactionMath.Event(authorID: "cc33", authorName: "Ece", kind: "view")
+        ]
+        let snap = FeedReactionMath.aggregate(events, selfID: "aa11")
+        XCTAssertEqual(snap.sparkCount, 2)
+        XCTAssertTrue(snap.sparkedBySelf)
+        XCTAssertEqual(snap.viewers, ["Ece"])
+
+        // Merging an empty snapshot (R2 list lag right after sparking) keeps liked=true and count>=1
+        let emptySnap = FeedReactionMath.aggregate([], selfID: "aa11")
+        let lagged = FeedReactionMath.mergeItemReactions(
+            existingLiked: true,
+            existingLikeCount: 1,
+            existingViewCount: 2,
+            snapshot: emptySnap
+        )
+        XCTAssertTrue(lagged.liked)
+        XCTAssertEqual(lagged.likeCount, 1)
+        XCTAssertEqual(lagged.viewCount, 2)
+
+        // Merging a populated snapshot reflects the server count
+        let synced = FeedReactionMath.mergeItemReactions(
+            existingLiked: true,
+            existingLikeCount: 1,
+            existingViewCount: 1,
+            snapshot: snap
+        )
+        XCTAssertTrue(synced.liked)
+        XCTAssertEqual(synced.likeCount, 2)
+        XCTAssertEqual(synced.viewCount, 1)
+
+        // Re-fetching an encrypted feed item blob preserves local Spark state instead of wiping it
+        let preserved = FeedReactionMath.preserveReactions(
+            incomingLiked: false,
+            incomingLikeCount: nil,
+            incomingViewCount: 0,
+            existingLiked: true,
+            existingLikeCount: 3,
+            existingViewCount: 5
+        )
+        XCTAssertTrue(preserved.liked)
+        XCTAssertEqual(preserved.likeCount, 3)
+        XCTAssertEqual(preserved.viewCount, 5)
+
+        // Message author rules: no self, no blocked, no non-friends, allow friends and legacy empty friendship
+        XCTAssertEqual(
+            FeedReactionMath.canMessageAuthor(authorID: "ME-1", ownIdentity: "me-1", contactFriendship: "friends", contactBlocked: false),
+            .selfPost
+        )
+        XCTAssertEqual(
+            FeedReactionMath.canMessageAuthor(authorID: "friend-1", ownIdentity: "me-1", contactFriendship: "friends", contactBlocked: true),
+            .blocked
+        )
+        XCTAssertEqual(
+            FeedReactionMath.canMessageAuthor(authorID: "friend-1", ownIdentity: "me-1", contactFriendship: "pendingIn", contactBlocked: false),
+            .notFriends
+        )
+        XCTAssertEqual(
+            FeedReactionMath.canMessageAuthor(authorID: "friend-1", ownIdentity: "me-1", contactFriendship: nil, contactBlocked: false),
+            .notFriends
+        )
+        XCTAssertEqual(
+            FeedReactionMath.canMessageAuthor(authorID: "friend-1", ownIdentity: "me-1", contactFriendship: "friends", contactBlocked: false),
+            .allowed
+        )
+        XCTAssertEqual(
+            FeedReactionMath.canMessageAuthor(authorID: "friend-1", ownIdentity: "me-1", contactFriendship: "", contactBlocked: false),
+            .allowed
+        )
+    }
 }

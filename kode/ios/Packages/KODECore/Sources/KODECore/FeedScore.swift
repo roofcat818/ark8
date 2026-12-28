@@ -60,24 +60,49 @@ public enum FeedReactionMath {
         public var likerIDs: [String]
     }
 
+    public struct MergedItemReactions: Equatable, Sendable {
+        public var liked: Bool
+        public var likeCount: Int
+        public var viewCount: Int
+
+        public init(liked: Bool, likeCount: Int, viewCount: Int) {
+            self.liked = liked
+            self.likeCount = likeCount
+            self.viewCount = viewCount
+        }
+    }
+
+    public enum MessageAuthorDecision: Equatable, Sendable {
+        case allowed
+        case selfPost
+        case blocked
+        case notFriends
+    }
+
+    public static func normalizedID(_ value: String) -> String {
+        value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
     /// Likes and Sparks are the same signal. The first valid Spark from a person stays; unlike does not undo it.
     public static func aggregate(_ events: [Event], selfID: String) -> Snapshot {
         var sparkState: [String: Event] = [:]
         var viewers: [String: String] = [:]
+        let normSelf = normalizedID(selfID)
         for event in events {
-            let id = event.authorID.isEmpty ? event.authorName : event.authorID
-            guard !id.isEmpty else { continue }
+            let rawID = event.authorID.isEmpty ? event.authorName : event.authorID
+            let key = normalizedID(rawID)
+            guard !key.isEmpty else { continue }
             switch event.kind {
             case "like", "spark":
-                if sparkState[id] == nil { sparkState[id] = event }
+                if sparkState[key] == nil { sparkState[key] = event }
             case "view":
-                viewers[id] = event.authorName
+                viewers[key] = event.authorName
             default:
                 break
             }
         }
         let sparkers = Array(sparkState.values)
-        let sparked = sparkState[selfID] != nil
+        let sparked = !normSelf.isEmpty && sparkState[normSelf] != nil
         return Snapshot(
             likeCount: sparkers.count,
             sparkCount: sparkers.count,
@@ -89,6 +114,53 @@ public enum FeedReactionMath {
             viewers: viewers.values.sorted(),
             likerIDs: sparkers.map(\.authorID).sorted()
         )
+    }
+
+    /// Merges a freshly fetched reaction snapshot into an existing feed item without losing
+    /// an already-confirmed Spark or flashing the count down to 0 during R2 list lag.
+    public static func mergeItemReactions(
+        existingLiked: Bool,
+        existingLikeCount: Int?,
+        existingViewCount: Int,
+        snapshot: Snapshot
+    ) -> MergedItemReactions {
+        let mergedLiked = snapshot.sparkedBySelf || existingLiked
+        let floorCount = mergedLiked ? max(1, existingLikeCount ?? 0) : 0
+        let mergedLikeCount = max(snapshot.sparkCount, floorCount)
+        let mergedViewCount = max(snapshot.viewers.count, existingViewCount)
+        return MergedItemReactions(liked: mergedLiked, likeCount: mergedLikeCount, viewCount: mergedViewCount)
+    }
+
+    /// Preserves local reaction state when re-fetching an encrypted feed item blob from the relay.
+    public static func preserveReactions(
+        incomingLiked: Bool,
+        incomingLikeCount: Int?,
+        incomingViewCount: Int,
+        existingLiked: Bool,
+        existingLikeCount: Int?,
+        existingViewCount: Int
+    ) -> MergedItemReactions {
+        let mergedLiked = incomingLiked || existingLiked
+        let baseCount = max(incomingLikeCount ?? 0, existingLikeCount ?? 0)
+        let mergedLikeCount = mergedLiked ? max(1, baseCount) : baseCount
+        let mergedViewCount = max(incomingViewCount, existingViewCount)
+        return MergedItemReactions(liked: mergedLiked, likeCount: mergedLikeCount, viewCount: mergedViewCount)
+    }
+
+    /// Determines whether the current user can open a direct chat with a feed item's author.
+    public static func canMessageAuthor(
+        authorID: String,
+        ownIdentity: String,
+        contactFriendship: String?,
+        contactBlocked: Bool
+    ) -> MessageAuthorDecision {
+        if WorldStories.isOwnStory(authorID: authorID, ownIdentity: ownIdentity) {
+            return .selfPost
+        }
+        guard let friendship = contactFriendship else { return .notFriends }
+        if contactBlocked { return .blocked }
+        if friendship == "friends" || friendship.isEmpty { return .allowed }
+        return .notFriends
     }
 }
 

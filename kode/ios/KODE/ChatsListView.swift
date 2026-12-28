@@ -294,12 +294,18 @@ struct ChatsListView: View {
                 }
                 Button("Vazgeç", role: .cancel) {}
             }
+            .onChange(of: model.pendingOpenChatID) { _, newID in
+                if newID != nil {
+                    showContacts = false
+                }
+            }
             .navigationDestination(isPresented: Binding(
                 get: { model.pendingOpenChatID != nil },
                 set: { if !$0 { model.pendingOpenChatID = nil } }
             )) {
                 if let id = model.pendingOpenChatID, let contact = model.contacts.first(where: { $0.id == id }) {
                     ChatScreen(contact: contact)
+                        .id(contact.id)
                 }
             }
             .navigationDestination(isPresented: Binding(

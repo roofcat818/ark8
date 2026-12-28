@@ -457,10 +457,12 @@ struct WorldStoryViewer: View {
             EmptyView()
         } else {
             Button {
+                KODEHaptics.tap()
                 model.sparkWorldStory(live)
             } label: {
                 HStack(spacing: 5) {
                     SparkGlowMark(size: 20)
+                        .allowsHitTesting(false)
                         .opacity(live.sparkedByMe ? 1 : 0.85)
                     if live.sparkedByMe {
                         Image(systemName: "checkmark")
@@ -473,6 +475,7 @@ struct WorldStoryViewer: View {
                 .background(live.sparkedByMe ? Color(hex: "F5B544").opacity(0.22) : .black.opacity(0.35))
                 .clipShape(Capsule())
                 .overlay(Capsule().stroke(live.sparkedByMe ? Color(hex: "F5B544").opacity(0.6) : .clear, lineWidth: 1))
+                .contentShape(Capsule())
             }
             .buttonStyle(KODEPressButtonStyle())
             .disabled(live.sparkedByMe)
