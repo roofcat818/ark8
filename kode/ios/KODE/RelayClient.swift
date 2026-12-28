@@ -401,6 +401,7 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         /// Exact balance in fifths of a point; nil when the relay does not report it.
         var balanceFifths: Int?
         var owned: [String]
+        var wishlist: [String] = []
         var catalog: [StoreCatalogEntry]
     }
 
@@ -410,6 +411,7 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         var balance: Int
         var balanceFifths: Int?
         var owned: [String]
+        var wishlist: [String] = []
     }
 
     func fetchStoreInventory() async -> StoreInventory? {
@@ -427,6 +429,7 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
                     balance: json["balance"] as? Int ?? 0,
                     balanceFifths: RelayClient.jsonInt(json["balanceFifths"]),
                     owned: json["owned"] as? [String] ?? [],
+                    wishlist: json["wishlist"] as? [String] ?? [],
                     catalog: catalog
                 ))
             }
@@ -441,7 +444,8 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
                     code: json?["c"] as? String,
                     balance: json?["balance"] as? Int ?? 0,
                     balanceFifths: RelayClient.jsonInt(json?["balanceFifths"]),
-                    owned: json?["owned"] as? [String] ?? []
+                    owned: json?["owned"] as? [String] ?? [],
+                    wishlist: json?["wishlist"] as? [String] ?? []
                 ))
             }
         }
@@ -852,7 +856,7 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
     }
 
-    private func postJSON(path: String, body: [String: Any], completion: @escaping (Bool, [String: Any]?) -> Void) {
+    func postJSON(path: String, body: [String: Any], completion: @escaping (Bool, [String: Any]?) -> Void) {
         let base = httpBase ?? URL(string: RelayConfig.baseURL)
         guard let base else {
             completion(false, nil)

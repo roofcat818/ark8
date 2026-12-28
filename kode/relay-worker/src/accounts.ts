@@ -43,6 +43,7 @@ interface AccountRecord {
   inbox: string;
   updatedAt: number;
   discoverable?: boolean;
+  invitedBy?: string;
 }
 
 interface Counter {
@@ -99,6 +100,15 @@ export class AccountDirectory extends DurableObject<Env> {
     const taken = await this.ctx.storage.get<string>(`id:${identity}`);
     if (taken) return json(409, { ok: false, c: "account_unavailable" });
     const salt = bytesToHex(crypto.getRandomValues(new Uint8Array(16)));
+    const rawInviter = typeof body.invitedBy === "string" ? body.invitedBy.trim().replace(/^@+/, "") : "";
+    const inviterUsername = rawInviter ? normalizeUsername(rawInviter) : null;
+    let inviterIdentity: string | undefined;
+    if (inviterUsername && inviterUsername !== username) {
+      const inviterRecord = await this.ctx.storage.get<AccountRecord>(`user:${inviterUsername}`);
+      if (inviterRecord && inviterRecord.identity !== identity) {
+        inviterIdentity = inviterRecord.identity;
+      }
+    }
     const record: AccountRecord = {
       username,
       identity,
@@ -110,10 +120,11 @@ export class AccountDirectory extends DurableObject<Env> {
       displayName,
       inbox,
       updatedAt: Date.now(),
+      ...(inviterIdentity ? { invitedBy: inviterIdentity } : {}),
     };
     await this.ctx.storage.put(`user:${username}`, record);
     await this.ctx.storage.put(`id:${identity}`, username);
-    return json(200, { ok: true, username });
+    return json(200, inviterIdentity ? { ok: true, username, inviterIdentity } : { ok: true, username });
   }
 
   private async login(body: Record<string, unknown>, request: Request): Promise<Response> {

@@ -89,6 +89,12 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     /// Exact Spark balance in fifths of a point (KODE World Sparks add 1 fifth = 0,2 each).
     @Published var sparkBalanceFifths = 0
     @Published var ownedSparkItems: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "kode.ownedSparkItems") ?? [])
+    @Published var questState: QuestStateSnapshot = .empty
+    @Published var sparkHistory: [SparkHistoryEntry] = []
+    @Published var sparkWishlist: [String] = UserDefaults.standard.stringArray(forKey: "kode.sparkWishlist") ?? []
+    @Published var sparkEarnedTotal = 0
+    @Published var sparkSpentTotal = 0
+    @Published var disabledCharacterUpgrades: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "kode.disabledCharacterUpgrades") ?? [])
     @Published var sparkCatalog: [SparkStoreItem] = [
         SparkStoreItem(
             id: SparkStoreCatalog.mistikAvatarItemID,
@@ -1000,7 +1006,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         persistQueue.sync { vault.save(snapshot) }
     }
 
-    func registerAccount(username: String, password: String, displayName: String) async -> Bool {
+    func registerAccount(username: String, password: String, displayName: String, invitedBy: String? = nil) async -> Bool {
         guard let normalized = AccountUsername.normalize(username) else {
             toast = "KODE ADI 3–20 karakter olmalı; yalnızca a–z, 0–9, _ ve ."
             return false
@@ -1026,7 +1032,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 agreementPub: identity.publicIdentity.agreement,
                 signingPub: identity.publicIdentity.signing,
                 displayName: displayName,
-                inbox: ownInbox
+                inbox: ownInbox,
+                invitedBy: invitedBy
             )
             guard ok else {
                 toast = Self.accountError(AccountClient.lastError, fallback: "Hesap oluşturulamadı. Bağlantıyı kontrol edin.")
@@ -3998,8 +4005,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
         haptics.stopCallTone()
         haptics.playCallTone("tone-ended", loop: false)
+        let connectedAt = callConnectedAt
         callConnectedAt = nil
         stopCallAudio()
+        trackCallDurationIfEligible(record: record, connectedAt: connectedAt)
         record.missed = missed || record.missed
         record.duration = Date().timeIntervalSince(record.startedAt)
         if settings.callLogRule == .twentyFourHours, Self.shouldRecordInCallHistory(contactID: record.contactID) {

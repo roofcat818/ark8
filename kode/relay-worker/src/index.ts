@@ -21,7 +21,8 @@ import {
 } from "./feeds";
 import { getFeedObject, listFeedByAuthor, listFeedChildren, putFeedObject, type FeedKind } from "./feedstore";
 import { addScore, readScore } from "./score";
-import { purchaseItem, readStore } from "./sparkstore";
+import { purchaseItem, readStore, updateWishlist } from "./sparkstore";
+import { claimQuest, readQuestState, readSparkHistory, recordQuestEvent, recordReferralRegistration } from "./quests";
 import {
   deleteWorldStory,
   getWorldStory,
@@ -84,7 +85,7 @@ const PUBLIC_GET = new Set([
   "/v1/now-playing/oembed",
 ]);
 
-const FEED_PATHS = new Set(["/v1/feed/put", "/v1/feed/get", "/v1/feed/list", "/v1/score/add", "/v1/score/get", "/v1/store/inventory", "/v1/store/purchase"]);
+const FEED_PATHS = new Set(["/v1/feed/put", "/v1/feed/get", "/v1/feed/list", "/v1/score/add", "/v1/score/get", "/v1/store/inventory", "/v1/store/purchase", "/v1/store/history", "/v1/store/wishlist", "/v1/quests/state", "/v1/quests/event", "/v1/quests/claim"]);
 
 const WORLD_PATHS = new Set(["/v1/world/put", "/v1/world/get", "/v1/world/list", "/v1/world/delete", "/v1/world/report", "/v1/world/block", "/v1/world/unblock", "/v1/world/blocks", "/v1/world/spark"]);
 
@@ -190,7 +191,24 @@ export default {
     if (request.method === "POST" && (path === "/v1/account/register" || path === "/v1/account/login")) {
       const body = await readBody(request, 16_384);
       if (body === null) return json(413, { ok: false, c: "too_large" });
-      return accountFetch(env, request, path.endsWith("/register") ? "/register" : "/login", body, "");
+      if (path.endsWith("/register")) {
+        const parsedReq = parseJson(body);
+        const regIdentity = typeof parsedReq.identity === "string" ? parsedReq.identity.toLowerCase() : "";
+        const res = await accountFetch(env, request, "/register", body, "");
+        if (res.status === 200) {
+          try {
+            const data = (await res.clone().json()) as { ok?: boolean; username?: string; inviterIdentity?: string };
+            if (data.ok && data.inviterIdentity && regIdentity) {
+              await recordReferralRegistration(env, data.inviterIdentity, regIdentity, data.username ?? "");
+              return jsonBody(200, { ok: true, username: data.username, referralApplied: true });
+            }
+          } catch {
+            // Preserve original registration response.
+          }
+        }
+        return res;
+      }
+      return accountFetch(env, request, "/login", body, "");
     }
 
     const isWs = request.headers.get("Upgrade")?.toLowerCase() === "websocket" && path === "/v1/ws";
@@ -909,12 +927,13 @@ async function handleFeed(path: string, bodyBuf: ArrayBuffer, env: Env, identity
       ok: true,
       points: balance,
       likes: score.likes,
-      sparks: score.sparks,
-      earned: score.points,
+      sparks: store.ok ? store.earned : score.sparks,
+      earned: store.ok ? store.earned : score.points,
       spent,
       fifths: store.ok ? store.balanceFifths : score.fifths,
-      earnedFifths: score.fifths,
+      earnedFifths: store.ok ? store.earnedFifths : score.fifths,
       worldSparks: score.worldSparks,
+      questSparks: store.ok ? store.questSparks : 0,
     });
   }
   if (path === "/v1/store/inventory") {
@@ -926,10 +945,12 @@ async function handleFeed(path: string, bodyBuf: ArrayBuffer, env: Env, identity
       earned: store.earned,
       spent: store.spent,
       owned: store.owned,
+      wishlist: store.wishlist,
       catalog: store.catalog,
       balanceFifths: store.balanceFifths,
       earnedFifths: store.earnedFifths,
       worldSparks: store.worldSparks,
+      questSparks: store.questSparks,
     });
   }
   if (path === "/v1/store/purchase") {
@@ -944,10 +965,63 @@ async function handleFeed(path: string, bodyBuf: ArrayBuffer, env: Env, identity
       earned: bought.snapshot.earned,
       spent: bought.snapshot.spent,
       owned: bought.snapshot.owned,
+      wishlist: bought.snapshot.wishlist,
       catalog: bought.snapshot.catalog,
       balanceFifths: bought.snapshot.balanceFifths,
       earnedFifths: bought.snapshot.earnedFifths,
       worldSparks: bought.snapshot.worldSparks,
+      questSparks: bought.snapshot.questSparks,
+    });
+  }
+  if (path === "/v1/store/history") {
+    const limit = typeof body.limit === "number" ? body.limit : 100;
+    const [hist, store] = await Promise.all([readSparkHistory(env, identity, limit), readStore(env, identity)]);
+    if (!hist.ok) return json(hist.status, { ok: false, c: hist.c });
+    return jsonBody(200, {
+      ok: true,
+      entries: hist.entries,
+      balance: store.ok ? store.balance : 0,
+      earned: store.ok ? store.earned : 0,
+      spent: store.ok ? store.spent : 0,
+      balanceFifths: store.ok ? store.balanceFifths : 0,
+      earnedFifths: store.ok ? store.earnedFifths : 0,
+      questSparks: store.ok ? store.questSparks : 0,
+    });
+  }
+  if (path === "/v1/store/wishlist") {
+    const action = typeof body.action === "string" ? body.action : "get";
+    const item = typeof body.item === "string" ? body.item : undefined;
+    const updated = await updateWishlist(env, identity, action, item);
+    if (!updated.ok) return json(updated.status, { ok: false, c: updated.c });
+    return jsonBody(200, { ok: true, wishlist: updated.wishlist });
+  }
+  if (path === "/v1/quests/state") {
+    const state = await readQuestState(env, identity);
+    if (!state.ok) return json(state.status, { ok: false, c: state.c });
+    return jsonBody(200, state);
+  }
+  if (path === "/v1/quests/event") {
+    const event = typeof body.event === "string" ? body.event : "";
+    const seconds = typeof body.seconds === "number" ? body.seconds : undefined;
+    const sessionId = typeof body.sessionId === "string" ? body.sessionId : undefined;
+    const state = await recordQuestEvent(env, identity, { event, seconds, sessionId });
+    if (!state.ok) return json(state.status, { ok: false, c: state.c });
+    return jsonBody(200, state);
+  }
+  if (path === "/v1/quests/claim") {
+    const questId = typeof body.questId === "string" ? body.questId : "";
+    const tier = typeof body.tier === "number" ? body.tier : undefined;
+    const claimed = await claimQuest(env, identity, questId, tier);
+    if (!claimed.ok) return json(claimed.status, { ok: false, c: claimed.c });
+    const store = await readStore(env, identity);
+    return jsonBody(200, {
+      ok: true,
+      alreadyClaimed: claimed.alreadyClaimed,
+      rewardXP: claimed.rewardXP,
+      rewardSparks: claimed.rewardSparks,
+      unlockedItemId: claimed.unlockedItemId,
+      state: claimed.state,
+      store: store.ok ? store : undefined,
     });
   }
   return json(404, { ok: false, c: "not_found" });
@@ -968,6 +1042,7 @@ async function handleWorld(path: string, bodyBuf: ArrayBuffer, env: Env, identit
     }
     const stored = await putWorldStory(env, identity, { id, name, caption, bytes, acceptRules: body.acceptRules === true });
     if (!stored.ok) return json(stored.status, { ok: false, c: stored.c });
+    await recordQuestEvent(env, identity, { event: "world_story" }).catch(() => undefined);
     return jsonBody(200, { ok: true, item: stored.item });
   }
   if (path === "/v1/world/list") {

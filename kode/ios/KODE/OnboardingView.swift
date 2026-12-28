@@ -145,6 +145,7 @@ struct AccountOnboardingView: View {
     @State private var confirm = ""
     @State private var showPassword = false
     @State private var nick = ""
+    @State private var invitedBy = ""
     @State private var busy = false
     @State private var availability = ""
     @State private var availabilityTask: Task<Void, Never>?
@@ -217,6 +218,9 @@ struct AccountOnboardingView: View {
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(model.palette.danger)
                             }
+                            authField("Davet eden KODE ADI (isteğe bağlı)", text: $invitedBy)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
                             Text("KODE ADI: 3–20 karakter, a–z, 0–9, _ ve .")
                                 .font(.caption)
                                 .foregroundStyle(model.palette.secondary)
@@ -232,7 +236,7 @@ struct AccountOnboardingView: View {
                                 if mode == 0 {
                                     _ = await model.loginAccount(username: username, password: password)
                                 } else {
-                                    _ = await model.registerAccount(username: username, password: password, displayName: nick)
+                                    _ = await model.registerAccount(username: username, password: password, displayName: nick, invitedBy: invitedBy)
                                 }
                                 busy = false
                             }
