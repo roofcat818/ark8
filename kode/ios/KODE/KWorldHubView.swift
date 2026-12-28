@@ -204,15 +204,6 @@ struct KWorldHubView: View {
                     .tracking(0.6)
                     .foregroundStyle(Color(hex: "6E7585"))
                 Spacer()
-                Button { showSharePicker = true } label: {
-                    HStack(spacing: 3) {
-                        KODEIcon(kind: .plus, size: 13, stroke: 1.8)
-                        Text("Paylaş")
-                            .font(.system(size: 11, weight: .heavy))
-                    }
-                    .foregroundStyle(Color(hex: "2DD4BF"))
-                }
-                .buttonStyle(KODEPressButtonStyle())
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 8) {
@@ -364,7 +355,7 @@ struct KWorldHubView: View {
         let posts = model.feedItems.filter { $0.kind != "story" && !$0.isExpired }
         return VStack(spacing: 10) {
             if posts.isEmpty {
-                KODEEmptyState(icon: "rectangle.stack", title: "Akış henüz boş", detail: "Arkadaşlarınla ilk anını paylaşmak için Paylaş'a dokun.")
+                KODEEmptyState(icon: "rectangle.stack", title: "Akış henüz boş", detail: "Arkadaşlarınla ilk anını paylaşmak için Ekle'ye dokun.")
             } else {
                 ForEach(posts) { item in
                     CommunityFeedCard(item: item)

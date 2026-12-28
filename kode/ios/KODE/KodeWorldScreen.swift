@@ -95,18 +95,6 @@ struct KodeWorldScreen: View {
                 .padding(.vertical, 7)
                 .background(Color(hex: "140D22"))
                 .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-            Button(action: openComposer) {
-                KODEIcon(kind: .plus, size: 16, stroke: 1.9, style: .chrome)
-                    .frame(width: 36, height: 36)
-                    .background(Color(hex: "101218"))
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .stroke(Color(hex: "242938"), lineWidth: 1)
-                    )
-            }
-            .buttonStyle(KODEPressButtonStyle())
-            .accessibilityLabel("Paylaş")
         }
         .padding(.horizontal, 16)
     }
