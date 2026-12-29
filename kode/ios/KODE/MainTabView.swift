@@ -274,7 +274,14 @@ struct FeedCreateTopButton: View {
     private var quiet: Bool { reduceMotion || model.settings.reduceMotion }
 
     var body: some View {
-        Button { model.showFeedCreateSheet = true } label: {
+        Button {
+            if model.selectedTab == 3 {
+                model.showFeedActivity = false
+                model.alanCreateRequest += 1
+            } else {
+                model.showFeedCreateSheet = true
+            }
+        } label: {
             KozIconTile(icon: "plus", side: side, filled: true)
                 .shadow(color: Koz.ember.opacity(0.3), radius: 8, y: 4)
                 .scaleEffect(bounce && !quiet ? 1.07 : 1)

@@ -252,7 +252,9 @@ struct GroupMembersSheet: View {
                         KODEGroupedCard(title: "Üyeler") {
                             ForEach(group.members) { member in
                                 HStack(spacing: 12) {
-                                    KAvatar(name: member.displayName, personID: member.id, size: 36)
+                                    KozAvatarLink(personID: member.id, name: member.displayName) {
+                                        KAvatar(name: member.displayName, personID: member.id, size: 36)
+                                    }
                                     Text(member.displayName)
                                         .foregroundStyle(model.palette.text)
                                         .lineLimit(1)

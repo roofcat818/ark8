@@ -33,12 +33,15 @@ struct CloseFriendsPickerSheet: View {
                     } else {
                         ForEach(mutualFriends) { contact in
                             let selected = model.isCloseFriend(contact.id)
+                            HStack(spacing: 12) {
+                            KozAvatarLink(personID: contact.id, name: contact.shownName) {
+                                KAvatar(name: contact.shownName, personID: contact.id, size: 36)
+                            }
                             Button {
                                 KODEHaptics.soft()
                                 model.toggleCloseFriend(contact.id)
                             } label: {
                                 HStack(spacing: 12) {
-                                    KAvatar(name: contact.shownName, personID: contact.id, size: 36)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(contact.shownName)
                                             .font(.subheadline.weight(.semibold))
@@ -57,6 +60,7 @@ struct CloseFriendsPickerSheet: View {
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                            }
                             .listRowBackground(model.palette.surface)
                         }
                     }

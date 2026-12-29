@@ -389,9 +389,7 @@ struct AlanDetailView: View {
         .sheet(item: $selectedMember) { member in
             NavigationStack {
                 VStack(spacing: 12) {
-                    ProfileCardAvatarButton(personID: member.id, name: member.displayName) {
-                        KAvatar(name: member.displayName, personID: member.id, size: 72)
-                    }
+                    KozProfileHero(personID: member.id, name: member.displayName)
                     Text(member.displayName).font(.title3.weight(.semibold))
                     Text(member.role.turkishLabel).foregroundStyle(model.palette.secondary)
                     Text(model.memberActivity(for: member))
@@ -413,13 +411,13 @@ struct AlanDetailView: View {
                 .navigationTitle("Üye")
                 .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton { selectedMember = nil } } }
             }
-            .presentationDetents([.medium])
+            .presentationDetents([.large])
+    }
+    .confirmationDialog("Üyeyi çıkar", isPresented: Binding(get: { pendingKick != nil }, set: { if !$0 { pendingKick = nil } }), titleVisibility: .visible) {
+        Button("Çıkar", role: .destructive) {
+            if let member = pendingKick, let alan { model.kickAlanMember(member.id, alan: alan) }
+            pendingKick = nil
         }
-        .confirmationDialog("Üyeyi çıkar", isPresented: Binding(get: { pendingKick != nil }, set: { if !$0 { pendingKick = nil } }), titleVisibility: .visible) {
-            Button("Çıkar", role: .destructive) {
-                if let member = pendingKick, let alan { model.kickAlanMember(member.id, alan: alan) }
-                pendingKick = nil
-            }
             Button("Vazgeç", role: .cancel) { pendingKick = nil }
         }
         .navigationDestination(isPresented: Binding(
@@ -584,29 +582,12 @@ struct AlanDetailView: View {
         HStack(spacing: 10) {
             if isAdmin(alan) {
                 Button { showFriendInvite = true } label: {
-                    Label("Arkadaş davet et", systemImage: "person.badge.plus")
+                    Label("Alana Davet Et", systemImage: "person.badge.plus")
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                 }
                 .buttonStyle(KODEPrimaryButtonStyle())
             }
-            ShareLink(item: model.alanShareLink(alan)) {
-                Label("Davet bağlantısını paylaş", systemImage: "square.and.arrow.up")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(model.palette.text)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .padding(.horizontal, 14)
-                    .frame(maxWidth: .infinity, minHeight: 46)
-                    .background(model.palette.elevated)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .stroke(model.palette.hairline, lineWidth: 1)
-                    )
-                    .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            }
-            .buttonStyle(KODEPressButtonStyle())
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 16)
@@ -800,34 +781,11 @@ struct AlanDetailView: View {
 }
 
 struct AlanFriendInviteSheet: View {
-    @EnvironmentObject var model: AppModel
-    @Environment(\.dismiss) private var dismiss
     let alan: KodeAlan
-    @State private var selected: Set<String> = []
-
-    private var candidates: [Contact] {
-        let members = Set(alan.members.map(\.id))
-        return model.contacts.filter { $0.friendship == "friends" && !$0.blocked && !members.contains($0.id) }
-    }
-
-    private var remaining: Int {
-        max(0, KodeLimits.alanMembersMax - alan.members.count)
-    }
 
     var body: some View {
-        FriendInvitePicker(
-            title: "Arkadaş davet et",
-            remaining: remaining,
-            candidates: candidates,
-            selected: $selected,
-            onSend: {
-                let chosen = candidates.filter { selected.contains($0.id) }
-                model.inviteFriendsToAlan(chosen, alan: alan)
-                dismiss()
-            }
-        )
+        KozAlanInviteView(alan: alan)
     }
-
 }
 
 struct FriendInvitePicker: View {
@@ -989,7 +947,7 @@ struct AlanRoomChatScreen: View {
                     header(alan: alan, room: room)
                 }
                 pinnedStrip
-                if let voiceRoom, voiceCount > 0 {
+                if let voiceRoom, voiceCount > 0, !embedded || voiceRoom.id != model.masaRoom(for: alan)?.id {
                     voiceBanner(alan: alan, room: voiceRoom, count: voiceCount)
                 }
                 messageList(alan: alan)
@@ -1029,13 +987,10 @@ struct AlanRoomChatScreen: View {
                             showGIF = false
                         }
                     }
-                    if embedded {
-                        alanRoomStrip(alan: alan, room: room)
-                    }
                     composer(room: room, alan: alan)
                 }
             }
-            .background(model.palette.background.ignoresSafeArea())
+            .background((embedded ? Color.clear : model.palette.background).ignoresSafeArea())
             .navigationBarBackButtonHidden(true)
             .toolbar(.hidden, for: .navigationBar)
             .toolbar(embedded ? .visible : .hidden, for: .tabBar)
@@ -1281,22 +1236,25 @@ struct AlanRoomChatScreen: View {
             if collapsed {
                 Color.clear.frame(width: 36, height: 1)
             } else {
-                KAvatar(name: sender, personID: message.outgoing ? model.kodeID : senderID(message), size: 36)
+                KozAvatarLink(personID: message.outgoing ? model.kodeID : senderID(message), name: sender) {
+                    KAvatar(name: sender, personID: message.outgoing ? model.kodeID : senderID(message), size: 36)
+                }
             }
             VStack(alignment: .leading, spacing: 4) {
                 if !collapsed {
                     HStack(spacing: 6) {
                         Text(sender)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(admin ? model.palette.accent : model.palette.text)
+                            .font(KozFont.body(12.5, weight: .bold, relativeTo: .caption))
+                            .foregroundStyle(admin ? Koz.apricot : Koz.paper)
+                            .lineLimit(1)
                         if admin {
                             Image(systemName: "crown.fill")
-                                .font(.caption2)
-                                .foregroundStyle(model.palette.accent)
+                                .font(.system(size: 9))
+                                .foregroundStyle(Koz.spark)
                         }
                         Text(Self.time(message.createdAt))
-                            .font(.caption2)
-                            .foregroundStyle(model.palette.secondary)
+                            .font(KozFont.mono(10))
+                            .foregroundStyle(Koz.dim)
                     }
                 }
                 roomBody(message)
@@ -1348,8 +1306,9 @@ struct AlanRoomChatScreen: View {
             Text(message.text).font(.system(size: 42))
         } else if ChatRenderRules.showsAsPlainText(kind: message.kind.rawValue, text: message.text) {
             Text(message.text)
-                .font(.system(size: model.settings.fontSize))
-                .foregroundStyle(model.palette.text)
+                .font(KozFont.body(CGFloat(model.settings.fontSize)))
+                .foregroundStyle(message.outgoing ? Koz.bubbleMineText : Koz.paper)
+                .modifier(KozBubble(outgoing: message.outgoing, compact: true))
         } else {
             Text("Medya")
                 .font(.caption)
@@ -1403,7 +1362,8 @@ struct AlanRoomChatScreen: View {
                 Button { showDrawer.toggle(); showGIF = false } label: {
                     Image(systemName: "face.smiling")
                 }
-                TextField("#\(room.name) kanalına yaz…", text: $draft, axis: .vertical)
+                TextField("#\(room.name) odasına yaz…", text: $draft, axis: .vertical)
+                    .font(KozFont.body(14.5))
                     .focused($composerFocused)
                 Button { showGIF.toggle(); showDrawer = false } label: {
                     Text("GIF")
@@ -1426,14 +1386,9 @@ struct AlanRoomChatScreen: View {
                 .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
             .foregroundStyle(model.palette.text)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .background(.ultraThinMaterial)
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .stroke(model.palette.hairline, lineWidth: 1)
-            )
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .kozCard(radius: 20, folded: true, stroke: Koz.lineStrong)
             .padding(.horizontal, 12)
             if telsizSession.phase != .idle {
                 TelsizComposerPanel(threadID: threadID, replyTo: replyTo?.id, onSent: {
@@ -1548,10 +1503,10 @@ struct AlanIconView: View {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
                 Text(String(alan.name.prefix(1)).uppercased())
-                    .font(.system(size: max(12, size * 0.42), weight: .bold))
-                    .foregroundStyle(model.palette.onAccent)
+                    .font(KozFont.display(max(12, size * 0.42)))
+                    .foregroundStyle(Koz.onEmber)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(model.palette.accent)
+                    .background(Koz.emberGradient)
             }
         }
         .frame(width: size, height: size)
@@ -1593,7 +1548,6 @@ struct AlanSettingsView: View {
                         alanPhotoCard(alan)
                         roomsCard(alan)
                         membersCard(alan)
-                        inviteCard(alan)
                         notifyCard(alan)
                         dangerCard(alan)
                         alanAIHelperPlaceholder
@@ -2009,9 +1963,9 @@ struct AlanSettingsView: View {
     private func memberSheet(_ member: GroupMember) -> some View {
         NavigationStack {
             VStack(spacing: 14) {
-                ProfileCardAvatarButton(personID: member.id, name: member.displayName) {
-                    KAvatar(name: member.displayName, personID: member.id, size: 72)
-                }
+                KozProfileHero(personID: member.id, name: member.displayName)
+                    .padding(.horizontal, -24)
+                    .padding(.top, -24)
                 Text(member.displayName).font(.title3.weight(.semibold))
                 Text(member.role == .admin ? "Yönetici" : "Üye")
                     .foregroundStyle(model.palette.secondary)
@@ -2036,8 +1990,9 @@ struct AlanSettingsView: View {
             .padding(24)
             .navigationTitle("Üye")
             .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton { selectedMember = nil } } }
+            .background(Koz.ink.ignoresSafeArea())
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.large])
     }
 
     private func previewAlan(_ alan: KodeAlan) -> KodeAlan {

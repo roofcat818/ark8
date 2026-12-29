@@ -693,7 +693,9 @@ struct VoiceCallView: View {
             NavigationStack {
                 List(model.sfuRoster?.participants ?? [], id: \.identity) { person in
                     HStack(spacing: 12) {
-                        KAvatar(name: model.callDisplayName(for: person.identity), callIdentity: person.identity, size: 36, speaking: model.speakingIDs.contains(person.identity))
+                        KozAvatarLink(name: model.callDisplayName(for: person.identity), callIdentity: person.identity) {
+                            KAvatar(name: model.callDisplayName(for: person.identity), callIdentity: person.identity, size: 36, speaking: model.speakingIDs.contains(person.identity))
+                        }
                         Text(model.callDisplayName(for: person.identity))
                         Spacer()
                         if person.cameraOn { Image(systemName: "video.fill").foregroundStyle(model.palette.accent) }
@@ -720,12 +722,14 @@ struct VoiceCallView: View {
                 ForEach(people.prefix(KodeLimits.voiceParticipantsMax), id: \.identity) { person in
                     VStack(spacing: 8) {
                         ZStack(alignment: .bottomTrailing) {
-                            KAvatar(
-                                name: model.callDisplayName(for: person.identity),
-                                callIdentity: person.identity,
-                                size: 84,
-                                speaking: model.speakingIDs.contains(person.identity)
-                            )
+                            KozAvatarLink(name: model.callDisplayName(for: person.identity), callIdentity: person.identity) {
+                                KAvatar(
+                                    name: model.callDisplayName(for: person.identity),
+                                    callIdentity: person.identity,
+                                    size: 84,
+                                    speaking: model.speakingIDs.contains(person.identity)
+                                )
+                            }
                             if person.cameraOn {
                                 Image(systemName: "video.fill")
                                     .font(.caption2)
@@ -782,12 +786,14 @@ struct VoiceCallView: View {
         return HStack(spacing: 12) {
             ForEach(people.prefix(KodeLimits.voiceParticipantsMax), id: \.identity) { person in
                 VStack(spacing: 4) {
-                    KAvatar(
-                        name: model.callDisplayName(for: person.identity),
-                        callIdentity: person.identity,
-                        size: 44,
-                        speaking: model.speakingIDs.contains(person.identity)
-                    )
+                    KozAvatarLink(name: model.callDisplayName(for: person.identity), callIdentity: person.identity) {
+                        KAvatar(
+                            name: model.callDisplayName(for: person.identity),
+                            callIdentity: person.identity,
+                            size: 44,
+                            speaking: model.speakingIDs.contains(person.identity)
+                        )
+                    }
                     Text(model.callDisplayName(for: person.identity))
                         .font(.caption.weight(.semibold))
                         .lineLimit(1)

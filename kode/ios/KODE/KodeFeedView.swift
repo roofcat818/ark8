@@ -986,7 +986,6 @@ struct StoryCreatorView: View {
                         .foregroundStyle(.white.opacity(0.75))
                         .multilineTextAlignment(.center)
                     audienceTogglePill
-                    alanInviteControls
                     HStack(spacing: KODESpace.md) {
                         PhotosPicker(selection: $pickerItem, matching: .images) {
                             Label("Galeri", systemImage: "photo.on.rectangle")
@@ -1097,7 +1096,6 @@ struct StoryCreatorView: View {
                                 .foregroundStyle(Color(hex: "FFB36B"))
                         }
                     }
-                    alanInviteControls
                     HStack(spacing: 10) {
                         audienceTogglePill
                         Button(action: shareStory) {

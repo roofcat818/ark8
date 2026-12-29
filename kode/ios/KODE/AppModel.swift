@@ -33,6 +33,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var chatsHubQuery = ""
     @Published var worldHubSection: WorldHubSection = .feed
     @Published var showOwnProfileCard = false
+    @Published var showsAlanList = true
+    @Published var alanCreateRequest = 0
     @Published var viewingAlanID: String?
     @Published var viewingAlanDetail = false
     @Published var scrollToTopTick = 0
@@ -166,7 +168,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var pendingOpenGroupID: String? {
         didSet { if pendingOpenGroupID != nil { chatsHubSection = .messages } }
     }
-    @Published var pendingOpenAlanID: String?
+    @Published var pendingOpenAlanID: String? {
+        didSet { if pendingOpenAlanID != nil { showsAlanList = false } }
+    }
     @Published var pendingOpenRoomID: String?
     @Published var callMinimized = false
     @Published var chatLastRead: [String: Date] = [:]
@@ -4218,7 +4222,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     var showsMiniMasaBar: Bool {
         guard isAlanHangout else { return false }
         if showsExpandedAlanMasa { return false }
-        return alanMasaPresentation == .kucuk || selectedTab != 3
+        return alanMasaPresentation == .kucuk || selectedTab != 3 || showsAlanList || (viewingAlanID != nil && viewingAlanID != hangoutAlanID)
     }
 
     func masaRoom(for alan: KodeAlan) -> KodeAlanRoom? {

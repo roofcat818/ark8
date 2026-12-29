@@ -77,14 +77,20 @@ struct ForwardPicker: View {
     var body: some View {
         NavigationStack {
             List(model.contacts.filter { !$0.blocked }) { contact in
-                Button {
-                    model.forward(message, to: contact)
-                    dismiss()
-                } label: {
-                    HStack(spacing: 12) {
+                HStack(spacing: 12) {
+                    KozAvatarLink(personID: contact.id, name: contact.shownName) {
                         ContactAvatarView(contact: contact, size: 36, isAnimated: false, showsOnlineDot: true)
-                        Text(contact.shownName).foregroundStyle(model.palette.text)
                     }
+                    Button {
+                        model.forward(message, to: contact)
+                        dismiss()
+                    } label: {
+                        Text(contact.shownName)
+                            .foregroundStyle(model.palette.text)
+                            .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
                 .listRowBackground(model.palette.surface)
             }
@@ -853,7 +859,9 @@ struct ProfileLinkCard: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            KAvatar(name: displayName.isEmpty ? username : displayName, personID: existing?.id, size: 40)
+            KozAvatarLink(personID: existing?.id, name: displayName.isEmpty ? username : displayName) {
+                KAvatar(name: displayName.isEmpty ? username : displayName, personID: existing?.id, size: 40)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(displayName.isEmpty ? "@\(username)" : displayName)
                     .font(KODEType.headline)

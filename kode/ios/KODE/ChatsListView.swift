@@ -699,11 +699,13 @@ struct ArchivedChatsList: View {
                 // "Çıkar" NavigationLink etiketinin içindeyken dokunuş satıra gidip sohbeti açıyordu.
                 // Bu yüzden düğme bağlantının dışında, ayrı bir düğme olarak duruyor.
                 HStack(spacing: 10) {
+                    KozAvatarLink(personID: contact.id, name: contact.shownName) {
+                        ContactAvatarView(contact: contact, size: 40, isAnimated: false, showsOnlineDot: false)
+                    }
                     NavigationLink {
                         ChatScreen(contact: contact)
                     } label: {
                         HStack {
-                            ContactAvatarView(contact: contact, size: 40, isAnimated: false, showsOnlineDot: false)
                             Text(contact.shownName)
                             Spacer(minLength: 8)
                             let unread = model.unreadCount(for: contact.id)
