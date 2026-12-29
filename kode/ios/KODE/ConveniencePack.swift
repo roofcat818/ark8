@@ -1409,7 +1409,7 @@ extension AppModel {
         case .duman: return "DumanAvatar_static"
         case .pera: return "PeraAvatar_static"
         case .kaptan: return kaptanPiano ? "KaptanFull_piano" : "KaptanFull_boat"
-        case .yanki: return "YankiFull_water"
+        case .yanki: return "YankiAvatar_cat"
         }
     }
 }

@@ -302,13 +302,25 @@ struct SparkStoreSheet: View {
             // Header: avatar + title/badges/price + tagline
             HStack(alignment: .top, spacing: 12) {
                 VStack(spacing: 5) {
-                    SparkCharacterBadge(
-                        character: character,
-                        size: 68,
-                        animated: !model.settings.reduceMotion,
-                        interactive: true,
-                        frameStyle: owned ? model.profile.frameStyle(for: character) : character.defaultFrameStyle
-                    )
+                    if character == .yanki {
+                        RareHeroProfileScene(
+                            character: character,
+                            frameStyle: owned ? model.profile.frameStyle(for: character) : character.defaultFrameStyle,
+                            size: 68,
+                            animated: !model.settings.reduceMotion,
+                            interactive: true,
+                            showcase: true
+                        )
+                        .padding(.bottom, 6)
+                    } else {
+                        SparkCharacterBadge(
+                            character: character,
+                            size: 68,
+                            animated: !model.settings.reduceMotion,
+                            interactive: true,
+                            frameStyle: owned ? model.profile.frameStyle(for: character) : character.defaultFrameStyle
+                        )
+                    }
                     Text("Dokun ✨")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(borderCol.opacity(0.9))
@@ -778,7 +790,8 @@ struct SparkStoreSheet: View {
                                 frameStyle: selectedFrame,
                                 size: 74,
                                 animated: !model.settings.reduceMotion && model.profile.avatarAnimated,
-                                interactive: true
+                                interactive: true,
+                                showcase: true
                             )
                         } else {
                             SparkCharacterBadge(

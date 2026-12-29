@@ -297,58 +297,26 @@ struct YankiCharacterAvatar: View {
 
     @State private var catEyesWide = false
 
-    private static let frameNames = (0..<8).map { "YankiAvatar_\($0)" }
-
     var body: some View {
         let base = TimelineView(.animation(minimumInterval: animated ? 1.0 / 12.0 : 10, paused: !animated)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
-            let idx = animated ? Int((t * 7.0).truncatingRemainder(dividingBy: 8)) : 0
-            let drift = animated ? sin(t * 1.8) * (size * 0.022) : 0
-
+            let breath: CGFloat = animated ? 1.02 + CGFloat(sin(t * 1.6)) * 0.015 : 1.0
             ZStack {
-                Circle()
-                    .fill(
-                        RadialGradient(
-                            colors: [
-                                YankiPalette.deepInk,
-                                YankiPalette.stageBg,
-                                YankiPalette.deepBg
-                            ],
-                            center: .center,
-                            startRadius: size * 0.05,
-                            endRadius: size * 0.56
-                        )
-                    )
-
-                if animated {
-                    // Subtle moving water reflection sheen at bottom
-                    Ellipse()
-                        .stroke(YankiPalette.cobalt.opacity(0.32 + 0.18 * sin(t * 2.4)), lineWidth: max(1, size * 0.018))
-                        .frame(width: size * (0.62 + 0.12 * sin(t * 2.0)), height: size * 0.18)
-                        .offset(y: size * 0.34)
-                }
-
-                Image(animated ? Self.frameNames[max(0, min(7, idx))] : "YankiAvatar_static")
+                Image("YankiAvatar_cat")
                     .resizable()
-                    .scaledToFit()
-                    .frame(width: size * 0.92, height: size * 0.92)
-                    .offset(y: drift)
-
-                // On tap: black cat opens glowing golden eyes looking straight at the screen
+                    .scaledToFill()
+                    .frame(width: size, height: size)
+                    .scaleEffect(breath)
+                if animated {
+                    LinearGradient(
+                        colors: [.clear, YankiPalette.waterGlow.opacity(0.16 + 0.08 * sin(t * 2.0))],
+                        startPoint: .center,
+                        endPoint: .bottom
+                    )
+                }
                 if catEyesWide {
-                    HStack(spacing: size * 0.08) {
-                        Ellipse()
-                            .fill(YankiPalette.catGold)
-                            .frame(width: size * 0.14, height: size * 0.18)
-                            .overlay(Capsule().fill(Color.black).frame(width: size * 0.035, height: size * 0.13))
-                        Ellipse()
-                            .fill(YankiPalette.catGold)
-                            .frame(width: size * 0.14, height: size * 0.18)
-                            .overlay(Capsule().fill(Color.black).frame(width: size * 0.035, height: size * 0.13))
-                    }
-                    .shadow(color: YankiPalette.catGold.opacity(0.9), radius: 6)
-                    .offset(x: size * 0.12, y: size * 0.20)
-                    .transition(.scale.combined(with: .opacity))
+                    YankiCatEyeGlow(size: size, left: CGPoint(x: 0.495, y: 0.865), right: CGPoint(x: 0.585, y: 0.865))
+                        .transition(.opacity)
                 }
             }
             .frame(width: size, height: size)
@@ -373,6 +341,30 @@ struct YankiCharacterAvatar: View {
         } else {
             base
         }
+    }
+}
+
+/// Kedinin çizimdeki gözlerinin üstünde parlayan altın ışık.
+struct YankiCatEyeGlow: View {
+    let size: CGFloat
+    let left: CGPoint
+    let right: CGPoint
+
+    var body: some View {
+        ZStack {
+            eye.position(x: left.x * size, y: left.y * size)
+            eye.position(x: right.x * size, y: right.y * size)
+        }
+        .frame(width: size, height: size)
+        .allowsHitTesting(false)
+    }
+
+    private var eye: some View {
+        Ellipse()
+            .fill(YankiPalette.catGold)
+            .frame(width: size * 0.07, height: size * 0.085)
+            .overlay(Capsule().fill(Color.black).frame(width: size * 0.018, height: size * 0.06))
+            .shadow(color: YankiPalette.catGold, radius: max(2, size * 0.05))
     }
 }
 
@@ -541,6 +533,8 @@ struct RareHeroProfileScene: View {
     var interactive: Bool = true
     /// Kendi profilimizse kaydedilmiş piyano sahnesini gösterir (başkalarının profilinde kayık kalır).
     var showsSavedScene: Bool = false
+    /// Mağaza vitrininde Mavi Yankı'nın oturan pozu gösterilir.
+    var showcase: Bool = false
 
     @State private var yankiCatAwake = false
     @State private var tapPulse = false
@@ -570,7 +564,7 @@ struct RareHeroProfileScene: View {
             }
             .overlay(alignment: .bottom) {
                 if interactive {
-                    Text(character == .kaptan ? (kaptanAtPiano ? "Piyano · Dokun" : "Kayık · Dokun") : (yankiCatAwake ? "Kedi Bakıyor" : "Dokun"))
+                    Text(character == .kaptan ? (kaptanAtPiano ? "Piyano · Dokun" : "Kayık · Dokun") : (yankiCatAwake ? (showcase ? "Yankı" : "Kedi Bakıyor") : "Dokun"))
                         .font(.system(size: max(9, size * 0.085), weight: .bold))
                         .foregroundStyle(Color(hex: "07080C"))
                         .padding(.horizontal, 8)
@@ -672,54 +666,32 @@ struct RareHeroProfileScene: View {
     @ViewBuilder
     private func yankiHeroBody(t: Double) -> some View {
         ZStack {
-            RadialGradient(
-                colors: [YankiPalette.deepInk, YankiPalette.stageBg, YankiPalette.deepBg],
-                center: .center,
-                startRadius: size * 0.05,
-                endRadius: size * 0.58
-            )
-
-            // Continuously moving water reflection ripples
-            ForEach(0..<3, id: \.self) { i in
-                let phase = (t * 0.55 + Double(i) * 0.33).truncatingRemainder(dividingBy: 1.0)
-                let rippleW = size * (0.28 + CGFloat(phase) * 0.62)
-                let rippleH = size * (0.08 + CGFloat(phase) * 0.16)
-                Ellipse()
-                    .stroke(YankiPalette.waterGlow.opacity((1.0 - phase) * 0.55), lineWidth: 1.6)
-                    .frame(width: rippleW, height: rippleH)
-                    .offset(y: size * 0.33)
-            }
-
-            Image("YankiFull_water")
+            Image(showcase ? "YankiHero_sit" : "YankiAvatar_cat")
                 .resizable()
-                .scaledToFit()
-                .frame(width: size * 0.94, height: size * 0.94)
-                .offset(y: animated ? CGFloat(sin(t * 1.6) * Double(size * 0.02)) : 0)
-
-            // Black cat opens wide golden eyes on tap
+                .scaledToFill()
+                .frame(width: size, height: size)
+                .scaleEffect(animated ? 1.02 + CGFloat(sin(t * 1.4)) * 0.015 : 1.0)
+            LinearGradient(
+                colors: [.clear, YankiPalette.cobalt.opacity(animated ? 0.18 + 0.08 * sin(t * 1.8) : 0.14)],
+                startPoint: .center,
+                endPoint: .bottom
+            )
             if yankiCatAwake {
-                ZStack {
-                    Image("YankiPart_cat")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: size * 0.42, height: size * 0.42)
-                    HStack(spacing: size * 0.05) {
+                if showcase {
+                    ForEach(0..<3, id: \.self) { i in
+                        let phase = CGFloat((t * 0.9 + Double(i) * 0.33).truncatingRemainder(dividingBy: 1.0))
                         Ellipse()
-                            .fill(YankiPalette.catGold)
-                            .frame(width: size * 0.08, height: size * 0.105)
-                            .overlay(Capsule().fill(Color.black).frame(width: size * 0.022, height: size * 0.075))
-                        Ellipse()
-                            .fill(YankiPalette.catGold)
-                            .frame(width: size * 0.08, height: size * 0.105)
-                            .overlay(Capsule().fill(Color.black).frame(width: size * 0.022, height: size * 0.075))
+                            .stroke(YankiPalette.waterGlow.opacity(Double(1 - phase) * 0.8), lineWidth: 2)
+                            .frame(width: size * (0.2 + phase * 0.7), height: size * (0.06 + phase * 0.18))
+                            .offset(y: size * 0.32)
                     }
-                    .shadow(color: YankiPalette.catGold, radius: 6)
-                    .offset(y: -size * 0.04)
+                } else {
+                    YankiCatEyeGlow(size: size, left: CGPoint(x: 0.495, y: 0.865), right: CGPoint(x: 0.585, y: 0.865))
+                        .transition(.opacity)
                 }
-                .offset(x: size * 0.18, y: size * 0.16)
-                .transition(.scale(scale: 0.7).combined(with: .opacity))
             }
         }
+        .frame(width: size, height: size)
     }
 }
 
@@ -1164,10 +1136,15 @@ struct RareCallBackdrop: View {
                             }
                         }
                     } else {
+                        Image("YankiCallWallpaper")
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: w, height: h)
+                            .clipped()
                         LinearGradient(
-                            colors: [Color(hex: "07080C"), Color(hex: "0D1E32"), Color(hex: "211323")],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
+                            colors: [Color(hex: "0E2439").opacity(0.35), Color(hex: "101B2E").opacity(0.2), Color(hex: "101B2E")],
+                            startPoint: .top,
+                            endPoint: .bottom
                         )
                         Circle()
                             .fill(YankiPalette.cobalt.opacity(quiet ? 0.16 : 0.28 + 0.08 * sin(t * 2.0)))
@@ -1253,31 +1230,41 @@ struct RareCallStageView: View {
                     )
                     .scaleEffect(animate ? 1.0 + 0.04 * sin(t * 3.6) : 1.0)
                 } else {
-                    // Floating cat & water ripple halo around Mavi Yankı while ringing!
-                    if animate {
-                        Circle()
-                            .stroke(YankiPalette.waterGlow.opacity(0.45), lineWidth: 2.5)
-                            .frame(width: size * (1.12 + 0.08 * sin(t * 2.4)), height: size * (1.12 + 0.08 * sin(t * 2.4)))
-                        Image("YankiPart_cat")
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: size * 0.34, height: size * 0.34)
-                            .offset(x: size * 0.44, y: size * 0.28 + CGFloat(sin(t * 2.2) * 5))
-                            .shadow(color: YankiPalette.catGold.opacity(0.6), radius: 8)
-                    }
-
-                    YankiProfileBadge(
-                        size: size,
-                        animated: !quiet && !settled,
-                        interactive: false,
-                        frameStyle: .yankiWaterMirror
-                    )
-                    .scaleEffect(animate ? 1.0 + 0.035 * sin(t * 2.6) : 1.0)
+                    yankiStage(t: t)
                 }
             }
             .frame(width: size, height: size)
         }
         .frame(width: size, height: size)
+    }
+
+    private func yankiStage(t: Double) -> some View {
+        let archH = size * 1.22
+        let archW = archH * 0.68
+        let shape = UnevenRoundedRectangle(
+            topLeadingRadius: archW / 2,
+            bottomLeadingRadius: archW * 0.15,
+            bottomTrailingRadius: archW * 0.15,
+            topTrailingRadius: archW / 2,
+            style: .continuous
+        )
+        return ZStack {
+            ForEach(0..<3, id: \.self) { i in
+                let phase = animate ? CGFloat((t * 0.5 + Double(i) / 3).truncatingRemainder(dividingBy: 1.0)) : CGFloat(i) / 3
+                Ellipse()
+                    .stroke(YankiPalette.cobalt.opacity(Double(1 - phase) * 0.55), lineWidth: 1.5)
+                    .frame(width: archW * (1.0 + phase * 1.1), height: archW * (0.18 + phase * 0.2))
+                    .offset(y: archH * 0.4)
+            }
+            Image("YankiScene_sit")
+                .resizable()
+                .scaledToFill()
+                .frame(width: archW, height: archH, alignment: .top)
+                .clipShape(shape)
+                .overlay(shape.stroke(Color(hex: "FFF0DC").opacity(0.85), lineWidth: 2))
+                .shadow(color: .black.opacity(0.5), radius: 16, y: 10)
+                .scaleEffect(animate ? 1.0 + 0.02 * sin(t * 2.6) : 1.0)
+        }
     }
 }
 
@@ -1356,10 +1343,12 @@ struct RareSparkIntroBanner: View {
                     }
 
                     ZStack {
-                        Image("YankiFull_water")
+                        Image("YankiScene_sit")
                             .resizable()
-                            .scaledToFit()
-                            .frame(width: 62, height: 62)
+                            .scaledToFill()
+                            .frame(width: 50, height: 66, alignment: .top)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(YankiPalette.cobalt.opacity(0.7), lineWidth: 1.2))
                             .offset(y: reduceMotion ? 0 : CGFloat(cos(t * 2.2) * 4))
                             .scaleEffect(appeared ? 1.0 : 0.72)
                     }
@@ -1660,132 +1649,104 @@ struct YankiAnimatedProfileCoverView: View {
     var animated: Bool = true
     var fadeToColor: Color = Color(hex: "151A2C")
 
+    /// YankiProfileCover görselinin oranı ve parmak ucunun konumu.
+    private static let aspect: CGFloat = 1179.0 / 1080.0
+    private static let fingertip = CGPoint(x: 0.655, y: 0.745)
+    private static let waterline: CGFloat = 0.69
+
     var body: some View {
         TimelineView(.animation(minimumInterval: animated ? 1.0 / 24.0 : 60, paused: !animated)) { context in
             let t = animated ? context.date.timeIntervalSinceReferenceDate : 0
-            let glowBreath = animated ? (0.24 + 0.07 * sin(t * 1.15)) : 0.24
-            let yankiBreath = animated ? CGFloat(sin(t * 0.95) * 1.6) : 0
-
             GeometryReader { geo in
                 let w = geo.size.width
-                let h = height
-                let artSize = min(h * 0.86, w * 0.44)
-
-                ZStack {
-                    // Twilight cobalt-indigo sky & mirror water
-                    LinearGradient(
-                        colors: [
-                            Color(hex: "07080C"),
-                            Color(hex: "121D36"),
-                            Color(hex: "102642"),
-                            Color(hex: "0B172A")
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-
-                    // Softly undulating vertical cobalt & rose aurora ribbons (distinct painterly aesthetic)
-                    ForEach(0..<10, id: \.self) { idx in
-                        let xs: [CGFloat] = [0.07, 0.14, 0.21, 0.28, 0.35, 0.65, 0.72, 0.79, 0.86, 0.93]
-                        let isBlue = idx.isMultiple(of: 2)
-                        let swayY = animated ? CGFloat(sin(t * 0.9 + Double(idx) * 0.75) * 6.0) : 0
-                        let alpha = animated ? (0.22 + 0.12 * (0.5 + 0.5 * sin(t * 1.2 + Double(idx) * 0.9))) : 0.26
-                        Capsule()
-                            .fill(
-                                LinearGradient(
-                                    colors: [
-                                        Color.clear,
-                                        (isBlue ? YankiPalette.cobalt : YankiPalette.pinkBrush).opacity(alpha),
-                                        (isBlue ? YankiPalette.waterGlow : YankiPalette.roseHair).opacity(alpha * 0.6),
-                                        Color.clear
-                                    ],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )
-                            )
-                            .frame(width: isBlue ? 9 : 7, height: h * 0.72)
-                            .blur(radius: 3.5)
-                            .position(x: w * xs[idx], y: h * 0.44 + swayY)
-                    }
-
-                    // Ethereal rose-cobalt aura behind Mavi Yankı
-                    RadialGradient(
-                        colors: [
-                            YankiPalette.pinkBrush.opacity(glowBreath),
-                            YankiPalette.cobalt.opacity(glowBreath * 0.65),
-                            Color.clear
-                        ],
-                        center: UnitPoint(x: 0.5, y: 0.46),
-                        startRadius: 8,
-                        endRadius: max(w * 0.42, h * 0.80)
-                    )
-
-                    // Continuously expanding concentric water-mirror ripples
-                    ForEach(0..<4, id: \.self) { ring in
-                        let prog = animated
-                            ? CGFloat((t * 0.28 + Double(ring) / 4.0).truncatingRemainder(dividingBy: 1.0))
-                            : CGFloat(0.20 + Double(ring) * 0.22)
-                        Ellipse()
-                            .stroke(
-                                YankiPalette.cobalt.opacity(Double(1.0 - prog) * 0.52),
-                                lineWidth: 1.3
-                            )
-                            .frame(width: artSize * (0.80 + prog * 1.65), height: artSize * (0.14 + prog * 0.24))
-                            .position(x: w * 0.5, y: h * 0.78)
-                    }
-
-                    // ONE single Mavi Yankı (water reflection pose with her black cat)
-                    Image("YankiFull_water")
+                let art = artRect(width: w)
+                ZStack(alignment: .topLeading) {
+                    YankiPalette.deepInk
+                    Image("YankiProfileCover")
                         .resizable()
-                        .scaledToFit()
-                        .frame(width: artSize, height: artSize)
-                        .offset(y: yankiBreath)
-                        .position(x: w * 0.5, y: h * 0.49)
-
-                    // Gently drifting coral petals & golden firefly motes
-                    ForEach(0..<6, id: \.self) { idx in
-                        let seed = Double(idx)
-                        let u = animated
-                            ? CGFloat((t * (0.12 + seed * 0.018) + seed * 0.17).truncatingRemainder(dividingBy: 1.0))
-                            : CGFloat(0.25 + seed * 0.12)
-                        let startX: CGFloat = idx < 3 ? (0.12 + CGFloat(idx) * 0.10) : (0.68 + CGFloat(idx - 3) * 0.10)
-                        let px = w * startX + CGFloat(sin(t * 1.1 + seed * 1.4) * (animated ? 10.0 : 0.0))
-                        let py = h * (0.14 + u * 0.72)
-                        let alpha = animated ? sin(Double(u) * .pi) * 0.82 : 0.65
-                        Group {
-                            if idx.isMultiple(of: 2) {
-                                Ellipse()
-                                    .fill(YankiPalette.roseHair)
-                                    .frame(width: 7.5, height: 3.5)
-                                    .rotationEffect(.degrees(animated ? Double(sin(t * 1.4 + seed) * 28.0) : 18))
-                            } else {
-                                SparkEmblemShape(pinch: 0.2)
-                                    .fill(YankiPalette.catGold)
-                                    .frame(width: 5.5, height: 5.5)
-                            }
-                        }
-                        .position(x: px, y: py)
-                        .opacity(alpha)
+                        .frame(width: art.width, height: art.height)
+                        .offset(x: art.minX, y: art.minY)
+                    Canvas { ctx, size in
+                        drawEffects(&ctx, size: size, art: art, t: t)
                     }
-
-                    // Smooth bottom vignette into card surface
+                    .frame(width: w, height: height)
                     LinearGradient(
                         stops: [
-                            .init(color: Color.black.opacity(0.14), location: 0.0),
-                            .init(color: Color.clear, location: 0.34),
-                            .init(color: fadeToColor.opacity(0.45), location: 0.78),
+                            .init(color: fadeToColor.opacity(0.5), location: 0.0),
+                            .init(color: .clear, location: 0.2),
+                            .init(color: .clear, location: 0.74),
                             .init(color: fadeToColor, location: 1.0)
                         ],
                         startPoint: .top,
                         endPoint: .bottom
                     )
+                    .frame(width: w, height: height)
                 }
-                .frame(width: w, height: h)
+                .frame(width: w, height: height, alignment: .topLeading)
                 .clipped()
             }
         }
         .frame(height: height)
         .clipped()
         .allowsHitTesting(false)
+    }
+
+    private func artRect(width w: CGFloat) -> CGRect {
+        let artW = max(w, height * Self.aspect)
+        let artH = artW / Self.aspect
+        let x = (w - artW) / 2
+        let overflow = max(0, artH - height)
+        // Kısa kapaklarda yüz ile su yüzeyi arasında dengeli bir kırpma.
+        let focus = overflow > height * 0.4 ? Self.fingertip.y * 0.75 : 0.5
+        let y = min(0, max(-overflow, height / 2 - artH * focus))
+        return CGRect(x: x, y: y, width: artW, height: artH)
+    }
+
+    private func drawEffects(_ ctx: inout GraphicsContext, size: CGSize, art: CGRect, t: Double) {
+        let tip = CGPoint(x: art.minX + art.width * Self.fingertip.x, y: art.minY + art.height * Self.fingertip.y)
+        let waterY = art.minY + art.height * Self.waterline
+
+        if animated, waterY < size.height {
+            let sweep = CGFloat((t * 0.22).truncatingRemainder(dividingBy: 1.0))
+            let bandW = size.width * 0.36
+            let bandX = -bandW + (size.width + bandW) * sweep
+            var water = ctx
+            water.clip(to: Path(CGRect(x: 0, y: waterY, width: size.width, height: size.height - waterY)))
+            water.blendMode = .screen
+            let band = CGRect(x: bandX, y: waterY, width: bandW, height: size.height - waterY)
+            water.fill(
+                Path(band),
+                with: .linearGradient(
+                    Gradient(colors: [.clear, Color(hex: "D2F5FF").opacity(0.5), .clear]),
+                    startPoint: CGPoint(x: band.minX, y: band.minY),
+                    endPoint: CGPoint(x: band.maxX, y: band.minY + band.height * 0.2)
+                )
+            )
+        }
+
+        let span = min(size.width, art.width)
+        for i in 0..<4 {
+            let p = animated ? CGFloat((t * 0.3 + Double(i) / 4).truncatingRemainder(dividingBy: 1.0)) : CGFloat(i + 1) / 5
+            let rw = span * (0.06 + p * 0.7)
+            let rh = rw * 0.2
+            let ring = Path(ellipseIn: CGRect(x: tip.x - rw / 2, y: tip.y - rh / 2, width: rw, height: rh))
+            let alpha = Double(1 - p)
+            ctx.stroke(ring, with: .color(YankiPalette.cobalt.opacity(alpha * 0.35)), lineWidth: 4)
+            ctx.stroke(ring, with: .color(Color(hex: "DCF8FF").opacity(alpha * 0.9)), lineWidth: 1.5)
+        }
+
+        let seeds: [CGFloat] = [0.1, 0.85, 0.25, 0.75, 0.92, 0.15, 0.5, 0.4]
+        for (i, seed) in seeds.enumerated() {
+            let s = Double(i)
+            let u = animated ? CGFloat((t * (0.07 + s * 0.006) + s * 0.13).truncatingRemainder(dividingBy: 1.0)) : CGFloat((s * 0.13 + 0.1).truncatingRemainder(dividingBy: 1.0))
+            let x = size.width * seed + CGFloat(sin(t * 0.9 + s * 1.7)) * (animated ? 14 : 0) + u * 18
+            let y = -10 + (size.height + 20) * u
+            var petal = ctx
+            petal.translateBy(x: x, y: y)
+            petal.rotate(by: .degrees(s * 47 + (animated ? t * 40 : 0)))
+            petal.opacity = animated ? min(1, sin(Double(u) * .pi) * 1.6) : 0.85
+            let shape = Path(ellipseIn: CGRect(x: -6, y: -3.2, width: 12, height: 6.4))
+            petal.fill(shape, with: .color(i.isMultiple(of: 2) ? Color(hex: "E8455E") : YankiPalette.roseHair))
+        }
     }
 }

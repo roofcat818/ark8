@@ -808,7 +808,8 @@ struct SparkUnlockCelebrationOverlay: View {
                     character: rare,
                     frameStyle: rare.defaultFrameStyle,
                     size: 164,
-                    animated: !reduceMotionSetting
+                    animated: !reduceMotionSetting,
+                    showcase: true
                 )
 
                 Text(rare.displayName)
@@ -1140,7 +1141,21 @@ struct SparkCallStageView: View {
     var body: some View {
         ZStack {
             stageBody
-            if speaking {
+            if speaking && character == .yanki {
+                let archH = size * 1.22
+                let archW = archH * 0.68
+                UnevenRoundedRectangle(
+                    topLeadingRadius: archW / 2 + 5,
+                    bottomLeadingRadius: archW * 0.15 + 5,
+                    bottomTrailingRadius: archW * 0.15 + 5,
+                    topTrailingRadius: archW / 2 + 5,
+                    style: .continuous
+                )
+                .stroke(Color(hex: "6EE7A8"), lineWidth: 4)
+                .frame(width: archW + 10, height: archH + 10)
+                .shadow(color: Color(hex: "2DD4BF").opacity(0.9), radius: 14)
+                .transition(.opacity)
+            } else if speaking {
                 Circle()
                     .stroke(
                         LinearGradient(
@@ -1699,7 +1714,7 @@ struct SparkAlanEmblemBadge: View {
         case .duman: return (0..<4).map { "DumanAlanAvatar_\($0)" }
         case .pera: return (0..<4).map { "PeraAlanAvatar_\($0)" }
         case .kaptan: return (0..<4).map { "KaptanAlanAvatar_\($0)" }
-        case .yanki: return (0..<4).map { "YankiAlanAvatar_\($0)" }
+        case .yanki: return ["YankiHero_sit"]
         }
     }
 
@@ -1709,7 +1724,7 @@ struct SparkAlanEmblemBadge: View {
         case .duman: return "DumanAlanAvatar_static"
         case .pera: return "PeraAlanAvatar_static"
         case .kaptan: return "KaptanAlanAvatar_static"
-        case .yanki: return "YankiAlanAvatar_static"
+        case .yanki: return "YankiHero_sit"
         }
     }
 
