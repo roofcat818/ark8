@@ -31,6 +31,7 @@ import {
   addWorldSpark,
   worldSparkInfo,
   putWorldStory,
+  reportContent,
   reportWorldStory,
   setWorldBlock,
 } from "./world";
@@ -51,7 +52,7 @@ import {
   type PushPrefs,
 } from "./apns";
 import { regionAllowed } from "./geo";
-import { GIPHY_ROUTE_PREFIX, proxyGifFile, rewriteGifItems, searchGifs, serveGiphyMedia, type GifItem } from "./gif";
+import { isRetiredGifRoute, retiredGifResponse } from "./gif";
 import { AccountDirectory } from "./accounts";
 import { RelayHubV3 } from "./hub";
 import { NonceCache, TokenBucket } from "./limits";
@@ -67,21 +68,16 @@ export class RelayHubV4 extends RelayHubV3 {}
 export class CallRosterV4 extends CallRosterV3 {}
 export class AccountDirectoryV2 extends AccountDirectory {}
 
-const gifCache = new MemoryCache<GifItem[]>();
 const ipBuckets = new TokenBucket(8, 240);
 const identityBuckets = new TokenBucket(6, 180);
 const callBuckets = new TokenBucket(50, 400);
 const turnBuckets = new TokenBucket(0.3, 12);
 const sfuBuckets = new TokenBucket(4, 40);
-const gifBuckets = new TokenBucket(8, 60);
-const giphyMediaBuckets = new TokenBucket(16, 180);
 const nonces = new NonceCache();
 
 const PUBLIC_GET = new Set([
   "/",
   "/health",
-  "/v1/gifs",
-  "/v1/gif",
   "/v1/now-playing/lastfm",
   "/v1/now-playing/oembed",
 ]);
@@ -170,10 +166,7 @@ export default {
       return json(451, { ok: false, c: "region_not_allowed" });
     }
 
-    if (request.method === "GET" && path.startsWith(GIPHY_ROUTE_PREFIX)) {
-      if (!(await allowGiphyMedia(env, ipKey))) return json(429, { ok: false, c: "rate_limited" });
-      return serveGiphyMedia(url, fetch, ctx);
-    }
+    if (request.method === "GET" && isRetiredGifRoute(path)) return retiredGifResponse();
 
     if (!(await allowIp(env, ipKey))) {
       return json(429, { ok: false, c: "rate_limited" });
@@ -415,33 +408,11 @@ export default {
   },
 };
 
-async function handlePublicGet(request: Request, url: URL, env: Env): Promise<Response> {
+async function handlePublicGet(_request: Request, url: URL, _env: Env): Promise<Response> {
   const path = url.pathname;
-  const publicBase = (env.KODE_PUBLIC_BASE ?? url.origin).replace(/\/$/, "");
-  if (path === "/v1/gifs") return handleGifs(url, env, publicBase);
-  if (path === "/v1/gif") {
-    if (!gifBuckets.take(`gif:${request.headers.get("cf-connecting-ip") ?? "local"}`)) {
-      return json(429, { ok: false, c: "rate_limited" });
-    }
-    return proxyGifFile(env, url);
-  }
   if (path === "/v1/now-playing/lastfm") return handleLastFm(url);
   if (path === "/v1/now-playing/oembed") return handleOembed(url);
   return new Response(null, { status: 404 });
-}
-
-async function handleGifs(url: URL, env: Env, publicBase: string): Promise<Response> {
-  const query = (url.searchParams.get("q") ?? "").trim().slice(0, 80);
-  const cacheKey = `${(env.GIF_PROVIDER ?? "giphy").toLowerCase()}|${query || "__trending__"}`;
-  const cached = gifCache.peek(cacheKey);
-  if (cached) return jsonBody(200, { ok: true, items: await rewriteGifItems(env, publicBase, cached) });
-  try {
-    const items = await searchGifs(env, query);
-    gifCache.set(cacheKey, items);
-    return jsonBody(200, { ok: true, items: await rewriteGifItems(env, publicBase, items) });
-  } catch {
-    return jsonBody(200, { ok: true, items: [] });
-  }
 }
 
 async function handleSfu(
@@ -1124,7 +1095,11 @@ async function handleWorld(path: string, bodyBuf: ArrayBuffer, env: Env, identit
   if (path === "/v1/world/report") {
     const id = typeof body.id === "string" ? body.id : "";
     const reason = typeof body.reason === "string" ? body.reason : "";
-    const reported = await reportWorldStory(env, identity, id, reason);
+    const scope = typeof body.scope === "string" ? body.scope : "world";
+    if (scope !== "world" && scope !== "feed" && scope !== "user") return json(400, { ok: false, c: "bad_report_scope" });
+    const reported = scope === "world"
+      ? await reportWorldStory(env, identity, id, reason)
+      : await reportContent(env, identity, scope, id, reason);
     if (!reported.ok) return json(reported.status, { ok: false, c: reported.c });
     return jsonBody(200, { ok: true, hidden: reported.hidden });
   }
@@ -1205,15 +1180,6 @@ async function readBody(request: Request, maxBytes: number): Promise<ArrayBuffer
 function ipBucketKey(request: Request): string {
   const ip = request.headers.get("cf-connecting-ip") ?? "local";
   return ip;
-}
-
-/** GIF media gets its own budget so a picker full of thumbnails can't starve messaging. */
-async function allowGiphyMedia(env: Env, key: string): Promise<boolean> {
-  if (env.IP_LIMITER) {
-    const result = await env.IP_LIMITER.limit({ key: `giphy:${key}` });
-    if (!result.success) return false;
-  }
-  return giphyMediaBuckets.take(`giphy:${key}`);
 }
 
 async function allowIp(env: Env, key: string): Promise<boolean> {

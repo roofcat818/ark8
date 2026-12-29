@@ -1,4 +1,5 @@
 import type { Env } from "./env";
+import { FEED_ID_RE, feedObjectKey } from "./feedstore";
 
 export const WORLD_TTL_MS = 12 * 60 * 60 * 1000;
 export const WORLD_MAX_BYTES = 1_200_000;
@@ -236,6 +237,44 @@ export async function reportWorldStory(
     if (createdAt > 0) await env.FEED_BUCKET.delete(timeKey(createdAt, id));
     return { ok: true, hidden: true };
   }
+  return { ok: true, hidden: false };
+}
+
+/**
+ * Reports for friends-feed posts/stories and for a user. Feed content is end-to-end encrypted,
+ * so only the item id, the stored author, the reporter and the reason are recorded.
+ */
+export async function reportContent(
+  env: Env,
+  reporter: string,
+  scope: "feed" | "user",
+  id: string,
+  reason: string,
+): Promise<{ ok: true; hidden: boolean } | { ok: false; status: number; c: string }> {
+  if (!env.FEED_BUCKET) return { ok: false, status: 503, c: "feed_unavailable" };
+  if (!REASONS.has(reason)) return { ok: false, status: 400, c: "bad_report" };
+  let target = id;
+  let author: string;
+  let kind: string = scope;
+  if (scope === "feed") {
+    if (!FEED_ID_RE.test(id)) return { ok: false, status: 400, c: "bad_report" };
+    const head = await env.FEED_BUCKET.head(feedObjectKey(id));
+    if (!head) return { ok: false, status: 404, c: "feed_missing" };
+    kind = head.customMetadata?.kind ?? "";
+    author = (head.customMetadata?.author ?? "").toLowerCase();
+    if ((kind !== "post" && kind !== "story") || !AUTHOR_RE.test(author)) return { ok: false, status: 400, c: "bad_report" };
+  } else {
+    target = id.trim().toLowerCase();
+    if (!AUTHOR_RE.test(target)) return { ok: false, status: 400, c: "bad_report" };
+    author = target;
+  }
+  if (author === reporter.toLowerCase()) return { ok: false, status: 403, c: "self_report" };
+  const key = `report/${scope}/${target}/${reporter}`;
+  if (await env.FEED_BUCKET.head(key)) return { ok: false, status: 409, c: "duplicate_report" };
+  await env.FEED_BUCKET.put(key, new Uint8Array([1]), {
+    // Not named "author": deleteAuthorFeed removes every object whose author metadata matches a deleted account.
+    customMetadata: { scope, kind, id: target, target: author, reporter, reason, at: String(Date.now()) },
+  });
   return { ok: true, hidden: false };
 }
 
