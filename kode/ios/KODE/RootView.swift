@@ -100,6 +100,8 @@ struct RootView: View {
 
             if let burst = model.nudgeBurst, burst.spark {
                 NudgeBurstOverlay(burst: burst)
+                    .allowsHitTesting(false)
+                    .ignoresSafeArea()
             }
 
             if let toast = model.toast {
@@ -232,7 +234,7 @@ struct NudgeShakeModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .offset(x: sin(phase * .pi * 16) * 28 * (1 - phase))
+            .offset(x: phase >= 1 ? 0 : sin(phase * .pi * 16) * 28 * (1 - phase))
             .onChange(of: trigger) { _, _ in start() }
     }
 

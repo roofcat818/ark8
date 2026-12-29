@@ -1647,9 +1647,7 @@ struct SparkStickerBubble: View {
             let accent = sticker.character.primaryColor
             let second = sticker.character.secondaryColor
             VStack(spacing: 6) {
-                Image(sticker.assetName)
-                    .resizable()
-                    .interpolation(.high)
+                KODECachedAssetImage(name: sticker.assetName)
                     .scaledToFit()
                     .sakalLife(sticker.assetName)
                     .frame(width: 128, height: 128)

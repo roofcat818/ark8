@@ -70,32 +70,7 @@ struct ChatScreen: View {
                 .kodeScrollChrome(unread: scroll.pendingNew, chat: true, awayFromLatest: !scroll.follow)
                 .clipped()
             }
-            VStack(spacing: 0) {
-                if showDrawer { EmojiStickerDrawer(onEmoji: { emoji in
-                    draftBridge.append(emoji)
-                    showDrawer = false
-                }) }
-                if showStickerDrawer {
-                    SparkStickerPickerDrawer(onSparkSticker: { sticker in
-                        model.sendSparkSticker(sticker, to: contact, replyTo: replyTo?.id)
-                        replyTo = nil
-                        showStickerDrawer = false
-                        scroll.follow = true
-                    }, onMistikSticker: { sticker in
-                        model.sendMistikSticker(sticker, to: contact, replyTo: replyTo?.id)
-                        replyTo = nil
-                        showStickerDrawer = false
-                        scroll.follow = true
-                    })
-                }
-                if showGIF { GIFDrawer { gif in
-                    model.sendGIF(gif, to: contact)
-                    showGIF = false
-                    scroll.follow = true
-                } }
-                composer
-            }
-            .kozChrome(.bottom)
+            composerDock
         }
         .background(ChatBackdrop(kind: model.settings.chatBackground).ignoresSafeArea())
         .modifier(NudgeShakeModifier(trigger: model.activeChatID == contact.id ? model.nudgeShakeTrigger : 0))
@@ -128,16 +103,18 @@ struct ChatScreen: View {
         }
         .onAppear {
             model.enterConversationChrome("chat:\(contact.id)")
-            model.unhideChat(for: contact.id)
             model.activeChatID = contact.id
-            unreadAnchor = model.firstUnreadID(in: contact.id)
-            model.markChatRead(contact.id)
             model.composerMode = .keyboard
-            model.noteUserActivity()
-            model.consumePendingNudge(for: contact.id)
             if draftBridge.text.isEmpty, let saved = model.chatDrafts[contact.id] {
                 draftBridge.replace(saved)
                 composerEmpty = saved.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }
+            Task { @MainActor in
+                model.unhideChat(for: contact.id)
+                unreadAnchor = model.firstUnreadID(in: contact.id)
+                model.markChatRead(contact.id)
+                model.noteUserActivity()
+                model.consumePendingNudge(for: contact.id)
             }
         }
         .onDisappear {
@@ -340,7 +317,9 @@ struct ChatScreen: View {
                 .padding(.top, ChatTimeline.isGrouped(in: thread, at: index) ? 0 : 6)
                 .id(message.id)
                 .snappyAppear()
-                .gesture(replySwipe(message))
+                .kodeSwipeToReply {
+                replyTo = message
+            }
             }
             ChatBottomAnchor()
         }
@@ -410,13 +389,36 @@ struct ChatScreen: View {
         preparingMedia = false
     }
 
-    private func replySwipe(_ message: ChatMessage) -> some Gesture {
-        DragGesture(minimumDistance: 24).onEnded { value in
-            if value.translation.width > 48 {
-                KODEHaptics.soft()
-                replyTo = message
+    private var composerDock: some View {
+        VStack(spacing: 0) {
+            if showDrawer { EmojiStickerDrawer(onEmoji: { emoji in
+                draftBridge.append(emoji)
+                showDrawer = false
+            }) }
+            if showStickerDrawer {
+                SparkStickerPickerDrawer(onSparkSticker: { sticker in
+                    model.sendSparkSticker(sticker, to: contact, replyTo: replyTo?.id)
+                    replyTo = nil
+                    showStickerDrawer = false
+                    scroll.follow = true
+                }, onMistikSticker: { sticker in
+                    model.sendMistikSticker(sticker, to: contact, replyTo: replyTo?.id)
+                    replyTo = nil
+                    showStickerDrawer = false
+                    scroll.follow = true
+                })
             }
+            if showGIF { GIFDrawer { gif in
+                model.sendGIF(gif, to: contact)
+                showGIF = false
+                scroll.follow = true
+            } }
+            composer
         }
+        .frame(maxWidth: .infinity)
+        .background(Koz.surface)
+        .kozChrome(.bottom)
+        .opacity(1)
     }
 
     private func nearingExpiry(_ message: ChatMessage) -> Bool {
@@ -466,7 +468,7 @@ struct ChatScreen: View {
                 showPersonCard = true
             } label: {
                 HStack(spacing: 10) {
-                    ContactAvatarView(contact: liveContact, size: 40, isAnimated: true, showsOnlineDot: true)
+                    ContactAvatarView(contact: liveContact, size: 40, isAnimated: !model.pausesAmbientMotion, showsOnlineDot: false)
                         .allowsHitTesting(false)
                     VStack(alignment: .leading, spacing: 1) {
                         HStack(spacing: 6) {
@@ -476,7 +478,12 @@ struct ChatScreen: View {
                                 .lineLimit(1)
                                 .truncationMode(.tail)
                             if !liveContact.aboutHidden {
-                                PresenceDot(status: liveContact.displayedPresence, size: 11)
+                                Circle()
+                                    .fill(liveContact.displayedPresence == .offline ? Koz.dim : Koz.ok)
+                                    .frame(width: 8, height: 8)
+                                    .overlay(Circle().stroke(Color.white.opacity(0.35), lineWidth: 0.6))
+                                    .shadow(color: (liveContact.displayedPresence == .offline ? Color.clear : Koz.ok.opacity(0.8)), radius: 3)
+                                    .accessibilityLabel(liveContact.displayedPresence.pillLabel)
                             }
                         }
                         .layoutPriority(1)
@@ -509,16 +516,39 @@ struct ChatScreen: View {
             }
             .buttonStyle(KODEPressButtonStyle())
             .accessibilityLabel("\(model.displayName(for: liveContact)) profil kartı")
-            KozIconButton(icon: "phone", label: "Sesli arama") { model.startCall(with: contact) }
-            KozIconButton(icon: "video", label: "Görüntülü arama") {
+            chatCallButton(icon: "phone.fill", label: "Sesli arama") { model.startCall(with: contact) }
+            chatCallButton(icon: "video.fill", label: "Görüntülü arama") {
                 model.startCall(with: contact)
                 model.toggleCallCamera()
             }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 12)
         .padding(.vertical, 8)
+        .background(
+            Koz.fold(18, sharp: 6)
+                .fill(LinearGradient(colors: [Color(hex: "1C2338"), Color(hex: "121624")], startPoint: .top, endPoint: .bottom))
+                .overlay(Koz.fold(18, sharp: 6).stroke(Color.white.opacity(0.08), lineWidth: 1))
+                .shadow(color: .black.opacity(0.35), radius: 0, y: 1)
+                .padding(.horizontal, 8)
+        )
         .contentShape(Rectangle())
         .zIndex(2)
+    }
+
+    private func chatCallButton(icon: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(Koz.paper)
+                .frame(width: 36, height: 36)
+                .background(
+                    Koz.fold(12, sharp: 4)
+                        .fill(Koz.raised)
+                        .overlay(Koz.fold(12, sharp: 4).stroke(Koz.lineStrong, lineWidth: 1))
+                )
+        }
+        .buttonStyle(KODEPressButtonStyle())
+        .accessibilityLabel(label)
     }
 
     private var topChrome: some View {
@@ -575,7 +605,7 @@ struct ChatScreen: View {
                     } label: {
                         HStack(spacing: 8) {
                             Capsule().fill(Koz.apricot).frame(width: 3)
-                            KODEEmojiText(quote, size: 12, relativeTo: .caption)
+                            KODEEmojiText(quote.contains("[[kode:") ? "Mesaj" : quote, size: 12, relativeTo: .caption)
                                 .font(KozFont.body(12, relativeTo: .caption))
                                 .foregroundStyle(Koz.muted)
                                 .lineLimit(2)
@@ -782,12 +812,9 @@ struct ChatScreen: View {
                 Button("Tepki") { actionMessage = message }
                 Button("Sil", role: .destructive) { model.deleteMessageLocal(message) }
             }
-            .gesture(DragGesture(minimumDistance: 28).onEnded { value in
-                if value.translation.width > 56 {
-                    replyTo = message
-                    KODEHaptics.soft()
-                }
-            })
+            .kodeSwipeToReply {
+                replyTo = message
+            }
             .animation(KODEMotion.fade, value: message.collapsed)
             if !message.outgoing && !centered { Spacer(minLength: 48) }
         }
@@ -806,20 +833,13 @@ struct ChatScreen: View {
                     .padding(.horizontal)
             }
             if let replyTo {
-                Button {
-                    jumpID = replyTo.id
-                } label: {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Yanıt").font(.caption2.weight(.semibold)).foregroundStyle(model.palette.accent)
-                            KODEEmojiText(replyTo.text, size: 12, relativeTo: .caption).font(.caption).foregroundStyle(model.palette.secondary).lineLimit(2)
-                        }
-                        Spacer()
-                        Button("Kapat") { self.replyTo = nil }
-                    }
-                }
-                .buttonStyle(KODEPressButtonStyle())
-                .padding(.horizontal)
+                KozReplyPreview(
+                    message: replyTo,
+                    sender: replyTo.outgoing ? "Sen" : model.displayName(for: contact),
+                    onJump: { jumpID = replyTo.id },
+                    onClose: { self.replyTo = nil }
+                )
+                .padding(.horizontal, 12)
             }
             TelsizComposerBar(contact: contact, replyTo: replyTo?.id) {
                 replyTo = nil

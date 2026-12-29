@@ -74,6 +74,7 @@ struct MainTabView: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
+        .background(KODESwipeBack())
         .overlay(alignment: .topTrailing) {
             if statusMenuOpen && showsChrome {
                 ZStack(alignment: .topTrailing) {

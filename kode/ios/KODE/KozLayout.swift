@@ -97,11 +97,14 @@ struct KozStickyHeader<Header: View>: ViewModifier {
                 header(tracker.scrolled)
                     .frame(maxWidth: .infinity)
                     .background {
-                        Rectangle()
-                            .fill(.ultraThinMaterial)
-                            .overlay(Koz.ink.opacity(0.55))
-                            .overlay(alignment: .bottom) { Rectangle().fill(Koz.line.opacity(0.5)).frame(height: 0.5) }
-                            .opacity(tracker.scrolled ? 1 : 0)
+                        ZStack {
+                            KozBackdrop()
+                            Rectangle()
+                                .fill(.ultraThinMaterial)
+                                .overlay(Koz.ink.opacity(0.55))
+                                .overlay(alignment: .bottom) { Rectangle().fill(Koz.line.opacity(0.5)).frame(height: 0.5) }
+                                .opacity(tracker.scrolled ? 1 : 0)
+                        }
                     }
                     .clipped()
                     .animation(.easeInOut(duration: 0.22), value: tracker.scrolled)

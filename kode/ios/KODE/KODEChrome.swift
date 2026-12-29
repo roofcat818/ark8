@@ -52,6 +52,7 @@ extension View {
             .toolbar(.hidden, for: .navigationBar)
             .toolbarBackground(.hidden, for: .navigationBar)
             .navigationBarHidden(true)
+            .background(KODESwipeBack())
     }
 }
 

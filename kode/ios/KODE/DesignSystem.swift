@@ -943,18 +943,91 @@ struct KODEReadableWidth: ViewModifier {
 
 struct KODESwipeBack: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIViewController { Controller() }
-    func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
+    func updateUIViewController(_ uiViewController: UIViewController, context: Context) {
+        (uiViewController as? Controller)?.enablePop()
+    }
 
     final class Controller: UIViewController, UIGestureRecognizerDelegate {
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)
-            navigationController?.interactivePopGestureRecognizer?.isEnabled = true
-            navigationController?.interactivePopGestureRecognizer?.delegate = self
+            enablePop()
+        }
+
+        override func viewDidLayoutSubviews() {
+            super.viewDidLayoutSubviews()
+            enablePop()
+        }
+
+        func enablePop() {
+            guard let nav = navigationController ?? parent?.navigationController else { return }
+            nav.interactivePopGestureRecognizer?.isEnabled = nav.viewControllers.count > 1
+            nav.interactivePopGestureRecognizer?.delegate = self
         }
 
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-            (navigationController?.viewControllers.count ?? 0) > 1
+            let nav = navigationController ?? parent?.navigationController
+            return (nav?.viewControllers.count ?? 0) > 1
         }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            false
+        }
+    }
+}
+
+/// Yatay yanıt kaydırması. Sol kenar geri kaydırmaya ayrılır; dikey kaydırma yanıt başlatmaz.
+struct KODESwipeToReply: ViewModifier {
+    var onReply: () -> Void
+    @State private var offset: CGFloat = 0
+    @State private var armed = false
+
+    func body(content: Content) -> some View {
+        content
+            .offset(x: offset)
+            .overlay(alignment: .leading) {
+                Image(systemName: "arrowshape.turn.up.left.fill")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(Koz.apricot)
+                    .opacity(min(1, Double(offset / 36)))
+                    .scaleEffect(armed ? 1.15 : 0.7 + min(0.3, offset / 180))
+                    .offset(x: -22)
+                    .allowsHitTesting(false)
+            }
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 18, coordinateSpace: .local)
+                    .onChanged { value in
+                        guard value.startLocation.x > 28 else { return }
+                        let dx = value.translation.width
+                        let dy = value.translation.height
+                        guard dx > 0, abs(dx) > abs(dy) * 1.35 else {
+                            if offset != 0 { offset = 0 }
+                            return
+                        }
+                        offset = min(72, dx * 0.55)
+                        if offset > 42, !armed {
+                            armed = true
+                            KODEHaptics.soft()
+                        } else if offset <= 42 {
+                            armed = false
+                        }
+                    }
+                    .onEnded { value in
+                        let dx = value.translation.width
+                        let dy = value.translation.height
+                        let fire = value.startLocation.x > 28 && dx > 64 && abs(dx) > abs(dy) * 1.35
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                            offset = 0
+                            armed = false
+                        }
+                        if fire { onReply() }
+                    }
+            )
+    }
+}
+
+extension View {
+    func kodeSwipeToReply(_ action: @escaping () -> Void) -> some View {
+        modifier(KODESwipeToReply(onReply: action))
     }
 }
 
@@ -1310,7 +1383,76 @@ struct SparkTopButton: View {
 }
 
 
+struct KozReplyPreview: View {
+    let message: ChatMessage
+    var sender: String
+    var onJump: () -> Void
+    var onClose: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            RoundedRectangle(cornerRadius: 2, style: .continuous)
+                .fill(Koz.emberGradient)
+                .frame(width: 4)
+            previewGlyph
+            VStack(alignment: .leading, spacing: 2) {
+                Text(sender)
+                    .font(KozFont.body(12, weight: .bold, relativeTo: .caption))
+                    .foregroundStyle(Koz.apricot)
+                    .lineLimit(1)
+                Text(ChatPreview.label(for: message))
+                    .font(KozFont.body(13, weight: .medium, relativeTo: .footnote))
+                    .foregroundStyle(Koz.paper)
+                    .lineLimit(2)
+            }
+            Spacer(minLength: 8)
+            Button(action: onClose) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(Koz.paper)
+                    .frame(width: 32, height: 32)
+                    .background(Circle().fill(Koz.raised))
+                    .overlay(Circle().stroke(Koz.lineStrong, lineWidth: 1))
+            }
+            .buttonStyle(KODEPressButtonStyle())
+            .accessibilityLabel("Yanıtı kapat")
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(Koz.fold(16, sharp: 5).fill(Koz.layer))
+        .overlay(Koz.fold(16, sharp: 5).stroke(Koz.lineStrong, lineWidth: 1))
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onJump)
+        .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder
+    private var previewGlyph: some View {
+        if let sticker = KODEStickerWire.parseAny(message.text) {
+            Image(sticker.assetName)
+                .resizable()
+                .scaledToFit()
+                .frame(width: 36, height: 36)
+        } else {
+            Image(systemName: ChatPreview.symbol(for: message))
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(Koz.apricot)
+                .frame(width: 36, height: 36)
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Koz.raised))
+        }
+    }
+}
+
 enum ChatPreview {
+    static func symbol(for message: ChatMessage) -> String {
+        if message.kind == .nudge || ChatTimeline.isLightning(message) { return "bolt.fill" }
+        if message.kind == .voice || message.kind == .destructedVoice || ChatRenderRules.isVoiceMedia(message.text) { return "waveform" }
+        if message.kind == .videoNote || message.kind == .feedVideo { return "video.fill" }
+        if MediaCard.parse(message.text) != nil || message.kind == .viewOncePhoto { return "photo" }
+        if ChatKodeLink.isRemoteMediaMessage(message.text) { return "photo.on.rectangle" }
+        return "text.quote"
+    }
+
     static func label(for message: ChatMessage) -> String {
         if message.payloadJSON?.contains("\"deleted\":true") == true { return "Bu mesaj silindi" }
         if let quote = message.payloadJSON.flatMap({ FeedQuoteWire.unpack(Data($0.utf8)) }) {
@@ -1338,8 +1480,11 @@ enum ChatPreview {
             return "Bağlantı"
         }
         if ChatRenderRules.isVoiceMedia(text) { return "Ses İzi" }
+        if let sticker = KODEStickerWire.parseAny(text) { return sticker.caption }
         if let stickerPreview = KODEStickerWire.previewText(for: text) { return stickerPreview }
+        if ChatKodeLink.isRemoteMediaMessage(text) { return "GIF" }
         if MediaCard.parse(text) != nil { return "Fotoğraf" }
+        if text.contains("[[kode:") { return "Mesaj" }
         return text
     }
 }

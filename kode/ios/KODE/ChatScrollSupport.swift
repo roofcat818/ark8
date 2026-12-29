@@ -390,6 +390,26 @@ enum KODEImageCache {
         cache.setObject(image, forKey: nsKey)
         return image
     }
+
+    static func asset(_ name: String) -> UIImage? {
+        let key = "asset:\(name)" as NSString
+        if let hit = cache.object(forKey: key) { return hit }
+        guard let image = UIImage(named: name) else { return nil }
+        cache.setObject(image, forKey: key)
+        return image
+    }
+}
+
+struct KODECachedAssetImage: View {
+    let name: String
+
+    var body: some View {
+        if let image = KODEImageCache.asset(name) {
+            Image(uiImage: image).resizable()
+        } else {
+            Image(name).resizable()
+        }
+    }
 }
 
 private struct KODEPauseMotionKey: EnvironmentKey {

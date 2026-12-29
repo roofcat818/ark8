@@ -77,6 +77,8 @@ struct ChatsListView: View {
         NavigationStack {
             chatList
         }
+        .background(KozBackdrop().ignoresSafeArea())
+        .toolbarBackground(.hidden, for: .navigationBar)
     }
 
     @ViewBuilder

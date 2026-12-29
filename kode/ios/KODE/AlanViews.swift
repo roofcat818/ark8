@@ -1429,12 +1429,12 @@ struct AlanRoomChatScreen: View {
     private func composer(room: KodeAlanRoom, alan: KodeAlan) -> some View {
         VStack(spacing: 8) {
             if let replyTo {
-                HStack {
-                    KODEEmojiText(ChatPreview.label(for: replyTo), size: 12, relativeTo: .caption).font(.caption).lineLimit(1)
-                    Spacer()
-                    Button("Kapat") { self.replyTo = nil }
-                }
-                .padding(.horizontal, 4)
+                KozReplyPreview(
+                    message: replyTo,
+                    sender: replyTo.outgoing ? "Sen" : "Yanıt",
+                    onJump: {},
+                    onClose: { self.replyTo = nil }
+                )
             }
             HStack(spacing: 8) {
                 Button { showAttach = true } label: {

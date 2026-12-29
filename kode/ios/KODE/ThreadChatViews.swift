@@ -93,12 +93,9 @@ struct ThreadChatScreen: View {
                         ForEach(visibleMessages) { message in
                             bubble(message)
                                 .id(message.id)
-                                .gesture(DragGesture(minimumDistance: 24).onEnded { value in
-                                    if value.translation.width > 48 {
-                                        KODEHaptics.soft()
-                                        replyTo = message
-                                    }
-                                })
+                                .kodeSwipeToReply {
+                                    replyTo = message
+                                }
                         }
                         ChatBottomAnchor()
                     }
@@ -421,12 +418,9 @@ struct ThreadChatScreen: View {
                 Button("Tepki") { actionMessage = message }
                 Button("Sil", role: .destructive) { model.deleteMessageLocal(message) }
             }
-            .gesture(DragGesture(minimumDistance: 28).onEnded { value in
-                if value.translation.width > 56 {
-                    replyTo = message
-                    KODEHaptics.soft()
-                }
-            })
+            .kodeSwipeToReply {
+                replyTo = message
+            }
             if !message.outgoing { Spacer(minLength: 36) }
         }
     }
@@ -434,12 +428,13 @@ struct ThreadChatScreen: View {
     private var composer: some View {
         VStack(spacing: 8) {
             if let replyTo {
-                HStack {
-                    KODEEmojiText(ChatPreview.label(for: replyTo), size: 12, relativeTo: .caption).font(.caption).lineLimit(1)
-                    Spacer()
-                    Button("Kapat") { self.replyTo = nil }
-                }
-                .padding(.horizontal)
+                KozReplyPreview(
+                    message: replyTo,
+                    sender: replyTo.outgoing ? "Sen" : "Yanıt",
+                    onJump: {},
+                    onClose: { self.replyTo = nil }
+                )
+                .padding(.horizontal, 12)
             }
             if let query = MentionParse.query(in: mentionDraft) {
                 let names = MentionParse.suggestions(query: query, names: members.map(\.displayName))
