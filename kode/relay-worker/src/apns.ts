@@ -208,7 +208,7 @@ export function alertCopyForKind(kind: PushKind): { title: string; body: string;
     case "voice":
       return { title: "KODE", body: "Yeni Telsiz mesajı", threadId: "kode-dm" };
     case "nudge":
-      return { title: "KODE", body: "Sana bir titreşim gönderildi", threadId: "kode-nudge" };
+      return { title: "KODE", body: "Sana Lightning gönderildi ⚡", threadId: "kode-nudge" };
     case "group":
       return { title: "KODE", body: "Grubunda yeni bir mesaj var", threadId: "kode-group" };
     case "alan":

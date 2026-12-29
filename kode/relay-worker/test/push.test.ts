@@ -160,7 +160,7 @@ describe("sendAlertPush APNs wire format", () => {
       expect(headers.authorization?.startsWith("bearer ")).toBe(true);
       const sentBody = JSON.parse(String(calls[0]?.init?.body)) as { aps: { alert: { title: string; body: string }; sound: string; "content-available"?: number }; kodeKind: string };
       expect(sentBody.aps.alert.title).toBe("KODE");
-      expect(sentBody.aps.alert.body).toContain("titreşim");
+      expect(sentBody.aps.alert.body).toContain("Lightning");
       expect(sentBody.aps.sound).toBe("default");
       expect(sentBody.aps["content-available"]).toBe(1);
       expect(sentBody.kodeKind).toBe("nudge");
