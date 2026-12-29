@@ -139,6 +139,24 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             price: SparkStoreCatalog.yankiAvatarPrice
         ),
         SparkStoreItem(
+            id: SparkStoreCatalog.lopAvatarItemID,
+            title: SparkCharacterID.lop.displayName,
+            detail: SparkCharacterID.lop.bundleDetail,
+            price: SparkStoreCatalog.lopAvatarPrice
+        ),
+        SparkStoreItem(
+            id: SparkStoreCatalog.minderAvatarItemID,
+            title: SparkCharacterID.minder.displayName,
+            detail: SparkCharacterID.minder.bundleDetail,
+            price: SparkStoreCatalog.minderAvatarPrice
+        ),
+        SparkStoreItem(
+            id: SparkStoreCatalog.sakalAvatarItemID,
+            title: SparkCharacterID.sakal.displayName,
+            detail: SparkCharacterID.sakal.bundleDetail,
+            price: SparkStoreCatalog.sakalAvatarPrice
+        ),
+        SparkStoreItem(
             id: SparkStoreCatalog.sparkAvatarItemID,
             title: "Spark avatar",
             detail: "Animasyonlu profil ve kendi çerçevesi",
@@ -148,6 +166,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     var memberAvatarFiles: [String: String] = UserDefaults.standard.dictionary(forKey: "kode.memberAvatarFiles") as? [String: String] ?? [:]
     var memberAvatarPreset: [String: String] = UserDefaults.standard.dictionary(forKey: "kode.memberAvatarPreset") as? [String: String] ?? [:]
     var memberAvatarFrame: [String: String] = UserDefaults.standard.dictionary(forKey: "kode.memberAvatarFrame") as? [String: String] ?? [:]
+    var memberAvatarPose: [String: Int] = UserDefaults.standard.dictionary(forKey: "kode.memberAvatarPose") as? [String: Int] ?? [:]
     @Published var sparkCollectTick = 0
     @Published var pendingOpenGroupID: String?
     @Published var pendingOpenAlanID: String?
@@ -422,6 +441,13 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         return nil
     }
 
+    func avatarPose(for character: SparkCharacterID, personID: String? = nil, name: String = "", callIdentity: String? = nil) -> Int {
+        guard let resolved = resolvedPersonID(personID: personID, name: name, callIdentity: callIdentity) else { return 0 }
+        if resolved == kodeID { return profile.ozelPose(for: character) }
+        if let contact = contacts.first(where: { $0.id == resolved }) { return contact.avatarPose ?? 0 }
+        return memberAvatarPose[resolved] ?? 0
+    }
+
     var sparkAvatarMotionEnabled: Bool {
         !settings.reduceMotion && !UIAccessibility.isReduceMotionEnabled
     }
@@ -467,6 +493,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             case .pera: $0.peraFrameStyle = style.rawValue
             case .kaptan: $0.kaptanFrameStyle = style.rawValue
             case .yanki: $0.yankiFrameStyle = style.rawValue
+            case .lop, .minder, .sakal: $0.ozelFrameStyles[character.rawValue] = style.rawValue
             }
         }
         refreshAdminAlanMistikStyles()
@@ -486,10 +513,22 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             case .pera: $0.peraInviteCardStyle = style.rawValue
             case .kaptan: $0.kaptanInviteCardStyle = style.rawValue
             case .yanki: $0.yankiInviteCardStyle = style.rawValue
+            case .lop, .minder, .sakal: $0.ozelInviteCardStyles[character.rawValue] = style.rawValue
             }
         }
         refreshAdminAlanMistikStyles()
         toast = "Davet kartı: \(style.title)"
+    }
+
+    /// ÖZEL karakterin profil pozu. Dokununca anında kaydedilir.
+    func setOzelPose(_ pose: OzelSparkPose) {
+        let character = pose.character
+        guard ownsSparkCharacter(character) else {
+            toast = "Bu poz \(character.displayName) paketiyle açılır"
+            return
+        }
+        updateProfile { $0.ozelPoses[character.rawValue] = pose.index }
+        toast = "Poz kaydedildi: \(pose.title)"
     }
 
     /// Kaptan Tuş'un ikinci profil fotoğrafı (piyano sahnesi). Dokununca anında kaydedilir.
@@ -1843,7 +1882,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             id: kodeID,
             preset: profile.avatarPreset.rawValue,
             frame: profile.effectiveAvatarFrame,
-            photoB64: settings.shareAvatar ? (profileThumbnail()?.base64EncodedString() ?? "") : nil
+            photoB64: settings.shareAvatar ? (profileThumbnail()?.base64EncodedString() ?? "") : nil,
+            pose: profile.effectiveAvatarPose
         )
         guard let data = try? JSONEncoder().encode(card), let text = String(data: data, encoding: .utf8) else { return }
         for group in groups {
@@ -1860,6 +1900,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     func applyMemberAvatar(_ wire: MemberAvatarWire) {
         memberAvatarPreset[wire.id] = wire.preset
         if let frame = wire.frame { memberAvatarFrame[wire.id] = frame } else { memberAvatarFrame.removeValue(forKey: wire.id) }
+        if let pose = wire.pose { memberAvatarPose[wire.id] = pose } else { memberAvatarPose.removeValue(forKey: wire.id) }
         if SparkStoreCatalog.isSparkPremiumPreset(wire.preset) {
             if let old = memberAvatarFiles[wire.id] { vault.deleteBlob(old) }
             memberAvatarFiles.removeValue(forKey: wire.id)
@@ -1875,6 +1916,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         UserDefaults.standard.set(memberAvatarFiles, forKey: "kode.memberAvatarFiles")
         UserDefaults.standard.set(memberAvatarPreset, forKey: "kode.memberAvatarPreset")
         UserDefaults.standard.set(memberAvatarFrame, forKey: "kode.memberAvatarFrame")
+        UserDefaults.standard.set(memberAvatarPose, forKey: "kode.memberAvatarPose")
         objectWillChange.send()
     }
 
@@ -1900,6 +1942,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             contact.avatarPreset = "anonim"
             contact.profileCoverStyle = nil
             contact.profileCoverEnabled = false
+            contact.avatarPose = nil
             contact.callWallpaperStyle = nil
             contact.callWallpaperEnabled = false
         } else {
@@ -1907,6 +1950,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 contact.avatarPreset = style
             }
             contact.avatarFrame = shared.avatarFrame ?? AvatarPreset.parse(contact.avatarPreset).frameID
+            if shared.avatarPose != nil || shared.avatarFrame != nil {
+                contact.avatarPose = shared.avatarPose
+            }
             if let frame = shared.avatarFrame, !frame.isEmpty {
                 contact.mistikFrameStyle = frame
             }
@@ -5200,6 +5246,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         memberAvatarFiles = [:]
         memberAvatarPreset = [:]
         memberAvatarFrame = [:]
+        memberAvatarPose = [:]
         profile = ProfileState()
         settings = KODESettings()
         invite = nil

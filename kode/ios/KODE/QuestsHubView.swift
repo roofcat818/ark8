@@ -769,6 +769,8 @@ struct SparkCharacterUpgradeOverlay: View {
                         kaptanUpgrades(t: t)
                     case .yanki:
                         yankiUpgrades(t: t)
+                    case .lop, .minder, .sakal:
+                        OzelUpgradeOverlay(character: character, activeUpgradeIDs: activeUpgradeIDs, size: size, t: t)
                     }
                 }
                 .allowsHitTesting(false)

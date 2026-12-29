@@ -269,7 +269,8 @@ struct ContactProfileSheet: View {
                                 character: sparkChar,
                                 frameStyle: peerFrame,
                                 size: 108,
-                                animated: peerAnimated
+                                animated: peerAnimated,
+                                ozelPose: live.avatarPose ?? 0
                             )
                             .padding(.top, live.effectiveProfileCover != nil ? -64 : 0)
                         }

@@ -40,6 +40,7 @@ extension SparkCharacterID {
         case .pera: return [PeraPalette.pink, PeraPalette.crimson, PeraPalette.sky]
         case .kaptan: return [KaptanPalette.paperGold, KaptanPalette.turquoise, KaptanPalette.emeraldBrow]
         case .yanki: return [YankiPalette.cobalt, YankiPalette.roseHair, YankiPalette.crimsonPetal]
+        case .lop, .minder, .sakal: return OzelPalette.of(self).accents
         }
     }
 
@@ -50,6 +51,7 @@ extension SparkCharacterID {
         case .pera: return PeraPalette.pink
         case .kaptan: return KaptanPalette.paperGold
         case .yanki: return YankiPalette.cobalt
+        case .lop, .minder, .sakal: return OzelPalette.of(self).primary
         }
     }
 
@@ -60,6 +62,7 @@ extension SparkCharacterID {
         case .pera: return PeraPalette.sky
         case .kaptan: return KaptanPalette.turquoise
         case .yanki: return YankiPalette.roseHair
+        case .lop, .minder, .sakal: return OzelPalette.of(self).secondary
         }
     }
 }
@@ -75,6 +78,7 @@ struct SparkCharacterBadge: View {
     var interactive: Bool = false
     var frameStyle: SparkFrameStyle? = nil
     var showsSavedScene: Bool = false
+    var ozelPose: Int? = nil
 
     var body: some View {
         let resolved = frameStyle ?? character.defaultFrameStyle
@@ -115,6 +119,8 @@ struct SparkCharacterBadge: View {
                 interactive: interactive,
                 frameStyle: resolved
             )
+        case .lop, .minder, .sakal:
+            OzelProfileBadge(character: character, size: size, animated: animated, interactive: interactive, frameStyle: resolved, pose: ozelPose)
         }
     }
 }
@@ -775,6 +781,8 @@ struct SparkUnlockCelebrationOverlay: View {
             rareCelebration(.kaptan)
         case .yanki:
             rareCelebration(.yanki)
+        case .lop, .minder, .sakal:
+            OzelUnlockCelebration(character: character, reduceMotionSetting: reduceMotionSetting, onDismiss: onDismiss)
         }
     }
 
@@ -1123,6 +1131,8 @@ struct SparkCallBackdrop: View {
             RareCallBackdrop(character: .kaptan, quiet: quiet)
         case .yanki:
             RareCallBackdrop(character: .yanki, quiet: quiet)
+        case .lop, .minder, .sakal:
+            OzelCallBackdrop(character: character, quiet: quiet)
         }
     }
 }
@@ -1248,6 +1258,8 @@ struct SparkCallStageView: View {
             RareCallStageView(character: .kaptan, size: size, quiet: quiet, ringing: ringing, settled: settled)
         case .yanki:
             RareCallStageView(character: .yanki, size: size, quiet: quiet, ringing: ringing, settled: settled)
+        case .lop, .minder, .sakal:
+            OzelCallStageView(character: character, size: size, quiet: quiet, ringing: ringing, settled: settled)
         }
     }
 }
@@ -1308,6 +1320,17 @@ struct SparkNudgeFloodOverlay: View {
         .init(id: 13, asset: "PeraPose_selam", xFrac: 0.88, yFrac: 0.85, size: 80, rotation: -18, wobbleAmp: 12, inverted: false),
     ]
 
+    /// ÖZEL karakterlerin Lightning şovu: tam boy pozlar ve çıkartmalar ekrana saçılır.
+    private static func ozelSlots(for character: SparkCharacterID) -> [FloodSlot] {
+        let fulls = OzelSparkPose.all(for: character).map(\.fullAsset)
+        let stickers = SparkSticker.all(for: character).map(\.assetName)
+        let assets = fulls + stickers
+        guard !assets.isEmpty else { return [] }
+        return dumanSlots.enumerated().map { idx, slot in
+            FloodSlot(id: slot.id, asset: assets[idx % assets.count], xFrac: slot.xFrac, yFrac: slot.yFrac, size: slot.size, rotation: slot.rotation, wobbleAmp: slot.wobbleAmp, inverted: false)
+        }
+    }
+
     var body: some View {
         switch character {
         case .mistik:
@@ -1334,6 +1357,15 @@ struct SparkNudgeFloodOverlay: View {
             KaptanNudgeShowOverlay(burst: burst, reduceMotionSetting: reduceMotionSetting)
         case .yanki:
             YankiNudgeShowOverlay(burst: burst, reduceMotionSetting: reduceMotionSetting)
+        case .lop, .minder, .sakal:
+            choreographedFlood(
+                slots: Self.ozelSlots(for: character),
+                primary: OzelPalette.of(character).primary,
+                secondary: OzelPalette.of(character).secondary,
+                tertiary: OzelPalette.of(character).accent,
+                bannerIcon: OzelPalette.symbol(character),
+                bannerTitle: "\(character.displayName) · \(burst.name) titretti!"
+            )
         }
     }
 
@@ -1361,6 +1393,12 @@ struct SparkNudgeFloodOverlay: View {
                     )
                     .ignoresSafeArea()
 
+                    if !reduceMotionSetting && character.isOzel {
+                        OzelAmbientParticles(character: character, t: t * 4, count: 28)
+                            .opacity(fading ? 0 : 1)
+                            .ignoresSafeArea()
+                    }
+
                     if !reduceMotionSetting {
                         ForEach(0..<3, id: \.self) { i in
                             let u = min(1.0, max(0, (t - Double(i) * 0.14) / 0.95))
@@ -1376,7 +1414,11 @@ struct SparkNudgeFloodOverlay: View {
                             let angle = Double(idx) / 18.0 * .pi * 2 + t * 0.35
                             let dist: CGFloat = launched ? CGFloat(min(1.0, t * 1.4)) * (135 + CGFloat(idx % 3) * 58) : 12
                             let col = idx % 3 == 0 ? primary : (idx % 3 == 1 ? secondary : tertiary)
-                            let sym = character == .duman
+                            let sym = character == .lop
+                                ? (idx.isMultiple(of: 2) ? "circle" : "drop.fill")
+                                : character == .sakal
+                                ? (idx.isMultiple(of: 2) ? "leaf.fill" : "circle.fill")
+                                : character == .duman
                                 ? (idx.isMultiple(of: 2) ? "flame.fill" : "sparkle")
                                 : (idx.isMultiple(of: 3) ? "heart.fill" : (idx.isMultiple(of: 2) ? "star.fill" : "sparkle"))
                             Image(systemName: sym)
@@ -1570,6 +1612,8 @@ struct SparkVibrationIcon: View {
                     .shadow(color: YankiPalette.cobalt.opacity(0.8), radius: 3)
             }
             .frame(width: side, height: side)
+        case .lop, .minder, .sakal:
+            OzelVibrationIcon(character: character, side: side)
         }
     }
 }
@@ -1700,6 +1744,9 @@ struct SparkAlanEmblemBadge: View {
         case .pera: return (0..<4).map { "PeraAlanAvatar_\($0)" }
         case .kaptan: return (0..<4).map { "KaptanAlanAvatar_\($0)" }
         case .yanki: return (0..<4).map { "YankiAlanAvatar_\($0)" }
+        case .lop: return (0..<4).map { "LopAlanAvatar_\($0)" }
+        case .minder: return (0..<4).map { "MinderAlanAvatar_\($0)" }
+        case .sakal: return (0..<4).map { "SakalAlanAvatar_\($0)" }
         }
     }
 
@@ -1710,6 +1757,9 @@ struct SparkAlanEmblemBadge: View {
         case .pera: return "PeraAlanAvatar_static"
         case .kaptan: return "KaptanAlanAvatar_static"
         case .yanki: return "YankiAlanAvatar_static"
+        case .lop: return "LopAlanAvatar_static"
+        case .minder: return "MinderAlanAvatar_static"
+        case .sakal: return "SakalAlanAvatar_static"
         }
     }
 
@@ -1720,6 +1770,7 @@ struct SparkAlanEmblemBadge: View {
         case .pera: return [PeraPalette.crimson, PeraPalette.roseGold, PeraPalette.sky, PeraPalette.crimson]
         case .kaptan: return [KaptanPalette.paperGold, KaptanPalette.turquoise, KaptanPalette.sunYellow, KaptanPalette.paperGold]
         case .yanki: return [YankiPalette.cobalt, YankiPalette.roseHair, YankiPalette.crimsonPetal, YankiPalette.cobalt]
+        case .lop, .minder, .sakal: return OzelPalette.of(character).accents + [OzelPalette.of(character).primary]
         }
     }
 
@@ -1769,6 +1820,8 @@ struct SparkProfileCoverView: View {
             KaptanAnimatedProfileCoverView(height: height, animated: animated, fadeToColor: fadeToColor)
         case .yankiMirror:
             YankiAnimatedProfileCoverView(height: height, animated: animated, fadeToColor: fadeToColor)
+        case .lopLagoon, .minderDusk, .sakalGrove:
+            OzelAnimatedProfileCoverView(style: style, height: height, animated: animated, fadeToColor: fadeToColor)
         default:
             standardCoverBody
         }
@@ -1861,6 +1914,7 @@ struct SparkHeroProfileAvatar: View {
     var interactive: Bool = false
     var unlockedUpgradeIDs: Set<String> = []
     var showsSavedScene: Bool = false
+    var ozelPose: Int? = nil
 
     var body: some View {
         let stageSize = size + 36
@@ -1957,7 +2011,8 @@ struct SparkHeroProfileAvatar: View {
                             size: size,
                             animated: animated,
                             interactive: false,
-                            frameStyle: frameStyle
+                            frameStyle: frameStyle,
+                            ozelPose: ozelPose
                         )
                     }
                 }

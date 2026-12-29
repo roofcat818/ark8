@@ -10,7 +10,9 @@ enum KODEAvatarStyle {
     case pera
     case kaptan
     case yanki
-
+    case lop
+    case minder
+    case sakal
     static func from(preset: String) -> KODEAvatarStyle {
         switch AvatarPreset.parse(preset) {
         case .mistik: return .mistik
@@ -18,6 +20,9 @@ enum KODEAvatarStyle {
         case .pera: return .pera
         case .kaptan: return .kaptan
         case .yanki: return .yanki
+        case .lop: return .lop
+        case .minder: return .minder
+        case .sakal: return .sakal
         case .spark: return .spark
         case .classicTwo: return .classicTwo
         case .classicOne: return .classicOne
@@ -47,6 +52,12 @@ struct KODEMascotAvatar: View {
             SparkCharacterBadge(character: .kaptan, size: size, animated: animated)
         } else if style == .yanki {
             SparkCharacterBadge(character: .yanki, size: size, animated: animated)
+        } else if style == .lop {
+            SparkCharacterBadge(character: .lop, size: size, animated: animated)
+        } else if style == .minder {
+            SparkCharacterBadge(character: .minder, size: size, animated: animated)
+        } else if style == .sakal {
+            SparkCharacterBadge(character: .sakal, size: size, animated: animated)
         } else {
             mascotBody
         }
@@ -113,6 +124,9 @@ struct KODEMascotAvatar: View {
             return [KaptanPalette.paperGold, KaptanPalette.turquoise, KaptanPalette.deepBg]
         case .yanki:
             return [YankiPalette.cobalt, YankiPalette.roseHair, YankiPalette.deepBg]
+        case .lop: return OzelPalette.of(.lop).background
+        case .minder: return OzelPalette.of(.minder).background
+        case .sakal: return OzelPalette.of(.sakal).background
         }
     }
 
@@ -125,6 +139,9 @@ struct KODEMascotAvatar: View {
         case .pera: return "eyes"
         case .kaptan: return "pianokeys"
         case .yanki: return "drop.fill"
+        case .lop: return "bubbles.and.sparkles.fill"
+        case .minder: return "heart.circle.fill"
+        case .sakal: return "cup.and.saucer.fill"
         }
     }
 }
