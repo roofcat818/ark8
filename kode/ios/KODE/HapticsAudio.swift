@@ -442,6 +442,17 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.44) { light.impactOccurred(intensity: 0.75) }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.70) { med.impactOccurred(intensity: 0.85) }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.00) { soft.impactOccurred(intensity: 0.65) }
+        case .lop, .minder, .sakal:
+            guard KODEHaptics.enabled else { return }
+            let light = UIImpactFeedbackGenerator(style: .light)
+            let med = UIImpactFeedbackGenerator(style: .medium)
+            light.prepare(); med.prepare()
+            let beats: [Double] = character == .lop ? [0.0, 0.1, 0.2, 0.3, 0.5] : (character == .minder ? [0.0, 0.22, 0.44] : [0.0, 0.18, 0.3, 0.6])
+            for (idx, delay) in beats.enumerated() {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                    if idx == beats.count - 1 { med.impactOccurred(intensity: 0.95) } else { light.impactOccurred(intensity: 0.8) }
+                }
+            }
         }
     }
 

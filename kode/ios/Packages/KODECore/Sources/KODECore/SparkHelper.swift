@@ -7,6 +7,9 @@ public enum SparkHelperVoice: String, Sendable, Equatable {
     case yanki
     case duman
     case pera
+    case lop
+    case minder
+    case sakal
 
     public static func from(character: SparkCharacterID?) -> SparkHelperVoice {
         switch character {
@@ -15,6 +18,9 @@ public enum SparkHelperVoice: String, Sendable, Equatable {
         case .yanki: return .yanki
         case .duman: return .duman
         case .pera: return .pera
+        case .lop: return .lop
+        case .minder: return .minder
+        case .sakal: return .sakal
         case .none: return .klasik
         }
     }
@@ -292,6 +298,9 @@ public enum SparkHelper {
         case .yanki: return "Yankı: \(other)"
         case .duman: return "Duman: \(other)"
         case .pera: return "Pera: \(other)"
+        case .lop: return "Löp: \(other)"
+        case .minder: return "Minder Bey: \(other)"
+        case .sakal: return "Sakal: \(other)"
         case .klasik: return other
         }
     }

@@ -286,6 +286,7 @@ struct MemberAvatarWire: Codable {
     var preset: String
     var frame: String?
     var photoB64: String?
+    var pose: Int? = nil
 }
 
 struct FeedReactWire: Codable {

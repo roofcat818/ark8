@@ -437,6 +437,93 @@ public struct SparkCharacterUpgrade: Identifiable, Codable, Equatable, Hashable,
             detail: "Parıltılı siyah kedi yoldaşı silüeti ve ay ışığı halesi.",
             symbolName: "moon.stars.fill"
         ),
+
+        // Dilbaz Löp
+        SparkCharacterUpgrade(
+            id: "lop_coral_crown",
+            character: .lop,
+            requiredLevel: 2,
+            kind: .accessory,
+            title: "Mercan Tacı",
+            detail: "Başının üstünde parlayan minik mercan tacı aksesuarı.",
+            symbolName: "crown.fill"
+        ),
+        SparkCharacterUpgrade(
+            id: "lop_bubble_trail",
+            character: .lop,
+            requiredLevel: 4,
+            kind: .movement,
+            title: "Kabarcık İzi",
+            detail: "Etrafında yükselen turkuaz kabarcıklar hareketi.",
+            symbolName: "bubbles.and.sparkles"
+        ),
+        SparkCharacterUpgrade(
+            id: "lop_pearl_orb",
+            character: .lop,
+            requiredLevel: 6,
+            kind: .accessory,
+            title: "İnci Küresi",
+            detail: "Yanında süzülen parlak lagün incisi aksesuarı.",
+            symbolName: "circle.circle.fill"
+        ),
+
+        // Minder Bey
+        SparkCharacterUpgrade(
+            id: "minder_bowtie",
+            character: .minder,
+            requiredLevel: 2,
+            kind: .accessory,
+            title: "Kırmızı Papyon",
+            detail: "Ördek dudakların altında şık kırmızı papyon aksesuarı.",
+            symbolName: "suit.diamond.fill"
+        ),
+        SparkCharacterUpgrade(
+            id: "minder_heart_hop",
+            character: .minder,
+            requiredLevel: 4,
+            kind: .movement,
+            title: "Kalpli Zıplayış",
+            detail: "İki yanında zıplayan küçük kalpler hareketi.",
+            symbolName: "heart.fill"
+        ),
+        SparkCharacterUpgrade(
+            id: "minder_lamp_glow",
+            character: .minder,
+            requiredLevel: 6,
+            kind: .accessory,
+            title: "Lamba Işığı",
+            detail: "Akşam odasından sıcak lamba halesi aksesuarı.",
+            symbolName: "lamp.desk.fill"
+        ),
+
+        // Keyifçi Sakal
+        SparkCharacterUpgrade(
+            id: "sakal_leaf_hat",
+            character: .sakal,
+            requiredLevel: 2,
+            kind: .accessory,
+            title: "Yaprak Şapkası",
+            detail: "Turuncu perçemlerin arasında yeşil yaprak aksesuarı.",
+            symbolName: "leaf.circle.fill"
+        ),
+        SparkCharacterUpgrade(
+            id: "sakal_steam_swirl",
+            character: .sakal,
+            requiredLevel: 4,
+            kind: .movement,
+            title: "Buhar Kıvrımı",
+            detail: "İki yandan yükselen kahve buharı hareketi.",
+            symbolName: "wind"
+        ),
+        SparkCharacterUpgrade(
+            id: "sakal_golden_mandarin",
+            character: .sakal,
+            requiredLevel: 6,
+            kind: .accessory,
+            title: "Altın Mandalina",
+            detail: "Yanında dönen parlak mandalina aksesuarı.",
+            symbolName: "sun.max.fill"
+        ),
     ]
 
     public static func upgrades(for character: SparkCharacterID) -> [SparkCharacterUpgrade] {

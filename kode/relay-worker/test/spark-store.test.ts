@@ -11,6 +11,13 @@ import {
   SPARK_AVATAR_PERA_PRICE,
   SPARK_AVATAR_KAPTAN_PRICE,
   SPARK_AVATAR_YANKI_PRICE,
+  SPARK_AVATAR_OZEL_PRICE_FINAL,
+  SPARK_AVATAR_LOP_ITEM,
+  SPARK_AVATAR_LOP_PRICE,
+  SPARK_AVATAR_MINDER_ITEM,
+  SPARK_AVATAR_MINDER_PRICE,
+  SPARK_AVATAR_SAKAL_ITEM,
+  SPARK_AVATAR_SAKAL_PRICE,
   SPARK_AVATAR_PRICE,
 } from "../src/sparkstore";
 import { makeIdentity, signedJson } from "./helpers";
@@ -53,6 +60,9 @@ describe("Spark store purchases", () => {
       { id: SPARK_AVATAR_PERA_ITEM, price: SPARK_AVATAR_PERA_PRICE },
       { id: SPARK_AVATAR_KAPTAN_ITEM, price: SPARK_AVATAR_KAPTAN_PRICE },
       { id: SPARK_AVATAR_YANKI_ITEM, price: SPARK_AVATAR_YANKI_PRICE },
+      { id: SPARK_AVATAR_LOP_ITEM, price: SPARK_AVATAR_LOP_PRICE },
+      { id: SPARK_AVATAR_MINDER_ITEM, price: SPARK_AVATAR_MINDER_PRICE },
+      { id: SPARK_AVATAR_SAKAL_ITEM, price: SPARK_AVATAR_SAKAL_PRICE },
     ]);
 
     const broke = await signedJson(buyer, "/v1/store/purchase", { item: SPARK_AVATAR_ITEM, requestId: "req-broke-01" });
@@ -170,5 +180,28 @@ describe("Spark store purchases", () => {
     expect(yankiRes.owned).toContain(SPARK_AVATAR_KAPTAN_ITEM);
     expect(yankiRes.owned).toContain(SPARK_AVATAR_YANKI_ITEM);
     expect(yankiRes.balance).toBe(0);
+  });
+
+  it("sells the three ÖZEL characters independently at the test price", async () => {
+    expect(SPARK_AVATAR_OZEL_PRICE_FINAL).toBe(75);
+    const author = await makeIdentity();
+    const actor = await makeIdentity();
+    const items = [
+      [SPARK_AVATAR_LOP_ITEM, SPARK_AVATAR_LOP_PRICE],
+      [SPARK_AVATAR_MINDER_ITEM, SPARK_AVATAR_MINDER_PRICE],
+      [SPARK_AVATAR_SAKAL_ITEM, SPARK_AVATAR_SAKAL_PRICE],
+    ] as const;
+    const owned: string[] = [];
+    for (const [index, [item, price]] of items.entries()) {
+      expect(price).toBe(1);
+      const ready = await grantSpark(author, actor, `storeparentozel0${index}`);
+      if (!ready) return;
+      const buy = await signedJson(author, "/v1/store/purchase", { item, requestId: `req-ozel-000${index}` });
+      expect(buy.status).toBe(200);
+      const res = (await buy.json()) as { owned: string[]; balance: number };
+      owned.push(item);
+      expect([...res.owned].sort()).toEqual([...owned].sort());
+      expect(res.balance).toBe(0);
+    }
   });
 });

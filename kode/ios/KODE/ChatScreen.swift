@@ -1823,7 +1823,8 @@ struct ContactDetailSheet: View {
                             character: sparkChar,
                             frameStyle: peerFrame,
                             size: 118,
-                            animated: peerAnimated
+                            animated: peerAnimated,
+                            ozelPose: live.avatarPose ?? 0
                         )
                     }
                     .padding(.top, live.effectiveProfileCover != nil ? -90 : 0)

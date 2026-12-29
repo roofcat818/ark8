@@ -16,6 +16,8 @@ public struct SharedProfile: Codable, Equatable, Sendable {
     public var aboutHidden: Bool
     public var nowPlaying: NowPlayingTrack?
     public var lastSeen: Double?
+    /// ÖZEL Spark karakterinin seçili profil pozu.
+    public var avatarPose: Int? = nil
 
     public init(
         displayName: String,

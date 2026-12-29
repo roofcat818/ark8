@@ -564,6 +564,8 @@ struct InviteCard: View {
             return [YankiPalette.catGold, YankiPalette.cobalt, YankiPalette.roseHair]
         case .yankiPetals:
             return [YankiPalette.crimsonPetal, YankiPalette.roseHair, YankiPalette.cobalt]
+        case .lopLagoon, .lopTongue, .lopZigzag, .minderCushion, .minderLips, .minderDusk, .sakalGrove, .sakalCoffee, .sakalPurple:
+            return OzelPalette.cardColors(effectiveCardStyle)
         }
     }
 
@@ -602,6 +604,8 @@ struct InviteCard: View {
                 LinearGradient(colors: [Color(hex: "15131E"), Color(hex: "111F2D"), Color(hex: "1C1524")], startPoint: .topLeading, endPoint: .bottomTrailing)
             case .yankiPetals:
                 LinearGradient(colors: [Color(hex: "26121C"), Color(hex: "151B2C"), Color(hex: "0F2030")], startPoint: .topLeading, endPoint: .bottomTrailing)
+            case .lopLagoon, .lopTongue, .lopZigzag, .minderCushion, .minderLips, .minderDusk, .sakalGrove, .sakalCoffee, .sakalPurple:
+                OzelInviteCardBackground(style: effectiveCardStyle)
             }
         }
     }
@@ -1378,7 +1382,7 @@ extension AppModel {
             }
             if let character = activeSparkCharacter {
                 let piano = character == .kaptan && profile.kaptanPianoScene
-                return .asset(Self.sparkProfilePhotoAsset(character, kaptanPiano: piano))
+                return .asset(Self.sparkProfilePhotoAsset(character, kaptanPiano: piano, ozelPose: profile.ozelPose(for: character)))
             }
             return .kodeLogo
         }
@@ -1388,7 +1392,7 @@ extension AppModel {
                 return .photo(image)
             }
             if let character = contact.effectiveSparkCharacter {
-                return .asset(Self.sparkProfilePhotoAsset(character, kaptanPiano: false))
+                return .asset(Self.sparkProfilePhotoAsset(character, kaptanPiano: false, ozelPose: contact.avatarPose ?? 0))
             }
             return .kodeLogo
         }
@@ -1397,19 +1401,20 @@ extension AppModel {
             return .photo(image)
         }
         if let character = SparkStoreCatalog.character(forPreset: avatarPreset(personID: personID, name: name)) {
-            return .asset(Self.sparkProfilePhotoAsset(character, kaptanPiano: false))
+            return .asset(Self.sparkProfilePhotoAsset(character, kaptanPiano: false, ozelPose: avatarPose(for: character, personID: personID, name: name)))
         }
         return .kodeLogo
     }
 
     /// Profil kartındaki büyük avatarla aynı görsel: nadir karakterlerde tam sahne, diğerlerinde karakter avatarı.
-    static func sparkProfilePhotoAsset(_ character: SparkCharacterID, kaptanPiano: Bool) -> String {
+    static func sparkProfilePhotoAsset(_ character: SparkCharacterID, kaptanPiano: Bool, ozelPose: Int = 0) -> String {
         switch character {
         case .mistik: return "MistikAvatar_static"
         case .duman: return "DumanAvatar_static"
         case .pera: return "PeraAvatar_static"
         case .kaptan: return kaptanPiano ? "KaptanFull_piano" : "KaptanFull_boat"
         case .yanki: return "YankiAvatar_cat"
+        case .lop, .minder, .sakal: return OzelSparkPose.resolved(ozelPose, for: character)?.fullAsset ?? ""
         }
     }
 }

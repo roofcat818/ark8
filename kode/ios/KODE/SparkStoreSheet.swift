@@ -14,6 +14,7 @@ struct SparkStoreSheet: View {
     enum StoreFilter: String, CaseIterable, Identifiable {
         case all = "Tümü"
         case rare = "Nadir"
+        case ozel = "Özel"
         case standard = "Karakterler"
         case classic = "Klasik"
         var id: String { rawValue }
@@ -244,6 +245,20 @@ struct SparkStoreSheet: View {
                 }
             }
 
+            if storeFilter == .all || storeFilter == .ozel {
+                storeSectionHeader(
+                    title: "ÖZEL SPARK PAKETLERİ",
+                    badge: "\(SparkCharacterID.ozelCases.count) Paket",
+                    titleColor: Color(hex: "2DD4BF"),
+                    badgeColor: Color(hex: "2DD4BF")
+                )
+                .padding(.top, storeFilter == .all ? 4 : 0)
+
+                ForEach(SparkCharacterID.ozelCases) { character in
+                    characterStoreCard(character)
+                }
+            }
+
             if storeFilter == .all || storeFilter == .standard {
                 storeSectionHeader(
                     title: "SPARK KARAKTER PAKETLERİ",
@@ -338,7 +353,7 @@ struct SparkStoreSheet: View {
                                 .foregroundStyle(Color(hex: "0C0F1B"))
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
-                                .background(Capsule().fill(Color(hex: "F5B544")))
+                                .background(Capsule().fill(character.isOzel ? Color(hex: "2DD4BF") : Color(hex: "F5B544")))
                         }
                         if owned {
                             Text(using ? "Aktif" : "Sahipsin")
@@ -534,6 +549,10 @@ struct SparkStoreSheet: View {
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
                             .stroke(borderCol.opacity(0.45), lineWidth: 1)
                     )
+
+                    if character.isOzel {
+                        OzelPosePicker(character: character)
+                    }
 
                     Text("\(frames.count) Özel Profil Çerçevesi")
                         .font(.caption2.weight(.bold))
@@ -883,6 +902,10 @@ Alan Arması: \(ch.alanEmblemTitle)
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(borderCol.opacity(0.38), lineWidth: 1))
 
+            if ch.isOzel {
+                OzelPosePicker(character: ch)
+            }
+
             // 2b. Call Screen Animation + Fixed Answered Wallpaper Picker (selectable across owned characters!)
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
@@ -1198,6 +1221,8 @@ Alan Arması: \(ch.alanEmblemTitle)
             return LinearGradient(colors: [KaptanPalette.paperGold, KaptanPalette.turquoise], startPoint: .leading, endPoint: .trailing)
         case .yanki:
             return LinearGradient(colors: [YankiPalette.cobalt, YankiPalette.roseHair], startPoint: .leading, endPoint: .trailing)
+        case .lop, .minder, .sakal:
+            return LinearGradient(colors: [OzelPalette.of(character).primary, OzelPalette.of(character).secondary], startPoint: .leading, endPoint: .trailing)
         }
     }
 
@@ -1208,6 +1233,7 @@ Alan Arması: \(ch.alanEmblemTitle)
         case .pera: return PeraPalette.pink
         case .kaptan: return KaptanPalette.paperGold
         case .yanki: return YankiPalette.cobalt
+        case .lop, .minder, .sakal: return OzelPalette.of(character).primary
         }
     }
 
@@ -1229,6 +1255,8 @@ Alan Arması: \(ch.alanEmblemTitle)
         case .yankiMirror: return LinearGradient(colors: [YankiPalette.cobalt, YankiPalette.waterGlow], startPoint: .topLeading, endPoint: .bottomTrailing)
         case .yankiCat: return LinearGradient(colors: [Color(hex: "1E293B"), YankiPalette.catGold], startPoint: .topLeading, endPoint: .bottomTrailing)
         case .yankiPetals: return LinearGradient(colors: [YankiPalette.crimsonPetal, YankiPalette.roseHair], startPoint: .topLeading, endPoint: .bottomTrailing)
+        case .lopLagoon, .lopTongue, .lopZigzag, .minderCushion, .minderLips, .minderDusk, .sakalGrove, .sakalCoffee, .sakalPurple:
+            return LinearGradient(colors: OzelPalette.cardColors(style), startPoint: .topLeading, endPoint: .bottomTrailing)
         }
     }
 
