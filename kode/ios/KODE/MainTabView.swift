@@ -3,11 +3,18 @@ import UIKit
 
 struct MainTabView: View {
     @EnvironmentObject var model: AppModel
+    @State private var keyboardOpen = false
+    @State private var statusMenuOpen = false
+    @State private var showStatusSheet = false
+
+    private var showsChrome: Bool {
+        !model.hidesTabBar && !(model.selectedTab == 2 && model.showWorldViewer)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
-            if !model.hidesTabBar && !(model.selectedTab == 2 && model.showWorldViewer) {
-                KODEPersistentTopBar()
+            if showsChrome {
+                KODEPersistentTopBar(statusMenuOpen: $statusMenuOpen)
             }
             if model.showsMiniMasaBar {
                 MiniMasaBar()
@@ -42,29 +49,67 @@ struct MainTabView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .clipped()
-        }
-        .animation(KODEMotion.fade, value: model.selectedTab)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !model.hidesTabBar {
+            if showsChrome && !keyboardOpen {
                 HStack(spacing: 4) {
                     tabButton(0, "Sohbetler", "bubble.left.and.text.bubble.right", badge: model.chatsUnreadTotal)
-                    tabButton(2, "KODE World", "globe.europe.africa", badge: model.questState.claimableCount)
+                    tabButton(2, "Spark", "sparkles", badge: model.questState.claimableCount)
                     tabButton(3, "Alanlar", "hexagon", badge: model.alanUnreadTotal)
                     tabButton(4, "Ayarlar", "gearshape")
                 }
                 .padding(6)
-                .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Color(hex: "181D2F")))
-                .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Koz.lineStrong, lineWidth: 1))
-                .shadow(color: .black.opacity(0.45), radius: 14, y: 6)
+                .background(Koz.fold(KozLayout.radiusBar, sharp: 8).fill(Koz.surface.opacity(0.82)))
+                .overlay(Koz.fold(KozLayout.radiusBar, sharp: 8).stroke(Koz.line, lineWidth: 1))
                 .padding(.horizontal, 12)
-                .padding(.top, 6)
+                .padding(.top, 8)
                 .padding(.bottom, 4)
-                .background(Koz.ink.ignoresSafeArea(edges: .bottom))
+                .kozChrome(.bottom)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
+        .overlay(alignment: .topTrailing) {
+            if statusMenuOpen && showsChrome {
+                ZStack(alignment: .topTrailing) {
+                    Color.black.opacity(0.25)
+                        .ignoresSafeArea()
+                        .onTapGesture { withAnimation(.easeOut(duration: 0.18)) { statusMenuOpen = false } }
+                    KozStatusDropdown(
+                        onClose: { withAnimation(.easeOut(duration: 0.18)) { statusMenuOpen = false } },
+                        onMore: { showStatusSheet = true }
+                    )
+                    .padding(.top, UIDevice.current.userInterfaceIdiom == .pad ? 70 : 62)
+                    .padding(.trailing, 12)
+                    .transition(.scale(scale: 0.9, anchor: .topTrailing).combined(with: .opacity))
+                }
+            }
+        }
+        .onChange(of: model.selectedTab) { _, _ in statusMenuOpen = false }
+        .sheet(isPresented: $showStatusSheet) { PresencePickerSheet() }
+        .animation(KODEMotion.fade, value: model.selectedTab)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { note in
+            let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
+            let open = (frame?.height ?? 300) > 120
+            guard open != keyboardOpen else { return }
+            withAnimation(.easeOut(duration: 0.2)) { keyboardOpen = open }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            guard keyboardOpen else { return }
+            withAnimation(.easeOut(duration: 0.2)) { keyboardOpen = false }
+        }
         .tint(model.palette.accent)
-        .onAppear { KODETabChrome.apply() }
-        .background(KozBackdrop())
+        .onAppear {
+            KODETabChrome.apply()
+            if !UserDefaults.standard.bool(forKey: "kode.profileFaceSync35") {
+                UserDefaults.standard.set(true, forKey: "kode.profileFaceSync35")
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) { model.broadcastProfile(force: true) }
+            }
+        }
+        .background {
+            if model.selectedTab == 2 && model.showWorldViewer {
+                Color(hex: "05080F").ignoresSafeArea()
+            } else {
+                KozBackdrop()
+            }
+        }
         .background(TabReselectHook {
             model.scrollToTopTick += 1
         })
@@ -153,7 +198,7 @@ struct MainTabView: View {
             VStack(spacing: 3) {
                 Group {
                     if index == 2 {
-                        KODEWorldIcon(size: 23, monochrome: !on)
+                        KozSparkTabIcon(active: on, balance: model.sparkCount)
                     } else {
                         Image(systemName: icon)
                             .font(.system(size: 18, weight: .semibold))
@@ -201,23 +246,33 @@ struct MainTabView: View {
 
 struct KODEPersistentTopBar: View {
     @EnvironmentObject var model: AppModel
+    @Binding var statusMenuOpen: Bool
 
     /// iPhone SE is 320pt wide. Shrink hit targets before anything can overlap.
     private var width: CGFloat { UIScreen.main.bounds.width }
     private var compact: Bool { width <= 375 }
-    private var iconSide: CGFloat { width <= 320 ? 34 : (compact ? 36 : 40) }
+    private var iconSide: CGFloat { width <= 320 ? 30 : (compact ? 33 : 36) }
     private var barHeight: CGFloat { UIDevice.current.userInterfaceIdiom == .pad ? 68 : (compact ? 58 : 62) }
-    private var logoSide: CGFloat { compact ? 28 : 32 }
-    private var headerAvatarSide: CGFloat { width <= 320 ? 30 : (compact ? 32 : 36) }
+    private var logoSide: CGFloat { width <= 320 ? 24 : (compact ? 27 : 30) }
+    private var headerAvatarSide: CGFloat { width <= 320 ? 28 : (compact ? 31 : 34) }
 
     var body: some View {
-        HStack(spacing: 10) {
-            kAvatar
-            Spacer(minLength: 4)
-            HStack(spacing: compact ? 6 : 8) {
+        HStack(spacing: compact ? 6 : 8) {
+            Button {
+                KODEHaptics.tap()
+                model.showFeedActivity = false
+                model.scrollToTopTick += 1
+            } label: {
+                KODELogo(size: logoSide)
+                    .frame(width: logoSide + 4, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(KODEPressButtonStyle())
+            .accessibilityLabel("KODE, başa dön")
+
+            HStack(spacing: 4) {
                 NowPlayingTopButton(side: iconSide)
-                    .background(RoundedRectangle(cornerRadius: iconSide * 0.35, style: .continuous).fill(Koz.layer))
-                    .overlay(RoundedRectangle(cornerRadius: iconSide * 0.35, style: .continuous).stroke(Koz.line, lineWidth: 1).allowsHitTesting(false))
+                    .background(RoundedRectangle(cornerRadius: iconSide * 0.35, style: .continuous).fill(Koz.raised.opacity(0.6)))
                 KozIconButton(icon: "bell", label: "Bildirimler", side: iconSide, badge: model.unreadActivityCount) {
                     model.showFeedActivity.toggle()
                 }
@@ -225,49 +280,139 @@ struct KODEPersistentTopBar: View {
                     FeedCreateTopButton(side: iconSide)
                 }
             }
+            .padding(3)
+            .background(Koz.fold(16, sharp: 5).fill(Koz.layer.opacity(0.7)))
+            .overlay(Koz.fold(16, sharp: 5).stroke(Koz.line, lineWidth: 1).allowsHitTesting(false))
+            .fixedSize()
+
+            Spacer(minLength: 2)
+            profileChip
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, compact ? 10 : 14)
         .frame(maxWidth: .infinity)
         .frame(height: barHeight)
-        .background(Koz.ink.ignoresSafeArea(edges: .top))
+        .kozChrome(.top)
     }
 
-    private var kAvatar: some View {
-        let shape = Koz.fold(24, sharp: 8)
-        return Button { model.showOwnProfileCard = true } label: {
-            HStack(spacing: compact ? 6 : 8) {
-                KODELogo(size: logoSide)
-                    .allowsHitTesting(false)
-                KAvatar(
-                    name: model.ownFeedAuthorName(),
-                    personID: model.kodeID,
-                    size: headerAvatarSide,
-                    animated: true
-                )
-                .allowsHitTesting(false)
+    private var profileChip: some View {
+        let status = model.profile.presence
+        let shape = UnevenRoundedRectangle(topLeadingRadius: 22, bottomLeadingRadius: 22, bottomTrailingRadius: 7, topTrailingRadius: 22, style: .continuous)
+        return HStack(spacing: 6) {
+            VStack(alignment: .trailing, spacing: 1) {
                 if width > 320 {
-                    VStack(alignment: .leading, spacing: 1) {
+                    Button { openProfile() } label: {
                         Text(model.ownNickname)
-                            .font(KozFont.body(13.5, weight: .bold, relativeTo: .subheadline))
+                            .font(KozFont.body(12.5, weight: .bold, relativeTo: .subheadline))
                             .foregroundStyle(Koz.paper)
                             .lineLimit(1)
-                        Text("Profil kartım")
-                            .font(KozFont.body(10.5, relativeTo: .caption2))
-                            .foregroundStyle(Koz.muted)
-                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                            .contentShape(Rectangle())
                     }
-                    .frame(maxWidth: compact ? 64 : 84, alignment: .leading)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Profil kartım")
                 }
+                Button {
+                    KODEHaptics.tap()
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) { statusMenuOpen.toggle() }
+                } label: {
+                    HStack(spacing: 3) {
+                        PresenceDot(status: status, size: 10)
+                        if width > 320 {
+                            Text(status.pillLabel)
+                                .font(KozFont.body(10.5, weight: .semibold, relativeTo: .caption2))
+                                .foregroundStyle(status.semanticColor)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                        }
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 7, weight: .heavy))
+                            .foregroundStyle(status.semanticColor)
+                            .rotationEffect(.degrees(statusMenuOpen ? 180 : 0))
+                    }
+                    .padding(.vertical, 3)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Durum: \(status.pillLabel), değiştir")
             }
-            .padding(.leading, 6)
-            .padding(.trailing, 12)
-            .frame(height: 48)
-            .background(shape.fill(LinearGradient(colors: [Color(hex: "232A44"), Color(hex: "171C2F")], startPoint: .topLeading, endPoint: .bottomTrailing)))
-            .overlay(shape.stroke(Koz.lineStrong, lineWidth: 1))
-            .contentShape(shape)
+            .frame(width: width <= 320 ? 30 : (compact ? 66 : 78))
+            Button { openProfile() } label: {
+                KAvatar(name: model.ownFeedAuthorName(), personID: model.kodeID, size: headerAvatarSide, animated: true)
+                    .allowsHitTesting(false)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(KODEPressButtonStyle())
+            .accessibilityLabel("Profil kartım")
         }
-        .buttonStyle(KODEPressButtonStyle())
-        .accessibilityLabel("Profil kartım")
+        .padding(.leading, 10)
+        .padding(.trailing, 5)
+        .frame(height: 46)
+        .background(shape.fill(LinearGradient(colors: [status.semanticColor.opacity(0.16), Koz.layer], startPoint: .leading, endPoint: .trailing)))
+        .overlay(shape.stroke(status.semanticColor.opacity(0.45), lineWidth: 1).allowsHitTesting(false))
+        .fixedSize()
+    }
+
+    private func openProfile() {
+        statusMenuOpen = false
+        model.showOwnProfileCard = true
+    }
+}
+
+/// Üst bardaki durum açılır menüsü.
+struct KozStatusDropdown: View {
+    @EnvironmentObject var model: AppModel
+    var onClose: () -> Void
+    var onMore: () -> Void
+
+    var body: some View {
+        VStack(spacing: 2) {
+            ForEach(PresenceStatus.switcherCases, id: \.self) { status in
+                let on = model.profile.presence == status
+                Button {
+                    KODEHaptics.selection()
+                    model.setPresence(status)
+                    onClose()
+                } label: {
+                    HStack(spacing: 10) {
+                        PresenceDot(status: status, size: 16)
+                        Text(status.turkishLabel)
+                            .font(KozFont.body(13.5, weight: on ? .bold : .medium))
+                            .foregroundStyle(on ? status.semanticColor : Koz.paper)
+                        Spacer(minLength: 8)
+                        if on {
+                            Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(status.semanticColor)
+                        }
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(height: 40)
+                    .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(on ? status.semanticColor.opacity(0.14) : Color.clear))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(KODEPressButtonStyle())
+            }
+            Rectangle().fill(Koz.line).frame(height: 1).padding(.vertical, 3)
+            Button {
+                onClose()
+                onMore()
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "slider.horizontal.3").font(.system(size: 13, weight: .semibold)).frame(width: 16)
+                    Text("Daha fazla…").font(KozFont.body(13, weight: .semibold))
+                    Spacer()
+                }
+                .foregroundStyle(Koz.apricot)
+                .padding(.horizontal, 10)
+                .frame(height: 38)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(KODEPressButtonStyle())
+        }
+        .padding(6)
+        .frame(width: 210)
+        .background(Koz.fold(18, sharp: 6).fill(Koz.surface))
+        .overlay(Koz.fold(18, sharp: 6).stroke(Koz.lineStrong, lineWidth: 1))
+        .shadow(color: .black.opacity(0.5), radius: 18, y: 8)
     }
 }
 
@@ -321,23 +466,6 @@ struct FeedCreateTopButton: View {
                 bounce = false
             }
         }
-    }
-}
-
-struct KODEEdgeFade: View {
-    enum Edge { case top, bottom }
-    let edge: Edge
-
-    var body: some View {
-        LinearGradient(
-            colors: edge == .top
-                ? [Color(hex: "0C0F1B").opacity(0.92), Color(hex: "0C0F1B").opacity(0)]
-                : [Color(hex: "0C0F1B").opacity(0), Color(hex: "0C0F1B").opacity(0.92)],
-            startPoint: .top,
-            endPoint: .bottom
-        )
-        .frame(height: 12)
-        .allowsHitTesting(false)
     }
 }
 
@@ -431,102 +559,3 @@ struct TabReselectHook: UIViewRepresentable {
     }
 }
 
-/// Custom colorful K-WORLD tab icon: vibrant violet/pink/gold/cyan globe with a tilted orbit ring and sparkles.
-private struct KWorldTabIcon: View {
-    var cutoutColor: Color = Color(hex: "151A2C")
-
-    static let globeGradient = LinearGradient(
-        colors: [
-            KODESparkPalette.violet,
-            KODESparkPalette.pink,
-            KODESparkPalette.gold,
-            KODESparkPalette.cyan,
-        ],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
-    )
-
-    static let orbitGradient = LinearGradient(
-        colors: [
-            KODESparkPalette.pink,
-            KODESparkPalette.gold,
-            KODESparkPalette.cyan,
-        ],
-        startPoint: .leading,
-        endPoint: .trailing
-    )
-
-    static let labelGradient = LinearGradient(
-        colors: [
-            KODESparkPalette.pink,
-            KODESparkPalette.violet,
-            KODESparkPalette.gold,
-            KODESparkPalette.cyan,
-        ],
-        startPoint: .leading,
-        endPoint: .trailing
-    )
-
-    var body: some View {
-        ZStack {
-            // Vibrant globe with carved latitude/longitude grid
-            ZStack {
-                Circle()
-                    .fill(Self.globeGradient)
-                // Central meridian oval + equator & parallels
-                Ellipse()
-                    .stroke(cutoutColor, lineWidth: 1.15)
-                    .frame(width: 7.2, height: 14.2)
-                Rectangle()
-                    .fill(cutoutColor)
-                    .frame(width: 14.5, height: 1.1)
-                Ellipse()
-                    .stroke(cutoutColor, lineWidth: 1.0)
-                    .frame(width: 15.5, height: 7.0)
-                    .offset(y: -4.8)
-                Ellipse()
-                    .stroke(cutoutColor, lineWidth: 1.0)
-                    .frame(width: 15.5, height: 7.0)
-                    .offset(y: 4.8)
-            }
-            .frame(width: 14.5, height: 14.5)
-            .clipShape(Circle())
-
-            // Tilted diagonal orbit ring (dark halo for separation + bright gradient arc)
-            Capsule()
-                .stroke(cutoutColor, lineWidth: 3.4)
-                .frame(width: 21.5, height: 5.4)
-                .rotationEffect(.degrees(-28))
-                .mask(
-                    Rectangle()
-                        .frame(width: 24, height: 12)
-                        .offset(y: 3.5)
-                        .rotationEffect(.degrees(-28))
-                )
-            Ellipse()
-                .stroke(Self.orbitGradient, lineWidth: 1.75)
-                .frame(width: 21.2, height: 5.8)
-                .rotationEffect(.degrees(-28))
-                .mask(
-                    Rectangle()
-                        .frame(width: 24, height: 12)
-                        .offset(y: 3.2)
-                        .rotationEffect(.degrees(-28))
-                )
-
-            // Upper-right gold sparkle
-            SparkEmblemShape()
-                .fill(KODESparkPalette.gold)
-                .frame(width: 6.5, height: 6.5)
-                .offset(x: 8.0, y: -6.4)
-
-            // Lower-left pink sparkle
-            SparkEmblemShape()
-                .fill(KODESparkPalette.pink)
-                .frame(width: 4.6, height: 4.6)
-                .offset(x: -8.2, y: 6.8)
-        }
-        .frame(width: 24, height: 20)
-        .drawingGroup()
-    }
-}

@@ -69,6 +69,7 @@ extension AppModel {
                 }
             }
         }
+        let personID = personID.map(canonicalPersonID)
         if personID == kodeID { return profileImage() }
         if let personID, let contact = contacts.first(where: { $0.id == personID }) {
             return contactImage(contact)
@@ -89,7 +90,13 @@ extension AppModel {
     func avatarPreset(personID: String? = nil, name: String = "", callIdentity: String? = nil) -> String {
         if let resolved = resolvedPersonID(personID: personID, name: name, callIdentity: callIdentity) {
             if resolved == kodeID { return profile.avatarPreset.rawValue }
-            if let contact = contacts.first(where: { $0.id == resolved }) { return contact.avatarPreset }
+            if let contact = contacts.first(where: { $0.id == resolved }) {
+                if !contact.avatarHidden, contact.avatarPreset == "anonim" || contact.avatarPreset.isEmpty,
+                   let member = memberAvatarPreset[resolved], ProfileFace.hasAvatar(preset: member) {
+                    return member
+                }
+                return contact.avatarPreset
+            }
             if let preset = memberAvatarPreset[resolved] { return preset }
         }
         return AvatarPreset.classicOne.rawValue
@@ -114,7 +121,7 @@ extension AppModel {
     }
 
     func resolvedPersonID(personID: String?, name: String, callIdentity: String?) -> String? {
-        if let personID, !personID.isEmpty { return personID }
+        if let personID, !personID.isEmpty { return canonicalPersonID(personID) }
         if let callIdentity {
             if callIdentity == localCallIdentity { return kodeID }
             if let contact = contacts.first(where: { callIdentityHex($0.signingPub) == callIdentity }) { return contact.id }
@@ -233,9 +240,15 @@ extension AppModel {
             preset: profile.avatarPreset.rawValue,
             frame: profile.effectiveAvatarFrame,
             photoB64: settings.shareAvatar ? (profileThumbnail()?.base64EncodedString() ?? "") : nil,
-            pose: profile.effectiveAvatarPose
+            pose: profile.effectiveAvatarPose,
+            face: ProfileFace.resolved(preset: profile.avatarPreset.rawValue, choice: profile.frontFace).rawValue
         )
         guard let data = try? JSONEncoder().encode(card), let text = String(data: data, encoding: .utf8) else { return }
+        // Aynı kartı her durum değişiminde yeniden yollamak röleyi gereksiz yere doldurur.
+        let targets = groups.map(\.id) + alanlar.flatMap { alan in alan.rooms.map { "\(alan.id):\($0.id)" } }
+        let signature = "\(card.preset)|\(card.frame ?? "")|\(card.pose ?? -1)|\(card.face ?? "")|\(card.photoB64 ?? "-")|\(targets.joined(separator: ","))"
+        guard signature != lastMemberAvatarSignature else { return }
+        lastMemberAvatarSignature = signature
         for group in groups {
             sendThreadPayload(threadID: "g:\(group.id)", mailbox: group.mailbox, key: group.key, retention: group.retention, text: text, replyTo: nil, kind: "avatar", groupID: group.id, storeLocal: false)
         }
@@ -251,6 +264,15 @@ extension AppModel {
         memberAvatarPreset[wire.id] = wire.preset
         if let frame = wire.frame { memberAvatarFrame[wire.id] = frame } else { memberAvatarFrame.removeValue(forKey: wire.id) }
         if let pose = wire.pose { memberAvatarPose[wire.id] = pose } else { memberAvatarPose.removeValue(forKey: wire.id) }
+        if let face = wire.face { memberAvatarFace[wire.id] = face } else { memberAvatarFace.removeValue(forKey: wire.id) }
+        if let idx = contacts.firstIndex(where: { $0.id == wire.id }), !contacts[idx].avatarHidden {
+            if contacts[idx].avatarPreset == "anonim" || contacts[idx].avatarPreset.isEmpty, ProfileFace.hasAvatar(preset: wire.preset) {
+                contacts[idx].avatarPreset = wire.preset
+                if let frame = wire.frame { contacts[idx].avatarFrame = frame }
+                contacts[idx].avatarPose = wire.pose
+            }
+            if let face = wire.face { contacts[idx].frontFace = face }
+        }
         if let b64 = wire.photoB64 {
             if b64.isEmpty {
                 if let old = memberAvatarFiles[wire.id] { vault.deleteBlob(old) }
@@ -264,6 +286,7 @@ extension AppModel {
         UserDefaults.standard.set(memberAvatarPreset, forKey: "kode.memberAvatarPreset")
         UserDefaults.standard.set(memberAvatarFrame, forKey: "kode.memberAvatarFrame")
         UserDefaults.standard.set(memberAvatarPose, forKey: "kode.memberAvatarPose")
+        UserDefaults.standard.set(memberAvatarFace, forKey: "kode.memberAvatarFace")
         objectWillChange.send()
     }
 
@@ -290,12 +313,14 @@ extension AppModel {
             contact.profileCoverStyle = nil
             contact.profileCoverEnabled = false
             contact.avatarPose = nil
+            contact.frontFace = nil
             contact.callWallpaperStyle = nil
             contact.callWallpaperEnabled = false
         } else {
             if let style = shared.avatarStyle, !style.isEmpty {
                 contact.avatarPreset = style
             }
+            if let face = shared.frontFace { contact.frontFace = face }
             contact.avatarFrame = shared.avatarFrame ?? AvatarPreset.parse(contact.avatarPreset).frameID
             if shared.avatarPose != nil || shared.avatarFrame != nil {
                 contact.avatarPose = shared.avatarPose

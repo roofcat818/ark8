@@ -240,7 +240,7 @@ struct KODEScreenBackground: ViewModifier {
     @EnvironmentObject var model: AppModel
     func body(content: Content) -> some View {
         content
-            .background(KozBackdrop())
+            .kozScreen()
     }
 }
 
@@ -726,7 +726,7 @@ struct KTopBar: View {
         }
         .padding(.horizontal, KODESpace.lg)
         .padding(.vertical, KODESpace.sm)
-        .background(model.palette.surface)
+        .kozChrome(.top)
     }
 }
 
@@ -761,6 +761,7 @@ struct KAvatar: View {
     var online: Bool? = nil
     var animated = false
     var staticRender = false
+    var face: ProfileFace? = nil
     @State private var glow = false
 
     var body: some View {
@@ -769,11 +770,11 @@ struct KAvatar: View {
         let sparkChar = SparkStoreCatalog.character(forPreset: presetRaw)
         let shouldAnimateAvatar = !staticRender && avatarMotionAllowed && !model.settings.reduceMotion && (animated || presetRaw == AvatarPreset.spark.rawValue || sparkChar != nil)
         let shouldAnimateFrame = !staticRender && avatarMotionAllowed && !model.settings.reduceMotion && (animated || presetRaw == AvatarPreset.spark.rawValue || sparkChar != nil)
-        // Spark avatarı balonda kalır; profil fotoğrafı ayrı tutulur ve profil kartından açılır.
-        let avatarImage = SparkStoreCatalog.isSparkPremiumPreset(presetRaw) ? nil : model.avatarImage(personID: personID, name: name, callIdentity: callIdentity)
+        let shownFace = face ?? model.profileFace(personID: personID, name: name, callIdentity: callIdentity)
+        let avatarImage = shownFace == .photo ? model.avatarImage(personID: personID, name: name, callIdentity: callIdentity) : nil
         // Spark characters (Mıstık, Kibritçi Duman, Tersyüz Pera) render as circular
         // badges inside the exact same avatar footprint everywhere (chats, feed, world, Alanlar).
-        let showsSparkCharacterBadge = avatarImage == nil
+        let showsSparkCharacterBadge = shownFace == .avatar
             && sparkChar != nil
             && !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let sparkCharAnimated = avatarMotionAllowed && !model.settings.reduceMotion
@@ -804,7 +805,7 @@ struct KAvatar: View {
                 }
                 .shadow(color: speaking ? Color(hex: "2DD4BF").opacity(glow ? 0.92 : 0.62) : .clear, radius: speaking ? max(8, size * 0.24) : 0)
             } else {
-            if !staticRender {
+            if !staticRender, shownFace == .avatar {
                 AvatarFrameRing(frameID: model.avatarFrame(personID: personID, name: name, callIdentity: callIdentity), size: size, animated: shouldAnimateFrame)
             }
             RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
@@ -815,9 +816,8 @@ struct KAvatar: View {
                         Image(uiImage: image)
                             .resizable()
                             .scaledToFill()
-                    } else if !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                              KODEAvatarStyle.from(preset: presetRaw) == .classicOne {
-                        KODEDefaultProfilePhoto()
+                    } else if shownFace == .photo, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || personID != nil {
+                        KODEDefaultProfilePhoto(seed: model.profilePhotoSeed(personID: personID, name: name, callIdentity: callIdentity))
                     } else if !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         KODEMascotAvatar(
                             style: KODEAvatarStyle.from(preset: presetRaw),
@@ -844,7 +844,9 @@ struct KAvatar: View {
                 .shadow(color: speaking ? Color(hex: "2DD4BF").opacity(glow ? 0.9 : 0.55) : .clear, radius: speaking ? max(10, size * 0.24) : 0)
             }
             if let online {
-                KODEPulseDot(active: online, size: max(8, size * 0.28))
+                PresenceDot(status: online ? .online : .offline, size: max(9, size * 0.26))
+                    .padding(1.5)
+                    .background(Circle().fill(model.palette.background))
                     .frame(width: size, height: size, alignment: .bottomTrailing)
             }
         }
@@ -1324,7 +1326,7 @@ enum ChatPreview {
         case .feedVideo: return message.text.isEmpty ? "Video" : message.text
         case .invite: return message.text.localizedCaseInsensitiveContains("grup") ? "Grup daveti" : "Alan daveti"
         case .nudge:
-            return message.outgoing ? "Lightning gönderdin" : "Lightning gönderdi"
+            return message.outgoing ? "Lightning gönderdin ⚡" : "Lightning gönderdi ⚡"
         default: break
         }
         let text = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1397,7 +1399,7 @@ struct NudgeSystemLine: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: sparkLine ? "sparkles" : "bolt.fill")
+            Image(systemName: "bolt.fill")
                 .font(.caption.weight(.bold))
                 .foregroundStyle(Koz.spark)
             Text(nudgeCaption)
@@ -1411,14 +1413,10 @@ struct NudgeSystemLine: View {
         .frame(maxWidth: .infinity)
     }
 
-    private var sparkLine: Bool {
-        if message.text.localizedCaseInsensitiveContains("spark") { return true }
-        return model.usesSparkAvatar(personID: personID)
-    }
-
     private var nudgeCaption: String {
-        if message.outgoing { return "Lightning gönderdin" }
-        return "Lightning gönderdi"
+        let base = message.outgoing ? "Lightning gönderdin" : "Lightning gönderdi"
+        let count = ChatTimeline.lightningCount(message)
+        return count > 1 ? "\(base) ×\(count)" : base
     }
 }
 
@@ -1459,7 +1457,7 @@ struct NudgeBurstOverlay: View {
                             .position(center)
                     }
                     ForEach(0..<14, id: \.self) { index in
-                        Image(systemName: "sparkle")
+                        Image(systemName: "bolt.fill")
                             .font(.system(size: index.isMultiple(of: 2) ? 16 : 11, weight: .bold))
                             .foregroundStyle(Color(hex: "FFF4C2"))
                             .position(

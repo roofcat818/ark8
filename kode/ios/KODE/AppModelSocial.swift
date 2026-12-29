@@ -368,8 +368,14 @@ extension AppModel {
             if storeLocal { markStatus(messageID, .failed) }
             return
         }
-        relay.put(mailbox: mailbox, id: Hex.encode(Data((0..<16).map { _ in UInt8.random(in: 0...255) })), blob: sealed) { [weak self] ok in
-            if storeLocal { self?.markStatus(messageID, ok ? .sent : .failed) }
+        let envelopeID = Hex.encode(Data((0..<16).map { _ in UInt8.random(in: 0...255) }))
+        if storeLocal && !settings.demoMode {
+            outbox.append(OutboxItem(messageID: messageID, mailbox: mailbox, envelopeID: envelopeID, blob: sealed, attempts: 0))
+            flushOutbox()
+        } else {
+            relay.put(mailbox: mailbox, id: envelopeID, blob: sealed) { [weak self] ok in
+                if storeLocal { self?.markStatus(messageID, ok ? .sent : .failed) }
+            }
         }
         if kind != "pin" && kind != "unpin" && kind != "pollVote" && kind != "reaction" && kind != "edit" && kind != "delete" && kind != "voiceListened" && kind != "avatar" {
             notifyThreadPush(
@@ -1019,7 +1025,8 @@ extension AppModel {
     func storyInviteCode(in caption: String) -> String? {
         let lower = caption.lowercased()
         guard lower.contains("kode://a/") || lower.contains("/a/") else { return nil }
-        return AlanInvite.code(from: caption)
+        let line = caption.split(separator: "\n").first { $0.lowercased().contains("/a/") }.map(String.init) ?? caption
+        return AlanInvite.code(from: line)
     }
 
     func visibleStoryCaption(_ caption: String) -> String {
@@ -1086,14 +1093,15 @@ extension AppModel {
         joinAlan(code: normalized)
     }
 
-    func publishFeed(caption: String, imageJPEG: Data?, story: Bool, alanInvite: KodeAlan? = nil) async -> Bool {
+    func publishFeed(caption: String, imageJPEG: Data?, story: Bool, alanInvite: KodeAlan? = nil, inviteHotspot: StoryInviteHotspot? = nil) async -> Bool {
         guard KodeLegal.termsAccepted else {
             toast = "Paylaşmak için Kullanım Koşulları'nı kabul etmelisin"
             return false
         }
         let kind = story ? "story" : "post"
+        let baseID = UUID().uuidString.replacingOccurrences(of: "-", with: "")
         let item = KodeFeedItem(
-            id: UUID().uuidString.replacingOccurrences(of: "-", with: ""),
+            id: inviteHotspot?.tagged(baseID) ?? baseID,
             authorID: kodeID,
             authorName: ownFeedAuthorName(),
             kind: kind,
@@ -1168,7 +1176,7 @@ extension AppModel {
         showWorldRules = false
     }
 
-    func publishWorldStory(caption: String, imageJPEG: Data, alanInvite: KodeAlan? = nil) async -> Bool {
+    func publishWorldStory(caption: String, imageJPEG: Data, alanInvite: KodeAlan? = nil, inviteHotspot: StoryInviteHotspot? = nil) async -> Bool {
         guard KodeLegal.termsAccepted else {
             toast = "Paylaşmak için Kullanım Koşulları'nı kabul etmelisin"
             return false
@@ -1182,7 +1190,8 @@ extension AppModel {
             toast = "Fotoğraf hazırlanamadı"
             return false
         }
-        let id = UUID().uuidString.replacingOccurrences(of: "-", with: "")
+        let baseID = UUID().uuidString.replacingOccurrences(of: "-", with: "")
+        let id = inviteHotspot?.tagged(baseID) ?? baseID
         var worldCaption = caption.trimmingCharacters(in: .whitespacesAndNewlines)
         if let alanInvite {
             publishAlanInvite(alanInvite)
@@ -1439,10 +1448,10 @@ extension AppModel {
             }
             if result.ok || result.code == "duplicate_spark" {
                 if live.kind == "story" {
-                    notifyFeedAuthor(live, kind: "spark", text: "hikâyene Lightning gönderdi")
-                    sendStoryCard(live, body: "Hikayene Lightning gönderdi", spark: true)
+                    notifyFeedAuthor(live, kind: "spark", text: "hikâyene Spark gönderdi")
+                    sendStoryCard(live, body: "Hikâyene Spark gönderdi ✨", spark: true)
                 } else {
-                    notifyFeedAuthor(live, kind: "spark", text: "gönderine Lightning gönderdi")
+                    notifyFeedAuthor(live, kind: "spark", text: "gönderine Spark gönderdi")
                 }
                 await refreshFeedReactions(live)
                 await refreshSparkCount()
@@ -1665,6 +1674,7 @@ extension AppModel {
         updateProfile {
             $0.avatarPreset = targetPreset
             $0.avatarSymbol = targetPreset.symbol
+            $0.frontFace = ProfileFace.avatar.rawValue
         }
         toast = targetPreset.sparkCharacter.map { "\($0.displayName) kullanılıyor" } ?? "Spark avatar kullanılıyor"
     }
@@ -1677,6 +1687,7 @@ extension AppModel {
         updateProfile {
             $0.avatarPreset = preset
             $0.avatarSymbol = preset.symbol
+            $0.frontFace = preset == .classicOne ? ProfileFace.photo.rawValue : ProfileFace.avatar.rawValue
         }
     }
 
@@ -1734,9 +1745,10 @@ extension AppModel {
     }
 
     func feedAuthorImage(_ item: KodeFeedItem) -> UIImage? {
-        if item.authorID == kodeID { return profile.avatarPreset.isSparkPremium ? nil : profileImage() }
-        guard let contact = contacts.first(where: { $0.id == item.authorID }),
-              !SparkStoreCatalog.isSparkPremiumPreset(contact.avatarPreset) else { return nil }
+        let id = canonicalPersonID(item.authorID)
+        guard profileFace(personID: id) == .photo else { return nil }
+        if id == kodeID { return profileImage() }
+        guard let contact = contacts.first(where: { $0.id == id }) else { return nil }
         return contactImage(contact)
     }
 
@@ -1760,7 +1772,7 @@ extension AppModel {
     func sendFeedQuote(_ text: String, quote: FeedQuoteWire, to contact: Contact) {
         var wire = quote
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        wire.body = trimmed.isEmpty ? (quote.spark ? "Hikayene Lightning gönderdi" : (quote.caption.isEmpty ? "Gönderi" : quote.caption)) : trimmed
+        wire.body = trimmed.isEmpty ? (quote.spark ? "Hikâyene Spark gönderdi ✨" : (quote.caption.isEmpty ? "Gönderi" : quote.caption)) : trimmed
         guard let payload = wire.pack(), let json = String(data: payload, encoding: .utf8) else { return }
         sendTextPlain(wire.body, to: contact, replyTo: nil, payloadJSON: json, suppressPush: wire.spark)
         if wire.spark {

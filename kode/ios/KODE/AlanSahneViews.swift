@@ -241,9 +241,7 @@ struct AlanCanliSahneView: View {
                     alanCard(item)
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 4)
-            .padding(.bottom, 16)
+            .kozContentInsets()
         }
     }
 
@@ -350,61 +348,94 @@ struct AlanCanliSahneView: View {
     private func sahne(alan: KodeAlan, room: KodeAlanRoom) -> some View {
         VStack(spacing: 8) {
             alanHeader(alan)
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 12)
             roomChips(alan: alan, room: room)
-            if model.isSeatedAtMasa(alanID: alan.id), model.alanMasaPresentation != .kucuk {
-                CanliMasaOrtaCard(alan: alan, summary: currentMasaSummary(alan))
-                    .padding(.horizontal, 16)
-            } else {
-                CanliMasaIdleCard(
-                    alan: alan,
-                    summary: currentMasaSummary(alan),
-                    seatedCount: seatedCount(alan),
-                    alreadySeated: model.isSeatedAtMasa(alanID: alan.id),
-                    identities: masaIdentities(alan)
-                )
-                .padding(.horizontal, 16)
-            }
             AlanRoomChatScreen(
                 alanID: alan.id,
                 roomID: room.id,
                 embedded: true,
                 selectedRoomID: $selectedRoomID,
-                onAddRoom: isAdmin(alan) ? { showAddRoom = true } : nil
+                onAddRoom: isAdmin(alan) ? { showAddRoom = true } : nil,
+                aboveComposer: AnyView(masaDock(alan))
             )
             .id("\(alan.id)-\(room.id)")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
+    private func masaDock(_ alan: KodeAlan) -> some View {
+        let seatedHere = model.isSeatedAtMasa(alanID: alan.id)
+        return KozMasaDock(expanded: seatedHere && model.alanMasaPresentation != .kucuk) {
+            CanliMasaOrtaCard(alan: alan, summary: currentMasaSummary(alan))
+        } compact: {
+            CanliMasaIdleCard(
+                alan: alan,
+                summary: currentMasaSummary(alan),
+                seatedCount: seatedCount(alan),
+                alreadySeated: seatedHere,
+                identities: masaIdentities(alan)
+            )
+        }
+    }
+
     private func alanHeader(_ alan: KodeAlan) -> some View {
         let online = alan.members.filter { member in
             member.id == model.kodeID || model.contacts.first(where: { $0.id == member.id }).map { $0.displayedPresence != .offline } == true
         }.count
-        return HStack(spacing: 10) {
+        return HStack(spacing: 6) {
             Button { showOverview = true } label: {
-                HStack(spacing: 10) {
-                    KozAlanTile(alan: alan, size: 38)
+                HStack(spacing: 7) {
+                    KozAlanTile(alan: alan, size: 34)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(alan.name)
-                            .font(KozFont.display(18, relativeTo: .headline))
+                            .font(KozFont.display(16, relativeTo: .headline))
                             .foregroundStyle(Koz.paper)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
-                        Text("\(alan.members.count) üye · \(online) çevrimiçi")
-                            .font(KozFont.body(11.5, relativeTo: .caption))
-                            .foregroundStyle(Koz.muted)
-                            .lineLimit(1)
+                        HStack(spacing: 4) {
+                            PresenceDot(status: .online, size: 9)
+                            Text("\(alan.members.count) üye · \(online) çevrimiçi")
+                                .font(KozFont.body(11.5, relativeTo: .caption))
+                                .foregroundStyle(Koz.muted)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                        }
                     }
                     Spacer(minLength: 0)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(Koz.apricot)
                 }
-                .contentShape(Rectangle())
+                .padding(.leading, 6)
+                .padding(.trailing, 10)
+                .padding(.vertical, 6)
+                .background(
+                    Koz.fold(18, sharp: 6).fill(
+                        LinearGradient(colors: [Koz.ember.opacity(0.20), Koz.apricot.opacity(0.08)], startPoint: .leading, endPoint: .trailing)
+                    )
+                )
+                .overlay(Koz.fold(18, sharp: 6).stroke(Koz.ember.opacity(0.45), lineWidth: 1))
+                .contentShape(Koz.fold(18, sharp: 6))
             }
             .buttonStyle(KODEPressButtonStyle())
             .accessibilityLabel("\(alan.name), odalar ve üyeler")
+            Button { showOverview = true } label: {
+                KozIconTile(icon: "person.2", side: 34)
+            }
+            .buttonStyle(KODEPressButtonStyle())
+            .accessibilityLabel("Odalar ve üyeler")
             if isAdmin(alan) {
-                KozButton(title: "Davet et", icon: "person.badge.plus", compact: true) { showInvite = true }
-                    .fixedSize()
+                Button { showInvite = true } label: {
+                    Text("Davet et")
+                        .font(KozFont.body(12, weight: .bold, relativeTo: .caption))
+                        .foregroundStyle(Koz.onEmber)
+                        .lineLimit(1)
+                        .padding(.horizontal, 10)
+                        .frame(height: 34)
+                        .background(Koz.fold(12, sharp: 4).fill(Koz.emberGradient))
+                }
+                .buttonStyle(KODEPressButtonStyle())
+                .fixedSize()
             }
             Menu {
                 Button("Odalar ve üyeler") { showOverview = true }
@@ -436,23 +467,9 @@ struct AlanCanliSahneView: View {
                         roomChip(alan: alan, item: item, selected: item.id == room.id)
                     }
                 }
-                .padding(.leading, 16)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 1)
             }
-            Button { showOverview = true } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "person.2")
-                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
-                }
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Koz.paper)
-                .padding(.horizontal, 11)
-                .frame(height: 32)
-                .background(Capsule().fill(Koz.layer))
-                .overlay(Capsule().stroke(Koz.line, lineWidth: 1))
-            }
-            .buttonStyle(KODEPressButtonStyle())
-            .accessibilityLabel("Odalar ve üyeler")
-            .padding(.trailing, 16)
         }
     }
 
@@ -461,9 +478,7 @@ struct AlanCanliSahneView: View {
         let live = (masaSummaries[item.id]?.count ?? 0) > 0
         return Button { selectedRoomID = item.id } label: {
             HStack(spacing: 5) {
-                Text("#")
-                    .font(KozFont.mono(12, weight: .semibold))
-                    .foregroundStyle(selected ? Koz.apricot : Koz.dim)
+                KozRoomGlyph(size: 13, active: selected)
                 Text(alanRoomDisplayName(item.name))
                     .font(KozFont.body(12.5, weight: .semibold, relativeTo: .caption))
                     .foregroundStyle(selected ? Koz.paper : Koz.muted)
@@ -624,8 +639,9 @@ struct CanliMasaIdleCard: View {
             }
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .kozCard(radius: 18, folded: true, stroke: seatedCount > 0 ? Koz.ember.opacity(0.45) : Koz.line)
+        .padding(.vertical, 6)
+        .background(Koz.fold(16, sharp: 5).fill(Koz.layer.opacity(0.85)))
+        .overlay(Koz.fold(16, sharp: 5).stroke(seatedCount > 0 ? Koz.ember.opacity(0.45) : Koz.line, lineWidth: 1))
     }
 
     private func subtitle(speaker: String?) -> String {
@@ -644,7 +660,7 @@ struct CanliMasaOrtaCard: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Canlı Masa")
@@ -663,13 +679,14 @@ struct CanliMasaOrtaCard: View {
                         .foregroundStyle(AlanSahneTheme.accent)
                 }
                 masaSeats(now: context.date)
-                MasaLiveControls(style: .labeled)
+                MasaLiveControls(style: .expanded)
                 if KODEFeatureFlags.screenSharingEnabled {
                     sahneSlot
                 }
             }
-            .padding(12)
-            .kozCard(radius: 20, folded: true, stroke: Koz.ember.opacity(0.45))
+            .padding(10)
+            .background(Koz.fold(18, sharp: 6).fill(Koz.layer.opacity(0.85)))
+            .overlay(Koz.fold(18, sharp: 6).stroke(Koz.ember.opacity(0.45), lineWidth: 1))
         }
     }
 
@@ -684,6 +701,8 @@ struct CanliMasaOrtaCard: View {
                     emptySeat
                 }
             }
+            .padding(.horizontal, 2)
+            .padding(.vertical, 4)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -710,7 +729,8 @@ struct CanliMasaOrtaCard: View {
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(AlanSahneTheme.accent)
         }
-        .frame(width: 84)
+        .frame(width: 88)
+        .padding(.vertical, 8)
     }
 
     private var sahneSlot: some View {
@@ -752,14 +772,16 @@ struct CanliMasaExpandedView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 12)
-                expandedTables(now: context.date)
-                Spacer(minLength: 4)
+                ScrollView(showsIndicators: false) {
+                    expandedTables(now: context.date)
+                        .padding(.vertical, 4)
+                }
                 expandedFooter
                     .padding(.horizontal, 16)
                     .padding(.bottom, 18)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(AlanSahneTheme.background.ignoresSafeArea())
+            .background(KozBackdrop())
         }
     }
 
@@ -880,7 +902,7 @@ struct MasaPersonCard: View {
 
     var body: some View {
         let name = displayName
-        let size: CGFloat = dense ? 40 : (compact ? 56 : 78)
+        let size: CGFloat = dense ? 40 : (compact ? 50 : 78)
         VStack(spacing: dense ? 4 : 6) {
             ZStack(alignment: .bottom) {
                 KozAvatarLink(personID: isSelf ? model.kodeID : memberID, name: name, callIdentity: identity) {
@@ -907,14 +929,13 @@ struct MasaPersonCard: View {
                     .foregroundStyle(AlanSahneTheme.secondary)
             }
         }
-        .frame(width: compact && !dense ? 84 : nil)
-        .frame(maxWidth: compact && !dense ? 84 : .infinity)
+        .frame(width: compact && !dense ? 88 : nil)
+        .frame(maxWidth: compact && !dense ? 88 : .infinity)
         .padding(.vertical, dense ? 6 : (compact ? 8 : 12))
-        .background(dense ? Color.clear : AlanSahneTheme.elevated)
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(dense ? Color.clear : AlanSahneTheme.elevated))
         .overlay(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(dense ? Color.clear : (speaking ? AlanSahneTheme.accent : AlanSahneTheme.hairline), lineWidth: 1)
+                .strokeBorder(dense ? Color.clear : (speaking ? AlanSahneTheme.accent : AlanSahneTheme.hairline), lineWidth: 1)
         )
     }
 
@@ -924,7 +945,7 @@ struct MasaPersonCard: View {
             TimelineView(.animation(minimumInterval: speaking ? 1.0 / 12.0 : 1, paused: !speaking || model.settings.reduceMotion)) { context in
                 let level = max(0, min(1, model.speakingLevel(for: identity)))
                 let pulse = speaking ? 0.45 + 0.55 * abs(sin(context.date.timeIntervalSinceReferenceDate * (4 + level * 8))) : 0
-                Circle()
+                RoundedRectangle(cornerRadius: (size + 8) * (ringIsRound ? 0.5 : 0.34), style: .continuous)
                     .stroke(Color(hex: "2DD4BF").opacity(speaking ? 0.35 + 0.65 * max(level, pulse) : (cameraOn ? 0.95 : 0.35)), lineWidth: speaking ? 2.2 + 2.4 * max(level, 0.25) : 2.4)
                     .frame(width: size + 8, height: size + 8)
                     .shadow(color: speaking ? Color(hex: "2DD4BF").opacity(0.25 + 0.55 * max(level, pulse)) : .clear, radius: speaking ? 6 : 0)
@@ -943,6 +964,14 @@ struct MasaPersonCard: View {
                 )
             }
         }
+        .frame(width: size + 22, height: size + 22)
+    }
+
+    private var ringIsRound: Bool {
+        if cameraOn, cameraPreview != nil { return true }
+        let preset = model.avatarPreset(personID: memberID, name: displayName, callIdentity: identity)
+        return SparkStoreCatalog.character(forPreset: preset) != nil
+            && model.profileFace(personID: memberID, name: displayName, callIdentity: identity) == .avatar
     }
 
     private var cameraPreview: AnyView? {
@@ -1060,7 +1089,7 @@ struct MasaLiveControls: View {
             }
         }
         .padding(.vertical, 6)
-        .padding(.horizontal, 4)
+        .padding(.horizontal, 8)
         .background(AlanSahneTheme.surface)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(
@@ -1164,10 +1193,7 @@ struct MiniMasaBar: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
-            .background(AlanSahneTheme.surface)
-            .overlay(alignment: .top) {
-                Rectangle().fill(AlanSahneTheme.hairline).frame(height: 1)
-            }
+            .kozChrome(.top)
         }
     }
 
@@ -1200,6 +1226,7 @@ struct AlanSahneMembersSheet: View {
                         HStack(spacing: 10) {
                             KozAvatarLink(personID: member.id, name: member.displayName) {
                                 KAvatar(name: member.displayName, personID: member.id, size: 40)
+                                    .overlay(alignment: .bottomTrailing) { MemberPresenceBadge(memberID: member.id, size: 11) }
                             }
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(member.displayName)
@@ -1215,7 +1242,7 @@ struct AlanSahneMembersSheet: View {
                     }
                 }
             }
-            .background(AlanSahneTheme.background.ignoresSafeArea())
+            .background(KozBackdrop())
             .navigationTitle("Üyeler")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton { dismiss() } } }
@@ -1257,7 +1284,7 @@ struct AlanSahneRoomsSheet: View {
                 }
                 .padding(16)
             }
-            .background(AlanSahneTheme.background.ignoresSafeArea())
+            .background(KozBackdrop())
             .navigationTitle("Odalar")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton { dismiss() } } }
@@ -1429,9 +1456,7 @@ struct AlanGenelBakisSheet: View {
                 dismiss()
             } label: {
                 HStack(spacing: 12) {
-                    Text("#")
-                        .font(KozFont.mono(15, weight: .semibold))
-                        .foregroundStyle(selected ? Koz.apricot : Koz.muted)
+                    KozRoomGlyph(size: 17, active: selected)
                         .frame(width: 34, height: 34)
                         .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Koz.raised))
                     VStack(alignment: .leading, spacing: 2) {
@@ -1485,6 +1510,7 @@ struct AlanGenelBakisSheet: View {
                         VStack(spacing: 6) {
                             KozAvatarLink(personID: member.id, name: member.displayName) {
                                 KAvatar(name: member.displayName, personID: member.id, size: 48, staticRender: true)
+                                    .overlay(alignment: .bottomTrailing) { MemberPresenceBadge(memberID: member.id, size: 12) }
                                     .overlay(alignment: .topTrailing) {
                                         if member.role == .admin {
                                             Image(systemName: "crown.fill")

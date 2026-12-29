@@ -125,15 +125,15 @@ struct IncomingBannerView: View {
                 HStack(spacing: 10) {
                     if banner.isNudge {
                         KAvatar(name: banner.name, personID: banner.contactID, size: 36, animated: false)
-                        Image(systemName: banner.preview.localizedCaseInsensitiveContains("spark") ? "sparkles" : "iphone.radiowaves.left.and.right")
-                            .foregroundStyle(banner.preview.localizedCaseInsensitiveContains("spark") ? Color(hex: "F5B544") : model.palette.secondary)
+                        Image(systemName: "bolt.fill")
+                            .foregroundStyle(Koz.spark)
                     } else {
                         Image(systemName: "bubble.left.fill")
                             .foregroundStyle(model.palette.accent)
                     }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(banner.name).font(.subheadline.weight(.semibold))
-                        KODEEmojiText(banner.isNudge ? "Lightning gönderdi" : banner.preview, size: 12, relativeTo: .caption).font(.caption).lineLimit(1)
+                        KODEEmojiText(banner.isNudge ? "Lightning gönderdi ⚡" : banner.preview, size: 12, relativeTo: .caption).font(.caption).lineLimit(1)
                     }
                     Spacer(minLength: 4)
                 }

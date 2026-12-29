@@ -4,13 +4,43 @@ import KODECore
 
 // MARK: - Varsayılan profil fotoğrafı
 
+/// Cihazda çizilen varsayılan profil fotoğrafı: kişiye özel renk üstünde Köz damlası.
 struct KODEDefaultProfilePhoto: View {
+    var seed: String = ""
+
     var body: some View {
-        Image("KODEDefaultPhoto")
-            .resizable()
-            .interpolation(.high)
-            .scaledToFill()
-            .accessibilityHidden(true)
+        let base = Color(hex: DefaultProfilePhoto.hex(for: seed))
+        Canvas { ctx, canvas in
+            let s = min(canvas.width, canvas.height)
+            let full = CGRect(origin: .zero, size: canvas)
+            ctx.fill(Path(full), with: .color(base))
+            ctx.fill(Path(full), with: .linearGradient(
+                Gradient(colors: [Color.white.opacity(0.22), Color.black.opacity(0.18)]),
+                startPoint: .zero,
+                endPoint: CGPoint(x: canvas.width, y: canvas.height)
+            ))
+            let ox = (canvas.width - s) / 2, oy = (canvas.height - s) / 2
+            func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: ox + x * s, y: oy + y * s) }
+            var drop = Path()
+            drop.move(to: p(0.5, 0.2))
+            drop.addCurve(to: p(0.76, 0.56), control1: p(0.6, 0.3), control2: p(0.76, 0.4))
+            drop.addCurve(to: p(0.5, 0.8), control1: p(0.76, 0.72), control2: p(0.64, 0.8))
+            drop.addLine(to: p(0.3, 0.8))
+            drop.addCurve(to: p(0.24, 0.74), control1: p(0.26, 0.8), control2: p(0.24, 0.78))
+            drop.addLine(to: p(0.24, 0.56))
+            drop.addCurve(to: p(0.5, 0.2), control1: p(0.24, 0.4), control2: p(0.4, 0.3))
+            drop.closeSubpath()
+            ctx.fill(drop, with: .color(Koz.paper))
+            for x in [CGFloat(0.41), CGFloat(0.59)] {
+                let c = p(x, 0.56)
+                ctx.fill(Path(ellipseIn: CGRect(x: c.x - s * 0.035, y: c.y - s * 0.05, width: s * 0.07, height: s * 0.1)), with: .color(Koz.ink))
+            }
+            var smile = Path()
+            smile.move(to: p(0.45, 0.66))
+            smile.addQuadCurve(to: p(0.55, 0.66), control: p(0.5, 0.71))
+            ctx.stroke(smile, with: .color(Koz.ink), style: StrokeStyle(lineWidth: max(0.8, s * 0.03), lineCap: .round))
+        }
+        .accessibilityHidden(true)
     }
 }
 
@@ -24,7 +54,7 @@ struct OwnProfilePhotoThumb: View {
             if let image = model.profileImage() {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
-                KODEDefaultProfilePhoto()
+                KODEDefaultProfilePhoto(seed: model.kodeID)
             }
         }
         .frame(width: size, height: size)
@@ -149,13 +179,17 @@ struct KODEWorldPill: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                KODEWorldIcon(size: 17)
-                Text("KODE World")
-                    .font(KozFont.body(12.5, weight: .semibold, relativeTo: .footnote))
+                KODEWorldStoryRing(size: 22)
+                Text("KODE World hikâyeleri")
+                    .font(KozFont.body(12, weight: .semibold, relativeTo: .footnote))
                     .foregroundStyle(Koz.paper)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Image(systemName: "play.fill")
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundStyle(Koz.apricot)
             }
-            .padding(.leading, 9)
+            .padding(.leading, 5)
             .padding(.trailing, 12)
             .frame(minHeight: 30)
             .background(Capsule().fill(LinearGradient(colors: [Koz.ember.opacity(0.22), Koz.layer], startPoint: .leading, endPoint: .trailing)))

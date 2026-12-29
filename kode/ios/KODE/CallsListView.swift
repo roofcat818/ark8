@@ -30,7 +30,7 @@ struct CallsHistoryView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    filterRow
+                    if !inHub { filterRow }
                     if visibleCalls.isEmpty {
                         KODEEmptyState(
                             icon: "phone",
@@ -43,10 +43,30 @@ struct CallsHistoryView: View {
                         section("Daha önce", earlierCalls)
                     }
                 }
-                .padding(.top, inHub ? 2 : 12)
-                .padding(.bottom, 24)
+                .kozContentInsets(horizontal: 0, bottom: KozLayout.fabClearance)
             }
-            .modifier(ChatsHubHeaderInset(enabled: inHub))
+            .modifier(ChatsHubHeaderInset(enabled: inHub, accessory: filterRow))
+            .overlay(alignment: .bottomTrailing) {
+                Button {
+                    KODEHaptics.tap()
+                    showNewCall = true
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "phone.badge.plus").font(.system(size: 17, weight: .bold))
+                        Text("Yeni arama").font(KozFont.body(15, weight: .bold))
+                    }
+                    .foregroundStyle(Koz.onEmber)
+                    .padding(.horizontal, 20)
+                    .frame(height: 52)
+                    .background(Koz.fold(20, sharp: 7).fill(Koz.emberGradient))
+                    .overlay(Koz.fold(20, sharp: 7).stroke(Koz.paper.opacity(0.35), lineWidth: 1))
+                    .shadow(color: Koz.ember.opacity(0.35), radius: 12, y: 5)
+                    .contentShape(Koz.fold(20, sharp: 7))
+                }
+                .buttonStyle(KODEPressButtonStyle())
+                .padding(.trailing, KozLayout.gutter)
+                .padding(.bottom, KozLayout.gutter)
+            }
             .background(KozBackdrop())
             .navigationTitle("Aramalar")
             .navigationBarTitleDisplayMode(.inline)
@@ -85,10 +105,21 @@ struct CallsHistoryView: View {
             KozChip(title: "Tümü", selected: !missedOnly) { missedOnly = false }
             KozChip(title: "Cevapsız", selected: missedOnly) { missedOnly = true }
             Spacer(minLength: 4)
-            KozIconButton(icon: "phone.badge.plus", label: "Yeni arama", side: 32, tint: Koz.apricot) { showNewCall = true }
             if !allCalls.isEmpty {
-                KozChip(title: "Temizle", icon: "trash") { confirmClearHistory = true }
-                    .accessibilityLabel("Arama geçmişini temizle")
+                Button { confirmClearHistory = true } label: {
+                    HStack(spacing: 5) {
+                        KozSweepGlyph(size: 14)
+                        Text("Temizle").font(KozFont.body(12.5, weight: .semibold, relativeTo: .footnote)).lineLimit(1)
+                    }
+                    .foregroundStyle(Koz.muted)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 30)
+                    .background(Capsule().fill(Koz.layer))
+                    .overlay(Capsule().stroke(Koz.line, lineWidth: 1))
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(KODEPressButtonStyle())
+                .accessibilityLabel("Arama geçmişini temizle")
             }
         }
         .padding(.horizontal, 16)
@@ -122,6 +153,7 @@ struct CallsHistoryView: View {
         return HStack(spacing: 12) {
             KozAvatarLink(personID: call.contactID, name: call.contactName) {
                 KAvatar(name: call.contactName, personID: call.contactID, size: 46, staticRender: true)
+                    .overlay(alignment: .bottomTrailing) { MemberPresenceBadge(memberID: call.contactID, size: 12) }
             }
             VStack(alignment: .leading, spacing: 3) {
                 Text(call.contactName)
@@ -194,7 +226,7 @@ struct CallContactPickerSheet: View {
                 .padding(.bottom, 12)
             }
         }
-        .background(model.palette.background)
+        .background(KozBackdrop())
     }
 
     private func contactRow(_ contact: Contact) -> some View {
@@ -210,7 +242,7 @@ struct CallContactPickerSheet: View {
                     .lineLimit(1)
                 Text(offline ? "Çevrimdışı" : (contact.presenceNote.isEmpty ? contact.displayedPresence.pillLabel : contact.presenceNote))
                     .font(.caption)
-                    .foregroundStyle(offline ? model.palette.secondary : model.palette.accent)
+                    .foregroundStyle(contact.displayedPresence.semanticColor)
                     .lineLimit(1)
             }
             Spacer(minLength: 6)

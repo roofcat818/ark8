@@ -134,10 +134,9 @@ struct ContactsView: View {
                         }
                     }
                 }
-                .padding(.top, inHub ? 4 : KODESpace.listSection)
-                .padding(.bottom, 24)
+                .kozContentInsets(horizontal: 0)
             }
-            .modifier(ChatsHubHeaderInset(enabled: inHub))
+            .modifier(ChatsHubHeaderInset(enabled: inHub, accessory: EmptyView()))
             .background(KozBackdrop())
             .kodeTabRoot()
             .sheet(item: $selected) { contact in
@@ -169,7 +168,7 @@ struct ContactsView: View {
                             .lineLimit(1)
                         Text(statusLine(contact))
                             .font(KozFont.body(12.5, relativeTo: .caption))
-                            .foregroundStyle(offline ? model.palette.secondary : Koz.ok)
+                            .foregroundStyle(contact.displayedPresence.semanticColor)
                             .lineLimit(1)
                     }
                     Spacer(minLength: 4)
@@ -189,7 +188,7 @@ struct ContactsView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .frame(minHeight: 64)
-        .opacity(offline ? 0.72 : 1)
+        .opacity(offline ? 0.88 : 1)
     }
 
     private func statusLine(_ contact: Contact) -> String {
@@ -229,7 +228,7 @@ struct AddFriendSheet: View {
                 }
                 .padding(16)
             }
-            .background(model.palette.background)
+            .background(KozBackdrop())
             .navigationTitle("Arkadaş ekle")
             .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
             .sheet(isPresented: $showScanner) {
@@ -256,8 +255,7 @@ struct ContactProfileSheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 14) {
-                ProfileCardAvatarButton(personID: live.id) {
-                    if let sparkChar = live.effectiveSparkCharacter {
+                if let sparkChar = live.effectiveSparkCharacter {
                         let peerAnimated = live.avatarAnimated && !model.settings.reduceMotion
                         let peerFrame = SparkFrameStyle.resolved(live.avatarFrame, for: sparkChar)
                         VStack(spacing: 0) {
@@ -270,6 +268,7 @@ struct ContactProfileSheet: View {
                                 )
                                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                             }
+                            ProfileCardAvatarButton(personID: live.id, name: live.shownName, heroSize: 108) {
                             SparkHeroProfileAvatar(
                                 character: sparkChar,
                                 frameStyle: peerFrame,
@@ -277,17 +276,19 @@ struct ContactProfileSheet: View {
                                 animated: peerAnimated,
                                 ozelPose: live.avatarPose ?? 0
                             )
+                            }
                             .padding(.top, live.effectiveProfileCover != nil ? -64 : 0)
                         }
                     } else {
-                        KAvatar(name: live.shownName, personID: live.id, size: 72, online: live.displayedPresence != .offline)
+                        ProfileCardAvatarButton(personID: live.id, name: live.shownName, plainSize: 72) {
+                            KAvatar(name: live.shownName, personID: live.id, size: 72)
+                        }
                     }
-                }
                 Text(live.shownName).font(KODEType.title)
                 if !live.username.isEmpty, !live.hideUsername {
                     Text("@\(live.username)").foregroundStyle(model.palette.secondary)
                 }
-                Text(live.displayedPresence.pillLabel).foregroundStyle(model.palette.secondary)
+                PresenceLabel(status: live.displayedPresence, size: 13)
                 Button("Mesaj gönder") {
                     model.unhideChat(for: live.id)
                     model.pendingOpenChatID = live.id
@@ -315,7 +316,7 @@ struct ContactProfileSheet: View {
             }
             .padding(24)
             .frame(maxWidth: .infinity)
-            .background(model.palette.background)
+            .background(KozBackdrop())
             .foregroundStyle(model.palette.text)
             .navigationTitle("Profil")
             .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }

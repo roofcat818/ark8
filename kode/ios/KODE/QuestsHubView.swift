@@ -1,106 +1,6 @@
 import SwiftUI
 import KODECore
 
-// MARK: - Compact Profile Level & Quests Card (lives right under Profile Card in Profil tab)
-
-struct ProfileLevelCard: View {
-    @EnvironmentObject var model: AppModel
-
-    private var state: QuestStateSnapshot { model.questState }
-
-    var body: some View {
-        NavigationLink {
-            QuestsHubView()
-        } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 12) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(
-                                LinearGradient(
-                                    colors: [Color(hex: "F5B544").opacity(0.26), Color(hex: "2DD4BF").opacity(0.18)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
-                            .frame(width: 42, height: 42)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .stroke(Color(hex: "F5B544").opacity(0.45), lineWidth: 1)
-                            )
-                        VStack(spacing: 0) {
-                            Text("SV")
-                                .font(.system(size: 8, weight: .bold))
-                                .foregroundStyle(Color(hex: "F5B544"))
-                            Text("\(state.level)")
-                                .font(.system(size: 16, weight: .heavy, design: .rounded))
-                                .foregroundStyle(model.palette.text)
-                        }
-                    }
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
-                            Text("Görevler ve Seviye")
-                                .font(.subheadline.weight(.bold))
-                                .foregroundStyle(model.palette.text)
-                            if state.claimableCount > 0 {
-                                Text("\(state.claimableCount) ödül")
-                                    .font(.system(size: 10, weight: .bold))
-                                    .foregroundStyle(Color(hex: "1E1420"))
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 2)
-                                    .background(Color(hex: "2DD4BF"))
-                                    .clipShape(Capsule())
-                            }
-                        }
-                        Text("\(ProfileLevelCalculator.title(for: state.level)) · \(state.currentLevelXP)/\(state.nextLevelXP) XP")
-                            .font(KODEType.caption)
-                            .foregroundStyle(model.palette.secondary)
-                    }
-
-                    Spacer(minLength: 4)
-
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(model.palette.secondary)
-                }
-
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule()
-                            .fill(model.palette.elevated)
-                            .frame(height: 7)
-                        Capsule()
-                            .fill(
-                                LinearGradient(
-                                    colors: [Color(hex: "2DD4BF"), Color(hex: "6EE7A8"), Color(hex: "F5B544")],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                            )
-                            .frame(width: max(8, geo.size.width * CGFloat(state.progress)), height: 7)
-                    }
-                }
-                .frame(height: 7)
-            }
-            .padding(14)
-            .background(model.palette.surface)
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(
-                        state.claimableCount > 0 ? Color(hex: "2DD4BF").opacity(0.45) : model.palette.hairline,
-                        lineWidth: 1
-                    )
-            )
-            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        }
-        .buttonStyle(KODEPressButtonStyle())
-        .padding(.horizontal, 16)
-        .padding(.bottom, 16)
-    }
-}
-
 // MARK: - Dedicated Quests, Character Progression, Spark History & Wishlist Hub
 
 struct QuestsHubView: View {
@@ -138,6 +38,16 @@ struct QuestsHubView: View {
         model.questState.quests.filter { $0.kind == .recurring }
     }
 
+    private var tabStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(HubTab.allCases) { tab in
+                    KozChip(title: tab.rawValue, selected: selectedTab == tab) { selectedTab = tab }
+                }
+            }
+        }
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
@@ -145,13 +55,7 @@ struct QuestsHubView: View {
                     levelBanner
                 }
 
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(HubTab.allCases) { tab in
-                            KozChip(title: tab.rawValue, selected: selectedTab == tab) { selectedTab = tab }
-                        }
-                    }
-                }
+                if !inHub { tabStrip }
 
                 switch selectedTab {
                 case .quests:
@@ -165,11 +69,10 @@ struct QuestsHubView: View {
                     levelBanner
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.top, inHub ? 4 : 16)
-            .padding(.bottom, 40)
+            .kozContentInsets()
         }
-        .background(model.palette.background.ignoresSafeArea())
+        .modifier(WorldHubHeaderInset(enabled: inHub, accessory: tabStrip.padding(.horizontal, KozLayout.gutter)))
+        .background(KozBackdrop())
         .navigationTitle("Görevler ve Gelişim")
         .navigationBarTitleDisplayMode(.inline)
         .task {

@@ -97,23 +97,35 @@ enum KozFont {
 }
 
 /// Mürekkep zemin ve köşelerde hafif köz / su ışıması.
+/// Işıma ekran koordinatlarına bağlıdır; iç içe sayfalar tek parça zemin gibi görünür.
 struct KozBackdrop: View {
     var body: some View {
-        ZStack {
-            Koz.ink
-            RadialGradient(
-                colors: [Color(hex: "2A1D33"), Color(hex: "2A1D33").opacity(0)],
-                center: UnitPoint(x: 0.85, y: -0.05),
-                startRadius: 0,
-                endRadius: 420
-            )
-            RadialGradient(
-                colors: [Color(hex: "12263A"), Color(hex: "12263A").opacity(0)],
-                center: UnitPoint(x: 0, y: 1),
-                startRadius: 0,
-                endRadius: 320
-            )
+        GeometryReader { geo in
+            let frame = geo.frame(in: .global)
+            let screen = UIScreen.main.bounds.size
+            ZStack(alignment: .topLeading) {
+                Koz.ink
+                ZStack {
+                    RadialGradient(
+                        colors: [Color(hex: "2A1D33"), Color(hex: "2A1D33").opacity(0)],
+                        center: UnitPoint(x: 0.85, y: -0.05),
+                        startRadius: 0,
+                        endRadius: 420
+                    )
+                    RadialGradient(
+                        colors: [Color(hex: "12263A"), Color(hex: "12263A").opacity(0)],
+                        center: UnitPoint(x: 0, y: 1),
+                        startRadius: 0,
+                        endRadius: 320
+                    )
+                }
+                .frame(width: screen.width, height: screen.height)
+                .offset(x: -frame.minX, y: -frame.minY)
+            }
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+            .clipped()
         }
+        .background(Koz.ink)
         .ignoresSafeArea()
         .allowsHitTesting(false)
     }

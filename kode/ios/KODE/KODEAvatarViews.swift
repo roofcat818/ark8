@@ -193,7 +193,7 @@ struct AvatarPresetPicker: View {
                                     frameStyle: model.profile.frameStyle(for: ch)
                                 )
                             } else if preset == .classicOne {
-                                KODEDefaultProfilePhoto()
+                                KODEDefaultProfilePhoto(seed: model.kodeID)
                                     .frame(width: 54, height: 54)
                                     .clipShape(Circle())
                             } else {
@@ -248,9 +248,10 @@ struct ContactAvatarView: View {
         ZStack(alignment: .bottomTrailing) {
             KAvatar(name: contact.shownName, personID: contact.id, size: size, animated: isAnimated)
             if showsPresenceDot {
-                PresenceDot(status: shownPresence, size: max(10, size * 0.28))
-                    .overlay(Circle().stroke(model.palette.background, lineWidth: 2))
-                    .offset(x: 1, y: 1)
+                PresenceDot(status: shownPresence, size: max(11, size * 0.28))
+                    .padding(2)
+                    .background(Circle().fill(model.palette.background))
+                    .offset(x: 2, y: 2)
             }
         }
         .frame(width: size + 8, height: size + 8)

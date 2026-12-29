@@ -95,7 +95,7 @@ struct ForwardPicker: View {
                 .listRowBackground(model.palette.surface)
             }
             .scrollContentBackground(.hidden)
-            .background(model.palette.background)
+            .background(KozBackdrop())
             .navigationTitle("İlet")
             .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
         }
@@ -158,7 +158,7 @@ struct MediaSendPreview: View {
                 }
             }
             .padding(.bottom, KODESpace.md)
-            .background(model.palette.background)
+            .background(KozBackdrop())
             .navigationTitle(ghost ? "Tek seferlik fotoğraf" : "Fotoğraf")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
@@ -355,7 +355,7 @@ struct ChatMediaGallery: View {
                 .scrollContentBackground(.hidden)
                 .kodeScrollChrome()
             }
-            .background(model.palette.background)
+            .background(KozBackdrop())
             .navigationTitle("Sohbet medyası")
             .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
             .fullScreenCover(isPresented: Binding(get: { photo != nil }, set: { if !$0 { photo = nil } })) {
@@ -1178,12 +1178,25 @@ struct TelsizComposerPanel: View {
                 .contentShape(Capsule())
             }
             .buttonStyle(KODEPressButtonStyle())
+            .fixedSize()
             .accessibilityLabel("Ses İzi")
             if let contact {
                 NudgeComposerButton(contact: contact)
+                HStack(spacing: 3) {
+                    Image(systemName: "lock.fill").font(.system(size: 8, weight: .semibold))
+                    Text(model.t("chat.e2ee"))
+                        .font(KozFont.body(9.5, weight: .medium, relativeTo: .caption2))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+                .foregroundStyle(Koz.dim)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .accessibilityElement(children: .combine)
+            } else {
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
         }
+        .frame(height: 32)
         .padding(.horizontal, 12)
     }
 
@@ -1337,20 +1350,26 @@ struct NudgeComposerButton: View {
             Button {
                 model.sendNudge(to: contact)
             } label: {
-                HStack(spacing: 6) {
-                    if decision.allowed, let ch = model.activeSparkCharacter {
-                        SparkVibrationIcon(character: ch, side: 18)
-                    } else {
-                        Image(systemName: "bolt.fill")
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(decision.allowed ? Koz.spark : Koz.dim)
+                HStack(spacing: 5) {
+                    Group {
+                        if decision.allowed, let ch = model.activeSparkCharacter {
+                            SparkVibrationIcon(character: ch, side: 18)
+                        } else {
+                            Image(systemName: "bolt.fill")
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundStyle(decision.allowed ? Koz.spark : Koz.dim)
+                        }
                     }
-                    Text(decision.allowed ? "Lightning" : NudgePolicy.countdownLabel(decision.retryAfter))
+                    .frame(width: 18, height: 18)
+                    Text(decision.allowed ? "Lightning" : "\(NudgePolicy.countdownLabel(decision.retryAfter)) sn")
                         .font(KozFont.body(12.5, weight: .semibold, relativeTo: .footnote))
+                        .monospacedDigit()
                         .foregroundStyle(decision.allowed ? Koz.spark : Koz.muted)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                 }
-                .padding(.horizontal, 12)
-                .frame(height: 32)
+                .padding(.horizontal, 8)
+                .frame(width: 108, height: 32)
                 .background(Capsule().fill(decision.allowed ? Koz.spark.opacity(0.14) : Koz.layer))
                 .overlay(Capsule().stroke(Koz.spark.opacity(decision.allowed ? 0.55 : 0.2), lineWidth: 1))
                 .contentShape(Capsule())
@@ -1362,34 +1381,9 @@ struct NudgeComposerButton: View {
     }
 }
 
-// MARK: - Profil kartı: avatara ikinci dokunuşta büyük profil fotoğrafı
-
-/// Profil kartındaki avatara dokununca tam ekran gösterilecek içerik.
-enum ProfilePhotoViewerContent {
-    /// Kişinin yüklediği profil fotoğrafı.
-    case photo(UIImage)
-    /// Profil fotoğrafı yoksa varsayılan KODE simgeli fotoğraf.
-    case kodeLogo
-}
+// MARK: - Profil kartı: avatar ve fotoğraf arasında dönüş
 
 extension AppModel {
-    /// Profil kartındaki balona dokununca her zaman profil fotoğrafı açılır;
-    /// fotoğraf yoksa varsayılan KODE simgeli fotoğraf gösterilir.
-    func profilePhotoViewerContent(personID: String?, name: String = "") -> ProfilePhotoViewerContent {
-        if personID == nil || personID == kodeID {
-            if let image = profileImage() { return .photo(image) }
-            return .kodeLogo
-        }
-        if let personID, let contact = contacts.first(where: { $0.id == personID }) {
-            if let image = contactImage(contact) { return .photo(image) }
-            return .kodeLogo
-        }
-        if let image = avatarImage(personID: personID, name: name) {
-            return .photo(image)
-        }
-        return .kodeLogo
-    }
-
     /// Profil kartındaki büyük avatarla aynı görsel: nadir karakterlerde tam sahne, diğerlerinde karakter avatarı.
     static func sparkProfilePhotoAsset(_ character: SparkCharacterID, kaptanPiano: Bool, ozelPose: Int = 0) -> String {
         switch character {
@@ -1403,85 +1397,62 @@ extension AppModel {
     }
 }
 
-/// Profil kartındaki avatarı sarar; dokununca büyük görüntüleyiciyi açar.
+/// Profil kartındaki balon: dokununca avatar ile profil fotoğrafı arasında döner.
+/// Yalnızca fotoğrafı olan kişilerde dönüş yoktur.
 struct ProfileCardAvatarButton<Content: View>: View {
     @EnvironmentObject var model: AppModel
     var personID: String?
     var name: String = ""
+    /// İçerik Spark avatarıysa boyutu; nil ise içerik KAvatar'dır.
+    var heroSize: CGFloat? = nil
+    var plainSize: CGFloat = 96
     @ViewBuilder var content: () -> Content
-    @State private var showViewer = false
+    @State private var flipped = false
 
     var body: some View {
-        Button {
-            showViewer = true
-        } label: {
-            content()
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(KODEPressButtonStyle())
-        .accessibilityLabel("Profil fotoğrafını göster")
-        .fullScreenCover(isPresented: $showViewer) {
-            ProfilePhotoViewer(content: model.profilePhotoViewerContent(personID: personID, name: name))
-        }
-    }
-}
-
-/// Tam ekran profil fotoğrafı görüntüleyici. Dokununca veya aşağı kaydırınca kapanır.
-struct ProfilePhotoViewer: View {
-    @Environment(\.dismiss) private var dismiss
-    let content: ProfilePhotoViewerContent
-    @State private var dragOffset: CGFloat = 0
-
-    var body: some View {
-        ZStack {
-            Koz.ink.opacity(backgroundOpacity).ignoresSafeArea()
-            Group {
-                switch content {
-                case .photo(let image):
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFit()
-                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        .padding(.horizontal, 16)
-                case .kodeLogo:
-                    Image("KODEDefaultPhoto")
-                        .resizable()
-                        .interpolation(.high)
-                        .scaledToFit()
-                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        .padding(.horizontal, 16)
-                }
-            }
-            .offset(y: dragOffset)
-            VStack {
-                HStack {
-                    Spacer()
-                    KCloseButton { dismiss() }
-                        .accessibilityLabel("Kapat")
-                }
-                .padding()
-                Spacer()
-            }
-        }
-        .contentShape(Rectangle())
-        .onTapGesture { dismiss() }
-        .gesture(
-            DragGesture()
-                .onChanged { value in
-                    dragOffset = max(0, value.translation.height)
-                }
-                .onEnded { value in
-                    if value.translation.height > 80 {
-                        dismiss()
-                    } else {
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { dragOffset = 0 }
+        let id = personID.flatMap { $0.isEmpty ? nil : model.canonicalPersonID($0) }
+        let canFlip = model.canFlipProfileFace(personID: id, name: name)
+        let front = model.profileFace(personID: id, name: name)
+        let shown = flipped && canFlip ? front.other : front
+        Group {
+            if canFlip {
+                Button {
+                    KODEHaptics.tap()
+                    withAnimation(model.settings.reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.78)) {
+                        flipped.toggle()
                     }
+                } label: {
+                    face(shown, id: id)
+                        .id(shown)
+                        .transition(.asymmetric(insertion: .scale(scale: 0.82).combined(with: .opacity), removal: .opacity))
+                        .contentShape(Circle())
                 }
-        )
-        .accessibilityAction(.escape) { dismiss() }
+                .buttonStyle(KODEPressButtonStyle())
+                .accessibilityLabel(shown == .avatar ? "Profil fotoğrafını göster" : "Avatarı göster")
+            } else {
+                content()
+            }
+        }
+        .onChange(of: front) { _, _ in flipped = false }
     }
 
-    private var backgroundOpacity: Double {
-        max(0.4, 1.0 - Double(dragOffset) / 400.0)
+    @ViewBuilder
+    private func face(_ shown: ProfileFace, id: String?) -> some View {
+        if let heroSize {
+            if shown == .avatar {
+                content()
+            } else {
+                ProfilePhotoFace(personID: id, name: name, size: heroSize)
+                    .frame(width: heroSize + 36, height: heroSize + 36)
+            }
+        } else {
+            KAvatar(name: name.isEmpty ? fallbackName(id) : name, personID: id, size: plainSize, animated: true, face: shown)
+        }
+    }
+
+    private func fallbackName(_ id: String?) -> String {
+        if id == model.kodeID { return model.ownFeedAuthorName() }
+        return model.contacts.first(where: { $0.id == id })?.shownName ?? "KODE"
     }
 }
+

@@ -24,6 +24,7 @@ struct Contact: Identifiable, Codable, Equatable {
     var avatarPreset: String = "classic_1"
     var avatarFrame: String? = nil
     var avatarPose: Int? = nil
+    var frontFace: String? = nil
     var avatarAnimated: Bool = true
     var profileCoverStyle: String? = nil
     var profileCoverEnabled: Bool = true
@@ -61,6 +62,7 @@ struct Contact: Identifiable, Codable, Equatable {
         case bio, presence, photoFile, avatarHidden, aboutHidden, nowPlaying, lastSeenAt, keyChanged
         case username, hideUsername, chatHidden, friendship
         case avatarPose
+        case frontFace
     }
 
     init(
@@ -128,6 +130,7 @@ struct Contact: Identifiable, Codable, Equatable {
         avatarPreset = try c.decodeIfPresent(String.self, forKey: .avatarPreset) ?? "classic_1"
         avatarFrame = try c.decodeIfPresent(String.self, forKey: .avatarFrame) ?? AvatarPreset.parse(avatarPreset).frameID
         avatarPose = try c.decodeIfPresent(Int.self, forKey: .avatarPose)
+        frontFace = try c.decodeIfPresent(String.self, forKey: .frontFace)
         avatarAnimated = try c.decodeIfPresent(Bool.self, forKey: .avatarAnimated) ?? true
         profileCoverStyle = try c.decodeIfPresent(String.self, forKey: .profileCoverStyle)
         profileCoverEnabled = try c.decodeIfPresent(Bool.self, forKey: .profileCoverEnabled) ?? true
@@ -346,6 +349,50 @@ enum ChatTimeline {
             var row = message
             if count > 1 { row.text = "Ekran görüntüsü alındı ×\(count)" }
             collapsed.append(row)
+            index = cursor
+        }
+        return collapsed
+    }
+
+    static func isLightning(_ message: ChatMessage) -> Bool {
+        guard ChatRenderRules.isLegacyNudge(kind: message.kind.rawValue, text: message.text) else { return false }
+        if message.kind == .nudge { return true }
+        return message.payloadJSON.flatMap { FeedQuoteWire.unpack(Data($0.utf8)) } == nil
+    }
+
+    static func lightningCount(_ message: ChatMessage) -> Int {
+        guard let range = message.text.range(of: " ×", options: .backwards) else { return 1 }
+        return Int(message.text[range.upperBound...]) ?? 1
+    }
+
+    /// Art arda gelen aynı yönlü Lightning kayıtlarını tek satırda toplar.
+    static func collapseLightning(_ thread: [ChatMessage]) -> [ChatMessage] {
+        var collapsed: [ChatMessage] = []
+        var index = 0
+        while index < thread.count {
+            let message = thread[index]
+            guard isLightning(message), message.status != .failed else {
+                collapsed.append(message)
+                index += 1
+                continue
+            }
+            var cursor = index + 1
+            while cursor < thread.count {
+                let next = thread[cursor]
+                guard isLightning(next), next.outgoing == message.outgoing, next.status != .failed,
+                      next.contactID == message.contactID,
+                      next.createdAt.timeIntervalSince(thread[cursor - 1].createdAt) < dividerGap else { break }
+                cursor += 1
+            }
+            let count = cursor - index
+            if count > 1 {
+                var row = thread[cursor - 1]
+                row.kind = .nudge
+                row.text = "\(row.outgoing ? "Lightning gönderdin" : "Lightning gönderdi") ×\(count)"
+                collapsed.append(row)
+            } else {
+                collapsed.append(message)
+            }
             index = cursor
         }
         return collapsed
@@ -726,6 +773,8 @@ struct ProfileState: Codable, Equatable {
     /// ÖZEL karakter başına seçili davet kartı.
     var ozelInviteCardStyles: [String: String] = [:]
     var setupComplete: Bool = false
+    /// Öne çıkan yüz: "avatar" ya da "photo".
+    var frontFace: String? = nil
 
     func frameStyle(for character: SparkCharacterID) -> SparkFrameStyle {
         switch character {
@@ -794,6 +843,7 @@ struct ProfileState: Codable, Equatable {
         case profileCoverEnabled, profileCoverStyle, callWallpaperEnabled, callWallpaperStyle
         case kaptanPianoScene
         case ozelPoses, ozelFrameStyles, ozelInviteCardStyles
+        case frontFace
     }
 
     init() {}
@@ -833,6 +883,7 @@ struct ProfileState: Codable, Equatable {
         ozelFrameStyles = try c.decodeIfPresent([String: String].self, forKey: .ozelFrameStyles) ?? [:]
         ozelInviteCardStyles = try c.decodeIfPresent([String: String].self, forKey: .ozelInviteCardStyles) ?? [:]
         setupComplete = try c.decodeIfPresent(Bool.self, forKey: .setupComplete) ?? false
+        frontFace = try c.decodeIfPresent(String.self, forKey: .frontFace)
         nowPlaying = try c.decodeIfPresent(NowPlayingTrack.self, forKey: .nowPlaying)
         lastSeenAt = try c.decodeIfPresent(Date.self, forKey: .lastSeenAt)
     }
@@ -866,7 +917,10 @@ struct ProfileState: Codable, Equatable {
             hideNowPlaying: hideNowPlaying,
             lastSeen: hideLastSeen ? nil : (lastSeenAt ?? Date()).timeIntervalSince1970
         )
-        if shareAvatar { shared.avatarPose = effectiveAvatarPose }
+        if shareAvatar {
+            shared.avatarPose = effectiveAvatarPose
+            shared.frontFace = ProfileFace.resolved(preset: avatarPreset.rawValue, choice: frontFace).rawValue
+        }
         return shared
     }
 }

@@ -6,7 +6,7 @@ struct RootView: View {
 
     var body: some View {
         ZStack {
-            model.palette.background.ignoresSafeArea()
+            KozBackdrop()
             if !model.onboarded {
                 OnboardingView()
                     .transition(.opacity)
@@ -192,7 +192,7 @@ struct ReportSheet: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(model.palette.background)
+            .background(KozBackdrop())
             .navigationTitle(title)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {

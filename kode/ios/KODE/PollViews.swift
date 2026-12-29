@@ -43,12 +43,13 @@ struct PinnedMessageBanner: View {
             .buttonStyle(KODEPressButtonStyle())
             .accessibilityLabel("Sabitlemeyi kaldır")
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .background(model.palette.surface)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(model.palette.hairline).frame(height: 1)
-        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .background(Koz.fold(14, sharp: 5).fill(Koz.ember.opacity(0.10)))
+        .overlay(Koz.fold(14, sharp: 5).stroke(Koz.ember.opacity(0.28), lineWidth: 1))
+        .padding(.horizontal, 12)
+        .padding(.top, 2)
+        .padding(.bottom, 8)
     }
 }
 
@@ -227,7 +228,7 @@ struct PollComposerSheet: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(model.palette.background)
+            .background(KozBackdrop())
             .navigationTitle("Yeni Anket")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

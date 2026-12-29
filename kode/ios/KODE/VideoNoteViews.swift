@@ -335,7 +335,7 @@ struct VideoNoteRecorderSheet: View {
         }
         .padding(24)
         .foregroundStyle(model.palette.text)
-        .background(model.palette.background)
+        .background(KozBackdrop())
         .onAppear {
             viewOnce = model.settings.viewOnceDefault
             recorder.startSession()

@@ -62,13 +62,28 @@ struct SparkHelperChatView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
+        KozConversationScaffold {
+            EmptyView()
+        } content: {
             transcript
-            suggestionBar
-            composer
+        } composer: {
+            VStack(spacing: 0) {
+                suggestionBar
+                composer
+            }
         }
         .background(KozBackdrop())
-        .navigationTitle("Spark")
+        .navigationTitle(SparkHelper.botName)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                HStack(spacing: 8) {
+                    KodeBotAvatar(size: 28)
+                    Text(SparkHelper.botName).font(KozFont.heading(16)).foregroundStyle(Koz.paper)
+                }
+            }
+        }
+        .onAppear { model.enterConversationChrome("bot") }
+        .onDisappear { model.leaveConversationChrome("bot") }
         .navigationBarTitleDisplayMode(.inline)
         .confirmationDialog("Hangi Alan için?", isPresented: $showAlanPick, titleVisibility: .visible) {
             ForEach(model.adminAlanlar()) { alan in
@@ -85,7 +100,7 @@ struct SparkHelperChatView: View {
             set: { if !$0 { confirmMemberID = nil; confirmAlanID = nil } }
         )) {
             Button("Vazgeç", role: .cancel) {
-                append("Spark", "Tamam, yönetici işlemini iptal ettim.")
+                append(SparkHelper.botName, "Tamam, yönetici işlemini iptal ettim.")
                 confirmMemberID = nil
                 confirmAlanID = nil
             }
@@ -115,7 +130,7 @@ struct SparkHelperChatView: View {
                 }
                 .padding(16)
             }
-            .scrollDismissesKeyboard(.interactively)
+            .kozChatKeyboardDismiss()
             .onChange(of: log.count) { _, _ in
                 withAnimation(.easeOut(duration: 0.2)) {
                     proxy.scrollTo("spark-bottom", anchor: .bottom)
@@ -147,9 +162,13 @@ struct SparkHelperChatView: View {
 
     private var welcomeCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(SparkHelper.welcome(voice))
-                .font(KozFont.body(14.5, relativeTo: .subheadline))
-                .foregroundStyle(Koz.paper)
+            HStack(alignment: .top, spacing: 10) {
+                KodeBotAvatar(size: 44)
+                Text(SparkHelper.welcome(voice))
+                    .font(KozFont.body(14.5, relativeTo: .subheadline))
+                    .foregroundStyle(Koz.paper)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             SparkHelperChipCloud(items: chipItems) { ask($0) }
         }
         .padding(13)
@@ -196,7 +215,7 @@ struct SparkHelperChatView: View {
         case .stories:
             SparkHelperStoriesCard { storyTarget = SparkHelperStoryTarget(id: $0) }
         case .status:
-            SparkHelperStatusCard { saveStatus($0, cmd: "Spark") }
+            SparkHelperStatusCard { saveStatus($0, cmd: SparkHelper.botName) }
         case .help:
             SparkHelperChipCloud(items: chipItems) { ask($0) }
         }
@@ -219,7 +238,6 @@ struct SparkHelperChatView: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
             }
-            .background(Koz.ink.opacity(0.85))
         }
     }
 
@@ -244,8 +262,6 @@ struct SparkHelperChatView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .background(Koz.surface.ignoresSafeArea(edges: .bottom))
-        .overlay(alignment: .top) { Rectangle().fill(Koz.line).frame(height: 1) }
     }
 
     // MARK: Destinations
@@ -375,9 +391,9 @@ struct SparkHelperChatView: View {
         let member = model.alanlar.first(where: { $0.id == alanID })?.members.first(where: { $0.id == memberID })
         if member?.role == .admin {
             model.toast = "\(member?.displayName ?? pendingMemberName) yönetici yapıldı"
-            append("Spark", "\(member?.displayName ?? "Üye") artık yönetici!")
+            append(SparkHelper.botName, "\(member?.displayName ?? "Üye") artık yönetici!")
         } else {
-            append("Spark", "Yönetici yapamadım, bir daha deneyelim mi?")
+            append(SparkHelper.botName, "Yönetici yapamadım, bir daha deneyelim mi?")
         }
         confirmMemberID = nil
         confirmAlanID = nil

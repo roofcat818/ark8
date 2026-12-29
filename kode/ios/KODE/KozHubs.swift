@@ -42,29 +42,62 @@ struct ChatsHubHeader: View {
     }
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: KozLayout.stack) {
             KozSearchField(placeholder: "Kişi, sohbet veya arama ara", text: $model.chatsHubQuery)
             KozSegmented(items: items, selection: $model.chatsHubSection)
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 4)
-        .padding(.bottom, 10)
-        .background(Koz.ink)
+        .padding(.horizontal, KozLayout.gutter)
     }
 }
 
-struct ChatsHubHeaderInset: ViewModifier {
+struct ChatsHubHeaderInset<Accessory: View>: ViewModifier {
     var enabled: Bool
+    var accessory: Accessory
+
     func body(content: Content) -> some View {
-        content.safeAreaInset(edge: .top, spacing: 0) {
-            if enabled { ChatsHubHeader() }
+        if enabled {
+            content.kozSubHeader {
+                ChatsHubHeader()
+                accessory
+            }
+        } else {
+            content
         }
     }
 }
 
-// MARK: - K-World (Akış + Görevler + Mağaza)
+// MARK: - Spark (Akış + Görevler + Mağaza)
 
 struct WorldHubView: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        ZStack {
+            KozBackdrop()
+            KodeFeedView()
+                .opacity(model.worldHubSection == .feed ? 1 : 0)
+                .allowsHitTesting(model.worldHubSection == .feed)
+                .accessibilityHidden(model.worldHubSection != .feed)
+            if model.worldHubSection == .quests {
+                NavigationStack {
+                    QuestsHubView(inHub: true)
+                        .kodeTabRoot()
+                }
+            }
+            if model.worldHubSection == .store {
+                SparkStoreSheet(inHub: true)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("kode.openFeed"))) { _ in
+            model.worldHubSection = .feed
+        }
+        .task {
+            await model.refreshQuestState()
+        }
+    }
+}
+
+struct WorldHubHeader: View {
     @EnvironmentObject var model: AppModel
 
     private var items: [KozSegmentItem<WorldHubSection>] {
@@ -76,36 +109,26 @@ struct WorldHubView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            VStack(spacing: 10) {
-                WorldLevelStrip()
-                KozSegmented(items: items, selection: $model.worldHubSection)
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 4)
-            .padding(.bottom, 8)
-            ZStack {
-                KodeFeedView()
-                    .opacity(model.worldHubSection == .feed ? 1 : 0)
-                    .allowsHitTesting(model.worldHubSection == .feed)
-                    .accessibilityHidden(model.worldHubSection != .feed)
-                if model.worldHubSection == .quests {
-                    NavigationStack {
-                        QuestsHubView(inHub: true)
-                            .kodeTabRoot()
-                    }
-                }
-                if model.worldHubSection == .store {
-                    SparkStoreSheet(inHub: true)
-                }
-            }
+        VStack(spacing: KozLayout.stack) {
+            WorldLevelStrip()
+            KozSegmented(items: items, selection: $model.worldHubSection)
         }
-        .background(KozBackdrop())
-        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("kode.openFeed"))) { _ in
-            model.worldHubSection = .feed
-        }
-        .task {
-            await model.refreshQuestState()
+        .padding(.horizontal, KozLayout.gutter)
+    }
+}
+
+struct WorldHubHeaderInset<Accessory: View>: ViewModifier {
+    var enabled: Bool
+    var accessory: Accessory
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.kozSubHeader {
+                WorldHubHeader()
+                accessory
+            }
+        } else {
+            content
         }
     }
 }
@@ -115,7 +138,14 @@ struct WorldLevelStrip: View {
 
     var body: some View {
         let state = model.questState
-        HStack(spacing: 10) {
+        VStack(spacing: 9) {
+            Button {
+                model.worldHubSection = .store
+            } label: {
+                KozSparkCounterHeader()
+            }
+            .buttonStyle(KODEPressButtonStyle())
+            .accessibilityLabel("Spark bakiyesi \(SparkPoints.displayText(fifths: model.sparkBalanceFifths)), mağaza")
             Button {
                 model.worldHubSection = .quests
             } label: {
@@ -148,13 +178,6 @@ struct WorldLevelStrip: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Seviye \(state.level), görevler")
-            Button {
-                model.worldHubSection = .store
-            } label: {
-                KozSparkBalance()
-            }
-            .buttonStyle(KODEPressButtonStyle())
-            .accessibilityLabel("Spark bakiyesi, mağaza")
         }
         .padding(10)
         .kozCard(radius: 18, folded: true, stroke: Koz.spark.opacity(0.3))
@@ -165,7 +188,7 @@ struct WorldLevelStrip: View {
             Text("SV").font(KozFont.mono(8, weight: .semibold)).foregroundStyle(Koz.spark)
             Text("\(level)").font(KozFont.display(16)).foregroundStyle(Koz.paper)
         }
-        .frame(width: 38, height: 38)
+        .frame(width: 34, height: 34)
         .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Koz.spark.opacity(0.16)))
         .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).stroke(Koz.spark.opacity(0.45), lineWidth: 1))
     }

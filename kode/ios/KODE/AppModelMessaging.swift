@@ -895,7 +895,7 @@ extension AppModel {
         viewingViewOnceID = message.id
         persist()
         if let contact = contacts.first(where: { $0.id == message.contactID }) {
-            transmit(kind: .viewOnceOpened, body: Data(message.id.utf8), to: contact, replyTo: nil, messageID: message.id)
+            transmit(kind: .viewOnceOpened, body: Data(message.id.utf8), to: contact, replyTo: nil, messageID: nil)
         }
     }
 

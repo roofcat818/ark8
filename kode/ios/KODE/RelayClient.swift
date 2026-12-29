@@ -30,6 +30,7 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
     private var pingTimer: DispatchSourceTimer?
     private var wsFailures = 0
     private var pendingPuts: [String: (Bool) -> Void] = [:]
+    private var putTokens: [String: UUID] = [:]
     private var connecting = false
     private var reconnectAttempt = 0
     private var offlineWork: DispatchWorkItem?
@@ -206,8 +207,12 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
                 waiter?(false)
             }
         }
+        let token = UUID()
+        putTokens[envelopeID] = token
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
-            guard let self, let waiter = self.pendingPuts.removeValue(forKey: envelopeID) else { return }
+            guard let self, self.putTokens[envelopeID] == token else { return }
+            self.putTokens.removeValue(forKey: envelopeID)
+            guard let waiter = self.pendingPuts.removeValue(forKey: envelopeID) else { return }
             waiter(false)
         }
     }
@@ -1023,9 +1028,12 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
                     if t == "ok", let id = json["id"] as? String, let waiter = self.pendingPuts.removeValue(forKey: id.lowercased()) {
                         waiter(true)
                     } else if t == "err" {
-                        let waiters = self.pendingPuts
-                        self.pendingPuts.removeAll()
-                        waiters.values.forEach { $0(false) }
+                        let code = json["c"] as? String ?? ""
+                        if ["too_large", "rate_limited", "bad_msg", "queue_full", "bad_bucket"].contains(code) {
+                            let waiters = self.pendingPuts
+                            self.pendingPuts.removeAll()
+                            waiters.values.forEach { $0(false) }
+                        }
                     }
                 }
                 if case .string(let text) = message,

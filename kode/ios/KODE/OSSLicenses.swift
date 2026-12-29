@@ -93,7 +93,7 @@ struct OSSNoticeView: View {
             }
             .padding(16)
         }
-        .background(model.palette.background.ignoresSafeArea())
+        .background(KozBackdrop())
         .navigationTitle(notice.name)
         .navigationBarTitleDisplayMode(.inline)
     }

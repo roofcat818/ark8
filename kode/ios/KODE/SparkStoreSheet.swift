@@ -31,7 +31,7 @@ struct SparkStoreSheet: View {
     @State private var studioCharacter: SparkCharacterID = .mistik
     @State private var busyID: String?
     @State private var celebratingCharacter: SparkCharacterID?
-    @State private var expandedBundle: SparkCharacterID?
+    @State private var detailCharacter: SparkCharacterID?
     @State private var previewingRingtone: SparkCharacterID?
     @State private var showSparkHistory = false
 
@@ -50,17 +50,7 @@ struct SparkStoreSheet: View {
                             balanceHeader
                         }
 
-                        // Mode switcher: Mağaza vs Stüdyom (all purchased Spark avatar settings right here!)
-                        HStack(spacing: 8) {
-                            KozChip(title: "Mağaza", selected: activeTab == .store) { activeTab = .store }
-                            KozChip(title: ownedCharacterCount > 0 ? "Stüdyom (\(ownedCharacterCount))" : "Stüdyom", selected: activeTab == .studio) { activeTab = .studio }
-                            Spacer(minLength: 0)
-                            if inHub {
-                                KozIconButton(icon: "clock.arrow.circlepath", label: "Spark geçmişi ve istek listesi", side: 32, tint: Koz.spark, badge: model.sparkWishlist.count) {
-                                    showSparkHistory = true
-                                }
-                            }
-                        }
+                        if !inHub { modeSwitcher }
 
                         if activeTab == .store {
                             storeContent
@@ -76,7 +66,8 @@ struct SparkStoreSheet: View {
                         .padding(.bottom, 16)
                     }
                 }
-                .background(model.palette.background.ignoresSafeArea())
+                .modifier(WorldHubHeaderInset(enabled: inHub, accessory: modeSwitcher.padding(.horizontal, KozLayout.gutter)))
+                .background(KozBackdrop())
 
                 if let ch = celebratingCharacter {
                     SparkUnlockCelebrationOverlay(
@@ -138,10 +129,43 @@ struct SparkStoreSheet: View {
                         }
                 }
             }
+            .sheet(item: $detailCharacter, onDismiss: stopRingtonePreview) { character in
+                SparkPackDetailSheet(
+                    character: character,
+                    busy: busyID != nil,
+                    playingRingtone: previewingRingtone == character,
+                    onRingtone: { toggleRingtonePreview(character) },
+                    onBuy: {
+                        detailCharacter = nil
+                        buyCharacter(character)
+                    },
+                    onStudio: {
+                        detailCharacter = nil
+                        studioCharacter = character
+                        activeTab = .studio
+                    }
+                )
+                .environmentObject(model)
+            }
             .onDisappear {
                 stopRingtonePreview()
             }
         }
+    }
+
+    private var modeSwitcher: some View {
+                        // Mode switcher: Mağaza vs Stüdyom (all purchased Spark avatar settings right here!)
+                        HStack(spacing: 8) {
+                            KozChip(title: "Mağaza", selected: activeTab == .store) { activeTab = .store }
+                            KozChip(title: ownedCharacterCount > 0 ? "Stüdyom (\(ownedCharacterCount))" : "Stüdyom", selected: activeTab == .studio) { activeTab = .studio }
+                            Spacer(minLength: 0)
+                            if inHub {
+                                KozIconButton(icon: "clock.arrow.circlepath", label: "Spark geçmişi ve istek listesi", side: 32, tint: Koz.spark, badge: model.sparkWishlist.count) {
+                                    showSparkHistory = true
+                                }
+                            }
+                        }
+
     }
 
     // MARK: - Balance Header
@@ -172,7 +196,7 @@ struct SparkStoreSheet: View {
                 }
                 Spacer(minLength: 0)
             }
-            Text("Paylaşımlarına gelen her beğeni 1 Spark, KODE Dünya’daki her Spark +0,2 Spark kazandırır. Satın aldığın tüm Spark karakterlerini, profil kapaklarını, çerçevelerini ve Alan davet kartlarını Stüdyom sekmesinden anında yönetebilirsin.")
+            Text("Paylaşımlarına gelen her beğeni 1 Spark, KODE World hikâyelerine gelen her Spark +0,2 Spark kazandırır. Satın aldığın tüm Spark karakterlerini, profil kapaklarını, çerçevelerini ve Alan davet kartlarını Stüdyom sekmesinden anında yönetebilirsin.")
                 .font(KODEType.caption)
                 .foregroundStyle(model.palette.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -306,12 +330,11 @@ struct SparkStoreSheet: View {
         let using = owned && model.profile.avatarPreset.sparkCharacter == character
         let catalogPrice = model.sparkCatalog.first(where: { $0.id == itemID })?.price ?? character.price
         let canAfford = model.sparkCount >= catalogPrice
-        let isExpanded = expandedBundle == character
         let isPlaying = previewingRingtone == character
         let borderCol = borderColor(for: character)
         let frames = SparkFrameStyle.styles(for: character)
-        let cards = SparkInviteCardStyle.styles(for: character)
         let stickers = SparkSticker.all(for: character)
+        let poses = OzelSparkPose.all(for: character).count
 
         return VStack(alignment: .leading, spacing: 12) {
             // Header: avatar + title/badges/price + tagline
@@ -385,10 +408,9 @@ struct SparkStoreSheet: View {
                         .foregroundStyle(borderCol)
                         .lineLimit(1)
 
-                    Text(character.bundleDetail)
-                        .font(KODEType.caption)
+                    Text(SparkPackSummary.line(poses: poses, frames: frames.count, stickers: stickers.count))
+                        .font(KozFont.body(12, weight: .medium, relativeTo: .caption))
                         .foregroundStyle(model.palette.secondary)
-                        .lineLimit(isExpanded ? nil : 2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -404,21 +426,14 @@ struct SparkStoreSheet: View {
                 .buttonStyle(KODEPillButtonStyle(role: isPlaying ? .accentTint : .secondary))
 
                 Button {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
-                        expandedBundle = isExpanded ? nil : character
-                    }
+                    detailCharacter = character
                 } label: {
-                    Label(isExpanded ? "Gizle" : "Paketi İncele", systemImage: isExpanded ? "chevron.up" : "eye.fill")
+                    Label("Paketi İncele", systemImage: "square.grid.2x2.fill")
                         .lineLimit(1)
                 }
                 .buttonStyle(KODEPillButtonStyle(role: .secondary))
 
                 Spacer(minLength: 0)
-
-                Text("\(frames.count) çerçeve · \(stickers.count) çıkartma")
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(model.palette.secondary)
-                    .lineLimit(1)
             }
 
             // Primary action row (clean, never cramped)
@@ -477,131 +492,6 @@ struct SparkStoreSheet: View {
                 }
             }
 
-            if isExpanded {
-                let coverStyle = character.defaultProfileCoverStyle
-                VStack(alignment: .leading, spacing: 12) {
-                    KODEHairline()
-
-                    // Feature pills (derived counts)
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 6) {
-                            featurePill("Büyük Profil Avatarı", icon: "sparkles")
-                            featurePill("Özel Profil Kapağı", icon: "photo.fill")
-                            featurePill("Ek Alan Arması", icon: "shield.lefthalf.filled")
-                            featurePill("\(frames.count) Çerçeve", icon: "circle.dashed")
-                            featurePill("\(cards.count) Davet Kartı", icon: "rectangle.stack.fill")
-                            featurePill("\(stickers.count) Çıkartma", icon: "face.smiling.inverse")
-                            featurePill("Özel Zil Sesi", icon: "music.note")
-                            featurePill("Arama Sahnesi", icon: "phone.fill")
-                        }
-                    }
-
-                    // Ek Özel Alan Avatarı highlight
-                    HStack(spacing: 10) {
-                        SparkAlanEmblemBadge(character: character, size: 38, animated: !model.settings.reduceMotion)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Ek Özel Alan Avatarı: \(character.alanEmblemTitle)")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(model.palette.text)
-                            Text("Profil avatarından bağımsız, Alanlara özel hareketli arma pakete dahil.")
-                                .font(.caption2)
-                                .foregroundStyle(model.palette.secondary)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .padding(10)
-                    .background(model.palette.elevated.opacity(0.75))
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-
-                    Text("Özel Profil Kapağı ve Büyük Profil Avatarı")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(model.palette.secondary)
-                    ZStack(alignment: .bottomLeading) {
-                        SparkProfileCoverView(
-                            style: coverStyle,
-                            height: 112,
-                            animated: !model.settings.reduceMotion,
-                            fadeToColor: model.palette.elevated
-                        )
-                        HStack(spacing: 12) {
-                            SparkCharacterBadge(
-                                character: character,
-                                size: 58,
-                                animated: !model.settings.reduceMotion,
-                                interactive: false,
-                                frameStyle: character.defaultFrameStyle
-                            )
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(coverStyle.title)
-                                    .font(.caption.weight(.bold))
-                                    .foregroundStyle(Color(hex: "F5EDE1"))
-                                Text(coverStyle.subtitle)
-                                    .font(.system(size: 10, weight: .medium))
-                                    .foregroundStyle(Color(hex: "F5EDE1").opacity(0.85))
-                                    .lineLimit(2)
-                            }
-                            Spacer(minLength: 0)
-                        }
-                        .padding(10)
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .stroke(borderCol.opacity(0.45), lineWidth: 1)
-                    )
-
-                    if character.isOzel {
-                        OzelPosePicker(character: character)
-                    }
-
-                    Text("\(frames.count) Özel Profil Çerçevesi")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(model.palette.secondary)
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 10) {
-                            ForEach(frames) { frame in
-                                VStack(spacing: 4) {
-                                    SparkCharacterBadge(
-                                        character: character,
-                                        size: 48,
-                                        animated: false,
-                                        interactive: false,
-                                        frameStyle: frame
-                                    )
-                                    Text(frame.title)
-                                        .font(.system(size: 10, weight: .semibold))
-                                        .foregroundStyle(model.palette.text)
-                                        .lineLimit(1)
-                                }
-                                .frame(width: 74)
-                            }
-                        }
-                    }
-
-                    Text("\(stickers.count) Özgün Çıkartma")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(model.palette.secondary)
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 8) {
-                        ForEach(stickers) { sticker in
-                            VStack(spacing: 3) {
-                                Image(sticker.assetName)
-                                    .resizable()
-                                    .scaledToFit()
-                                    .sakalLife(sticker.assetName)
-                                    .frame(width: 44, height: 44)
-                                Text(sticker.caption)
-                                    .font(.system(size: 9, weight: .medium))
-                                    .foregroundStyle(model.palette.secondary)
-                                    .lineLimit(1)
-                            }
-                            .padding(4)
-                            .background(model.palette.elevated.opacity(0.6))
-                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        }
-                    }
-                }
-                .transition(.opacity.combined(with: .move(edge: .top)))
-            }
         }
         .padding(16)
         .background(model.palette.surface)
@@ -610,6 +500,8 @@ struct SparkStoreSheet: View {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .stroke(using ? borderCol : borderCol.opacity(0.32), lineWidth: using ? 1.8 : 1)
         )
+        .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .onTapGesture { detailCharacter = character }
     }
 
     private var classicSparkCard: some View {
@@ -892,7 +784,7 @@ Alan Arması: \(ch.alanEmblemTitle)
                             model.haptics.playSparkCharacterNudgeSound(ch)
                         }
                     } label: {
-                        Label("Lightning", systemImage: "iphone.radiowaves.left.and.right")
+                        Label("Lightning", systemImage: "bolt.fill")
                             .lineLimit(1)
                     }
                     .buttonStyle(KODEPillButtonStyle(role: .secondary))

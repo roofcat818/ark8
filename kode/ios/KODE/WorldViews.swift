@@ -48,7 +48,7 @@ struct WorldRulesSheet: View {
                 .buttonStyle(KODEPrimaryButtonStyle())
             }
             .padding(24)
-            .background(model.palette.background.ignoresSafeArea())
+            .background(KozBackdrop())
             .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton { model.showWorldRules = false } } }
         }
     }
@@ -261,6 +261,16 @@ struct WorldStoryViewer: View {
                     holdPaused = pressing
                 }, perform: {})
 
+                if let code = model.storyInviteCode(in: story.caption),
+                   let hotspot = StoryInviteHotspot.parse(storyID: story.id),
+                   let data = story.imageJPEG, let image = UIImage(data: data) {
+                    StoryInviteHotspotButton(hotspot: hotspot, imageSize: image.size, fill: true) {
+                        model.jumpToAlanInvite(code: code)
+                        closeViewer()
+                    }
+                    .frame(width: geo.size.width, height: geo.size.height)
+                }
+
                 // Top progress bars + author header
                 VStack(spacing: 10) {
                     progressBars(count: currentStories.count)
@@ -325,13 +335,13 @@ struct WorldStoryViewer: View {
     private func authorHeader(_ story: WorldStory) -> some View {
         HStack(spacing: 10) {
             KozAvatarLink(
-                personID: model.isOwnWorldStory(story) ? model.kodeID : story.authorID,
+                personID: model.isOwnWorldStory(story) ? model.kodeID : model.canonicalPersonID(story.authorID),
                 name: story.authorName,
                 onPresentationChange: { showAuthorCard = $0 }
             ) {
                 KAvatar(
                     name: story.authorName,
-                    personID: story.authorID,
+                    personID: model.isOwnWorldStory(story) ? model.kodeID : model.canonicalPersonID(story.authorID),
                     size: 36,
                     staticRender: true
                 )
@@ -347,7 +357,7 @@ struct WorldStoryViewer: View {
                         .foregroundStyle(.white.opacity(0.75))
                 }
                 HStack(spacing: 6) {
-                    Label { Text("KODE World") } icon: { KODEWorldIcon(size: 13) }
+                    Label { Text("KODE World hikâyesi") } icon: { KODEWorldStoryRing(size: 14) }
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(Color(hex: "FFB36B"))
                     Text("·")
@@ -414,7 +424,7 @@ struct WorldStoryViewer: View {
     private func bottomOverlay(_ story: WorldStory) -> some View {
         let pos = globalStoryPosition
         return VStack(alignment: .leading, spacing: 10) {
-            if let code = model.storyInviteCode(in: story.caption) {
+            if let code = model.storyInviteCode(in: story.caption), StoryInviteHotspot.parse(storyID: story.id) == nil {
                 Button {
                     model.jumpToAlanInvite(code: code)
                     closeViewer()
@@ -519,7 +529,7 @@ struct WorldStoryViewer: View {
     private var emptyWorldView: some View {
         VStack(spacing: 18) {
             HStack {
-                Label { Text("KODE World") } icon: { KODEWorldIcon(size: 20) }
+                Label { Text("KODE World hikâyeleri") } icon: { KODEWorldStoryRing(size: 22) }
                     .font(.headline)
                     .foregroundStyle(Color(hex: "FFB36B"))
                 Spacer()
@@ -536,7 +546,7 @@ struct WorldStoryViewer: View {
                     .frame(width: 88, height: 88)
                 KODEWorldIcon(size: 50)
             }
-            Text(model.worldLoading ? "KODE World yükleniyor…" : "KODE World henüz boş")
+            Text(model.worldLoading ? "KODE World yükleniyor…" : "KODE World'de henüz hikâye yok")
                 .font(KODEType.title)
                 .foregroundStyle(.white)
             Text("Herkese açık 12 saatlik hikâyeni paylaş ve ilk anı başlat.")

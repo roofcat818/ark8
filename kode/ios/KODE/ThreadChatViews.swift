@@ -58,13 +58,20 @@ struct ThreadChatScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if let headerAccessory { headerAccessory }
-            if let pinned = model.pinnedMessage(for: threadID) {
-                PinnedMessageBanner(
-                    message: pinned,
-                    onTap: { jumpID = pinned.id },
-                    onUnpin: { model.unpinMessage(in: threadID) }
-                )
+            let pinned = model.pinnedMessage(for: threadID)
+            if headerAccessory != nil || pinned != nil {
+                VStack(spacing: 0) {
+                    if let headerAccessory { headerAccessory }
+                    if let pinned {
+                        PinnedMessageBanner(
+                            message: pinned,
+                            onTap: { jumpID = pinned.id },
+                            onUnpin: { model.unpinMessage(in: threadID) }
+                        )
+                    }
+                }
+                .kozChrome(.top)
+                .zIndex(2)
             }
             ScrollViewReader { proxy in
                 ScrollView {
@@ -92,6 +99,7 @@ struct ThreadChatScreen: View {
                     }
                     .padding(KODESpace.md)
                 }
+                .kozChatKeyboardDismiss()
                 .onChange(of: model.messages.count) { old, new in
                     guard new > old else { return }
                     let last = model.messages(for: threadID).last
@@ -120,8 +128,6 @@ struct ThreadChatScreen: View {
                     jumpID = nil
                 }
             }
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
                 if let line = model.typingPreview(for: threadID) {
                     Text(line)
@@ -166,6 +172,7 @@ struct ThreadChatScreen: View {
                 }
                 composer
             }
+            .kozChrome(.bottom)
         }
         .background(KozBackdrop())
         .navigationTitle(hidesChrome ? "" : title)
@@ -368,8 +375,7 @@ struct ThreadChatScreen: View {
                 }
                 if message.outgoing {
                     if message.status == .failed {
-                        Button("Tekrar dene") { model.retryFailed(message) }
-                            .font(.caption2)
+                        KozRetryButton { model.retryFailed(message) }
                     } else {
                         Text(message.status == .read ? "✓✓" : (message.status == .delivered || message.status == .sent ? "✓" : "…"))
                             .font(.caption2)
@@ -499,7 +505,6 @@ struct ThreadChatScreen: View {
                 }, session: telsizSession, liveOnly: true)
             }
         }
-        .background(Koz.ink.opacity(0.96))
         .onChange(of: pickerItems) { _, items in
             guard !items.isEmpty else { return }
             preparingMedia = true
@@ -599,7 +604,7 @@ struct ThreadSettingsSheet: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(model.palette.background)
+            .background(KozBackdrop())
             .navigationTitle("Oda ayarları")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { KCloseButton() }

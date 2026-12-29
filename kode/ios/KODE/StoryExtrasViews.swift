@@ -68,7 +68,7 @@ struct CloseFriendsPickerSheet: View {
             }
             .searchable(text: $search, prompt: "Arkadaş ara")
             .scrollContentBackground(.hidden)
-            .background(model.palette.background)
+            .background(KozBackdrop())
             .listStyle(.insetGrouped)
             .navigationTitle("Yakın Arkadaşlar")
             .navigationBarTitleDisplayMode(.inline)

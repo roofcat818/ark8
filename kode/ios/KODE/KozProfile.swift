@@ -69,7 +69,7 @@ struct KozProfileHero: View {
                             KozCharacterTag(character: character).padding(14)
                         }
                 }
-                ProfileCardAvatarButton(personID: personID ?? "", name: name) {
+                ProfileCardAvatarButton(personID: personID ?? "", name: name, heroSize: 112) {
                     SparkHeroProfileAvatar(
                         character: character,
                         frameStyle: SparkFrameStyle.resolved(model.avatarFrame(personID: personID, name: name), for: character),
@@ -81,7 +81,7 @@ struct KozProfileHero: View {
                 }
                 .padding(.top, cover != nil ? -84 : 12)
             } else {
-                ProfileCardAvatarButton(personID: personID ?? "", name: name) {
+                ProfileCardAvatarButton(personID: personID ?? "", name: name, plainSize: 104) {
                     KAvatar(name: name, personID: personID, size: 104)
                 }
                 .padding(.top, 20)

@@ -24,7 +24,7 @@ public enum FeedShareCopy {
     public static let audienceFriends = "Kişilerim"
     public static let audienceFriendsDetail = "Uçtan uca şifreli, yalnızca arkadaşların"
     public static let audienceWorld = "KODE World"
-    public static let audienceWorldDetail = "Tüm KODE kullanıcılarına açık"
+    public static let audienceWorldDetail = "Herkese açık hikâye alanı"
 }
 
 public enum StoryOverlayLayout {

@@ -12,7 +12,7 @@ struct IdentityView: View {
                 KimligimCard()
                     .padding(20)
             }
-            .background(model.palette.background)
+            .background(KozBackdrop())
             .foregroundStyle(model.palette.text)
             .navigationTitle("Kimliğim")
             .navigationBarTitleDisplayMode(.inline)

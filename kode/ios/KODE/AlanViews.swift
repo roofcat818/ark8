@@ -47,7 +47,7 @@ private struct AlanlarHandoffListView: View {
                         .padding(.horizontal, 16)
                     alanList
                 }
-                .background(model.palette.background)
+                .background(KozBackdrop())
             }
                 .frame(width: 280)
             Divider().overlay(model.palette.hairline)
@@ -58,9 +58,9 @@ private struct AlanlarHandoffListView: View {
                 if let selectedRoomID {
                     AlanRoomChatScreen(alanID: selectedAlanID, roomID: selectedRoomID, showsMemberToggle: true, showMembers: $showMembers)
                 } else {
-                    KODEEmptyState(icon: "number", title: "Bir oda seçin", detail: "Metin odası burada açılır.")
+                    KODEEmptyState(icon: "door.left.hand.open", title: "Bir oda seçin", detail: "Metin odası burada açılır.")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(model.palette.background)
+                        .background(KozBackdrop())
                 }
                 if showMembers, let alan = model.alanlar.first(where: { $0.id == selectedAlanID }) {
                     Divider().overlay(model.palette.hairline)
@@ -70,10 +70,10 @@ private struct AlanlarHandoffListView: View {
             } else {
                 KODEEmptyState(icon: "square.grid.2x2", title: "Bir alan seçin", detail: "Odalar ve üyeler burada açılır.")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(model.palette.background)
+                    .background(KozBackdrop())
             }
         }
-        .background(model.palette.background.ignoresSafeArea())
+        .background(KozBackdrop())
         .onChange(of: model.pendingOpenAlanID) { _, id in
             if let id { selectedAlanID = id }
         }
@@ -101,7 +101,7 @@ private struct AlanlarHandoffListView: View {
                         .padding(.horizontal, 24)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(model.palette.background)
+                .background(KozBackdrop())
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: KODESpace.listSection) {
@@ -128,7 +128,7 @@ private struct AlanlarHandoffListView: View {
                 .kodeScrollChrome()
             }
         }
-        .background(model.palette.background)
+        .background(KozBackdrop())
         .kodeTabRoot()
         .onAppear { model.viewingAlanID = nil }
         .refreshable {
@@ -261,7 +261,7 @@ struct AlanDetailView: View {
         ScrollView {
             if let alan {
                 VStack(alignment: .leading, spacing: 16) {
-                    roomPanel(title: "METİN ODALARI", icon: "number") {
+                    roomPanel(title: "METİN ODALARI", icon: "door.left.hand.open") {
                         let textRooms = alan.rooms.filter { !$0.isVoice }
                         ForEach(textRooms) { room in
                             textRoomRow(alan: alan, room: room)
@@ -324,15 +324,11 @@ struct AlanDetailView: View {
                 inviteButtons(alan)
                     .padding(.top, 10)
                     .padding(.bottom, 12)
-                    // The custom tab bar is drawn by MainTabView below this pushed
-                    // screen and its inset does not reach here, so lift the buttons
-                    // above it while the tab bar is visible.
-                    .padding(.bottom, model.hidesTabBar ? 0 : Self.bottomTabBarClearance)
                     .frame(maxWidth: .infinity)
-                    .background(model.palette.background.opacity(0.96))
+                    .kozChrome(.bottom)
             }
         }
-        .background(model.palette.background.ignoresSafeArea())
+        .background(KozBackdrop())
         .navigationTitle(alan?.name ?? "Alan")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -477,9 +473,7 @@ struct AlanDetailView: View {
             }
         } label: {
             HStack(spacing: 12) {
-                Text("#")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(unread > 0 ? model.palette.accent : model.palette.secondary)
+                KozRoomGlyph(size: 18, active: unread > 0)
                     .frame(width: 36, height: 36)
                     .background(unread > 0 ? model.palette.accent.opacity(0.16) : model.palette.elevated)
                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -513,7 +507,7 @@ struct AlanDetailView: View {
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(KODEPressButtonStyle())
-        .accessibilityLabel("#\(room.name)")
+        .accessibilityLabel(room.name)
     }
 
     private func voiceRoomBlock(alan: KodeAlan, room: KodeAlanRoom) -> some View {
@@ -716,7 +710,8 @@ struct AlanDetailView: View {
             selectedMember = member
         } label: {
             HStack(spacing: 10) {
-                KAvatar(name: member.displayName, personID: member.id, size: 34, online: true)
+                KAvatar(name: member.displayName, personID: member.id, size: 34)
+                    .overlay(alignment: .bottomTrailing) { MemberPresenceBadge(memberID: member.id, size: 10) }
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(member.displayName)
@@ -836,7 +831,7 @@ struct FriendInvitePicker: View {
                 }
                 .padding(.vertical, 12)
             }
-            .background(model.palette.background.ignoresSafeArea())
+            .background(KozBackdrop())
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -883,7 +878,7 @@ struct AlanMemberColumn: View {
             }
             .padding(.vertical, 12)
         }
-        .background(model.palette.background)
+        .background(KozBackdrop())
     }
 
     private func memberLine(_ member: GroupMember) -> some View {
@@ -913,6 +908,7 @@ struct AlanRoomChatScreen: View {
     var embedded = false
     var selectedRoomID: Binding<String?>? = nil
     var onAddRoom: (() -> Void)? = nil
+    var aboveComposer: AnyView? = nil
     @State private var voiceRoom: KodeAlanRoom?
     @State private var voiceCount = 0
     @State private var showInfo = false
@@ -949,9 +945,12 @@ struct AlanRoomChatScreen: View {
                     voiceBanner(alan: alan, room: voiceRoom, count: voiceCount)
                 }
                 messageList(alan: alan)
-            }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 0) {
+                    if let aboveComposer, !showDrawer, !showGIF {
+                        aboveComposer
+                            .padding(.horizontal, 12)
+                            .padding(.top, 8)
+                    }
                     if let line = model.typingPreview(for: threadID) {
                         HStack(spacing: 8) {
                             KAvatar(name: model.typingPreview(for: threadID) ?? "D", size: 18)
@@ -987,8 +986,11 @@ struct AlanRoomChatScreen: View {
                     }
                     composer(room: room, alan: alan)
                 }
+                .kozChrome(.bottom)
             }
-            .background((embedded ? Color.clear : model.palette.background).ignoresSafeArea())
+            .background {
+                if embedded { Color.clear } else { KozBackdrop() }
+            }
             .navigationBarBackButtonHidden(true)
             .toolbar(.hidden, for: .navigationBar)
             .toolbar(embedded ? .visible : .hidden, for: .tabBar)
@@ -1078,7 +1080,7 @@ struct AlanRoomChatScreen: View {
                 .ignoresSafeArea()
             }
         } else {
-            KODEEmptyState(icon: "number", title: "Oda bulunamadı", detail: "Bu oda artık bu cihazda yok.")
+            KODEEmptyState(icon: "door.left.hand.open", title: "Oda bulunamadı", detail: "Bu oda artık bu cihazda yok.")
         }
     }
 
@@ -1099,10 +1101,13 @@ struct AlanRoomChatScreen: View {
                 .accessibilityLabel(alan.name)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text("#\(room.name)")
-                    .font(.headline)
-                    .foregroundStyle(model.palette.text)
-                Text("\(alan.name) › #\(room.name)")
+                HStack(spacing: 6) {
+                    KozRoomGlyph(size: 15, active: true)
+                    Text(alanRoomDisplayName(room.name))
+                        .font(.headline)
+                        .foregroundStyle(model.palette.text)
+                }
+                Text("\(alan.name) › \(alanRoomDisplayName(room.name))")
                     .font(.caption2)
                     .foregroundStyle(model.palette.secondary)
             }
@@ -1124,7 +1129,7 @@ struct AlanRoomChatScreen: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-        .background(.ultraThinMaterial)
+        .kozChrome(.top)
         .contentShape(Rectangle())
         .zIndex(2)
     }
@@ -1149,9 +1154,12 @@ struct AlanRoomChatScreen: View {
                             .foregroundStyle(model.palette.secondary)
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                .background(model.palette.surface)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(Koz.fold(14, sharp: 5).fill(Koz.ember.opacity(0.10)))
+                .overlay(Koz.fold(14, sharp: 5).stroke(Koz.ember.opacity(0.28), lineWidth: 1))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 4)
             }
         }
     }
@@ -1195,7 +1203,11 @@ struct AlanRoomChatScreen: View {
                 }
                 .padding(12)
             }
+            .kozChatKeyboardDismiss()
             .onAppear { ChatScroll.scrollToBottom(proxy) }
+            .onChange(of: thread.last?.id) { _, _ in
+                if thread.last?.outgoing == true { ChatScroll.scrollToBottom(proxy) }
+            }
             .onChange(of: alanKeyboardTick) { _, _ in
                 ChatScroll.scrollToBottom(proxy)
             }
@@ -1247,6 +1259,9 @@ struct AlanRoomChatScreen: View {
                     }
                 }
                 roomBody(message)
+                if message.outgoing && message.status == .failed {
+                    KozRetryButton { model.retryFailed(message) }
+                }
             }
             Spacer(minLength: 12)
         }
@@ -1350,7 +1365,7 @@ struct AlanRoomChatScreen: View {
                 Button { showDrawer.toggle(); showGIF = false } label: {
                     Image(systemName: "face.smiling")
                 }
-                TextField("#\(room.name) odasına yaz…", text: $draft, axis: .vertical)
+                TextField("\(alanRoomDisplayName(room.name)) odasına yaz…", text: $draft, axis: .vertical)
                     .font(KozFont.body(14.5))
                     .focused($composerFocused)
                 Button { showGIF.toggle(); showDrawer = false } label: {
@@ -1425,7 +1440,7 @@ struct AlanAttachSheet: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(model.palette.background)
+        .background(KozBackdrop())
     }
 
     private func attachRow(_ title: String, _ icon: String, _ action: @escaping () -> Void) -> some View {
@@ -1545,7 +1560,7 @@ struct AlanSettingsView: View {
                     KODEEmptyState(icon: "square.grid.2x2", title: "Alan bulunamadı", detail: "Bu alan artık bu cihazda yok.")
                 }
             }
-            .background(model.palette.background.ignoresSafeArea())
+            .background(KozBackdrop())
             .navigationTitle("Alan ayarları")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1813,7 +1828,7 @@ struct AlanSettingsView: View {
                 List {
                     ForEach(alan.rooms) { room in
                         HStack {
-                            Image(systemName: room.isVoice ? "speaker.wave.2.fill" : "number")
+                            Image(systemName: room.isVoice ? "speaker.wave.2.fill" : "door.left.hand.open")
                                 .foregroundStyle(model.palette.accent)
                                 .frame(width: 22)
                             Text(room.name).foregroundStyle(model.palette.text)
@@ -1978,7 +1993,7 @@ struct AlanSettingsView: View {
             .padding(24)
             .navigationTitle("Üye")
             .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton { selectedMember = nil } } }
-            .background(Koz.ink.ignoresSafeArea())
+            .background(KozBackdrop())
         }
         .presentationDetents([.large])
     }

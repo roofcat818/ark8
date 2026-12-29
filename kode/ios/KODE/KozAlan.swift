@@ -390,18 +390,19 @@ struct KozAlanStoryInviteView: View {
 
     private var stage: some View {
         GeometryReader { geo in
-            let scale = min(1, max(0.6, (geo.size.height - 40) / 440))
+            let scale = min(1, max(0.5, (geo.size.height - 40) / 470))
             VStack(spacing: 14) {
                 card
                     .rotationEffect(.degrees(-3))
                     .scaleEffect(scale)
-                    .frame(width: 300 * scale, height: 400 * scale)
+                    .frame(width: 300 * scale, height: KozStoryInviteCard.height * scale)
                     .offset(offset)
                     .gesture(
                         DragGesture()
                             .onChanged { value in
-                                let maxX = max(0, (geo.size.width - 300 * scale) / 2 + 20)
-                                let maxY = max(0, (geo.size.height - 400 * scale) / 2)
+                                let ratio = max(0.1, 360 / max(1, geo.size.width))
+                                let maxX = 30 / ratio
+                                let maxY = 90 / ratio
                                 offset = CGSize(
                                     width: min(maxX, max(-maxX, dragStart.width + value.translation.width)),
                                     height: min(maxY, max(-maxY, dragStart.height + value.translation.height))
@@ -425,7 +426,7 @@ struct KozAlanStoryInviteView: View {
         VStack(alignment: .leading, spacing: 12) {
             KozLabel(text: "Kiminle paylaşacaksın?")
             HStack(spacing: 10) {
-                audience(title: "KODE World", detail: "Herkese açık · 12 saat", icon: "globe.europe.africa", on: world) {
+                audience(title: "KODE World", detail: "Açık hikâye alanı · 12 saat", icon: "globe.europe.africa", on: world) {
                     if model.worldRulesAccepted { world = true } else { showRules = true }
                 }
                 audience(title: "Arkadaşlar", detail: "Sadece arkadaşların", icon: "person.2", on: !world) {
@@ -452,7 +453,7 @@ struct KozAlanStoryInviteView: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
                     if title == "KODE World" {
-                        KODEWorldIcon(size: 16)
+                        KODEWorldStoryRing(size: 18)
                     } else {
                         Image(systemName: icon).font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(on ? Koz.apricot : Koz.muted)
@@ -487,11 +488,12 @@ struct KozAlanStoryInviteView: View {
     private func render() -> Data? {
         let canvas = CGSize(width: 360, height: 640)
         let ratio = canvas.width / max(1, stageSize.width)
+        let shift = clampedShift(ratio: ratio, canvas: canvas)
         let content = ZStack {
             KozStoryInviteBackdrop(character: card.character)
             card
                 .rotationEffect(.degrees(-3))
-                .offset(x: offset.width * ratio, y: offset.height * ratio)
+                .offset(x: shift.width, y: shift.height)
         }
         .frame(width: canvas.width, height: canvas.height)
         .clipped()
@@ -500,6 +502,28 @@ struct KozAlanStoryInviteView: View {
         renderer.scale = 3
         renderer.isOpaque = true
         return renderer.uiImage?.jpegData(compressionQuality: 0.85)
+    }
+
+    private func clampedShift(ratio: CGFloat, canvas: CGSize) -> CGSize {
+        let maxX = max(0, (canvas.width - 300) / 2)
+        let maxY: CGFloat = 90
+        return CGSize(
+            width: min(maxX, max(-maxX, offset.width * ratio)),
+            height: min(maxY, max(-maxY, offset.height * ratio))
+        )
+    }
+
+    @MainActor
+    private func inviteHotspot() -> StoryInviteHotspot {
+        let canvas = CGSize(width: 360, height: 640)
+        let shift = clampedShift(ratio: canvas.width / max(1, stageSize.width), canvas: canvas)
+        let height = KozStoryInviteCard.height
+        // Düğme merkezi kartın alt kenarından 38 pt yukarıda.
+        let dy = height / 2 - 38
+        let angle = -3 * CGFloat.pi / 180
+        let x = canvas.width / 2 + shift.width - dy * sin(angle)
+        let y = canvas.height / 2 + shift.height + dy * cos(angle)
+        return StoryInviteHotspot(x: Double(x / canvas.width), y: Double(y / canvas.height))
     }
 
     private func share() {
@@ -514,10 +538,11 @@ struct KozAlanStoryInviteView: View {
                 return
             }
             let ok: Bool
+            let hotspot = inviteHotspot()
             if toWorld {
-                ok = await model.publishWorldStory(caption: "", imageJPEG: jpeg, alanInvite: alan)
+                ok = await model.publishWorldStory(caption: "", imageJPEG: jpeg, alanInvite: alan, inviteHotspot: hotspot)
             } else {
-                ok = await model.publishFeed(caption: "", imageJPEG: jpeg, story: true, alanInvite: alan)
+                ok = await model.publishFeed(caption: "", imageJPEG: jpeg, story: true, alanInvite: alan, inviteHotspot: hotspot)
             }
             publishing = false
             if ok {
@@ -562,6 +587,8 @@ struct KozStoryInviteCard: View {
     let tag: String?
     let tileAsset: String?
 
+    static let height: CGFloat = 450
+
     private var accent: Color { character?.primaryColor ?? Koz.apricot }
 
     var body: some View {
@@ -571,11 +598,26 @@ struct KozStoryInviteCard: View {
             VStack(spacing: 6) {
                 tile
                     .padding(.top, -40)
+                if let tag {
+                    HStack(spacing: 5) {
+                        SparkEmblemShape().fill(Koz.spark).frame(width: 10, height: 10)
+                        Text(tag)
+                            .font(KozFont.body(11, weight: .semibold, relativeTo: .caption))
+                            .foregroundStyle(Koz.paper)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Capsule().fill(accent.opacity(0.16)))
+                    .overlay(Capsule().stroke(accent.opacity(0.4), lineWidth: 1))
+                    .padding(.top, 4)
+                }
                 Text("ALAN DAVETİ")
                     .font(KozFont.mono(10.5, weight: .semibold))
                     .tracking(1.6)
                     .foregroundStyle(accent)
-                    .padding(.top, 6)
+                    .padding(.top, 4)
                 Text(name)
                     .font(KozFont.display(24))
                     .foregroundStyle(Koz.paper)
@@ -584,17 +626,19 @@ struct KozStoryInviteCard: View {
                 Text("\(members)/\(KodeLimits.alanMembersMax) üye · \(rooms) oda")
                     .font(KozFont.body(12.5, relativeTo: .caption))
                     .foregroundStyle(Koz.muted)
+                Spacer(minLength: 4)
                 Text("Zıpla")
                     .font(KozFont.body(14.5, weight: .bold))
                     .foregroundStyle(Koz.onEmber)
-                    .frame(maxWidth: .infinity, minHeight: 40)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 40)
                     .background(Koz.fold(14, sharp: 5).fill(Koz.emberGradient))
-                    .padding(.top, 10)
             }
             .padding(.horizontal, 18)
             .padding(.bottom, 18)
         }
-        .frame(width: 300)
+        .frame(width: 300, height: Self.height)
+        .dynamicTypeSize(.large)
         .background(Koz.surface)
         .clipShape(shape)
         .overlay(shape.stroke(LinearGradient(colors: [accent, Koz.ember, Koz.apricot], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 2))
@@ -615,19 +659,6 @@ struct KozStoryInviteCard: View {
                     .frame(width: 300, height: 200)
             }
             LinearGradient(colors: [.clear, Koz.surface], startPoint: .center, endPoint: .bottom)
-            if let tag {
-                HStack(spacing: 5) {
-                    SparkEmblemShape().fill(Koz.spark).frame(width: 10, height: 10)
-                    Text(tag)
-                        .font(KozFont.body(11, weight: .semibold, relativeTo: .caption))
-                        .foregroundStyle(Koz.paper)
-                        .lineLimit(1)
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(Capsule().fill(Koz.ink.opacity(0.75)))
-                .padding(12)
-            }
         }
         .frame(width: 300, height: 200)
     }

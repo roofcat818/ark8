@@ -15,7 +15,7 @@ struct ChatScrollState {
 
 struct ChatBottomAnchor: View {
     var body: some View {
-        Color.clear.frame(height: 1).id("chat-bottom-anchor")
+        Color.clear.frame(height: 14).id("chat-bottom-anchor")
     }
 }
 
@@ -150,7 +150,7 @@ struct KODEScrollButtons: View {
             }
         }
         .padding(.trailing, 14)
-        .padding(.bottom, chat ? 14 : 78)
+        .padding(.bottom, 14)
     }
 
     private func scrollButton(systemName: String, label: String, badge: Int = 0, action: @escaping () -> Void) -> some View {
@@ -194,8 +194,6 @@ struct KODEScrollChrome: ViewModifier {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .allowsHitTesting(false)
             )
-            .overlay(alignment: .top) { KODEEdgeFade(edge: .top) }
-            .overlay(alignment: .bottom) { KODEEdgeFade(edge: .bottom) }
             .overlay(alignment: .bottomTrailing) {
                 KODEScrollButtons(handle: handle, unread: unread, chat: chat, awayFromLatest: awayFromLatest)
             }

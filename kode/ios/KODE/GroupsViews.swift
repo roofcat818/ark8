@@ -105,7 +105,7 @@ struct GroupChatScreen: View {
                 .padding(.horizontal, 12)
                 KODEEmptyState(icon: "person.3", title: "Grup bulunamadı", detail: "Bu grup artık bu cihazda yok.")
             }
-            .background(model.palette.background)
+            .background(KozBackdrop())
             .navigationBarBackButtonHidden(true)
         }
     }
@@ -153,7 +153,6 @@ struct GroupChatScreen: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background(model.palette.background)
         .contentShape(Rectangle())
         .zIndex(2)
     }
@@ -215,7 +214,7 @@ struct GroupInfoSheet: View {
                     .padding(.vertical, 16)
                 }
             }
-            .background(model.palette.background.ignoresSafeArea())
+            .background(KozBackdrop())
             .navigationTitle("Grup")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
@@ -254,6 +253,7 @@ struct GroupMembersSheet: View {
                                 HStack(spacing: 12) {
                                     KozAvatarLink(personID: member.id, name: member.displayName) {
                                         KAvatar(name: member.displayName, personID: member.id, size: 36)
+                                    .overlay(alignment: .bottomTrailing) { MemberPresenceBadge(memberID: member.id, size: 10) }
                                     }
                                     Text(member.displayName)
                                         .foregroundStyle(model.palette.text)
@@ -312,7 +312,7 @@ struct GroupMembersSheet: View {
                     .padding(.vertical, 12)
                 }
             }
-            .background(model.palette.background.ignoresSafeArea())
+            .background(KozBackdrop())
             .navigationTitle("Üyeler")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -42,30 +42,7 @@ struct ChatScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-            if model.friendshipNeedsRepair(contact.id) {
-                HStack {
-                    Text("Arkadaşlık yenilenmeli")
-                        .font(.caption.weight(.semibold))
-                    Spacer()
-                    Button("İsteği yeniden gönder") {
-                        model.resendFriendRequest(contact)
-                    }
-                    .font(.caption.weight(.semibold))
-                }
-                .foregroundStyle(model.palette.text)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                .background(model.palette.elevated)
-            }
-            securityPill
-            if let pinned = model.pinnedMessage(for: contact.id) {
-                PinnedMessageBanner(
-                    message: pinned,
-                    onTap: { jumpID = pinned.id },
-                    onUnpin: { model.unpinMessage(in: contact.id) }
-                )
-            }
+            topChrome
             ScrollViewReader { proxy in
                 ScrollView {
                     threadStack
@@ -74,6 +51,7 @@ struct ChatScreen: View {
                         Color.clear.preference(key: ChatScrollOffsetKey.self, value: geo.frame(in: .named("chat-scroll")).maxY)
                     })
                 }
+                .kozChatKeyboardDismiss()
                 .coordinateSpace(name: "chat-scroll")
                 .onPreferenceChange(ChatScrollOffsetKey.self) { maxY in
                     scroll.distanceFromBottom = max(0, maxY - 1)
@@ -100,8 +78,6 @@ struct ChatScreen: View {
                 .kodeScrollChrome(unread: scroll.pendingNew, chat: true, awayFromLatest: !scroll.follow)
                 .clipped()
             }
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
                 if showDrawer { EmojiStickerDrawer(onEmoji: { emoji in
                     draft += emoji
@@ -121,6 +97,7 @@ struct ChatScreen: View {
                 } }
                 composer
             }
+            .kozChrome(.bottom)
         }
         .background(ChatBackdrop(kind: model.settings.chatBackground).ignoresSafeArea())
         .modifier(NudgeShakeModifier(trigger: model.activeChatID == contact.id ? model.nudgeShakeTrigger : 0))
@@ -369,7 +346,7 @@ struct ChatScreen: View {
 
     private var visibleThread: [ChatMessage] {
         let messages = ChatTimeline.collapseScreenshotNotices(model.messages(for: contact.id))
-        return (messages + model.callTimelineMessages(for: contact.id)).sorted { $0.createdAt < $1.createdAt }
+        return ChatTimeline.collapseLightning((messages + model.callTimelineMessages(for: contact.id)).sorted { $0.createdAt < $1.createdAt })
     }
 
     @ViewBuilder
@@ -491,10 +468,14 @@ struct ChatScreen: View {
                                     .lineLimit(1)
                             }
                         } else {
-                            Text(headerStatus)
-                                .font(KozFont.body(12, relativeTo: .caption))
-                                .foregroundStyle(liveContact.displayedPresence == .offline ? Koz.muted : Koz.ok)
-                                .lineLimit(1)
+                            if liveContact.aboutHidden {
+                                Text(headerStatus)
+                                    .font(KozFont.body(12, relativeTo: .caption))
+                                    .foregroundStyle(Koz.muted)
+                                    .lineLimit(1)
+                            } else {
+                                PresenceLabel(status: liveContact.displayedPresence, text: headerStatus)
+                            }
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -510,24 +491,38 @@ struct ChatScreen: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
-        .background(Koz.ink.opacity(0.94).ignoresSafeArea(edges: .top))
-        .overlay(alignment: .bottom) { Rectangle().fill(Koz.line.opacity(0.6)).frame(height: 1) }
         .contentShape(Rectangle())
         .zIndex(2)
     }
 
-    private var securityPill: some View {
-        Label(model.t("chat.e2ee"), systemImage: "lock")
-            .font(KozFont.body(11, weight: .medium, relativeTo: .caption2))
-            .foregroundStyle(model.palette.secondary)
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(Koz.surface)
-            .clipShape(Capsule())
-            .overlay(Capsule().stroke(model.palette.hairline, lineWidth: 1))
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity)
+    private var topChrome: some View {
+        VStack(spacing: 0) {
+            header
+            if model.friendshipNeedsRepair(contact.id) {
+                HStack {
+                    Text("Arkadaşlık yenilenmeli")
+                        .font(.caption.weight(.semibold))
+                    Spacer()
+                    Button("İsteği yeniden gönder") {
+                        model.resendFriendRequest(contact)
+                    }
+                    .font(.caption.weight(.semibold))
+                }
+                .foregroundStyle(model.palette.text)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .background(model.palette.elevated)
+            }
+            if let pinned = model.pinnedMessage(for: contact.id) {
+                PinnedMessageBanner(
+                    message: pinned,
+                    onTap: { jumpID = pinned.id },
+                    onUnpin: { model.unpinMessage(in: contact.id) }
+                )
+            }
+        }
+        .kozChrome(.top)
+        .zIndex(2)
     }
 
     private func timeDivider(_ date: Date) -> some View {
@@ -544,9 +539,10 @@ struct ChatScreen: View {
 
     @ViewBuilder
     private func bubble(_ message: ChatMessage, showTicks: Bool) -> some View {
+        let centered = ChatTimeline.isLightning(message)
         HStack {
-            if message.outgoing { Spacer(minLength: 48) }
-            VStack(alignment: message.outgoing ? .trailing : .leading, spacing: 4) {
+            if message.outgoing && !centered { Spacer(minLength: 48) }
+            VStack(alignment: centered ? .center : (message.outgoing ? .trailing : .leading), spacing: 4) {
                 if let quote = model.quotedPreview(for: message) {
                     Button {
                         jumpID = message.replyTo
@@ -608,7 +604,7 @@ struct ChatScreen: View {
                         if revealID == message.id { revealID = nil }
                         model.consumeViewOnce(message)
                     }
-                } else if ChatRenderRules.isLegacyNudge(kind: message.kind.rawValue, text: message.text) {
+                } else if ChatTimeline.isLightning(message) {
                     NudgeSystemLine(
                         message: message,
                         personID: message.outgoing ? model.kodeID : contact.id,
@@ -699,7 +695,7 @@ struct ChatScreen: View {
                         }
                         if showTicks, message.outgoing {
                             if message.status == .failed {
-                                Button("Tekrar dene") { model.retryFailed(message) }
+                                KozRetryButton { model.retryFailed(message) }
                             } else {
                                 Text(statusTicks(message.status))
                             }
@@ -763,7 +759,7 @@ struct ChatScreen: View {
                 }
             })
             .animation(KODEMotion.fade, value: message.collapsed)
-            if !message.outgoing { Spacer(minLength: 48) }
+            if !message.outgoing && !centered { Spacer(minLength: 48) }
         }
     }
 
@@ -806,8 +802,6 @@ struct ChatScreen: View {
             .padding(.bottom, 8)
         }
         .padding(.top, 8)
-        .background(Koz.ink.opacity(0.96).ignoresSafeArea(edges: .bottom))
-        .overlay(alignment: .top) { Rectangle().fill(Koz.line.opacity(0.6)).frame(height: 1) }
         .foregroundStyle(model.palette.text)
         .onChange(of: draft) { _, value in
             if !value.isEmpty {
@@ -853,6 +847,7 @@ struct ChatScreen: View {
                     .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Koz.layer))
                     .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).stroke(Koz.lineStrong, lineWidth: 1))
             }
+            .fixedSize()
             .accessibilityLabel("GIF")
         }
         .foregroundStyle(model.palette.text)
@@ -1842,7 +1837,7 @@ struct ContactDetailSheet: View {
                             KozCharacterTag(character: sparkChar).padding(14)
                         }
                     }
-                    ProfileCardAvatarButton(personID: live.id) {
+                    ProfileCardAvatarButton(personID: live.id, name: live.shownName, heroSize: 118) {
                         SparkHeroProfileAvatar(
                             character: sparkChar,
                             frameStyle: peerFrame,
@@ -1854,7 +1849,7 @@ struct ContactDetailSheet: View {
                     .padding(.top, live.effectiveProfileCover != nil ? -90 : 0)
                 }
             } else {
-                ProfileCardAvatarButton(personID: live.id) {
+                ProfileCardAvatarButton(personID: live.id, name: live.shownName, plainSize: 110) {
                     ZStack {
                         Circle()
                             .fill(model.palette.elevated)
@@ -1877,9 +1872,7 @@ struct ContactDetailSheet: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(model.palette.secondary)
             }
-            Text(live.displayedPresence.pillLabel)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(model.palette.text)
+            PresenceLabel(status: live.displayedPresence)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
                 .background(model.palette.elevated)
@@ -1967,6 +1960,14 @@ struct ContactDetailSheet: View {
                 Group {
                     if let ch = sparkVibration, !disabled {
                         SparkVibrationIcon(character: ch, side: 32)
+                            .overlay(alignment: .bottomTrailing) {
+                                Image(systemName: "bolt.fill")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundStyle(Koz.spark)
+                                    .padding(2)
+                                    .background(Circle().fill(Koz.ink))
+                                    .offset(x: 5, y: 4)
+                            }
                     } else {
                         Image(systemName: icon)
                             .font(.system(size: 18, weight: .semibold))
@@ -2209,7 +2210,7 @@ struct SparkNoticeBubble: View {
         HStack(spacing: 10) {
             SparkGlowMark(size: 36)
             VStack(alignment: .leading, spacing: 2) {
-                Text(outgoing ? "Lightning gönderdin ✨" : "Lightning gönderdi ✨")
+                Text(outgoing ? "Spark gönderdin ✨" : "Spark gönderdi ✨")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(model.palette.text)
                 Text("Hikâye")

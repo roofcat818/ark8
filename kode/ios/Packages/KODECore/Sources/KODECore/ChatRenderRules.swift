@@ -134,13 +134,13 @@ public enum NotificationCopy {
     public static func action(kind: String, text: String) -> String {
         switch kind {
         case "spark", "like":
-            return "Lightning gönderdi"
+            return "Spark gönderdi ✨"
         case "groupInvite":
             return "Gruba davet etti · \(inviteTitle(text, fallback: "Grup"))"
         case "alanInvite":
             return "Alana davet etti · \(inviteTitle(text, fallback: "Alan"))"
         case "nudge":
-            return "Lightning gönderdi"
+            return "Lightning gönderdi ⚡"
         case "missed":
             return "Cevapsız arama"
         case "friend":
@@ -152,9 +152,9 @@ public enum NotificationCopy {
             return trimmed.isEmpty ? "Yorum yaptı" : trimmed
         default:
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            if trimmed.localizedCaseInsensitiveContains("spark") { return "Lightning gönderdi" }
-            if trimmed.localizedCaseInsensitiveContains("titreşim") { return "Lightning gönderdi" }
-            if trimmed.localizedCaseInsensitiveContains("lightning") { return "Lightning gönderdi" }
+            if trimmed.localizedCaseInsensitiveContains("titreşim") { return "Lightning gönderdi ⚡" }
+            if trimmed.localizedCaseInsensitiveContains("lightning") { return "Lightning gönderdi ⚡" }
+            if trimmed.localizedCaseInsensitiveContains("spark") { return "Spark gönderdi ✨" }
             return trimmed.isEmpty ? "Bildirim" : trimmed
         }
     }

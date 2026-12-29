@@ -41,17 +41,26 @@ struct ChatsListView: View {
         }
     }
     private var showsSparkHelperChat: Bool {
-        guard model.usesSparkAvatar(), !groupsOnly, !unreadOnly else { return false }
+        guard !groupsOnly, !unreadOnly else { return false }
         let q = chatQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        return q.isEmpty || "Spark".localizedCaseInsensitiveContains(q)
+        return q.isEmpty || SparkHelper.botName.localizedCaseInsensitiveContains(q)
     }
 
     private var sparkHelperRow: some View {
         HStack(spacing: 12) {
-            KODEMascotAvatar(style: .spark, size: 44, accent: model.palette.accent, animated: false)
+            KodeBotAvatar(size: 48)
             VStack(alignment: .leading, spacing: 4) {
-                Text("Spark")
-                    .foregroundStyle(model.palette.text)
+                HStack(spacing: 6) {
+                    Text(SparkHelper.botName)
+                        .font(KozFont.body(15, weight: .semibold))
+                        .foregroundStyle(model.palette.text)
+                    Text("YARDIMCI")
+                        .font(KozFont.mono(8.5, weight: .semibold))
+                        .foregroundStyle(Koz.apricot)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Koz.ember.opacity(0.16)))
+                }
                 Text("Görevler, seviye ve Spark")
                     .font(.caption)
                     .foregroundStyle(model.palette.secondary)
@@ -138,18 +147,22 @@ struct ChatsListView: View {
         .buttonStyle(KODEPressButtonStyle())
     }
 
+    private var filterStrip: some View {
+        ViewThatFits(in: .horizontal) {
+            chatFilterRow(compact: false)
+            chatFilterRow(compact: true)
+        }
+        .padding(.horizontal, 16)
+    }
+
     private var chatList: some View {
             VStack(alignment: .leading, spacing: 10) {
                 if !inHub {
                     KozSearchField(placeholder: "Sohbetlerde ara", text: $localChatQuery)
                         .padding(.horizontal, 16)
                         .padding(.top, KODESpace.sm)
+                    filterStrip
                 }
-                ViewThatFits(in: .horizontal) {
-                    chatFilterRow(compact: false)
-                    chatFilterRow(compact: true)
-                }
-                .padding(.horizontal, 16)
                 List {
                     if showsSparkHelperChat {
                         NavigationLink {
@@ -159,6 +172,7 @@ struct ChatsListView: View {
                         }
                         .listRowBackground(Color.clear)
                         .listRowInsets(EdgeInsets(top: KODESpace.sm, leading: 14, bottom: KODESpace.sm, trailing: 14))
+                        .listRowSeparator(.hidden)
                     }
                     if model.totalArchivedChatsCount > 0 {
                         NavigationLink {
@@ -263,10 +277,10 @@ struct ChatsListView: View {
                 .environment(\.defaultMinListRowHeight, KODESpace.listMinRow)
                 .navigationLinkIndicatorVisibility(.hidden)
                 .scrollContentBackground(.hidden)
-                .contentMargins(.top, 0, for: .scrollContent)
-                .contentMargins(.bottom, 84, for: .scrollContent)
+                .contentMargins(.top, KozLayout.contentTop, for: .scrollContent)
+                .contentMargins(.bottom, KozLayout.fabClearance, for: .scrollContent)
             }
-            .modifier(ChatsHubHeaderInset(enabled: inHub))
+            .modifier(ChatsHubHeaderInset(enabled: inHub, accessory: filterStrip))
             .background(KozBackdrop())
             .kodeTabRoot()
             .task {
@@ -700,7 +714,7 @@ struct ArchivedChatsList: View {
                 // Bu yüzden düğme bağlantının dışında, ayrı bir düğme olarak duruyor.
                 HStack(spacing: 10) {
                     KozAvatarLink(personID: contact.id, name: contact.shownName) {
-                        ContactAvatarView(contact: contact, size: 40, isAnimated: false, showsOnlineDot: false)
+                        ContactAvatarView(contact: contact, size: 40, isAnimated: false, showsOnlineDot: true)
                     }
                     NavigationLink {
                         ChatScreen(contact: contact)
@@ -747,7 +761,7 @@ struct ArchivedChatsList: View {
         }
         .environment(\.defaultMinListRowHeight, KODESpace.listMinRow)
         .scrollContentBackground(.hidden)
-        .background(model.palette.background)
+        .background(KozBackdrop())
         .navigationTitle("Arşiv")
         .kodeScrollChrome()
         .confirmationDialog("Sohbeti sil", isPresented: $confirmDelete, titleVisibility: .visible) {

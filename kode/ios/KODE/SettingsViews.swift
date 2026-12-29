@@ -66,7 +66,7 @@ struct SettingsRootView: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(model.palette.background)
+            .background(KozBackdrop())
             .navigationTitle("Profil")
             .navigationBarTitleDisplayMode(.large)
             .kodeScrollChrome()
@@ -117,18 +117,17 @@ struct IdentityProfileSettings: View {
                                 )
                             }
                         } else {
-                            ProfileAvatarView(size: 96)
+                            KAvatar(name: model.ownFeedAuthorName(), personID: model.kodeID, size: 96, animated: true,
+                                    face: model.canFlipProfileFace(personID: model.kodeID) ? .avatar : .photo)
                         }
-                        if model.activeSparkCharacter != nil || model.profile.avatarPreset.isSparkPremium {
+                        if model.canFlipProfileFace(personID: model.kodeID) {
                             HStack(spacing: 12) {
-                                ProfileCardAvatarButton(personID: model.kodeID) {
-                                    OwnProfilePhotoThumb(size: 64)
-                                }
+                                OwnProfilePhotoThumb(size: 56)
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text("Profil fotoğrafın")
                                         .font(KozFont.body(14, weight: .semibold))
                                         .foregroundStyle(model.palette.text)
-                                    Text("Avatarından ayrı tutulur. Profil kartında balona dokununca açılır.")
+                                    Text("Avatarından ayrı tutulur. Profil kartında balona dokununca diğer yüz görünür.")
                                         .font(KODEType.caption)
                                         .foregroundStyle(model.palette.secondary)
                                         .fixedSize(horizontal: false, vertical: true)
@@ -137,6 +136,7 @@ struct IdentityProfileSettings: View {
                             }
                             .padding(10)
                             .kozCard(radius: 16, folded: true)
+                            ProfileFaceToggle()
                         }
                         Text(model.profile.photoFile != nil ? "Kendi profil fotoğrafın kullanılıyor" : "Varsayılan KODE profil fotoğrafı kullanılıyor")
                             .font(KODEType.caption)
@@ -262,7 +262,7 @@ struct IdentityProfileSettings: View {
             }
             .padding(.vertical, 12)
         }
-        .background(model.palette.background.ignoresSafeArea())
+        .background(KozBackdrop())
         .navigationTitle("Profil")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
@@ -330,7 +330,7 @@ struct LanguageSettings: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .background(model.palette.background)
+        .background(KozBackdrop())
         .navigationTitle(model.t("settings.language"))
     }
 }
@@ -395,7 +395,7 @@ struct PrivacySettings: View {
             .tint(model.palette.accent)
             .foregroundStyle(model.palette.text)
         }
-        .background(model.palette.background.ignoresSafeArea())
+        .background(KozBackdrop())
         .navigationTitle("Gizlilik")
         .navigationBarTitleDisplayMode(.inline)
         .confirmationDialog("Tüm anahtarlar, mesajlar ve arama kaydı silinsin mi?", isPresented: $confirmPanic, titleVisibility: .visible) {
@@ -443,7 +443,7 @@ struct DestructSettings: View {
             .tint(model.palette.accent)
             .foregroundStyle(model.palette.text)
         }
-        .background(model.palette.background.ignoresSafeArea())
+        .background(KozBackdrop())
         .navigationTitle("Davetler ve imha")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -479,7 +479,7 @@ struct NetworkSettings: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .background(model.palette.background)
+        .background(KozBackdrop())
         .navigationTitle(model.t("settings.network"))
     }
 
@@ -517,7 +517,7 @@ struct HapticSettings: View {
             .tint(model.palette.accent)
             .foregroundStyle(model.palette.text)
         }
-        .background(model.palette.background.ignoresSafeArea())
+        .background(KozBackdrop())
         .navigationTitle("Sesler ve Lightning")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -568,7 +568,7 @@ struct ChatSettings: View {
             .tint(model.palette.accent)
             .foregroundStyle(model.palette.text)
         }
-        .background(model.palette.background.ignoresSafeArea())
+        .background(KozBackdrop())
         .navigationTitle("Sohbet")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -613,7 +613,7 @@ struct MediaSettings: View {
             .tint(model.palette.accent)
             .foregroundStyle(model.palette.text)
         }
-        .background(model.palette.background.ignoresSafeArea())
+        .background(KozBackdrop())
         .navigationTitle("Medya")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -650,7 +650,7 @@ struct NotificationSettings: View {
             .tint(model.palette.accent)
             .foregroundStyle(model.palette.text)
         }
-        .background(model.palette.background.ignoresSafeArea())
+        .background(KozBackdrop())
         .navigationTitle("Bildirimler")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -732,11 +732,11 @@ struct AppearanceSettings: View {
                     .tint(model.palette.accent)
                     .foregroundStyle(model.palette.text)
                 }
-                settingsFooter("Hareket azaltılınca geçişler sakinleşir. Dokunsal geri bildirim gönderim ve tepkilerde kısa bir Lightning verir.")
+                settingsFooter("Hareket azaltılınca geçişler sakinleşir. Dokunsal geri bildirim gönderim ve tepkilerde kısa bir dokunuş hissi verir.")
             }
             .padding(.vertical, 12)
         }
-        .background(model.palette.background.ignoresSafeArea())
+        .background(KozBackdrop())
         .navigationTitle("Görünüm")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -940,7 +940,7 @@ struct NowPlayingSettings: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .background(model.palette.background)
+        .background(KozBackdrop())
         .navigationTitle("Müzik")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

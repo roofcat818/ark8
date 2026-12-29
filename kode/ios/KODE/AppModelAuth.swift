@@ -370,6 +370,8 @@ extension AppModel {
         memberAvatarPreset = [:]
         memberAvatarFrame = [:]
         memberAvatarPose = [:]
+        memberAvatarFace = [:]
+        lastMemberAvatarSignature = nil
         profile = ProfileState()
         settings = KODESettings()
         invite = nil

@@ -9,8 +9,10 @@ struct AccountAvatarButton: View {
         Button { model.showOwnProfileCard = true } label: {
             ZStack(alignment: .bottomTrailing) {
                 ProfileAvatarView(size: size)
-                PresenceDot(status: model.profile.presence, size: max(8, size * 0.28))
-                    .offset(x: 1, y: 1)
+                PresenceDot(status: model.profile.presence, size: max(10, size * 0.3))
+                    .padding(1.5)
+                    .background(Circle().fill(Koz.ink))
+                    .offset(x: 2, y: 2)
             }
         }
         .buttonStyle(KODEPressButtonStyle())
@@ -85,7 +87,7 @@ struct SettingsHubView: View {
                     settingsCard("Bildirimler", keys: "sesler lightning arama ses izi") {
                         hubLink("Bildirimler", "bell", value: model.settings.hideNotificationPreview ? "Gizli önizleme" : "Açık", tone: "F5B544") { NotificationSettings() }
                         KODEHairline()
-                        hubLink("Sesler ve Lightning", "waveform", value: model.settings.hapticPattern ? "Açık" : "Kapalı", tone: "F5B544") { HapticSettings() }
+                        hubLink("Sesler ve Lightning", "bolt.fill", value: model.settings.hapticPattern ? "Açık" : "Kapalı", tone: "F5B544") { HapticSettings() }
                         KODEHairline()
                         hubLink("Arama ve Ses İzi", "dot.radiowaves.left.and.right", value: model.settings.preferSpeaker ? "Hoparlör" : "Ahize", tone: "F5B544") { CallRadioSettings() }
                     }
@@ -122,16 +124,13 @@ struct SettingsHubView: View {
                         .padding(.bottom, 28)
                         }
                     }
-                    .padding(.bottom, embedded ? 24 : 12)
+                    .padding(.bottom, KozLayout.contentBottom)
                 }
                 .background(KozBackdrop())
                 .navigationTitle(embedded ? "" : (profileOnly ? "Profil kartım" : "Ayarlar"))
             .navigationBarTitleDisplayMode(.inline)
             .kodeScrollChrome()
             .modifier(EmbeddedTabRootChrome(embedded: embedded))
-            .safeAreaInset(edge: .bottom) {
-                Color.clear.frame(height: embedded ? 12 : 0)
-            }
             .toolbar {
                 if !embedded {
                     ToolbarItem(placement: .topBarTrailing) {
@@ -227,17 +226,17 @@ struct SettingsHubView: View {
             }
             KozSearchField(placeholder: "Ayarlarda ara", text: $settingsQuery)
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 6)
-        .padding(.bottom, 16)
+        .padding(.horizontal, KozLayout.gutter)
+        .padding(.top, KozLayout.contentTop)
+        .padding(.bottom, KozLayout.section)
     }
 
     private var profileOnlyContent: some View {
         VStack(alignment: .leading, spacing: 0) {
             profileHero
-            ProfileLevelCard()
             KozLabel(text: "Profil ayarları")
                 .padding(.horizontal, 20)
+                .padding(.top, 18)
                 .padding(.bottom, 10)
             profileTiles
                 .padding(.horizontal, 16)
@@ -351,7 +350,7 @@ struct SettingsHubView: View {
                 // Larger, magnificent Spark hero avatar overlapping the cover.
                 // Avatara dokunmak büyük profil fotoğrafını açar; düzenleme sağ alttaki kalem düğmesindedir.
                 ZStack(alignment: .bottomTrailing) {
-                    ProfileCardAvatarButton(personID: model.kodeID) {
+                    ProfileCardAvatarButton(personID: model.kodeID, heroSize: 124) {
                         SparkHeroProfileAvatar(
                             character: sparkChar,
                             frameStyle: model.profile.frameStyle(for: sparkChar),
@@ -378,6 +377,11 @@ struct SettingsHubView: View {
                     .accessibilityLabel("Profili düzenle")
                     .offset(x: -6, y: -6)
                 }
+                .overlay(alignment: .bottom) {
+                    KozLevelBadge(level: model.questState.level, size: 40)
+                        .offset(y: 8)
+                }
+                .padding(.bottom, 6)
                 .padding(.top, activeCover != nil ? -72 : -58)
             } else {
                 // Normal (non-Spark) avatar or photo user: clean KODE Gece header, NO profile cover.
@@ -385,7 +389,7 @@ struct SettingsHubView: View {
                     KODEAurora().frame(width: 180, height: 112)
                     // Avatara dokunmak büyük profil fotoğrafını açar; düzenleme kalem düğmesindedir.
                     ZStack(alignment: .bottomTrailing) {
-                        ProfileCardAvatarButton(personID: model.kodeID) {
+                        ProfileCardAvatarButton(personID: model.kodeID, plainSize: 88) {
                             ProfileAvatarView(size: 88)
                         }
                         NavigationLink {
@@ -405,11 +409,17 @@ struct SettingsHubView: View {
                         .accessibilityLabel("Profili düzenle")
                         .offset(x: 14, y: 14)
                     }
+                    .overlay(alignment: .bottom) {
+                        KozLevelBadge(level: model.questState.level, size: 34)
+                            .offset(y: 18)
+                    }
                 }
+                .padding(.bottom, 10)
                 .padding(.top, 18)
             }
 
             VStack(spacing: 11) {
+                ProfileFaceToggle()
                 if editingName {
                     HStack(spacing: 8) {
                         TextField("Nick", text: $nameDraft)
@@ -447,8 +457,8 @@ struct SettingsHubView: View {
                 HStack(spacing: 8) {
                     Button { showPresence = true } label: {
                         HStack(spacing: 6) {
-                            PresenceDot(status: model.profile.presence, size: 8)
-                            Text(model.profile.presence.pillLabel)
+                            PresenceDot(status: model.profile.presence, size: 12)
+                            Text(model.profile.presence.pillLabel).foregroundStyle(model.profile.presence.semanticColor)
                         }
                     }
                     .buttonStyle(KODEPillButtonStyle(role: .accentTint))
@@ -681,7 +691,7 @@ struct DestroyAccountSheet: View {
                 }
                 .padding(20)
             }
-            .background(model.palette.background)
+            .background(KozBackdrop())
             .foregroundStyle(model.palette.text)
             .navigationTitle("Hesabı imha et")
             .navigationBarTitleDisplayMode(.inline)
@@ -760,7 +770,7 @@ struct ChangePasswordSheet: View {
                 Spacer()
             }
             .padding(20)
-            .background(model.palette.background)
+            .background(KozBackdrop())
             .foregroundStyle(model.palette.text)
             .navigationTitle("Parolayı değiştir")
             .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
@@ -804,7 +814,7 @@ struct IdentityKeyView: View {
         }
         .padding(KODESpace.lg)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(model.palette.background)
+        .background(KozBackdrop())
         .navigationTitle("Kimlik anahtarı")
     }
 }
@@ -828,7 +838,7 @@ struct BlockedContactsSettings: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .background(model.palette.background)
+        .background(KozBackdrop())
         .navigationTitle("Engellenenler")
     }
 }
@@ -851,7 +861,7 @@ struct ArchivedChatsView: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .background(model.palette.background)
+        .background(KozBackdrop())
         .navigationTitle("Arşiv")
     }
 }
@@ -881,7 +891,7 @@ struct CallRadioSettings: View {
             .tint(model.palette.accent)
             .foregroundStyle(model.palette.text)
         }
-        .background(model.palette.background.ignoresSafeArea())
+        .background(KozBackdrop())
         .navigationTitle("Arama ve Ses İzi")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -948,7 +958,7 @@ struct StorageSettingsView: View {
             }
             .padding(.vertical, 12)
         }
-        .background(model.palette.background.ignoresSafeArea())
+        .background(KozBackdrop())
         .navigationTitle("Depolama")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -992,7 +1002,7 @@ struct SettingsHelpView: View {
             }
             .padding(.vertical, 12)
         }
-        .background(model.palette.background.ignoresSafeArea())
+        .background(KozBackdrop())
         .navigationTitle("Yardım")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -1030,7 +1040,7 @@ struct AboutSettingsView: View {
             }
             .padding(.vertical, 12)
         }
-        .background(model.palette.background.ignoresSafeArea())
+        .background(KozBackdrop())
         .navigationTitle("Hakkında")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -1071,7 +1081,7 @@ struct ProfileNotePickerSheet: View {
                 Spacer()
             }
             .padding(16)
-            .background(model.palette.background.ignoresSafeArea())
+            .background(KozBackdrop())
             .navigationTitle("Not")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -216,7 +216,7 @@ extension AppModel {
                   let alan = alanlar.first(where: { $0.id == parts[1] }),
                   let room = alan.rooms.first(where: { $0.id == parts[2] }) else { return }
             target = .alan
-            threadTitle = "\(alan.name) • #\(room.name)"
+            threadTitle = "\(alan.name) • \(alanRoomDisplayName(room.name))"
             isMuted = isMuted || isChatMuted("a:\(alan.id)")
             userInfo["kodeKind"] = PushNotificationKind.alan.rawValue
             userInfo["kodeTargetType"] = NotificationContentRules.TargetKind.alan.rawValue

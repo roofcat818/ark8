@@ -87,6 +87,9 @@ public struct SparkHelperContext: Equatable, Sendable {
 /// story availability, the Spark store and the user's own status note.
 /// Do not add message contents to `SparkHelperContext` or to the helper's data sources.
 public enum SparkHelper {
+    /// Sohbet botunun görünen adı. Değiştirmek için yalnızca bu satırı düzenle.
+    public static let botName = "Kodi"
+
     public static let commands: [(cmd: String, label: String)] = [
         ("/gorevler", "Görevler"),
         ("/alan-davet", "Alan Daveti"),
@@ -170,8 +173,8 @@ public enum SparkHelper {
 
     public static func welcome(_ voice: SparkHelperVoice) -> String {
         say(voice,
-            mistik: "Selam! Ben Spark. Bir komuta dokun ya da aklındakini yaz.",
-            other: "Selam! Ben Spark. Bir komuta dokun ya da aklındakini yaz.")
+            mistik: "Selam! Ben \(botName). Bir komuta dokun ya da aklındakini yaz.",
+            other: "Selam! Ben \(botName). Bir komuta dokun ya da aklındakini yaz.")
     }
 
     public static func statusSaved(_ note: String, voice: SparkHelperVoice) -> String {

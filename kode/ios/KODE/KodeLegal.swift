@@ -165,7 +165,7 @@ struct KodeTermsGate<Content: View>: View {
                     }
                     .padding(24)
                 }
-                .background(model.palette.background.ignoresSafeArea())
+                .background(KozBackdrop())
                 .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
             }
             .kodeLegalSheet($page)

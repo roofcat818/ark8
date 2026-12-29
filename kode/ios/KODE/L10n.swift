@@ -83,7 +83,7 @@ enum L10n {
         "feeds.music": "Müzik", "feeds.science": "Bilim", "feeds.sports": "Spor", "feeds.gaming": "Oyun",
         "settings.profile": "Kimlik & Profil", "settings.privacy": "Gizlilik & Güvenlik",
         "settings.destruct": "24 Saat İmha & Log Politikası", "settings.network": "Ağ & Arama Gizliliği",
-        "settings.haptics": "Lightning (Nudge) & Haptics", "settings.chat": "Sohbet, Emoji & Stickerlar",
+        "settings.haptics": "Lightning ve dokunsal geri bildirim", "settings.chat": "Sohbet, Emoji & Stickerlar",
         "settings.media": "Medya & Depolama", "settings.notifications": "Bildirimler",
         "settings.appearance": "Görünüm & Tema", "settings.language": "Dil / Uygulama Dili",
         "profile.name": "Görünen Ad", "profile.status": "Durum", "profile.bio": "Hakkında",

@@ -251,9 +251,17 @@ extension AppModel {
 
     func flushOutbox() {
         guard !outbox.isEmpty else { return }
-        let pending = outbox
-        outbox.removeAll()
+        let now = Date()
+        let pending = outbox.filter { (outboxRetryAfter[$0.envelopeID] ?? .distantPast) <= now }
+        guard !pending.isEmpty else { return }
+        let due = Set(pending.map(\.envelopeID))
+        outbox.removeAll { due.contains($0.envelopeID) }
         for var item in pending {
+            outboxRetryAfter.removeValue(forKey: item.envelopeID)
+            if let id = item.messageID, let message = messages.first(where: { $0.id == id }),
+               message.status == .delivered || message.status == .read {
+                continue
+            }
             item.attempts += 1
             let attempt = item.attempts
             relay.put(mailbox: item.mailbox, id: item.envelopeID, blob: item.blob) { [weak self] ok in
@@ -261,13 +269,17 @@ extension AppModel {
                 if ok {
                     self.markStatus(item.messageID, .sent)
                     self.scheduleRepairCheck(messageID: item.messageID)
-                } else if OutboxRetry.shouldRetry(attempt: attempt) {
+                } else if OutboxRetry.shouldRetry(attempt: attempt) || (item.messageID != nil && attempt < 8) {
                     self.outbox.append(item)
-                    let delay = OutboxRetry.delaySeconds(afterAttempt: attempt)
-                    DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                    let delay = attempt < OutboxRetry.maxAttempts
+                        ? OutboxRetry.delaySeconds(afterAttempt: attempt) * 2
+                        : min(20, Double(attempt) * 2.5)
+                    self.outboxRetryAfter[item.envelopeID] = Date().addingTimeInterval(delay)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + delay + 0.05) {
                         self.flushOutbox()
                     }
                 } else {
+                    if let id = item.messageID { self.failedOutbox[id] = item }
                     self.markStatus(item.messageID, .failed)
                 }
             }
@@ -277,6 +289,12 @@ extension AppModel {
     func retryFailed(_ message: ChatMessage) {
         if message.status == .failed, message.contactID.hasPrefix("g:") || message.contactID.hasPrefix("a:") {
             markStatus(message.id, .sending)
+            if var item = failedOutbox.removeValue(forKey: message.id) {
+                item.attempts = 0
+                outbox.append(item)
+                flushOutbox()
+                return
+            }
             if message.contactID.hasPrefix("g:"), let group = groups.first(where: { "g:\($0.id)" == message.contactID }) {
                 sendThreadPayload(threadID: message.contactID, mailbox: group.mailbox, key: group.key, retention: group.retention, text: message.text, replyTo: message.replyTo, kind: "text", groupID: group.id, storeLocal: false)
             } else if let ids = CallChrome.alanRoomIDs(from: message.contactID),
@@ -285,9 +303,18 @@ extension AppModel {
                 let retention = alan.rooms.first(where: { $0.id == ids.roomID })?.retention ?? .hours24
                 sendThreadPayload(threadID: message.contactID, mailbox: alanRoomMailbox(alan: alan, roomID: ids.roomID), key: key, retention: retention, text: message.text, replyTo: message.replyTo, kind: "text", alanID: alan.id, roomID: ids.roomID, storeLocal: false)
             }
+            markStatus(message.id, .sent)
             return
         }
         guard message.status == .failed, let contact = contacts.first(where: { $0.id == message.contactID }) else { return }
+        if message.kind != .invite, var item = failedOutbox.removeValue(forKey: message.id) {
+            // Aynı zarfı yeniden yolla; karşı taraf çift mesaj almaz.
+            item.attempts = 0
+            outbox.append(item)
+            markStatus(message.id, .sending)
+            flushOutbox()
+            return
+        }
         if message.kind == .invite {
             retryInviteMessage(message, to: contact)
             return
@@ -310,7 +337,11 @@ extension AppModel {
             body = Data((message.payloadJSON ?? "").utf8)
         default:
             kind = .text
-            body = Data(message.text.utf8)
+            if let json = message.payloadJSON, FeedQuoteWire.unpack(Data(json.utf8)) != nil {
+                body = Data(json.utf8)
+            } else {
+                body = Data(message.text.utf8)
+            }
         }
         transmit(kind: kind, body: body, to: contact, replyTo: message.replyTo, messageID: message.id)
     }
@@ -335,7 +366,10 @@ extension AppModel {
 
     func markStatus(_ messageID: String?, _ status: DeliveryStatus) {
         guard let messageID, let idx = messages.firstIndex(where: { $0.id == messageID }) else { return }
-        messages[idx].status = status
+        let current = messages[idx].status
+        let next = DeliveryStatus(rawValue: DeliveryStatusRules.next(current: current.rawValue, proposed: status.rawValue)) ?? status
+        guard next != current else { return }
+        messages[idx].status = next
         persist()
     }
 
@@ -481,13 +515,16 @@ extension AppModel {
                 if PrivacyShare.canSeePeer(localEnabled: settings.readReceipts),
                    let idx = messages.firstIndex(where: { $0.id == control.id && $0.outgoing }) {
                     messages[idx].status = .read
+                    failedOutbox.removeValue(forKey: control.id)
                     persist()
                 }
                 return
             }
             if let id = String(data: payload.body, encoding: .utf8),
                let idx = messages.firstIndex(where: { $0.id == id && $0.outgoing }) {
-                messages[idx].status = .delivered
+                if messages[idx].status != .read { messages[idx].status = .delivered }
+                failedOutbox.removeValue(forKey: id)
+                persist()
                 notePeerTraffic(contact.id)
                 noteFriendshipHealed(contact.id, decrypted: true)
             }
@@ -557,7 +594,12 @@ extension AppModel {
             unhideChat(for: contact.id)
         }
         let incomingID = payload.messageID ?? envelopeID ?? Self.deterministicIncomingID(contactID: contact.id, kind: payload.kind, body: payload.body)
-        if messages.contains(where: { $0.id == incomingID }) { return }
+        if messages.contains(where: { $0.id == incomingID }) {
+            if payload.messageID != nil {
+                transmit(kind: .receipt, body: Data(incomingID.utf8), to: contact, replyTo: nil, messageID: nil)
+            }
+            return
+        }
         transmit(kind: .receipt, body: Data(incomingID.utf8), to: contact, replyTo: nil, messageID: nil)
         messages.append(hydrateMediaMessage(
             ChatMessage(
@@ -591,11 +633,15 @@ extension AppModel {
                 haptics.playMistikEffectSound()
             }
             let mentioned = MentionParse.mentioned(text: text, myName: profile.displayName)
-            let notifPreview = kind == .voice ? "🎤 Ses İzi mesajı" : (stickerPreview ?? text)
+            let isStorySpark = payload.kind == .text && FeedQuoteWire.unpack(payload.body)?.spark == true
+            let shownText = isStorySpark ? "Spark gönderdi ✨" : (kind == .nudge ? "Lightning gönderdi ⚡" : (stickerPreview ?? text))
+            let notifPreview = kind == .voice ? "🎤 Ses İzi mesajı" : shownText
             if mentioned || !isChatMuted(contact.id) {
-                presentIncoming(from: contact, preview: stickerPreview ?? text)
+                presentIncoming(from: contact, preview: shownText)
             }
-            postDecryptedDMNotification(from: contact, messageID: incomingID, preview: notifPreview, isMention: mentioned)
+            if !isStorySpark {
+                postDecryptedDMNotification(from: contact, messageID: incomingID, preview: notifPreview, isMention: mentioned)
+            }
         }
     }
 

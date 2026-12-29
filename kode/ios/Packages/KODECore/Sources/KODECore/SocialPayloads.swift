@@ -18,6 +18,8 @@ public struct SharedProfile: Codable, Equatable, Sendable {
     public var lastSeen: Double?
     /// ÖZEL Spark karakterinin seçili profil pozu.
     public var avatarPose: Int? = nil
+    /// Öne çıkan yüz: "avatar" ya da "photo".
+    public var frontFace: String? = nil
 
     public init(
         displayName: String,

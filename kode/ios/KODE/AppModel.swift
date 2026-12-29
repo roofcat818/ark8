@@ -184,6 +184,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     var memberAvatarPreset: [String: String] = UserDefaults.standard.dictionary(forKey: "kode.memberAvatarPreset") as? [String: String] ?? [:]
     var memberAvatarFrame: [String: String] = UserDefaults.standard.dictionary(forKey: "kode.memberAvatarFrame") as? [String: String] ?? [:]
     var memberAvatarPose: [String: Int] = UserDefaults.standard.dictionary(forKey: "kode.memberAvatarPose") as? [String: Int] ?? [:]
+    var memberAvatarFace: [String: String] = UserDefaults.standard.dictionary(forKey: "kode.memberAvatarFace") as? [String: String] ?? [:]
+    var lastMemberAvatarSignature: String?
+    var outboxRetryAfter: [String: Date] = [:]
+    var failedOutbox: [String: OutboxItem] = [:]
     @Published var sparkCollectTick = 0
     @Published var pendingOpenGroupID: String? {
         didSet { if pendingOpenGroupID != nil { chatsHubSection = .messages } }
@@ -531,10 +535,22 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             contacts[idx].displayName = card.displayName
             contacts[idx].agreementPub = card.agreementPub
             contacts[idx].signingPub = card.signingPub
-            contacts[idx].avatarPreset = card.avatarStyle
+            if ProfileFace.hasAvatar(preset: card.avatarStyle) || !ProfileFace.hasAvatar(preset: contacts[idx].avatarPreset) {
+                contacts[idx].avatarPreset = card.avatarStyle
+            }
             contacts[idx].inboxToken = card.inboxToken
             contacts[idx].isInitiator = initiator
-            applySharedProfile(card.sharedProfile, at: idx)
+            var incoming = card.sharedProfile
+            if incoming.avatarStyle == "anonim", ProfileFace.hasAvatar(preset: contacts[idx].avatarPreset) {
+                incoming.avatarStyle = contacts[idx].avatarPreset
+                incoming.avatarFrame = contacts[idx].avatarFrame
+                incoming.avatarPose = contacts[idx].avatarPose
+                incoming.profileCoverStyle = contacts[idx].profileCoverStyle
+                incoming.profileCoverEnabled = contacts[idx].profileCoverEnabled
+                incoming.callWallpaperStyle = contacts[idx].callWallpaperStyle
+                incoming.callWallpaperEnabled = contacts[idx].callWallpaperEnabled
+            }
+            applySharedProfile(incoming, at: idx)
         } else {
             var contact = Contact(
                 id: card.kodeID,

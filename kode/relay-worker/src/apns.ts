@@ -206,7 +206,7 @@ export function alertCopyForKind(kind: PushKind): { title: string; body: string;
     case "dm":
       return { title: "KODE", body: "Yeni mesajın var", threadId: "kode-dm" };
     case "voice":
-      return { title: "KODE", body: "Yeni Telsiz mesajı", threadId: "kode-dm" };
+      return { title: "KODE", body: "Yeni Ses İzi mesajı", threadId: "kode-dm" };
     case "nudge":
       return { title: "KODE", body: "Sana Lightning gönderildi ⚡", threadId: "kode-nudge" };
     case "group":
@@ -224,7 +224,7 @@ export function alertCopyForKind(kind: PushKind): { title: string; body: string;
     case "story":
       return { title: "KODE", body: "Arkadaşın yeni bir hikâye paylaştı", threadId: "kode-story" };
     case "spark":
-      return { title: "KODE", body: "Sana bir Spark gönderildi", threadId: "kode-spark" };
+      return { title: "KODE", body: "Sana bir Spark gönderildi ✨", threadId: "kode-spark" };
   }
 }
 

@@ -35,11 +35,10 @@ struct KodeFeedView: View {
                         }
                     }
                 }
-                .padding(.horizontal, KODESpace.md)
-                .padding(.top, 2)
-                .padding(.bottom, 24)
+                .kozContentInsets()
             }
             .modifier(KODEScrollTopReader(proxy: proxy, anchor: "feed-top"))
+            .modifier(WorldHubHeaderInset(enabled: true, accessory: EmptyView()))
             .kodeScrollChrome()
             }
             .background(KozBackdrop())
@@ -167,7 +166,6 @@ struct KodeFeedView: View {
             .padding(.horizontal, 6)
 
             // Clean, frameless story rail: Sen -> grouped friend story bubbles (1 bubble per friend).
-            // KODE World lives in the dual-mode Akış / K-WORLD bottom tab.
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 14) {
                     ownStoryBubble
@@ -395,15 +393,8 @@ struct FeedAuthorAvatar: View {
     var size: CGFloat = 40
 
     var body: some View {
-        Group {
-            if let image = model.feedAuthorImage(item) {
-                Image(uiImage: image).resizable().scaledToFill()
-            } else {
-                KAvatar(name: model.shownFeedName(authorID: item.authorID, stored: item.authorName), personID: item.authorID, size: size, staticRender: true)
-            }
-        }
-        .frame(width: size, height: size)
-        .clipShape(Circle())
+        KAvatar(name: model.shownFeedName(authorID: item.authorID, stored: item.authorName), personID: model.canonicalPersonID(item.authorID), size: size, staticRender: true)
+            .frame(width: size, height: size)
     }
 }
 
@@ -507,7 +498,7 @@ struct FeedShareSheet: View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 10) {
                 if title == FeedShareCopy.audienceWorld {
-                    KODEWorldIcon(size: 34)
+                    KODEWorldStoryRing(size: 36)
                 } else {
                     Image(systemName: icon)
                         .font(.title)
@@ -621,7 +612,7 @@ struct NewPostView: View {
                 }
                 .padding(KODESpace.md)
             }
-            .background(model.palette.background)
+            .background(KozBackdrop())
             .navigationTitle(FeedShareCopy.newPostTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -996,7 +987,7 @@ struct StoryCreatorView: View {
                             .fill(Color(hex: "FF7A6B").opacity(0.16))
                             .frame(width: 82, height: 82)
                         if model.storyAudienceWorld {
-                            KODEWorldIcon(size: 46)
+                            KODEWorldStoryRing(size: 52)
                         } else {
                             Image(systemName: "sparkles.rectangle.stack")
                                 .font(.system(size: 34, weight: .semibold))
@@ -1212,7 +1203,7 @@ struct StoryCreatorView: View {
                     }
                     .padding(16)
                 }
-                .background(model.palette.background)
+                .background(KozBackdrop())
                 .navigationTitle("Emoji ve Çıkartma")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton { showStickers = false } } }
@@ -1309,12 +1300,12 @@ struct StoryCreatorView: View {
             } label: {
                 HStack(spacing: 5) {
                     if model.storyAudienceWorld {
-                        KODEWorldIcon(size: 16)
+                        KODEWorldStoryRing(size: 18)
                     } else {
                         Image(systemName: model.storyAudienceCloseFriends ? "star.fill" : "person.2.fill")
                             .font(.caption.weight(.bold))
                     }
-                    Text(model.storyAudienceWorld ? "World" : (model.storyAudienceCloseFriends ? "Yakın (\(model.eligibleCloseFriends().count))" : "Arkadaşlar"))
+                    Text(model.storyAudienceWorld ? "KODE World" : (model.storyAudienceCloseFriends ? "Yakın (\(model.eligibleCloseFriends().count))" : "Arkadaşlar"))
                         .font(.caption.weight(.bold))
                 }
                 .foregroundStyle((model.storyAudienceWorld || model.storyAudienceCloseFriends) ? Color(hex: "FFB36B") : .white)
@@ -1825,6 +1816,15 @@ struct StoryViewer: View {
             }
             .padding(.top, 80)
             .padding(.bottom, 90)
+            if let live, let code = live.alanInviteCode, !code.isEmpty,
+               let hotspot = StoryInviteHotspot.parse(storyID: live.id),
+               let data = live.imageJPEG, let image = UIImage(data: data) {
+                StoryInviteHotspotButton(hotspot: hotspot, imageSize: image.size, fill: false) {
+                    model.jumpToAlanInvite(code: code)
+                    dismiss()
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
             VStack(spacing: 10) {
                 let authorStories = currentAuthorStories
                 let authorIdx = currentAuthorStoryIndex
@@ -1903,7 +1903,7 @@ struct StoryViewer: View {
                         }
                     }
                 }
-                if let live, let code = live.alanInviteCode, !code.isEmpty {
+                if let live, let code = live.alanInviteCode, !code.isEmpty, StoryInviteHotspot.parse(storyID: live.id) == nil {
                     Button {
                         model.jumpToAlanInvite(code: code)
                         dismiss()
@@ -2169,7 +2169,7 @@ struct StoryAudienceView: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(model.palette.background)
+            .background(KozBackdrop())
             .listStyle(.insetGrouped)
             .task { await model.refreshFeedReactions(item) }
             .navigationTitle("Görüntüleyenler")
@@ -2392,7 +2392,7 @@ struct FeedLikesSheet: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(model.palette.background)
+            .background(KozBackdrop())
             .listStyle(.insetGrouped)
             .navigationTitle("Spark")
             .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
@@ -2475,7 +2475,7 @@ struct FeedActivityView: View {
             if !empty {
                 Button(action: clearAll) {
                     HStack(spacing: 6) {
-                        Image(systemName: "sparkles").font(.system(size: 12, weight: .bold))
+                        KozSweepGlyph(size: 16)
                         Text("Temizle").font(KozFont.body(13, weight: .bold, relativeTo: .subheadline))
                     }
                     .foregroundStyle(Koz.emberSoft)
