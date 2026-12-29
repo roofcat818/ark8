@@ -136,7 +136,7 @@ struct RootView: View {
                 }
             }
         )) { call in
-            VoiceCallView(call: call)
+            KozCallHost(call: call)
             .toolbar(.hidden, for: .tabBar)
             .transition(.opacity.combined(with: .scale(scale: 0.98)))
         }

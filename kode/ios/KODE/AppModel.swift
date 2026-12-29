@@ -194,7 +194,6 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var conversationChromeIDs: Set<String> = []
     var hidesTabBar: Bool {
         !conversationChromeIDs.isEmpty
-            || (activeCall != nil && !callMinimized && !isAlanHangout)
             || showsExpandedAlanMasa
     }
 
