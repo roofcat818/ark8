@@ -35,6 +35,7 @@ public enum KodeLink: Equatable, Sendable {
     private static let reservedRoots: Set<String> = [
         "a", "l", "v1", "health", "invite", "meet", "group", "u", "alan",
         ".well-known", "apple-app-site-association",
+        "gizlilik", "kvkk", "kosullar",
     ]
 
     private static func parse(path: String, host: String?, scheme: String?, absolute: String = "") -> KodeLink? {

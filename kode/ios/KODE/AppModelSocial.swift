@@ -26,6 +26,7 @@ extension AppModel {
     func handleOpenURL(_ url: URL) {
         let raw = url.absoluteString
         if url.host == "spotify-callback" || raw.contains("spotify-callback") { return }
+        if KodeLegalPage.isLegalURL(url) { return }
         if let parsed = KodeLink.parse(url: url) {
             switch parsed {
             case .profile(let user):
@@ -1061,6 +1062,10 @@ extension AppModel {
     }
 
     func publishFeed(caption: String, imageJPEG: Data?, story: Bool, alanInvite: KodeAlan? = nil) async -> Bool {
+        guard KodeLegal.termsAccepted else {
+            toast = "Paylaşmak için Kullanım Koşulları'nı kabul etmelisin"
+            return false
+        }
         let kind = story ? "story" : "post"
         let item = KodeFeedItem(
             id: UUID().uuidString.replacingOccurrences(of: "-", with: ""),
@@ -1139,6 +1144,10 @@ extension AppModel {
     }
 
     func publishWorldStory(caption: String, imageJPEG: Data, alanInvite: KodeAlan? = nil) async -> Bool {
+        guard KodeLegal.termsAccepted else {
+            toast = "Paylaşmak için Kullanım Koşulları'nı kabul etmelisin"
+            return false
+        }
         guard worldRulesAccepted else {
             showWorldRules = true
             toast = "KODE World kurallarını kabul etmelisin"
@@ -2806,6 +2815,7 @@ extension AppModel {
         let friendship = contacts.first(where: { $0.id == notice.authorID })?.friendship
         let blocked = contacts.first(where: { $0.id == notice.authorID })?.blocked ?? false
         guard FeedVisibility.canShow(authorID: notice.authorID, viewerID: kodeID, friendship: friendship, blocked: blocked) else { return }
+        if reportedFeedIDs.contains(notice.postID) { return }
         if let itemKey = notice.itemKey {
             feedItemKeys[notice.postID] = itemKey
         }

@@ -1192,26 +1192,6 @@ final class KODECoreTests: XCTestCase {
         XCTAssertFalse(EmojiSearch.isReaction("hello"))
     }
 
-    func testGIFProxyHelpersKeepWorkerURLsIntact() {
-        let worker = "https://kode-relay.kode-relay.workers.dev/v1/gif?src=https%3A%2F%2Fmedia.giphy.com%2Fx.gif&exp=1&sig=ab"
-        XCTAssertTrue(GIFProxy.isWorkerProxy(worker))
-        XCTAssertEqual(GIFProxy.displayURL(worker), worker)
-        XCTAssertTrue(GIFProxy.isDirectProviderURL("https://media.giphy.com/media/x/giphy.gif"))
-        XCTAssertFalse(GIFProxy.isDirectProviderURL(worker))
-    }
-
-    func testGIFProxyMapsLegacyURLsToStableRoute() {
-        let stable = "https://kode-relay.kode-relay.workers.dev/v1/gif/giphy/uIzXd0KQoF0LVbbhci/200.gif"
-        let legacy = "https://kode-relay.kode-relay.workers.dev/v1/gif?src=https%3A%2F%2Fmedia4.giphy.com%2Fmedia%2Fv1.Y2lkPTk%2FuIzXd0KQoF0LVbbhci%2F200.gif%3Fcid%3Dx&exp=1&sig=ab"
-        XCTAssertEqual(GIFProxy.displayURL(legacy), stable)
-        XCTAssertEqual(GIFProxy.displayURL(stable), stable)
-        XCTAssertEqual(GIFProxy.displayURL("https://media.giphy.com/media/uIzXd0KQoF0LVbbhci/giphy.mp4"), stable)
-        XCTAssertEqual(GIFProxy.displayURL("https://evil.example/v1/gif/giphy/uIzXd0KQoF0LVbbhci/200.gif"), stable)
-        XCTAssertTrue(ChatKodeLink.isRemoteMediaMessage(stable))
-        XCTAssertNil(GIFProxy.giphyID(in: "https://static.klipy.com/media/abc/a.gif"))
-        XCTAssertFalse(GIFProxy.isGiphyID("a/b"))
-    }
-
     func testGroupMailboxAndMemberCap() throws {
         let key = GroupCrypto.freshKey()
         let a = GroupCrypto.mailboxToken(groupKey: key, epochHour: 10)

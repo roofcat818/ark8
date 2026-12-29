@@ -111,9 +111,11 @@ struct KozAlanInviteView: View {
         .presentationDragIndicator(.visible)
         .presentationBackground(Koz.ink)
         .fullScreenCover(isPresented: $showStory) {
-            KozAlanStoryInviteView(alan: live) {
-                showStory = false
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { dismiss() }
+            KodeTermsGate {
+                KozAlanStoryInviteView(alan: live) {
+                    showStory = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { dismiss() }
+                }
             }
             .environmentObject(model)
         }

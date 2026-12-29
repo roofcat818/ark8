@@ -213,6 +213,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var toast: String?
     @Published var presentedAlanInviteID: String?
     @Published var reportTarget: String?
+    var reportTargetID: String?
     @Published var showProblemReport = false
     @Published var activeCall: CallRecord?
     @Published var conversationChromeIDs: Set<String> = []
@@ -707,7 +708,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     func memberActivity(for member: GroupMember) -> String {
         if member.id == kodeID { return profile.presence.pillLabel }
         if let contact = contacts.first(where: { $0.id == member.id }) {
-            if let track = contact.nowPlaying, !contact.aboutHidden { return track.line }
+            if let track = contact.nowPlaying, !contact.aboutHidden, !SpotifyBrand.isSpotify(track) { return track.line }
             if !contact.presenceNote.isEmpty { return contact.presenceNote }
             if !contact.bio.isEmpty, !contact.aboutHidden { return contact.bio }
             return contact.displayedPresence.pillLabel

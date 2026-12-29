@@ -907,7 +907,13 @@ struct NowPlayingSettings: View {
                 }
             }
             if let track = model.profile.nowPlaying {
-                Text(track.line)
+                if SpotifyBrand.isSpotify(track) {
+                    SpotifyNowPlayingCard(track: track)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                } else {
+                    Text(track.line)
+                }
             }
         }
         .scrollContentBackground(.hidden)

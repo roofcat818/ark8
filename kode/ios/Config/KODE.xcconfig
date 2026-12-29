@@ -10,5 +10,7 @@ KODE_TESTS_BUNDLE_ID = $(KODE_BUNDLE_ID).tests
 // Link host is filled in when the short workers.dev subdomain is confirmed.
 KODE_LINK_HOST = kode-relay.kode-relay.workers.dev
 
+#include "GIPHY.xcconfig"
+
 DEVELOPMENT_TEAM = $(KODE_TEAM_ID)
 KODE_WIDGETS_BUNDLE_ID = $(KODE_BUNDLE_ID).widgets

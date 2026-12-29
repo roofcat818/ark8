@@ -150,13 +150,35 @@ struct ReportSheet: View {
     let title: String
     let subject: String
     @State private var note = ""
+    @State private var reason = "diger"
+    @State private var sending = false
+
+    private var contact: Contact? {
+        guard model.reportTarget != nil, let id = model.reportTargetID else { return nil }
+        return model.contacts.first { $0.id == id }
+    }
 
     var body: some View {
         NavigationStack {
             Form {
                 Text(subject).foregroundStyle(model.palette.secondary)
-                TextField("Ne oldu?", text: $note, axis: .vertical)
-                    .lineLimit(4...8)
+                if contact != nil {
+                    Picker("Neden", selection: $reason) {
+                        ForEach(WorldStories.reasons, id: \.self) { item in
+                            Text(WorldStories.turkishReason(item)).tag(item)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                    Text("Mesajların şifreli olduğu için şikayete mesaj içeriği eklenmez.")
+                        .font(.caption)
+                        .foregroundStyle(model.palette.secondary)
+                } else {
+                    TextField("Ne oldu?", text: $note, axis: .vertical)
+                        .lineLimit(4...8)
+                    Text("Gönder'e dokununca \(KodeLegal.contactEmail) adresine bir e-posta taslağı açılır.")
+                        .font(.caption)
+                        .foregroundStyle(model.palette.secondary)
+                }
             }
             .scrollContentBackground(.hidden)
             .background(model.palette.background)
@@ -166,18 +188,30 @@ struct ReportSheet: View {
                     KCloseButton()
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Gönder") {
-                        let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard !trimmed.isEmpty else { return }
-                        model.toast = "Bildirim alındı"
-                        dismiss()
-                    }
-                    .disabled(note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Button("Gönder") { send() }
+                        .disabled(sending || (contact == nil && note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
                 }
             }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([contact == nil ? .medium : .large])
         .buttonStyle(KODEPressButtonStyle())
+    }
+
+    private func send() {
+        if let contact {
+            sending = true
+            Task {
+                let ok = await model.reportUser(contact, reason: reason)
+                sending = false
+                if ok { dismiss() }
+            }
+            return
+        }
+        let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let url = KodeLegal.mailURL(subject: "KODE: \(title)", body: trimmed) else { return }
+        UIApplication.shared.open(url) { opened in
+            if opened { dismiss() } else { model.toast = "E-posta uygulaması açılamadı" }
+        }
     }
 }
 

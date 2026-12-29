@@ -190,7 +190,7 @@ struct WorldStoryViewer: View {
                 clampCursor()
             }
         }) {
-            StoryCreatorView()
+            KodeTermsGate { StoryCreatorView() }
         }
     }
 

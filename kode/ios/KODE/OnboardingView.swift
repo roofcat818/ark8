@@ -255,6 +255,7 @@ struct AccountOnboardingView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                         .shadow(color: Color(hex: "FF7A6B").opacity(0.45), radius: 12, y: 4)
                         .disabled(busy || (mode == 1 && (!passwordReady || availability == "Alınmış")))
+                        KodeLegalConsentLine()
                     }
                     .padding(18)
                     .background(.ultraThinMaterial)
