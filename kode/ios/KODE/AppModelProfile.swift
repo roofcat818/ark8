@@ -17,6 +17,9 @@ extension AppModel {
         if let old = profile.photoFile { vault.deleteBlob(old) }
         profile.photoFile = vault.writeBlob(cleaned, name: "avatar.sealed.jpg")
         MemoryZeroize.wipe(&cleaned)
+        if canFlipProfileFace(personID: kodeID) {
+            profile.frontFace = ProfileFace.photo.rawValue
+        }
         persist()
         broadcastProfile(force: true)
         toast = "Profil fotoğrafı güncellendi"

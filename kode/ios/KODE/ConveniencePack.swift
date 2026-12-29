@@ -1427,8 +1427,14 @@ struct ProfileCardAvatarButton<Content: View>: View {
             if canFlip {
                 Button {
                     KODEHaptics.tap()
+                    let next = shown.other
                     withAnimation(model.pausesAmbientMotion ? nil : .spring(response: 0.42, dampingFraction: 0.78)) {
-                        flipped.toggle()
+                        if id == model.kodeID {
+                            model.setOwnProfileFace(next)
+                            model.toast = next == .photo ? "Fotoğraf öne çıktı" : "Avatar öne çıktı"
+                        } else {
+                            flipped.toggle()
+                        }
                     }
                 } label: {
                     face(shown, id: id)
