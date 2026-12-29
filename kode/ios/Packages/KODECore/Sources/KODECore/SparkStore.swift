@@ -7,6 +7,9 @@ public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Senda
     case pera = "pera"
     case kaptan = "kaptan"
     case yanki = "yanki"
+    case lop = "lop"
+    case minder = "minder"
+    case sakal = "sakal"
 
     public var id: String { rawValue }
 
@@ -14,12 +17,26 @@ public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Senda
     public var isRare: Bool {
         switch self {
         case .kaptan, .yanki: return true
-        case .mistik, .duman, .pera: return false
+        case .mistik, .duman, .pera, .lop, .minder, .sakal: return false
+        }
+    }
+
+    /// ÖZEL seviye: standart paketler ile NADİR paketler arasında.
+    public var isOzel: Bool {
+        switch self {
+        case .lop, .minder, .sakal: return true
+        case .mistik, .duman, .pera, .kaptan, .yanki: return false
         }
     }
 
     public var rarityLabel: String? {
-        isRare ? "NADİR" : nil
+        if isRare { return "NADİR" }
+        if isOzel { return "ÖZEL" }
+        return nil
+    }
+
+    public static var ozelCases: [SparkCharacterID] {
+        allCases.filter(\.isOzel)
     }
 
     public static var rareCases: [SparkCharacterID] {
@@ -27,7 +44,7 @@ public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Senda
     }
 
     public static var standardCases: [SparkCharacterID] {
-        allCases.filter { !$0.isRare }
+        allCases.filter { !$0.isRare && !$0.isOzel }
     }
 
     public var storeItemID: String {
@@ -37,6 +54,9 @@ public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Senda
         case .pera: return SparkStoreCatalog.peraAvatarItemID
         case .kaptan: return SparkStoreCatalog.kaptanAvatarItemID
         case .yanki: return SparkStoreCatalog.yankiAvatarItemID
+        case .lop: return SparkStoreCatalog.lopAvatarItemID
+        case .minder: return SparkStoreCatalog.minderAvatarItemID
+        case .sakal: return SparkStoreCatalog.sakalAvatarItemID
         }
     }
 
@@ -47,6 +67,9 @@ public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Senda
         case .pera: return SparkStoreCatalog.peraCharacterName
         case .kaptan: return SparkStoreCatalog.kaptanCharacterName
         case .yanki: return SparkStoreCatalog.yankiCharacterName
+        case .lop: return SparkStoreCatalog.lopCharacterName
+        case .minder: return SparkStoreCatalog.minderCharacterName
+        case .sakal: return SparkStoreCatalog.sakalCharacterName
         }
     }
 
@@ -57,6 +80,9 @@ public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Senda
         case .pera: return "Çift yüzlü sürreal oyuncak bebek, kurdele ve ayna büyüsü"
         case .kaptan: return "Kâğıt kayık, bağımsız uçan eller ve çılgın piyano fırtınası"
         case .yanki: return "Mavi fırça darbesi, su aynası, siyah kedi ve kızıl yapraklar"
+        case .lop: return "Turkuaz dokunaçlar, zikzak göz ve bitmeyen mor dil"
+        case .minder: return "Kocaman ördek dudaklar, sarı kazak ve yumuşacık minder"
+        case .sakal: return "Turuncu sakal, sıcak kahve ve havada dönen mandalina"
         }
     }
 
@@ -69,6 +95,9 @@ public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Senda
         case .pera: return "Porselen Ayna"
         case .kaptan: return "Kâğıt Kaptan Arması"
         case .yanki: return "Ayna Suyu Arması"
+        case .lop: return "Mercan Arması"
+        case .minder: return "Minder Arması"
+        case .sakal: return "Mandalina Arması"
         }
     }
 
@@ -84,6 +113,12 @@ public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Senda
             return "NADİR PAKET · Dokununca kayıktan piyano sahnesine geçen büyük etkileşimli profil avatarı, özel profil kapağı (Kâğıt Liman), ek özel hareketli Alan avatarı (Kâğıt Kaptan Arması), 6 gösterişli çerçeve, 3 özel davet kartı, çok aşamalı uçan eller + kâğıt kayık + uzun dil Lightning şovu, 10 özgün çıkartma, tam ekran hareketli arama sahnesi + sabit Kâğıt Liman duvar kâğıdı ve çılgın piyano zil sesi"
         case .yanki:
             return "NADİR PAKET · Sürekli dalgalanan su yansımalı ve dokununca siyah kedinin gözlerini açtığı büyük etkileşimli profil avatarı, özel profil kapağı (Mavi Su Aynası), ek özel hareketli Alan avatarı (Ayna Suyu Arması), 6 gösterişli çerçeve, 3 özel davet kartı, çok aşamalı fırça darbesi + yürüyen siyah kedi + yükselen yansıma + kızıl yaprak Lightning şovu, 10 özgün çıkartma, tam ekran hareketli arama sahnesi + sabit Mavi Su Aynası duvar kâğıdı ve gizemli su-yaylı zil sesi"
+        case .lop:
+            return "ÖZEL PAKET · 3 seçilebilir profil pozu, dokununca dili uzayıp kabarcık fışkırtan avatar, hareketli profil kapağı (Mercan Lagünü), hareketli Alan arması (Mercan Arması), 3 özel çerçeve, 3 davet kartı, kabarcık Lightning şovu, 10 çıkartma, hareketli arama sahnesi + sabit Mercan Lagünü duvar kâğıdı ve kabarcıklı zil sesi"
+        case .minder:
+            return "ÖZEL PAKET · 3 seçilebilir profil pozu, dokununca zıplayıp kalp saçan avatar, hareketli profil kapağı (Akşam Minderi), hareketli Alan arması (Minder Arması), 3 özel çerçeve, 3 davet kartı, kalpli Lightning şovu, 10 çıkartma, hareketli arama sahnesi + sabit Akşam Minderi duvar kâğıdı ve neşeli zil sesi"
+        case .sakal:
+            return "ÖZEL PAKET · 3 seçilebilir profil pozu, dokununca mandalina fırlatıp buhar çıkaran avatar, hareketli profil kapağı (Mandalina Bahçesi), hareketli Alan arması (Mandalina Arması), 3 özel çerçeve, 3 davet kartı, mandalina Lightning şovu, 10 çıkartma, hareketli arama sahnesi + sabit Mandalina Bahçesi duvar kâğıdı ve marimba zil sesi"
         }
     }
 
@@ -94,6 +129,9 @@ public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Senda
         case .pera: return .peraMirror
         case .kaptan: return .kaptanHarbor
         case .yanki: return .yankiMirror
+        case .lop: return .lopLagoon
+        case .minder: return .minderDusk
+        case .sakal: return .sakalGrove
         }
     }
 
@@ -104,6 +142,9 @@ public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Senda
         case .pera: return .peraMirror
         case .kaptan: return .kaptanHarbor
         case .yanki: return .yankiMirror
+        case .lop: return .lopLagoon
+        case .minder: return .minderDusk
+        case .sakal: return .sakalGrove
         }
     }
 
@@ -114,6 +155,9 @@ public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Senda
         case .pera: return SparkStoreCatalog.peraAvatarPrice
         case .kaptan: return SparkStoreCatalog.kaptanAvatarPrice
         case .yanki: return SparkStoreCatalog.yankiAvatarPrice
+        case .lop: return SparkStoreCatalog.lopAvatarPrice
+        case .minder: return SparkStoreCatalog.minderAvatarPrice
+        case .sakal: return SparkStoreCatalog.sakalAvatarPrice
         }
     }
 
@@ -124,6 +168,9 @@ public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Senda
         case .pera: return SparkStoreCatalog.peraAvatarFinalPrice
         case .kaptan: return SparkStoreCatalog.kaptanAvatarFinalPrice
         case .yanki: return SparkStoreCatalog.yankiAvatarFinalPrice
+        case .lop: return SparkStoreCatalog.lopAvatarFinalPrice
+        case .minder: return SparkStoreCatalog.minderAvatarFinalPrice
+        case .sakal: return SparkStoreCatalog.sakalAvatarFinalPrice
         }
     }
 
@@ -136,6 +183,9 @@ public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Senda
         case .pera: return .peraRibbon
         case .kaptan: return .kaptanPaperGold
         case .yanki: return .yankiWaterMirror
+        case .lop: return .lopTentacle
+        case .minder: return .minderLips
+        case .sakal: return .sakalMandarin
         }
     }
 
@@ -146,6 +196,9 @@ public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Senda
         case .pera: return .peraRibbon
         case .kaptan: return .kaptanOrigami
         case .yanki: return .yankiMirror
+        case .lop: return .lopLagoon
+        case .minder: return .minderCushion
+        case .sakal: return .sakalGrove
         }
     }
 
@@ -156,6 +209,9 @@ public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Senda
         case .pera: return "pera-ringtone.caf"
         case .kaptan: return "kaptan-ringtone.caf"
         case .yanki: return "yanki-ringtone.caf"
+        case .lop: return "lop-ringtone.caf"
+        case .minder: return "minder-ringtone.caf"
+        case .sakal: return "sakal-ringtone.caf"
         }
     }
 
@@ -166,6 +222,9 @@ public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Senda
         case .pera: return "fx-pera"
         case .kaptan: return "fx-kaptan"
         case .yanki: return "fx-yanki"
+        case .lop: return "fx-lop"
+        case .minder: return "fx-minder"
+        case .sakal: return "fx-sakal"
         }
     }
 
@@ -176,6 +235,9 @@ public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Senda
         case .pera: return "fx-pera-nudge"
         case .kaptan: return "fx-kaptan-nudge"
         case .yanki: return "fx-yanki-nudge"
+        case .lop: return "fx-lop-nudge"
+        case .minder: return "fx-minder-nudge"
+        case .sakal: return "fx-sakal-nudge"
         }
     }
 
@@ -195,6 +257,9 @@ public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Senda
         if raw == "pera" { return .pera }
         if raw == "kaptan" { return .kaptan }
         if raw == "yanki" { return .yanki }
+        if raw == "lop" { return .lop }
+        if raw == "minder" { return .minder }
+        if raw == "sakal" { return .sakal }
         return SparkFrameStyle(rawValue: raw)?.character
     }
 
@@ -211,12 +276,18 @@ public enum SparkStoreCatalog {
     public static let peraAvatarItemID = "spark_avatar_pera"
     public static let kaptanAvatarItemID = "spark_avatar_kaptan"
     public static let yankiAvatarItemID = "spark_avatar_yanki"
+    public static let lopAvatarItemID = "spark_avatar_lop"
+    public static let minderAvatarItemID = "spark_avatar_minder"
+    public static let sakalAvatarItemID = "spark_avatar_sakal"
 
     public static let mistikCharacterName = "Sparkle Mıstık"
     public static let dumanCharacterName = "Kibritçi Duman"
     public static let peraCharacterName = "Tersyüz Pera"
     public static let kaptanCharacterName = "Kaptan Tuş"
     public static let yankiCharacterName = "Mavi Yankı"
+    public static let lopCharacterName = "Dilbaz Löp"
+    public static let minderCharacterName = "Minder Bey"
+    public static let sakalCharacterName = "Keyifçi Sakal"
 
     public static let sparkAvatarFinalPrice = 50
     public static let sparkAvatarTestPrice = 1
@@ -248,6 +319,21 @@ public enum SparkStoreCatalog {
     /// Active price for rare Mavi Yankı bundle. Test builds spend 1 Spark; shipping price is 100.
     public static let yankiAvatarPrice = yankiAvatarTestPrice
 
+    public static let lopAvatarFinalPrice = 75
+    public static let lopAvatarTestPrice = 1
+    /// ÖZEL Dilbaz Löp paketi. Test sürümlerinde 1 Spark; yayın fiyatı 75.
+    public static let lopAvatarPrice = lopAvatarTestPrice
+
+    public static let minderAvatarFinalPrice = 75
+    public static let minderAvatarTestPrice = 1
+    /// ÖZEL Minder Bey paketi. Test sürümlerinde 1 Spark; yayın fiyatı 75.
+    public static let minderAvatarPrice = minderAvatarTestPrice
+
+    public static let sakalAvatarFinalPrice = 75
+    public static let sakalAvatarTestPrice = 1
+    /// ÖZEL Keyifçi Sakal paketi. Test sürümlerinde 1 Spark; yayın fiyatı 75.
+    public static let sakalAvatarPrice = sakalAvatarTestPrice
+
     public static func requiredItemID(forAvatarPreset raw: String) -> String? {
         switch raw {
         case "spark": return sparkAvatarItemID
@@ -256,6 +342,9 @@ public enum SparkStoreCatalog {
         case "pera": return peraAvatarItemID
         case "kaptan": return kaptanAvatarItemID
         case "yanki": return yankiAvatarItemID
+        case "lop": return lopAvatarItemID
+        case "minder": return minderAvatarItemID
+        case "sakal": return sakalAvatarItemID
         default: return nil
         }
     }
@@ -397,6 +486,9 @@ public struct SparkSticker: Identifiable, Equatable, Hashable, Sendable {
         case .pera: return peraAll
         case .kaptan: return kaptanAll
         case .yanki: return yankiAll
+        case .lop: return lopAll
+        case .minder: return minderAll
+        case .sakal: return sakalAll
         }
     }
 
@@ -532,6 +624,17 @@ public enum SparkFrameStyle: String, CaseIterable, Codable, Identifiable, Sendab
     case yankiSpiralTide = "yanki_spiral"
     case yankiMidnightInk = "yanki_ink"
 
+    // ÖZEL (3'er)
+    case lopTentacle = "lop_tentacle"
+    case lopBubble = "lop_bubble"
+    case lopZigzag = "lop_zigzag"
+    case minderLips = "minder_lips"
+    case minderKnit = "minder_knit"
+    case minderInk = "minder_ink"
+    case sakalMandarin = "sakal_mandarin"
+    case sakalCoffee = "sakal_coffee"
+    case sakalBeard = "sakal_beard"
+
     public var id: String { rawValue }
 
     public var character: SparkCharacterID {
@@ -546,6 +649,9 @@ public enum SparkFrameStyle: String, CaseIterable, Codable, Identifiable, Sendab
             return .kaptan
         case .yankiWaterMirror, .yankiBrushStroke, .yankiBlackCat, .yankiCrimsonPetals, .yankiSpiralTide, .yankiMidnightInk:
             return .yanki
+        case .lopTentacle, .lopBubble, .lopZigzag: return .lop
+        case .minderLips, .minderKnit, .minderInk: return .minder
+        case .sakalMandarin, .sakalCoffee, .sakalBeard: return .sakal
         }
     }
 
@@ -581,6 +687,15 @@ public enum SparkFrameStyle: String, CaseIterable, Codable, Identifiable, Sendab
         case .yankiCrimsonPetals: return "Kızıl Yapraklar"
         case .yankiSpiralTide: return "Spiral Yankı"
         case .yankiMidnightInk: return "Gece Mürekkebi"
+        case .lopTentacle: return "Dokunaç Halkası"
+        case .lopBubble: return "Kabarcık Akını"
+        case .lopZigzag: return "Zikzak Göz"
+        case .minderLips: return "Ördek Dudak"
+        case .minderKnit: return "Örgü Kazak"
+        case .minderInk: return "Mürekkep Çizgi"
+        case .sakalMandarin: return "Mandalina Dilimi"
+        case .sakalCoffee: return "Kahve Köpüğü"
+        case .sakalBeard: return "Sakal Örgüsü"
         }
     }
 
@@ -616,6 +731,15 @@ public enum SparkFrameStyle: String, CaseIterable, Codable, Identifiable, Sendab
         case .yankiCrimsonPetals: return "Süzülen kırmızı çiçek yaprakları ve pembe mürekkep haleli çerçeve"
         case .yankiSpiralTide: return "Spiral kolye enerjisiyle dönen çift katmanlı gümüş-kobalt halka"
         case .yankiMidnightInk: return "Derin gece çini mavisi, gül pembe sızıntı ve su damlası halkası"
+        case .lopTentacle: return "Dönen turkuaz-mor halka ve salınan dört dokunaç"
+        case .lopBubble: return "Noktalı su halkası ve etrafında dönen kabarcıklar"
+        case .lopZigzag: return "Pastel zikzak halka ve göz kırpan taç göz"
+        case .minderLips: return "Parlak kırmızı dudak halkası ve kıpırdayan dudak arması"
+        case .minderKnit: return "Hardal örgü halka, kırmızı kenarlar ve dönen düğmeler"
+        case .minderInk: return "El çizimi mürekkep halka, salınan saç telleri ve minik gözler"
+        case .sakalMandarin: return "Dönen mandalina dilimleri ve yeşil yaprak tacı"
+        case .sakalCoffee: return "Krem köpük dalgası, yükselen buhar ve dönen kahve çekirdekleri"
+        case .sakalBeard: return "Mor-yeşil zemin üzerinde örgülü turuncu sakal dalgaları"
         }
     }
 
@@ -712,6 +836,17 @@ public enum SparkInviteCardStyle: String, CaseIterable, Codable, Identifiable, S
     case yankiCat = "yanki_cat"
     case yankiPetals = "yanki_petals"
 
+    // ÖZEL
+    case lopLagoon = "lop_lagoon"
+    case lopTongue = "lop_tongue"
+    case lopZigzag = "lop_zigzag"
+    case minderCushion = "minder_cushion"
+    case minderLips = "minder_lips"
+    case minderDusk = "minder_dusk"
+    case sakalGrove = "sakal_grove"
+    case sakalCoffee = "sakal_coffee"
+    case sakalPurple = "sakal_purple"
+
     public var id: String { rawValue }
 
     public var ownerCharacter: SparkCharacterID? {
@@ -722,6 +857,9 @@ public enum SparkInviteCardStyle: String, CaseIterable, Codable, Identifiable, S
         case .peraRibbon, .peraMirror, .peraPorcelain: return .pera
         case .kaptanOrigami, .kaptanPiano, .kaptanTide: return .kaptan
         case .yankiMirror, .yankiCat, .yankiPetals: return .yanki
+        case .lopLagoon, .lopTongue, .lopZigzag: return .lop
+        case .minderCushion, .minderLips, .minderDusk: return .minder
+        case .sakalGrove, .sakalCoffee, .sakalPurple: return .sakal
         }
     }
 
@@ -745,6 +883,15 @@ public enum SparkInviteCardStyle: String, CaseIterable, Codable, Identifiable, S
         case .yankiMirror: return "Su Aynası"
         case .yankiCat: return "Siyah Kedi"
         case .yankiPetals: return "Kızıl Yaprak"
+        case .lopLagoon: return "Mercan Lagünü"
+        case .lopTongue: return "Mor Dil"
+        case .lopZigzag: return "Zikzak Göz"
+        case .minderCushion: return "Sarı Minder"
+        case .minderLips: return "Ördek Dudak"
+        case .minderDusk: return "Akşam Işığı"
+        case .sakalGrove: return "Mandalina Bahçesi"
+        case .sakalCoffee: return "Kahve Molası"
+        case .sakalPurple: return "Mor Mandalina"
         }
     }
 
@@ -801,6 +948,9 @@ public enum SparkProfileCoverStyle: String, CaseIterable, Codable, Identifiable,
     case peraMirror = "pera_mirror"
     case kaptanHarbor = "kaptan_harbor"
     case yankiMirror = "yanki_mirror"
+    case lopLagoon = "lop_lagoon"
+    case minderDusk = "minder_dusk"
+    case sakalGrove = "sakal_grove"
 
     public var id: String { rawValue }
 
@@ -811,6 +961,9 @@ public enum SparkProfileCoverStyle: String, CaseIterable, Codable, Identifiable,
         case .peraMirror: return .pera
         case .kaptanHarbor: return .kaptan
         case .yankiMirror: return .yanki
+        case .lopLagoon: return .lop
+        case .minderDusk: return .minder
+        case .sakalGrove: return .sakal
         }
     }
 
@@ -821,6 +974,9 @@ public enum SparkProfileCoverStyle: String, CaseIterable, Codable, Identifiable,
         case .peraMirror: return "Ayna Rüyası"
         case .kaptanHarbor: return "Kâğıt Liman"
         case .yankiMirror: return "Mavi Su Aynası"
+        case .lopLagoon: return "Mercan Lagünü"
+        case .minderDusk: return "Akşam Minderi"
+        case .sakalGrove: return "Mandalina Bahçesi"
         }
     }
 
@@ -831,6 +987,9 @@ public enum SparkProfileCoverStyle: String, CaseIterable, Codable, Identifiable,
         case .peraMirror: return "Kızıl saten kurdele, pembe bulutlar ve porselen yıldızlar"
         case .kaptanHarbor: return "Altın piyano ufku, kâğıt kayık ve turkuaz dalgalar"
         case .yankiMirror: return "Kobalt-pembe fırça darbeleri, su yansıması ve kızıl yapraklar"
+        case .lopLagoon: return "Işıldayan mercanlar, yükselen kabarcıklar ve su altı ışıkları"
+        case .minderDusk: return "Hardal duvarlar, sıcak lamba ışığı ve gün batımı"
+        case .sakalGrove: return "Altın saat, mandalina ağaçları ve tüten kahve"
         }
     }
 
@@ -841,6 +1000,9 @@ public enum SparkProfileCoverStyle: String, CaseIterable, Codable, Identifiable,
         case .peraMirror: return "PeraProfileCover"
         case .kaptanHarbor: return "KaptanProfileCover"
         case .yankiMirror: return "YankiProfileCover"
+        case .lopLagoon: return "LopProfileCover"
+        case .minderDusk: return "MinderProfileCover"
+        case .sakalGrove: return "SakalProfileCover"
         }
     }
 
@@ -897,6 +1059,9 @@ public enum SparkCallWallpaperStyle: String, CaseIterable, Codable, Identifiable
     case peraMirror = "pera_call_mirror"
     case kaptanHarbor = "kaptan_call_harbor"
     case yankiMirror = "yanki_call_mirror"
+    case lopLagoon = "lop_call_lagoon"
+    case minderDusk = "minder_call_dusk"
+    case sakalGrove = "sakal_call_grove"
 
     public var id: String { rawValue }
 
@@ -907,6 +1072,9 @@ public enum SparkCallWallpaperStyle: String, CaseIterable, Codable, Identifiable
         case .peraMirror: return .pera
         case .kaptanHarbor: return .kaptan
         case .yankiMirror: return .yanki
+        case .lopLagoon: return .lop
+        case .minderDusk: return .minder
+        case .sakalGrove: return .sakal
         }
     }
 
@@ -917,6 +1085,9 @@ public enum SparkCallWallpaperStyle: String, CaseIterable, Codable, Identifiable
         case .peraMirror: return "Kurdele Rüyası"
         case .kaptanHarbor: return "Kâğıt Liman"
         case .yankiMirror: return "Mavi Su Aynası"
+        case .lopLagoon: return "Mercan Lagünü"
+        case .minderDusk: return "Akşam Minderi"
+        case .sakalGrove: return "Mandalina Bahçesi"
         }
     }
 
@@ -927,6 +1098,9 @@ public enum SparkCallWallpaperStyle: String, CaseIterable, Codable, Identifiable
         case .peraMirror: return "Kızıl saten kurdele, pembe bulutlar ve yıldızlar"
         case .kaptanHarbor: return "Kâğıt kayık, altın piyano ve turkuaz dalgalı arama duvar kâğıdı"
         case .yankiMirror: return "Su yansıması, siyah kedi ve kızıl yapraklı arama duvar kâğıdı"
+        case .lopLagoon: return "Işıldayan mercanlar ve kabarcıklarla su altı arama duvar kâğıdı"
+        case .minderDusk: return "Sıcak lamba ışıklı retro oturma odası arama duvar kâğıdı"
+        case .sakalGrove: return "Altın saatli mandalina bahçesi arama duvar kâğıdı"
         }
     }
 
@@ -937,6 +1111,9 @@ public enum SparkCallWallpaperStyle: String, CaseIterable, Codable, Identifiable
         case .peraMirror: return "PeraCallWallpaper"
         case .kaptanHarbor: return "KaptanCallWallpaper"
         case .yankiMirror: return "YankiCallWallpaper"
+        case .lopLagoon: return "LopCallWallpaper"
+        case .minderDusk: return "MinderCallWallpaper"
+        case .sakalGrove: return "SakalCallWallpaper"
         }
     }
 

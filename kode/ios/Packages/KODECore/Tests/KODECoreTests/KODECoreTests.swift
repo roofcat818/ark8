@@ -1968,7 +1968,7 @@ final class KODECoreTests: XCTestCase {
 
         // 4 unique frames per character + 3 premium invite cards per character
         for ch in SparkCharacterID.allCases {
-            XCTAssertEqual(SparkFrameStyle.styles(for: ch).count, 6)
+            XCTAssertEqual(SparkFrameStyle.styles(for: ch).count, ch.isOzel ? 3 : 6)
             XCTAssertEqual(SparkInviteCardStyle.styles(for: ch).filter(\.isPremium).count, 3)
             // Frame fallback stays within the character's own set
             XCTAssertEqual(SparkFrameStyle.resolved("invalid_frame", for: ch), ch.defaultFrameStyle)
@@ -2088,8 +2088,8 @@ final class KODECoreTests: XCTestCase {
 
 
     func testSparkFrameCatalogHasSixFramesPerCharacter() {
-        XCTAssertEqual(SparkFrameStyle.allCases.count, 30)
-        XCTAssertEqual(SparkCharacterID.allCases.count, 5)
+        XCTAssertEqual(SparkFrameStyle.allCases.count, 39)
+        XCTAssertEqual(SparkCharacterID.allCases.count, 8)
         XCTAssertEqual(SparkCharacterID.rareCases, [.kaptan, .yanki])
         XCTAssertEqual(SparkCharacterID.standardCases, [.mistik, .duman, .pera])
         for rare in SparkCharacterID.rareCases {
@@ -2101,7 +2101,7 @@ final class KODECoreTests: XCTestCase {
             XCTAssertEqual(SparkInviteCardStyle.styles(for: rare).filter(\.isPremium).count, 3)
         }
         for ch in SparkCharacterID.allCases {
-            XCTAssertEqual(SparkFrameStyle.styles(for: ch).count, 6)
+            XCTAssertEqual(SparkFrameStyle.styles(for: ch).count, ch.isOzel ? 3 : 6)
         }
         XCTAssertEqual(MistikFrameStyle.allCases.count, 6)
         XCTAssertEqual(SparkFrameStyle.mistikNebula.asMistikStyle, .nebula)
