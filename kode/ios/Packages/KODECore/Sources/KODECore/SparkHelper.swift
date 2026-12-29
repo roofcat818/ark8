@@ -36,36 +36,67 @@ public struct SparkHelperAlanSnapshot: Equatable, Sendable {
     }
 }
 
+/// Everything the helper is allowed to know. Deliberately contains no message,
+/// chat or table-conversation content.
 public struct SparkHelperContext: Equatable, Sendable {
     public var remainingQuestTitles: [String]
     public var claimableQuestCount: Int
     public var sparkBalanceText: String
     public var alanlar: [SparkHelperAlanSnapshot]
     public var ownedAlanCount: Int
+    public var invitableAlanCount: Int?
+    public var onlineFriendCount: Int
+    public var newStoryCount: Int
+    public var statusNote: String
 
     public init(
         remainingQuestTitles: [String] = [],
         claimableQuestCount: Int = 0,
         sparkBalanceText: String = "0",
         alanlar: [SparkHelperAlanSnapshot] = [],
-        ownedAlanCount: Int = 0
+        ownedAlanCount: Int = 0,
+        invitableAlanCount: Int? = nil,
+        onlineFriendCount: Int = 0,
+        newStoryCount: Int = 0,
+        statusNote: String = ""
     ) {
         self.remainingQuestTitles = remainingQuestTitles
         self.claimableQuestCount = claimableQuestCount
         self.sparkBalanceText = sparkBalanceText
         self.alanlar = alanlar
         self.ownedAlanCount = ownedAlanCount
+        self.invitableAlanCount = invitableAlanCount
+        self.onlineFriendCount = onlineFriendCount
+        self.newStoryCount = newStoryCount
+        self.statusNote = statusNote
     }
 }
 
-/// Local, zero-cost command helper. Never summarizes messages or table chat.
+/// Local, zero-cost command helper.
+///
+/// PRIVACY: The Spark helper must never read, summarize or forward the contents of
+/// users' messages (direct chats, groups, Alan rooms or Canlı Masa chat). The only
+/// text it inspects is the command the user types into the Spark chat itself.
+/// Replies are built solely from on-device state: quests, Alans, presence,
+/// story availability, the Spark store and the user's own status note.
+/// Do not add message contents to `SparkHelperContext` or to the helper's data sources.
 public enum SparkHelper {
     public static let commands: [(cmd: String, label: String)] = [
-        ("/gorevler", "Görev Hatırlat"),
+        ("/gorevler", "Görevler"),
         ("/alan-davet", "Alan Daveti"),
         ("/masa-durumu", "Masa Durumu"),
+        ("/kim-cevrimici", "Kim Çevrimiçi"),
+        ("/magaza", "Mağaza"),
+        ("/hikaye", "Hikâyeler"),
+        ("/durum", "Durumum"),
         ("/pre-ilani", "Pre İlanı"),
         ("/spark-ipucu", "Spark İpucu"),
+    ]
+
+    /// Commands that only make sense for Alan admins.
+    public static let adminCommands: [(cmd: String, label: String)] = [
+        ("/oda-ac", "Oda Aç"),
+        ("/yonetici-yap", "Yönetici Yap"),
     ]
 
     public static let privacyLine = "Masa özeti olmaz. Biz özet tutmuyoruz."
@@ -75,19 +106,29 @@ public enum SparkHelper {
     }
 
     public static func canonicalCommand(_ raw: String) -> String? {
-        switch normalize(raw) {
-        case "/gorevler", "/gorev", "gorevler", "gorev": return "/gorevler"
-        case "/alan-davet", "/duyuru", "alan-davet", "duyuru": return "/alan-davet"
-        case "/masa-durumu", "/masa-ac", "masa-durumu", "masa-ac": return "/masa-durumu"
-        case "/pre-ilani", "/pre-bul", "pre-ilani", "pre-bul": return "/pre-ilani"
-        case "/spark-ipucu", "spark-ipucu": return "/spark-ipucu"
+        let folded = SparkHelperIntent.fold(raw)
+        let key = folded.hasPrefix("/") ? String(folded.dropFirst()) : folded
+        switch key {
+        case "gorevler", "gorev", "gorevlerim": return "/gorevler"
+        case "alan-davet", "duyuru", "davet": return "/alan-davet"
+        case "masa-durumu", "masa-ac", "masa", "masalar": return "/masa-durumu"
+        case "pre-ilani", "pre-bul", "pre", "ilan": return "/pre-ilani"
+        case "spark-ipucu", "ipucu": return "/spark-ipucu"
+        case "kim-cevrimici", "cevrimici", "online": return "/kim-cevrimici"
+        case "magaza", "market": return "/magaza"
+        case "hikaye", "hikayeler", "story": return "/hikaye"
+        case "durum", "durumum": return "/durum"
+        case "oda-ac": return "/oda-ac"
+        case "yonetici-yap": return "/yonetici-yap"
+        case "yardim", "komutlar", "help": return "/yardim"
         default: return nil
         }
     }
 
     public static func asksForSummary(_ raw: String) -> Bool {
-        let text = normalize(raw)
-        let needles = ["özet", "ozet", "masa özeti", "masa ozeti", "mesaj özeti", "mesaj ozeti", "sohbet özeti", "sohbet ozeti"]
+        let text = SparkHelperIntent.fold(raw)
+        if text.contains("ozet") { return true }
+        let needles = ["mesajlari oku", "mesajlarimi oku", "mesajlari ozetle", "ne yazmis", "ne yazdi", "ne konusuldu", "ne konustuk", "sohbeti oku", "sohbetimi oku"]
         return needles.contains { text.contains($0) }
     }
 
@@ -95,16 +136,52 @@ public enum SparkHelper {
         if asksForSummary(raw) {
             return privacyReply(voice)
         }
-        guard let command = canonicalCommand(raw) else {
+        guard let intent = SparkHelperIntent.resolve(raw) else {
             return unknownReply(voice)
         }
+        return reply(for: intent.command, voice: voice, context: context)
+    }
+
+    public static func reply(for command: String, voice: SparkHelperVoice, context: SparkHelperContext) -> String {
         switch command {
         case "/gorevler": return questsReply(voice, context)
         case "/alan-davet": return alanInviteReply(voice, context)
         case "/masa-durumu": return masaReply(voice, context)
         case "/pre-ilani": return preReply(voice, context)
-        default: return tipReply(voice, context)
+        case "/spark-ipucu": return tipReply(voice, context)
+        case "/kim-cevrimici": return onlineReply(voice, context)
+        case "/magaza": return storeReply(voice, context)
+        case "/hikaye": return storyReply(voice, context)
+        case "/durum": return statusReply(voice, context)
+        case "/oda-ac":
+            return say(voice, mistik: "Yeni bir oda açalım. Hangi Alan'a ekleyeyim?", other: "Hangi Alan'a yeni oda açalım?")
+        case "/yonetici-yap":
+            return say(voice, mistik: "Bir yönetici seçelim. Önce Alan'ı göster.", other: "Önce Alan'ı, sonra yönetici olacak kişiyi seç.")
+        case "/yardim": return helpReply(voice)
+        default: return unknownReply(voice)
         }
+    }
+
+    public static func welcome(_ voice: SparkHelperVoice) -> String {
+        say(voice,
+            mistik: "Selam! Ben Spark. Bir komuta dokun ya da aklındakini yaz.",
+            other: "Selam! Ben Spark. Bir komuta dokun ya da aklındakini yaz.")
+    }
+
+    public static func statusSaved(_ note: String, voice: SparkHelperVoice) -> String {
+        if note.isEmpty {
+            return say(voice, mistik: "Durum mesajını temizledim.", other: "Durum mesajını temizledim.")
+        }
+        return say(voice, mistik: "Durum mesajın artık \"\(note)\".", other: "Tamamdır, durum mesajın artık \"\(note)\".")
+    }
+
+    public static func noAdminReply(_ voice: SparkHelperVoice) -> String {
+        say(voice, mistik: "Bunun için bir Alan'ın yöneticisi olman gerekiyor.", other: "Bunun için bir Alan'ın yöneticisi olman gerekiyor.")
+    }
+
+    /// Applies the character voice to a short helper line.
+    public static func line(_ text: String, voice: SparkHelperVoice) -> String {
+        say(voice, mistik: text, other: text)
     }
 
     private static func privacyReply(_ voice: SparkHelperVoice) -> String {
@@ -116,61 +193,99 @@ public enum SparkHelper {
         }
     }
 
+    private static var commandList: String {
+        commands.map(\.cmd).joined(separator: ", ")
+    }
+
     private static func unknownReply(_ voice: SparkHelperVoice) -> String {
-        let list = commands.map(\.cmd).joined(separator: ", ")
-        switch voice {
-        case .mistik: return "Bu komutu tanımıyorum. Dene: \(list)."
-        default: return "Komutlar: \(list)."
-        }
+        say(voice,
+            mistik: "Bunu tam anlayamadım. Şunlarla yardımcı olabilirim: \(commandList).",
+            other: "Bunu tam anlayamadım. Şunlarla yardımcı olabilirim: \(commandList).")
+    }
+
+    private static func helpReply(_ voice: SparkHelperVoice) -> String {
+        say(voice,
+            mistik: "İşte yapabildiklerim: \(commandList).",
+            other: "İşte yapabildiklerim: \(commandList).")
     }
 
     private static func questsReply(_ voice: SparkHelperVoice, _ context: SparkHelperContext) -> String {
         if context.claimableQuestCount > 0 {
-            return voiced(voice, mistik: "Pırıl pırıl haber: \(context.claimableQuestCount) görev ödülü seni bekliyor.", other: "\(context.claimableQuestCount) görev ödülü hazır.")
+            return say(voice, mistik: "Pırıl pırıl haber: \(context.claimableQuestCount) görev ödülü seni bekliyor.", other: "Harika! \(context.claimableQuestCount) görev ödülün hazır.")
         }
         if let next = context.remainingQuestTitles.first {
-            return voiced(voice, mistik: "Sıradaki kıvılcım: \(next).", other: "Sıradaki görev: \(next).")
+            return say(voice, mistik: "Sıradaki kıvılcım: \(next).", other: "Bitirmeye en yakın görevin: \(next).")
         }
-        return voiced(voice, mistik: "Bugünkü görevler tamam. Yeni kıvılcım yarın gelir.", other: "Açık görev kalmadı.")
+        return say(voice, mistik: "Bugünkü görevler tamam. Yeni kıvılcım yarın gelir.", other: "Şu an açık görevin yok, hepsi tamam!")
     }
 
     private static func alanInviteReply(_ voice: SparkHelperVoice, _ context: SparkHelperContext) -> String {
-        if let alan = context.alanlar.first {
-            return voiced(
-                voice,
-                mistik: "\(alan.name) için Alan Daveti kartı hazır. \(alan.memberCount) üye · \(alan.roomCount) oda.",
-                other: "Alan Daveti: \(alan.name) · \(alan.memberCount) üye · \(alan.roomCount) oda."
-            )
+        if context.alanlar.isEmpty {
+            return say(voice, mistik: "Önce bir Alan aç, sonra davet kartını hazırlarım.", other: "Davet için önce bir Alan'ın olmalı.")
         }
-        return voiced(voice, mistik: "Önce bir Alan aç, sonra davet kartını KODE World'e bırakırım.", other: "Davet için önce bir Alan gerekli.")
+        let invitable = context.invitableAlanCount ?? context.alanlar.count
+        if invitable == 0 {
+            return say(voice, mistik: "Davet gönderebileceğin bir Alan yok. Daveti yalnızca yöneticiler gönderebilir.", other: "Davet gönderebileceğin bir Alan yok. Daveti yalnızca yöneticiler gönderebilir.")
+        }
+        return say(voice, mistik: "Hangi Alan'a davet edelim?", other: "Hangi Alan'a davet edelim?")
     }
 
     private static func masaReply(_ voice: SparkHelperVoice, _ context: SparkHelperContext) -> String {
-        if let alan = context.alanlar.first {
-            let line = "\(alan.name) · \(alan.seatedCount)/\(alan.seatMax) koltuk dolu."
-            return voiced(voice, mistik: "Canlı Masa: \(line) Tek dokunuşla zıplayabilirsin.", other: line)
+        let occupied = context.alanlar.filter { $0.seatedCount > 0 }
+        if occupied.isEmpty {
+            if context.alanlar.isEmpty {
+                return say(voice, mistik: "Açık masa yok. Bir Alan'a katılınca masaları söylerim.", other: "Henüz bir Alan'ın yok, o yüzden masa da yok.")
+            }
+            return say(voice, mistik: "Şu an masalar boş. İlk oturan sen ol!", other: "Şu an dolu masa yok. İlk oturan sen olabilirsin!")
         }
-        return voiced(voice, mistik: "Açık masa yok. Bir Alan masası açınca koltuk sayısını söylerim.", other: "Açık masa yok.")
+        let lines = occupied.map { "\($0.name) · \($0.seatedCount)/\($0.seatMax) koltuk dolu." }.joined(separator: "\n")
+        return say(voice, mistik: "Canlı Masa: \(lines)", other: "Dolu masalar:\n\(lines)")
     }
 
     private static func preReply(_ voice: SparkHelperVoice, _ context: SparkHelperContext) -> String {
         _ = context
-        return voiced(
+        return say(
             voice,
             mistik: "Oyun ekibi toplanıyor! Pre kartına oyun, rütbe ve açık slot yaz, KODE World'e bırakalım.",
-            other: "Pre ilanı hazır. Oyun, rütbe ve açık slot yeterli."
+            other: "Oyun ekibi mi arıyorsun? Oyunu, rütbeni ve kaç kişi aradığını yazıp KODE World'de paylaşabilirsin."
         )
     }
 
     private static func tipReply(_ voice: SparkHelperVoice, _ context: SparkHelperContext) -> String {
-        voiced(
+        say(
             voice,
             mistik: "Spark bakiyen \(context.sparkBalanceText). Arkadaş Spark +1, KODE World Spark +0,2.",
-            other: "Bakiye \(context.sparkBalanceText) Spark. Arkadaşlar +1, KODE World +0,2."
+            other: "Bakiyende \(context.sparkBalanceText) Spark var. Arkadaşlarından gelen Spark +1, KODE World'den gelen +0,2 kazandırır."
         )
     }
 
-    private static func voiced(_ voice: SparkHelperVoice, mistik: String, other: String) -> String {
+    private static func onlineReply(_ voice: SparkHelperVoice, _ context: SparkHelperContext) -> String {
+        if context.onlineFriendCount == 0 {
+            return say(voice, mistik: "Şu an çevrimiçi arkadaşın yok. Birazdan yine bakarız.", other: "Şu an çevrimiçi arkadaşın yok. Birazdan yine bakarız.")
+        }
+        return say(voice, mistik: "\(context.onlineFriendCount) arkadaşın çevrimiçi.", other: "Şu an \(context.onlineFriendCount) arkadaşın çevrimiçi.")
+    }
+
+    private static func storeReply(_ voice: SparkHelperVoice, _ context: SparkHelperContext) -> String {
+        say(voice, mistik: "Bakiyende \(context.sparkBalanceText) Spark var.", other: "Bakiyende \(context.sparkBalanceText) Spark var.")
+    }
+
+    private static func storyReply(_ voice: SparkHelperVoice, _ context: SparkHelperContext) -> String {
+        if context.newStoryCount == 0 {
+            return say(voice, mistik: "Yeni hikâye yok, hepsini gördün.", other: "Şu an arkadaşlarından yeni hikâye yok.")
+        }
+        return say(voice, mistik: "\(context.newStoryCount) yeni hikâye seni bekliyor.", other: "Arkadaşlarından \(context.newStoryCount) yeni hikâye var.")
+    }
+
+    private static func statusReply(_ voice: SparkHelperVoice, _ context: SparkHelperContext) -> String {
+        let note = context.statusNote.trimmingCharacters(in: .whitespacesAndNewlines)
+        if note.isEmpty {
+            return say(voice, mistik: "Henüz bir durum mesajın yok. Ne yazalım?", other: "Henüz bir durum mesajın yok. Ne yazalım?")
+        }
+        return say(voice, mistik: "Durum mesajın \"\(note)\". Değiştirelim mi?", other: "Durum mesajın \"\(note)\". Değiştirelim mi?")
+    }
+
+    private static func say(_ voice: SparkHelperVoice, mistik: String, other: String) -> String {
         switch voice {
         case .mistik: return mistik
         case .kaptan: return "Kaptan notu: \(other)"

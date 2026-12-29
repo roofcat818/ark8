@@ -192,6 +192,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var nudgeShake = false
     @Published var nudgeShakeTrigger = 0
     @Published var toast: String?
+    @Published var presentedAlanInviteID: String?
     @Published var reportTarget: String?
     @Published var showProblemReport = false
     @Published var activeCall: CallRecord?

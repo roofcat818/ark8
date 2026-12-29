@@ -1,0 +1,526 @@
+import SwiftUI
+import KODECore
+
+private struct SparkHelperEntry: Identifiable {
+    let id = UUID()
+    var cmd: String
+    var reply: String
+    var card: SparkHelperCardKind = .none
+}
+
+private enum SparkHelperCardKind: Equatable {
+    case none
+    case loading
+    case quests
+    case invite
+    case tables([SparkHelperTable])
+    case online
+    case store(String)
+    case stories
+    case status
+    case help
+}
+
+private struct SparkHelperStoryTarget: Identifiable {
+    let id: String
+}
+
+struct SparkHelperChatView: View {
+    @EnvironmentObject var model: AppModel
+    @State private var draft = ""
+    @State private var log: [SparkHelperEntry] = []
+    @State private var pendingAdminCommand: String?
+    @State private var showAlanPick = false
+    @State private var confirmMemberID: String?
+    @State private var confirmAlanID: String?
+    @State private var confirmText = ""
+    @State private var sparkStep: SparkAdminStep = .commands
+    @State private var pendingMemberName = ""
+    @State private var chatContactID: String?
+    @State private var profileContact: Contact?
+    @State private var pendingProfileChatID: String?
+    @State private var profileOpen = false
+    @State private var storyTarget: SparkHelperStoryTarget?
+
+    private enum SparkAdminStep: Equatable {
+        case commands
+        case roomAlans
+        case adminAlans
+        case adminMembers(String)
+    }
+
+    private var voice: SparkHelperVoice {
+        SparkHelperVoice.from(character: model.activeSparkCharacter)
+    }
+
+    private var isAdmin: Bool { !model.adminAlanlar().isEmpty }
+
+    private var chipItems: [(cmd: String, label: String)] {
+        var items = SparkHelper.commands.filter { $0.cmd != "/alan-davet" || !model.invitableAlanlar().isEmpty }
+        if isAdmin { items += SparkHelper.adminCommands }
+        return items
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            transcript
+            suggestionBar
+            composer
+        }
+        .background(model.palette.background.ignoresSafeArea())
+        .navigationTitle("Spark")
+        .navigationBarTitleDisplayMode(.inline)
+        .confirmationDialog("Hangi Alan için?", isPresented: $showAlanPick, titleVisibility: .visible) {
+            ForEach(model.adminAlanlar()) { alan in
+                Button(alan.name) {
+                    if let pendingAdminCommand {
+                        applyAdminCommand(pendingAdminCommand, alanID: alan.id)
+                    }
+                }
+            }
+            Button("Vazgeç", role: .cancel) { pendingAdminCommand = nil }
+        }
+        .alert("Yönetici yap", isPresented: Binding(
+            get: { confirmMemberID != nil },
+            set: { if !$0 { confirmMemberID = nil; confirmAlanID = nil } }
+        )) {
+            Button("Vazgeç", role: .cancel) {
+                append("Spark", "Tamam, yönetici işlemini iptal ettim.")
+                confirmMemberID = nil
+                confirmAlanID = nil
+            }
+            Button("Onayla") { confirmAdmin() }
+        } message: {
+            Text(confirmText)
+        }
+        .alanInviteHost()
+        .background { profileHost }
+        .background { storyHost }
+        .navigationDestination(isPresented: Binding(
+            get: { chatContactID != nil },
+            set: { if !$0 { chatContactID = nil } }
+        )) {
+            chatDestination
+        }
+    }
+
+    // MARK: Layout
+
+    private var transcript: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    stepContent
+                    Color.clear.frame(height: 1).id("spark-bottom")
+                }
+                .padding(16)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .onChange(of: log.count) { _, _ in
+                withAnimation(.easeOut(duration: 0.2)) {
+                    proxy.scrollTo("spark-bottom", anchor: .bottom)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var stepContent: some View {
+        switch sparkStep {
+        case .commands:
+            welcomeCard
+            ForEach(log) { entry in
+                entryView(entry)
+            }
+        case .roomAlans:
+            alanPickList(title: "Oda açılacak Alan") { alan in
+                createRoom(in: alan)
+            }
+        case .adminAlans:
+            alanPickList(title: "Yönetici yapılacak Alan") { alan in
+                sparkStep = .adminMembers(alan.id)
+            }
+        case .adminMembers(let alanID):
+            memberPickList(alanID: alanID)
+        }
+    }
+
+    private var welcomeCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(SparkHelper.welcome(voice))
+                .font(.subheadline)
+                .foregroundStyle(model.palette.text)
+            SparkHelperChipCloud(items: chipItems) { ask($0) }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(model.palette.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    private func entryView(_ entry: SparkHelperEntry) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(entry.cmd)
+                .font(.caption.weight(.bold))
+                .foregroundStyle(model.palette.accent)
+            Text(entry.reply)
+                .font(.subheadline)
+                .foregroundStyle(model.palette.text)
+                .fixedSize(horizontal: false, vertical: true)
+            cardView(entry.card)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(model.palette.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    @ViewBuilder
+    private func cardView(_ card: SparkHelperCardKind) -> some View {
+        switch card {
+        case .none:
+            EmptyView()
+        case .loading:
+            ProgressView().tint(model.palette.accent)
+        case .quests:
+            SparkHelperQuestsCard()
+        case .invite:
+            SparkHelperInviteCard()
+        case .tables(let tables):
+            SparkHelperTablesCard(tables: tables)
+        case .online:
+            SparkHelperOnlineCard(onChat: { openChat($0.id) }, onProfile: { profileOpen = true; profileContact = $0 })
+        case .store(let query):
+            SparkHelperStoreCard(targetQuery: query)
+        case .stories:
+            SparkHelperStoriesCard { storyTarget = SparkHelperStoryTarget(id: $0) }
+        case .status:
+            SparkHelperStatusCard { saveStatus($0, cmd: "Spark") }
+        case .help:
+            SparkHelperChipCloud(items: chipItems) { ask($0) }
+        }
+    }
+
+    @ViewBuilder
+    private var suggestionBar: some View {
+        let items = SparkHelperIntent.suggestions(
+            for: draft,
+            includeAdmin: isAdmin,
+            includeInvite: !model.invitableAlanlar().isEmpty
+        )
+        if !items.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(items, id: \.cmd) { item in
+                        SparkHelperChip(cmd: item.cmd, label: item.label) { ask(item.cmd) }
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+            }
+            .background(model.palette.background)
+        }
+    }
+
+    private var composer: some View {
+        HStack(spacing: 8) {
+            TextField("Bir şey sor ya da / yaz", text: $draft)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.send)
+                .onSubmit { ask(draft) }
+            Button("Sor") { ask(draft) }
+                .font(.subheadline.weight(.semibold))
+                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+        .padding(12)
+        .background(model.palette.surface)
+    }
+
+    // MARK: Destinations
+
+    private var profileHost: some View {
+        Color.clear
+            .sheet(item: $profileContact, onDismiss: {
+                profileOpen = false
+                if let id = pendingProfileChatID {
+                    pendingProfileChatID = nil
+                    openChat(id)
+                }
+            }) { contact in
+                ContactProfileSheet(contact: contact)
+                    .environmentObject(model)
+            }
+            .onReceive(model.$pendingOpenChatID) { newID in
+                // The profile card asks the root list to open a chat; route it here instead.
+                guard profileOpen, let newID else { return }
+                pendingProfileChatID = newID
+                DispatchQueue.main.async { model.pendingOpenChatID = nil }
+            }
+    }
+
+    private var storyHost: some View {
+        Color.clear
+            .fullScreenCover(item: $storyTarget) { target in
+                StoryViewer(startID: target.id)
+                    .environmentObject(model)
+            }
+    }
+
+    @ViewBuilder
+    private var chatDestination: some View {
+        if let id = chatContactID, let contact = model.contacts.first(where: { $0.id == id }) {
+            ChatScreen(contact: contact, onLeave: {
+                chatContactID = nil
+                model.activeChatID = nil
+            })
+            .id(contact.id)
+        }
+    }
+
+    private func openChat(_ id: String) {
+        model.unhideChat(for: id)
+        KODEKeyboard.dismiss()
+        chatContactID = id
+    }
+
+    // MARK: Admin pickers
+
+    private func commandRow(_ cmd: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                Text(cmd)
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(model.palette.accent)
+                Text(label)
+                    .font(.caption)
+                    .foregroundStyle(model.palette.secondary)
+                Spacer()
+            }
+            .padding(10)
+            .background(model.palette.surface)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(KODEPressButtonStyle())
+    }
+
+    private func alanPickList(title: String, onPick: @escaping (KodeAlan) -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            backButton { sparkStep = .commands }
+            Text(title)
+                .font(.caption.weight(.bold))
+                .foregroundStyle(model.palette.secondary)
+            ForEach(model.adminAlanlar()) { alan in
+                commandRow(alan.name, "\(alan.members.count) üye") { onPick(alan) }
+            }
+        }
+    }
+
+    private func memberPickList(alanID: String) -> some View {
+        let alan = model.alanlar.first(where: { $0.id == alanID })
+        let members = (alan?.members ?? []).filter { $0.id != model.kodeID && $0.role != .admin }
+        return VStack(alignment: .leading, spacing: 10) {
+            backButton { sparkStep = .adminAlans }
+            Text(alan?.name ?? "Üyeler")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(model.palette.secondary)
+            if members.isEmpty {
+                Text("Yönetici yapılabilecek üye yok.")
+                    .font(.subheadline)
+                    .foregroundStyle(model.palette.secondary)
+            }
+            ForEach(members) { member in
+                commandRow(member.displayName, "Üye") {
+                    confirmMemberID = member.id
+                    confirmAlanID = alanID
+                    pendingMemberName = member.displayName
+                    confirmText = "\(member.displayName) yönetici yapılsın mı?"
+                }
+            }
+        }
+    }
+
+    private func backButton(action: @escaping () -> Void) -> some View {
+        Button("Geri", action: action)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(model.palette.accent)
+    }
+
+    private func createRoom(in alan: KodeAlan) {
+        let names = Set(alan.rooms.map(\.name))
+        var number = 1
+        while names.contains("Oda \(number)") { number += 1 }
+        let roomName = "Oda \(number)"
+        let before = alan.rooms.count
+        model.addAlanRoom(alanID: alan.id, name: roomName)
+        let after = model.alanlar.first(where: { $0.id == alan.id })?.rooms.count ?? before
+        if after > before {
+            model.toast = "\(roomName) açıldı"
+            append("/oda-ac", "\(alan.name) Alan'ında \(roomName) hazır!")
+        } else {
+            append("/oda-ac", model.toast ?? "Odayı açamadım.")
+        }
+        sparkStep = .commands
+    }
+
+    private func confirmAdmin() {
+        guard let memberID = confirmMemberID, let alanID = confirmAlanID else { return }
+        model.setAlanMemberRole(memberID, alanID: alanID, role: .admin)
+        let member = model.alanlar.first(where: { $0.id == alanID })?.members.first(where: { $0.id == memberID })
+        if member?.role == .admin {
+            model.toast = "\(member?.displayName ?? pendingMemberName) yönetici yapıldı"
+            append("Spark", "\(member?.displayName ?? "Üye") artık yönetici!")
+        } else {
+            append("Spark", "Yönetici yapamadım, bir daha deneyelim mi?")
+        }
+        confirmMemberID = nil
+        confirmAlanID = nil
+        sparkStep = .commands
+    }
+
+    // MARK: Commands
+
+    @discardableResult
+    private func append(_ cmd: String, _ reply: String, card: SparkHelperCardKind = .none) -> UUID {
+        let entry = SparkHelperEntry(cmd: cmd, reply: reply, card: card)
+        log.append(entry)
+        return entry.id
+    }
+
+    private func update(_ id: UUID, reply: String, card: SparkHelperCardKind) {
+        guard let index = log.firstIndex(where: { $0.id == id }) else { return }
+        log[index].reply = reply
+        log[index].card = card
+    }
+
+    private func replyText(_ command: String) -> String {
+        SparkHelper.reply(for: command, voice: voice, context: model.sparkHelperSnapshot())
+    }
+
+    private func ask(_ raw: String) {
+        let cmd = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cmd.isEmpty else { return }
+        draft = ""
+        sparkStep = .commands
+
+        if SparkHelper.asksForSummary(cmd) {
+            append(cmd, SparkHelper.reply(command: cmd, voice: voice, context: SparkHelperContext()))
+            return
+        }
+        let lower = cmd.lowercased()
+        if lower.hasPrefix("yeni oda aç") || lower.hasPrefix("yeni oda ac")
+            || lower.hasSuffix(" yönetici yap") || lower.hasSuffix(" yonetici yap") {
+            applyAdminCommand(cmd, alanID: nil)
+            return
+        }
+        guard let request = SparkHelperIntent.resolve(cmd) else {
+            append(cmd, SparkHelper.reply(command: cmd, voice: voice, context: SparkHelperContext()), card: .help)
+            return
+        }
+        run(request, cmd: cmd)
+    }
+
+    private func run(_ request: SparkHelperRequest, cmd: String) {
+        switch request.command {
+        case "/gorevler":
+            let id = append(cmd, replyText(request.command), card: .quests)
+            Task { @MainActor in
+                await model.refreshQuestState()
+                update(id, reply: replyText("/gorevler"), card: .quests)
+            }
+        case "/alan-davet":
+            append(cmd, replyText(request.command), card: .invite)
+        case "/masa-durumu":
+            loadTables(cmd)
+        case "/kim-cevrimici":
+            append(cmd, replyText(request.command), card: .online)
+        case "/magaza":
+            let query = request.argument
+            let id = append(cmd, replyText(request.command), card: .store(query))
+            Task { @MainActor in
+                await model.refreshSparkStore()
+                update(id, reply: replyText("/magaza"), card: .store(query))
+            }
+        case "/hikaye":
+            loadStories(cmd)
+        case "/durum":
+            if request.argument.isEmpty {
+                append(cmd, replyText(request.command), card: .status)
+            } else {
+                saveStatus(request.argument, cmd: cmd)
+            }
+        case "/oda-ac":
+            runAdmin(request, cmd: cmd, legacy: "yeni oda aç \(request.argument)", step: .roomAlans)
+        case "/yonetici-yap":
+            runAdmin(request, cmd: cmd, legacy: "\(request.argument) yönetici yap", step: .adminAlans)
+        case "/yardim":
+            append(cmd, replyText(request.command), card: .help)
+        default:
+            append(cmd, replyText(request.command))
+        }
+    }
+
+    private func runAdmin(_ request: SparkHelperRequest, cmd: String, legacy: String, step: SparkAdminStep) {
+        guard isAdmin else {
+            append(cmd, SparkHelper.noAdminReply(voice))
+            return
+        }
+        if request.argument.isEmpty {
+            KODEKeyboard.dismiss()
+            sparkStep = step
+        } else {
+            applyAdminCommand(legacy, alanID: nil)
+        }
+    }
+
+    private func loadTables(_ cmd: String) {
+        guard !model.alanlar.isEmpty else {
+            append(cmd, replyText("/masa-durumu"))
+            return
+        }
+        let id = append(cmd, SparkHelper.line("Masalara bakıyorum…", voice: voice), card: .loading)
+        Task { @MainActor in
+            let tables = await model.refreshSparkHelperTables()
+            let text: String
+            if tables.isEmpty {
+                text = replyText("/masa-durumu")
+            } else {
+                text = SparkHelper.line("\(tables.count) dolu masa var. İstediğine oturabilirsin!", voice: voice)
+            }
+            update(id, reply: text, card: .tables(tables))
+        }
+    }
+
+    private func loadStories(_ cmd: String) {
+        let id = append(cmd, replyText("/hikaye"), card: .stories)
+        Task { @MainActor in
+            await model.refreshFeed()
+            update(id, reply: replyText("/hikaye"), card: .stories)
+        }
+    }
+
+    private func saveStatus(_ note: String, cmd: String) {
+        let saved = model.setSparkHelperStatus(note)
+        append(cmd, SparkHelper.statusSaved(saved, voice: voice))
+    }
+
+    private func applyAdminCommand(_ cmd: String, alanID: String?) {
+        guard let result = model.sparkAdminCommandReply(cmd, alanID: alanID) else { return }
+        if result.pickAlan {
+            pendingAdminCommand = cmd
+            showAlanPick = true
+            append(cmd, result.reply)
+            return
+        }
+        if let memberID = result.confirmMemberID, let confirmAlan = result.confirmAlanID {
+            confirmMemberID = memberID
+            confirmAlanID = confirmAlan
+            confirmText = result.reply
+            pendingAdminCommand = nil
+            append(cmd, result.reply)
+            return
+        }
+        append(cmd, result.reply)
+        pendingAdminCommand = nil
+    }
+}
