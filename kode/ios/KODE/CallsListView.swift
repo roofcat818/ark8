@@ -461,7 +461,9 @@ struct VoiceCallView: View {
                             quiet: model.settings.reduceMotion,
                             ringing: !settled,
                             settled: settled,
-                            speaking: remoteSpeaking
+                            speaking: remoteSpeaking,
+                            ozelPose: contact?.avatarPose ?? 0,
+                            ozelFrame: SparkFrameStyle.resolved(contact?.avatarFrame, for: sparkCallChar)
                         )
                     } else if !videoActive {
                         KAvatar(

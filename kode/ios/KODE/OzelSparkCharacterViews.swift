@@ -684,6 +684,8 @@ struct OzelCallStageView: View {
     var quiet: Bool
     var ringing: Bool
     var settled: Bool
+    var pose: Int = 0
+    var frameStyle: SparkFrameStyle? = nil
 
     private var animate: Bool { !quiet && ringing && !settled }
 
@@ -697,13 +699,14 @@ struct OzelCallStageView: View {
     private func stage(t: Double) -> some View {
         let palette = OzelPalette.of(character)
         let poses = OzelSparkPose.all(for: character)
-        let idx = animate && !poses.isEmpty ? Int(t / 1.6) % poses.count : 0
+        let base = OzelSparkPose.resolved(pose, for: character)?.index ?? 0
+        let idx = animate && !poses.isEmpty ? (base + Int(t / 1.6)) % poses.count : base
         let asset = poses.isEmpty ? "" : poses[idx].fullAsset
         let bob: CGFloat = animate ? CGFloat(sin(t * 3)) * size * 0.03 : 0
         return ZStack {
             Circle().fill(RadialGradient(colors: palette.background, center: .center, startRadius: 0, endRadius: size * 0.55))
                 .frame(width: size * 0.86, height: size * 0.86)
-            OzelFrameRing(style: character.defaultFrameStyle, size: size, animated: animate)
+            OzelFrameRing(style: frameStyle ?? character.defaultFrameStyle, size: size, animated: animate)
             Image(asset)
                 .resizable()
                 .interpolation(.high)

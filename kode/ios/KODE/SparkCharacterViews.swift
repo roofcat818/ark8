@@ -1145,6 +1145,8 @@ struct SparkCallStageView: View {
     var ringing: Bool
     var settled: Bool = false
     var speaking: Bool = false
+    var ozelPose: Int = 0
+    var ozelFrame: SparkFrameStyle? = nil
 
     private var animate: Bool { !quiet && ringing && !settled }
 
@@ -1274,7 +1276,7 @@ struct SparkCallStageView: View {
         case .yanki:
             RareCallStageView(character: .yanki, size: size, quiet: quiet, ringing: ringing, settled: settled)
         case .lop, .minder, .sakal:
-            OzelCallStageView(character: character, size: size, quiet: quiet, ringing: ringing, settled: settled)
+            OzelCallStageView(character: character, size: size, quiet: quiet, ringing: ringing, settled: settled, pose: ozelPose, frameStyle: ozelFrame)
         }
     }
 }

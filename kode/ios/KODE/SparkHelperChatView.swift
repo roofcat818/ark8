@@ -67,7 +67,7 @@ struct SparkHelperChatView: View {
             suggestionBar
             composer
         }
-        .background(model.palette.background.ignoresSafeArea())
+        .background(KozBackdrop())
         .navigationTitle("Spark")
         .navigationBarTitleDisplayMode(.inline)
         .confirmationDialog("Hangi Alan için?", isPresented: $showAlanPick, titleVisibility: .visible) {
@@ -148,31 +148,32 @@ struct SparkHelperChatView: View {
     private var welcomeCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(SparkHelper.welcome(voice))
-                .font(.subheadline)
-                .foregroundStyle(model.palette.text)
+                .font(KozFont.body(14.5, relativeTo: .subheadline))
+                .foregroundStyle(Koz.paper)
             SparkHelperChipCloud(items: chipItems) { ask($0) }
         }
-        .padding(12)
+        .padding(13)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(model.palette.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .kozCard(radius: 20, folded: true)
     }
 
     private func entryView(_ entry: SparkHelperEntry) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(entry.cmd)
-                .font(.caption.weight(.bold))
-                .foregroundStyle(model.palette.accent)
+                .font(KozFont.mono(11.5, weight: .semibold))
+                .foregroundStyle(Koz.bubbleMineText)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Koz.fold(10, sharp: 4).fill(Koz.mineGradient))
             Text(entry.reply)
-                .font(.subheadline)
-                .foregroundStyle(model.palette.text)
+                .font(KozFont.body(14.5, relativeTo: .subheadline))
+                .foregroundStyle(Koz.paper)
                 .fixedSize(horizontal: false, vertical: true)
             cardView(entry.card)
         }
-        .padding(12)
+        .padding(13)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(model.palette.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .kozCard(radius: 20, folded: true)
     }
 
     @ViewBuilder
@@ -181,7 +182,7 @@ struct SparkHelperChatView: View {
         case .none:
             EmptyView()
         case .loading:
-            ProgressView().tint(model.palette.accent)
+            ProgressView().tint(Koz.ember)
         case .quests:
             SparkHelperQuestsCard()
         case .invite:
@@ -218,23 +219,33 @@ struct SparkHelperChatView: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
             }
-            .background(model.palette.background)
+            .background(Koz.ink.opacity(0.85))
         }
     }
 
     private var composer: some View {
-        HStack(spacing: 8) {
+        let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return HStack(spacing: 8) {
             TextField("Bir şey sor ya da / yaz", text: $draft)
+                .font(KozFont.body(15))
+                .foregroundStyle(Koz.paper)
+                .tint(Koz.ember)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .submitLabel(.send)
                 .onSubmit { ask(draft) }
-            Button("Sor") { ask(draft) }
-                .font(.subheadline.weight(.semibold))
-                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 42)
+                .background(Capsule().fill(Koz.layer))
+                .overlay(Capsule().stroke(Koz.line, lineWidth: 1))
+            KozIconButton(icon: "arrow.up", label: "Sor", side: 42, filled: true) { ask(draft) }
+                .disabled(empty)
+                .opacity(empty ? 0.45 : 1)
         }
-        .padding(12)
-        .background(model.palette.surface)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(Koz.surface.ignoresSafeArea(edges: .bottom))
+        .overlay(alignment: .top) { Rectangle().fill(Koz.line).frame(height: 1) }
     }
 
     // MARK: Destinations
@@ -248,7 +259,7 @@ struct SparkHelperChatView: View {
                     openChat(id)
                 }
             }) { contact in
-                ContactProfileSheet(contact: contact)
+                KozPersonCard(personID: contact.id, name: contact.shownName)
                     .environmentObject(model)
             }
             .onReceive(model.$pendingOpenChatID) { newID in
@@ -290,16 +301,15 @@ struct SparkHelperChatView: View {
         Button(action: action) {
             HStack {
                 Text(cmd)
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(model.palette.accent)
+                    .font(KozFont.body(12, weight: .bold, relativeTo: .caption))
+                    .foregroundStyle(Koz.ember)
                 Text(label)
-                    .font(.caption)
-                    .foregroundStyle(model.palette.secondary)
+                    .font(KozFont.body(12, relativeTo: .caption))
+                    .foregroundStyle(Koz.muted)
                 Spacer()
             }
-            .padding(10)
-            .background(model.palette.surface)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(12)
+            .kozCard(radius: 14, folded: true)
         }
         .buttonStyle(KODEPressButtonStyle())
     }
@@ -307,9 +317,7 @@ struct SparkHelperChatView: View {
     private func alanPickList(title: String, onPick: @escaping (KodeAlan) -> Void) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             backButton { sparkStep = .commands }
-            Text(title)
-                .font(.caption.weight(.bold))
-                .foregroundStyle(model.palette.secondary)
+            KozLabel(text: title)
             ForEach(model.adminAlanlar()) { alan in
                 commandRow(alan.name, "\(alan.members.count) üye") { onPick(alan) }
             }
@@ -321,13 +329,11 @@ struct SparkHelperChatView: View {
         let members = (alan?.members ?? []).filter { $0.id != model.kodeID && $0.role != .admin }
         return VStack(alignment: .leading, spacing: 10) {
             backButton { sparkStep = .adminAlans }
-            Text(alan?.name ?? "Üyeler")
-                .font(.caption.weight(.bold))
-                .foregroundStyle(model.palette.secondary)
+            KozLabel(text: alan?.name ?? "Üyeler")
             if members.isEmpty {
                 Text("Yönetici yapılabilecek üye yok.")
-                    .font(.subheadline)
-                    .foregroundStyle(model.palette.secondary)
+                    .font(KozFont.body(14.5, relativeTo: .subheadline))
+                    .foregroundStyle(Koz.muted)
             }
             ForEach(members) { member in
                 commandRow(member.displayName, "Üye") {
@@ -342,8 +348,8 @@ struct SparkHelperChatView: View {
 
     private func backButton(action: @escaping () -> Void) -> some View {
         Button("Geri", action: action)
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(model.palette.accent)
+            .font(KozFont.body(14.5, weight: .semibold, relativeTo: .subheadline))
+            .foregroundStyle(Koz.ember)
     }
 
     private func createRoom(in alan: KodeAlan) {

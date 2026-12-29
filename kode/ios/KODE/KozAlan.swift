@@ -354,7 +354,7 @@ struct KozAlanStoryInviteView: View {
             icon: alan.iconJPEG.flatMap { UIImage(data: $0) },
             character: character,
             tag: character.map { style.isPremium ? "\($0.displayName) · \(style.title)" : $0.displayName },
-            tileAsset: character.map { AppModel.sparkProfilePhotoAsset($0, kaptanPiano: false) }
+            tileAsset: character.map { AppModel.sparkProfilePhotoAsset($0, kaptanPiano: $0 == .kaptan && model.profile.kaptanPianoScene, ozelPose: model.profile.ozelPose(for: $0)) }
         )
     }
 

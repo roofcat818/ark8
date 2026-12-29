@@ -4,40 +4,39 @@ import KODECore
 // MARK: - Shared pieces
 
 struct SparkHelperCard<Content: View>: View {
-    @EnvironmentObject var model: AppModel
     let title: String
     let icon: String
     @ViewBuilder var content: () -> Content
 
     var body: some View {
+        let shape = Koz.fold(18, sharp: 6)
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
                 Image(systemName: icon)
-                Text(title)
+                    .font(.system(size: 11, weight: .bold))
+                Text(title.uppercased(with: Locale(identifier: "tr_TR")))
+                    .font(KozFont.mono(10.5, weight: .semibold))
+                    .tracking(1.1)
             }
-            .font(.caption.weight(.bold))
-            .foregroundStyle(model.palette.accent)
+            .foregroundStyle(Koz.apricot)
             content()
         }
-        .padding(12)
+        .padding(13)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(model.palette.elevated)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(model.palette.hairline, lineWidth: 1)
-        )
+        .background(Koz.layer)
+        .clipShape(shape)
+        .overlay(shape.stroke(Koz.line, lineWidth: 1))
     }
 }
 
 struct SparkHelperButton: View {
-    @EnvironmentObject var model: AppModel
     let title: String
     var primary = true
     var busy = false
     let action: () -> Void
 
     var body: some View {
+        let shape = Koz.fold(11, sharp: 4)
         Button(action: action) {
             HStack(spacing: 5) {
                 if busy {
@@ -46,26 +45,32 @@ struct SparkHelperButton: View {
                         .tint(foreground)
                 }
                 Text(title)
-                    .font(.caption.weight(.semibold))
+                    .font(KozFont.body(12.5, weight: .bold, relativeTo: .caption))
                     .lineLimit(1)
             }
             .foregroundStyle(foreground)
             .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .background(primary ? model.palette.accent : model.palette.surface)
-            .clipShape(Capsule())
+            .frame(minHeight: 32)
+            .background {
+                if primary {
+                    shape.fill(Koz.emberGradient)
+                } else {
+                    shape.fill(Koz.raised)
+                }
+            }
+            .overlay(shape.stroke(primary ? Color.clear : Koz.lineStrong, lineWidth: 1))
+            .contentShape(shape)
         }
         .buttonStyle(KODEPressButtonStyle())
         .disabled(busy)
     }
 
     private var foreground: Color {
-        primary ? model.palette.onAccent : model.palette.accent
+        primary ? Koz.onEmber : Koz.emberSoft
     }
 }
 
 struct SparkHelperChip: View {
-    @EnvironmentObject var model: AppModel
     let cmd: String
     let label: String
     let action: () -> Void
@@ -74,18 +79,18 @@ struct SparkHelperChip: View {
         Button(action: action) {
             HStack(spacing: 5) {
                 Text(cmd)
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(model.palette.accent)
+                    .font(KozFont.mono(11.5, weight: .semibold))
+                    .foregroundStyle(Koz.emberSoft)
                 Text(label)
-                    .font(.caption)
-                    .foregroundStyle(model.palette.secondary)
+                    .font(KozFont.body(12, weight: .medium, relativeTo: .caption))
+                    .foregroundStyle(Koz.muted)
             }
             .lineLimit(1)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            .background(model.palette.accent.opacity(0.12))
-            .clipShape(Capsule())
-            .overlay(Capsule().stroke(model.palette.accent.opacity(0.3), lineWidth: 1))
+            .padding(.horizontal, 11)
+            .frame(minHeight: 30)
+            .background(Capsule().fill(Koz.layer))
+            .overlay(Capsule().stroke(Koz.ember.opacity(0.32), lineWidth: 1))
+            .contentShape(Capsule())
         }
         .buttonStyle(KODEPressButtonStyle())
     }
@@ -151,13 +156,13 @@ private struct SparkHelperRowText: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(model.palette.text)
+                .font(KozFont.body(14.5, weight: .semibold, relativeTo: .subheadline))
+                .foregroundStyle(Koz.paper)
                 .lineLimit(2)
             if !detail.isEmpty {
                 Text(detail)
-                    .font(.caption)
-                    .foregroundStyle(model.palette.secondary)
+                    .font(KozFont.body(12, relativeTo: .caption))
+                    .foregroundStyle(Koz.muted)
                     .lineLimit(2)
             }
         }
@@ -170,11 +175,15 @@ private struct SparkHelperRowText: View {
 struct SparkHelperQuestsCard: View {
     @EnvironmentObject var model: AppModel
     @State private var claimingID: String?
+    @State private var celebratedReward: String?
 
     var body: some View {
         let board = SparkHelperQuests.board(model.questState.quests)
-        if !board.claimable.isEmpty || board.closest != nil {
+        if !board.claimable.isEmpty || board.closest != nil || celebratedReward != nil {
             SparkHelperCard(title: "Görevler", icon: "checklist") {
+                if let celebratedReward {
+                    KozClaimDone(reward: celebratedReward)
+                }
                 ForEach(board.claimable) { quest in
                     claimRow(quest)
                 }
@@ -188,8 +197,14 @@ struct SparkHelperQuestsCard: View {
                     QuestsHubView()
                 } label: {
                     Text("Tüm görevler")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(model.palette.accent)
+                        .font(KozFont.body(12, weight: .semibold, relativeTo: .caption))
+                        .foregroundStyle(Koz.ember)
+                }
+            }
+            .overlay {
+                if let celebratedReward {
+                    KozRewardBurst(label: celebratedReward)
+                        .allowsHitTesting(false)
                 }
             }
         }
@@ -200,9 +215,9 @@ struct SparkHelperQuestsCard: View {
     }
 
     private func claimRow(_ quest: QuestItem) -> some View {
-        HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             SparkHelperRowText(title: quest.title, detail: rewardText(quest))
-            SparkHelperButton(title: "Ödülü Al", busy: claimingID == quest.id) {
+            KozClaimButton(title: "Ödülü Al", icon: "gift.fill", busy: claimingID == quest.id, usesSpark: quest.rewardSparks > 0) {
                 claim(quest)
             }
             .disabled(claimingID != nil)
@@ -211,17 +226,18 @@ struct SparkHelperQuestsCard: View {
 
     private func closestBlock(_ quest: QuestItem) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Bitirmeye en yakın")
-                .font(.caption2.weight(.bold))
-                .foregroundStyle(model.palette.accent)
+            Text("BİTİRMEYE EN YAKIN")
+                .font(KozFont.mono(10, weight: .semibold))
+                .tracking(0.8)
+                .foregroundStyle(Koz.apricot)
             questProgress(quest)
         }
         .padding(10)
-        .background(model.palette.accent.opacity(0.12))
+        .background(Koz.ember.opacity(0.12))
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .stroke(model.palette.accent.opacity(0.5), lineWidth: 1)
+                .stroke(Koz.ember.opacity(0.5), lineWidth: 1)
         )
     }
 
@@ -229,16 +245,30 @@ struct SparkHelperQuestsCard: View {
         VStack(alignment: .leading, spacing: 5) {
             SparkHelperRowText(title: quest.title, detail: "\(quest.progressLabel) · \(rewardText(quest))")
             ProgressView(value: quest.clampedProgressFraction)
-                .tint(model.palette.accent)
+                .tint(Koz.ember)
         }
     }
 
     private func claim(_ quest: QuestItem) {
         guard claimingID == nil else { return }
+        KODEHaptics.tap()
         claimingID = quest.id
+        let reward = quest.rewardSparks > 0 ? "+\(quest.rewardSparks) Spark" : "+\(quest.rewardXP) XP"
         Task { @MainActor in
-            _ = await model.claimQuestReward(quest)
+            let started = Date()
+            let ok = await model.claimQuestReward(quest)
+            let elapsed = Date().timeIntervalSince(started)
+            if elapsed < 0.8 {
+                try? await Task.sleep(nanoseconds: UInt64((0.8 - elapsed) * 1_000_000_000))
+            }
             claimingID = nil
+            guard ok else { return }
+            KODEHaptics.soft()
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { celebratedReward = reward }
+            try? await Task.sleep(nanoseconds: 1_600_000_000)
+            if celebratedReward == reward {
+                withAnimation(.easeOut(duration: 0.25)) { celebratedReward = nil }
+            }
         }
     }
 }
@@ -259,8 +289,8 @@ struct SparkHelperInviteCard: View {
                         HStack(spacing: 10) {
                             SparkHelperRowText(title: alan.name, detail: "\(alan.members.count) üye · \(alan.rooms.count) oda")
                             Image(systemName: "chevron.right")
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(model.palette.accent)
+                                .font(KozFont.body(12, weight: .bold, relativeTo: .caption))
+                                .foregroundStyle(Koz.ember)
                         }
                         .contentShape(Rectangle())
                     }
@@ -369,8 +399,8 @@ struct SparkHelperStoreCard: View {
 
     private func caption(_ text: String) -> some View {
         Text(text)
-            .font(.caption)
-            .foregroundStyle(model.palette.secondary)
+            .font(KozFont.body(12, relativeTo: .caption))
+            .foregroundStyle(Koz.muted)
     }
 
     @ViewBuilder
@@ -383,12 +413,12 @@ struct SparkHelperStoreCard: View {
                 ForEach(items) { item in
                     HStack {
                         Text(item.title)
-                            .font(.subheadline)
-                            .foregroundStyle(model.palette.text)
+                            .font(KozFont.body(14.5, relativeTo: .subheadline))
+                            .foregroundStyle(Koz.paper)
                         Spacer()
                         Text("\(item.price) Spark")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(model.palette.accent)
+                            .font(KozFont.mono(11.5, weight: .semibold))
+                            .foregroundStyle(Koz.spark)
                     }
                 }
             }
@@ -404,10 +434,10 @@ struct SparkHelperStoreCard: View {
         return VStack(alignment: .leading, spacing: 5) {
             SparkHelperRowText(title: "Hedef: \(target.title)", detail: detail)
             ProgressView(value: fraction)
-                .tint(model.palette.accent)
+                .tint(Koz.ember)
         }
         .padding(10)
-        .background(model.palette.accent.opacity(0.12))
+        .background(Koz.ember.opacity(0.12))
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
@@ -415,7 +445,7 @@ struct SparkHelperStoreCard: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 ForEach(items) { item in
-                    KODEChip(title: item.title, selected: item.id == selected) { pickedID = item.id }
+                    KozChip(title: item.title, selected: item.id == selected) { pickedID = item.id }
                 }
             }
         }
@@ -439,7 +469,7 @@ struct SparkHelperStoriesCard: View {
                                 .allowsHitTesting(false)
                             SparkHelperRowText(title: group.authorName, detail: "\(group.unseenCount) yeni hikâye")
                             Image(systemName: "play.circle.fill")
-                                .foregroundStyle(model.palette.accent)
+                                .foregroundStyle(Koz.ember)
                         }
                         .contentShape(Rectangle())
                     }
@@ -461,9 +491,13 @@ struct SparkHelperStatusCard: View {
         SparkHelperCard(title: "Durum mesajı", icon: "text.bubble") {
             HStack(spacing: 8) {
                 TextField("Maçtayım", text: $note)
+                    .font(KozFont.body(14))
+                    .foregroundStyle(Koz.paper)
+                    .tint(Koz.ember)
                     .padding(10)
-                    .background(model.palette.surface)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .background(Koz.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Koz.line, lineWidth: 1))
                     .submitLabel(.done)
                     .onSubmit(save)
                     .onChange(of: note) { _, value in
@@ -481,17 +515,7 @@ struct SparkHelperStatusCard: View {
     private var savedNotes: some View {
         SparkHelperFlowLayout(spacing: 6) {
             ForEach(model.sparkHelperSavedNotes(), id: \.self) { saved in
-                Button { onSave(saved) } label: {
-                    Text(saved.count > 28 ? String(saved.prefix(27)) + "…" : saved)
-                        .font(.caption)
-                        .lineLimit(1)
-                        .foregroundStyle(saved == model.ownNote ? model.palette.onAccent : model.palette.text)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(saved == model.ownNote ? model.palette.accent : model.palette.surface)
-                        .clipShape(Capsule())
-                }
-                .buttonStyle(KODEPressButtonStyle())
+                KozChip(title: saved.count > 28 ? String(saved.prefix(27)) + "…" : saved, selected: saved == model.ownNote) { onSave(saved) }
             }
         }
     }

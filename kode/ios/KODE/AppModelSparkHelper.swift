@@ -6,7 +6,7 @@ import KODECore
 
 extension AppModel {
     /// Single entry point for opening the invite screen of an Alan.
-    /// Swap the destination in `AlanInviteDestination` when the new invite screen lands.
+    /// Opens the Köz "Alana Davet Et" screen through `AlanInviteDestination`.
     func presentAlanInvite(alanID: String) {
         guard let alan = alanlar.first(where: { $0.id == alanID }) else {
             toast = "Alan bulunamadı"
@@ -35,7 +35,7 @@ struct AlanInviteDestination: View {
     let alan: KodeAlan
 
     var body: some View {
-        AlanFriendInviteSheet(alan: alan)
+        KozAlanInviteView(alan: alan)
     }
 }
 

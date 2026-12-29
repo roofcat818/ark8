@@ -195,6 +195,9 @@ public enum SparkHelper {
         case .mistik: return "Pırıl pırıl kural: \(privacyLine)"
         case .kaptan: return "Kaptan kaydı tutmaz. \(privacyLine)"
         case .yanki: return "Yankı özet taşımaz. \(privacyLine)"
+        case .lop: return "Löp bu konuda susar. \(privacyLine)"
+        case .minder: return "Minder Bey sır saklar. \(privacyLine)"
+        case .sakal: return "Sakal dedikodu yapmaz. \(privacyLine)"
         default: return privacyLine
         }
     }

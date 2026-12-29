@@ -76,7 +76,8 @@ struct KozProfileHero: View {
                         frameStyle: SparkFrameStyle.resolved(model.avatarFrame(personID: personID, name: name), for: character),
                         size: 112,
                         animated: motion,
-                        showsSavedScene: personID == model.kodeID
+                        showsSavedScene: personID == model.kodeID,
+                        ozelPose: model.avatarPose(for: character, personID: personID ?? "", name: name)
                     )
                 }
                 .padding(.top, cover != nil ? -84 : 12)

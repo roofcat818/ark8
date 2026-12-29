@@ -934,7 +934,7 @@ Alan Arması: \(ch.alanEmblemTitle)
                             .overlay {
                                 ZStack {
                                     SparkCallBackdrop(character: activeCallTheme.character, wallpaperStyle: activeCallTheme, quiet: model.settings.reduceMotion, settled: false)
-                                    SparkCallStageView(character: activeCallTheme.character, size: 68, quiet: model.settings.reduceMotion, ringing: true, settled: false)
+                                    SparkCallStageView(character: activeCallTheme.character, size: 68, quiet: model.settings.reduceMotion, ringing: true, settled: false, ozelPose: model.profile.ozelPose(for: activeCallTheme.character), ozelFrame: model.profile.frameStyle(for: activeCallTheme.character))
                                     VStack {
                                         Spacer()
                                         Text("Çalarken")

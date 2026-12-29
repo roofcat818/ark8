@@ -104,7 +104,9 @@ struct KozCallStage: View {
                     quiet: quiet,
                     ringing: ringing,
                     settled: !ringing,
-                    speaking: speaking
+                    speaking: speaking,
+                    ozelPose: contact?.avatarPose ?? 0,
+                    ozelFrame: SparkFrameStyle.resolved(contact?.avatarFrame, for: theme.character)
                 )
             } else {
                 KAvatar(
