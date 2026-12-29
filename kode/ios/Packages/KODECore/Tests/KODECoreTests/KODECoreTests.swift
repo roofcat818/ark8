@@ -1365,10 +1365,10 @@ final class KODECoreTests: XCTestCase {
     func testSparkStoreUsesSingleTestPriceConstant() {
         XCTAssertEqual(SparkStoreCatalog.sparkAvatarItemID, "spark_avatar")
         XCTAssertEqual(SparkStoreCatalog.sparkAvatarFinalPrice, 50)
-        XCTAssertEqual(SparkStoreCatalog.sparkAvatarTestPrice, 1)
+        XCTAssertEqual(SparkStoreCatalog.sparkAvatarTestPrice, 3)
         XCTAssertEqual(SparkStoreCatalog.sparkAvatarPrice, SparkStoreCatalog.sparkAvatarTestPrice)
         XCTAssertEqual(SparkStoreCatalog.mistikAvatarItemID, "spark_avatar_mistik")
-        XCTAssertEqual(SparkStoreCatalog.mistikAvatarPrice, 1)
+        XCTAssertEqual(SparkStoreCatalog.mistikAvatarPrice, 3)
         XCTAssertEqual(SparkStoreCatalog.requiredItemID(forAvatarPreset: "spark"), "spark_avatar")
         XCTAssertEqual(SparkStoreCatalog.requiredItemID(forAvatarPreset: "mistik"), "spark_avatar_mistik")
         XCTAssertNil(SparkStoreCatalog.requiredItemID(forAvatarPreset: "classic_1"))
@@ -1949,8 +1949,8 @@ final class KODECoreTests: XCTestCase {
     func testDumanAndPeraCatalogIndependentOwnershipAndAssets() {
         XCTAssertEqual(SparkStoreCatalog.dumanAvatarItemID, "spark_avatar_duman")
         XCTAssertEqual(SparkStoreCatalog.peraAvatarItemID, "spark_avatar_pera")
-        XCTAssertEqual(SparkStoreCatalog.dumanAvatarPrice, 1)
-        XCTAssertEqual(SparkStoreCatalog.peraAvatarPrice, 1)
+        XCTAssertEqual(SparkStoreCatalog.dumanAvatarPrice, 3)
+        XCTAssertEqual(SparkStoreCatalog.peraAvatarPrice, 3)
         XCTAssertEqual(SparkStoreCatalog.dumanAvatarFinalPrice, 50)
         XCTAssertEqual(SparkStoreCatalog.peraAvatarFinalPrice, 50)
 
@@ -2107,7 +2107,7 @@ final class KODECoreTests: XCTestCase {
         for rare in SparkCharacterID.rareCases {
             XCTAssertTrue(rare.isRare)
             XCTAssertEqual(rare.rarityLabel, "NADİR")
-            XCTAssertEqual(rare.price, 1)
+            XCTAssertEqual(rare.price, 3)
             XCTAssertEqual(SparkSticker.all(for: rare).count, 10)
             XCTAssertEqual(SparkFrameStyle.styles(for: rare).count, 6)
             XCTAssertEqual(SparkInviteCardStyle.styles(for: rare).filter(\.isPremium).count, 3)

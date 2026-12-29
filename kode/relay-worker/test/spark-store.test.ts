@@ -38,6 +38,12 @@ async function grantSpark(author: Awaited<ReturnType<typeof makeIdentity>>, acto
   const authorHex = await identityHex(author.publicKey);
   const scored = await signedJson(actor, "/v1/score/add", { author: authorHex, item, kind: "spark" });
   expect(scored.status).toBe(200);
+  // Top up to exactly one store price.
+  for (let i = 1; i < SPARK_AVATAR_PRICE; i += 1) {
+    const fan = await makeIdentity();
+    const more = await signedJson(fan, "/v1/score/add", { author: authorHex, item, kind: "spark" });
+    expect(more.status).toBe(200);
+  }
   return true;
 }
 
@@ -53,6 +59,7 @@ describe("Spark store purchases", () => {
     const empty = (await inventory.json()) as { balance: number; owned: string[]; catalog: { id: string; price: number }[] };
     expect(empty.balance).toBe(0);
     expect(empty.owned).toEqual([]);
+    expect(SPARK_AVATAR_PRICE).toBe(3);
     expect(empty.catalog).toEqual([
       { id: SPARK_AVATAR_ITEM, price: SPARK_AVATAR_PRICE },
       { id: SPARK_AVATAR_MISTIK_ITEM, price: SPARK_AVATAR_MISTIK_PRICE },
@@ -97,7 +104,7 @@ describe("Spark store purchases", () => {
     const score = await signedJson(author, "/v1/score/get", {});
     expect(score.status).toBe(200);
     const points = (await score.json()) as { points: number; earned: number; spent: number };
-    expect(points.earned).toBe(1);
+    expect(points.earned).toBe(SPARK_AVATAR_PRICE);
     expect(points.spent).toBe(SPARK_AVATAR_PRICE);
     expect(points.points).toBe(0);
 
@@ -130,7 +137,7 @@ describe("Spark store purchases", () => {
     expect(snap.balance).toBe(0);
   });
 
-  it("keeps Duman and Pera purchases strictly independent at 1 Spark each", async () => {
+  it("keeps Duman and Pera purchases strictly independent at 3 Spark each", async () => {
     const author = await makeIdentity();
     const actor = await makeIdentity();
     const ready = await grantSpark(author, actor, "storeparentduman1");
@@ -152,7 +159,7 @@ describe("Spark store purchases", () => {
     });
     expect(buyPeraBroke.status).toBe(402);
 
-    // Earn 1 more Spark and buy Pera independently
+    // Earn 3 more Sparks and buy Pera independently
     await grantSpark(author, actor, "storeparentpera02");
     const buyPera = await signedJson(author, "/v1/store/purchase", {
       item: SPARK_AVATAR_PERA_ITEM,
@@ -163,7 +170,7 @@ describe("Spark store purchases", () => {
     expect(peraRes.owned).toEqual([SPARK_AVATAR_DUMAN_ITEM, SPARK_AVATAR_PERA_ITEM]);
     expect(peraRes.balance).toBe(0);
 
-    // Earn 2 more Sparks and buy both rare characters independently (1 Spark each)
+    // Earn 6 more Sparks and buy both rare characters independently (3 Spark each)
     await grantSpark(author, actor, "storeparentkaptan01");
     await grantSpark(author, actor, "storeparentyanki01");
     const buyKaptan = await signedJson(author, "/v1/store/purchase", {
@@ -193,7 +200,7 @@ describe("Spark store purchases", () => {
     ] as const;
     const owned: string[] = [];
     for (const [index, [item, price]] of items.entries()) {
-      expect(price).toBe(1);
+      expect(price).toBe(3);
       const ready = await grantSpark(author, actor, `storeparentozel0${index}`);
       if (!ready) return;
       const buy = await signedJson(author, "/v1/store/purchase", { item, requestId: `req-ozel-000${index}` });

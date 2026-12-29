@@ -15,15 +15,15 @@ export const SPARK_AVATAR_LOP_ITEM = "spark_avatar_lop";
 export const SPARK_AVATAR_MINDER_ITEM = "spark_avatar_minder";
 export const SPARK_AVATAR_SAKAL_ITEM = "spark_avatar_sakal";
 export const SPARK_AVATAR_PRICE_FINAL = 50;
-export const SPARK_AVATAR_PRICE_TEST = 1;
-/** Active store price. Test builds spend 1 Spark; shipping price is 50. */
+export const SPARK_AVATAR_PRICE_TEST = 3;
+/** Active store price. Test builds spend 3 Spark; shipping price is 50. */
 export const SPARK_AVATAR_PRICE = SPARK_AVATAR_PRICE_TEST;
 export const SPARK_AVATAR_MISTIK_PRICE = SPARK_AVATAR_PRICE_TEST;
 export const SPARK_AVATAR_DUMAN_PRICE = SPARK_AVATAR_PRICE_TEST;
 export const SPARK_AVATAR_PERA_PRICE = SPARK_AVATAR_PRICE_TEST;
 export const SPARK_AVATAR_KAPTAN_PRICE = SPARK_AVATAR_PRICE_TEST;
 export const SPARK_AVATAR_YANKI_PRICE = SPARK_AVATAR_PRICE_TEST;
-/** ÖZEL tier shipping price. Test builds spend 1 Spark. */
+/** ÖZEL tier shipping price. Test builds spend 3 Spark. */
 export const SPARK_AVATAR_OZEL_PRICE_FINAL = 75;
 export const SPARK_AVATAR_LOP_PRICE = SPARK_AVATAR_PRICE_TEST;
 export const SPARK_AVATAR_MINDER_PRICE = SPARK_AVATAR_PRICE_TEST;

@@ -11,7 +11,7 @@ import {
   computeLevel,
   recurringTarget,
 } from "../src/quests";
-import { SPARK_AVATAR_ITEM, SPARK_AVATAR_MISTIK_ITEM } from "../src/sparkstore";
+import { SPARK_AVATAR_ITEM, SPARK_AVATAR_MISTIK_ITEM, SPARK_AVATAR_MISTIK_PRICE, SPARK_AVATAR_PRICE } from "../src/sparkstore";
 import { makeIdentity, signedJson } from "./helpers";
 
 async function identityHex(publicKey: Uint8Array): Promise<string> {
@@ -126,7 +126,7 @@ describe("Quests, profile levels, Spark history, and wishlist", () => {
 
     await registerUser(owner, "classic_owner");
 
-    // Earn 1 Spark via feed and buy Classic Spark first
+    // Earn the store price via feed and buy Classic Spark first
     const putPost = await signedJson(owner, "/v1/feed/put", {
       id: "classicpost00001",
       kind: "post",
@@ -137,6 +137,11 @@ describe("Quests, profile levels, Spark history, and wishlist", () => {
     const ownerHex = await identityHex(owner.publicKey);
     const scored = await signedJson(actor, "/v1/score/add", { author: ownerHex, item: "classicpost00001", kind: "spark" });
     expect(scored.status).toBe(200);
+    for (let i = 1; i < SPARK_AVATAR_PRICE; i += 1) {
+      const fan = await makeIdentity();
+      const more = await signedJson(fan, "/v1/score/add", { author: ownerHex, item: "classicpost00001", kind: "spark" });
+      expect(more.status).toBe(200);
+    }
     const bought = await signedJson(owner, "/v1/store/purchase", { item: SPARK_AVATAR_ITEM, requestId: "req-own-classic1" });
     expect(bought.status).toBe(200);
 
@@ -225,7 +230,7 @@ describe("Quests, profile levels, Spark history, and wishlist", () => {
     const buyJson = (await buy.json()) as { owned: string[]; wishlist: string[]; balance: number };
     expect(buyJson.owned).toContain(SPARK_AVATAR_MISTIK_ITEM);
     expect(buyJson.wishlist).toEqual([]);
-    expect(buyJson.balance).toBe(2);
+    expect(buyJson.balance).toBe(3 - SPARK_AVATAR_MISTIK_PRICE);
 
     // Verify Spark history contains both earned quest rewards and store purchase
     const histRes = await signedJson(user, "/v1/store/history", {});
@@ -235,8 +240,8 @@ describe("Quests, profile levels, Spark history, and wishlist", () => {
       balance: number;
       spent: number;
     };
-    expect(hist.spent).toBe(1);
-    expect(hist.balance).toBe(2);
+    expect(hist.spent).toBe(SPARK_AVATAR_MISTIK_PRICE);
+    expect(hist.balance).toBe(3 - SPARK_AVATAR_MISTIK_PRICE);
     expect(hist.entries.some((e) => e.kind === "quest_reward" && e.direction === "earned")).toBe(true);
     expect(hist.entries.some((e) => e.kind === "store_purchase" && e.direction === "spent" && e.itemId === SPARK_AVATAR_MISTIK_ITEM)).toBe(true);
 

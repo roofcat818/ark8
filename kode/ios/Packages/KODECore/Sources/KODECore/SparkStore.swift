@@ -290,48 +290,48 @@ public enum SparkStoreCatalog {
     public static let sakalCharacterName = "Keyifçi Sakal"
 
     public static let sparkAvatarFinalPrice = 50
-    public static let sparkAvatarTestPrice = 1
-    /// Active price. Test builds spend 1 Spark; the shipping price is 50.
+    public static let sparkAvatarTestPrice = 3
+    /// Active price. Test builds spend 3 Spark; the shipping price is 50.
     public static let sparkAvatarPrice = sparkAvatarTestPrice
 
     public static let mistikAvatarFinalPrice = 50
-    public static let mistikAvatarTestPrice = 1
-    /// Active price for Mıstık bundle. Test builds spend 1 Spark; shipping price is 50.
+    public static let mistikAvatarTestPrice = 3
+    /// Active price for Mıstık bundle. Test builds spend 3 Spark; shipping price is 50.
     public static let mistikAvatarPrice = mistikAvatarTestPrice
 
     public static let dumanAvatarFinalPrice = 50
-    public static let dumanAvatarTestPrice = 1
-    /// Active price for Kibritçi Duman bundle. Test builds spend 1 Spark; shipping price is 50.
+    public static let dumanAvatarTestPrice = 3
+    /// Active price for Kibritçi Duman bundle. Test builds spend 3 Spark; shipping price is 50.
     public static let dumanAvatarPrice = dumanAvatarTestPrice
 
     public static let peraAvatarFinalPrice = 50
-    public static let peraAvatarTestPrice = 1
-    /// Active price for Tersyüz Pera bundle. Test builds spend 1 Spark; shipping price is 50.
+    public static let peraAvatarTestPrice = 3
+    /// Active price for Tersyüz Pera bundle. Test builds spend 3 Spark; shipping price is 50.
     public static let peraAvatarPrice = peraAvatarTestPrice
 
     public static let kaptanAvatarFinalPrice = 100
-    public static let kaptanAvatarTestPrice = 1
-    /// Active price for rare Kaptan Tuş bundle. Test builds spend 1 Spark; shipping price is 100.
+    public static let kaptanAvatarTestPrice = 3
+    /// Active price for rare Kaptan Tuş bundle. Test builds spend 3 Spark; shipping price is 100.
     public static let kaptanAvatarPrice = kaptanAvatarTestPrice
 
     public static let yankiAvatarFinalPrice = 100
-    public static let yankiAvatarTestPrice = 1
-    /// Active price for rare Mavi Yankı bundle. Test builds spend 1 Spark; shipping price is 100.
+    public static let yankiAvatarTestPrice = 3
+    /// Active price for rare Mavi Yankı bundle. Test builds spend 3 Spark; shipping price is 100.
     public static let yankiAvatarPrice = yankiAvatarTestPrice
 
     public static let lopAvatarFinalPrice = 75
-    public static let lopAvatarTestPrice = 1
-    /// ÖZEL Dilbaz Löp paketi. Test sürümlerinde 1 Spark; yayın fiyatı 75.
+    public static let lopAvatarTestPrice = 3
+    /// ÖZEL Dilbaz Löp paketi. Test sürümlerinde 3 Spark; yayın fiyatı 75.
     public static let lopAvatarPrice = lopAvatarTestPrice
 
     public static let minderAvatarFinalPrice = 75
-    public static let minderAvatarTestPrice = 1
-    /// ÖZEL Minder Bey paketi. Test sürümlerinde 1 Spark; yayın fiyatı 75.
+    public static let minderAvatarTestPrice = 3
+    /// ÖZEL Minder Bey paketi. Test sürümlerinde 3 Spark; yayın fiyatı 75.
     public static let minderAvatarPrice = minderAvatarTestPrice
 
     public static let sakalAvatarFinalPrice = 75
-    public static let sakalAvatarTestPrice = 1
-    /// ÖZEL Keyifçi Sakal paketi. Test sürümlerinde 1 Spark; yayın fiyatı 75.
+    public static let sakalAvatarTestPrice = 3
+    /// ÖZEL Keyifçi Sakal paketi. Test sürümlerinde 3 Spark; yayın fiyatı 75.
     public static let sakalAvatarPrice = sakalAvatarTestPrice
 
     public static func requiredItemID(forAvatarPreset raw: String) -> String? {

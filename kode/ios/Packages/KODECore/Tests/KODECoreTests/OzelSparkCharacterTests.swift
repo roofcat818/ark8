@@ -12,7 +12,7 @@ final class OzelSparkCharacterTests: XCTestCase {
             XCTAssertFalse(ch.isRare)
             XCTAssertEqual(ch.rarityLabel, "ÖZEL")
             XCTAssertEqual(ch.finalPrice, 75)
-            XCTAssertEqual(ch.price, 1)
+            XCTAssertEqual(ch.price, 3)
             XCTAssertEqual(SparkStoreCatalog.requiredItemID(forAvatarPreset: ch.rawValue), ch.storeItemID)
             XCTAssertEqual(SparkCharacterID.from(itemID: ch.storeItemID), ch)
             XCTAssertEqual(SparkFrameStyle.styles(for: ch).count, 3)
