@@ -34,8 +34,6 @@ struct ChatScreen: View {
     @State private var showGIF = false
     @State private var revealedTimeID: String?
     @State private var scroll = ChatScrollState()
-    @State private var chatEmojiFX: EmojiEffect?
-    @State private var chatEmojiFXTick = 0
     @State private var editing: ChatMessage?
     @State private var showSearch = false
     @FocusState private var composerFocused: Bool
@@ -100,16 +98,7 @@ struct ChatScreen: View {
                     }
                 }
                 .kodeScrollChrome(unread: scroll.pendingNew, chat: true, awayFromLatest: !scroll.follow)
-                .overlay {
-                    ChatEmojiFXLayer(effect: chatEmojiFX, trigger: chatEmojiFXTick)
-                }
                 .clipped()
-                .onChange(of: chatEmojiFXTick) { _, tick in
-                    guard tick > 0 else { return }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) {
-                        if chatEmojiFXTick == tick { chatEmojiFX = nil }
-                    }
-                }
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -372,12 +361,6 @@ struct ChatScreen: View {
                 .padding(.top, ChatTimeline.isGrouped(in: thread, at: index) ? 0 : 6)
                 .id(message.id)
                 .snappyAppear()
-                .modifier(ChatEmojiFXHost(message: message, effect: $chatEmojiFX, trigger: $chatEmojiFXTick))
-                .onAppear {
-                    if ChatRenderRules.isLegacyNudge(kind: message.kind.rawValue, text: message.text) {
-                        chatEmojiFX = nil
-                    }
-                }
                 .gesture(replySwipe(message))
             }
             ChatBottomAnchor()
@@ -570,7 +553,7 @@ struct ChatScreen: View {
                     } label: {
                         HStack(spacing: 8) {
                             Capsule().fill(Koz.apricot).frame(width: 3)
-                            Text(quote)
+                            KODEEmojiText(quote, size: 12, relativeTo: .caption)
                                 .font(KozFont.body(12, relativeTo: .caption))
                                 .foregroundStyle(Koz.muted)
                                 .lineLimit(2)
@@ -690,8 +673,7 @@ struct ChatScreen: View {
                         LinkPreviewCard(card: preview.preview)
                     }
                 } else if message.kind == .text, message.payloadJSON.flatMap({ FeedQuoteWire.unpack(Data($0.utf8)) }) == nil, JumboEmoji.isJumbo(message.text) {
-                    Text(message.text)
-                        .font(.system(size: 46))
+                    KODEJumboEmoji(text: message.text, size: 46, id: message.id)
                         .padding(.horizontal, 2)
                         .background(Color.clear)
                 } else if !ChatRenderRules.showsAsPlainText(kind: message.kind.rawValue, text: message.text) {
@@ -738,8 +720,7 @@ struct ChatScreen: View {
                     .foregroundStyle(Color(hex: "F5B544"))
                 }
                 if let reaction = message.reaction {
-                    Text(reaction)
-                        .font(.caption)
+                    KODEEmojiReaction(reaction: reaction, id: message.id)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
                         .background(Koz.raised)
@@ -805,7 +786,7 @@ struct ChatScreen: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Yanıt").font(.caption2.weight(.semibold)).foregroundStyle(model.palette.accent)
-                            Text(replyTo.text).font(.caption).foregroundStyle(model.palette.secondary).lineLimit(2)
+                            KODEEmojiText(replyTo.text, size: 12, relativeTo: .caption).font(.caption).foregroundStyle(model.palette.secondary).lineLimit(2)
                         }
                         Spacer()
                         Button("Kapat") { self.replyTo = nil }
@@ -1532,6 +1513,7 @@ struct AnimatedGIFView: View {
 }
 
 struct EmojiStickerDrawer: View {
+    @Environment(\.kodeEmoji) private var emojiPrefs
     var onEmoji: (String) -> Void
     var onMistikSticker: ((MistikSticker) -> Void)? = nil
     var onSparkSticker: ((SparkSticker) -> Void)? = nil
@@ -1549,11 +1531,17 @@ struct EmojiStickerDrawer: View {
                 TextField("Emoji ara", text: $query)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                Text("Efektli Emojiler").font(.caption.weight(.semibold))
-                HStack(spacing: 10) {
-                    ForEach(["❤️","💔","💦","💋","😡","❄️","🎄","🌧️"], id: \.self) { item in
-                        Button(item) { onEmoji(item) }
-                            .font(.title)
+                if emojiPrefs.enabled {
+                    Text("KODE Hareketli Emojiler").font(.caption.weight(.semibold))
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(KODEEmojiAnimation.emojis, id: \.self) { item in
+                                Button { onEmoji(item) } label: {
+                                    KODEEmojiGlyph(emoji: item, size: 24)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
                     }
                 }
             }
@@ -1586,11 +1574,13 @@ struct EmojiStickerDrawer: View {
                 } else {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 8), spacing: 8) {
                         ForEach(visibleEmojis, id: \.self) { item in
-                            Button(item) {
+                            Button {
                                 remember(item)
                                 onEmoji(item)
+                            } label: {
+                                KODEEmojiGlyph(emoji: item, size: 22)
                             }
-                            .font(.title3)
+                            .buttonStyle(.plain)
                         }
                     }
                 }
@@ -2046,8 +2036,10 @@ struct MessageActionBar: View {
             VStack(spacing: 12) {
                 HStack(spacing: 10) {
                     ForEach(reactions, id: \.self) { emoji in
-                        Button(emoji) { onReact(emoji) }
-                            .font(.title2)
+                        Button { onReact(emoji) } label: {
+                            KODEEmojiGlyph(emoji: emoji, size: 22)
+                        }
+                        .buttonStyle(.plain)
                     }
                     Button {
                         showReactionPicker = true
@@ -2143,10 +2135,9 @@ struct FeedQuoteCard: View {
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(model.palette.accent)
                 if quote.story, JumboEmoji.isJumbo(quote.body) {
-                    Text(quote.body)
-                        .font(.system(size: 34))
+                    KODEJumboEmoji(text: quote.body, size: 34, id: "q:" + quote.body)
                 } else {
-                    Text(cardSubtitle)
+                    KODEEmojiText(cardSubtitle, size: 12, relativeTo: .caption)
                         .font(.caption)
                         .foregroundStyle(model.palette.text)
                         .lineLimit(2)

@@ -110,7 +110,7 @@ struct StoryEmojiSummaryStrip: View {
                             onTap(item.emoji)
                         } label: {
                             HStack(spacing: 4) {
-                                Text(item.emoji).font(.subheadline)
+                                KODEEmojiGlyph(emoji: item.emoji, size: 15)
                                 Text("\(item.count)")
                                     .font(.caption2.weight(.bold).monospacedDigit())
                                     .foregroundStyle(item.reactedByMe ? Color(hex: "FFB36B") : .white)

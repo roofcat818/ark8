@@ -1384,37 +1384,6 @@ struct SparkCollectOverlay: View {
     }
 }
 
-struct ChatEmojiFXHost: ViewModifier {
-    @EnvironmentObject var model: AppModel
-    let message: ChatMessage
-    @Binding var effect: EmojiEffect?
-    @Binding var trigger: Int
-
-    func body(content: Content) -> some View {
-        content
-            .onAppear { play() }
-            .onChange(of: message.reaction) { _, _ in play() }
-    }
-
-    private func play() {
-        if ChatRenderRules.isLegacyNudge(kind: message.kind.rawValue, text: message.text) { return }
-        guard let next = model.takeEmojiEffect(for: message) else { return }
-        effect = next
-        trigger += 1
-    }
-}
-
-struct ChatEmojiFXLayer: View {
-    let effect: EmojiEffect?
-    let trigger: Int
-
-    var body: some View {
-        if let effect {
-            EmojiFXOverlay(effect: effect, trigger: trigger)
-        }
-    }
-}
-
 struct NudgeSystemLine: View {
     @EnvironmentObject var model: AppModel
     let message: ChatMessage

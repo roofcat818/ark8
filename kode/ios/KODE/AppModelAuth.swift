@@ -359,7 +359,6 @@ extension AppModel {
         sessions = [:]
         keptMessageIDs = []
         seenStoryIDs = []
-        playedEmojiFXIDs = []
         nudgeMutedChatIDs = []
         pinnedChatIDs = []
         mutedUntil = [:]

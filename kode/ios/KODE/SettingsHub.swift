@@ -1023,6 +1023,15 @@ struct AboutSettingsView: View {
                     aboutRow("WebRTC", "BSD")
                     KODEHairline()
                     aboutRow("swift-crypto", "Apache 2.0")
+                    ForEach(KODELicense.all) { license in
+                        KODEHairline()
+                        NavigationLink {
+                            KODELicenseView(license: license)
+                        } label: {
+                            aboutRow(license.title, license.kind)
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
                 settingsFooter("Mesajlar uçtan uca şifrelenir. Sunucu düz metin görmez.")
                 Text("KODE · uçtan uca şifreli")
