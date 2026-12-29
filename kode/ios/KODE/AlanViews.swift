@@ -389,7 +389,9 @@ struct AlanDetailView: View {
         .sheet(item: $selectedMember) { member in
             NavigationStack {
                 VStack(spacing: 12) {
-                    KAvatar(name: member.displayName, personID: member.id, size: 72)
+                    ProfileCardAvatarButton(personID: member.id, name: member.displayName) {
+                        KAvatar(name: member.displayName, personID: member.id, size: 72)
+                    }
                     Text(member.displayName).font(.title3.weight(.semibold))
                     Text(member.role.turkishLabel).foregroundStyle(model.palette.secondary)
                     Text(model.memberActivity(for: member))
@@ -2007,7 +2009,9 @@ struct AlanSettingsView: View {
     private func memberSheet(_ member: GroupMember) -> some View {
         NavigationStack {
             VStack(spacing: 14) {
-                KAvatar(name: member.displayName, personID: member.id, size: 72)
+                ProfileCardAvatarButton(personID: member.id, name: member.displayName) {
+                    KAvatar(name: member.displayName, personID: member.id, size: 72)
+                }
                 Text(member.displayName).font(.title3.weight(.semibold))
                 Text(member.role == .admin ? "Yönetici" : "Üye")
                     .foregroundStyle(model.palette.secondary)

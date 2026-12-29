@@ -1349,3 +1349,145 @@ struct NudgeComposerButton: View {
         }
     }
 }
+
+// MARK: - Profil kartı: avatara ikinci dokunuşta büyük profil fotoğrafı
+
+/// Profil kartındaki avatara dokununca tam ekran gösterilecek içerik.
+enum ProfilePhotoViewerContent {
+    /// Kişinin yüklediği profil fotoğrafı.
+    case photo(UIImage)
+    /// Spark karakterinin profil kartında görünen görseli (karakter avatarı / sahnesi).
+    case asset(String)
+    /// Profil fotoğrafı yoksa KODE simgesi.
+    case kodeLogo
+}
+
+extension AppModel {
+    /// Profil kartında görünen avatarın büyük hali: önce yüklenen profil fotoğrafı,
+    /// yoksa kullanılan Spark karakterinin görseli, o da yoksa KODE simgesi.
+    func profilePhotoViewerContent(personID: String?, name: String = "") -> ProfilePhotoViewerContent {
+        if personID == nil || personID == kodeID {
+            if let file = profile.photoFile, let data = vault.readBlob(file), let image = UIImage(data: data) {
+                return .photo(image)
+            }
+            if let character = activeSparkCharacter {
+                let piano = character == .kaptan && profile.kaptanPianoScene
+                return .asset(Self.sparkProfilePhotoAsset(character, kaptanPiano: piano))
+            }
+            return .kodeLogo
+        }
+        if let personID, let contact = contacts.first(where: { $0.id == personID }) {
+            guard !contact.avatarHidden else { return .kodeLogo }
+            if let file = contact.photoFile, let data = vault.readBlob(file), let image = UIImage(data: data) {
+                return .photo(image)
+            }
+            if let character = contact.effectiveSparkCharacter {
+                return .asset(Self.sparkProfilePhotoAsset(character, kaptanPiano: false))
+            }
+            return .kodeLogo
+        }
+        // Arkadaş olmayan Alan üyesi: önbellekteki avatar fotoğrafı veya karakteri.
+        if let image = avatarImage(personID: personID, name: name) {
+            return .photo(image)
+        }
+        if let character = SparkStoreCatalog.character(forPreset: avatarPreset(personID: personID, name: name)) {
+            return .asset(Self.sparkProfilePhotoAsset(character, kaptanPiano: false))
+        }
+        return .kodeLogo
+    }
+
+    /// Profil kartındaki büyük avatarla aynı görsel: nadir karakterlerde tam sahne, diğerlerinde karakter avatarı.
+    static func sparkProfilePhotoAsset(_ character: SparkCharacterID, kaptanPiano: Bool) -> String {
+        switch character {
+        case .mistik: return "MistikAvatar_static"
+        case .duman: return "DumanAvatar_static"
+        case .pera: return "PeraAvatar_static"
+        case .kaptan: return kaptanPiano ? "KaptanFull_piano" : "KaptanFull_boat"
+        case .yanki: return "YankiFull_water"
+        }
+    }
+}
+
+/// Profil kartındaki avatarı sarar; dokununca büyük görüntüleyiciyi açar.
+struct ProfileCardAvatarButton<Content: View>: View {
+    @EnvironmentObject var model: AppModel
+    var personID: String?
+    var name: String = ""
+    @ViewBuilder var content: () -> Content
+    @State private var showViewer = false
+
+    var body: some View {
+        Button {
+            showViewer = true
+        } label: {
+            content()
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(KODEPressButtonStyle())
+        .accessibilityLabel("Profil fotoğrafını göster")
+        .fullScreenCover(isPresented: $showViewer) {
+            ProfilePhotoViewer(content: model.profilePhotoViewerContent(personID: personID, name: name))
+        }
+    }
+}
+
+/// Tam ekran profil fotoğrafı görüntüleyici. Dokununca veya aşağı kaydırınca kapanır.
+struct ProfilePhotoViewer: View {
+    @Environment(\.dismiss) private var dismiss
+    let content: ProfilePhotoViewerContent
+    @State private var dragOffset: CGFloat = 0
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(backgroundOpacity).ignoresSafeArea()
+            Group {
+                switch content {
+                case .photo(let image):
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFit()
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .padding(.horizontal, 16)
+                case .asset(let name):
+                    Image(name)
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFit()
+                        .padding(.horizontal, 24)
+                case .kodeLogo:
+                    KODELogo(size: 220)
+                }
+            }
+            .offset(y: dragOffset)
+            VStack {
+                HStack {
+                    Spacer()
+                    KCloseButton { dismiss() }
+                        .accessibilityLabel("Kapat")
+                }
+                .padding()
+                Spacer()
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { dismiss() }
+        .gesture(
+            DragGesture()
+                .onChanged { value in
+                    dragOffset = max(0, value.translation.height)
+                }
+                .onEnded { value in
+                    if value.translation.height > 80 {
+                        dismiss()
+                    } else {
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { dragOffset = 0 }
+                    }
+                }
+        )
+        .accessibilityAction(.escape) { dismiss() }
+    }
+
+    private var backgroundOpacity: Double {
+        max(0.4, 1.0 - Double(dragOffset) / 400.0)
+    }
+}

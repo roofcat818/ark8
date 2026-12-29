@@ -262,11 +262,10 @@ struct SettingsHubView: View {
                     .padding(.top, 12)
                 }
 
-                // Larger, magnificent Spark hero avatar overlapping the cover; tapping opens Profil settings directly.
-                NavigationLink {
-                    IdentityProfileSettings()
-                } label: {
-                    ZStack(alignment: .bottomTrailing) {
+                // Larger, magnificent Spark hero avatar overlapping the cover.
+                // Avatara dokunmak büyük profil fotoğrafını açar; düzenleme sağ alttaki kalem düğmesindedir.
+                ZStack(alignment: .bottomTrailing) {
+                    ProfileCardAvatarButton(personID: model.kodeID) {
                         SparkHeroProfileAvatar(
                             character: sparkChar,
                             frameStyle: model.profile.frameStyle(for: sparkChar),
@@ -275,6 +274,10 @@ struct SettingsHubView: View {
                             unlockedUpgradeIDs: model.activeUpgradeIDs(for: sparkChar),
                             showsSavedScene: true
                         )
+                    }
+                    NavigationLink {
+                        IdentityProfileSettings()
+                    } label: {
                         Image(systemName: "pencil")
                             .font(.system(size: 12, weight: .bold))
                             .foregroundStyle(Color(hex: "081018"))
@@ -282,22 +285,26 @@ struct SettingsHubView: View {
                             .background(sparkChar.primaryColor)
                             .clipShape(Circle())
                             .overlay(Circle().stroke(model.palette.surface, lineWidth: 2.5))
-                            .offset(x: -14, y: -14)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Circle())
                     }
-                    .contentShape(Circle())
+                    .buttonStyle(KODEPressButtonStyle())
+                    .accessibilityLabel("Profili düzenle")
+                    .offset(x: -6, y: -6)
                 }
-                .buttonStyle(KODEPressButtonStyle())
-                .accessibilityLabel("Profili düzenle")
                 .padding(.top, activeCover != nil ? -72 : -58)
             } else {
                 // Normal (non-Spark) avatar or photo user: clean KODE Gece header, NO profile cover.
                 ZStack {
                     KODEAurora().frame(width: 180, height: 112)
-                    NavigationLink {
-                        IdentityProfileSettings()
-                    } label: {
-                        ZStack(alignment: .bottomTrailing) {
+                    // Avatara dokunmak büyük profil fotoğrafını açar; düzenleme kalem düğmesindedir.
+                    ZStack(alignment: .bottomTrailing) {
+                        ProfileCardAvatarButton(personID: model.kodeID) {
                             ProfileAvatarView(size: 88)
+                        }
+                        NavigationLink {
+                            IdentityProfileSettings()
+                        } label: {
                             Image(systemName: "pencil")
                                 .font(.system(size: 11, weight: .bold))
                                 .foregroundStyle(model.palette.onAccent)
@@ -305,12 +312,13 @@ struct SettingsHubView: View {
                                 .background(model.palette.accent)
                                 .clipShape(Circle())
                                 .overlay(Circle().stroke(model.palette.surface, lineWidth: 2))
-                                .offset(x: 4, y: 4)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Circle())
                         }
-                        .contentShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                        .buttonStyle(KODEPressButtonStyle())
+                        .accessibilityLabel("Profili düzenle")
+                        .offset(x: 14, y: 14)
                     }
-                    .buttonStyle(KODEPressButtonStyle())
-                    .accessibilityLabel("Profili düzenle")
                 }
                 .padding(.top, 18)
             }
