@@ -8,6 +8,7 @@ struct KozAvatarLink<Content: View>: View {
     var personID: String? = nil
     var name: String = ""
     var callIdentity: String? = nil
+    var onPresentationChange: ((Bool) -> Void)? = nil
     @ViewBuilder var content: () -> Content
     @State private var showCard = false
 
@@ -22,6 +23,7 @@ struct KozAvatarLink<Content: View>: View {
         }
         .buttonStyle(KODEPressButtonStyle())
         .accessibilityLabel(name.isEmpty ? "Profil kartı" : "\(name) profil kartı")
+        .onChange(of: showCard) { _, open in onPresentationChange?(open) }
         .sheet(isPresented: $showCard) {
             KozPersonCard(
                 personID: model.resolvedPersonID(personID: personID, name: name, callIdentity: callIdentity),

@@ -2642,6 +2642,16 @@ extension AppModel {
         persist()
     }
 
+    func restoreNotifications(_ items: [FeedActivityItem], missedCallIDs: Set<String>) {
+        let present = Set(feedActivity.map(\.id))
+        feedActivity.append(contentsOf: items.filter { !present.contains($0.id) })
+        feedActivity.sort { $0.createdAt > $1.createdAt }
+        for idx in calls.indices where missedCallIDs.contains(calls[idx].id) {
+            calls[idx].missed = true
+        }
+        persist()
+    }
+
     func clearNotifications() {
         feedActivity.removeAll()
         for idx in calls.indices where calls[idx].missed {

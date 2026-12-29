@@ -80,6 +80,7 @@ struct WorldStoryViewer: View {
     @State private var showComposer = false
     @State private var showRulesBeforeShare = false
     @State private var captionExpanded = false
+    @State private var showAuthorCard = false
 
     private let storyDuration: TimeInterval = 6.0
     private let tickInterval: TimeInterval = 0.05
@@ -107,7 +108,7 @@ struct WorldStoryViewer: View {
     }
 
     private var isPaused: Bool {
-        manualPaused || holdPaused || reportTarget != nil || showComposer || showRulesBeforeShare
+        manualPaused || holdPaused || reportTarget != nil || showComposer || showRulesBeforeShare || showAuthorCard
     }
 
     private var globalStoryPosition: (current: Int, total: Int) {
@@ -324,12 +325,18 @@ struct WorldStoryViewer: View {
 
     private func authorHeader(_ story: WorldStory) -> some View {
         HStack(spacing: 10) {
-            KAvatar(
+            KozAvatarLink(
+                personID: model.isOwnWorldStory(story) ? model.kodeID : story.authorID,
                 name: story.authorName,
-                personID: story.authorID,
-                size: 36,
-                staticRender: true
-            )
+                onPresentationChange: { showAuthorCard = $0 }
+            ) {
+                KAvatar(
+                    name: story.authorName,
+                    personID: story.authorID,
+                    size: 36,
+                    staticRender: true
+                )
+            }
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(story.authorName)
@@ -485,14 +492,10 @@ struct WorldStoryViewer: View {
                 KODEHaptics.tap()
                 model.sparkWorldStory(live)
             } label: {
-                HStack(spacing: 5) {
-                    SparkGlowMark(size: 20)
-                        .allowsHitTesting(false)
-                    Text(live.sparkedByMe ? "Spark’landı" : "Spark")
-                        .lineLimit(1)
-                }
+                KozSparkOrb(side: 42, count: live.sparkCount, active: live.sparkedByMe)
+                    .contentShape(Circle())
             }
-            .buttonStyle(KODESparkPillButtonStyle(active: live.sparkedByMe, compact: true))
+            .buttonStyle(KODEPressButtonStyle())
             .disabled(live.sparkedByMe)
             .accessibilityLabel(live.sparkedByMe ? "Spark’landı" : "Spark gönder")
         }

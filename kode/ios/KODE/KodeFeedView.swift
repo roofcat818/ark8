@@ -1736,6 +1736,7 @@ struct StoryViewer: View {
     @State private var paused = false
     @State private var dragDown: CGFloat = 0
     @State private var showAudience = false
+    @State private var showAuthorCard = false
     @State private var reply = ""
     @State private var showEmojiTray = false
     @State private var floatingEmoji: String? = nil
@@ -1803,7 +1804,13 @@ struct StoryViewer: View {
                 .padding(.horizontal, 12)
                 HStack(spacing: 10) {
                     if let live {
-                        FeedAuthorAvatar(item: live, size: 32)
+                        KozAvatarLink(
+                            personID: live.authorID,
+                            name: model.shownFeedName(authorID: live.authorID, stored: live.authorName),
+                            onPresentationChange: { showAuthorCard = $0 }
+                        ) {
+                            FeedAuthorAvatar(item: live, size: 36)
+                        }
                         VStack(alignment: .leading, spacing: 1) {
                             HStack(spacing: 6) {
                                 Text(model.shownFeedName(authorID: live.authorID, stored: live.authorName))
@@ -1862,9 +1869,11 @@ struct StoryViewer: View {
                 }
                 HStack(spacing: 12) {
                     TextField("Yanıtla", text: $reply)
-                        .padding(10)
-                        .background(.white.opacity(0.14))
-                        .clipShape(Capsule())
+                        .font(KozFont.body(14))
+                        .padding(.horizontal, 16)
+                        .frame(height: 46)
+                        .background(Capsule().fill(Koz.ink.opacity(0.55)))
+                        .overlay(Capsule().stroke(Color.white.opacity(0.22), lineWidth: 1))
                         .foregroundStyle(.white)
                         .onSubmit {
                             guard let live else { return }
@@ -1876,14 +1885,10 @@ struct StoryViewer: View {
                             KODEHaptics.tap()
                             model.sparkStory(live)
                         } label: {
-                            HStack(spacing: 6) {
-                                SparkGlowMark(size: 22)
-                                    .allowsHitTesting(false)
-                                Text(live.liked ? "Spark’landı" : "Spark")
-                                    .lineLimit(1)
-                            }
+                            KozSparkOrb(side: 48, count: live.likeCount, active: live.liked)
+                                .contentShape(Circle())
                         }
-                        .buttonStyle(KODESparkPillButtonStyle(active: live.liked, compact: true))
+                        .buttonStyle(KODEPressButtonStyle())
                         .disabled(live.liked)
                         .accessibilityLabel(live.liked ? "Spark’landı" : "Spark")
                     } else if let live, (live.likeCount ?? 0) > 0 {
@@ -1978,7 +1983,7 @@ struct StoryViewer: View {
             }
             while progress < 1, !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 50_000_000)
-                if !paused && !showOwnEndCard && !showAudience { progress += 0.01 }
+                if !paused && !showOwnEndCard && !showAudience && !showAuthorCard { progress += 0.01 }
             }
             if !Task.isCancelled, progress >= 1 { step(1) }
         }
@@ -2100,7 +2105,9 @@ struct StoryAudienceView: View {
                     if people.isEmpty { Text("Henüz görüntüleme yok").foregroundStyle(model.palette.secondary).listRowBackground(model.palette.surface) }
                     ForEach(people) { person in
                         HStack(spacing: 10) {
-                            KAvatar(name: person.name, personID: person.id, size: 32)
+                            KozAvatarLink(personID: person.id, name: person.name) {
+                                KAvatar(name: person.name, personID: person.id, size: 32)
+                            }
                             Text(person.name).foregroundStyle(model.palette.text)
                             Spacer()
                             if sparkIDs.contains(person.id) {
@@ -2127,7 +2134,9 @@ struct StoryAudienceView: View {
             Section("Emoji Tepkileri") {
                 ForEach(reactions) { reaction in
                     HStack(spacing: 10) {
-                        KAvatar(name: reaction.name, personID: reaction.id, size: 32)
+                        KozAvatarLink(personID: reaction.id, name: reaction.name) {
+                            KAvatar(name: reaction.name, personID: reaction.id, size: 32)
+                        }
                         Text(reaction.name).foregroundStyle(model.palette.text)
                         Spacer()
                         Text(reaction.emoji).font(.title3)
@@ -2166,7 +2175,9 @@ struct StoryAudienceView: View {
             }
             ForEach(sparkers) { person in
                 HStack(spacing: 10) {
-                    KAvatar(name: person.name, personID: person.id, size: 36)
+                    KozAvatarLink(personID: person.id, name: person.name) {
+                        KAvatar(name: person.name, personID: person.id, size: 36)
+                    }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(person.name)
                             .font(.subheadline.weight(.semibold))
@@ -2242,15 +2253,12 @@ struct FeedSparkControl: View {
                     KODEHaptics.tap()
                     model.sparkFeed(item)
                 } label: {
-                    HStack(spacing: 6) {
-                        SparkGlowMark(size: 20)
-                            .allowsHitTesting(false)
-                        Text(item.liked ? "Spark’landı" : "Spark")
-                            .lineLimit(1)
-                    }
+                    KozSparkOrb(side: 36, active: item.liked)
+                        .opacity(item.liked ? 1 : 0.85)
+                        .contentShape(Circle())
                 }
                 .disabled(item.liked)
-                .buttonStyle(KODESparkPillButtonStyle(active: item.liked))
+                .buttonStyle(KODEPressButtonStyle())
                 .accessibilityLabel(item.liked ? "Spark’landı" : "Spark gönder")
 
                 Button {
@@ -2293,8 +2301,15 @@ struct FeedLikesSheet: View {
                         .listRowBackground(model.palette.surface)
                 }
                 ForEach(sparkers) { person in
-                    Label(person.name, systemImage: "sparkle")
-                        .listRowBackground(model.palette.surface)
+                    HStack(spacing: 10) {
+                        KozAvatarLink(personID: person.id, name: person.name) {
+                            KAvatar(name: person.name, personID: person.id, size: 34)
+                        }
+                        Text(person.name).foregroundStyle(model.palette.text)
+                        Spacer()
+                        Image(systemName: "sparkle").foregroundStyle(Koz.spark)
+                    }
+                    .listRowBackground(model.palette.surface)
                 }
                 Section("Görenler") {
                     let viewers = model.storyAudience[item.id]?.viewers ?? []
@@ -2302,9 +2317,27 @@ struct FeedLikesSheet: View {
                         Text("Henüz görüntüleme yok").foregroundStyle(model.palette.secondary)
                             .listRowBackground(model.palette.surface)
                     }
-                    ForEach(viewers, id: \.self) { name in
-                        Label(name, systemImage: "eye")
+                    let people = model.storyAudience[item.id]?.viewerPeople ?? []
+                    if people.isEmpty {
+                        ForEach(viewers, id: \.self) { name in
+                            HStack(spacing: 10) {
+                                KozAvatarLink(name: name) {
+                                    KAvatar(name: name, size: 32)
+                                }
+                                Text(name).foregroundStyle(model.palette.text)
+                            }
                             .listRowBackground(model.palette.surface)
+                        }
+                    } else {
+                        ForEach(people) { person in
+                            HStack(spacing: 10) {
+                                KozAvatarLink(personID: person.id, name: person.name) {
+                                    KAvatar(name: person.name, personID: person.id, size: 32)
+                                }
+                                Text(person.name).foregroundStyle(model.palette.text)
+                            }
+                            .listRowBackground(model.palette.surface)
+                        }
                     }
                 }
             }
@@ -2320,7 +2353,9 @@ struct FeedLikesSheet: View {
 
 struct FeedActivityView: View {
     @EnvironmentObject var model: AppModel
-    @State private var confirmClear = false
+    @State private var clearedItems: [FeedActivityItem] = []
+    @State private var clearedMissedIDs: Set<String> = []
+    @State private var undoToken: UUID?
 
     var groups: [(String, [FeedActivityItem])] {
         Dictionary(grouping: model.feedActivity.filter { NotificationCopy.belongsInInbox(kind: $0.kind) }, by: \.postID)
@@ -2334,88 +2369,179 @@ struct FeedActivityView: View {
     }
 
     var body: some View {
+        let rows = groups
+        let unread = rows.filter { $0.1.contains { !$0.read } }.count
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Text("Bildirimler")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(model.palette.text)
-                Spacer()
-                Button("Temizle") { confirmClear = true }
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(model.palette.accent)
-                    .disabled(model.feedActivity.isEmpty)
-                KCloseButton { model.showFeedActivity = false }
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 4) {
-                    if groups.isEmpty {
-                        Text("Henüz bildirim yok")
-                            .font(.caption)
-                            .foregroundStyle(model.palette.secondary)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 24)
+            header(unread: unread, empty: rows.isEmpty)
+            if rows.isEmpty {
+                emptyState
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 10) {
+                        ForEach(rows, id: \.0) { postID, items in
+                            notificationRow(postID: postID, rows: items)
+                        }
                     }
-                    ForEach(groups, id: \.0) { postID, rows in
-                        notificationRow(postID: postID, rows: rows)
-                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 16)
                 }
-                .padding(.horizontal, 10)
-                .padding(.bottom, 10)
             }
         }
-        .background(model.palette.background)
-        .confirmationDialog("Tüm bildirimler silinsin mi?", isPresented: $confirmClear, titleVisibility: .visible) {
-            Button("Temizle", role: .destructive) { model.clearNotifications() }
-            Button("Vazgeç", role: .cancel) {}
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(KozBackdrop())
+        .overlay(alignment: .bottom) {
+            if undoToken != nil {
+                undoBar
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 12)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
         }
+        .animation(.easeInOut(duration: 0.2), value: undoToken)
+        .task(id: undoToken) {
+            guard undoToken != nil else { return }
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            guard !Task.isCancelled else { return }
+            undoToken = nil
+            clearedItems = []
+            clearedMissedIDs = []
+        }
+    }
+
+    private func header(unread: Int, empty: Bool) -> some View {
+        HStack(spacing: 12) {
+            KozIconButton(icon: "chevron.left", label: "Geri") { model.showFeedActivity = false }
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Bildirimler")
+                    .font(KozFont.display(22))
+                    .foregroundStyle(Koz.paper)
+                if unread > 0 {
+                    Text("\(unread) yeni")
+                        .font(KozFont.body(12, relativeTo: .caption))
+                        .foregroundStyle(Koz.muted)
+                }
+            }
+            Spacer()
+            if !empty {
+                Button(action: clearAll) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "sparkles").font(.system(size: 12, weight: .bold))
+                        Text("Temizle").font(KozFont.body(13, weight: .bold, relativeTo: .subheadline))
+                    }
+                    .foregroundStyle(Koz.emberSoft)
+                    .padding(.horizontal, 14)
+                    .frame(height: 38)
+                    .background(Koz.fold(19, sharp: 6).fill(Koz.ember.opacity(0.16)))
+                    .overlay(Koz.fold(19, sharp: 6).stroke(Koz.ember.opacity(0.55), lineWidth: 1))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(KODEPressButtonStyle())
+                .accessibilityLabel("Bildirimleri temizle")
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "bell")
+                .font(.system(size: 26, weight: .medium))
+                .foregroundStyle(Koz.apricot)
+                .frame(width: 72, height: 72)
+                .kozCard(radius: 24, folded: true)
+            Text("Henüz bildirim yok")
+                .font(KozFont.display(20))
+                .foregroundStyle(Koz.paper)
+                .padding(.top, 6)
+            Text("Her şey tertemiz.")
+                .font(KozFont.body(13))
+                .foregroundStyle(Koz.muted)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var undoBar: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "checkmark")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(Koz.ok)
+            Text("Bildirimler temizlendi")
+                .font(KozFont.body(13.5, weight: .medium))
+                .foregroundStyle(Koz.paper)
+            Spacer()
+            Button("Geri al") {
+                model.restoreNotifications(clearedItems, missedCallIDs: clearedMissedIDs)
+                clearedItems = []
+                clearedMissedIDs = []
+                undoToken = nil
+            }
+            .font(KozFont.body(14, weight: .bold))
+            .foregroundStyle(Koz.apricot)
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 16)
+        .frame(minHeight: 48)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Koz.raised))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Koz.lineStrong, lineWidth: 1))
+        .shadow(color: .black.opacity(0.4), radius: 14, y: 6)
+    }
+
+    private func clearAll() {
+        KODEHaptics.tap()
+        clearedItems = model.feedActivity
+        clearedMissedIDs = Set(model.calls.filter(\.missed).map(\.id))
+        model.clearNotifications()
+        undoToken = UUID()
     }
 
     private func notificationRow(postID: String, rows: [FeedActivityItem]) -> some View {
         let item = rows[0]
         let unread = rows.contains { !$0.read }
-        return VStack(alignment: .leading, spacing: 6) {
-            Button {
-                open(item, postID: postID)
-            } label: {
-                HStack(spacing: 10) {
-                    KAvatar(name: item.actorName, personID: item.actorID, size: 32)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(item.actorName)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(model.palette.text)
-                            .lineLimit(1)
-                        Text(NotificationCopy.action(kind: item.kind, text: item.text))
-                            .font(.caption)
-                            .foregroundStyle(model.palette.secondary)
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 6)
-                    Text(NotificationCopy.relativeTime(from: item.createdAt))
-                        .font(.caption2)
-                        .foregroundStyle(model.palette.secondary)
-                    if unread {
-                        Circle()
-                            .fill(model.palette.accent)
-                            .frame(width: 7, height: 7)
-                    }
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                KozAvatarLink(personID: item.actorID, name: item.actorName) {
+                    KAvatar(name: item.actorName, personID: item.actorID, size: 44, staticRender: true)
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 8)
-                .opacity(unread ? 1 : 0.62)
+                Button {
+                    open(item, postID: postID)
+                } label: {
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(item.actorName)
+                                .font(KozFont.body(14.5, weight: .semibold))
+                                .foregroundStyle(Koz.paper)
+                                .lineLimit(1)
+                            Text(NotificationCopy.action(kind: item.kind, text: item.text))
+                                .font(KozFont.body(12.5, relativeTo: .caption))
+                                .foregroundStyle(Koz.muted)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                        }
+                        Spacer(minLength: 6)
+                        VStack(alignment: .trailing, spacing: 6) {
+                            Text(NotificationCopy.relativeTime(from: item.createdAt))
+                                .font(KozFont.mono(10.5))
+                                .foregroundStyle(Koz.dim)
+                            if unread {
+                                Circle().fill(Koz.ember).frame(width: 7, height: 7)
+                            }
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(KODEPressButtonStyle())
             }
-            .buttonStyle(KODEPressButtonStyle())
             if item.kind == "friend", let contact = model.contacts.first(where: { $0.id == postID && $0.friendship == "pendingIn" }) {
                 HStack(spacing: 8) {
-                    Button("Kabul et") { model.acceptFriend(contact) }
-                        .font(.caption.weight(.semibold))
-                    Button("Reddet") { model.declineFriend(contact) }
-                        .font(.caption.weight(.semibold))
+                    KozButton(title: "Reddet", ghost: true, compact: true, expand: true) { model.declineFriend(contact) }
+                    KozButton(title: "Kabul et", compact: true, expand: true) { model.acceptFriend(contact) }
                 }
-                .padding(.leading, 50)
             }
         }
+        .padding(12)
+        .kozCard(radius: 20, folded: true)
+        .opacity(unread ? 1 : 0.72)
     }
 
     private func open(_ item: FeedActivityItem, postID: String) {
