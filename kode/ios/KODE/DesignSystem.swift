@@ -821,7 +821,8 @@ struct KAvatar: View {
                     character: sparkChar,
                     size: size,
                     animated: sparkCharAnimated,
-                    frameStyle: SparkFrameStyle.resolved(rawFrame, for: sparkChar)
+                    frameStyle: SparkFrameStyle.resolved(rawFrame, for: sparkChar),
+                    showsSavedScene: personID == model.kodeID || (personID == nil && callIdentity != nil && callIdentity == model.localCallIdentity)
                 )
                 .overlay {
                     if speaking {

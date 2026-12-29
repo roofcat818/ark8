@@ -111,7 +111,8 @@ struct IdentityProfileSettings: View {
                                     frameStyle: model.profile.frameStyle(for: activeChar),
                                     size: 102,
                                     animated: !model.settings.reduceMotion && model.profile.avatarAnimated,
-                                    interactive: true
+                                    interactive: true,
+                                    showsSavedScene: true
                                 )
                             }
                         } else {

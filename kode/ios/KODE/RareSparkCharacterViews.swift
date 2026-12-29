@@ -35,12 +35,18 @@ enum YankiPalette {
 // MARK: - Kaptan Tuş Avatar, Profile Badge & 6 Elaborate Frames
 
 struct KaptanCharacterAvatar: View {
+    @EnvironmentObject var model: AppModel
     var size: CGFloat
     var animated: Bool = true
     var interactive: Bool = false
+    /// Kendi avatarımızsa kaydedilmiş piyano sahnesini gösterir.
+    var showsSavedScene: Bool = false
 
-    @State private var tapModePiano = false
     @State private var tapBounce = false
+
+    private var tapModePiano: Bool {
+        (interactive || showsSavedScene) && model.profile.kaptanPianoScene
+    }
 
     private static let frameNames = (0..<8).map { "KaptanAvatar_\($0)" }
 
@@ -93,7 +99,9 @@ struct KaptanCharacterAvatar: View {
                 .contentShape(Circle())
                 .onTapGesture {
                     KODEHaptics.light()
-                    tapModePiano.toggle()
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.72)) {
+                        model.setKaptanPianoScene(!model.profile.kaptanPianoScene)
+                    }
                     tapBounce = true
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
                         tapBounce = false
@@ -110,10 +118,11 @@ struct KaptanProfileBadge: View {
     var animated: Bool = true
     var interactive: Bool = false
     var frameStyle: SparkFrameStyle = .kaptanPaperGold
+    var showsSavedScene: Bool = false
 
     var body: some View {
         ZStack {
-            KaptanCharacterAvatar(size: size, animated: animated, interactive: interactive)
+            KaptanCharacterAvatar(size: size, animated: animated, interactive: interactive, showsSavedScene: showsSavedScene)
             KaptanFrameRing(style: frameStyle, size: size, animated: animated)
         }
         .frame(width: size, height: size)
@@ -524,15 +533,21 @@ struct YankiFrameRing: View {
 // MARK: - Interactive Rare Hero Profile Scenes (Tap-to-Transform)
 
 struct RareHeroProfileScene: View {
+    @EnvironmentObject var model: AppModel
     var character: SparkCharacterID
     var frameStyle: SparkFrameStyle
     var size: CGFloat
     var animated: Bool = true
     var interactive: Bool = true
+    /// Kendi profilimizse kaydedilmiş piyano sahnesini gösterir (başkalarının profilinde kayık kalır).
+    var showsSavedScene: Bool = false
 
-    @State private var kaptanAtPiano = false
     @State private var yankiCatAwake = false
     @State private var tapPulse = false
+
+    private var kaptanAtPiano: Bool {
+        (interactive || showsSavedScene) && model.profile.kaptanPianoScene
+    }
 
     var body: some View {
         let scene = TimelineView(.animation(minimumInterval: animated ? 1.0 / 24.0 : 10, paused: !animated)) { context in
@@ -588,7 +603,7 @@ struct RareHeroProfileScene: View {
                     tapPulse = true
                     if character == .kaptan {
                         withAnimation(.spring(response: 0.4, dampingFraction: 0.72)) {
-                            kaptanAtPiano.toggle()
+                            model.setKaptanPianoScene(!model.profile.kaptanPianoScene)
                         }
                     } else {
                         withAnimation(.spring(response: 0.3, dampingFraction: 0.62)) {

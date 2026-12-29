@@ -723,6 +723,8 @@ struct ProfileState: Codable, Equatable {
     var kaptanInviteCardStyle: String = SparkInviteCardStyle.kaptanOrigami.rawValue
     var yankiFrameStyle: String = SparkFrameStyle.yankiWaterMirror.rawValue
     var yankiInviteCardStyle: String = SparkInviteCardStyle.yankiMirror.rawValue
+    /// Kaptan Tuş büyük profil avatarı: false = kayık sahnesi, true = piyano sahnesi (dokununca değişir ve kaydedilir).
+    var kaptanPianoScene: Bool = false
     var setupComplete: Bool = false
 
     func frameStyle(for character: SparkCharacterID) -> SparkFrameStyle {
@@ -778,6 +780,7 @@ struct ProfileState: Codable, Equatable {
         case presenceNote, presenceManual, presenceExpiresAt, notes, selectedNoteIndex
         case mistikFrameStyle, mistikInviteCardStyle, dumanFrameStyle, dumanInviteCardStyle, peraFrameStyle, peraInviteCardStyle, kaptanFrameStyle, kaptanInviteCardStyle, yankiFrameStyle, yankiInviteCardStyle
         case profileCoverEnabled, profileCoverStyle, callWallpaperEnabled, callWallpaperStyle
+        case kaptanPianoScene
     }
 
     init() {}
@@ -812,6 +815,7 @@ struct ProfileState: Codable, Equatable {
         kaptanInviteCardStyle = try c.decodeIfPresent(String.self, forKey: .kaptanInviteCardStyle) ?? SparkInviteCardStyle.kaptanOrigami.rawValue
         yankiFrameStyle = try c.decodeIfPresent(String.self, forKey: .yankiFrameStyle) ?? SparkFrameStyle.yankiWaterMirror.rawValue
         yankiInviteCardStyle = try c.decodeIfPresent(String.self, forKey: .yankiInviteCardStyle) ?? SparkInviteCardStyle.yankiMirror.rawValue
+        kaptanPianoScene = try c.decodeIfPresent(Bool.self, forKey: .kaptanPianoScene) ?? false
         setupComplete = try c.decodeIfPresent(Bool.self, forKey: .setupComplete) ?? false
         nowPlaying = try c.decodeIfPresent(NowPlayingTrack.self, forKey: .nowPlaying)
         lastSeenAt = try c.decodeIfPresent(Date.self, forKey: .lastSeenAt)

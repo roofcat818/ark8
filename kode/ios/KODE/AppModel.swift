@@ -492,6 +492,13 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         toast = "Davet kartı: \(style.title)"
     }
 
+    /// Kaptan Tuş'un ikinci profil fotoğrafı (piyano sahnesi). Dokununca anında kaydedilir.
+    func setKaptanPianoScene(_ piano: Bool) {
+        guard profile.kaptanPianoScene != piano else { return }
+        updateProfile { $0.kaptanPianoScene = piano }
+        toast = piano ? "Kaptan Tuş piyano sahnesi kaydedildi" : "Kaptan Tuş kayık sahnesi kaydedildi"
+    }
+
     func setAvatarAnimated(_ animated: Bool) {
         updateProfile { $0.avatarAnimated = animated }
         toast = animated ? "Animasyonlu profil avatarı açıldı" : "Hareketsiz profil avatarı seçildi"

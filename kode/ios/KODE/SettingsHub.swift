@@ -272,7 +272,8 @@ struct SettingsHubView: View {
                             frameStyle: model.profile.frameStyle(for: sparkChar),
                             size: 124,
                             animated: motionAllowed,
-                            unlockedUpgradeIDs: model.activeUpgradeIDs(for: sparkChar)
+                            unlockedUpgradeIDs: model.activeUpgradeIDs(for: sparkChar),
+                            showsSavedScene: true
                         )
                         Image(systemName: "pencil")
                             .font(.system(size: 12, weight: .bold))

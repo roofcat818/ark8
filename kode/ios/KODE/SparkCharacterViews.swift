@@ -74,6 +74,7 @@ struct SparkCharacterBadge: View {
     var animated: Bool = true
     var interactive: Bool = false
     var frameStyle: SparkFrameStyle? = nil
+    var showsSavedScene: Bool = false
 
     var body: some View {
         let resolved = frameStyle ?? character.defaultFrameStyle
@@ -104,7 +105,8 @@ struct SparkCharacterBadge: View {
                 size: size,
                 animated: animated,
                 interactive: interactive,
-                frameStyle: resolved
+                frameStyle: resolved,
+                showsSavedScene: showsSavedScene
             )
         case .yanki:
             YankiProfileBadge(
@@ -1858,6 +1860,7 @@ struct SparkHeroProfileAvatar: View {
     var animated: Bool = true
     var interactive: Bool = false
     var unlockedUpgradeIDs: Set<String> = []
+    var showsSavedScene: Bool = false
 
     var body: some View {
         let stageSize = size + 36
@@ -1945,7 +1948,8 @@ struct SparkHeroProfileAvatar: View {
                             frameStyle: frameStyle,
                             size: size,
                             animated: animated,
-                            interactive: interactive
+                            interactive: interactive,
+                            showsSavedScene: showsSavedScene
                         )
                     } else {
                         SparkCharacterBadge(
