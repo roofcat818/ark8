@@ -183,12 +183,13 @@ struct MediaSendPreview: View {
     private var processing: some View {
         VStack(spacing: 16) {
             Spacer()
+            KODELogo(size: 48)
             ProgressView()
                 .progressViewStyle(.circular)
-                .tint(model.palette.accent)
-                .scaleEffect(1.4)
+                .tint(Koz.apricot)
+                .scaleEffect(1.2)
             Text("Fotoğraf hazırlanıyor")
-                .font(KODEType.headline)
+                .font(KozFont.heading(17))
                 .foregroundStyle(model.palette.text)
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .fill(model.palette.elevated)
@@ -1366,42 +1367,24 @@ struct NudgeComposerButton: View {
 enum ProfilePhotoViewerContent {
     /// Kişinin yüklediği profil fotoğrafı.
     case photo(UIImage)
-    /// Spark karakterinin profil kartında görünen görseli (karakter avatarı / sahnesi).
-    case asset(String)
-    /// Profil fotoğrafı yoksa KODE simgesi.
+    /// Profil fotoğrafı yoksa varsayılan KODE simgeli fotoğraf.
     case kodeLogo
 }
 
 extension AppModel {
-    /// Profil kartında görünen avatarın büyük hali: önce yüklenen profil fotoğrafı,
-    /// yoksa kullanılan Spark karakterinin görseli, o da yoksa KODE simgesi.
+    /// Profil kartındaki balona dokununca her zaman profil fotoğrafı açılır;
+    /// fotoğraf yoksa varsayılan KODE simgeli fotoğraf gösterilir.
     func profilePhotoViewerContent(personID: String?, name: String = "") -> ProfilePhotoViewerContent {
         if personID == nil || personID == kodeID {
-            if let file = profile.photoFile, let data = vault.readBlob(file), let image = UIImage(data: data) {
-                return .photo(image)
-            }
-            if let character = activeSparkCharacter {
-                let piano = character == .kaptan && profile.kaptanPianoScene
-                return .asset(Self.sparkProfilePhotoAsset(character, kaptanPiano: piano, ozelPose: profile.ozelPose(for: character)))
-            }
+            if let image = profileImage() { return .photo(image) }
             return .kodeLogo
         }
         if let personID, let contact = contacts.first(where: { $0.id == personID }) {
-            guard !contact.avatarHidden else { return .kodeLogo }
-            if let file = contact.photoFile, let data = vault.readBlob(file), let image = UIImage(data: data) {
-                return .photo(image)
-            }
-            if let character = contact.effectiveSparkCharacter {
-                return .asset(Self.sparkProfilePhotoAsset(character, kaptanPiano: false, ozelPose: contact.avatarPose ?? 0))
-            }
+            if let image = contactImage(contact) { return .photo(image) }
             return .kodeLogo
         }
-        // Arkadaş olmayan Alan üyesi: önbellekteki avatar fotoğrafı veya karakteri.
         if let image = avatarImage(personID: personID, name: name) {
             return .photo(image)
-        }
-        if let character = SparkStoreCatalog.character(forPreset: avatarPreset(personID: personID, name: name)) {
-            return .asset(Self.sparkProfilePhotoAsset(character, kaptanPiano: false, ozelPose: avatarPose(for: character, personID: personID, name: name)))
         }
         return .kodeLogo
     }
@@ -1450,7 +1433,7 @@ struct ProfilePhotoViewer: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(backgroundOpacity).ignoresSafeArea()
+            Koz.ink.opacity(backgroundOpacity).ignoresSafeArea()
             Group {
                 switch content {
                 case .photo(let image):
@@ -1459,14 +1442,13 @@ struct ProfilePhotoViewer: View {
                         .scaledToFit()
                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                         .padding(.horizontal, 16)
-                case .asset(let name):
-                    Image(name)
+                case .kodeLogo:
+                    Image("KODEDefaultPhoto")
                         .resizable()
                         .interpolation(.high)
                         .scaledToFit()
-                        .padding(.horizontal, 24)
-                case .kodeLogo:
-                    KODELogo(size: 220)
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .padding(.horizontal, 16)
                 }
             }
             .offset(y: dragOffset)

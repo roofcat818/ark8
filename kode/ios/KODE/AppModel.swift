@@ -48,6 +48,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var masaPreferredSeat: Int?
     @Published var previewAlanMasaID: String?
     @Published var pinnedAlanIDs: [String] = UserDefaults.standard.stringArray(forKey: "kode.pinnedAlanIDs") ?? []
+    /// En son oluşturulan veya katılınan Alan.
+    @Published var latestAlanID: String? = UserDefaults.standard.string(forKey: "kode.latestAlanID")
+    @Published var latestAlanIsNew: Bool = UserDefaults.standard.bool(forKey: "kode.latestAlanIsNew")
     var rosterSummaries: [String: (RosterSummary, Date)] = [:]
     @Published var demoRoomOccupancy: [String: RosterSummary] = [:]
     @Published var pinnedThreadMessages: [String: [String]] = [:]

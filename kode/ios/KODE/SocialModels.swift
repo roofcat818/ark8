@@ -144,15 +144,22 @@ struct KodeAlan: Identifiable, Codable, Equatable {
     var members: [GroupMember]
     var rooms: [KodeAlanRoom]
     var chatRooms: [KodeAlanRoom] { rooms.filter { !$0.isVoice } }
+    mutating func dropDeletedRooms() {
+        guard !deletedRoomIDs.isEmpty else { return }
+        let kept = Set(AlanRoomRules.surviving(rooms.map(\.id), deleted: deletedRoomIDs))
+        rooms.removeAll { !kept.contains($0.id) }
+    }
     var createdAt: Date
     var profileUpdatedAt: Date? = nil
+    /// Silinen odaların kimlikleri; eski kartlardan geri gelmelerini önler.
+    var deletedRoomIDs: [String] = []
 
     var sparkAvatarCharacter: SparkCharacterID? { SparkCharacterID.from(presetRaw: iconStyle) }
     var usesMistikAvatar: Bool { iconStyle == "mistik" }
     var usesSparkCharacterAvatar: Bool { sparkAvatarCharacter != nil }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, detail, iconJPEG, iconStyle, iconFrameStyle, inviteCardStyle, key, inviteCode, members, rooms, createdAt, profileUpdatedAt
+        case id, name, detail, iconJPEG, iconStyle, iconFrameStyle, inviteCardStyle, key, inviteCode, members, rooms, createdAt, profileUpdatedAt, deletedRoomIDs
     }
 
     init(id: String, name: String, detail: String = "", iconJPEG: Data? = nil, key: Data, inviteCode: String, members: [GroupMember], rooms: [KodeAlanRoom], createdAt: Date) {
@@ -182,6 +189,7 @@ struct KodeAlan: Identifiable, Codable, Equatable {
         rooms = try c.decode([KodeAlanRoom].self, forKey: .rooms)
         createdAt = try c.decode(Date.self, forKey: .createdAt)
         profileUpdatedAt = try c.decodeIfPresent(Date.self, forKey: .profileUpdatedAt)
+        deletedRoomIDs = try c.decodeIfPresent([String].self, forKey: .deletedRoomIDs) ?? []
     }
 
     func encode(to encoder: Encoder) throws {
@@ -199,6 +207,7 @@ struct KodeAlan: Identifiable, Codable, Equatable {
         try c.encode(rooms, forKey: .rooms)
         try c.encode(createdAt, forKey: .createdAt)
         try c.encodeIfPresent(profileUpdatedAt, forKey: .profileUpdatedAt)
+        if !deletedRoomIDs.isEmpty { try c.encode(deletedRoomIDs, forKey: .deletedRoomIDs) }
     }
 }
 

@@ -49,6 +49,7 @@ struct KozCallCardShell<Content: View>: View {
                     Image(cover.assetName)
                         .resizable()
                         .scaledToFill()
+                        .sakalLife(cover.assetName)
                         .frame(width: geo.size.width, height: geo.size.height)
                         .clipped()
                 }

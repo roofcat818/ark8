@@ -166,6 +166,22 @@ struct KozSegmentItem<ID: Hashable>: Identifiable {
     let title: String
     let icon: String
     var badge: Int = 0
+    var isNew = false
+}
+
+struct KozNewBadge: View {
+    var body: some View {
+        HStack(spacing: 2) {
+            Image(systemName: "sparkle").font(.system(size: 7, weight: .heavy))
+            Text("Yeni").font(KozFont.body(9, weight: .bold, relativeTo: .caption2))
+        }
+        .foregroundStyle(Koz.onEmber)
+        .padding(.horizontal, 5)
+        .padding(.vertical, 2)
+        .background(Capsule().fill(Koz.emberGradient))
+        .fixedSize()
+        .accessibilityLabel("Yeni")
+    }
 }
 
 struct KozSegmented<ID: Hashable>: View {
@@ -199,6 +215,7 @@ struct KozSegmented<ID: Hashable>: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
                 if item.badge > 0 { KozCount(count: item.badge) }
+                if item.isNew { KozNewBadge() }
             }
             .foregroundStyle(on ? Koz.onEmber : Koz.muted)
             .padding(.horizontal, 6)

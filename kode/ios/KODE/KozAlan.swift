@@ -449,8 +449,12 @@ struct KozAlanStoryInviteView: View {
         } label: {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
-                    Image(systemName: icon).font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(on ? Koz.apricot : Koz.muted)
+                    if title == "KODE World" {
+                        KODEWorldIcon(size: 16)
+                    } else {
+                        Image(systemName: icon).font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(on ? Koz.apricot : Koz.muted)
+                    }
                     Text(title)
                         .font(KozFont.body(14, weight: .bold))
                         .foregroundStyle(Koz.paper)
@@ -489,6 +493,7 @@ struct KozAlanStoryInviteView: View {
         }
         .frame(width: canvas.width, height: canvas.height)
         .clipped()
+        .environment(\.sakalReduceMotion, true)
         let renderer = ImageRenderer(content: content)
         renderer.scale = 3
         renderer.isOpaque = true
@@ -600,6 +605,7 @@ struct KozStoryInviteCard: View {
                 Image(SparkProfileCoverStyle.style(for: character).assetName)
                     .resizable()
                     .scaledToFill()
+                    .sakalLife(SparkProfileCoverStyle.style(for: character).assetName)
                     .frame(width: 300, height: 200, alignment: .top)
                     .clipped()
             } else {
@@ -633,6 +639,7 @@ struct KozStoryInviteCard: View {
                 Image(tileAsset)
                     .resizable()
                     .scaledToFill()
+                    .sakalLife(tileAsset)
             } else {
                 Text(String(name.prefix(1)).uppercased())
                     .font(KozFont.display(30))

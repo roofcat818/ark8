@@ -61,6 +61,24 @@ extension AppModel {
         return pinned + rest
     }
 
+    var latestAlan: KodeAlan? {
+        if let latestAlanID, let match = alanlar.first(where: { $0.id == latestAlanID }) { return match }
+        return alanlar.first
+    }
+
+    func noteLatestAlan(_ alanID: String) {
+        latestAlanID = alanID
+        latestAlanIsNew = true
+        UserDefaults.standard.set(alanID, forKey: "kode.latestAlanID")
+        UserDefaults.standard.set(true, forKey: "kode.latestAlanIsNew")
+    }
+
+    func markLatestAlanSeen(_ alanID: String) {
+        guard latestAlanIsNew, latestAlanID == alanID else { return }
+        latestAlanIsNew = false
+        UserDefaults.standard.set(false, forKey: "kode.latestAlanIsNew")
+    }
+
     func isAlanPinned(_ alanID: String) -> Bool {
         pinnedAlanIDs.contains(alanID)
     }

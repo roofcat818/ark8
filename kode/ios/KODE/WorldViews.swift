@@ -26,9 +26,7 @@ struct WorldRulesSheet: View {
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
                             .fill(Color(hex: "FF7A6B").opacity(0.16))
                             .frame(width: 44, height: 44)
-                        Image(systemName: "globe.europe.africa.fill")
-                            .font(.title2.weight(.bold))
-                            .foregroundStyle(Color(hex: "FFB36B"))
+                        KODEWorldIcon(size: 28)
                     }
                     VStack(alignment: .leading, spacing: 2) {
                         Text("KODE World Kuralları")
@@ -212,9 +210,10 @@ struct WorldStoryViewer: View {
                             endPoint: .bottomTrailing
                         )
                         VStack(spacing: 12) {
+                            KODEWorldIcon(size: 40)
                             ProgressView().tint(Color(hex: "FFB36B"))
                             Text("Hikâye yükleniyor…")
-                                .font(KODEType.caption)
+                                .font(KozFont.body(12.5, relativeTo: .caption))
                                 .foregroundStyle(Color(hex: "A9AFC8"))
                         }
                     }
@@ -348,7 +347,7 @@ struct WorldStoryViewer: View {
                         .foregroundStyle(.white.opacity(0.75))
                 }
                 HStack(spacing: 6) {
-                    Label("KODE World", systemImage: "globe.europe.africa.fill")
+                    Label { Text("KODE World") } icon: { KODEWorldIcon(size: 13) }
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(Color(hex: "FFB36B"))
                     Text("·")
@@ -520,7 +519,7 @@ struct WorldStoryViewer: View {
     private var emptyWorldView: some View {
         VStack(spacing: 18) {
             HStack {
-                Label("KODE World", systemImage: "globe.europe.africa.fill")
+                Label { Text("KODE World") } icon: { KODEWorldIcon(size: 20) }
                     .font(.headline)
                     .foregroundStyle(Color(hex: "FFB36B"))
                 Spacer()
@@ -535,9 +534,7 @@ struct WorldStoryViewer: View {
                 Circle()
                     .fill(Color(hex: "FF7A6B").opacity(0.15))
                     .frame(width: 88, height: 88)
-                Image(systemName: "globe.europe.africa.fill")
-                    .font(.system(size: 38, weight: .bold))
-                    .foregroundStyle(Color(hex: "FFB36B"))
+                KODEWorldIcon(size: 50)
             }
             Text(model.worldLoading ? "KODE World yükleniyor…" : "KODE World henüz boş")
                 .font(KODEType.title)

@@ -155,7 +155,7 @@ struct KodeFeedView: View {
             HStack(spacing: 8) {
                 KozLabel(text: "Hikâyeler")
                 Spacer()
-                KozChip(title: "KODE World", icon: "globe") {
+                KODEWorldPill {
                     KODEHaptics.tap()
                     withAnimation(.easeInOut(duration: 0.22)) { model.showWorldViewer = true }
                 }
@@ -185,6 +185,28 @@ struct KodeFeedView: View {
     }
 
     private var ownStoryBubble: some View {
+        ownStoryBubbleButton
+            .overlay(alignment: .top) {
+                Button {
+                    KODEHaptics.tap()
+                    model.showStoryCreator = true
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 10, weight: .heavy))
+                        .foregroundStyle(Koz.onEmber)
+                        .frame(width: 20, height: 20)
+                        .background(Circle().fill(Koz.emberGradient))
+                        .overlay(Circle().stroke(Koz.ink, lineWidth: 2))
+                        .frame(width: 30, height: 30)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(KODEPressButtonStyle())
+                .offset(x: 22, y: 36)
+                .accessibilityLabel("Hikâye ekle")
+            }
+    }
+
+    private var ownStoryBubbleButton: some View {
         Button {
             KODEHaptics.tap()
             if let own = ownActiveStory {
@@ -202,15 +224,6 @@ struct KodeFeedView: View {
                     staticRender: true
                 )
                 .allowsHitTesting(false)
-                .overlay(alignment: .bottomTrailing) {
-                    if ownActiveStory == nil {
-                        Image(systemName: "plus.circle.fill")
-                            .font(.system(size: 18, weight: .bold))
-                            .foregroundStyle(model.palette.text)
-                            .background(Circle().fill(model.palette.surface).padding(2))
-                            .offset(x: 2, y: 2)
-                    }
-                }
                 Text("Sen")
                     .font(KODEType.micro.weight(ownActiveStory != nil ? .semibold : .medium))
                     .foregroundStyle(ownActiveStory != nil ? model.palette.text : model.palette.secondary)
@@ -486,9 +499,13 @@ struct FeedShareSheet: View {
     private func audienceCard(title: String, detail: String, icon: String, glow: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 10) {
-                Image(systemName: icon)
-                    .font(.title)
-                    .foregroundStyle(glow)
+                if title == FeedShareCopy.audienceWorld {
+                    KODEWorldIcon(size: 34)
+                } else {
+                    Image(systemName: icon)
+                        .font(.title)
+                        .foregroundStyle(glow)
+                }
                 Text(title).font(.title3.weight(.bold)).foregroundStyle(model.palette.text)
                 Text(detail).font(.caption).foregroundStyle(model.palette.secondary)
             }
@@ -972,9 +989,13 @@ struct StoryCreatorView: View {
                         Circle()
                             .fill(Color(hex: "FF7A6B").opacity(0.16))
                             .frame(width: 82, height: 82)
-                        Image(systemName: model.storyAudienceWorld ? "globe.europe.africa.fill" : "sparkles.rectangle.stack")
-                            .font(.system(size: 34, weight: .semibold))
-                            .foregroundStyle(Color(hex: "FFB36B"))
+                        if model.storyAudienceWorld {
+                            KODEWorldIcon(size: 46)
+                        } else {
+                            Image(systemName: "sparkles.rectangle.stack")
+                                .font(.system(size: 34, weight: .semibold))
+                                .foregroundStyle(Color(hex: "FFB36B"))
+                        }
                     }
                     Text(model.storyAudienceWorld ? "KODE World Hikâyesi" : "Hikâye Oluştur")
                         .font(KODEType.title)
@@ -1282,8 +1303,12 @@ struct StoryCreatorView: View {
                 }
             } label: {
                 HStack(spacing: 5) {
-                    Image(systemName: model.storyAudienceWorld ? "globe.europe.africa.fill" : (model.storyAudienceCloseFriends ? "star.fill" : "person.2.fill"))
-                        .font(.caption.weight(.bold))
+                    if model.storyAudienceWorld {
+                        KODEWorldIcon(size: 16)
+                    } else {
+                        Image(systemName: model.storyAudienceCloseFriends ? "star.fill" : "person.2.fill")
+                            .font(.caption.weight(.bold))
+                    }
                     Text(model.storyAudienceWorld ? "World" : (model.storyAudienceCloseFriends ? "Yakın (\(model.eligibleCloseFriends().count))" : "Arkadaşlar"))
                         .font(.caption.weight(.bold))
                 }

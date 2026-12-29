@@ -58,8 +58,7 @@ struct KozProfileHero: View {
 
     var body: some View {
         let preset = model.avatarPreset(personID: personID, name: name)
-        let hasPhoto = model.avatarImage(personID: personID, name: name) != nil
-        let character = hasPhoto ? nil : SparkStoreCatalog.character(forPreset: preset)
+        let character = SparkStoreCatalog.character(forPreset: preset)
         let motion = !model.settings.reduceMotion && model.avatarAnimated(personID: personID, name: name)
         VStack(spacing: 0) {
             if let character {

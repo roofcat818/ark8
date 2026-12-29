@@ -119,7 +119,26 @@ struct IdentityProfileSettings: View {
                         } else {
                             ProfileAvatarView(size: 96)
                         }
-                        Text(model.profile.photoFile != nil ? "Profil fotoğrafı kullanılıyor" : "Avatar kullanılıyor")
+                        if model.activeSparkCharacter != nil || model.profile.avatarPreset.isSparkPremium {
+                            HStack(spacing: 12) {
+                                ProfileCardAvatarButton(personID: model.kodeID) {
+                                    OwnProfilePhotoThumb(size: 64)
+                                }
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("Profil fotoğrafın")
+                                        .font(KozFont.body(14, weight: .semibold))
+                                        .foregroundStyle(model.palette.text)
+                                    Text("Avatarından ayrı tutulur. Profil kartında balona dokununca açılır.")
+                                        .font(KODEType.caption)
+                                        .foregroundStyle(model.palette.secondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                Spacer(minLength: 0)
+                            }
+                            .padding(10)
+                            .kozCard(radius: 16, folded: true)
+                        }
+                        Text(model.profile.photoFile != nil ? "Kendi profil fotoğrafın kullanılıyor" : "Varsayılan KODE profil fotoğrafı kullanılıyor")
                             .font(KODEType.caption)
                             .foregroundStyle(model.palette.secondary)
                         HStack(spacing: 10) {
@@ -162,7 +181,7 @@ struct IdentityProfileSettings: View {
                     .padding(14)
                     .frame(maxWidth: .infinity)
                 }
-                settingsFooter("Profil fotoğrafı eklediğinde konum ve cihaz bilgileri (EXIF) otomatik silinir. İstediğin zaman değiştirebilir veya silebilirsin.")
+                settingsFooter("Profil fotoğrafı ve avatar aynı anda kullanılabilir. Fotoğraf eklediğinde konum ve cihaz bilgileri (EXIF) otomatik silinir. İstediğin zaman değiştirebilir veya silebilirsin.")
 
                 KODEGroupedCard(title: "Avatar Seç") {
                     VStack(spacing: 12) {

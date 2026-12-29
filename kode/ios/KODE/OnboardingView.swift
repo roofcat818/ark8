@@ -35,12 +35,14 @@ struct HowKODEWorksView: View {
                     .foregroundStyle(model.palette.secondary)
             }
             Spacer()
+            KODELogo(size: 72)
+                .shadow(color: Koz.ember.opacity(0.35), radius: 18)
             Text(cards[page].0)
-                .font(.system(size: 28, weight: .bold, design: .rounded))
-                .foregroundStyle(model.palette.accent)
+                .font(KozFont.display(28))
+                .foregroundStyle(Koz.emberGradient)
                 .multilineTextAlignment(.center)
             Text(cards[page].1)
-                .font(.body)
+                .font(KozFont.body(16))
                 .foregroundStyle(model.palette.text)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 12)
@@ -63,7 +65,7 @@ struct HowKODEWorksView: View {
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(model.palette.background)
+        .background(KozTransitionBackdrop(quiet: model.settings.reduceMotion))
     }
 }
 
@@ -161,10 +163,11 @@ struct AccountOnboardingView: View {
                     KODELogo(size: 76)
                         .shadow(color: Color(hex: "FFB36B").opacity(aurora ? 0.7 : 0.28), radius: aurora ? 18 : 8)
                     Text("KODE")
-                        .font(.system(size: 36, weight: .bold, design: .rounded))
-                        .foregroundStyle(model.palette.accent)
+                        .font(KozFont.display(36))
+                        .tracking(4)
+                        .foregroundStyle(Koz.emberGradient)
                     Text("KODE ADI ve parolayla gir. Parola cihazından çıkmaz.")
-                        .font(.subheadline)
+                        .font(KozFont.body(14))
                         .foregroundStyle(model.palette.secondary)
                         .multilineTextAlignment(.center)
                     VStack(spacing: 12) {
@@ -263,7 +266,16 @@ struct AccountOnboardingView: View {
                 }
                 .padding(24)
             }
+            if busy {
+                ZStack {
+                    KozTransitionBackdrop(quiet: model.settings.reduceMotion)
+                    KozBrandLockup(quiet: model.settings.reduceMotion, caption: mode == 0 ? "Giriş yapılıyor…" : "Hesabın hazırlanıyor…")
+                }
+                .ignoresSafeArea()
+                .transition(.opacity)
+            }
         }
+        .animation(.easeInOut(duration: 0.25), value: busy)
         .foregroundStyle(model.palette.text)
         .onAppear {
             guard !reduceMotion, !model.settings.reduceMotion else { return }
@@ -274,20 +286,7 @@ struct AccountOnboardingView: View {
     }
 
     private var authBackground: some View {
-        ZStack {
-            model.palette.background
-            Circle()
-                .fill(Color(hex: "FF7A6B").opacity(0.28))
-                .frame(width: 280, height: 280)
-                .blur(radius: 50)
-                .offset(x: aurora ? 70 : -40, y: aurora ? -180 : -120)
-            Circle()
-                .fill(Color(hex: "FF7A6B").opacity(0.22))
-                .frame(width: 240, height: 240)
-                .blur(radius: 46)
-                .offset(x: aurora ? -80 : 50, y: aurora ? 220 : 160)
-        }
-        .ignoresSafeArea()
+        KozTransitionBackdrop(quiet: reduceMotion || model.settings.reduceMotion)
     }
 
     private func authField(_ title: String, text: Binding<String>) -> some View {

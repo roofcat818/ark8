@@ -455,6 +455,7 @@ extension AppModel {
             return
         }
         alanlar.insert(alan, at: 0)
+        noteLatestAlan(alan.id)
         persist()
         reportQuestEvent("alan_created")
         publishAlanInvite(alan)
@@ -492,8 +493,10 @@ extension AppModel {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         alanlar[idx].rooms.append(KodeAlanRoom(id: UUID().uuidString, name: trimmed, kind: kind == "voice" ? "voice" : "text"))
+        alanlar[idx].profileUpdatedAt = Date()
         persist()
         publishAlanInvite(alanlar[idx])
+        syncAlanCard(alanlar[idx])
         watchSocialMailboxes()
     }
 
@@ -535,15 +538,28 @@ extension AppModel {
         syncAlanCard(alanlar[idx])
     }
 
+    func canDeleteAlanRoom(alan: KodeAlan, roomID: String) -> Bool {
+        AlanRoomRules.canDelete(
+            roomID: roomID,
+            chatRoomIDs: alan.chatRooms.map(\.id),
+            allRoomIDs: alan.rooms.map(\.id),
+            isAdmin: alan.members.first(where: { $0.id == kodeID })?.role == .admin
+        )
+    }
+
     func deleteAlanRoom(alanID: String, roomID: String) {
         guard let idx = alanlar.firstIndex(where: { $0.id == alanID }),
               alanlar[idx].members.first(where: { $0.id == kodeID })?.role == .admin else { return }
-        guard alanlar[idx].rooms.count > 1 else {
-            toast = "Alanda en az bir oda kalmalı"
+        guard canDeleteAlanRoom(alan: alanlar[idx], roomID: roomID) else {
+            toast = "Genel oda silinemez"
             return
         }
+        if hangoutAlanID == alanID, hangoutRoomID == roomID { endCall() }
         alanlar[idx].rooms.removeAll { $0.id == roomID }
+        alanlar[idx].deletedRoomIDs = AlanRoomRules.mergeTombstones(alanlar[idx].deletedRoomIDs, [roomID])
+        alanlar[idx].profileUpdatedAt = Date()
         clearThread(CallChrome.alanRoomContactID(alanID: alanID, roomID: roomID))
+        toast = "Oda silindi"
         persist()
         publishAlanInvite(alanlar[idx])
         syncAlanCard(alanlar[idx])
@@ -588,6 +604,7 @@ extension AppModel {
 
     func normalizedAlan(_ alan: KodeAlan) -> KodeAlan {
         var copy = alan
+        copy.dropDeletedRooms()
         if copy.sparkAvatarCharacter != nil {
             copy.iconJPEG = nil
         } else {
@@ -694,7 +711,14 @@ extension AppModel {
                 merged.members.append(member)
             }
         }
-        return normalizedAlan(merged)
+        merged.deletedRoomIDs = AlanRoomRules.mergeTombstones(existingSafe.deletedRoomIDs, incomingSafe.deletedRoomIDs)
+        merged = normalizedAlan(merged)
+        let kept = Set(merged.rooms.map(\.id))
+        for room in existingSafe.rooms where !kept.contains(room.id) && merged.deletedRoomIDs.contains(room.id) {
+            if hangoutAlanID == merged.id, hangoutRoomID == room.id { endCall() }
+            clearThread(CallChrome.alanRoomContactID(alanID: merged.id, roomID: room.id))
+        }
+        return merged
     }
 
     func previewAlanInvite(code: String) async -> AlanInviteCard? {
@@ -860,6 +884,7 @@ extension AppModel {
             alanlar[idx] = alan
         } else {
             alanlar.insert(alan, at: 0)
+            noteLatestAlan(alan.id)
         }
         persist()
         watchSocialMailboxes()
@@ -1631,7 +1656,6 @@ extension AppModel {
         updateProfile {
             $0.avatarPreset = targetPreset
             $0.avatarSymbol = targetPreset.symbol
-            $0.photoFile = nil
         }
         toast = targetPreset.sparkCharacter.map { "\($0.displayName) kullanılıyor" } ?? "Spark avatar kullanılıyor"
     }
@@ -1644,7 +1668,6 @@ extension AppModel {
         updateProfile {
             $0.avatarPreset = preset
             $0.avatarSymbol = preset.symbol
-            $0.photoFile = nil
         }
     }
 
@@ -1702,8 +1725,9 @@ extension AppModel {
     }
 
     func feedAuthorImage(_ item: KodeFeedItem) -> UIImage? {
-        if item.authorID == kodeID { return profileImage() }
-        guard let contact = contacts.first(where: { $0.id == item.authorID }) else { return nil }
+        if item.authorID == kodeID { return profile.avatarPreset.isSparkPremium ? nil : profileImage() }
+        guard let contact = contacts.first(where: { $0.id == item.authorID }),
+              !SparkStoreCatalog.isSparkPremiumPreset(contact.avatarPreset) else { return nil }
         return contactImage(contact)
     }
 

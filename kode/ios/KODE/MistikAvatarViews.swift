@@ -922,6 +922,7 @@ struct MistikStickerBubble: View {
             Image(sticker.assetName)
                 .resizable()
                 .scaledToFit()
+                .sakalLife(sticker.assetName)
                 .frame(width: 146, height: 146)
                 .shadow(color: accent.opacity(0.32), radius: 10, y: 4)
                 .scaleEffect(appeared ? (wiggle ? 1.12 : 1.0) : 0.65)
@@ -1022,6 +1023,7 @@ struct MistikStickerPackGrid: View {
                                 Image(sticker.assetName)
                                     .resizable()
                                     .scaledToFit()
+                                    .sakalLife(sticker.assetName)
                                     .frame(width: 64, height: 64)
                                     .opacity(owned ? 1 : 0.45)
                                 if !owned {

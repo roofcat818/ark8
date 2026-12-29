@@ -48,7 +48,7 @@ struct MainTabView: View {
             if !model.hidesTabBar {
                 HStack(spacing: 4) {
                     tabButton(0, "Sohbetler", "bubble.left.and.text.bubble.right", badge: model.chatsUnreadTotal)
-                    tabButton(2, "K-World", "globe.europe.africa", badge: model.questState.claimableCount)
+                    tabButton(2, "KODE World", "globe.europe.africa", badge: model.questState.claimableCount)
                     tabButton(3, "Alanlar", "hexagon", badge: model.alanUnreadTotal)
                     tabButton(4, "Ayarlar", "gearshape")
                 }
@@ -151,8 +151,14 @@ struct MainTabView: View {
             model.selectedTab = index
         } label: {
             VStack(spacing: 3) {
-                Image(systemName: icon)
-                    .font(.system(size: 18, weight: .semibold))
+                Group {
+                    if index == 2 {
+                        KODEWorldIcon(size: 23, monochrome: !on)
+                    } else {
+                        Image(systemName: icon)
+                            .font(.system(size: 18, weight: .semibold))
+                    }
+                }
                     .frame(height: 22)
                     .overlay(alignment: .topTrailing) {
                         if badge > 0 {
@@ -162,7 +168,8 @@ struct MainTabView: View {
                 Text(title)
                     .font(KozFont.body(10.5, weight: .semibold, relativeTo: .caption2))
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .minimumScaleFactor(0.7)
+                    .padding(.horizontal, 2)
             }
             .foregroundStyle(on ? Koz.apricot : Koz.dim)
             .frame(maxWidth: .infinity, minHeight: 50)

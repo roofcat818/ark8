@@ -192,6 +192,10 @@ struct AvatarPresetPicker: View {
                                     interactive: false,
                                     frameStyle: model.profile.frameStyle(for: ch)
                                 )
+                            } else if preset == .classicOne {
+                                KODEDefaultProfilePhoto()
+                                    .frame(width: 54, height: 54)
+                                    .clipShape(Circle())
                             } else {
                                 KODEMascotAvatar(style: KODEAvatarStyle.from(preset: preset), size: 54, accent: model.palette.accent, animated: preset.isSparkPremium && !model.settings.reduceMotion)
                                 AvatarFrameRing(frameID: preset.frameID, size: 54, animated: !model.settings.reduceMotion)
@@ -212,7 +216,7 @@ struct AvatarPresetPicker: View {
                         }
                     }
                     .padding(8)
-                    .background(model.profile.avatarPreset == preset && model.profile.photoFile == nil ? model.palette.accent.opacity(0.22) : model.palette.elevated)
+                    .background(model.profile.avatarPreset == preset ? model.palette.accent.opacity(0.22) : model.palette.elevated)
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }

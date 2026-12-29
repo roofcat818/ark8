@@ -159,6 +159,7 @@ struct KODEApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(model)
+                .environment(\.sakalReduceMotion, model.settings.reduceMotion)
                 .environment(\.locale, model.language.locale)
                 .environment(\.layoutDirection, model.layoutDirection)
                 .environment(\.colorScheme, model.settings.theme.isLight ? .light : .dark)

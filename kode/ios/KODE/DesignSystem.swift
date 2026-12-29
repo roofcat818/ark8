@@ -59,7 +59,7 @@ struct KODEAurora: View {
     }
 }
 
-/// App-icon brand mark: navy rounded square with the emerald gradient K.
+/// App-icon brand mark: Köz mürekkep zemin üzerinde köz–kayısı K.
 struct KODELogo: View {
     var size: CGFloat = 28
 
@@ -289,9 +289,10 @@ struct KODELoadingState: View {
 
     var body: some View {
         VStack(spacing: KODESpace.sm) {
-            ProgressView()
+            KODELogo(size: 36)
+            ProgressView().tint(Koz.apricot)
             Text(label)
-                .font(KODEType.caption)
+                .font(KozFont.body(12.5, relativeTo: .caption))
                 .foregroundStyle(model.palette.secondary)
         }
         .frame(maxWidth: .infinity, minHeight: 160)
@@ -768,7 +769,8 @@ struct KAvatar: View {
         let sparkChar = SparkStoreCatalog.character(forPreset: presetRaw)
         let shouldAnimateAvatar = !staticRender && avatarMotionAllowed && !model.settings.reduceMotion && (animated || presetRaw == AvatarPreset.spark.rawValue || sparkChar != nil)
         let shouldAnimateFrame = !staticRender && avatarMotionAllowed && !model.settings.reduceMotion && (animated || presetRaw == AvatarPreset.spark.rawValue || sparkChar != nil)
-        let avatarImage = model.avatarImage(personID: personID, name: name, callIdentity: callIdentity)
+        // Spark avatarı balonda kalır; profil fotoğrafı ayrı tutulur ve profil kartından açılır.
+        let avatarImage = SparkStoreCatalog.isSparkPremiumPreset(presetRaw) ? nil : model.avatarImage(personID: personID, name: name, callIdentity: callIdentity)
         // Spark characters (Mıstık, Kibritçi Duman, Tersyüz Pera) render as circular
         // badges inside the exact same avatar footprint everywhere (chats, feed, world, Alanlar).
         let showsSparkCharacterBadge = avatarImage == nil
@@ -813,6 +815,9 @@ struct KAvatar: View {
                         Image(uiImage: image)
                             .resizable()
                             .scaledToFill()
+                    } else if !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                              KODEAvatarStyle.from(preset: presetRaw) == .classicOne {
+                        KODEDefaultProfilePhoto()
                     } else if !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         KODEMascotAvatar(
                             style: KODEAvatarStyle.from(preset: presetRaw),

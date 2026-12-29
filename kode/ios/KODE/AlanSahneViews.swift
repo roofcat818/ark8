@@ -63,9 +63,9 @@ struct AlanCanliSahneView: View {
                     KozSegmented(
                         items: [
                             KozSegmentItem(id: true, title: "Alanlarım", icon: "hexagon", badge: model.showsAlanList ? 0 : max(0, model.alanUnreadTotal - model.alanUnreadCount(alan))),
-                            KozSegmentItem(id: false, title: alan.name, icon: "text.bubble")
+                            KozSegmentItem(id: false, title: segmentAlan(alan).name, icon: "text.bubble", isNew: showsNewBadge(segmentAlan(alan)))
                         ],
-                        selection: $model.showsAlanList
+                        selection: segmentSelection
                     )
                     .padding(.horizontal, 16)
                     .padding(.top, 6)
@@ -74,6 +74,12 @@ struct AlanCanliSahneView: View {
                         alanlarimList
                     } else {
                         sahne(alan: alan, room: room)
+                            .task(id: alan.id) {
+                                // Rozet açıldıktan kısa süre sonra kalkar.
+                                guard showsNewBadge(alan) else { return }
+                                try? await Task.sleep(nanoseconds: 2_500_000_000)
+                                if !Task.isCancelled { model.markLatestAlanSeen(alan.id) }
+                            }
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -179,6 +185,30 @@ struct AlanCanliSahneView: View {
         }
     }
 
+    /// Listede sağdaki sekme en son oluşturulan/katılınan Alan'ı gösterir; içerideyken açık Alan'ı.
+    private func segmentAlan(_ current: KodeAlan) -> KodeAlan {
+        model.showsAlanList ? (model.latestAlan ?? current) : current
+    }
+
+    private func showsNewBadge(_ item: KodeAlan) -> Bool {
+        model.latestAlanIsNew && model.latestAlanID == item.id
+    }
+
+    private var segmentSelection: Binding<Bool> {
+        Binding(
+            get: { model.showsAlanList },
+            set: { list in
+                if !list, model.showsAlanList, let latest = model.latestAlan {
+                    if selectedAlanID != latest.id {
+                        selectedAlanID = latest.id
+                        selectedRoomID = latest.chatRooms.first?.id ?? latest.rooms.first?.id
+                    }
+                }
+                model.showsAlanList = list
+            }
+        )
+    }
+
     private var seatedAlan: KodeAlan? {
         guard let id = model.hangoutAlanID else { return nil }
         return model.alanlar.first(where: { $0.id == id })
@@ -242,6 +272,7 @@ struct AlanCanliSahneView: View {
                                 .lineLimit(2)
                                 .multilineTextAlignment(.leading)
                                 .fixedSize(horizontal: false, vertical: true)
+                            if showsNewBadge(item) { KozNewBadge() }
                             if model.isAlanPinned(item.id) {
                                 Image(systemName: "pin.fill")
                                     .font(.system(size: 10))
@@ -510,7 +541,7 @@ struct AlanCanliSahneView: View {
         if let pending = model.pendingOpenAlanID, model.alanlar.contains(where: { $0.id == pending }) {
             selectedAlanID = pending
         } else if selectedAlanID == nil || model.alanlar.contains(where: { $0.id == selectedAlanID }) == false {
-            selectedAlanID = model.alanlar.first?.id
+            selectedAlanID = model.latestAlan?.id
         }
         if let pendingRoom = model.pendingOpenRoomID {
             selectedRoomID = pendingRoom
@@ -1244,6 +1275,8 @@ struct AlanGenelBakisSheet: View {
     @State private var addingRoom = false
     @State private var roomNameDraft = ""
     @State private var showAllMembers = false
+    @State private var roomToDelete: KodeAlanRoom?
+    @State private var swipedRoomID: String?
 
     private var liveAlan: KodeAlan {
         model.alanlar.first(where: { $0.id == alan.id }) ?? alan
@@ -1271,6 +1304,24 @@ struct AlanGenelBakisSheet: View {
         .sheet(isPresented: $showAllMembers) {
             AlanSahneMembersSheet(alan: liveAlan)
                 .environmentObject(model)
+        }
+        .alert(
+            "Odayı sil",
+            isPresented: Binding(get: { roomToDelete != nil }, set: { if !$0 { roomToDelete = nil; swipedRoomID = nil } }),
+            presenting: roomToDelete
+        ) { room in
+            Button("Sil", role: .destructive) {
+                model.deleteAlanRoom(alanID: liveAlan.id, roomID: room.id)
+                if selectedRoomID == room.id { selectedRoomID = liveAlan.chatRooms.first?.id }
+                roomToDelete = nil
+                swipedRoomID = nil
+            }
+            Button("Vazgeç", role: .cancel) {
+                roomToDelete = nil
+                swipedRoomID = nil
+            }
+        } message: { room in
+            Text("\(alanRoomDisplayName(room.name)) odası tüm üyelerden silinecek.")
         }
     }
 
@@ -1329,12 +1380,42 @@ struct AlanGenelBakisSheet: View {
                     if index > 0 {
                         Rectangle().fill(Koz.line).frame(height: 1)
                     }
-                    roomRow(room)
+                    deletableRoomRow(room)
                 }
             }
             .background(Koz.layer)
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Koz.line, lineWidth: 1))
+            if isAdmin, liveAlan.chatRooms.count > 1 {
+                Text("Odayı silmek için sola kaydır veya basılı tut.")
+                    .font(KozFont.body(11, relativeTo: .caption2))
+                    .foregroundStyle(Koz.dim)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func deletableRoomRow(_ room: KodeAlanRoom) -> some View {
+        if model.canDeleteAlanRoom(alan: liveAlan, roomID: room.id) {
+            AlanRoomSwipeRow(
+                isOpen: swipedRoomID == room.id,
+                onOpenChange: { open in
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                        if open { swipedRoomID = room.id } else if swipedRoomID == room.id { swipedRoomID = nil }
+                    }
+                },
+                onDelete: { roomToDelete = room }
+            ) {
+                roomRow(room)
+            }
+            .contextMenu {
+                Button(role: .destructive) { roomToDelete = room } label: {
+                    Label("Odayı sil", systemImage: "trash")
+                }
+            }
+            .accessibilityAction(named: "Odayı sil") { roomToDelete = room }
+        } else {
+            roomRow(room)
         }
     }
 

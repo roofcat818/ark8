@@ -304,6 +304,8 @@ final class SecureVault {
                         server: existing.rooms.map(\.id)
                     )
                     combined.rooms = roomOrder.compactMap { roomByID[$0] }
+                    combined.deletedRoomIDs = AlanRoomRules.mergeTombstones(existing.deletedRoomIDs, alan.deletedRoomIDs)
+                    combined.dropDeletedRooms()
                     if combined.sparkAvatarCharacter != nil {
                         combined.iconJPEG = nil
                     } else if combined.iconJPEG != nil {

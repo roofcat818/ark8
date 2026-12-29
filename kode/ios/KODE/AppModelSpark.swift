@@ -37,8 +37,7 @@ extension AppModel {
 
     /// The Spark character actively shown on the local user's profile avatar, if owned.
     var activeSparkCharacter: SparkCharacterID? {
-        guard profile.photoFile == nil,
-              let ch = profile.avatarPreset.sparkCharacter,
+        guard let ch = profile.avatarPreset.sparkCharacter,
               ownsSparkCharacter(ch) else { return nil }
         return ch
     }
@@ -207,7 +206,6 @@ extension AppModel {
     var usesSparkleMistikVibrationIcon: Bool {
         ownedSparkItems.contains(SparkStoreCatalog.mistikAvatarItemID)
             && profile.avatarPreset == .mistik
-            && profile.photoFile == nil
     }
 
     func usesMistikAvatar(personID: String? = nil, contact: Contact? = nil) -> Bool {

@@ -303,7 +303,7 @@ struct SparkStoreSheet: View {
     private func characterStoreCard(_ character: SparkCharacterID) -> some View {
         let itemID = character.storeItemID
         let owned = model.ownsSparkCharacter(character)
-        let using = owned && model.profile.avatarPreset.sparkCharacter == character && model.profile.photoFile == nil
+        let using = owned && model.profile.avatarPreset.sparkCharacter == character
         let catalogPrice = model.sparkCatalog.first(where: { $0.id == itemID })?.price ?? character.price
         let canAfford = model.sparkCount >= catalogPrice
         let isExpanded = expandedBundle == character
@@ -587,6 +587,7 @@ struct SparkStoreSheet: View {
                                 Image(sticker.assetName)
                                     .resizable()
                                     .scaledToFit()
+                                    .sakalLife(sticker.assetName)
                                     .frame(width: 44, height: 44)
                                 Text(sticker.caption)
                                     .font(.system(size: 9, weight: .medium))
@@ -614,7 +615,7 @@ struct SparkStoreSheet: View {
     private var classicSparkCard: some View {
         let itemID = SparkStoreCatalog.sparkAvatarItemID
         let owned = model.ownedSparkItems.contains(itemID)
-        let using = owned && model.profile.avatarPreset == .spark && model.profile.photoFile == nil
+        let using = owned && model.profile.avatarPreset == .spark
         let price = model.sparkCatalog.first(where: { $0.id == itemID })?.price ?? SparkStoreCatalog.sparkAvatarPrice
         let canAfford = model.sparkCount >= price
 
@@ -686,7 +687,7 @@ struct SparkStoreSheet: View {
         let owned = model.ownsSparkCharacter(ch)
         let selectedFrame = model.profile.frameStyle(for: ch)
         let selectedCard = owned ? model.profile.inviteCardStyle(for: ch) : .classic
-        let isUsingChar = owned && model.profile.avatarPreset.sparkCharacter == ch && model.profile.photoFile == nil
+        let isUsingChar = owned && model.profile.avatarPreset.sparkCharacter == ch
         let isPlaying = previewingRingtone == ch
         let accent = accentGradient(for: ch)
         let borderCol = borderColor(for: ch)
@@ -704,7 +705,7 @@ struct SparkStoreSheet: View {
                         ForEach(SparkCharacterID.allCases) { item in
                             let itemOwned = model.ownsSparkCharacter(item)
                             let selected = studioCharacter == item
-                            let activeProfile = itemOwned && model.profile.avatarPreset.sparkCharacter == item && model.profile.photoFile == nil
+                            let activeProfile = itemOwned && model.profile.avatarPreset.sparkCharacter == item
                             Button {
                                 studioCharacter = item
                                 if itemOwned {
@@ -959,6 +960,7 @@ Alan Arması: \(ch.alanEmblemTitle)
                                     Image(activeCallTheme.assetName)
                                         .resizable()
                                         .scaledToFill()
+                                        .sakalLife(activeCallTheme.assetName)
                                     Color(hex: "0C0F1B").opacity(0.28)
                                     VStack(spacing: 4) {
                                         SparkCharacterBadge(character: activeCallTheme.character, size: 42, animated: false, interactive: false)
@@ -998,6 +1000,7 @@ Alan Arması: \(ch.alanEmblemTitle)
                                                 Image(style.assetName)
                                                     .resizable()
                                                     .scaledToFill()
+                                                    .sakalLife(style.assetName)
                                             }
                                             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                                             .overlay(alignment: .topTrailing) {
@@ -1182,6 +1185,7 @@ Alan Arması: \(ch.alanEmblemTitle)
                             Image(sticker.assetName)
                                 .resizable()
                                 .scaledToFit()
+                                .sakalLife(sticker.assetName)
                                 .frame(width: 50, height: 50)
                             Text(sticker.caption)
                                 .font(.system(size: 9, weight: .semibold))

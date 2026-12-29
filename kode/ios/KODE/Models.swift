@@ -170,7 +170,7 @@ struct Contact: Identifiable, Codable, Equatable {
     }
 
     var effectiveSparkCharacter: SparkCharacterID? {
-        guard !avatarHidden, photoFile == nil else { return nil }
+        guard !avatarHidden else { return nil }
         return SparkStoreCatalog.character(forPreset: avatarPreset)
     }
 
@@ -798,7 +798,7 @@ struct ProfileState: Codable, Equatable {
     }
 
     var effectiveAvatarPose: Int? {
-        guard photoFile == nil, let ch = avatarPreset.sparkCharacter, ch.isOzel else { return nil }
+        guard let ch = avatarPreset.sparkCharacter, ch.isOzel else { return nil }
         return ozelPose(for: ch)
     }
 
@@ -810,7 +810,7 @@ struct ProfileState: Codable, Equatable {
     }
 
     func effectiveProfileCover(ownedItems: Set<String>) -> SparkProfileCoverStyle? {
-        guard photoFile == nil, let ch = avatarPreset.sparkCharacter else { return nil }
+        guard let ch = avatarPreset.sparkCharacter else { return nil }
         return SparkProfileCoverStyle.effectiveForOwner(
             selected: profileCoverStyle,
             enabled: profileCoverEnabled,
@@ -890,7 +890,7 @@ struct ProfileState: Codable, Equatable {
     ) -> SharedProfile {
         let activeCover = effectiveProfileCover(ownedItems: ownedSparkItems)
         let activeCallTheme = effectiveCallWallpaper(ownedItems: ownedSparkItems)
-        let isSparkChar = photoFile == nil && avatarPreset.sparkCharacter != nil
+        let isSparkChar = avatarPreset.sparkCharacter != nil
         var shared = ProfilePrivacy.outgoing(
             displayName: displayName,
             bio: ProfileNotes.shown(notes: notes, selected: selectedNoteIndex, bio: bio),

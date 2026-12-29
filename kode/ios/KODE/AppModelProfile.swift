@@ -15,10 +15,6 @@ extension AppModel {
         var cleaned = Self.compressProfilePhotoForBackup(MediaSanitizer.stripEXIF(from: data), maxBytes: 240_000)
             ?? MediaSanitizer.stripEXIF(from: data)
         if let old = profile.photoFile { vault.deleteBlob(old) }
-        if profile.avatarPreset.isSparkPremium {
-            profile.avatarPreset = .classicOne
-            profile.avatarSymbol = AvatarPreset.classicOne.symbol
-        }
         profile.photoFile = vault.writeBlob(cleaned, name: "avatar.sealed.jpg")
         MemoryZeroize.wipe(&cleaned)
         persist()
@@ -35,18 +31,18 @@ extension AppModel {
     }
 
     func contactImage(_ contact: Contact) -> UIImage? {
-        guard !contact.avatarHidden, !SparkStoreCatalog.isSparkPremiumPreset(contact.avatarPreset),
+        guard !contact.avatarHidden,
               let file = contact.photoFile, let data = vault.readBlob(file) else { return nil }
         return UIImage(data: data)
     }
 
     func profileThumbnail() -> Data? {
-        guard !profile.avatarPreset.isSparkPremium, let image = profileImage(), let data = image.jpegData(compressionQuality: 0.72) else { return nil }
+        guard let image = profileImage(), let data = image.jpegData(compressionQuality: 0.72) else { return nil }
         return MediaSanitizer.squareThumbnail(from: data, side: 96)
     }
 
     func profileImage() -> UIImage? {
-        guard !profile.avatarPreset.isSparkPremium, let file = profile.photoFile, let data = vault.readBlob(file) else { return nil }
+        guard let file = profile.photoFile, let data = vault.readBlob(file) else { return nil }
         return UIImage(data: data)
     }
 
@@ -141,8 +137,7 @@ extension AppModel {
     }
 
     private func memberAvatarImage(_ personID: String) -> UIImage? {
-        guard !SparkStoreCatalog.isSparkPremiumPreset(memberAvatarPreset[personID] ?? ""),
-              let file = memberAvatarFiles[personID], let data = vault.readBlob(file) else { return nil }
+        guard let file = memberAvatarFiles[personID], let data = vault.readBlob(file) else { return nil }
         return UIImage(data: data)
     }
 
@@ -256,10 +251,7 @@ extension AppModel {
         memberAvatarPreset[wire.id] = wire.preset
         if let frame = wire.frame { memberAvatarFrame[wire.id] = frame } else { memberAvatarFrame.removeValue(forKey: wire.id) }
         if let pose = wire.pose { memberAvatarPose[wire.id] = pose } else { memberAvatarPose.removeValue(forKey: wire.id) }
-        if SparkStoreCatalog.isSparkPremiumPreset(wire.preset) {
-            if let old = memberAvatarFiles[wire.id] { vault.deleteBlob(old) }
-            memberAvatarFiles.removeValue(forKey: wire.id)
-        } else if let b64 = wire.photoB64 {
+        if let b64 = wire.photoB64 {
             if b64.isEmpty {
                 if let old = memberAvatarFiles[wire.id] { vault.deleteBlob(old) }
                 memberAvatarFiles.removeValue(forKey: wire.id)
@@ -334,10 +326,7 @@ extension AppModel {
             } else if !SparkStoreCatalog.isSparkCharacterPreset(contact.avatarPreset) {
                 contact.callWallpaperStyle = nil
             }
-            if SparkStoreCatalog.isSparkPremiumPreset(contact.avatarPreset) {
-                if let old = contact.photoFile { vault.deleteBlob(old) }
-                contact.photoFile = nil
-            } else if let jpeg = shared.photoJPEG {
+            if let jpeg = shared.photoJPEG {
                 if jpeg.isEmpty {
                     if let old = contact.photoFile { vault.deleteBlob(old) }
                     contact.photoFile = nil
