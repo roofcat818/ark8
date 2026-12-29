@@ -1,0 +1,2 @@
+// Copy to GIPHY.local.xcconfig (git-ignored) and fill in the GIPHY API key.
+GIPHY_API_KEY =

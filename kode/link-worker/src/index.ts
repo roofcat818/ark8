@@ -1,10 +1,12 @@
+import { legalPath, renderLegal } from "./legal";
+
 export interface Env {
   KODE_RELAY_BASE?: string;
   KODE_LINK_BASE?: string;
 }
 
 const APP_ID = "R2LHCCP78B.app.kode.messenger.R2LHCCP78B";
-const RESERVED = new Set(["a", "l", "v1", "health", "invite", "meet", "group", "u", "alan"]);
+const RESERVED = new Set(["a", "l", "v1", "health", "invite", "meet", "group", "u", "alan", "gizlilik", "kvkk", "kosullar"]);
 
 export function normalizeAlan(raw: string): string {
   return raw.toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -51,6 +53,7 @@ function landing(opts: { title: string; detail: string; openURL: string }): stri
     <p style="margin:0 0 24px;color:#9EADC2">${opts.detail}</p>
     <a href="${opts.openURL}" style="display:inline-block;background:#22C55E;color:#0B111C;text-decoration:none;font-weight:700;padding:14px 22px;border-radius:14px">KODE’de aç</a>
     <p style="margin:18px 0 0"><a href="https://apps.apple.com/app/kode" style="color:#22C55E">App Store</a></p>
+    <p style="margin:12px 0 0;font-size:13px"><a href="/gizlilik" style="color:#9EADC2">Gizlilik</a> · <a href="/kvkk" style="color:#9EADC2">KVKK</a> · <a href="/kosullar" style="color:#9EADC2">Koşullar</a></p>
   </main>
 </body>
 </html>`;
@@ -74,13 +77,25 @@ export default {
     if (request.method !== "GET" && request.method !== "HEAD") {
       return new Response("method", { status: 405 });
     }
+    const legal = legalPath(url.pathname);
+    if (legal) {
+      return new Response(request.method === "HEAD" ? null : renderLegal(legal), {
+        status: 200,
+        headers: {
+          "content-type": "text/html; charset=utf-8",
+          "cache-control": "public, max-age=300",
+          "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'",
+          "x-content-type-options": "nosniff",
+        },
+      });
+    }
     const parsed = parsePath(url.pathname);
     if (!parsed) return new Response("not found", { status: 404, headers: { "cache-control": "no-store" } });
     if (parsed.kind === "aasa") {
       return new Response(JSON.stringify({
         applinks: {
           apps: [],
-          details: [{ appID: APP_ID, paths: ["/*", "/a/*"] }],
+          details: [{ appID: APP_ID, paths: ["NOT /gizlilik", "NOT /kvkk", "NOT /kosullar", "NOT /en/*", "/*", "/a/*"] }],
         },
       }), { status: 200, headers: { "content-type": "application/json", "cache-control": "no-store" } });
     }

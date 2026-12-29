@@ -13,10 +13,6 @@ export interface Env {
   TURN_KEY_API_TOKEN?: string;
   SFU_APP_ID?: string;
   SFU_APP_TOKEN?: string;
-  GIF_PROXY_SECRET?: string;
-  GIF_PROVIDER?: string;
-  GIPHY_API_KEY?: string;
-  KLIPY_API_KEY?: string;
   KODE_PUBLIC_BASE?: string;
   ALLOW_DEBUG_STATS?: string;
   TEST_NO_KEEPALIVE?: string;

@@ -375,6 +375,10 @@ extension AppModel {
 
     @discardableResult
     func publishCloseFriendsStory(caption: String, imageJPEG: Data?, alanInvite: KodeAlan? = nil) async -> Bool {
+        guard KodeLegal.termsAccepted else {
+            toast = "Paylaşmak için Kullanım Koşulları'nı kabul etmelisin"
+            return false
+        }
         let recipients = eligibleCloseFriends()
         guard !recipients.isEmpty else {
             toast = "Önce en az bir yakın arkadaş seç"

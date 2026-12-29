@@ -87,10 +87,10 @@ struct MainTabView: View {
             .presentationBackground(model.palette.background)
         }
         .sheet(isPresented: $model.showNewPost) {
-            NewPostView()
+            KodeTermsGate { NewPostView() }
         }
         .fullScreenCover(isPresented: $model.showStoryCreator) {
-            StoryCreatorView()
+            KodeTermsGate { StoryCreatorView() }
         }
         .sheet(isPresented: $model.showCallHistory) {
             CallsHistoryView()

@@ -101,7 +101,7 @@ struct SettingsHubView: View {
                     }
                     hubFooter("Önbellek temizliği mesajları silmez. Medya kasada kalır. Müzik üst çubuktaki nota düğmesinden açılır.")
 
-                    settingsCard("Yardım", keys: "sürüm lisans sorun hakkında") {
+                    settingsCard("Yardım", keys: "sürüm lisans sorun hakkında gizlilik kvkk koşullar yasal") {
                         hubLink("KODE nasıl çalışır", "questionmark.circle", value: "", tone: "94A3B8") { SettingsHelpView() }
                         KODEHairline()
                         hubLink("Sürüm ve lisanslar", "info.circle", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0", tone: "94A3B8") { AboutSettingsView() }
@@ -1019,11 +1019,8 @@ struct AboutSettingsView: View {
                     aboutRow("Yapı", Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1")
                 }
                 settingsFooter("Bu yapı TestFlight için hazırlanır. Yükleme ayrıca onay ister.")
-                KODEGroupedCard(title: "Lisanslar") {
-                    aboutRow("WebRTC", "BSD")
-                    KODEHairline()
-                    aboutRow("swift-crypto", "Apache 2.0")
-                }
+                KodeLegalSettingsCard()
+                OSSLicensesCard()
                 settingsFooter("Mesajlar uçtan uca şifrelenir. Sunucu düz metin görmez.")
                 Text("KODE · uçtan uca şifreli")
                     .font(KODEType.caption.weight(.semibold))

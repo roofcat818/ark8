@@ -92,12 +92,7 @@ extension AppModel {
     }
 
     func fetchGIFs(query: String) async -> [GIFItem] {
-        let path = query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "/v1/gifs" : "/v1/gifs"
-        let queryItems = query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? [:] : ["q": query]
-        guard let json = await relayGet(path: path, query: queryItems),
-              let raw = json["items"],
-              let data = try? JSONSerialization.data(withJSONObject: raw) else { return [] }
-        return (try? JSONDecoder().decode([GIFItem].self, from: data)) ?? []
+        await GiphyClient.shared.search(query).map(GIFItem.init)
     }
 
     func attachLinkPreview(url: String, text: String, contact: Contact, replyTo: String?) async {
@@ -217,7 +212,7 @@ extension AppModel {
             return
         }
         sendTextPlain(text, to: contact, replyTo: replyTo)
-        if settings.linkPreviews, let url = LinkPreviewDraft.firstURL(in: text), !text.contains("\n\n") {
+        if settings.linkPreviews, GIFProxy.ref(in: text) == nil, let url = LinkPreviewDraft.firstURL(in: text), !text.contains("\n\n") {
             Task { await self.attachLinkPreview(url: url, text: text, contact: contact, replyTo: replyTo) }
         }
     }

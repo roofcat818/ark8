@@ -51,6 +51,9 @@ targets:
           ONLY_ACTIVE_ARCH: YES
         Release:
           ONLY_ACTIVE_ARCH: NO
+    configFiles:
+      Debug: Config/GIPHY.xcconfig
+      Release: Config/GIPHY.xcconfig
     info:
       path: KODE/Info.plist
   KODEBroadcast:

@@ -417,8 +417,14 @@ final class GIFLoader {
         guard let url = URL(string: raw), let scheme = url.scheme?.lowercased(),
               scheme == "https" || scheme == "http" else { return nil }
         let session = self.session
+        let ref = GIFProxy.pendingRef(in: raw)
         let task = Task<GIFAnimation?, Never> {
-            guard let (data, response) = try? await session.data(from: url),
+            var target = url
+            if let ref {
+                guard let media = await GiphyClient.shared.mediaURL(for: ref), let direct = URL(string: media) else { return nil }
+                target = direct
+            }
+            guard let (data, response) = try? await session.data(from: target),
                   let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
                   !data.isEmpty, data.count <= 12 * 1024 * 1024 else { return nil }
             return await Task.detached(priority: .userInitiated) {

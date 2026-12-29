@@ -56,10 +56,6 @@ export const ALAN_MEMBERS_MAX = 50;
 
 export const SFU_JSON_MAX_BYTES = 256_000;
 export const SFU_SESSION_IDLE_MS = 45_000;
-export const GIF_MAX_BYTES = 6 * 1024 * 1024;
-export const GIF_PROXY_TTL_SEC = 7 * 24 * 60 * 60;
-export const GIPHY_MEDIA_CACHE_SEC = 24 * 60 * 60;
-export const GIPHY_MEDIA_MEMORY_BYTES = 24 * 1024 * 1024;
 export const SFU_API_BASE = "https://rtc.live.cloudflare.com/v1";
 
 export function isBucketSize(n: number): n is BucketSize {

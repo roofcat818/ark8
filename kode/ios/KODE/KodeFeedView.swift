@@ -8,6 +8,8 @@ struct KodeFeedView: View {
     @EnvironmentObject var model: AppModel
     @State private var selected: StoryPresentation?
     @State private var likesItem: KodeFeedItem?
+    @State private var reportItem: KodeFeedItem?
+    @State private var blockItem: KodeFeedItem?
 
     var body: some View {
         NavigationStack {
@@ -44,6 +46,7 @@ struct KodeFeedView: View {
             .kodeReadableWidth()
             .kodeTabRoot()
             .refreshable { await model.refreshFeed() }
+            .modifier(FeedSafetyDialogs(report: $reportItem, block: $blockItem))
             .background {
                 Color.clear
                     .sheet(item: $likesItem) { item in
@@ -333,6 +336,10 @@ struct KodeFeedView: View {
                         Button("Link kopyala") {
                             UIPasteboard.general.string = "kode://feed/\(item.id)"
                             model.toast = "Kopyalandı"
+                        }
+                        if item.authorID != model.kodeID {
+                            Button("Şikayet et", systemImage: "exclamationmark.triangle") { reportItem = item }
+                            Button("Engelle", systemImage: "hand.raised", role: .destructive) { blockItem = item }
                         }
                     } label: {
                         Image(systemName: "ellipsis")
@@ -1760,6 +1767,8 @@ struct StoryViewer: View {
     @State private var dragDown: CGFloat = 0
     @State private var showAudience = false
     @State private var showAuthorCard = false
+    @State private var reportItem: KodeFeedItem?
+    @State private var blockItem: KodeFeedItem?
     @State private var reply = ""
     @State private var showEmojiTray = false
     @State private var floatingEmoji: String? = nil
@@ -1860,6 +1869,20 @@ struct StoryViewer: View {
                         }
                     }
                     Spacer()
+                    if let live, live.authorID != model.kodeID {
+                        Menu {
+                            Button("Şikayet et", systemImage: "exclamationmark.triangle") { reportItem = live }
+                            Button("Engelle", systemImage: "hand.raised", role: .destructive) { blockItem = live }
+                        } label: {
+                            Image(systemName: "ellipsis")
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(.white)
+                                .frame(width: 36, height: 36)
+                                .background(.black.opacity(0.46))
+                                .clipShape(Circle())
+                        }
+                        .accessibilityLabel("Seçenekler")
+                    }
                     KCloseButton { dismiss() }
                 }
                 .padding(.horizontal, 16)
@@ -2006,13 +2029,14 @@ struct StoryViewer: View {
             }
             while progress < 1, !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 50_000_000)
-                if !paused && !showOwnEndCard && !showAudience && !showAuthorCard { progress += 0.01 }
+                if !paused && !showOwnEndCard && !showAudience && !showAuthorCard && reportItem == nil && blockItem == nil { progress += 0.01 }
             }
             if !Task.isCancelled, progress >= 1 { step(1) }
         }
         .sheet(isPresented: $showAudience) {
             if let live { StoryAudienceView(item: live) }
         }
+        .modifier(FeedSafetyDialogs(report: $reportItem, block: $blockItem) { dismiss() })
     }
 
     private func step(_ delta: Int) {

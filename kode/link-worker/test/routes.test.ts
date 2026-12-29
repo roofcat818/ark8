@@ -20,7 +20,7 @@ describe("KODE short-link worker", () => {
     expect(res.status).toBe(200);
     const body = await res.json() as { applinks: { details: Array<{ appID: string; paths: string[] }> } };
     expect(body.applinks.details[0]?.appID).toBe("R2LHCCP78B.app.kode.messenger.R2LHCCP78B");
-    expect(body.applinks.details[0]?.paths).toEqual(["/*", "/a/*"]);
+    expect(body.applinks.details[0]?.paths).toEqual(["NOT /gizlilik", "NOT /kvkk", "NOT /kosullar", "NOT /en/*", "/*", "/a/*"]);
   });
 
   it("renders a profile landing page with KODE’de aç", async () => {

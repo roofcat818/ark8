@@ -445,24 +445,27 @@ enum AppThemeKind: String, Codable, CaseIterable {
     var iconName: String { "AppIcon" }
 }
 
-struct GIFItem: Codable, Identifiable, Equatable {
+struct GIFItem: Identifiable, Equatable {
     var id: String
     var previewUrl: String
-    var mp4Url: String
+    var thumbUrl: String
     var title: String
+    var creator: String = ""
 
-    /// Stored in the message. A plain https URL to the stable route also renders on Build 32.
+    init(_ gif: GiphyGIF) {
+        id = gif.id
+        previewUrl = gif.mediaURL(GiphyRef.defaultRendition) ?? ""
+        thumbUrl = gif.mediaURL("fixed_height_small") ?? ""
+        title = gif.title
+        creator = gif.creator
+    }
+
+    /// Stored in the message: only the GIPHY id and rendition name.
     var sendURL: String {
-        let raw = previewUrl.isEmpty ? mp4Url : previewUrl
-        if let id = GIFProxy.giphyID(in: raw) { return GIFProxy.stableURL(id: id) }
-        return raw
+        previewUrl.isEmpty ? "" : GiphyRef(id: id).messageText
     }
 
-    var thumbURL: String {
-        let raw = previewUrl.isEmpty ? mp4Url : previewUrl
-        if let id = GIFProxy.giphyID(in: raw) { return GIFProxy.stableURL(id: id, rendition: "100.webp") }
-        return GIFProxy.displayURL(raw)
-    }
+    var thumbURL: String { thumbUrl.isEmpty ? previewUrl : thumbUrl }
 }
 
 struct IncomingBanner: Equatable {

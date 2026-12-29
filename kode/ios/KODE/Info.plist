@@ -101,6 +101,8 @@
 	</dict>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>GIPHYAPIKey</key>
+	<string>$(GIPHY_API_KEY)</string>
 	<key>KODEBundleIdentifier</key>
 	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 	<key>KODEAppGroup</key>

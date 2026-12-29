@@ -1333,7 +1333,7 @@ struct GIFDrawer: View {
                         if loading {
                             ProgressView()
                         } else {
-                            Text("GIF bulunamadı")
+                            Text(GiphyClient.shared.isConfigured ? "GIF bulunamadı" : "GIF şu an kullanılamıyor")
                                 .font(.footnote)
                                 .foregroundStyle(model.palette.secondary)
                         }
@@ -1349,9 +1349,7 @@ struct GIFDrawer: View {
                 }
             }
             .frame(maxHeight: 220)
-            Text("Powered by GIPHY")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(model.palette.secondary)
+            GiphyAttributionMark()
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(12)
@@ -1368,7 +1366,7 @@ struct GIFDrawer: View {
                 .overlay {
                     AnimatedGIFView(
                         url: item.thumbURL,
-                        fallbackURL: GIFProxy.displayURL(item.sendURL),
+                        fallbackURL: item.previewUrl,
                         fill: true,
                         maxPixel: 200,
                         budget: 2 * 1024 * 1024,
@@ -1376,6 +1374,18 @@ struct GIFDrawer: View {
                         retryable: false
                     )
                     .allowsHitTesting(false)
+                }
+                .overlay(alignment: .bottomLeading) {
+                    if !item.creator.isEmpty {
+                        Text(item.creator)
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 2)
+                            .background(Color.black.opacity(0.55))
+                            .allowsHitTesting(false)
+                    }
                 }
                 .clipped()
                 .clipShape(RoundedRectangle(cornerRadius: 10))
@@ -1402,9 +1412,31 @@ struct GIFDrawer: View {
 
 struct GIFBubble: View {
     let url: String
+    @State private var creator: String?
+
     var body: some View {
-        AnimatedGIFView(url: GIFProxy.displayURL(url))
+        let key = GIFProxy.displayURL(url)
+        AnimatedGIFView(url: key)
             .clipShape(RoundedRectangle(cornerRadius: 14))
+            .overlay(alignment: .bottomLeading) {
+                if let creator {
+                    Text(creator)
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(Color.black.opacity(0.55), in: Capsule())
+                        .padding(6)
+                        .allowsHitTesting(false)
+                }
+            }
+            .task(id: key) {
+                creator = nil
+                guard let ref = GIFProxy.ref(in: key) else { return }
+                _ = await GiphyClient.shared.mediaURL(for: ref)
+                creator = GiphyClient.shared.creator(for: ref.id)
+            }
     }
 }
 
@@ -1501,6 +1533,7 @@ struct AnimatedGIFView: View {
         }
         if retryable {
             Button {
+                if let ref = GIFProxy.ref(in: url) { GiphyClient.shared.forget(ref.id) }
                 failed = false
                 attempt += 1
             } label: {
@@ -1791,6 +1824,7 @@ struct ContactDetailSheet: View {
             }
             .confirmationDialog("Bildir", isPresented: $confirmReport, titleVisibility: .visible) {
                 Button("Bildir", role: .destructive) {
+                    model.reportTargetID = live.id
                     model.reportTarget = live.shownName
                     dismiss()
                 }

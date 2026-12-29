@@ -1,0 +1,45 @@
+[
+  {
+    "name": "WebRTC",
+    "license": "BSD 3-Clause",
+    "version": "150.7871.10",
+    "files": [
+      "WebRTC-LICENSE.txt",
+      "WebRTC-PATENTS.txt"
+    ]
+  },
+  {
+    "name": "WebRTC Specs",
+    "license": "MIT",
+    "version": "150.7871.10",
+    "files": [
+      "WebRTC-Specs-LICENSE.txt"
+    ]
+  },
+  {
+    "name": "swift-crypto",
+    "license": "Apache 2.0",
+    "version": "3.15.1",
+    "files": [
+      "swift-crypto-NOTICE.txt",
+      "swift-crypto-LICENSE.txt"
+    ]
+  },
+  {
+    "name": "swift-asn1",
+    "license": "Apache 2.0",
+    "version": "1.8.1",
+    "files": [
+      "swift-asn1-NOTICE.txt",
+      "swift-asn1-LICENSE.txt"
+    ]
+  },
+  {
+    "name": "Bricolage Grotesque, Onest, Geist Mono",
+    "license": "SIL OFL 1.1",
+    "version": "",
+    "files": [
+      "KODEFonts-OFL.txt"
+    ]
+  }
+]

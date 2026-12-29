@@ -3,6 +3,66 @@ import UIKit
 import MediaPlayer
 import KODECore
 
+/// Spotify branding per https://developer.spotify.com/documentation/design.
+enum SpotifyBrand {
+    static func isSpotify(_ track: NowPlayingTrack) -> Bool {
+        if track.source == "spotify" { return true }
+        guard track.source != "manual", let host = URL(string: track.url)?.host?.lowercased() else { return false }
+        return host == "spotify.com" || host.hasSuffix(".spotify.com")
+    }
+
+    static func link(_ track: NowPlayingTrack) -> URL? {
+        if let url = URL(string: track.url), url.scheme == "https", let host = url.host?.lowercased(),
+           host == "spotify.com" || host.hasSuffix(".spotify.com") {
+            return url
+        }
+        return URL(string: "https://open.spotify.com")
+    }
+
+    static func open(_ track: NowPlayingTrack) {
+        if let url = link(track) { UIApplication.shared.open(url) }
+    }
+
+    static func metadata(_ track: NowPlayingTrack) -> String {
+        track.artist.isEmpty ? track.title : "\(track.artist) – \(track.title)"
+    }
+
+    static func artwork(_ track: NowPlayingTrack) async -> UIImage? {
+        guard !track.url.isEmpty, var parts = URLComponents(string: "https://open.spotify.com/oembed") else { return nil }
+        parts.queryItems = [URLQueryItem(name: "url", value: track.url)]
+        guard let url = parts.url,
+              let (data, _) = try? await URLSession.shared.data(from: url),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let thumb = json["thumbnail_url"] as? String,
+              let imageURL = URL(string: thumb),
+              let (imageData, _) = try? await URLSession.shared.data(from: imageURL) else { return nil }
+        return UIImage(data: imageData)
+    }
+}
+
+/// Official white Spotify full logo. Minimum width 70pt.
+struct SpotifyLogoMark: View {
+    var body: some View {
+        Image("SpotifyLogo")
+            .resizable()
+            .scaledToFit()
+            .frame(width: 72)
+            .accessibilityLabel("Spotify")
+    }
+}
+
+/// Official white Spotify icon for tight spaces. Minimum 21pt.
+struct SpotifyIconMark: View {
+    var side: CGFloat = 21
+    var body: some View {
+        Image("SpotifyIcon")
+            .resizable()
+            .scaledToFit()
+            .frame(width: max(21, side), height: max(21, side))
+            .accessibilityLabel("Spotify")
+    }
+}
+
 struct NowPlayingLine: View {
     @EnvironmentObject var model: AppModel
     let track: NowPlayingTrack?
@@ -10,23 +70,89 @@ struct NowPlayingLine: View {
 
     var body: some View {
         if let track, track.isFresh {
+            let spotify = SpotifyBrand.isSpotify(track)
             Button {
                 jump = true
             } label: {
-                Text(track.line)
-                    .font(.caption2)
-                    .foregroundStyle(model.palette.accent)
-                    .lineLimit(1)
+                if spotify {
+                    HStack(spacing: 8) {
+                        SpotifyIconMark()
+                        Text(SpotifyBrand.metadata(track))
+                            .font(.caption2)
+                            .foregroundStyle(model.palette.text)
+                            .lineLimit(1)
+                    }
+                } else {
+                    Text(track.line)
+                        .font(.caption2)
+                        .foregroundStyle(model.palette.accent)
+                        .lineLimit(1)
+                }
             }
             .buttonStyle(KODEPressButtonStyle())
             .confirmationDialog(model.t("nowplaying.jump"), isPresented: $jump, titleVisibility: .visible) {
-                if let url = URL(string: track.url), !track.url.isEmpty {
+                if spotify {
+                    Button("Spotify'da aç") { SpotifyBrand.open(track) }
+                } else if let url = URL(string: track.url), !track.url.isEmpty {
                     Button(model.t("nowplaying.open")) {
                         UIApplication.shared.open(url)
                     }
                 }
                 Button(model.t("common.close"), role: .cancel) {}
+            } message: {
+                if spotify { Text(SpotifyBrand.metadata(track)) }
             }
+        }
+    }
+}
+
+/// Spotify track card: uncropped, static artwork with 4pt corners, the Spotify logo and a link back.
+struct SpotifyNowPlayingCard: View {
+    @EnvironmentObject var model: AppModel
+    let track: NowPlayingTrack
+    @State private var artwork: UIImage?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                if let artwork {
+                    Image(uiImage: artwork)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 56, height: 56)
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                        .accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(track.title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(model.palette.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if !track.artist.isEmpty {
+                        Text(track.artist)
+                            .font(.caption)
+                            .foregroundStyle(model.palette.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 12) {
+                SpotifyLogoMark()
+                Spacer(minLength: 8)
+                Button("Spotify'da aç") { SpotifyBrand.open(track) }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(model.palette.text)
+                    .buttonStyle(.borderless)
+            }
+        }
+        .padding(12)
+        .background(model.palette.elevated)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .task(id: track.url) {
+            artwork = nil
+            let image = await SpotifyBrand.artwork(track)
+            if !Task.isCancelled { artwork = image }
         }
     }
 }
@@ -38,43 +164,51 @@ struct OwnNowPlayingCard: View {
         if model.settings.nowPlayingSource != "off",
            let track = model.profile.nowPlaying,
            track.isFresh {
-            HStack(spacing: 12) {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Color(hex: "1DB954"))
-                    .frame(width: 48, height: 48)
-                    .overlay(
-                        Image(systemName: "music.note")
-                            .font(.headline)
-                            .foregroundStyle(.white)
-                    )
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Şu an çalıyor")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Color(hex: "1DB954"))
-                    Text(track.title)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(model.palette.text)
-                        .lineLimit(1)
-                    Text(track.artist.isEmpty ? track.source : track.artist)
-                        .font(.caption)
-                        .foregroundStyle(model.palette.secondary)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 0)
+            if SpotifyBrand.isSpotify(track) {
+                SpotifyNowPlayingCard(track: track)
+            } else {
+                genericCard(track)
             }
-            .padding(12)
-            .background(model.palette.elevated)
-            .overlay(alignment: .leading) {
-                Rectangle()
-                    .fill(Color(hex: "1DB954"))
-                    .frame(width: 3)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
+    }
+
+    private func genericCard(_ track: NowPlayingTrack) -> some View {
+        HStack(spacing: 12) {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(model.palette.accent)
+                .frame(width: 48, height: 48)
+                .overlay(
+                    Image(systemName: "music.note")
+                        .font(.headline)
+                        .foregroundStyle(model.palette.onAccent)
+                )
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Şu an çalıyor")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(model.palette.accent)
+                Text(track.title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(model.palette.text)
+                    .lineLimit(1)
+                Text(track.artist.isEmpty ? track.source : track.artist)
+                    .font(.caption)
+                    .foregroundStyle(model.palette.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .background(model.palette.elevated)
+        .overlay(alignment: .leading) {
+            Rectangle()
+                .fill(model.palette.accent)
+                .frame(width: 3)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
 
-/// Top-bar music control. Reads the already published now-playing track; it does not fetch Spotify.
+/// Top-bar music control. Spotify shows its icon here; the artwork lives on the Spotify card.
 struct NowPlayingTopButton: View {
     @EnvironmentObject var model: AppModel
     var side: CGFloat = 32
@@ -92,7 +226,9 @@ struct NowPlayingTopButton: View {
     var body: some View {
         Button { model.showNowPlaying = true } label: {
             ZStack {
-                if let artwork, track != nil {
+                if let track, SpotifyBrand.isSpotify(track) {
+                    SpotifyIconMark(side: min(24, side))
+                } else if let artwork, track != nil {
                     Image(uiImage: artwork)
                         .resizable()
                         .scaledToFill()
@@ -114,45 +250,17 @@ struct NowPlayingTopButton: View {
         }
         .buttonStyle(KODEPressButtonStyle())
         .accessibilityLabel("Müzik")
-        .task(id: track?.line ?? "") { await loadArtwork() }
+        .task(id: track?.line ?? "") { loadArtwork() }
         .onAppear {
             withAnimation(.linear(duration: 12).repeatForever(autoreverses: false)) { spin = true }
             withAnimation(.easeInOut(duration: 1.6).repeatForever(autoreverses: true)) { pulse = true }
         }
     }
 
-    private func loadArtwork() async {
+    private func loadArtwork() {
         artwork = nil
-        guard let track else { return }
-        if track.source == "manual" || track.source == "link" { return }
-        if track.source == "appleMusic", let image = appleArtwork() {
-            artwork = image
-            return
-        }
-        if track.source == "spotify", let url = spotifyOEmbedURL(track.url) {
-            artwork = await fetchArtwork(url)
-        }
-    }
-
-    private func appleArtwork() -> UIImage? {
-        let item = MPMusicPlayerController.systemMusicPlayer.nowPlayingItem
-        return item?.artwork?.image(at: CGSize(width: 84, height: 84))
-    }
-
-    private func spotifyOEmbedURL(_ trackURL: String) -> URL? {
-        guard !trackURL.isEmpty,
-              var parts = URLComponents(string: "https://open.spotify.com/oembed") else { return nil }
-        parts.queryItems = [URLQueryItem(name: "url", value: trackURL)]
-        return parts.url
-    }
-
-    private func fetchArtwork(_ url: URL) async -> UIImage? {
-        guard let (data, _) = try? await URLSession.shared.data(from: url),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let thumb = json["thumbnail_url"] as? String,
-              let imageURL = URL(string: thumb),
-              let (imageData, _) = try? await URLSession.shared.data(from: imageURL) else { return nil }
-        return UIImage(data: imageData)
+        guard let track, track.source == "appleMusic" else { return }
+        artwork = MPMusicPlayerController.systemMusicPlayer.nowPlayingItem?.artwork?.image(at: CGSize(width: 84, height: 84))
     }
 }
 
