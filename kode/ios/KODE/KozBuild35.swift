@@ -662,10 +662,24 @@ struct SparkPackDetailSheet: View {
 struct KozLevelBadge: View {
     let level: Int
     var size: CGFloat = 40
+    /// Spark avatar açıkken amblem o karakterin paletini ve motifini alır. Yoksa mevcut amblem kalır.
+    var character: SparkCharacterID? = nil
+    var animated: Bool = true
 
     private var tier: LevelBadgeTier { LevelBadgeTier.tier(for: level) }
 
     private var colors: [Color] {
+        if let character {
+            let accents = character.accentColors
+            switch tier {
+            case .ember, .spark:
+                return [accents[0], accents[min(1, accents.count - 1)]]
+            case .bronze, .silver:
+                return accents
+            case .gold, .legend:
+                return accents + [Color(hex: "FFE7A8")]
+            }
+        }
         switch tier {
         case .ember: return [Color(hex: "C9B8A6"), Color(hex: "8C7A6B")]
         case .spark: return [Koz.apricot, Koz.ember]
@@ -680,48 +694,260 @@ struct KozLevelBadge: View {
         let rank = tier.rawValue
         let metal = LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
         let shape = Koz.fold(size * 0.34, sharp: size * 0.1)
-        ZStack {
-            if rank >= 3 {
-                ForEach([-1.0, 1.0], id: \.self) { side in
-                    SparkEmblemShape()
-                        .fill(metal)
-                        .frame(width: size * 0.34, height: size * 0.34)
+        let motion = animated && character != nil && rank >= 1
+        TimelineView(.animation(minimumInterval: motion ? 1.0 / 24.0 : 10, paused: !motion)) { timeline in
+            let t = motion ? timeline.date.timeIntervalSinceReferenceDate : 0
+            let pulse = motion ? (0.5 + 0.5 * sin(t * (rank >= 4 ? 2.4 : 1.6))) : 0.35
+            ZStack {
+                if rank >= 3 {
+                    ForEach([-1.0, 1.0], id: \.self) { side in
+                        Group {
+                            if let character {
+                                SparkLevelMotif(character: character, rank: rank, phase: t)
+                                    .frame(width: size * 0.36, height: size * 0.36)
+                            } else {
+                                SparkEmblemShape()
+                                    .fill(metal)
+                                    .frame(width: size * 0.34, height: size * 0.34)
+                            }
+                        }
                         .offset(x: CGFloat(side) * size * 0.66)
-                }
-            }
-            shape
-                .fill(Koz.ink)
-                .overlay(shape.fill(colors[0].opacity(0.10 + Double(rank) * 0.03)))
-                .overlay(shape.stroke(metal, lineWidth: 2 + CGFloat(rank) * 0.35))
-                .overlay {
-                    if rank >= 2 {
-                        shape.inset(by: 3.5).stroke(colors[0].opacity(0.45), lineWidth: 0.8)
+                        .opacity(0.75 + 0.25 * pulse)
                     }
                 }
-                .frame(width: size * 1.18, height: size * 0.86)
-            HStack(spacing: 2) {
-                Text("SV")
-                    .font(KozFont.mono(size * 0.22, weight: .semibold))
-                    .foregroundStyle(colors[0])
-                Text("\(level)")
-                    .font(KozFont.display(size * 0.46))
-                    .foregroundStyle(Koz.paper)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
+                shape
+                    .fill(Koz.ink)
+                    .overlay(shape.fill(colors[0].opacity(0.10 + Double(rank) * 0.03 + (character == nil ? 0 : 0.06 * pulse))))
+                    .overlay(shape.stroke(metal, lineWidth: 2 + CGFloat(rank) * 0.35))
+                    .overlay {
+                        if rank >= 2 {
+                            shape.inset(by: 3.5).stroke(colors[0].opacity(0.45), lineWidth: 0.8)
+                        }
+                    }
+                    .overlay {
+                        if let character, rank >= 4 {
+                            shape.inset(by: 1.2)
+                                .stroke(colors[min(1, colors.count - 1)].opacity(0.35 + 0.35 * pulse), lineWidth: 1.1)
+                        }
+                    }
+                    .frame(width: size * 1.18, height: size * 0.86)
+                HStack(spacing: 2) {
+                    if let character {
+                        SparkLevelMotif(character: character, rank: rank, phase: t)
+                            .frame(width: size * 0.28, height: size * 0.28)
+                    }
+                    Text("SV")
+                        .font(KozFont.mono(size * 0.22, weight: .semibold))
+                        .foregroundStyle(colors[0])
+                    Text("\(level)")
+                        .font(KozFont.display(size * 0.46))
+                        .foregroundStyle(Koz.paper)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                }
+                .frame(width: size * (character == nil ? 1.0 : 1.12))
+                if rank >= 4 {
+                    Image(systemName: rank >= 5 ? "crown.fill" : "star.fill")
+                        .font(.system(size: size * 0.28, weight: .bold))
+                        .foregroundStyle(metal)
+                        .offset(y: -size * 0.5)
+                        .shadow(color: colors[0].opacity(character == nil ? 0 : 0.55 * pulse), radius: character == nil ? 0 : 4)
+                }
+                if let character, rank >= 5 {
+                    SparkLevelMotif(character: character, rank: rank, phase: t + 0.8)
+                        .frame(width: size * 0.22, height: size * 0.22)
+                        .offset(x: size * 0.52, y: -size * 0.42)
+                        .opacity(0.9)
+                }
             }
-            .frame(width: size * 1.0)
-            if rank >= 4 {
-                Image(systemName: rank >= 5 ? "crown.fill" : "star.fill")
-                    .font(.system(size: size * 0.28, weight: .bold))
-                    .foregroundStyle(metal)
-                    .offset(y: -size * 0.5)
-            }
+            .frame(width: size * 1.7, height: size * 1.1)
+            .shadow(
+                color: colors[colors.count - 1].opacity(rank == 0 ? 0 : 0.25 + Double(rank) * 0.1 + (character == nil ? 0 : 0.18 * pulse)),
+                radius: CGFloat(rank) * 2.2 + (character == nil ? 0 : CGFloat(pulse) * 2)
+            )
         }
-        .frame(width: size * 1.7, height: size * 1.1)
-        .shadow(color: colors[colors.count - 1].opacity(rank == 0 ? 0 : 0.25 + Double(rank) * 0.1), radius: CGFloat(rank) * 2.2)
         .allowsHitTesting(false)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Seviye \(level), \(ProfileLevelCalculator.title(for: level))")
+        .accessibilityLabel(accessibilityText)
+    }
+
+    private var accessibilityText: String {
+        let base = "Seviye \(level), \(ProfileLevelCalculator.title(for: level))"
+        if let character { return "\(base), \(character.displayName)" }
+        return base
+    }
+}
+
+/// Paket motifleri. Hepsi SwiftUI çizimi; yeni görsel yok.
+private struct SparkLevelMotif: View {
+    let character: SparkCharacterID
+    let rank: Int
+    let phase: Double
+
+    var body: some View {
+        Canvas { context, canvas in
+            let rect = CGRect(origin: .zero, size: canvas)
+            let colors = character.accentColors
+            let primary = colors[0]
+            let secondary = colors[min(1, colors.count - 1)]
+            switch character {
+            case .kaptan:
+                drawKaptan(context: &context, rect: rect, primary: primary, secondary: secondary)
+            case .yanki:
+                drawYanki(context: &context, rect: rect, primary: primary, secondary: secondary)
+            case .lop:
+                drawLop(context: &context, rect: rect, primary: primary, secondary: secondary)
+            case .minder:
+                drawMinder(context: &context, rect: rect, primary: primary, secondary: secondary)
+            case .sakal:
+                drawSakal(context: &context, rect: rect, primary: primary, secondary: secondary)
+            case .mistik:
+                drawMistik(context: &context, rect: rect, primary: primary, secondary: secondary)
+            case .duman:
+                drawDuman(context: &context, rect: rect, primary: primary, secondary: secondary)
+            case .pera:
+                drawPera(context: &context, rect: rect, primary: primary, secondary: secondary)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func drawKaptan(context: inout GraphicsContext, rect: CGRect, primary: Color, secondary: Color) {
+        let w = rect.width
+        let h = rect.height
+        var boat = Path()
+        boat.move(to: CGPoint(x: w * 0.12, y: h * 0.62))
+        boat.addLine(to: CGPoint(x: w * 0.88, y: h * 0.62))
+        boat.addLine(to: CGPoint(x: w * 0.72, y: h * 0.86))
+        boat.addLine(to: CGPoint(x: w * 0.28, y: h * 0.86))
+        boat.closeSubpath()
+        context.fill(boat, with: .color(primary))
+        var sail = Path()
+        sail.move(to: CGPoint(x: w * 0.50, y: h * 0.16))
+        sail.addLine(to: CGPoint(x: w * 0.50, y: h * 0.60))
+        sail.addLine(to: CGPoint(x: w * 0.78, y: h * 0.60))
+        sail.closeSubpath()
+        context.fill(sail, with: .color(secondary.opacity(0.95)))
+        if rank >= 2 {
+            let keyW = w * 0.10
+            for i in 0..<3 {
+                let key = CGRect(x: w * 0.16 + CGFloat(i) * keyW * 1.15, y: h * 0.40, width: keyW, height: h * 0.16)
+                context.fill(Path(roundedRect: key, cornerRadius: 1), with: .color(i == 1 ? secondary : Color.white.opacity(0.9)))
+            }
+        }
+    }
+
+    private func drawYanki(context: inout GraphicsContext, rect: CGRect, primary: Color, secondary: Color) {
+        let rings = rank >= 4 ? 3 : (rank >= 2 ? 2 : 1)
+        let drift = CGFloat(sin(phase * 1.8)) * rect.width * 0.03
+        for i in 0..<rings {
+            let inset = rect.width * (0.12 + CGFloat(i) * 0.16)
+            let ring = rect.insetBy(dx: inset, dy: inset).offsetBy(dx: drift, dy: 0)
+            context.stroke(Path(ellipseIn: ring), with: .color((i == 1 ? secondary : primary).opacity(0.95 - Double(i) * 0.18)), lineWidth: max(1, rect.width * 0.07))
+        }
+    }
+
+    private func drawLop(context: inout GraphicsContext, rect: CGRect, primary: Color, secondary: Color) {
+        var curl = Path()
+        let c = CGPoint(x: rect.midX, y: rect.midY)
+        curl.move(to: CGPoint(x: rect.minX + rect.width * 0.18, y: rect.midY))
+        curl.addCurve(
+            to: CGPoint(x: rect.maxX - rect.width * 0.16, y: rect.midY + rect.height * 0.08),
+            control1: CGPoint(x: rect.minX, y: rect.minY),
+            control2: CGPoint(x: rect.maxX, y: rect.maxY)
+        )
+        context.stroke(curl, with: .color(primary), style: StrokeStyle(lineWidth: max(1.4, rect.width * 0.12), lineCap: .round))
+        if rank >= 2 {
+            context.fill(Path(ellipseIn: CGRect(x: c.x - rect.width * 0.08, y: c.y - rect.height * 0.08, width: rect.width * 0.16, height: rect.height * 0.16)), with: .color(secondary))
+        }
+        if rank >= 4 {
+            var branch = Path()
+            branch.move(to: CGPoint(x: rect.midX, y: rect.midY))
+            branch.addQuadCurve(to: CGPoint(x: rect.maxX - 2, y: rect.minY + 3), control: CGPoint(x: rect.maxX, y: rect.midY))
+            context.stroke(branch, with: .color(secondary.opacity(0.9)), style: StrokeStyle(lineWidth: max(1, rect.width * 0.07), lineCap: .round))
+        }
+    }
+
+    private func drawMinder(context: inout GraphicsContext, rect: CGRect, primary: Color, secondary: Color) {
+        let sole = CGRect(x: rect.midX - rect.width * 0.18, y: rect.midY - rect.height * 0.06, width: rect.width * 0.36, height: rect.height * 0.46)
+        context.fill(Path(ellipseIn: sole), with: .color(primary))
+        let toes = rank >= 3 ? 4 : 3
+        for i in 0..<toes {
+            let x = rect.minX + rect.width * (0.22 + CGFloat(i) * 0.16)
+            let toe = CGRect(x: x, y: rect.minY + rect.height * 0.16, width: rect.width * 0.13, height: rect.height * 0.16)
+            context.fill(Path(ellipseIn: toe), with: .color(i == 1 ? secondary : primary.opacity(0.9)))
+        }
+    }
+
+    private func drawSakal(context: inout GraphicsContext, rect: CGRect, primary: Color, secondary: Color) {
+        let fruit = CGRect(x: rect.midX - rect.width * 0.28, y: rect.midY - rect.height * 0.08, width: rect.width * 0.56, height: rect.height * 0.50)
+        context.fill(Path(ellipseIn: fruit), with: .color(primary))
+        context.fill(Path(ellipseIn: CGRect(x: rect.midX - rect.width * 0.06, y: fruit.minY - rect.height * 0.08, width: rect.width * 0.16, height: rect.height * 0.12)), with: .color(secondary))
+        if rank >= 2 {
+            var steam = Path()
+            let sway = CGFloat(sin(phase * 2.1)) * rect.width * 0.04
+            steam.move(to: CGPoint(x: rect.midX + sway, y: fruit.minY - 1))
+            steam.addCurve(
+                to: CGPoint(x: rect.midX - sway, y: rect.minY + 1),
+                control1: CGPoint(x: rect.midX + rect.width * 0.16, y: rect.midY - rect.height * 0.18),
+                control2: CGPoint(x: rect.midX - rect.width * 0.14, y: rect.minY + rect.height * 0.16)
+            )
+            context.stroke(steam, with: .color(Color.white.opacity(0.85)), style: StrokeStyle(lineWidth: max(1, rect.width * 0.06), lineCap: .round))
+        }
+    }
+
+    private func drawMistik(context: inout GraphicsContext, rect: CGRect, primary: Color, secondary: Color) {
+        var star = Path()
+        let c = CGPoint(x: rect.midX, y: rect.midY)
+        let outer = rect.width * 0.42
+        let inner = rect.width * 0.16
+        for i in 0..<8 {
+            let angle = Double(i) * .pi / 4 - .pi / 2
+            let radius = i.isMultiple(of: 2) ? outer : inner
+            let point = CGPoint(x: c.x + CGFloat(cos(angle)) * radius, y: c.y + CGFloat(sin(angle)) * radius)
+            if i == 0 { star.move(to: point) } else { star.addLine(to: point) }
+        }
+        star.closeSubpath()
+        context.fill(star, with: .color(primary))
+        if rank >= 3 {
+            context.fill(Path(ellipseIn: CGRect(x: c.x - inner * 0.45, y: c.y - inner * 0.45, width: inner * 0.9, height: inner * 0.9)), with: .color(secondary))
+        }
+    }
+
+    private func drawDuman(context: inout GraphicsContext, rect: CGRect, primary: Color, secondary: Color) {
+        var stick = Path()
+        stick.move(to: CGPoint(x: rect.midX, y: rect.maxY - 1))
+        stick.addLine(to: CGPoint(x: rect.midX, y: rect.midY))
+        context.stroke(stick, with: .color(Color(hex: "F3E8D8")), style: StrokeStyle(lineWidth: max(1.2, rect.width * 0.08), lineCap: .round))
+        var flame = Path()
+        flame.move(to: CGPoint(x: rect.midX, y: rect.minY + rect.height * 0.08))
+        flame.addQuadCurve(to: CGPoint(x: rect.midX, y: rect.midY + 1), control: CGPoint(x: rect.maxX - 1, y: rect.midY - rect.height * 0.05))
+        flame.addQuadCurve(to: CGPoint(x: rect.midX, y: rect.minY + rect.height * 0.08), control: CGPoint(x: rect.minX + 1, y: rect.midY - rect.height * 0.05))
+        context.fill(flame, with: .color(primary))
+        if rank >= 2 {
+            var smoke = Path()
+            smoke.move(to: CGPoint(x: rect.midX, y: rect.minY + rect.height * 0.2))
+            smoke.addCurve(
+                to: CGPoint(x: rect.maxX - 2, y: rect.minY + 1),
+                control1: CGPoint(x: rect.midX + rect.width * 0.2, y: rect.minY),
+                control2: CGPoint(x: rect.maxX, y: rect.minY + rect.height * 0.22)
+            )
+            context.stroke(smoke, with: .color(secondary.opacity(0.9)), style: StrokeStyle(lineWidth: max(1, rect.width * 0.06), lineCap: .round))
+        }
+    }
+
+    private func drawPera(context: inout GraphicsContext, rect: CGRect, primary: Color, secondary: Color) {
+        var left = Path()
+        left.addArc(center: CGPoint(x: rect.midX, y: rect.midY), radius: rect.width * 0.34, startAngle: .degrees(90), endAngle: .degrees(270), clockwise: false)
+        left.closeSubpath()
+        context.fill(left, with: .color(primary))
+        var right = Path()
+        right.addArc(center: CGPoint(x: rect.midX, y: rect.midY), radius: rect.width * 0.34, startAngle: .degrees(-90), endAngle: .degrees(90), clockwise: false)
+        right.closeSubpath()
+        context.fill(right, with: .color(secondary.opacity(0.95)))
+        if rank >= 3 {
+            context.stroke(Path(ellipseIn: rect.insetBy(dx: rect.width * 0.16, dy: rect.height * 0.16)), with: .color(Color.white.opacity(0.7)), lineWidth: 1)
+        }
     }
 }
 

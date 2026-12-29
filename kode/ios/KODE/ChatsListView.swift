@@ -290,15 +290,11 @@ struct ChatsListView: View {
                 }
             }
             .overlay(alignment: .bottomTrailing) {
-                Menu {
-                    Button("Yeni sohbet") {
-                        if inHub { model.chatsHubSection = .people } else { showContacts = true }
-                    }
-                    Button("Yeni grup") { showCreateGroup = true }
+                Button {
+                    KODEHaptics.tap()
+                    showCreateGroup = true
                 } label: {
-                    Image(systemName: "plus")
-                        .font(.title2.weight(.bold))
-                        .foregroundStyle(Color(hex: "1E1420"))
+                    KozNewGroupGlyph(size: 28)
                         .frame(width: 56, height: 56)
                         .background(
                             LinearGradient(
@@ -311,9 +307,10 @@ struct ChatsListView: View {
                         .overlay(Circle().stroke(Color(hex: "FFB36B").opacity(0.45), lineWidth: 1))
                         .shadow(color: model.palette.accent.opacity(0.32), radius: 12, y: 4)
                 }
+                .buttonStyle(KODEPressButtonStyle())
                 .padding(.trailing, 18)
                 .padding(.bottom, 18)
-                .accessibilityLabel("Yeni")
+                .accessibilityLabel("Yeni grup")
             }
             .sheet(isPresented: $showAddFriend) {
                 AddFriendSheet()
@@ -812,6 +809,44 @@ struct ArchivedChatsList: View {
         withAnimation {
             model.setArchived(contact, false)
         }
+    }
+}
+
+/// İki kişi ve küçük bir kıvılcım. Sekme çubuğundaki paylaş düğmesinden ayrı durur.
+struct KozNewGroupGlyph: View {
+    var size: CGFloat = 28
+
+    var body: some View {
+        Canvas { context, canvas in
+            let s = min(canvas.width, canvas.height)
+            let ink = Color(hex: "1E1420")
+            func person(cx: CGFloat, cy: CGFloat, scale: CGFloat) {
+                let head = CGRect(x: cx - s * 0.11 * scale, y: cy - s * 0.28 * scale, width: s * 0.22 * scale, height: s * 0.22 * scale)
+                context.fill(Path(ellipseIn: head), with: .color(ink))
+                var body = Path()
+                body.addRoundedRect(
+                    in: CGRect(x: cx - s * 0.18 * scale, y: cy - s * 0.02 * scale, width: s * 0.36 * scale, height: s * 0.28 * scale),
+                    cornerSize: CGSize(width: s * 0.12 * scale, height: s * 0.12 * scale)
+                )
+                context.fill(body, with: .color(ink))
+            }
+            person(cx: s * 0.36, cy: s * 0.50, scale: 0.92)
+            person(cx: s * 0.62, cy: s * 0.54, scale: 1.0)
+            var spark = Path()
+            let c = CGPoint(x: s * 0.78, y: s * 0.24)
+            let outer = s * 0.13
+            let inner = s * 0.045
+            for i in 0..<8 {
+                let angle = Double(i) * .pi / 4 - .pi / 2
+                let radius = i.isMultiple(of: 2) ? outer : inner
+                let point = CGPoint(x: c.x + CGFloat(cos(angle)) * radius, y: c.y + CGFloat(sin(angle)) * radius)
+                if i == 0 { spark.move(to: point) } else { spark.addLine(to: point) }
+            }
+            spark.closeSubpath()
+            context.fill(spark, with: .color(ink))
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
     }
 }
 

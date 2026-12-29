@@ -377,7 +377,7 @@ struct SettingsHubView: View {
                     .offset(x: -6, y: -6)
                 }
                 .overlay(alignment: .bottom) {
-                    KozLevelBadge(level: model.questState.level, size: 40)
+                    KozLevelBadge(level: model.questState.level, size: 40, character: sparkChar, animated: motionAllowed)
                         .offset(y: 8)
                 }
                 .padding(.bottom, 6)
@@ -409,7 +409,7 @@ struct SettingsHubView: View {
                         .offset(x: 14, y: 14)
                     }
                     .overlay(alignment: .bottom) {
-                        KozLevelBadge(level: model.questState.level, size: 34)
+                        KozLevelBadge(level: model.questState.level, size: 34, character: nil, animated: false)
                             .offset(y: 18)
                     }
                 }
