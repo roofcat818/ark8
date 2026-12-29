@@ -394,6 +394,7 @@ struct AlanHangoutBar: View {
 struct VoiceCallView: View {
     @EnvironmentObject var model: AppModel
     let call: CallRecord
+    var onCollapseToCard: (() -> Void)? = nil
     @State private var showAddParticipant = false
     @State private var showParticipants = false
     @State private var showExpandedScreenShare = false
@@ -438,9 +439,13 @@ struct VoiceCallView: View {
                 // Top bar
                 HStack(spacing: 10) {
                     KODEIconButton(systemName: "chevron.down") {
-                        model.callMinimized = true
+                        if let onCollapseToCard, !groupCall, !call.contactID.hasPrefix("a:"), !model.callCameraOn, !model.remoteWebRTCVideo {
+                            onCollapseToCard()
+                        } else {
+                            model.callMinimized = true
+                        }
                     }
-                    .accessibilityLabel("Aramayı küçült")
+                    .accessibilityLabel(groupCall || call.contactID.hasPrefix("a:") ? "Aramayı küçült" : "Arama kartına dön")
                     Spacer()
                     if remoteScreenActive {
                         Button {
@@ -487,25 +492,28 @@ struct VoiceCallView: View {
                 if groupCall, !videoActive {
                     groupCallGrid
                 } else {
-                    if let sparkCallChar {
-                        SparkCallStageView(
-                            character: sparkCallChar,
-                            size: 172,
-                            quiet: model.pausesAmbientMotion,
-                            ringing: !settled,
-                            settled: settled,
-                            speaking: remoteSpeaking,
-                            ozelPose: contact?.avatarPose ?? 0,
-                            ozelFrame: SparkFrameStyle.resolved(contact?.avatarFrame, for: sparkCallChar)
-                        )
-                    } else if !videoActive {
-                        KAvatar(
-                            name: contact?.shownName ?? call.contactName,
-                            personID: call.contactID,
-                            size: 112,
-                            speaking: remoteSpeaking,
-                            animated: !model.pausesAmbientMotion
-                        )
+                    if !groupCall, !videoActive {
+                        if let sparkCallChar {
+                            SparkCallStageView(
+                                character: sparkCallChar,
+                                size: 54,
+                                quiet: model.pausesAmbientMotion,
+                                ringing: !settled,
+                                settled: settled,
+                                speaking: remoteSpeaking,
+                                ozelPose: contact?.avatarPose ?? 0,
+                                ozelFrame: SparkFrameStyle.resolved(contact?.avatarFrame, for: sparkCallChar)
+                            )
+                            .frame(width: 62, height: 62)
+                        } else {
+                            KAvatar(
+                                name: contact?.shownName ?? call.contactName,
+                                personID: call.contactID,
+                                size: 52,
+                                speaking: remoteSpeaking,
+                                animated: !model.pausesAmbientMotion
+                            )
+                        }
                     }
                     Text(call.contactName)
                         .font(.largeTitle.weight(.semibold))
@@ -581,7 +589,7 @@ struct VoiceCallView: View {
                     )
                 }
 
-                Spacer(minLength: 8)
+                Spacer(minLength: groupCall || call.contactID.hasPrefix("a:") ? 8 : 2)
             }
             .padding(.horizontal, 20)
 
@@ -648,34 +656,43 @@ struct VoiceCallView: View {
                     toggle("Mikrofon", model.callMuted || model.callEngine.muted, (model.callMuted || model.callEngine.muted) ? "mic.slash.fill" : "mic.fill") {
                         model.setCallMuted(!model.callMuted)
                     }
-                    toggle("Kamera", model.callCameraOn, model.callCameraOn ? "video.fill" : "video.slash") {
-                        model.toggleCallCamera()
-                    }
-                    if model.callCameraOn {
-                        toggle("Çevir", false, "camera.rotate") { model.flipCallCamera() }
-                    }
                     if call.contactID.hasPrefix("g:") || call.contactID.hasPrefix("a:") {
+                        toggle("Kamera", model.callCameraOn, model.callCameraOn ? "video.fill" : "video.slash") {
+                            model.toggleCallCamera()
+                        }
+                        if model.callCameraOn {
+                            toggle("Çevir", false, "camera.rotate") { model.flipCallCamera() }
+                        }
                         toggle("Ekle", false, "person.badge.plus") { showAddParticipant = true }
-                    }
-                    if KODEFeatureFlags.screenSharingEnabled {
-                        ZStack {
-                            toggle("Ekran", model.callScreenOn, model.callScreenOn ? "rectangle.on.rectangle.fill" : "rectangle.on.rectangle") {
-                                model.toggleCallScreenShare()
-                            }
-                            if model.callScreenOn {
-                                BroadcastPickerButton()
-                                    .frame(width: 52, height: 52)
-                                    .opacity(0.02)
+                        if KODEFeatureFlags.screenSharingEnabled {
+                            ZStack {
+                                toggle("Ekran", model.callScreenOn, model.callScreenOn ? "rectangle.on.rectangle.fill" : "rectangle.on.rectangle") {
+                                    model.toggleCallScreenShare()
+                                }
+                                if model.callScreenOn {
+                                    BroadcastPickerButton()
+                                        .frame(width: 52, height: 52)
+                                        .opacity(0.02)
+                                }
                             }
                         }
+                        CallAudioRouteButton()
+                        toggle("Sessiz", model.callDeafened, model.callDeafened ? "speaker.slash.fill" : "speaker.wave.2") {
+                            model.toggleCallDeafened()
+                        }
+                        CallChatButton()
+                    } else {
+                        CallAudioRouteButton()
+                        CallChatButton()
+                        toggle("Kamera", model.callCameraOn, model.callCameraOn ? "video.fill" : "video.slash") {
+                            model.toggleCallCamera()
+                        }
+                        if model.callCameraOn {
+                            toggle("Çevir", false, "camera.rotate") { model.flipCallCamera() }
+                        }
                     }
-                    CallAudioRouteButton()
-                    toggle("Sessiz", model.callDeafened, model.callDeafened ? "speaker.slash.fill" : "speaker.wave.2") {
-                        model.toggleCallDeafened()
-                    }
-                    CallChatButton()
                 }
-                KODECallHangupButton(title: model.t("call.hangup")) {
+                KODECallHangupButton(title: call.contactID.hasPrefix("g:") || call.contactID.hasPrefix("a:") ? model.t("call.hangup") : "Bitir") {
                     model.endCall()
                 }
                 .accessibilityIdentifier("call.hangup")

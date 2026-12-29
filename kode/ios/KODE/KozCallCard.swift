@@ -135,10 +135,22 @@ struct KozCallIdentity: View {
         let name = contact?.shownName ?? call.contactName
         let theme = model.resolvedPeerCallTheme(contactID: call.contactID)
         HStack(spacing: 10) {
-            if theme != nil {
-                KAvatar(name: name, personID: call.contactID, size: 38, staticRender: true)
+            if let theme {
+                SparkCallStageView(
+                    character: theme.character,
+                    size: 46,
+                    quiet: true,
+                    ringing: false,
+                    settled: true,
+                    speaking: false,
+                    ozelPose: contact?.avatarPose ?? 0,
+                    ozelFrame: SparkFrameStyle.resolved(contact?.avatarFrame, for: theme.character)
+                )
+                .frame(width: 52, height: 52)
+            } else {
+                KAvatar(name: name, personID: call.contactID, size: 42, staticRender: true)
             }
-            VStack(alignment: theme != nil ? .leading : .center, spacing: 3) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(name)
                     .font(KozFont.display(22))
                     .foregroundStyle(Koz.paper)
@@ -233,7 +245,7 @@ struct KozCallHost: View {
             if basic {
                 KozActiveCallCard(call: call) { expanded = true }
             } else {
-                VoiceCallView(call: call)
+                VoiceCallView(call: call, onCollapseToCard: { expanded = false })
             }
         }
         .presentationBackground(.clear)
@@ -254,7 +266,7 @@ struct KozActiveCallCard: View {
         KozCallCardShell(call: call, settled: !ringing) {
             VStack(spacing: 12) {
                 topRow
-                KozCallStage(call: call, ringing: ringing, speaking: remoteSpeaking, height: min(250, UIScreen.main.bounds.height * 0.3))
+                Spacer(minLength: 120)
                 identity
                 KozCallWave(active: remoteSpeaking || localSpeaking || ringing, quiet: model.pausesAmbientMotion)
                 if call.relayed || model.callPathStatus == "Relay üzerinden" {
@@ -274,23 +286,11 @@ struct KozActiveCallCard: View {
         HStack(spacing: 8) {
             KozCallSecurePill()
             Spacer()
-            Menu {
-                Button("Sohbete git", systemImage: "bubble.left") { model.minimizeCallToChat() }
-                Button("Tam ekran", systemImage: "arrow.up.left.and.arrow.down.right") { onExpand() }
-            } label: {
-                roundIcon("ellipsis")
-                    .overlay(alignment: .topTrailing) {
-                        if model.activeCallUnreadCount > 0 {
-                            KozCount(count: model.activeCallUnreadCount).offset(x: 4, y: -4)
-                        }
-                    }
-            }
-            .accessibilityLabel("Diğer arama seçenekleri")
-            Button { model.callMinimized = true } label: {
-                roundIcon("arrow.down.right.and.arrow.up.left")
+            Button { onExpand() } label: {
+                roundIcon("arrow.up.left.and.arrow.down.right")
             }
             .buttonStyle(KODEPressButtonStyle())
-            .accessibilityLabel("Aramayı küçült")
+            .accessibilityLabel("Tam ekran")
         }
     }
 
@@ -322,10 +322,8 @@ struct KozActiveCallCard: View {
             .frame(maxWidth: .infinity)
             CallAudioRouteButton()
                 .frame(maxWidth: .infinity)
-            KODECallControlButton(title: "Sessiz", icon: model.callDeafened ? "speaker.slash.fill" : "speaker.wave.2", active: model.callDeafened) {
-                model.toggleCallDeafened()
-            }
-            .frame(maxWidth: .infinity)
+            CallChatButton()
+                .frame(maxWidth: .infinity)
             KODECallControlButton(title: "Kamera", icon: "video") { model.toggleCallCamera() }
                 .frame(maxWidth: .infinity)
             KozCallAction(title: "Bitir", icon: "phone.down.fill") { model.endCall() }
