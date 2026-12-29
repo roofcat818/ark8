@@ -1,0 +1,506 @@
+import SwiftUI
+import KODECore
+
+// MARK: - Shared pieces
+
+struct SparkHelperCard<Content: View>: View {
+    @EnvironmentObject var model: AppModel
+    let title: String
+    let icon: String
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                Text(title)
+            }
+            .font(.caption.weight(.bold))
+            .foregroundStyle(model.palette.accent)
+            content()
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(model.palette.elevated)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(model.palette.hairline, lineWidth: 1)
+        )
+    }
+}
+
+struct SparkHelperButton: View {
+    @EnvironmentObject var model: AppModel
+    let title: String
+    var primary = true
+    var busy = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                if busy {
+                    ProgressView()
+                        .controlSize(.mini)
+                        .tint(foreground)
+                }
+                Text(title)
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(foreground)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(primary ? model.palette.accent : model.palette.surface)
+            .clipShape(Capsule())
+        }
+        .buttonStyle(KODEPressButtonStyle())
+        .disabled(busy)
+    }
+
+    private var foreground: Color {
+        primary ? model.palette.onAccent : model.palette.accent
+    }
+}
+
+struct SparkHelperChip: View {
+    @EnvironmentObject var model: AppModel
+    let cmd: String
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Text(cmd)
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(model.palette.accent)
+                Text(label)
+                    .font(.caption)
+                    .foregroundStyle(model.palette.secondary)
+            }
+            .lineLimit(1)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(model.palette.accent.opacity(0.12))
+            .clipShape(Capsule())
+            .overlay(Capsule().stroke(model.palette.accent.opacity(0.3), lineWidth: 1))
+        }
+        .buttonStyle(KODEPressButtonStyle())
+    }
+}
+
+struct SparkHelperChipCloud: View {
+    let items: [(cmd: String, label: String)]
+    let onPick: (String) -> Void
+
+    var body: some View {
+        SparkHelperFlowLayout(spacing: 6) {
+            ForEach(items, id: \.cmd) { item in
+                SparkHelperChip(cmd: item.cmd, label: item.label) { onPick(item.cmd) }
+            }
+        }
+    }
+}
+
+struct SparkHelperFlowLayout: Layout {
+    var spacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? .infinity
+        let result = arrange(subviews, width: width)
+        return CGSize(width: proposal.width ?? result.size.width, height: result.size.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let result = arrange(subviews, width: bounds.width)
+        for (index, origin) in result.origins.enumerated() {
+            let point = CGPoint(x: bounds.minX + origin.x, y: bounds.minY + origin.y)
+            subviews[index].place(at: point, anchor: .topLeading, proposal: .unspecified)
+        }
+    }
+
+    private func arrange(_ subviews: Subviews, width: CGFloat) -> (origins: [CGPoint], size: CGSize) {
+        var origins: [CGPoint] = []
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var rowHeight: CGFloat = 0
+        var maxX: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > 0 && x + size.width > width {
+                x = 0
+                y += rowHeight + spacing
+                rowHeight = 0
+            }
+            origins.append(CGPoint(x: x, y: y))
+            x += size.width + spacing
+            maxX = max(maxX, x - spacing)
+            rowHeight = max(rowHeight, size.height)
+        }
+        return (origins, CGSize(width: maxX, height: y + rowHeight))
+    }
+}
+
+private struct SparkHelperRowText: View {
+    @EnvironmentObject var model: AppModel
+    let title: String
+    let detail: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(model.palette.text)
+                .lineLimit(2)
+            if !detail.isEmpty {
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(model.palette.secondary)
+                    .lineLimit(2)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: - Quests
+
+struct SparkHelperQuestsCard: View {
+    @EnvironmentObject var model: AppModel
+    @State private var claimingID: String?
+
+    var body: some View {
+        let board = SparkHelperQuests.board(model.questState.quests)
+        if !board.claimable.isEmpty || board.closest != nil {
+            SparkHelperCard(title: "Görevler", icon: "checklist") {
+                ForEach(board.claimable) { quest in
+                    claimRow(quest)
+                }
+                if let closest = board.closest {
+                    closestBlock(closest)
+                }
+                ForEach(Array(board.others.prefix(3))) { quest in
+                    questProgress(quest)
+                }
+                NavigationLink {
+                    QuestsHubView()
+                } label: {
+                    Text("Tüm görevler")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(model.palette.accent)
+                }
+            }
+        }
+    }
+
+    private func rewardText(_ quest: QuestItem) -> String {
+        quest.rewardSparks > 0 ? "+\(quest.rewardSparks) Spark · +\(quest.rewardXP) XP" : "+\(quest.rewardXP) XP"
+    }
+
+    private func claimRow(_ quest: QuestItem) -> some View {
+        HStack(spacing: 10) {
+            SparkHelperRowText(title: quest.title, detail: rewardText(quest))
+            SparkHelperButton(title: "Ödülü Al", busy: claimingID == quest.id) {
+                claim(quest)
+            }
+            .disabled(claimingID != nil)
+        }
+    }
+
+    private func closestBlock(_ quest: QuestItem) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Bitirmeye en yakın")
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(model.palette.accent)
+            questProgress(quest)
+        }
+        .padding(10)
+        .background(model.palette.accent.opacity(0.12))
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(model.palette.accent.opacity(0.5), lineWidth: 1)
+        )
+    }
+
+    private func questProgress(_ quest: QuestItem) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            SparkHelperRowText(title: quest.title, detail: "\(quest.progressLabel) · \(rewardText(quest))")
+            ProgressView(value: quest.clampedProgressFraction)
+                .tint(model.palette.accent)
+        }
+    }
+
+    private func claim(_ quest: QuestItem) {
+        guard claimingID == nil else { return }
+        claimingID = quest.id
+        Task { @MainActor in
+            _ = await model.claimQuestReward(quest)
+            claimingID = nil
+        }
+    }
+}
+
+// MARK: - Alan invite
+
+struct SparkHelperInviteCard: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        let alanlar = model.invitableAlanlar()
+        if !alanlar.isEmpty {
+            SparkHelperCard(title: "Alan seç", icon: "person.badge.plus") {
+                ForEach(alanlar) { alan in
+                    Button {
+                        model.presentAlanInvite(alanID: alan.id)
+                    } label: {
+                        HStack(spacing: 10) {
+                            SparkHelperRowText(title: alan.name, detail: "\(alan.members.count) üye · \(alan.rooms.count) oda")
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(model.palette.accent)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(KODEPressButtonStyle())
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Tables
+
+struct SparkHelperTablesCard: View {
+    @EnvironmentObject var model: AppModel
+    let tables: [SparkHelperTable]
+
+    var body: some View {
+        if !tables.isEmpty {
+            SparkHelperCard(title: "Canlı Masa", icon: "waveform") {
+                ForEach(tables) { table in
+                    row(table)
+                }
+            }
+        }
+    }
+
+    private func row(_ table: SparkHelperTable) -> some View {
+        let joined = model.hangoutAlanID == table.alanID && model.hangoutRoomID == table.roomID
+        let full = table.seated >= KodeLimits.voiceParticipantsMax
+        let place = table.isPrimary ? "Canlı Masa" : table.roomName
+        return HStack(spacing: 10) {
+            SparkHelperRowText(title: table.alanName, detail: "\(place) · \(table.seated)/\(KodeLimits.voiceParticipantsMax) koltuk")
+            SparkHelperButton(title: joined ? "Dön" : (full ? "Dolu" : "Otur"), primary: !joined && !full) {
+                KODEHaptics.light()
+                model.joinSparkHelperTable(table)
+            }
+            .disabled(full && !joined)
+        }
+    }
+}
+
+// MARK: - Online friends
+
+struct SparkHelperOnlineCard: View {
+    @EnvironmentObject var model: AppModel
+    let onChat: (Contact) -> Void
+    let onProfile: (Contact) -> Void
+
+    var body: some View {
+        let friends = model.sparkHelperOnlineFriends()
+        if !friends.isEmpty {
+            SparkHelperCard(title: "Çevrimiçi", icon: "circle.fill") {
+                ForEach(friends) { friend in
+                    row(friend)
+                }
+            }
+        }
+    }
+
+    private func row(_ friend: Contact) -> some View {
+        HStack(spacing: 10) {
+            Button { onProfile(friend) } label: {
+                HStack(spacing: 10) {
+                    KAvatar(name: friend.shownName, personID: friend.id, size: 34, staticRender: true)
+                        .allowsHitTesting(false)
+                    SparkHelperRowText(title: friend.shownName, detail: friend.presenceLine)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(KODEPressButtonStyle())
+            .accessibilityLabel("\(friend.shownName) profili")
+            SparkHelperButton(title: "Mesaj", primary: false) { onChat(friend) }
+        }
+    }
+}
+
+// MARK: - Store
+
+struct SparkHelperStoreCard: View {
+    @EnvironmentObject var model: AppModel
+    let targetQuery: String
+    @State private var pickedID: String?
+
+    var body: some View {
+        let items = model.sparkHelperStoreItems()
+        let summary = SparkHelperStore.summary(
+            items: items,
+            balanceFifths: model.sparkBalanceFifths,
+            wishlist: model.sparkWishlist,
+            targetQuery: targetQuery,
+            targetID: pickedID
+        )
+        SparkHelperCard(title: "Mağaza", icon: "bag") {
+            if items.isEmpty {
+                caption("Mağazadaki her şey zaten sende!")
+            } else {
+                affordableSection(summary.affordable)
+                if let target = summary.target {
+                    targetSection(target, missing: summary.missingFifths)
+                }
+                targetPicker(items, selected: summary.target?.id)
+            }
+            SparkHelperButton(title: "Mağazayı Aç") { model.showSpark = true }
+        }
+    }
+
+    private func caption(_ text: String) -> some View {
+        Text(text)
+            .font(.caption)
+            .foregroundStyle(model.palette.secondary)
+    }
+
+    @ViewBuilder
+    private func affordableSection(_ items: [SparkHelperStoreItem]) -> some View {
+        if items.isEmpty {
+            caption("Şu anki bakiyenle alabileceğin bir ürün yok.")
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                caption("Şimdi alabileceklerin")
+                ForEach(items) { item in
+                    HStack {
+                        Text(item.title)
+                            .font(.subheadline)
+                            .foregroundStyle(model.palette.text)
+                        Spacer()
+                        Text("\(item.price) Spark")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(model.palette.accent)
+                    }
+                }
+            }
+        }
+    }
+
+    private func targetSection(_ target: SparkHelperStoreItem, missing: Int) -> some View {
+        let total = max(1, target.price * SparkPoints.fifthsPerPoint)
+        let fraction = min(1.0, Double(max(0, model.sparkBalanceFifths)) / Double(total))
+        let detail = missing == 0
+            ? "Bunu hemen alabilirsin!"
+            : "\(SparkPoints.displayText(fifths: missing)) Spark kaldı"
+        return VStack(alignment: .leading, spacing: 5) {
+            SparkHelperRowText(title: "Hedef: \(target.title)", detail: detail)
+            ProgressView(value: fraction)
+                .tint(model.palette.accent)
+        }
+        .padding(10)
+        .background(model.palette.accent.opacity(0.12))
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    private func targetPicker(_ items: [SparkHelperStoreItem], selected: String?) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(items) { item in
+                    KODEChip(title: item.title, selected: item.id == selected) { pickedID = item.id }
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Stories
+
+struct SparkHelperStoriesCard: View {
+    @EnvironmentObject var model: AppModel
+    let onOpen: (String) -> Void
+
+    var body: some View {
+        let groups = model.sparkHelperNewStories()
+        if !groups.isEmpty {
+            SparkHelperCard(title: "Yeni hikâyeler", icon: "circle.dashed") {
+                ForEach(groups) { group in
+                    Button { onOpen(group.startID) } label: {
+                        HStack(spacing: 10) {
+                            KAvatar(name: group.authorName, personID: group.authorID, size: 34, staticRender: true)
+                                .allowsHitTesting(false)
+                            SparkHelperRowText(title: group.authorName, detail: "\(group.unseenCount) yeni hikâye")
+                            Image(systemName: "play.circle.fill")
+                                .foregroundStyle(model.palette.accent)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(KODEPressButtonStyle())
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Status
+
+struct SparkHelperStatusCard: View {
+    @EnvironmentObject var model: AppModel
+    let onSave: (String) -> Void
+    @State private var note = ""
+
+    var body: some View {
+        SparkHelperCard(title: "Durum mesajı", icon: "text.bubble") {
+            HStack(spacing: 8) {
+                TextField("Maçtayım", text: $note)
+                    .padding(10)
+                    .background(model.palette.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .submitLabel(.done)
+                    .onSubmit(save)
+                    .onChange(of: note) { _, value in
+                        if value.count > ProfileNotes.maxLength {
+                            note = String(value.prefix(ProfileNotes.maxLength))
+                        }
+                    }
+                SparkHelperButton(title: "Kaydet", action: save)
+                    .disabled(ProfileNotes.clamp(note).isEmpty)
+            }
+            savedNotes
+        }
+    }
+
+    private var savedNotes: some View {
+        SparkHelperFlowLayout(spacing: 6) {
+            ForEach(model.sparkHelperSavedNotes(), id: \.self) { saved in
+                Button { onSave(saved) } label: {
+                    Text(saved.count > 28 ? String(saved.prefix(27)) + "…" : saved)
+                        .font(.caption)
+                        .lineLimit(1)
+                        .foregroundStyle(saved == model.ownNote ? model.palette.onAccent : model.palette.text)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(saved == model.ownNote ? model.palette.accent : model.palette.surface)
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(KODEPressButtonStyle())
+            }
+        }
+    }
+
+    private func save() {
+        let value = ProfileNotes.clamp(note)
+        guard !value.isEmpty else { return }
+        note = ""
+        KODEKeyboard.dismiss()
+        onSave(value)
+    }
+}
