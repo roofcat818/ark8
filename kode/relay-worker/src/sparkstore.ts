@@ -11,6 +11,9 @@ export const SPARK_AVATAR_DUMAN_ITEM = "spark_avatar_duman";
 export const SPARK_AVATAR_PERA_ITEM = "spark_avatar_pera";
 export const SPARK_AVATAR_KAPTAN_ITEM = "spark_avatar_kaptan";
 export const SPARK_AVATAR_YANKI_ITEM = "spark_avatar_yanki";
+export const SPARK_AVATAR_LOP_ITEM = "spark_avatar_lop";
+export const SPARK_AVATAR_MINDER_ITEM = "spark_avatar_minder";
+export const SPARK_AVATAR_SAKAL_ITEM = "spark_avatar_sakal";
 export const SPARK_AVATAR_PRICE_FINAL = 50;
 export const SPARK_AVATAR_PRICE_TEST = 1;
 /** Active store price. Test builds spend 1 Spark; shipping price is 50. */
@@ -20,6 +23,11 @@ export const SPARK_AVATAR_DUMAN_PRICE = SPARK_AVATAR_PRICE_TEST;
 export const SPARK_AVATAR_PERA_PRICE = SPARK_AVATAR_PRICE_TEST;
 export const SPARK_AVATAR_KAPTAN_PRICE = SPARK_AVATAR_PRICE_TEST;
 export const SPARK_AVATAR_YANKI_PRICE = SPARK_AVATAR_PRICE_TEST;
+/** ÖZEL tier shipping price. Test builds spend 1 Spark. */
+export const SPARK_AVATAR_OZEL_PRICE_FINAL = 75;
+export const SPARK_AVATAR_LOP_PRICE = SPARK_AVATAR_PRICE_TEST;
+export const SPARK_AVATAR_MINDER_PRICE = SPARK_AVATAR_PRICE_TEST;
+export const SPARK_AVATAR_SAKAL_PRICE = SPARK_AVATAR_PRICE_TEST;
 
 const CATALOG: Record<string, number> = {
   [SPARK_AVATAR_ITEM]: SPARK_AVATAR_PRICE,
@@ -28,6 +36,9 @@ const CATALOG: Record<string, number> = {
   [SPARK_AVATAR_PERA_ITEM]: SPARK_AVATAR_PERA_PRICE,
   [SPARK_AVATAR_KAPTAN_ITEM]: SPARK_AVATAR_KAPTAN_PRICE,
   [SPARK_AVATAR_YANKI_ITEM]: SPARK_AVATAR_YANKI_PRICE,
+  [SPARK_AVATAR_LOP_ITEM]: SPARK_AVATAR_LOP_PRICE,
+  [SPARK_AVATAR_MINDER_ITEM]: SPARK_AVATAR_MINDER_PRICE,
+  [SPARK_AVATAR_SAKAL_ITEM]: SPARK_AVATAR_SAKAL_PRICE,
 };
 
 export type StoreSnapshot = {
