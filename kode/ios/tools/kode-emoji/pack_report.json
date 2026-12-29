@@ -1,0 +1,14 @@
+{
+  "unicode": "18.0",
+  "target": 3963,
+  "packed": 3963,
+  "large": 300,
+  "sources": {
+    "fluent": 3145,
+    "noto": 556,
+    "flag": 262
+  },
+  "missing": [],
+  "unknownCommon": [],
+  "packBytes": 6014108
+}
