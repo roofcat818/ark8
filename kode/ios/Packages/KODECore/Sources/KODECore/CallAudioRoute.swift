@@ -10,7 +10,7 @@ public enum CallAudioRouteLogic {
     public static func label(for output: CallAudioOutput, pad: Bool = false) -> String {
         switch output {
         case .speaker: return "Hoparlör"
-        case .receiver: return pad ? "Hoparlör" : "iPhone"
+        case .receiver: return pad ? "Hoparlör" : "Ahize"
         case .headset: return "Kulaklık"
         }
     }

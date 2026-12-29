@@ -1591,7 +1591,7 @@ final class KODECoreTests: XCTestCase {
 
     func testCallAudioRouteLogic() {
         XCTAssertEqual(CallAudioRouteLogic.label(for: .speaker), "Hoparlör")
-        XCTAssertEqual(CallAudioRouteLogic.label(for: .receiver), "iPhone")
+        XCTAssertEqual(CallAudioRouteLogic.label(for: .receiver), "Ahize")
         XCTAssertEqual(CallAudioRouteLogic.label(for: .headset), "Kulaklık")
         XCTAssertTrue(CallAudioRouteLogic.wantsSpeakerOverride(requested: .speaker, headsetAvailable: false))
         XCTAssertFalse(CallAudioRouteLogic.wantsSpeakerOverride(requested: .speaker, headsetAvailable: true))

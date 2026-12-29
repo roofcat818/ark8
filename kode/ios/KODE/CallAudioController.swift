@@ -187,8 +187,8 @@ final class CallAudioController {
         if !pad {
             choices.append(CallAudioRouteChoice(
                 id: "receiver",
-                title: "iPhone",
-                subtitle: "Ahize",
+                title: "Ahize",
+                subtitle: "Telefon ahizesi",
                 icon: "iphone",
                 output: .receiver,
                 inputUID: nil

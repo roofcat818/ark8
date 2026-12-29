@@ -1037,7 +1037,7 @@ struct CallAudioRouteButton: View {
                     VStack(spacing: 2) {
                         Image(systemName: icon)
                             .font(.system(size: 13, weight: .semibold))
-                        Text("Hoparlör")
+                        Text(title)
                             .font(.system(size: 9, weight: .semibold))
                             .lineLimit(1)
                             .minimumScaleFactor(0.7)
@@ -1069,7 +1069,7 @@ struct CallAudioRouteButton: View {
             }
         }
         .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in showPicker = true })
-        .accessibilityLabel("Hoparlör")
+        .accessibilityLabel(title)
         .accessibilityHint("Dokununca hoparlör ve ahize değişir. Kulaklık bağlıysa veya basılı tutunca çıkış listesi açılır.")
         .sheet(isPresented: $showPicker) {
             CallAudioRouteSheet()
