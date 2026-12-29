@@ -12,7 +12,9 @@ struct ChatsListView: View {
     @State private var showAddFriend = false
     @State private var selectedContact: Contact?
     @State private var selectedGroupID: String?
-    @State private var chatQuery = ""
+    var inHub = false
+    @State private var localChatQuery = ""
+    private var chatQuery: String { inHub ? model.chatsHubQuery : localChatQuery }
     @State private var unreadOnly = false
     @State private var groupsOnly = false
     @State private var showCreateGroup = false
@@ -121,12 +123,12 @@ struct ChatsListView: View {
                 .font(.caption.weight(.semibold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
-                .foregroundStyle(selected ? Color(hex: "1E1420") : model.palette.text)
+                .foregroundStyle(selected ? Koz.emberSoft : Koz.muted)
                 .padding(.horizontal, 9)
                 .padding(.vertical, 7)
                 .background(
                     selected
-                        ? AnyShapeStyle(LinearGradient(colors: [Color(hex: "FFB36B"), model.palette.accent], startPoint: .topLeading, endPoint: .bottomTrailing))
+                        ? AnyShapeStyle(Koz.ember.opacity(0.16))
                         : AnyShapeStyle(model.palette.elevated)
                 )
                 .clipShape(Capsule())
@@ -137,12 +139,12 @@ struct ChatsListView: View {
     }
 
     private var chatList: some View {
-            VStack(alignment: .leading, spacing: KODESpace.listSection) {
-                KTextField(placeholder: "Sohbetlerde ara", text: $chatQuery)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .padding(.horizontal, 16)
-                    .padding(.top, KODESpace.sm)
+            VStack(alignment: .leading, spacing: 10) {
+                if !inHub {
+                    KozSearchField(placeholder: "Sohbetlerde ara", text: $localChatQuery)
+                        .padding(.horizontal, 16)
+                        .padding(.top, KODESpace.sm)
+                }
                 ViewThatFits(in: .horizontal) {
                     chatFilterRow(compact: false)
                     chatFilterRow(compact: true)
@@ -155,7 +157,7 @@ struct ChatsListView: View {
                         } label: {
                             sparkHelperRow
                         }
-                        .listRowBackground(model.palette.surface)
+                        .listRowBackground(Color.clear)
                         .listRowInsets(EdgeInsets(top: KODESpace.sm, leading: 14, bottom: KODESpace.sm, trailing: 14))
                     }
                     if model.totalArchivedChatsCount > 0 {
@@ -181,7 +183,7 @@ struct ChatsListView: View {
                                 }
                             }
                         }
-                        .listRowBackground(model.palette.surface)
+                        .listRowBackground(Color.clear)
                         .listRowInsets(EdgeInsets(top: KODESpace.sm, leading: 14, bottom: KODESpace.sm, trailing: 14))
                     }
                     let shownContacts = groupsOnly ? [] : filteredContacts
@@ -217,7 +219,7 @@ struct ChatsListView: View {
                                             .tint(Color(hex: "F5B544"))
                                         }
                                 }
-                                .listRowBackground(model.palette.surface)
+                                .listRowBackground(Color.clear)
                                 .listRowInsets(EdgeInsets(top: KODESpace.sm, leading: 4, bottom: KODESpace.sm, trailing: 8))
                                 .listRowSeparator(.hidden)
                             } header: {
@@ -248,7 +250,7 @@ struct ChatsListView: View {
                                             .tint(Color(hex: "F5B544"))
                                         }
                                 }
-                                .listRowBackground(model.palette.surface)
+                                .listRowBackground(Color.clear)
                                 .listRowInsets(EdgeInsets(top: KODESpace.sm, leading: 4, bottom: KODESpace.sm, trailing: 8))
                                 .listRowSeparator(.hidden)
                             } header: {
@@ -262,9 +264,10 @@ struct ChatsListView: View {
                 .navigationLinkIndicatorVisibility(.hidden)
                 .scrollContentBackground(.hidden)
                 .contentMargins(.top, 0, for: .scrollContent)
-                .contentMargins(.bottom, 88, for: .scrollContent)
+                .contentMargins(.bottom, 84, for: .scrollContent)
             }
-            .background(model.palette.background)
+            .modifier(ChatsHubHeaderInset(enabled: inHub))
+            .background(KozBackdrop())
             .kodeTabRoot()
             .task {
                 while !Task.isCancelled {
@@ -274,7 +277,9 @@ struct ChatsListView: View {
             }
             .overlay(alignment: .bottomTrailing) {
                 Menu {
-                    Button("Yeni sohbet") { showContacts = true }
+                    Button("Yeni sohbet") {
+                        if inHub { model.chatsHubSection = .people } else { showContacts = true }
+                    }
                     Button("Yeni grup") { showCreateGroup = true }
                 } label: {
                     Image(systemName: "plus")
@@ -293,7 +298,7 @@ struct ChatsListView: View {
                         .shadow(color: model.palette.accent.opacity(0.32), radius: 12, y: 4)
                 }
                 .padding(.trailing, 18)
-                .padding(.bottom, 96)
+                .padding(.bottom, 18)
                 .accessibilityLabel("Yeni")
             }
             .sheet(isPresented: $showAddFriend) {
@@ -414,7 +419,7 @@ struct ChatsListView: View {
                 .background(model.palette.elevated)
                 .clipShape(Circle())
             VStack(alignment: .leading, spacing: 4) {
-                Text(group.name).foregroundStyle(model.palette.text)
+                Text(group.name).font(KozFont.body(15, weight: .semibold)).foregroundStyle(model.palette.text)
                 Text(model.typingPreview(for: thread) ?? groupPreview(group))
                     .font(.caption)
                     .foregroundStyle(model.palette.secondary)
@@ -446,20 +451,13 @@ struct ChatsListView: View {
             }
             let unread = model.unreadCount(for: thread)
             if unread > 0 {
-                Text(unread > 99 ? "99+" : "\(unread)")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(model.palette.accent)
+                KozCount(count: unread)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, KODESpace.listRow)
-        .frame(maxWidth: .infinity, minHeight: KODESpace.listMinRow, alignment: .leading)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
         .contentShape(Rectangle())
-        .overlay(alignment: .leading) {
-            if model.unreadCount(for: thread) > 0 {
-                Rectangle().fill(model.palette.accent).frame(width: 3)
-            }
-        }
         return NavigationLink { GroupChatScreen(groupID: group.id) } label: { label }
             .buttonStyle(.plain)
             .contextMenu {
@@ -530,8 +528,15 @@ struct ChatsListView: View {
             ChatScreen(contact: contact)
         } label: {
             chatRowLabel(contact)
+                .padding(.leading, 60)
         }
         .buttonStyle(.plain)
+        .overlay(alignment: .leading) {
+            KozAvatarLink(personID: contact.id, name: contact.shownName) {
+                ContactAvatarView(contact: contact, size: 48, isAnimated: false, showsOnlineDot: true)
+            }
+            .padding(.leading, 12)
+        }
         .contextMenu {
             Button(model.pinnedChatIDs.contains(contact.id) ? "Sabiti kaldır" : "Sabitle") { model.togglePin(contact.id) }
             Menu("Sessize al") {
@@ -552,42 +557,49 @@ struct ChatsListView: View {
     }
 
     private func chatRowLabel(_ contact: Contact) -> some View {
-            HStack(spacing: 12) {
-                ContactAvatarView(contact: contact, size: 44, isAnimated: false, showsOnlineDot: true)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(contact.shownName).foregroundStyle(model.palette.text)
-                    let subtitle = model.typingPreview(for: contact.id) ?? preview(for: contact)
-                    if !subtitle.isEmpty {
-                        Text(subtitle)
-                            .font(.caption)
-                            .foregroundStyle(model.typingPreview(for: contact.id) == nil ? model.palette.secondary : model.palette.accent)
-                            .lineLimit(1)
+        let unread = model.unreadCount(for: contact.id)
+        let typing = model.typingPreview(for: contact.id)
+        let subtitle = typing ?? preview(for: contact)
+        let last = model.messages(for: contact.id).last
+        return HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 5) {
+                    Text(contact.shownName)
+                        .font(KozFont.body(15, weight: .semibold))
+                        .foregroundStyle(model.palette.text)
+                        .lineLimit(1)
+                    if model.pinnedChatIDs.contains(contact.id) {
+                        Image(systemName: "pin.fill").font(.caption2).foregroundStyle(model.palette.secondary)
                     }
-                    NowPlayingLine(track: contact.aboutHidden ? nil : contact.nowPlaying)
+                    if contact.blocked {
+                        Text("Engelli").font(.caption2).foregroundStyle(model.palette.danger)
+                    }
                 }
-                Spacer()
-                if model.pinnedChatIDs.contains(contact.id) {
-                    Image(systemName: "pin.fill").font(.caption2).foregroundStyle(model.palette.secondary)
+                if !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(KozFont.body(13, relativeTo: .footnote))
+                        .foregroundStyle(typing == nil ? model.palette.secondary : model.palette.accent)
+                        .lineLimit(1)
                 }
-                let unread = model.unreadCount(for: contact.id)
+                NowPlayingLine(track: contact.aboutHidden ? nil : contact.nowPlaying)
+            }
+            Spacer(minLength: 4)
+            VStack(alignment: .trailing, spacing: 6) {
+                if let last {
+                    Text(last.createdAt, style: .time)
+                        .font(KozFont.mono(10.5))
+                        .foregroundStyle(Koz.dim)
+                }
                 if unread > 0 {
-                    Text(unread > 99 ? "99+" : "\(unread)")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(model.palette.accent)
-                }
-                if contact.blocked {
-                    Text("Engelli").font(.caption2).foregroundStyle(model.palette.danger)
+                    KozCount(count: unread)
                 }
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, KODESpace.listRow)
-            .frame(maxWidth: .infinity, minHeight: KODESpace.listMinRow, alignment: .leading)
-            .contentShape(Rectangle())
-            .overlay(alignment: .leading) {
-                if model.unreadCount(for: contact.id) > 0 {
-                    Rectangle().fill(model.palette.accent).frame(width: 3)
-                }
-            }
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 10)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+        .contentShape(Rectangle())
     }
 
     private func preview(for contact: Contact) -> String {

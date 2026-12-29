@@ -15,11 +15,10 @@ struct MainTabView: View {
                 CallMinimizedBar(call: call)
             }
             ZStack {
-                tabPage(0) { ChatsListView() }
-                tabPage(1) { ContactsView() }
+                tabPage(0) { ChatsHubView() }
                 tabPage(2) {
                     ZStack {
-                        KodeFeedView()
+                        WorldHubView()
                             .opacity(model.showWorldViewer ? 0 : 1)
                             .allowsHitTesting(!model.showWorldViewer)
                         if model.showWorldViewer {
@@ -36,29 +35,9 @@ struct MainTabView: View {
                 tabPage(3) { AlanlarView() }
                 tabPage(4) { SettingsHubView(embedded: true) }
                 if model.showFeedActivity, !model.hidesTabBar {
-                    Color.black.opacity(0.18)
-                        .ignoresSafeArea()
-                        .onTapGesture { model.showFeedActivity = false }
-                    VStack {
-                        HStack {
-                            Spacer()
-                            FeedActivityView()
-                                .frame(
-                                    width: min(320, UIScreen.main.bounds.width - 24),
-                                    height: min(UIScreen.main.bounds.height * 0.6, 460)
-                                )
-                                .background(model.palette.background)
-                                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                        .stroke(model.palette.hairline, lineWidth: 1)
-                                )
-                                .shadow(color: .black.opacity(0.35), radius: 16, y: 8)
-                                .padding(.trailing, 16)
-                        }
-                        Spacer()
-                    }
-                    .padding(.top, 8)
+                    FeedActivityView()
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                        .zIndex(5)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -67,34 +46,25 @@ struct MainTabView: View {
         .animation(KODEMotion.fade, value: model.selectedTab)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !model.hidesTabBar {
-                VStack(spacing: 0) {
-                    HStack(spacing: 2) {
-                        tabButton(0, "Sohbetler", "bubble.left.and.bubble.right.fill", badge: model.chatsUnreadTotal)
-                        tabButton(1, "Kişiler", "person.2.fill")
-                        feedWorldTabButton
-                        tabButton(3, "Alanlar", "square.grid.2x2.fill", badge: model.alanUnreadTotal)
-                        tabButton(4, "Profil", "person.fill")
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.top, 8)
-                    .padding(.bottom, 6)
-                    .background {
-                        ZStack {
-                            Rectangle().fill(.ultraThinMaterial)
-                            Color(hex: "151A2C").opacity(0.85)
-                        }
-                    }
-                    .overlay(alignment: .top) {
-                        Rectangle()
-                            .fill(Color(hex: "343C5C"))
-                            .frame(height: 1)
-                    }
+                HStack(spacing: 4) {
+                    tabButton(0, "Sohbetler", "bubble.left.and.text.bubble.right", badge: model.chatsUnreadTotal)
+                    tabButton(2, "K-World", "globe.europe.africa", badge: model.questState.claimableCount)
+                    tabButton(3, "Alanlar", "hexagon", badge: model.alanUnreadTotal)
+                    tabButton(4, "Ayarlar", "gearshape")
                 }
+                .padding(6)
+                .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Color(hex: "181D2F")))
+                .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Koz.lineStrong, lineWidth: 1))
+                .shadow(color: .black.opacity(0.45), radius: 14, y: 6)
+                .padding(.horizontal, 12)
+                .padding(.top, 6)
+                .padding(.bottom, 4)
+                .background(Koz.ink.ignoresSafeArea(edges: .bottom))
             }
         }
         .tint(model.palette.accent)
         .onAppear { KODETabChrome.apply() }
-        .background(model.palette.background.ignoresSafeArea())
+        .background(KozBackdrop())
         .background(TabReselectHook {
             model.scrollToTopTick += 1
         })
@@ -125,7 +95,10 @@ struct MainTabView: View {
         .sheet(isPresented: $model.showCallHistory) {
             CallsHistoryView()
         }
-        .sheet(isPresented: $model.showSpark) {
+        .sheet(isPresented: Binding(
+            get: { model.showSpark && !model.showOwnProfileCard },
+            set: { model.showSpark = $0 }
+        )) {
             SparkStoreSheet()
         }
         .sheet(isPresented: $model.showIdentity) {
@@ -134,6 +107,11 @@ struct MainTabView: View {
         .sheet(isPresented: $model.showSettings) {
             SettingsHubView()
         }
+        .sheet(isPresented: $model.showOwnProfileCard) {
+            SettingsHubView(profileOnly: true)
+                .presentationDragIndicator(.visible)
+        }
+        .animation(KODEMotion.fade, value: model.showFeedActivity)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if model.regionBlocked {
                 Text("KODE şu an yalnızca Türkiye'de kullanılabilir.")
@@ -155,99 +133,50 @@ struct MainTabView: View {
             .accessibilityHidden(model.selectedTab != index)
     }
 
-    /// Dual-mode Akış / K-WORLD tab button:
-    /// - Off tab 2: "Akış" + house icon -> opens Akış.
-    /// - On Akış (tab 2, World closed): morphs to "K-WORLD" + globe icon -> opens KODE World.
-    /// - On KODE World (tab 2, World open): shows "Akış" + house icon while staying selected -> returns to Akış.
-    /// - Leaving tab 2 resets World state so next visit opens Akış.
-    private var feedWorldTabButton: some View {
-        let onTab = model.selectedTab == 2
-        let offersWorld = onTab && !model.showWorldViewer
-        let label = offersWorld ? "K-WORLD" : "Akış"
-        let reduceMotion = model.settings.reduceMotion || UIAccessibility.isReduceMotionEnabled
+    private func tabButton(_ index: Int, _ title: String, _ icon: String, badge: Int = 0) -> some View {
+        let on = model.selectedTab == index
         return Button {
             KODEHaptics.selection()
-            if !onTab {
-                model.showWorldViewer = false
-                model.selectedTab = 2
-            } else if reduceMotion {
-                model.showWorldViewer.toggle()
+            model.showFeedActivity = false
+            if on {
+                if model.showWorldViewer {
+                    model.showWorldViewer = false
+                } else {
+                    model.scrollToTopTick += 1
+                }
             } else {
-                withAnimation(.easeInOut(duration: 0.22)) {
-                    model.showWorldViewer.toggle()
-                }
-            }
-        } label: {
-            VStack(spacing: 3) {
-                Group {
-                    if offersWorld {
-                        KWorldTabIcon(cutoutColor: model.palette.surface)
-                            .frame(width: 24, height: 20)
-                            .id("kworld-custom")
-                            .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.86)))
-                    } else {
-                        Image(systemName: "house.fill")
-                            .font(.system(size: 18, weight: .semibold))
-                            .frame(height: 20)
-                            .foregroundStyle(onTab ? model.palette.accent : model.palette.secondary)
-                            .id("house.fill")
-                            .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.86)))
-                    }
-                }
-                Text(label)
-                    .font(.caption2.weight(offersWorld ? .bold : .regular))
-                    .foregroundStyle(
-                        offersWorld
-                            ? AnyShapeStyle(KWorldTabIcon.labelGradient)
-                            : AnyShapeStyle(onTab ? model.palette.accent : model.palette.secondary)
-                    )
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-                    .id(label)
-                    .transition(.opacity)
-            }
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: offersWorld)
-            .frame(maxWidth: .infinity)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(offersWorld ? "KODE World" : "Akış")
-    }
-
-    private func tabButton(_ index: Int, _ title: String, _ icon: String, badge: Int = 0) -> some View {
-        Button {
-            if model.selectedTab == index {
-                model.scrollToTopTick += 1
-            } else if model.showWorldViewer {
                 model.showWorldViewer = false
+                if index == 2 { model.worldHubSection = .feed }
             }
             model.selectedTab = index
         } label: {
             VStack(spacing: 3) {
-                ZStack(alignment: .topTrailing) {
-                    Image(systemName: icon)
-                        .font(.system(size: 18, weight: .semibold))
-                        .frame(height: 20)
-                    if badge > 0 {
-                        Text(badge > 99 ? "99+" : "\(badge)")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(model.palette.onAccent)
-                            .padding(.horizontal, 4)
-                            .background(model.palette.accent)
-                            .clipShape(Capsule())
-                            .offset(x: 10, y: -6)
+                Image(systemName: icon)
+                    .font(.system(size: 18, weight: .semibold))
+                    .frame(height: 22)
+                    .overlay(alignment: .topTrailing) {
+                        if badge > 0 {
+                            KozCount(count: badge).fixedSize().offset(x: 12, y: -6)
+                        }
                     }
-                }
                 Text(title)
-                    .font(.caption2)
+                    .font(KozFont.body(10.5, weight: .semibold, relativeTo: .caption2))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
-            .foregroundStyle(model.selectedTab == index ? model.palette.accent : model.palette.secondary)
-            .frame(maxWidth: .infinity)
+            .foregroundStyle(on ? Koz.apricot : Koz.dim)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .background {
+                if on {
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .fill(LinearGradient(colors: [Koz.apricot.opacity(0.2), Koz.ember.opacity(0.14)], startPoint: .top, endPoint: .bottom))
+                        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Koz.ember.opacity(0.35), lineWidth: 1))
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private var tabSelection: Binding<Int> {
@@ -269,118 +198,69 @@ struct KODEPersistentTopBar: View {
     /// iPhone SE is 320pt wide. Shrink hit targets before anything can overlap.
     private var width: CGFloat { UIScreen.main.bounds.width }
     private var compact: Bool { width <= 375 }
-    private var iconSide: CGFloat { width <= 320 ? 32 : (compact ? 36 : 38) }
-    private var iconSpacing: CGFloat { width <= 320 ? 2 : 4 }
+    private var iconSide: CGFloat { width <= 320 ? 34 : (compact ? 36 : 40) }
     private var barHeight: CGFloat { UIDevice.current.userInterfaceIdiom == .pad ? 68 : (compact ? 58 : 62) }
     private var logoSide: CGFloat { compact ? 28 : 32 }
-    private var avatarSide: CGFloat { compact ? 34 : 40 }
-    /// Noticeable next to the logo without crowding the bar (bar height 58-62).
-    private var headerAvatarSide: CGFloat { width <= 320 ? 32 : (compact ? 36 : 40) }
+    private var headerAvatarSide: CGFloat { width <= 320 ? 30 : (compact ? 32 : 36) }
 
     var body: some View {
-        HStack(spacing: 12) {
-            Button { model.showSettings = true } label: {
-                HStack(spacing: compact ? 8 : 10) {
-                    KODELogo(size: logoSide)
-                        .allowsHitTesting(false)
-                    // Own profile avatar on every tab, Akis included. Inner gestures disabled
-                    // inside this capsule so tapping K, the avatar, or between them opens Settings.
-                    KAvatar(
-                        name: model.ownFeedAuthorName(),
-                        personID: model.kodeID,
-                        size: headerAvatarSide,
-                        animated: true
-                    )
-                    .allowsHitTesting(false)
-                }
-                .padding(.horizontal, 11)
-                .padding(.vertical, 6)
-                .background(Color(hex: "1D2338").opacity(0.92))
-                .clipShape(Capsule())
-                .overlay(Capsule().stroke(Color(hex: "343C5C"), lineWidth: 1))
-                .contentShape(Capsule())
-            }
-            .buttonStyle(KODEPressButtonStyle())
-            .accessibilityLabel("Ayarlar")
-            .fixedSize()
-            Spacer(minLength: 12)
-            HStack(spacing: iconSpacing) {
-                FeedCreateTopButton(side: iconSide)
-                topIcon("phone", label: "Aramalar", badge: model.missedCallCount) {
-                    model.showCallHistory = true
-                }
-                topIcon("bell", label: "Bildirimler", badge: model.unreadActivityCount, dotOnly: true) {
+        HStack(spacing: 10) {
+            kAvatar
+            Spacer(minLength: 4)
+            HStack(spacing: compact ? 6 : 8) {
+                NowPlayingTopButton(side: iconSide)
+                    .background(RoundedRectangle(cornerRadius: iconSide * 0.35, style: .continuous).fill(Koz.layer))
+                    .overlay(RoundedRectangle(cornerRadius: iconSide * 0.35, style: .continuous).stroke(Koz.line, lineWidth: 1).allowsHitTesting(false))
+                KozIconButton(icon: "bell", label: "Bildirimler", side: iconSide, badge: model.unreadActivityCount) {
                     model.showFeedActivity.toggle()
                 }
-                NowPlayingTopButton(side: iconSide)
-                SparkTopButton(side: iconSide)
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
-            .background {
-                ZStack {
-                    Capsule().fill(.ultraThinMaterial)
-                    Capsule().fill(
-                        LinearGradient(
-                            colors: [
-                                Color(hex: "064E3B").opacity(0.78),
-                                Color(hex: "0F766E").opacity(0.62),
-                                Color(hex: "134E4A").opacity(0.72)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
+                if model.selectedTab != 4 {
+                    FeedCreateTopButton(side: iconSide)
                 }
             }
-            .clipShape(Capsule())
-            .overlay(Capsule().stroke(Color(hex: "34D399").opacity(0.45), lineWidth: 1))
-            .shadow(color: Color(hex: "14B8A6").opacity(0.28), radius: 8, y: 1)
         }
         .padding(.horizontal, 16)
         .frame(maxWidth: .infinity)
         .frame(height: barHeight)
-        .background {
-            ZStack {
-                Rectangle().fill(.ultraThinMaterial)
-                Color(hex: "151A2C").opacity(0.85)
-            }
-        }
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(Color(hex: "343C5C"))
-                .frame(height: 1)
-        }
+        .background(Koz.ink.ignoresSafeArea(edges: .top))
     }
 
-    private func topIcon(_ systemName: String, label: String, badge: Int, dotOnly: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            ZStack(alignment: .topTrailing) {
-                Image(systemName: systemName)
-                    .font(.system(size: compact ? 15 : 16, weight: .semibold))
-                    .foregroundStyle(model.palette.text)
-                    .frame(width: iconSide, height: iconSide)
-                if badge > 0 {
-                    if dotOnly {
-                        Circle()
-                            .fill(model.palette.accent)
-                            .frame(width: 7, height: 7)
-                            .padding(3)
-                    } else {
-                        Text(badge > 9 ? "9+" : "\(badge)")
-                            .font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 3)
-                            .padding(.vertical, 1)
-                            .background(model.palette.danger)
-                            .clipShape(Capsule())
-                            .padding(2)
+    private var kAvatar: some View {
+        let shape = Koz.fold(24, sharp: 8)
+        return Button { model.showOwnProfileCard = true } label: {
+            HStack(spacing: compact ? 6 : 8) {
+                KODELogo(size: logoSide)
+                    .allowsHitTesting(false)
+                KAvatar(
+                    name: model.ownFeedAuthorName(),
+                    personID: model.kodeID,
+                    size: headerAvatarSide,
+                    animated: true
+                )
+                .allowsHitTesting(false)
+                if width > 320 {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(model.ownNickname)
+                            .font(KozFont.body(13.5, weight: .bold, relativeTo: .subheadline))
+                            .foregroundStyle(Koz.paper)
+                            .lineLimit(1)
+                        Text("Profil kartım")
+                            .font(KozFont.body(10.5, relativeTo: .caption2))
+                            .foregroundStyle(Koz.muted)
+                            .lineLimit(1)
                     }
+                    .frame(maxWidth: compact ? 64 : 84, alignment: .leading)
                 }
             }
-            .frame(width: iconSide, height: iconSide)
+            .padding(.leading, 6)
+            .padding(.trailing, 12)
+            .frame(height: 48)
+            .background(shape.fill(LinearGradient(colors: [Color(hex: "232A44"), Color(hex: "171C2F")], startPoint: .topLeading, endPoint: .bottomTrailing)))
+            .overlay(shape.stroke(Koz.lineStrong, lineWidth: 1))
+            .contentShape(shape)
         }
-        .accessibilityLabel(label)
+        .buttonStyle(KODEPressButtonStyle())
+        .accessibilityLabel("Profil kartım")
     }
 }
 
@@ -394,31 +274,10 @@ struct FeedCreateTopButton: View {
     private var quiet: Bool { reduceMotion || model.settings.reduceMotion }
 
     var body: some View {
-        let discSide = max(26, side - 6)
         Button { model.showFeedCreateSheet = true } label: {
-            ZStack {
-                if onFeed {
-                    Circle()
-                        .fill(
-                            LinearGradient(
-                                colors: [Color(hex: "6EE7A8"), Color(hex: "2DD4BF"), Color(hex: "14B8A6")],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .frame(width: discSide, height: discSide)
-                        .overlay(
-                            Circle().stroke(Color.white.opacity(0.32), lineWidth: 1)
-                        )
-                        .shadow(color: Color(hex: "2DD4BF").opacity(0.38), radius: 4, y: 1)
-                        .scaleEffect(bounce && !quiet ? 1.07 : 1)
-                }
-                Image(systemName: "plus")
-                    .font(.system(size: side > 34 ? 15 : 13.5, weight: .bold))
-                    .foregroundStyle(onFeed ? Color(hex: "1E1420") : model.palette.text)
-            }
-            .frame(width: side, height: side)
-            .contentShape(Circle())
+            KozIconTile(icon: "plus", side: side, filled: true)
+                .shadow(color: Koz.ember.opacity(0.3), radius: 8, y: 4)
+                .scaleEffect(bounce && !quiet ? 1.07 : 1)
         }
         .buttonStyle(KODEPressButtonStyle())
         .accessibilityLabel("Oluştur")

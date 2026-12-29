@@ -86,6 +86,7 @@ struct IdentityProfileSettings: View {
     @State private var pickerItem: PhotosPickerItem?
     @State private var showCamera = false
     @State private var nickDraft = ""
+    @State private var showLocalIdentity = false
 
     var body: some View {
         ScrollView {
@@ -232,7 +233,7 @@ struct IdentityProfileSettings: View {
                         Text(model.ownNote)
                             .font(KODEType.caption)
                             .foregroundStyle(model.palette.secondary)
-                        Button("Kimliğim kartını aç") { model.showIdentity = true }
+                        Button("Kimliğim kartını aç") { showLocalIdentity = true }
                     }
                     .padding(14)
                     .foregroundStyle(model.palette.text)
@@ -270,6 +271,9 @@ struct IdentityProfileSettings: View {
         }
         .sheet(isPresented: $showCamera) {
             CameraPicker { data in model.setProfilePhoto(data) }
+        }
+        .sheet(isPresented: $showLocalIdentity) {
+            IdentityView()
         }
         .background(SwipeBackEnabler())
     }
@@ -921,6 +925,7 @@ struct NowPlayingSettings: View {
 
 struct SparkleMistikProfileSection: View {
     @EnvironmentObject var model: AppModel
+    @State private var showLocalStore = false
 
     private var activeChar: SparkCharacterID? {
         model.activeSparkCharacter ?? SparkCharacterID.allCases.first(where: { model.ownsSparkCharacter($0) })
@@ -964,7 +969,7 @@ struct SparkleMistikProfileSection: View {
                 }
 
                 Button {
-                    model.showSpark = true
+                    showLocalStore = true
                 } label: {
                     Label(
                         model.ownsAnySparkCharacter ? "Spark Mağazası ve Stüdyom’u Aç" : "Spark Mağazası’nı Aç",
@@ -972,6 +977,9 @@ struct SparkleMistikProfileSection: View {
                     )
                 }
                 .buttonStyle(KODESparkPrimaryButtonStyle())
+                .sheet(isPresented: $showLocalStore) {
+                    SparkStoreSheet(startInStudio: model.ownsAnySparkCharacter)
+                }
             }
             .padding(14)
         }

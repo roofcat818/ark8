@@ -19,7 +19,13 @@ struct SparkStoreSheet: View {
         var id: String { rawValue }
     }
 
-    @State private var activeTab: StoreTab = .store
+    var inHub = false
+    @State private var activeTab: StoreTab
+
+    init(inHub: Bool = false, startInStudio: Bool = false) {
+        self.inHub = inHub
+        _activeTab = State(initialValue: startInStudio ? .studio : .store)
+    }
     @State private var storeFilter: StoreFilter = .all
     @State private var studioCharacter: SparkCharacterID = .mistik
     @State private var busyID: String?
@@ -39,19 +45,29 @@ struct SparkStoreSheet: View {
                 GeometryReader { proxy in
                     ScrollView {
                         VStack(alignment: .leading, spacing: 18) {
-                        balanceHeader
+                        if !inHub {
+                            balanceHeader
+                        }
 
                         // Mode switcher: Mağaza vs Stüdyom (all purchased Spark avatar settings right here!)
-                        Picker("Spark Görünümü", selection: $activeTab) {
-                            Text("Mağaza").tag(StoreTab.store)
-                            Text(ownedCharacterCount > 0 ? "Stüdyom (\(ownedCharacterCount))" : "Stüdyom").tag(StoreTab.studio)
+                        HStack(spacing: 8) {
+                            KozChip(title: "Mağaza", selected: activeTab == .store) { activeTab = .store }
+                            KozChip(title: ownedCharacterCount > 0 ? "Stüdyom (\(ownedCharacterCount))" : "Stüdyom", selected: activeTab == .studio) { activeTab = .studio }
+                            Spacer(minLength: 0)
+                            if inHub {
+                                KozIconButton(icon: "clock.arrow.circlepath", label: "Spark geçmişi ve istek listesi", side: 32, tint: Koz.spark, badge: model.sparkWishlist.count) {
+                                    showSparkHistory = true
+                                }
+                            }
                         }
-                        .pickerStyle(.segmented)
 
                         if activeTab == .store {
                             storeContent
                         } else {
                             studioContent
+                        }
+                        if inHub {
+                            balanceHeader
                         }
                     }
                         .frame(width: max(0, proxy.size.width - 32), alignment: .leading)
@@ -76,6 +92,7 @@ struct SparkStoreSheet: View {
             }
             .navigationTitle("Spark")
             .navigationBarTitleDisplayMode(.inline)
+            .modifier(EmbeddedTabRootChrome(embedded: inHub))
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {

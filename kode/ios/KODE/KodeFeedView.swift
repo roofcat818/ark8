@@ -16,6 +16,7 @@ struct KodeFeedView: View {
                 VStack(alignment: .leading, spacing: KODESpace.listSection) {
                     Color.clear.frame(height: 1).id("feed-top")
                     stories
+                    KozFeedNudge()
                     let posts = model.feedItems.filter { $0.kind != "story" && !$0.isExpired }
                     KODESectionHeader(title: "Gönderiler")
                     if model.feedLoading {
@@ -32,13 +33,14 @@ struct KodeFeedView: View {
                         }
                     }
                 }
-                .padding(KODESpace.md)
-                .padding(.bottom, 76)
+                .padding(.horizontal, KODESpace.md)
+                .padding(.top, 2)
+                .padding(.bottom, 24)
             }
             .modifier(KODEScrollTopReader(proxy: proxy, anchor: "feed-top"))
             .kodeScrollChrome()
             }
-            .background(model.palette.background)
+            .background(KozBackdrop())
             .kodeReadableWidth()
             .kodeTabRoot()
             .refreshable { await model.refreshFeed() }
@@ -151,12 +153,15 @@ struct KodeFeedView: View {
     private var stories: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                Text("Hikâyeler")
-                    .font(KODEType.caption.weight(.bold))
-                    .foregroundStyle(model.palette.text)
+                KozLabel(text: "Hikâyeler")
                 Spacer()
+                KozChip(title: "KODE World", icon: "globe") {
+                    KODEHaptics.tap()
+                    withAnimation(.easeInOut(duration: 0.22)) { model.showWorldViewer = true }
+                }
+                .accessibilityLabel("KODE World hikâyeleri")
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 6)
 
             // Clean, frameless story rail: Sen -> grouped friend story bubbles (1 bubble per friend).
             // KODE World lives in the dual-mode Akış / K-WORLD bottom tab.
@@ -173,18 +178,10 @@ struct KodeFeedView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 14)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 4)
             }
         }
-        .padding(.vertical, 14)
-        .background(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(model.palette.surface)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(model.palette.hairline, lineWidth: 1)
-        )
     }
 
     private var ownStoryBubble: some View {
@@ -306,7 +303,9 @@ struct KodeFeedView: View {
         KODECard {
             VStack(alignment: .leading, spacing: KODESpace.sm) {
                 HStack(spacing: 10) {
+                    KozAvatarLink(personID: item.authorID, name: model.shownFeedName(authorID: item.authorID, stored: item.authorName)) {
                     FeedAuthorAvatar(item: item, size: 40)
+                }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(model.shownFeedName(authorID: item.authorID, stored: item.authorName)).font(KODEType.headline).foregroundStyle(model.palette.text)
                         Text(FeedTTLLabel.text(kind: item.kind, expiresAt: item.expiresAt))
@@ -2428,6 +2427,7 @@ struct FeedActivityView: View {
             model.pendingOpenChatID = item.actorID
             model.selectedTab = 0
         } else if let feed = model.feedItems.first(where: { $0.id == postID }) {
+            model.worldHubSection = .feed
             model.selectedTab = 2
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
                 NotificationCenter.default.post(name: Notification.Name("kode.openFeed"), object: feed.id)

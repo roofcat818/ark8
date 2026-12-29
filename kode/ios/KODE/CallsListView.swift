@@ -6,62 +6,56 @@ import KODECore
 struct CallsHistoryView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
+    var inHub = false
     @State private var showNewCall = false
     @State private var confirmClearHistory = false
+    @State private var missedOnly = false
 
-    private var visibleCalls: [CallRecord] {
+    private var allCalls: [CallRecord] {
         model.calls.filter { AppModel.shouldRecordInCallHistory(contactID: $0.contactID) }
     }
+
+    private var visibleCalls: [CallRecord] {
+        let q = inHub ? model.chatsHubQuery.trimmingCharacters(in: .whitespacesAndNewlines) : ""
+        return allCalls.filter { call in
+            if missedOnly && !call.missed { return false }
+            return q.isEmpty || call.contactName.localizedCaseInsensitiveContains(q)
+        }
+    }
+
+    private var todayCalls: [CallRecord] { visibleCalls.filter { Calendar.current.isDateInToday($0.startedAt) } }
+    private var earlierCalls: [CallRecord] { visibleCalls.filter { !Calendar.current.isDateInToday($0.startedAt) } }
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 12) {
+                    filterRow
                     if visibleCalls.isEmpty {
                         KODEEmptyState(
                             icon: "phone",
-                            title: "Arama yok",
+                            title: missedOnly ? "Cevapsız arama yok" : "Arama yok",
                             detail: "Gelen, giden ve cevapsız aramalar burada durur."
                         )
-                        .padding(.top, 32)
+                        .padding(.top, 24)
                     } else {
-                        KODEGroupedCard(title: "Aramalar") {
-                            ForEach(visibleCalls) { call in
-                                callRow(call)
-                                KODEHairline()
-                            }
-                        }
+                        section("Bugün", todayCalls)
+                        section("Daha önce", earlierCalls)
                     }
                 }
-                .padding(.vertical, KODESpace.listSection)
+                .padding(.top, inHub ? 2 : 12)
+                .padding(.bottom, 24)
             }
-            .background(model.palette.background)
+            .modifier(ChatsHubHeaderInset(enabled: inHub))
+            .background(KozBackdrop())
             .navigationTitle("Aramalar")
             .navigationBarTitleDisplayMode(.inline)
+            .modifier(EmbeddedTabRootChrome(embedded: inHub))
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    HStack(spacing: 12) {
-                        Button {
-                            showNewCall = true
-                        } label: {
-                            Image(systemName: "plus")
-                                .font(.system(size: 16, weight: .semibold))
-                        }
-                        .accessibilityLabel("Yeni arama")
-                        if !visibleCalls.isEmpty {
-                            Button {
-                                confirmClearHistory = true
-                            } label: {
-                                Label("Temizle", systemImage: "trash")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(model.palette.danger)
-                            }
-                            .accessibilityLabel("Arama geçmişini temizle")
-                        }
+                if !inHub {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        KCloseButton()
                     }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    KCloseButton()
                 }
             }
             .alert("Arama geçmişi temizlensin mi?", isPresented: $confirmClearHistory) {
@@ -86,34 +80,76 @@ struct CallsHistoryView: View {
         .presentationBackground(model.palette.background)
     }
 
+    private var filterRow: some View {
+        HStack(spacing: 8) {
+            KozChip(title: "Tümü", selected: !missedOnly) { missedOnly = false }
+            KozChip(title: "Cevapsız", selected: missedOnly) { missedOnly = true }
+            Spacer(minLength: 4)
+            KozIconButton(icon: "phone.badge.plus", label: "Yeni arama", side: 32, tint: Koz.apricot) { showNewCall = true }
+            if !allCalls.isEmpty {
+                KozChip(title: "Temizle", icon: "trash") { confirmClearHistory = true }
+                    .accessibilityLabel("Arama geçmişini temizle")
+            }
+        }
+        .padding(.horizontal, 16)
+    }
+
+    @ViewBuilder
+    private func section(_ title: String, _ items: [CallRecord]) -> some View {
+        if !items.isEmpty {
+            KozLabel(text: title).padding(.horizontal, 20)
+            LazyVStack(spacing: 0) {
+                ForEach(items) { call in
+                    callRow(call)
+                }
+            }
+        }
+    }
+
+    private func callDetail(_ call: CallRecord) -> String {
+        if call.missed { return "Cevapsız" }
+        let direction = call.outgoing ? "Giden" : "Gelen"
+        let seconds = Int(call.duration)
+        guard seconds > 0 else { return direction }
+        let length = seconds >= 60 ? "\(seconds / 60) dk" : "\(seconds) sn"
+        return "\(direction) · \(length)"
+    }
+
     private func callRow(_ call: CallRecord) -> some View {
         let contact = model.contacts.first(where: { $0.id == call.contactID })
         let offline = contact?.displayedPresence == .offline
+        let tone = call.missed ? Koz.danger : (call.outgoing ? Koz.water : Koz.ok)
         return HStack(spacing: 12) {
-            Image(systemName: call.missed ? "phone.down.fill" : (call.outgoing ? "phone.arrow.up.right" : "phone.arrow.down.left"))
-                .foregroundStyle(call.missed ? model.palette.danger : model.palette.accent)
-                .frame(width: 28)
+            KozAvatarLink(personID: call.contactID, name: call.contactName) {
+                KAvatar(name: call.contactName, personID: call.contactID, size: 46, staticRender: true)
+            }
             VStack(alignment: .leading, spacing: 3) {
                 Text(call.contactName)
+                    .font(KozFont.body(15, weight: .semibold))
                     .foregroundStyle(model.palette.text)
-                Text(call.missed ? "Cevapsız" : (call.outgoing ? "Giden" : "Gelen"))
-                    .font(.caption)
-                    .foregroundStyle(call.missed ? model.palette.danger : model.palette.secondary)
+                    .lineLimit(1)
+                HStack(spacing: 4) {
+                    Image(systemName: call.missed ? "phone.down.fill" : (call.outgoing ? "arrow.up.right" : "arrow.down.left"))
+                        .font(.system(size: 10, weight: .bold))
+                    Text(callDetail(call))
+                        .font(KozFont.body(12.5, relativeTo: .caption))
+                }
+                .foregroundStyle(tone)
             }
-            Spacer()
+            Spacer(minLength: 4)
             Text(call.startedAt, style: .time)
-                .font(.caption2)
-                .foregroundStyle(model.palette.secondary)
+                .font(KozFont.mono(10.5))
+                .foregroundStyle(Koz.dim)
             if let contact {
-                Button("Ara") { model.startCall(with: contact) }
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(offline ? model.palette.secondary : model.palette.accent)
-                    .disabled(offline || contact.blocked)
+                KozIconButton(icon: "phone", label: "Ara", side: 36, tint: offline || contact.blocked ? Koz.dim : Koz.apricot) {
+                    model.startCall(with: contact)
+                }
+                .disabled(offline || contact.blocked)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, KODESpace.listRow)
-        .frame(minHeight: KODESpace.listMinRow)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 9)
+        .frame(minHeight: 64)
     }
 }
 
@@ -164,7 +200,9 @@ struct CallContactPickerSheet: View {
     private func contactRow(_ contact: Contact) -> some View {
         let offline = contact.displayedPresence == .offline
         return HStack(spacing: 10) {
-            ContactAvatarView(contact: contact, size: 36, showsOnlineDot: true)
+            KozAvatarLink(personID: contact.id, name: contact.shownName) {
+                ContactAvatarView(contact: contact, size: 36, showsOnlineDot: true)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(contact.shownName)
                     .font(.subheadline.weight(.semibold))

@@ -117,8 +117,13 @@ struct QuestsHubView: View {
     @State private var buyingItemID: String?
     @State private var copiedInvite = false
 
-    init(initialTab: HubTab = .quests) {
+    @State private var celebratedQuestID: String?
+    @State private var celebratedReward = ""
+    var inHub = false
+
+    init(initialTab: HubTab = .quests, inHub: Bool = false) {
         _selectedTab = State(initialValue: initialTab)
+        self.inHub = inHub
     }
 
     private var kodeAdi: String {
@@ -136,14 +141,17 @@ struct QuestsHubView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                levelBanner
+                if !inHub {
+                    levelBanner
+                }
 
-                Picker("Bölüm", selection: $selectedTab) {
-                    ForEach(HubTab.allCases) { tab in
-                        Text(tab.rawValue).tag(tab)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(HubTab.allCases) { tab in
+                            KozChip(title: tab.rawValue, selected: selectedTab == tab) { selectedTab = tab }
+                        }
                     }
                 }
-                .pickerStyle(.segmented)
 
                 switch selectedTab {
                 case .quests:
@@ -153,9 +161,13 @@ struct QuestsHubView: View {
                 case .sparkHistory:
                     sparkHistoryAndWishlistSection
                 }
+                if inHub {
+                    levelBanner
+                }
             }
-            .padding(16)
-            .padding(.bottom, 24)
+            .padding(.horizontal, 16)
+            .padding(.top, inHub ? 4 : 16)
+            .padding(.bottom, 40)
         }
         .background(model.palette.background.ignoresSafeArea())
         .navigationTitle("Görevler ve Gelişim")
@@ -351,12 +363,14 @@ struct QuestsHubView: View {
                 .frame(height: 6)
 
                 Text(quest.progressLabel)
-                    .font(.caption2.weight(.semibold))
+                    .font(KozFont.mono(10.5, weight: .medium))
                     .foregroundStyle(model.palette.secondary)
                     .monospacedDigit()
             }
 
-            if quest.claimed {
+            if celebratedQuestID == quest.id {
+                KozClaimDone(reward: celebratedReward)
+            } else if quest.claimed {
                 HStack(spacing: 5) {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.caption)
@@ -365,48 +379,52 @@ struct QuestsHubView: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(Color(hex: "2DD4BF"))
                 }
-            } else if quest.claimable {
-                Button {
-                    claimingQuestID = quest.id
-                    Task {
-                        _ = await model.claimQuestReward(quest)
-                        claimingQuestID = nil
-                    }
-                } label: {
-                    HStack(spacing: 6) {
-                        if busy {
-                            ProgressView().tint(Color(hex: "1E1420")).scaleEffect(0.8)
-                        } else {
-                            Image(systemName: isClassicReward ? "sparkles" : "gift.fill")
-                                .font(.caption.weight(.bold))
-                        }
-                        Text(isClassicReward ? "Klasik Spark'ı Aç" : "Ödülü Al")
-                            .font(.caption.weight(.bold))
-                    }
-                    .foregroundStyle(Color.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 9)
-                    .background(
-                        (isClassicReward || quest.rewardSparks > 0)
-                            ? AnyShapeStyle(KODESparkPalette.gradient)
-                            : AnyShapeStyle(Color(hex: "2DD4BF"))
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            } else if quest.claimable || busy {
+                KozClaimButton(
+                    title: isClassicReward ? "Klasik Spark'ı Aç" : "Ödülü Al",
+                    icon: isClassicReward ? "sparkles" : "gift.fill",
+                    busy: busy,
+                    usesSpark: isClassicReward || quest.rewardSparks > 0
+                ) {
+                    claim(quest, classic: isClassicReward)
                 }
-                .disabled(busy)
-                .buttonStyle(KODEPressButtonStyle())
+                .disabled(claimingQuestID != nil)
             }
         }
         .padding(14)
-        .background(model.palette.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(
-                    quest.claimable ? Color(hex: "2DD4BF").opacity(0.55) : model.palette.hairline,
-                    lineWidth: 1
-                )
-        )
+        .kozCard(radius: 18, stroke: busy ? Koz.spark.opacity(0.8) : (quest.claimable || celebratedQuestID == quest.id ? Color(hex: "2DD4BF").opacity(0.55) : model.palette.hairline))
+        .shadow(color: busy ? Koz.spark.opacity(0.25) : .clear, radius: 12)
+        .overlay {
+            if celebratedQuestID == quest.id {
+                KozRewardBurst(label: celebratedReward)
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+
+    private func claim(_ quest: QuestItem, classic: Bool) {
+        guard claimingQuestID == nil else { return }
+        KODEHaptics.tap()
+        claimingQuestID = quest.id
+        let reward = classic ? "Klasik Spark" : (quest.rewardSparks > 0 ? "+\(quest.rewardSparks) Spark" : "+\(quest.rewardXP) XP")
+        Task {
+            let started = Date()
+            let ok = await model.claimQuestReward(quest)
+            // Çok hızlı yanıtta da dolum animasyonu görünsün.
+            let elapsed = Date().timeIntervalSince(started)
+            if elapsed < 0.8 {
+                try? await Task.sleep(nanoseconds: UInt64((0.8 - elapsed) * 1_000_000_000))
+            }
+            claimingQuestID = nil
+            guard ok else { return }
+            KODEHaptics.soft()
+            celebratedReward = reward
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { celebratedQuestID = quest.id }
+            try? await Task.sleep(nanoseconds: 1_600_000_000)
+            if celebratedQuestID == quest.id {
+                withAnimation(.easeOut(duration: 0.25)) { celebratedQuestID = nil }
+            }
+        }
     }
 
     private func rewardBadge(quest: QuestItem, isClassicReward: Bool) -> some View {

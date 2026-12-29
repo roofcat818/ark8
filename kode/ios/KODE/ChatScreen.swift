@@ -1441,6 +1441,10 @@ struct ContactDetailSheet: View {
     @Environment(\.dismiss) private var dismiss
     let contact: Contact
     var editNickname: () -> Void
+    var standalone = false
+    @State private var nicknameDraft = ""
+    @State private var showNickname = false
+    @State private var confirmRemove = false
     @State private var confirmClear = false
     @State private var confirmDelete = false
     @State private var confirmBlock = false
@@ -1448,6 +1452,13 @@ struct ContactDetailSheet: View {
 
     private var live: Contact {
         model.contacts.first(where: { $0.id == contact.id }) ?? contact
+    }
+
+    private var sharedAlanNames: String {
+        model.alanlar
+            .filter { alan in alan.members.contains { $0.id == live.id } }
+            .map(\.name)
+            .joined(separator: ", ")
     }
 
     private var isFriend: Bool {
@@ -1474,9 +1485,30 @@ struct ContactDetailSheet: View {
                         .padding(.horizontal, 16)
                     }
                     KODEGroupedCard(title: "Kişi") {
-                        detailButton("Takma ad düzenle", icon: "pencil") {
-                            dismiss()
-                            editNickname()
+                        if !sharedAlanNames.isEmpty {
+                            HStack(spacing: 8) {
+                                detailLabel("Ortak Alanlar", icon: "hexagon")
+                                Text(sharedAlanNames)
+                                    .font(KozFont.body(12, relativeTo: .caption))
+                                    .foregroundStyle(Koz.muted)
+                                    .lineLimit(1)
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 14)
+                            KODEHairline()
+                        }
+                        detailButton("Takma ad ver", icon: "pencil") {
+                            if standalone {
+                                nicknameDraft = live.localNickname
+                                showNickname = true
+                            } else {
+                                dismiss()
+                                editNickname()
+                            }
+                        }
+                        KODEHairline()
+                        detailButton(model.isChatMuted(live.id) ? "Sesi aç" : "Sessize al", icon: "bell.slash") {
+                            model.muteChat(live.id, option: model.isChatMuted(live.id) ? "off" : "forever")
                         }
                         KODEHairline()
                         if let link = live.username.isEmpty || live.hideUsername ? nil : KodeLink.profileURL(username: live.username) {
@@ -1529,12 +1561,25 @@ struct ContactDetailSheet: View {
                 )
                 .ignoresSafeArea()
             )
-            .navigationTitle("Kişi Detayı")
+            .navigationTitle("")
+            .toolbarBackground(.hidden, for: .navigationBar)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     KCloseButton()
                 }
+            }
+            .alert("Takma ad ver", isPresented: $showNickname) {
+                TextField("Takma ad", text: $nicknameDraft)
+                Button("Kaydet") { model.setNickname(live, nicknameDraft) }
+                Button("Vazgeç", role: .cancel) {}
+            }
+            .confirmationDialog("Arkadaşlıktan çıkar", isPresented: $confirmRemove, titleVisibility: .visible) {
+                Button("Arkadaşlıktan çıkar", role: .destructive) {
+                    model.removeContact(live)
+                    dismiss()
+                }
+                Button("Vazgeç", role: .cancel) {}
             }
             .confirmationDialog("Sohbeti temizle", isPresented: $confirmClear, titleVisibility: .visible) {
                 Button("Sohbeti temizle", role: .destructive) {
@@ -1571,35 +1616,38 @@ struct ContactDetailSheet: View {
 
     private var hero: some View {
         VStack(spacing: 10) {
-            ProfileCardAvatarButton(personID: live.id) {
-                if let sparkChar = live.effectiveSparkCharacter {
-                    let peerAnimated = live.avatarAnimated && !model.settings.reduceMotion
-                    let peerFrame = SparkFrameStyle.resolved(live.avatarFrame, for: sparkChar)
-                    VStack(spacing: 0) {
-                        if let cover = live.effectiveProfileCover {
-                            SparkProfileCoverView(
-                                style: cover,
-                                height: 156,
-                                animated: peerAnimated,
-                                fadeToColor: model.palette.background
-                            )
-                            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                            .padding(.horizontal, 16)
+            if let sparkChar = live.effectiveSparkCharacter {
+                let peerAnimated = live.avatarAnimated && !model.settings.reduceMotion
+                let peerFrame = SparkFrameStyle.resolved(live.avatarFrame, for: sparkChar)
+                VStack(spacing: 0) {
+                    if let cover = live.effectiveProfileCover {
+                        SparkProfileCoverView(
+                            style: cover,
+                            height: 280,
+                            animated: peerAnimated,
+                            fadeToColor: model.palette.background
+                        )
+                        .overlay(alignment: .topLeading) {
+                            KozCharacterTag(character: sparkChar).padding(14)
                         }
+                    }
+                    ProfileCardAvatarButton(personID: live.id) {
                         SparkHeroProfileAvatar(
                             character: sparkChar,
                             frameStyle: peerFrame,
                             size: 118,
                             animated: peerAnimated
                         )
-                        .padding(.top, live.effectiveProfileCover != nil ? -68 : 0)
                     }
-                } else {
+                    .padding(.top, live.effectiveProfileCover != nil ? -90 : 0)
+                }
+            } else {
+                ProfileCardAvatarButton(personID: live.id) {
                     ZStack {
                         Circle()
                             .fill(model.palette.elevated)
                             .frame(width: 118, height: 118)
-                            .shadow(color: Color(hex: "FF7A6B").opacity(0.22), radius: 18)
+                            .shadow(color: Koz.ember.opacity(0.22), radius: 18)
                         KAvatar(
                             name: live.shownName,
                             personID: live.id,
@@ -1640,19 +1688,26 @@ struct ContactDetailSheet: View {
 
     private var quickActions: some View {
         HStack(spacing: 16) {
-            quickAction("Mesaj", icon: "bubble.left.fill") { dismiss() }
-            quickAction("Ara", icon: "phone.fill", disabled: live.blocked || live.displayedPresence == .offline) {
+            quickAction("Sohbet", icon: "bubble.left") {
+                if standalone {
+                    model.unhideChat(for: live.id)
+                    model.pendingOpenChatID = live.id
+                    model.selectedTab = 0
+                }
+                dismiss()
+            }
+            quickAction("Sesli", icon: "phone", disabled: live.blocked || live.displayedPresence == .offline) {
                 dismiss()
                 model.startCall(with: live)
             }
-            quickAction("Görüntülü", icon: "video.fill", disabled: live.blocked || live.displayedPresence == .offline) {
+            quickAction("Görüntülü", icon: "video", disabled: live.blocked || live.displayedPresence == .offline) {
                 dismiss()
                 model.startCall(with: live)
                 model.toggleCallCamera()
             }
             quickAction(
                 "Lightning",
-                icon: "iphone.radiowaves.left.and.right",
+                icon: "bolt.fill",
                 disabled: live.blocked,
                 sparkVibration: model.activeSparkCharacter
             ) {
@@ -1675,6 +1730,10 @@ struct ContactDetailSheet: View {
                 dangerButton("Bildir") { confirmReport = true }
                 KODEHairline()
                 dangerButton("Sohbeti sil") { confirmDelete = true }
+                if isFriend {
+                    KODEHairline()
+                    dangerButton("Arkadaşlıktan çıkar") { confirmRemove = true }
+                }
             }
             .background(model.palette.danger.opacity(0.10))
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -1691,28 +1750,21 @@ struct ContactDetailSheet: View {
             VStack(spacing: 8) {
                 Group {
                     if let ch = sparkVibration, !disabled {
-                        SparkVibrationIcon(character: ch, side: 36)
+                        SparkVibrationIcon(character: ch, side: 32)
                     } else {
                         Image(systemName: icon)
-                            .font(.system(size: 18, weight: .bold))
-                            .foregroundStyle(disabled ? model.palette.secondary : Color(hex: "0C0F1B"))
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(disabled ? Koz.dim : (icon == "bolt.fill" ? Koz.spark : Koz.paper))
                     }
                 }
-                .frame(width: 56, height: 56)
-                .background(
-                    Circle().fill(
-                        disabled
-                        ? model.palette.elevated
-                        : (sparkVibration != nil ? model.palette.surface : Color(hex: "FF7A6B"))
-                    )
-                )
+                .frame(width: 54, height: 54)
+                .background(RoundedRectangle(cornerRadius: 17, style: .continuous).fill(Koz.layer))
                 .overlay(
-                    Circle().stroke(
-                        (sparkVibration != nil && !disabled) ? (sparkVibration?.primaryColor.opacity(0.6) ?? Color.clear) : Color.clear,
+                    RoundedRectangle(cornerRadius: 17, style: .continuous).stroke(
+                        (sparkVibration != nil && !disabled) ? (sparkVibration?.primaryColor.opacity(0.6) ?? Koz.line) : Koz.line,
                         lineWidth: 1
                     )
                 )
-                .shadow(color: disabled ? .clear : Color(hex: "FF7A6B").opacity(0.35), radius: 10)
                 Text(title)
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(model.palette.text)

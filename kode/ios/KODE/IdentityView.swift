@@ -4,6 +4,7 @@ import KODECore
 
 struct IdentityView: View {
     @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
@@ -17,7 +18,7 @@ struct IdentityView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    KCloseButton { model.showIdentity = false }
+                    KCloseButton { model.showIdentity = false; dismiss() }
                 }
             }
             .task { await model.refreshSparkCount() }
