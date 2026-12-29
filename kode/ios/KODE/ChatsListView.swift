@@ -801,6 +801,8 @@ struct SparkHelperChatView: View {
         case roomAlans
         case adminAlans
         case adminMembers(String)
+        case inviteAlans
+        case inviteFriends(String)
     }
 
     var body: some View {
@@ -820,6 +822,12 @@ struct SparkHelperChatView: View {
                         }
                     case .adminMembers(let alanID):
                         memberPickList(alanID: alanID)
+                    case .inviteAlans:
+                        alanPickList(title: "Davet gönderilecek Alan") { alan in
+                            sparkStep = .inviteFriends(alan.id)
+                        }
+                    case .inviteFriends(let alanID):
+                        friendPickList(alanID: alanID)
                     }
                     if sparkStep == .commands {
                         ForEach(Array(log.enumerated()), id: \.offset) { _, entry in
@@ -895,7 +903,13 @@ struct SparkHelperChatView: View {
     private var commandList: some View {
         VStack(alignment: .leading, spacing: 10) {
             ForEach(SparkHelper.commands, id: \.cmd) { item in
-                commandRow(item.cmd, item.label) { ask(item.cmd) }
+                if item.cmd == "/alan-davet" {
+                    if !model.adminAlanlar().isEmpty {
+                        commandRow(item.cmd, item.label) { sparkStep = .inviteAlans }
+                    }
+                } else {
+                    commandRow(item.cmd, item.label) { ask(item.cmd) }
+                }
             }
             if !model.adminAlanlar().isEmpty {
                 commandRow("/oda-ac", "Oda Aç") { sparkStep = .roomAlans }
@@ -958,6 +972,30 @@ struct SparkHelperChatView: View {
         }
     }
 
+    private func friendPickList(alanID: String) -> some View {
+        let alan = model.alanlar.first(where: { $0.id == alanID })
+        let memberIDs = Set((alan?.members ?? []).map(\.id))
+        let friends = model.contacts.filter { $0.friendship == "friends" && !$0.blocked && !memberIDs.contains($0.id) }
+        return VStack(alignment: .leading, spacing: 10) {
+            backButton { sparkStep = .inviteAlans }
+            Text(alan?.name ?? "Arkadaşlar")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(model.palette.secondary)
+            if friends.isEmpty {
+                Text("Davet edilecek arkadaş yok.")
+                    .font(.subheadline)
+                    .foregroundStyle(model.palette.secondary)
+            }
+            ForEach(friends) { friend in
+                commandRow(friend.shownName, "Arkadaş") {
+                    guard let alan else { return }
+                    model.inviteToAlan(friend, alan: alan)
+                    sparkStep = .commands
+                }
+            }
+        }
+    }
+
     private func backButton(action: @escaping () -> Void) -> some View {
         Button("Geri", action: action)
             .font(.subheadline.weight(.semibold))
@@ -981,6 +1019,11 @@ struct SparkHelperChatView: View {
     private func ask(_ raw: String) {
         let cmd = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cmd.isEmpty else { return }
+        if SparkHelper.canonicalCommand(cmd) == "/alan-davet" {
+            if !model.adminAlanlar().isEmpty { sparkStep = .inviteAlans }
+            draft = ""
+            return
+        }
         if model.sparkAdminCommandReply(cmd) != nil {
             applyAdminCommand(cmd, alanID: nil)
             draft = ""

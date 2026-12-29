@@ -165,8 +165,8 @@ public enum SparkHelper {
     private static func tipReply(_ voice: SparkHelperVoice, _ context: SparkHelperContext) -> String {
         voiced(
             voice,
-            mistik: "Spark bakiyen \(context.sparkBalanceText). Arkadaş Spark +1, KODE World Spark +0,2. \(privacyLine)",
-            other: "Bakiye \(context.sparkBalanceText) Spark. Arkadaşlar +1, KODE World +0,2. \(privacyLine)"
+            mistik: "Spark bakiyen \(context.sparkBalanceText). Arkadaş Spark +1, KODE World Spark +0,2.",
+            other: "Bakiye \(context.sparkBalanceText) Spark. Arkadaşlar +1, KODE World +0,2."
         )
     }
 
