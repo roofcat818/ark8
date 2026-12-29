@@ -106,9 +106,6 @@ public enum SparkHelperIntent {
         if has(["magaza", "market", "dukkan", "store", "satin", "alabil", "bakiye", "alisveris", "istek"]) {
             return "/magaza"
         }
-        if isAny(["pre", "premade"]) || has(["ilan", "lfg", "takim"]) {
-            return "/pre-ilani"
-        }
         if has(["cevrimici", "online", "aktif", "musait", "burada", "bagli"]) {
             return "/kim-cevrimici"
         }

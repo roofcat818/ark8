@@ -4,6 +4,37 @@ import UIKit
 import WebRTC
 import KODECore
 
+struct CallAudioRouteChoice: Identifiable, Equatable {
+    var id: String
+    var title: String
+    var subtitle: String
+    var icon: String
+    var output: CallAudioOutput
+    var inputUID: String?
+
+    static func kindLabel(_ port: AVAudioSession.Port) -> String {
+        switch port {
+        case .bluetoothA2DP, .bluetoothHFP, .bluetoothLE: return "Bluetooth"
+        case .headphones, .headsetMic: return "Kulaklık"
+        case .carAudio: return "Araç"
+        case .airPlay: return "AirPlay"
+        case .usbAudio: return "USB"
+        default: return "Harici çıkış"
+        }
+    }
+
+    static func icon(_ port: AVAudioSession.Port) -> String {
+        switch port {
+        case .bluetoothA2DP, .bluetoothHFP, .bluetoothLE: return "airpodspro"
+        case .headphones, .headsetMic: return "headphones"
+        case .carAudio: return "car.fill"
+        case .airPlay: return "airplayaudio"
+        case .usbAudio: return "cable.connector"
+        default: return "hifispeaker.fill"
+        }
+    }
+}
+
 /// Single owner of the in-call audio session. Engines must not reconfigure AVAudioSession themselves.
 @MainActor
 final class CallAudioController {
@@ -135,6 +166,69 @@ final class CallAudioController {
         )
         applyOverride()
         onRouteChange?(output, headsetAvailable)
+    }
+
+    func selectPreferredInput(uid: String) {
+        let session = AVAudioSession.sharedInstance()
+        guard let input = session.availableInputs?.first(where: { $0.uid == uid }) else {
+            select(.headset)
+            return
+        }
+        try? session.setPreferredInput(input)
+        refreshRoute(followSystem: false)
+        headsetAvailable = true
+        select(.headset)
+    }
+
+    func routeChoices() -> [CallAudioRouteChoice] {
+        let session = AVAudioSession.sharedInstance()
+        let pad = UIDevice.current.userInterfaceIdiom == .pad
+        var choices: [CallAudioRouteChoice] = []
+        if !pad {
+            choices.append(CallAudioRouteChoice(
+                id: "receiver",
+                title: "iPhone",
+                subtitle: "Ahize",
+                icon: "iphone",
+                output: .receiver,
+                inputUID: nil
+            ))
+        }
+        choices.append(CallAudioRouteChoice(
+            id: "speaker",
+            title: "Hoparlör",
+            subtitle: "Telefon hoparlörü",
+            icon: "speaker.wave.2.fill",
+            output: .speaker,
+            inputUID: nil
+        ))
+        var seen = Set<String>()
+        let ports = (session.availableInputs ?? []) + session.currentRoute.outputs + session.currentRoute.inputs
+        for port in ports where KODEAudioSession.externalPorts.contains(port.portType) {
+            let uid = port.uid
+            guard seen.insert(uid).inserted else { continue }
+            choices.append(CallAudioRouteChoice(
+                id: uid,
+                title: port.portName,
+                subtitle: CallAudioRouteChoice.kindLabel(port.portType),
+                icon: CallAudioRouteChoice.icon(port.portType),
+                output: .headset,
+                inputUID: port.portType == .bluetoothA2DP || port.portType == .airPlay ? nil : uid
+            ))
+        }
+        return choices
+    }
+
+    func isRouteActive(_ choice: CallAudioRouteChoice) -> Bool {
+        let session = AVAudioSession.sharedInstance()
+        if choice.output == .speaker { return output == .speaker }
+        if choice.output == .receiver { return output == .receiver && !headsetAvailable }
+        if let uid = choice.inputUID {
+            return session.currentRoute.outputs.contains(where: { $0.uid == uid })
+                || session.currentRoute.inputs.contains(where: { $0.uid == uid })
+                || session.preferredInput?.uid == uid
+        }
+        return output == .headset && headsetAvailable
     }
 
     func ensureAlive(forceTakeover: Bool = false) {

@@ -1721,7 +1721,7 @@ struct SparkStickerPackGrid: View {
             }
         } else {
             VStack(spacing: 12) {
-                SparkCharacterBadge(character: character, size: 74, animated: !model.settings.reduceMotion)
+                SparkCharacterBadge(character: character, size: 74, animated: !model.pausesAmbientMotion)
                 Text("\(character.displayName) Çıkartmaları")
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(model.palette.text)

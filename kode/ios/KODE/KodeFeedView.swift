@@ -7,6 +7,7 @@ import KODECore
 struct KodeFeedView: View {
     @EnvironmentObject var model: AppModel
     @State private var selected: StoryPresentation?
+    @State private var photoPreview: FeedPhotoPresentation?
     @State private var likesItem: KodeFeedItem?
     @State private var reportItem: KodeFeedItem?
     @State private var blockItem: KodeFeedItem?
@@ -35,7 +36,7 @@ struct KodeFeedView: View {
                         }
                     }
                 }
-                .kozContentInsets()
+                .kozContentInsets(bottom: KozLayout.fabClearance)
             }
             .modifier(KODEScrollTopReader(proxy: proxy, anchor: "feed-top"))
             .modifier(WorldHubHeaderInset(enabled: true, accessory: EmptyView()))
@@ -60,6 +61,8 @@ struct KodeFeedView: View {
                 StoryViewer(startID: item.storyID, offersShareAtOwnEnd: item.opensOwnStories)
             case .world:
                 WorldStoryViewer()
+            case .photo(let preview):
+                PhotoViewer(image: preview.image)
             }
         }
         .task { await model.refreshFeed() }
@@ -85,6 +88,7 @@ struct KodeFeedView: View {
     private var fullScreenCoverBinding: Binding<FeedFullScreenCover?> {
         Binding(
             get: {
+                if let photoPreview { return .photo(photoPreview) }
                 if let selected { return .story(selected) }
                 return nil
             },
@@ -92,12 +96,18 @@ struct KodeFeedView: View {
                 switch newValue {
                 case .story(let presentation):
                     model.showWorldViewer = false
+                    photoPreview = nil
                     selected = presentation
                 case .world:
                     selected = nil
+                    photoPreview = nil
                     model.showWorldViewer = true
+                case .photo(let preview):
+                    selected = nil
+                    photoPreview = preview
                 case nil:
                     selected = nil
+                    photoPreview = nil
                 }
             }
         )
@@ -346,15 +356,9 @@ struct KodeFeedView: View {
                     }
                 }
                 if let data = item.imageJPEG, let image = UIImage(data: data) {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 240)
-                        .clipped()
-                        .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
-                        .contentShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
-                        .allowsHitTesting(false)
+                    FeedPostPhotoView(image: image) {
+                        photoPreview = FeedPhotoPresentation(image: image)
+                    }
                 }
                 if !item.caption.isEmpty {
                     KODEEmojiText(item.caption, size: 15).font(KODEType.body).foregroundStyle(model.palette.text)
@@ -1730,12 +1734,47 @@ struct StorySticker: Identifiable {
 private enum FeedFullScreenCover: Identifiable {
     case story(StoryPresentation)
     case world
+    case photo(FeedPhotoPresentation)
 
     var id: String {
         switch self {
         case .story(let presentation): return "story-\(presentation.id.uuidString)"
         case .world: return "world"
+        case .photo(let preview): return "photo-\(preview.id.uuidString)"
         }
+    }
+}
+
+private struct FeedPhotoPresentation: Identifiable {
+    let id = UUID()
+    let image: UIImage
+}
+
+/// Feed photo with a clamped aspect (4:5 … 1.91:1). Fill only when the clamp crops.
+private struct FeedPostPhotoView: View {
+    let image: UIImage
+    var onTap: () -> Void
+
+    private var displayAspect: CGFloat {
+        let width = max(image.size.width, 1)
+        let height = max(image.size.height, 1)
+        return min(1.91, max(4.0 / 5.0, width / height))
+    }
+
+    var body: some View {
+        Color.clear
+            .aspectRatio(displayAspect, contentMode: .fit)
+            .overlay {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            }
+            .clipped()
+            .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
+            .onTapGesture(perform: onTap)
+            .accessibilityLabel("Gönderi fotoğrafı")
+            .accessibilityAddTraits(.isButton)
     }
 }
 

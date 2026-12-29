@@ -160,8 +160,8 @@ struct KODEApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(model)
-                .environment(\.sakalReduceMotion, model.settings.reduceMotion)
-                .environment(\.kodeEmoji, KODEEmojiPreferences(enabled: model.settings.kodeEmoji, motion: !model.settings.reduceMotion))
+                .environment(\.sakalReduceMotion, model.pausesAmbientMotion)
+                .environment(\.kodeEmoji, KODEEmojiPreferences(enabled: model.settings.kodeEmoji, motion: !model.pausesAmbientMotion))
                 .environment(\.locale, model.language.locale)
                 .environment(\.layoutDirection, model.layoutDirection)
                 .environment(\.colorScheme, model.settings.theme.isLight ? .light : .dark)

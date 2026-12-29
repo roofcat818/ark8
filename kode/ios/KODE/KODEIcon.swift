@@ -203,6 +203,66 @@ enum KODEKeyboard {
     }
 }
 
+/// Keyboard visibility derived from the current keyboard frame, not a sticky show/hide toggle.
+@MainActor
+final class KODEKeyboardGate: ObservableObject {
+    static let shared = KODEKeyboardGate()
+    @Published private(set) var isOpen = false
+    private var observers: [NSObjectProtocol] = []
+
+    private init() {
+        let center = NotificationCenter.default
+        let names: [Notification.Name] = [
+            UIResponder.keyboardWillShowNotification,
+            UIResponder.keyboardDidShowNotification,
+            UIResponder.keyboardWillHideNotification,
+            UIResponder.keyboardDidHideNotification,
+            UIResponder.keyboardWillChangeFrameNotification,
+            UIApplication.didBecomeActiveNotification,
+        ]
+        observers = names.map { name in
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                Task { @MainActor in
+                    self?.apply(note)
+                }
+            }
+        }
+    }
+
+    func reconcile() {
+        apply(nil)
+    }
+
+    private func apply(_ note: Notification?) {
+        let next = Self.keyboardIsOpen(note)
+        if isOpen != next { isOpen = next }
+    }
+
+    private static func keyboardIsOpen(_ note: Notification?) -> Bool {
+        if note?.name == UIResponder.keyboardWillHideNotification || note?.name == UIResponder.keyboardDidHideNotification {
+            return false
+        }
+        let frame = (note?.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)
+            ?? currentKeyboardFrame()
+        guard let frame else { return false }
+        let screen = UIScreen.main.bounds
+        let visible = frame.intersection(screen)
+        return visible.height > 120 && frame.minY < screen.maxY - 40
+    }
+
+    private static func currentKeyboardFrame() -> CGRect? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        for scene in scenes {
+            for window in scene.windows where !window.isHidden {
+                if let keyboard = window.subviews.first(where: { String(describing: type(of: $0)).contains("Keyboard") }) {
+                    return keyboard.convert(keyboard.bounds, to: nil)
+                }
+            }
+        }
+        return nil
+    }
+}
+
 struct KODEKeyboardDismissButton: View {
     var visible: Bool
     var action: () -> Void

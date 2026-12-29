@@ -163,9 +163,32 @@ extension AppModel {
     }
 
     func setCallDeafened(_ deafened: Bool) {
-        callDeafened = deafened
-        if deafened { setCallMuted(true) }
+        if deafened {
+            if !callDeafened { micMutedBeforeDeafen = callMuted }
+            callDeafened = true
+            setCallMuted(true)
+        } else {
+            callDeafened = false
+            setCallMuted(micMutedBeforeDeafen)
+        }
         CallAudioController.shared.setDeafened(deafened)
+    }
+
+    func toggleCallDeafened() {
+        setCallDeafened(!callDeafened)
+    }
+
+    /// Hoparlör never touches the mic. Headphones/Bluetooth open the route sheet; otherwise speaker ↔ ahize.
+    func tapCallSpeakerRoute(openPicker: () -> Void) {
+        if callHeadsetAvailable || CallAudioController.shared.headsetAvailable {
+            openPicker()
+            return
+        }
+        if callAudioOutput == .speaker {
+            selectCallOutput(.receiver)
+        } else {
+            selectCallOutput(.speaker)
+        }
     }
 
     func setCallSpeaker(_ speaker: Bool) {
@@ -196,7 +219,7 @@ extension AppModel {
 
     private func startSpeakingLoop() {
         speakingTask?.cancel()
-        speakingTask = Task { [weak self] in
+        speakingTask = Task { @MainActor [weak self] in
             while let self, !Task.isCancelled, self.activeCall != nil {
                 self.refreshSpeaking()
                 try? await Task.sleep(nanoseconds: 200_000_000)
@@ -540,8 +563,19 @@ extension AppModel {
         activeCall = nil
         callMinimized = false
         callDeafened = false
+        micMutedBeforeDeafen = false
         callPhase = ""
+        if record.contactID.hasPrefix("a:") {
+            alanMasaPresentation = .orta
+            previewAlanMasaID = nil
+        }
+        restoreVisibleChrome()
         persist()
+    }
+
+    func restoreVisibleChrome() {
+        KODEKeyboard.dismiss()
+        KODEKeyboardGate.shared.reconcile()
     }
 
     func minimizeCallToChat() {
@@ -739,14 +773,12 @@ extension AppModel {
         }
         sfu.onRemoteVideo = { [weak self] track in
             Task { @MainActor in
-                self?.webrtcRemoteTrack = track
-                self?.remoteWebRTCVideo = track != nil
-                self?.noteCallVideoChanged()
+                self?.applyRemoteVideoTrack(track)
             }
         }
         sfu.onRemoteVideos = { [weak self] tracks in
             Task { @MainActor in
-                self?.groupRemoteVideoTracks = tracks
+                self?.applyRemoteVideoTracks(tracks)
             }
         }
         sfu.onLocalVideo = { [weak self] track in
@@ -763,14 +795,7 @@ extension AppModel {
                     $0.screenShare && $0.identity != self.localCallIdentity && $0.identity != self.kodeID
                 }
                 self.remoteScreenShare = remoteSharing
-                let liveVideo = Set(snapshot.participants.filter { $0.cameraOn || $0.screenShare }.map(\.sessionId))
-                if liveVideo.isEmpty {
-                    self.groupRemoteVideoTracks = []
-                    self.remoteWebRTCVideo = false
-                    self.webrtcRemoteTrack = nil
-                    self.remoteCallJPEG = nil
-                    self.remoteScreenShare = false
-                }
+                self.reconcileRemoteVideoWithRoster()
                 if SFUPullPlan.shouldRotateMediaKey(
                     contactID: self.callContactID ?? "",
                     previousCount: previous,
@@ -940,10 +965,8 @@ extension AppModel {
         }
         webrtc.onRemoteVideo = { [weak self] track in
             Task { @MainActor in
-                self?.webrtcRemoteTrack = track
-                self?.remoteWebRTCVideo = track != nil
+                self?.applyRemoteVideoTrack(track)
                 if track == nil { self?.remoteCallJPEG = nil }
-                self?.noteCallVideoChanged()
             }
         }
         webrtc.onLocalVideo = { [weak self] track in
@@ -989,6 +1012,49 @@ extension AppModel {
 
     var activeRemoteVideoTrack: RTCVideoTrack? { webrtcRemoteTrack }
     var activeLocalVideoTrack: RTCVideoTrack? { webrtcLocalTrack }
+
+    private func rosterConfirmsRemoteVideo() -> Bool {
+        guard let roster = sfuRoster else { return false }
+        return CallChrome.rosterConfirmsRemoteVideo(
+            participants: roster.participants.map { ($0.identity, $0.cameraOn, $0.screenShare) },
+            localIdentity: localCallIdentity,
+            kodeID: kodeID
+        )
+    }
+
+    private func applyRemoteVideoTrack(_ track: RTCVideoTrack?) {
+        webrtcRemoteTrack = track
+        remoteWebRTCVideo = CallChrome.remoteVideoIsLive(
+            trackPresent: track != nil,
+            trackEnabled: track?.isEnabled ?? false,
+            usingSFU: usingSFU,
+            rosterConfirmsRemoteVideo: rosterConfirmsRemoteVideo()
+        )
+        noteCallVideoChanged()
+    }
+
+    private func applyRemoteVideoTracks(_ tracks: [RTCVideoTrack]) {
+        let live = tracks.filter(\.isEnabled)
+        if usingSFU && !rosterConfirmsRemoteVideo() {
+            groupRemoteVideoTracks = []
+        } else {
+            groupRemoteVideoTracks = live
+        }
+    }
+
+    private func reconcileRemoteVideoWithRoster() {
+        let confirmed = rosterConfirmsRemoteVideo()
+        if !confirmed {
+            groupRemoteVideoTracks = []
+            remoteWebRTCVideo = false
+            remoteCallJPEG = nil
+            if !KODEFeatureFlags.screenSharingEnabled { remoteScreenShare = false }
+            noteCallVideoChanged()
+            return
+        }
+        applyRemoteVideoTrack(webrtcRemoteTrack)
+        applyRemoteVideoTracks(groupRemoteVideoTracks)
+    }
 
     private func handleCallSignalBlob(_ blob: Data, contact: Contact) {
         if !webrtcReady {

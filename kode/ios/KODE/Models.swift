@@ -984,6 +984,8 @@ struct KODESettings: Codable, Equatable {
     var bubbleDensity: String = "comfortable"
     var groupMessages: Bool = true
     var reduceMotion: Bool = false
+    /// Güç tasarrufu. Eski `reduceMotion` tercihi buraya taşınır.
+    var powerSaving: Bool = false
     var kodeEmoji: Bool = true
 
     enum CodingKeys: String, CodingKey {
@@ -998,7 +1000,7 @@ struct KODESettings: Codable, Equatable {
         case bubbleStyle, fontSize, enterToSend, viewOnceDefault, stripEXIF
         case hideNotificationPreview, quietHours, callNotifications
         case disablePredictiveKeyboard, hideUsername
-        case boldText, chatBackground, bubbleDensity, groupMessages, reduceMotion, kodeEmoji
+        case boldText, chatBackground, bubbleDensity, groupMessages, reduceMotion, powerSaving, kodeEmoji
     }
 
     init() {}
@@ -1063,6 +1065,8 @@ struct KODESettings: Codable, Equatable {
         bubbleDensity = try c.decodeIfPresent(String.self, forKey: .bubbleDensity) ?? "comfortable"
         groupMessages = try c.decodeIfPresent(Bool.self, forKey: .groupMessages) ?? true
         reduceMotion = try c.decodeIfPresent(Bool.self, forKey: .reduceMotion) ?? false
+        powerSaving = try c.decodeIfPresent(Bool.self, forKey: .powerSaving) ?? reduceMotion
+        reduceMotion = powerSaving
         kodeEmoji = try c.decodeIfPresent(Bool.self, forKey: .kodeEmoji) ?? true
     }
 }

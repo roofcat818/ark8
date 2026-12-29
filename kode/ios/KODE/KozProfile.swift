@@ -59,7 +59,7 @@ struct KozProfileHero: View {
     var body: some View {
         let preset = model.avatarPreset(personID: personID, name: name)
         let character = SparkStoreCatalog.character(forPreset: preset)
-        let motion = !model.settings.reduceMotion && model.avatarAnimated(personID: personID, name: name)
+        let motion = !model.pausesAmbientMotion && model.avatarAnimated(personID: personID, name: name)
         VStack(spacing: 0) {
             if let character {
                 let cover = coverStyle(for: character)

@@ -188,7 +188,7 @@ struct AvatarPresetPicker: View {
                                 SparkCharacterBadge(
                                     character: ch,
                                     size: 54,
-                                    animated: !model.settings.reduceMotion,
+                                    animated: !model.pausesAmbientMotion,
                                     interactive: false,
                                     frameStyle: model.profile.frameStyle(for: ch)
                                 )
@@ -197,8 +197,8 @@ struct AvatarPresetPicker: View {
                                     .frame(width: 54, height: 54)
                                     .clipShape(Circle())
                             } else {
-                                KODEMascotAvatar(style: KODEAvatarStyle.from(preset: preset), size: 54, accent: model.palette.accent, animated: preset.isSparkPremium && !model.settings.reduceMotion)
-                                AvatarFrameRing(frameID: preset.frameID, size: 54, animated: !model.settings.reduceMotion)
+                                KODEMascotAvatar(style: KODEAvatarStyle.from(preset: preset), size: 54, accent: model.palette.accent, animated: preset.isSparkPremium && !model.pausesAmbientMotion)
+                                AvatarFrameRing(frameID: preset.frameID, size: 54, animated: !model.pausesAmbientMotion)
                             }
                             if locked {
                                 Circle().fill(Color.black.opacity(0.45)).frame(width: 54, height: 54)

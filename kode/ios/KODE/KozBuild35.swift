@@ -271,7 +271,7 @@ struct KozMasaDock<Expanded: View, Compact: View>: View {
     let expanded: Bool
     @ViewBuilder var full: () -> Expanded
     @ViewBuilder var compact: () -> Compact
-    @State private var keyboardOpen = false
+    @ObservedObject private var keyboard = KODEKeyboardGate.shared
 
     init(expanded: Bool, @ViewBuilder full: @escaping () -> Expanded, @ViewBuilder compact: @escaping () -> Compact) {
         self.expanded = expanded
@@ -281,10 +281,10 @@ struct KozMasaDock<Expanded: View, Compact: View>: View {
 
     var body: some View {
         Group {
-            if expanded && !keyboardOpen { full() } else { compact() }
+            if expanded && !keyboard.isOpen { full() } else { compact() }
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardOpen = true }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardOpen = false }
+        .frame(maxHeight: expanded && !keyboard.isOpen ? 320 : nil)
+        .clipped()
     }
 }
 
@@ -432,7 +432,7 @@ struct SparkPackDetailSheet: View {
     var onStudio: () -> Void
     @State private var burst: NudgeBurstState?
 
-    private var motion: Bool { !model.settings.reduceMotion }
+    private var motion: Bool { !model.pausesAmbientMotion }
     private var tint: Color { character.primaryColor }
 
     var body: some View {

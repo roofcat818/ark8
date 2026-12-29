@@ -40,7 +40,7 @@ struct KozCallCardShell<Content: View>: View {
             Koz.surface
             if let theme {
                 GeometryReader { geo in
-                    SparkCallBackdrop(character: theme.character, wallpaperStyle: theme, quiet: model.settings.reduceMotion, settled: settled)
+                    SparkCallBackdrop(character: theme.character, wallpaperStyle: theme, quiet: model.pausesAmbientMotion, settled: settled)
                         .frame(width: geo.size.width, height: geo.size.height)
                         .clipped()
                 }
@@ -94,7 +94,7 @@ struct KozCallStage: View {
     var height: CGFloat
 
     var body: some View {
-        let quiet = model.settings.reduceMotion
+        let quiet = model.pausesAmbientMotion
         let theme = model.resolvedPeerCallTheme(contactID: call.contactID)
         let contact = model.contacts.first(where: { $0.id == call.contactID })
         Group {
@@ -216,10 +216,16 @@ struct KozCallHost: View {
     @State private var expanded = false
 
     private var basic: Bool {
-        let shared = call.contactID.hasPrefix("g:") || call.contactID.hasPrefix("a:")
-        let video = model.callCameraOn || model.remoteWebRTCVideo || model.remoteCallJPEG != nil || !model.groupRemoteVideoTracks.isEmpty
-        let screen = KODEFeatureFlags.screenSharingEnabled && (model.callScreenOn || model.remoteScreenShare)
-        return !shared && !video && !screen && !expanded
+        CallChrome.showsCompactCallCard(
+            contactID: call.contactID,
+            localCameraOn: model.callCameraOn,
+            remoteCameraLive: model.remoteWebRTCVideo,
+            remoteJPEG: model.remoteCallJPEG != nil,
+            localScreenOn: model.callScreenOn,
+            remoteScreenOn: model.remoteScreenShare,
+            screenSharingEnabled: KODEFeatureFlags.screenSharingEnabled,
+            userExpanded: expanded
+        )
     }
 
     var body: some View {
@@ -250,7 +256,7 @@ struct KozActiveCallCard: View {
                 topRow
                 KozCallStage(call: call, ringing: ringing, speaking: remoteSpeaking, height: min(250, UIScreen.main.bounds.height * 0.3))
                 identity
-                KozCallWave(active: remoteSpeaking || localSpeaking || ringing, quiet: model.settings.reduceMotion)
+                KozCallWave(active: remoteSpeaking || localSpeaking || ringing, quiet: model.pausesAmbientMotion)
                 if call.relayed || model.callPathStatus == "Relay üzerinden" {
                     Text("Relay üzerinden")
                         .font(KozFont.body(11, relativeTo: .caption2))
@@ -314,21 +320,11 @@ struct KozActiveCallCard: View {
                 model.setCallMuted(!model.callMuted)
             }
             .frame(maxWidth: .infinity)
-            Menu {
-                Button("Hoparlör") { model.selectCallOutput(.speaker) }
-                if UIDevice.current.userInterfaceIdiom != .pad {
-                    Button("iPhone") { model.selectCallOutput(.receiver) }
-                }
-                Button("Kulaklık") { model.selectCallOutput(.headset) }
-            } label: {
-                KODECallControlVisual(
-                    title: CallAudioRouteLogic.label(for: model.callAudioOutput, pad: UIDevice.current.userInterfaceIdiom == .pad),
-                    icon: model.callAudioOutput == .speaker ? "speaker.wave.2.fill" : (model.callAudioOutput == .headset ? "headphones" : "iphone"),
-                    active: model.callAudioOutput == .speaker
-                )
+            CallAudioRouteButton()
+                .frame(maxWidth: .infinity)
+            KODECallControlButton(title: "Sessiz", icon: model.callDeafened ? "speaker.slash.fill" : "speaker.wave.2", active: model.callDeafened) {
+                model.toggleCallDeafened()
             }
-            .buttonStyle(KODEPressButtonStyle())
-            .accessibilityLabel("Ses çıkışı")
             .frame(maxWidth: .infinity)
             KODECallControlButton(title: "Kamera", icon: "video") { model.toggleCallCamera() }
                 .frame(maxWidth: .infinity)

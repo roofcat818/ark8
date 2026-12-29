@@ -21,7 +21,7 @@ struct IncomingCallView: View {
                 }
                 KozCallStage(call: call, ringing: true, speaking: false, height: min(250, UIScreen.main.bounds.height * 0.3))
                 KozCallIdentity(call: call, status: "KODE şifreli arama")
-                KozCallWave(active: true, quiet: reduceMotion || model.settings.reduceMotion)
+                KozCallWave(active: true, quiet: reduceMotion || model.pausesAmbientMotion)
                 HStack(spacing: 56) {
                     KozCallAction(title: "Reddet", icon: "phone.down.fill") {
                         model.declineIncomingCall()

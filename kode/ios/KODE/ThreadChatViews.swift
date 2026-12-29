@@ -27,12 +27,17 @@ struct ThreadChatScreen: View {
     var keepsTabBar = false
     var onSend: (String, String?, Bool) -> Void
 
-    @State private var draft = ""
+    @State private var draftBridge = ChatDraftBridge()
+    @State private var composerEmpty = true
+    @State private var mentionDraft = ""
+    @State private var draftSaveTask: Task<Void, Never>?
     @State private var replyTo: ChatMessage?
     @State private var showDrawer = false
+    @State private var showStickerDrawer = false
     @State private var showGIF = false
     @State private var actionMessage: ChatMessage?
     @State private var scroll = ChatScrollState()
+    @State private var scrollPositionID: String?
     @State private var search = ""
     @State private var showSearch = false
     @State private var recordingVoice = false
@@ -97,31 +102,21 @@ struct ThreadChatScreen: View {
                         }
                         ChatBottomAnchor()
                     }
+                    .scrollTargetLayout()
                     .padding(KODESpace.md)
                 }
                 .kozChatKeyboardDismiss()
-                .onChange(of: model.messages.count) { old, new in
-                    guard new > old else { return }
-                    let last = model.messages(for: threadID).last
-                    if last?.outgoing == true || scroll.follow {
-                        ChatScroll.scrollToBottom(proxy)
-                        scroll.pendingNew = 0
-                    } else {
-                        scroll.pendingNew += 1
-                    }
-                }
-                .onAppear {
-                    if let unread = model.firstUnreadID(in: threadID) {
-                        ChatScroll.scrollTo(proxy, id: unread)
-                    } else {
-                        ChatScroll.scrollToBottom(proxy)
-                    }
-                }
-                .kodeScrollChrome(unread: scroll.pendingNew, chat: true, awayFromLatest: scroll.pendingNew > 0)
+                .chatBottomPin(
+                    lastID: visibleMessages.last?.id,
+                    lastOutgoing: visibleMessages.last?.outgoing == true,
+                    keyboardTick: keyboardScrollTick,
+                    proxy: proxy,
+                    follow: $scroll.follow,
+                    pendingNew: $scroll.pendingNew,
+                    positionID: $scrollPositionID
+                )
+                .kodeScrollChrome(unread: scroll.pendingNew, chat: true, awayFromLatest: !scroll.follow)
                 .clipped()
-                .onChange(of: keyboardScrollTick) { _, _ in
-                    ChatScroll.scrollToBottom(proxy)
-                }
                 .onChange(of: jumpID) { _, id in
                     guard let id else { return }
                     ChatScroll.scrollTo(proxy, id: id)
@@ -138,8 +133,21 @@ struct ThreadChatScreen: View {
                 }
                 if showDrawer {
                     EmojiStickerDrawer(onEmoji: { emoji in
-                        draft += emoji
+                        draftBridge.append(emoji)
                         showDrawer = false
+                    })
+                }
+                if showStickerDrawer {
+                    SparkStickerPickerDrawer(onSparkSticker: { sticker in
+                        guard KODEStickerWire.canSend(pack: sticker.packID, ownedItems: model.ownedSparkItems) else {
+                            model.toast = "Bu çıkartmalar \(sticker.character.displayName) paketiyle açılır"
+                            model.showSpark = true
+                            return
+                        }
+                        model.haptics.playSparkCharacterEffectSound(sticker.character)
+                        onSend(KODEStickerWire.encode(sticker), replyTo?.id, false)
+                        replyTo = nil
+                        showStickerDrawer = false
                     }, onMistikSticker: { sticker in
                         guard KODEStickerWire.canSend(pack: MistikSticker.packID, ownedItems: model.ownedSparkItems) else {
                             model.toast = "Bu çıkartmalar Sparkle Mıstık paketiyle açılır"
@@ -149,17 +157,7 @@ struct ThreadChatScreen: View {
                         model.haptics.playMistikEffectSound()
                         onSend(KODEStickerWire.encode(sticker), replyTo?.id, false)
                         replyTo = nil
-                        showDrawer = false
-                    }, onSparkSticker: { sticker in
-                        guard KODEStickerWire.canSend(pack: sticker.packID, ownedItems: model.ownedSparkItems) else {
-                            model.toast = "Bu çıkartmalar \(sticker.character.displayName) paketiyle açılır"
-                            model.showSpark = true
-                            return
-                        }
-                        model.haptics.playSparkCharacterEffectSound(sticker.character)
-                        onSend(KODEStickerWire.encode(sticker), replyTo?.id, false)
-                        replyTo = nil
-                        showDrawer = false
+                        showStickerDrawer = false
                     })
                 }
                 if showGIF {
@@ -190,8 +188,7 @@ struct ThreadChatScreen: View {
         }
         .background(KODESwipeBack())
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-            scroll.follow = true
-            keyboardScrollTick += 1
+            if scroll.follow { keyboardScrollTick += 1 }
         }
         .onAppear {
             if !keepsTabBar { model.enterConversationChrome("thread:\(threadID)") }
@@ -200,12 +197,16 @@ struct ThreadChatScreen: View {
                 model.incomingBanner = nil
             }
             model.markChatRead(threadID)
-            if draft.isEmpty { draft = model.chatDrafts[threadID] ?? "" }
+            if draftBridge.text.isEmpty, let saved = model.chatDrafts[threadID] {
+                draftBridge.replace(saved)
+                composerEmpty = saved.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                mentionDraft = saved
+            }
             model.requestHistoryIfNeeded(threadID: threadID, mailbox: mailbox, key: key)
         }
         .onDisappear {
             model.leaveConversationChrome("thread:\(threadID)")
-            model.saveDraft(draft, threadID: threadID)
+            model.saveDraft(draftBridge.text, threadID: threadID)
             if model.activeChatID == threadID { model.activeChatID = nil }
         }
         .toolbar(.hidden, for: .tabBar)
@@ -244,7 +245,9 @@ struct ThreadChatScreen: View {
                     },
                     onDismiss: { self.actionMessage = nil },
                     onEdit: actionMessage.outgoing ? {
-                        draft = actionMessage.text
+                        draftBridge.replace(actionMessage.text)
+                        composerEmpty = false
+                        mentionDraft = actionMessage.text
                         self.actionMessage = nil
                     } : nil,
                     onDeleteMe: {
@@ -377,9 +380,16 @@ struct ThreadChatScreen: View {
                     if message.status == .failed {
                         KozRetryButton { model.retryFailed(message) }
                     } else {
-                        Text(message.status == .read ? "✓✓" : (message.status == .delivered || message.status == .sent ? "✓" : "…"))
-                            .font(.caption2)
-                            .foregroundStyle(model.palette.secondary)
+                        HStack(spacing: 5) {
+                            Text(Self.threadTime(message.createdAt))
+                                .font(KozFont.mono(10))
+                                .foregroundStyle(model.palette.secondary)
+                            KODEStatusGlyph(
+                                kind: (message.status == .read && !model.settings.readReceipts) ? .delivered : message.status.kodeGlyph,
+                                size: 12,
+                                lit: message.status == .read && model.settings.readReceipts
+                            )
+                        }
                     }
                 }
                 if let reaction = message.reaction {
@@ -431,14 +441,16 @@ struct ThreadChatScreen: View {
                 }
                 .padding(.horizontal)
             }
-            if let query = MentionParse.query(in: draft) {
+            if let query = MentionParse.query(in: mentionDraft) {
                 let names = MentionParse.suggestions(query: query, names: members.map(\.displayName))
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack {
                         ForEach(names, id: \.self) { name in
                             Button("@\(name)") {
-                                if let at = draft.lastIndex(of: "@") {
-                                    draft = String(draft[..<at]) + "@\(name) "
+                                if let at = mentionDraft.lastIndex(of: "@") {
+                                    let next = String(mentionDraft[..<at]) + "@\(name) "
+                                    draftBridge.replace(next)
+                                    mentionDraft = next
                                 }
                             }
                             .font(.caption)
@@ -453,23 +465,41 @@ struct ThreadChatScreen: View {
                         .font(.system(size: 18, weight: .semibold))
                         .frame(width: 36, height: 36)
                 }
-                Button { showDrawer.toggle(); showGIF = false } label: {
+                Button { showDrawer.toggle(); showStickerDrawer = false; showGIF = false } label: {
                     Image(systemName: "face.smiling")
                         .font(.system(size: 18, weight: .semibold))
                 }
+                .accessibilityLabel("Emoji")
+                Button { showStickerDrawer.toggle(); showDrawer = false; showGIF = false } label: {
+                    Image(systemName: "seal")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(showStickerDrawer ? Koz.apricot : Koz.muted)
+                }
+                .accessibilityLabel("Çıkartma")
                 Button { showPollComposer = true } label: {
                     Image(systemName: "chart.bar.xaxis")
                         .font(.system(size: 17, weight: .semibold))
                 }
                 .accessibilityLabel("Anket oluştur")
-                TextField(composerPlaceholder ?? "Mesaj yaz...", text: $draft, axis: .vertical)
-                    .font(KozFont.body(14.5))
-                    .lineLimit(1...5)
-                    .onChange(of: draft) { _, value in
-                        model.saveDraft(value, threadID: threadID)
-                        model.sendThreadActivity(value.isEmpty ? .idle : .typing, threadID: threadID, mailbox: mailbox, key: key)
+                IsolatedChatTextField(
+                    placeholder: composerPlaceholder ?? "Mesaj yaz...",
+                    seed: model.chatDrafts[threadID] ?? "",
+                    bridge: draftBridge,
+                    onChange: { value in
+                        let empty = value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        if empty != composerEmpty { composerEmpty = empty }
+                        if MentionParse.query(in: value) != MentionParse.query(in: mentionDraft) {
+                            mentionDraft = value
+                        }
+                        model.sendThreadActivity(empty ? .idle : .typing, threadID: threadID, mailbox: mailbox, key: key)
+                        draftSaveTask?.cancel()
+                        draftSaveTask = ChatDraftIO.scheduleSave {
+                            model.saveDraft(value, threadID: threadID)
+                        }
                     }
-                Button { showGIF.toggle(); showDrawer = false } label: {
+                )
+                .font(KozFont.body(14.5))
+                Button { showGIF.toggle(); showDrawer = false; showStickerDrawer = false } label: {
                     Text("GIF")
                         .font(KozFont.mono(10, weight: .semibold))
                         .padding(.horizontal, 6)
@@ -480,15 +510,19 @@ struct ThreadChatScreen: View {
                     TelsizInlineButton(session: telsizSession)
                 }
                 Button {
-                    onSend(draft, replyTo?.id, false)
-                    draft = ""
+                    onSend(draftBridge.text, replyTo?.id, false)
+                    draftBridge.replace("")
+                    composerEmpty = true
+                    mentionDraft = ""
                     model.saveDraft("", threadID: threadID)
                     replyTo = nil
+                    scroll.follow = true
+                    scroll.pendingNew = 0
                 } label: {
                     Image(systemName: "paperplane.fill")
                         .foregroundStyle(model.palette.accent)
                 }
-                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(composerEmpty)
             }
             .foregroundStyle(model.palette.text)
             .padding(.leading, 6)
@@ -540,6 +574,12 @@ struct ThreadChatScreen: View {
         await model.sendThreadViewOnce(imageData: data, threadID: threadID)
         pendingMedia = []
         preparingMedia = false
+    }
+
+    private static func threadTime(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm"
+        return formatter.string(from: date)
     }
 }
 

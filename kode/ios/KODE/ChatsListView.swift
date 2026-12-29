@@ -582,6 +582,9 @@ struct ChatsListView: View {
                         .font(KozFont.body(15, weight: .semibold))
                         .foregroundStyle(model.palette.text)
                         .lineLimit(1)
+                    if !contact.aboutHidden, contact.displayedPresence == .offline, !model.settings.hideLastSeen, contact.lastSeenAt != nil {
+                        KODEStatusGlyph(kind: .lastSeen, size: 11)
+                    }
                     if model.pinnedChatIDs.contains(contact.id) {
                         Image(systemName: "pin.fill").font(.caption2).foregroundStyle(model.palette.secondary)
                     }

@@ -7,9 +7,12 @@ struct ChatScreen: View {
     @EnvironmentObject var model: AppModel
     let contact: Contact
     var onLeave: (() -> Void)? = nil
-    @State private var draft = ""
+    @State private var draftBridge = ChatDraftBridge()
+    @State private var composerEmpty = true
+    @State private var draftSaveTask: Task<Void, Never>?
     @State private var replyTo: ChatMessage?
     @State private var showDrawer = false
+    @State private var showStickerDrawer = false
     @State private var pickerItems: [PhotosPickerItem] = []
     @State private var pendingMedia: [PendingMedia] = []
     @State private var showMediaPreview = false
@@ -28,12 +31,14 @@ struct ChatScreen: View {
     @State private var editingNickname = false
     @State private var nicknameDraft = ""
     @State private var showContactDetail = false
+    @State private var showPersonCard = false
     @State private var showVideoNote = false
     @State private var actionMessage: ChatMessage?
     @State private var playingFeed: FeedVideoCard?
     @State private var showGIF = false
     @State private var revealedTimeID: String?
     @State private var scroll = ChatScrollState()
+    @State private var scrollPositionID: String?
     @State private var editing: ChatMessage?
     @State private var showSearch = false
     @FocusState private var composerFocused: Bool
@@ -47,53 +52,46 @@ struct ChatScreen: View {
                 ScrollView {
                     threadStack
                     .padding(12)
-                    .background(GeometryReader { geo in
-                        Color.clear.preference(key: ChatScrollOffsetKey.self, value: geo.frame(in: .named("chat-scroll")).maxY)
-                    })
                 }
                 .kozChatKeyboardDismiss()
-                .coordinateSpace(name: "chat-scroll")
-                .onPreferenceChange(ChatScrollOffsetKey.self) { maxY in
-                    scroll.distanceFromBottom = max(0, maxY - 1)
-                    scroll.follow = ChatScrollPolicy.isNearBottom(distanceFromBottom: Double(scroll.distanceFromBottom))
-                    if scroll.follow { scroll.pendingNew = 0 }
-                }
-                .onChange(of: model.messages.count) { old, new in
-                    handleIncoming(proxy: proxy, grew: new > old)
-                }
-                .onChange(of: keyboardScrollTick) { _, _ in
-                    ChatScroll.scrollToBottom(proxy)
-                }
+                .chatBottomPin(
+                    lastID: visibleThread.last?.id,
+                    lastOutgoing: visibleThread.last?.outgoing == true,
+                    keyboardTick: keyboardScrollTick,
+                    proxy: proxy,
+                    follow: $scroll.follow,
+                    pendingNew: $scroll.pendingNew,
+                    positionID: $scrollPositionID
+                )
                 .onChange(of: jumpID) { _, id in
                     guard let id else { return }
                     ChatScroll.scrollTo(proxy, id: id)
-                }
-                .onAppear {
-                    if let anchor = ChatScrollPolicy.openingAnchor(firstUnreadID: model.firstUnreadID(in: contact.id), lastID: model.messages(for: contact.id).last?.id) {
-                        ChatScroll.scrollTo(proxy, id: anchor == model.messages(for: contact.id).last?.id ? "chat-bottom-anchor" : anchor)
-                    } else {
-                        ChatScroll.scrollToBottom(proxy)
-                    }
                 }
                 .kodeScrollChrome(unread: scroll.pendingNew, chat: true, awayFromLatest: !scroll.follow)
                 .clipped()
             }
             VStack(spacing: 0) {
                 if showDrawer { EmojiStickerDrawer(onEmoji: { emoji in
-                    draft += emoji
-                    showDrawer = false
-                }, onMistikSticker: { sticker in
-                    model.sendMistikSticker(sticker, to: contact, replyTo: replyTo?.id)
-                    replyTo = nil
-                    showDrawer = false
-                }, onSparkSticker: { sticker in
-                    model.sendSparkSticker(sticker, to: contact, replyTo: replyTo?.id)
-                    replyTo = nil
+                    draftBridge.append(emoji)
                     showDrawer = false
                 }) }
+                if showStickerDrawer {
+                    SparkStickerPickerDrawer(onSparkSticker: { sticker in
+                        model.sendSparkSticker(sticker, to: contact, replyTo: replyTo?.id)
+                        replyTo = nil
+                        showStickerDrawer = false
+                        scroll.follow = true
+                    }, onMistikSticker: { sticker in
+                        model.sendMistikSticker(sticker, to: contact, replyTo: replyTo?.id)
+                        replyTo = nil
+                        showStickerDrawer = false
+                        scroll.follow = true
+                    })
+                }
                 if showGIF { GIFDrawer { gif in
                     model.sendGIF(gif, to: contact)
                     showGIF = false
+                    scroll.follow = true
                 } }
                 composer
             }
@@ -108,12 +106,9 @@ struct ChatScreen: View {
         .animation(KODEMotion.snap, value: model.composerMode)
         .animation(KODEMotion.fade, value: model.typingContactID)
         .animation(KODEMotion.snap, value: showDrawer)
-        .onChange(of: composerFocused) { _, focused in
-            if focused { scroll.follow = true }
-        }
+        .animation(KODEMotion.snap, value: showStickerDrawer)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-            scroll.follow = true
-            keyboardScrollTick += 1
+            if scroll.follow { keyboardScrollTick += 1 }
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -140,15 +135,15 @@ struct ChatScreen: View {
             model.composerMode = .keyboard
             model.noteUserActivity()
             model.consumePendingNudge(for: contact.id)
-            if draft.isEmpty { draft = model.chatDrafts[contact.id] ?? "" }
+            if draftBridge.text.isEmpty, let saved = model.chatDrafts[contact.id] {
+                draftBridge.replace(saved)
+                composerEmpty = saved.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }
         }
         .onDisappear {
             model.leaveConversationChrome("chat:\(contact.id)")
-            model.saveDraft(draft, threadID: contact.id)
+            model.saveDraft(draftBridge.text, threadID: contact.id)
             model.activeChatID = nil
-        }
-        .onChange(of: draft) { _, value in
-            model.saveDraft(value, threadID: contact.id)
         }
         .onChange(of: pickerItems) { _, items in
             guard !items.isEmpty else { return }
@@ -181,6 +176,10 @@ struct ChatScreen: View {
                 editingNickname = true
             }
         }
+        .sheet(isPresented: $showPersonCard) {
+            KozPersonCard(personID: liveContact.id, name: model.displayName(for: liveContact))
+                .environmentObject(model)
+        }
         .overlay {
             if let actionMessage {
                 MessageActionBar(
@@ -205,7 +204,8 @@ struct ChatScreen: View {
                     onDismiss: { self.actionMessage = nil },
                     onEdit: actionMessage.outgoing ? {
                         editing = actionMessage
-                        draft = actionMessage.text
+                        draftBridge.replace(actionMessage.text)
+                        composerEmpty = actionMessage.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                         self.actionMessage = nil
                     } : nil,
                     onDeleteMe: {
@@ -306,7 +306,8 @@ struct ChatScreen: View {
                 .foregroundStyle(model.palette.text)
             Spacer()
             Button("Yanıtla") {
-                draft = ""
+                draftBridge.replace("")
+                composerEmpty = true
                 composerFocused = true
             }
             .font(.caption.weight(.semibold))
@@ -342,6 +343,7 @@ struct ChatScreen: View {
             }
             ChatBottomAnchor()
         }
+        .scrollTargetLayout()
     }
 
     private var visibleThread: [ChatMessage] {
@@ -439,6 +441,19 @@ struct ChatScreen: View {
         return liveContact.displayedPresence.pillLabel
     }
 
+    private var headerNote: String {
+        guard !liveContact.aboutHidden else { return headerStatus }
+        let note = liveContact.presenceNote.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !note.isEmpty { return note }
+        let bio = liveContact.bio.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !bio.isEmpty { return bio }
+        return headerStatus
+    }
+
+    private var headerShowsLastSeen: Bool {
+        liveContact.displayedPresence == .offline && !model.settings.hideLastSeen && liveContact.lastSeenAt != nil && headerNote.hasPrefix("Son görülme")
+    }
+
     private var header: some View {
         HStack(spacing: 10) {
             KozIconButton(icon: "chevron.left", label: "Sohbetler") {
@@ -447,18 +462,23 @@ struct ChatScreen: View {
                 if let onLeave { onLeave() } else { dismiss() }
             }
             Button {
-                showContactDetail = true
+                showPersonCard = true
             } label: {
                 HStack(spacing: 10) {
                     ContactAvatarView(contact: liveContact, size: 40, isAnimated: true, showsOnlineDot: true)
                         .allowsHitTesting(false)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(model.displayName(for: liveContact))
-                            .font(KozFont.display(17, relativeTo: .headline))
-                            .foregroundStyle(model.palette.text)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                            .layoutPriority(1)
+                        HStack(spacing: 6) {
+                            Text(model.displayName(for: liveContact))
+                                .font(KozFont.display(17, relativeTo: .headline))
+                                .foregroundStyle(model.palette.text)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                            if !liveContact.aboutHidden {
+                                PresenceDot(status: liveContact.displayedPresence, size: 11)
+                            }
+                        }
+                        .layoutPriority(1)
                         if model.typingContactID == contact.id, model.settings.typingIndicator, model.typingState != .idle {
                             HStack(spacing: 6) {
                                 KODEPulseDot(active: true, size: 7)
@@ -468,21 +488,26 @@ struct ChatScreen: View {
                                     .lineLimit(1)
                             }
                         } else {
-                            if liveContact.aboutHidden {
-                                Text(headerStatus)
+                            HStack(spacing: 5) {
+                                if headerShowsLastSeen {
+                                    KODEStatusGlyph(kind: .lastSeen, size: 11)
+                                }
+                                Text(headerNote)
                                     .font(KozFont.body(12, relativeTo: .caption))
                                     .foregroundStyle(Koz.muted)
                                     .lineLimit(1)
-                            } else {
-                                PresenceLabel(status: liveContact.displayedPresence, text: headerStatus)
+                                    .truncationMode(.tail)
                             }
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .layoutPriority(1)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
             .buttonStyle(KODEPressButtonStyle())
+            .accessibilityLabel("\(model.displayName(for: liveContact)) profil kartı")
             KozIconButton(icon: "phone", label: "Sesli arama") { model.startCall(with: contact) }
             KozIconButton(icon: "video", label: "Görüntülü arama") {
                 model.startCall(with: contact)
@@ -688,16 +713,20 @@ struct ChatScreen: View {
                         )
                             .modifier(KozBubble(outgoing: message.outgoing, compact: model.settings.bubbleDensity == "compact", highlighted: searchHit(message)))
                 }
-                if revealedTimeID == message.id || showTicks {
-                    HStack(spacing: 6) {
-                        if revealedTimeID == message.id {
+                if revealedTimeID == message.id || showTicks || message.outgoing {
+                    HStack(spacing: 5) {
+                        if revealedTimeID == message.id || message.outgoing {
                             Text(Self.sentTime(message.createdAt))
                         }
-                        if showTicks, message.outgoing {
+                        if message.outgoing {
                             if message.status == .failed {
                                 KozRetryButton { model.retryFailed(message) }
                             } else {
-                                Text(statusTicks(message.status))
+                                KODEStatusGlyph(
+                                    kind: (message.status == .read && !model.settings.readReceipts) ? .delivered : message.status.kodeGlyph,
+                                    size: 12,
+                                    lit: message.status == .read && model.settings.readReceipts
+                                )
                             }
                         }
                     }
@@ -803,16 +832,6 @@ struct ChatScreen: View {
         }
         .padding(.top, 8)
         .foregroundStyle(model.palette.text)
-        .onChange(of: draft) { _, value in
-            if !value.isEmpty {
-                model.sendActivity(.typing, to: contact)
-            } else {
-                model.sendActivity(.idle, to: contact)
-            }
-            if model.settings.enterToSend, value.contains("\n") {
-                sendDraft()
-            }
-        }
     }
 
     private var composerField: some View {
@@ -825,20 +844,30 @@ struct ChatScreen: View {
                     .frame(width: 32, height: 36)
             }
             .accessibilityLabel("Medya ekle")
-            Button { showDrawer.toggle(); showGIF = false } label: {
+            Button { showDrawer.toggle(); showStickerDrawer = false; showGIF = false } label: {
                 Image(systemName: "face.smiling")
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(showDrawer ? Koz.apricot : Koz.muted)
                     .frame(width: 28, height: 36)
             }
-            .accessibilityLabel("Emoji ve çıkartmalar")
-            TextField("Mesaj yaz...", text: $draft, axis: .vertical)
-                .font(KozFont.body(15))
-                .lineLimit(1...5)
-                .focused($composerFocused)
-                .textInputAutocapitalization(model.settings.disablePredictiveKeyboard ? .never : .sentences)
-                .autocorrectionDisabled(model.settings.disablePredictiveKeyboard)
-            Button { showGIF.toggle(); showDrawer = false } label: {
+            .accessibilityLabel("Emoji")
+            Button { showStickerDrawer.toggle(); showDrawer = false; showGIF = false } label: {
+                Image(systemName: "seal")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(showStickerDrawer ? Koz.apricot : Koz.muted)
+                    .frame(width: 28, height: 36)
+            }
+            .accessibilityLabel("Çıkartma")
+            IsolatedChatTextField(
+                placeholder: "Mesaj yaz...",
+                seed: model.chatDrafts[contact.id] ?? "",
+                bridge: draftBridge,
+                focused: $composerFocused,
+                disablePredictive: model.settings.disablePredictiveKeyboard,
+                onChange: handleDraftChange
+            )
+            .font(KozFont.body(15))
+            Button { showGIF.toggle(); showDrawer = false; showStickerDrawer = false } label: {
                 Text("GIF")
                     .font(KozFont.mono(10.5, weight: .semibold))
                     .foregroundStyle(showGIF ? Koz.apricot : Koz.paper)
@@ -859,7 +888,7 @@ struct ChatScreen: View {
     }
 
     private var sendButton: some View {
-        let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && model.pendingFeedQuote == nil
+        let empty = composerEmpty && model.pendingFeedQuote == nil
         let shape = Koz.fold(17, sharp: 6)
         return Button { sendDraft() } label: {
             Image(systemName: "paperplane.fill")
@@ -935,16 +964,38 @@ struct ChatScreen: View {
     }
 
     private func sendDraft() {
+        let draft = draftBridge.text
         if let editing {
             model.editMessage(editing, text: draft)
             self.editing = nil
         } else {
             model.sendText(draft, to: contact, replyTo: replyTo?.id)
         }
-        draft = ""
+        draftBridge.replace("")
+        composerEmpty = true
         replyTo = nil
         scroll.follow = true
         scroll.pendingNew = 0
+        model.saveDraft("", threadID: contact.id)
+        model.sendActivity(.idle, to: contact)
+    }
+
+    private func handleDraftChange(_ value: String) {
+        let empty = value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        if empty != composerEmpty { composerEmpty = empty }
+        if !empty {
+            model.sendActivity(.typing, to: contact)
+        } else {
+            model.sendActivity(.idle, to: contact)
+        }
+        if model.settings.enterToSend, value.contains("\n") {
+            sendDraft()
+            return
+        }
+        draftSaveTask?.cancel()
+        draftSaveTask = ChatDraftIO.scheduleSave {
+            model.saveDraft(value, threadID: contact.id)
+        }
     }
 
     private func handleIncoming(proxy: ScrollViewProxy, grew: Bool) {
@@ -974,15 +1025,6 @@ struct ChatScreen: View {
         return formatter.string(from: date)
     }
 
-    private func statusTicks(_ status: DeliveryStatus) -> String {
-        switch status {
-        case .sending: return "◷"
-        case .sent: return "✓"
-        case .delivered: return "✓✓"
-        case .read: return model.settings.readReceipts ? "Okundu" : "✓✓"
-        case .failed: return "!"
-        }
-    }
 }
 
 struct RadioRecordOverlay: View {
@@ -1543,43 +1585,30 @@ struct AnimatedGIFView: View {
 struct EmojiStickerDrawer: View {
     @Environment(\.kodeEmoji) private var emojiPrefs
     var onEmoji: (String) -> Void
-    var onMistikSticker: ((MistikSticker) -> Void)? = nil
-    var onSparkSticker: ((SparkSticker) -> Void)? = nil
     @State private var query = ""
     @State private var category = "Yüzler"
     @State private var recents: [String] = UserDefaults.standard.stringArray(forKey: "kode.emoji.recents") ?? []
 
-    private var activeStickerCharacter: SparkCharacterID? {
-        SparkCharacterID.allCases.first(where: { $0.displayName == category })
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if activeStickerCharacter == nil {
-                TextField("Emoji ara", text: $query)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                if emojiPrefs.enabled {
-                    Text("KODE Hareketli Emojiler").font(.caption.weight(.semibold))
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(KODEEmojiAnimation.emojis, id: \.self) { item in
-                                Button { onEmoji(item) } label: {
-                                    KODEEmojiGlyph(emoji: item, size: 24)
-                                }
-                                .buttonStyle(.plain)
+            TextField("Emoji ara", text: $query)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            if emojiPrefs.enabled {
+                Text("KODE Hareketli Emojiler").font(.caption.weight(.semibold))
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(KODEEmojiAnimation.emojis, id: \.self) { item in
+                            Button { onEmoji(item) } label: {
+                                KODEEmojiGlyph(emoji: item, size: 24)
                             }
+                            .buttonStyle(.plain)
                         }
                     }
                 }
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack {
-                    if onSparkSticker != nil || onMistikSticker != nil {
-                        ForEach(SparkCharacterID.allCases) { ch in
-                            chip(ch.displayName)
-                        }
-                    }
                     chip("Son Kullanılanlar")
                     ForEach(EmojiCatalog.categories, id: \.0) { item in
                         chip(item.0)
@@ -1587,29 +1616,15 @@ struct EmojiStickerDrawer: View {
                 }
             }
             ScrollView {
-                if let ch = activeStickerCharacter {
-                    if let onSparkSticker {
-                        SparkStickerPackGrid(character: ch, onSelect: onSparkSticker)
-                    } else if ch == .mistik, let onMistikSticker {
-                        MistikStickerPackGrid(onSelect: onMistikSticker)
-                    } else {
-                        SparkStickerPackGrid(character: ch) { sticker in
-                            if let legacy = MistikSticker.find(id: sticker.stickerID) {
-                                onMistikSticker?(legacy)
-                            }
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 8), spacing: 8) {
+                    ForEach(visibleEmojis, id: \.self) { item in
+                        Button {
+                            remember(item)
+                            onEmoji(item)
+                        } label: {
+                            KODEEmojiGlyph(emoji: item, size: 22)
                         }
-                    }
-                } else {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 8), spacing: 8) {
-                        ForEach(visibleEmojis, id: \.self) { item in
-                            Button {
-                                remember(item)
-                                onEmoji(item)
-                            } label: {
-                                KODEEmojiGlyph(emoji: item, size: 22)
-                            }
-                            .buttonStyle(.plain)
-                        }
+                        .buttonStyle(.plain)
                     }
                 }
             }
@@ -1638,6 +1653,113 @@ struct EmojiStickerDrawer: View {
         recents.insert(emoji, at: 0)
         recents = Array(recents.prefix(24))
         UserDefaults.standard.set(recents, forKey: "kode.emoji.recents")
+    }
+}
+
+struct SparkStickerPickerDrawer: View {
+    @EnvironmentObject var model: AppModel
+    var onSparkSticker: (SparkSticker) -> Void
+    var onMistikSticker: ((MistikSticker) -> Void)? = nil
+    @State private var detailCharacter: SparkCharacterID?
+    @State private var buying = false
+
+    private var ownedPacks: [SparkCharacterID] {
+        SparkCharacterID.allCases.filter { model.ownsSparkCharacter($0) }
+    }
+
+    private var lockedPacks: [SparkCharacterID] {
+        SparkCharacterID.allCases.filter { !model.ownsSparkCharacter($0) }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if ownedPacks.isEmpty {
+                    Text("Sahip olduğun Spark paketi yok. Aşağıdan bir pakete dokunup mağaza detayını açabilirsin.")
+                        .font(KozFont.body(12, relativeTo: .caption))
+                        .foregroundStyle(Koz.muted)
+                }
+                ForEach(ownedPacks) { character in
+                    packBlock(character, locked: false)
+                }
+                if !lockedPacks.isEmpty {
+                    Text("Diğer paketler")
+                        .font(KozFont.body(12, weight: .bold, relativeTo: .caption))
+                        .foregroundStyle(Koz.muted)
+                    ForEach(lockedPacks) { character in
+                        packBlock(character, locked: true)
+                    }
+                }
+            }
+            .padding(12)
+        }
+        .frame(maxHeight: 280)
+        .sheet(item: $detailCharacter) { character in
+            SparkPackDetailSheet(
+                character: character,
+                busy: buying,
+                playingRingtone: false,
+                onRingtone: {},
+                onBuy: {
+                    buying = true
+                    Task {
+                        _ = await model.purchaseSparkItem(character.storeItemID)
+                        buying = false
+                        detailCharacter = nil
+                    }
+                },
+                onStudio: {
+                    detailCharacter = nil
+                    model.showSpark = true
+                }
+            )
+            .environmentObject(model)
+        }
+    }
+
+    private func packBlock(_ character: SparkCharacterID, locked: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                SparkCharacterBadge(character: character, size: 28, animated: false)
+                Text(character.displayName)
+                    .font(KozFont.body(13, weight: .bold, relativeTo: .subheadline))
+                    .foregroundStyle(Koz.paper)
+                Spacer()
+                if locked {
+                    Text("Kilitli")
+                        .font(KozFont.body(11, weight: .semibold, relativeTo: .caption2))
+                        .foregroundStyle(Koz.spark)
+                }
+            }
+            if locked {
+                Button {
+                    detailCharacter = character
+                } label: {
+                    HStack(spacing: 8) {
+                        ForEach(Array(SparkSticker.all(for: character).prefix(4))) { sticker in
+                            Image(sticker.assetName)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 44, height: 44)
+                                .opacity(0.45)
+                        }
+                        Spacer()
+                        Image(systemName: "lock.fill")
+                            .foregroundStyle(Koz.muted)
+                    }
+                    .padding(10)
+                    .background(Koz.layer)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(KODEPressButtonStyle())
+                .accessibilityLabel("\(character.displayName) paket detayı")
+            } else if character == .mistik, let onMistikSticker {
+                MistikStickerPackGrid(onSelect: onMistikSticker)
+            } else {
+                SparkStickerPackGrid(character: character, onSelect: onSparkSticker)
+            }
+        }
     }
 }
 
@@ -1823,7 +1945,7 @@ struct ContactDetailSheet: View {
     private var hero: some View {
         VStack(spacing: 10) {
             if let sparkChar = live.effectiveSparkCharacter {
-                let peerAnimated = live.avatarAnimated && !model.settings.reduceMotion
+                let peerAnimated = live.avatarAnimated && !model.pausesAmbientMotion
                 let peerFrame = SparkFrameStyle.resolved(live.avatarFrame, for: sparkChar)
                 VStack(spacing: 0) {
                     if let cover = live.effectiveProfileCover {
@@ -1859,7 +1981,7 @@ struct ContactDetailSheet: View {
                             name: live.shownName,
                             personID: live.id,
                             size: 96,
-                            animated: model.usesSparkAvatar(contact: live) && !model.settings.reduceMotion
+                            animated: model.usesSparkAvatar(contact: live) && !model.pausesAmbientMotion
                         )
                     }
                 }
@@ -2238,7 +2360,7 @@ struct SparkNoticeBubble: View {
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(model.palette.accent.opacity(0.45), lineWidth: 1))
         .shadow(color: model.palette.accent.opacity(0.25), radius: 8)
         .onAppear {
-            guard !model.settings.reduceMotion else { return }
+            guard !model.pausesAmbientMotion else { return }
             withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) { shimmer = true }
         }
     }

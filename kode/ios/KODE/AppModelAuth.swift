@@ -465,8 +465,44 @@ extension AppModel {
         }
     }
 
+    func setPowerSaving(_ enabled: Bool) {
+        if lowPowerModeEnabled && !enabled {
+            toast = "Düşük Güç Modu açıkken Güç tasarrufu kapanmaz"
+            objectWillChange.send()
+            return
+        }
+        updateSettings {
+            $0.powerSaving = enabled
+            $0.reduceMotion = enabled
+        }
+    }
+
+    func migratePowerSavingPreference() {
+        var changed = false
+        if settings.reduceMotion && !settings.powerSaving {
+            settings.powerSaving = true
+            changed = true
+        }
+        if !profile.avatarAnimated {
+            settings.powerSaving = true
+            profile.avatarAnimated = true
+            changed = true
+        }
+        if settings.reduceMotion != settings.powerSaving {
+            settings.reduceMotion = settings.powerSaving
+            changed = true
+        }
+        if changed { persist() }
+    }
+
+    func refreshLowPowerMode() {
+        let next = ProcessInfo.processInfo.isLowPowerModeEnabled
+        if lowPowerModeEnabled != next { lowPowerModeEnabled = next }
+    }
+
     func updateSettings(_ mutate: (inout KODESettings) -> Void) {
         mutate(&settings)
+        settings.reduceMotion = settings.powerSaving
         KODEHaptics.enabled = settings.hapticPattern
         settings.relayURL = Self.liveRelayURL
         settings.demoMode = false

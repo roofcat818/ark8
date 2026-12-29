@@ -48,13 +48,21 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
     private(set) var e2eeReady = false
     private var speaking = Set<String>()
     private var speakingAt: [String: Date] = [:]
-    private(set) var speakingLevels: [String: Double] = [:]
+    private var speakingLevelMap: [String: Double] = [:]
+    private let speakingLock = NSLock()
+    var speakingLevels: [String: Double] {
+        speakingLock.lock()
+        defer { speakingLock.unlock() }
+        return speakingLevelMap
+    }
     private var remoteIdentityByTrack: [String: String] = [:]
     private var remoteIdentityByMid: [String: String] = [:]
     private var levelTask: Task<Void, Never>?
 
     func isSpeaking(_ identity: String) -> Bool {
-        speaking.contains(identity)
+        speakingLock.lock()
+        defer { speakingLock.unlock() }
+        return speaking.contains(identity)
     }
     var muted = false {
         didSet { audioTrack?.isEnabled = !muted }
@@ -152,17 +160,19 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
         }
         guard let report else { return }
         let now = Date()
+        speakingLock.lock()
+        defer { speakingLock.unlock() }
         for stat in report.statistics.values {
             let level = (stat.values["audioLevel"] as? NSNumber)?.doubleValue ?? 0
             if stat.type == "media-source" || (stat.type == "track" && ((stat.values["kind"] as? String) ?? "") == "audio" && stat.id.contains("local")) {
-                speakingLevels[localIdentity] = level
+                speakingLevelMap[localIdentity] = level
             } else if stat.type == "inbound-rtp" {
                 let mid = stat.values["mid"] as? String
                 let trackID = stat.values["trackIdentifier"] as? String
                 if let mid, let mapped = remoteIdentityByMid[mid] {
-                    speakingLevels[mapped] = level
+                    speakingLevelMap[mapped] = level
                 } else if let trackID, let mapped = remoteIdentityByTrack[trackID] {
-                    speakingLevels[mapped] = level
+                    speakingLevelMap[mapped] = level
                 }
             }
             guard level > 0.012 else { continue }
@@ -249,10 +259,15 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
         rosterTask = nil
         levelTask?.cancel()
         levelTask = nil
+        speakingLock.lock()
         speaking.removeAll()
         speakingAt.removeAll()
+        speakingLevelMap.removeAll()
+        speakingLock.unlock()
+        speakingLock.lock()
         remoteIdentityByTrack.removeAll()
         remoteIdentityByMid.removeAll()
+        speakingLock.unlock()
         capturer?.stopCapture()
         capturer = nil
         stopScreenCapture()
@@ -358,12 +373,14 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
         else { return }
         var failedKeys = Set<String>()
         var sessionOwner: [String: String] = [:]
+        speakingLock.lock()
         for person in snapshot.participants {
             for tr in person.tracks {
                 sessionOwner["\(person.sessionId)|\(tr.trackName)"] = person.identity
                 remoteIdentityByTrack[tr.trackName] = person.identity
             }
         }
+        speakingLock.unlock()
         if let returnedTracks = response["tracks"] as? [[String: Any]] {
             for item in returnedTracks {
                 let sid = item["sessionId"] as? String
@@ -372,7 +389,9 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
                     failedKeys.insert("\(sid)|\(name)")
                 } else if let sid, let name, let mid = item["mid"] as? String,
                           let owner = sessionOwner["\(sid)|\(name)"] {
+                    speakingLock.lock()
                     remoteIdentityByMid[mid] = owner
+                    speakingLock.unlock()
                 }
             }
         }

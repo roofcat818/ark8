@@ -5,10 +5,10 @@ struct LockScreenView: View {
 
     var body: some View {
         ZStack {
-            KozTransitionBackdrop(quiet: model.settings.reduceMotion)
+            KozTransitionBackdrop(quiet: model.pausesAmbientMotion)
             VStack(spacing: 18) {
                 Spacer()
-                KozBrandLockup(quiet: model.settings.reduceMotion, logoSize: 84)
+                KozBrandLockup(quiet: model.pausesAmbientMotion, logoSize: 84)
                 HStack(spacing: 8) {
                     Image(systemName: "lock.fill")
                         .font(.system(size: 14, weight: .bold))

@@ -128,6 +128,7 @@ struct KozBackdrop: View {
         .background(Koz.ink)
         .ignoresSafeArea()
         .allowsHitTesting(false)
+        .drawingGroup()
     }
 }
 

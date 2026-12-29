@@ -16,7 +16,8 @@ final class SparkHelperTests: XCTestCase {
         XCTAssertTrue(masa.contains("3/8"))
         XCTAssertFalse(masa.localizedCaseInsensitiveContains("özet"))
         XCTAssertEqual(SparkHelper.canonicalCommand("/gorev"), "/gorevler")
-        XCTAssertEqual(SparkHelper.canonicalCommand("/pre-bul"), "/pre-ilani")
+        XCTAssertNil(SparkHelper.canonicalCommand("/pre-ilani"))
+        XCTAssertNil(SparkHelper.canonicalCommand("/pre-bul"))
     }
 
     func testHelperRefusesMessageAndTableSummaries() {

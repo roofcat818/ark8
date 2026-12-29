@@ -144,9 +144,20 @@ struct KODEScrollButtons: View {
                 }
             }
             if chat, handle.awayFromBottom || awayFromLatest || unread > 0 {
-                scrollButton(systemName: "chevron.down", label: unread > 0 ? "\(unread) yeni mesaj" : "En alta in", badge: unread) {
+                Button {
                     handle.scrollToBottom()
+                } label: {
+                    Text(unread > 0 ? "yeni mesaj ↓" : "↓")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(model.palette.onAccent)
+                        .padding(.horizontal, 12)
+                        .frame(height: 34)
+                        .background(model.palette.accent)
+                        .clipShape(Capsule())
+                        .shadow(color: .black.opacity(0.28), radius: 8, y: 3)
                 }
+                .buttonStyle(KODEPressButtonStyle())
+                .accessibilityLabel(unread > 0 ? "yeni mesaj ↓" : "En alta in")
             }
         }
         .padding(.trailing, 14)
@@ -245,17 +256,227 @@ struct NewMessagesPill: View {
 }
 
 enum ChatScroll {
+    static let bottomID = "chat-bottom-anchor"
+
     static func scrollToBottom(_ proxy: ScrollViewProxy) {
-        DispatchQueue.main.async {
-            withAnimation(.easeOut(duration: 0.2)) {
-                proxy.scrollTo("chat-bottom-anchor", anchor: .bottom)
+        pin(proxy, lastID: nil, animated: true)
+    }
+
+    static func pin(_ proxy: ScrollViewProxy, lastID: String?, animated: Bool) {
+        let apply = {
+            if let lastID {
+                proxy.scrollTo(lastID, anchor: .bottom)
+            }
+            proxy.scrollTo(bottomID, anchor: .bottom)
+        }
+        if animated {
+            DispatchQueue.main.async {
+                withAnimation(.easeOut(duration: 0.2), apply)
+            }
+        } else {
+            DispatchQueue.main.async {
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction, apply)
             }
         }
+    }
+
+    static func pinAfterLayout(_ proxy: ScrollViewProxy, lastID: String?) async {
+        pin(proxy, lastID: lastID, animated: false)
+        try? await Task.sleep(nanoseconds: 60_000_000)
+        pin(proxy, lastID: lastID, animated: false)
     }
 
     static func scrollTo(_ proxy: ScrollViewProxy, id: String) {
         DispatchQueue.main.async {
             proxy.scrollTo(id, anchor: .center)
         }
+    }
+}
+
+/// iOS 17 bottom pin: defaultScrollAnchor + scrollPosition, no opening jump.
+struct ChatBottomPinModifier: ViewModifier {
+    var lastID: String?
+    var lastOutgoing: Bool
+    var keyboardTick: Int
+    var proxy: ScrollViewProxy
+    @Binding var follow: Bool
+    @Binding var pendingNew: Int
+    @Binding var positionID: String?
+    @State private var pinReady = false
+
+    func body(content: Content) -> some View {
+        content
+            .scrollPosition(id: $positionID, anchor: .bottom)
+            .defaultScrollAnchor(.bottom)
+            .task(id: lastID ?? "chat-empty") {
+                if follow || !pinReady {
+                    await ChatScroll.pinAfterLayout(proxy, lastID: lastID)
+                    positionID = lastID ?? ChatScroll.bottomID
+                    follow = true
+                    pendingNew = 0
+                }
+                pinReady = true
+            }
+            .onChange(of: lastID) { _, newID in
+                guard pinReady, let newID else { return }
+                if lastOutgoing || follow {
+                    follow = true
+                    pendingNew = 0
+                    positionID = newID
+                    ChatScroll.pin(proxy, lastID: newID, animated: true)
+                } else {
+                    pendingNew += 1
+                }
+            }
+            .onChange(of: keyboardTick) { _, _ in
+                guard follow else { return }
+                positionID = lastID ?? ChatScroll.bottomID
+                ChatScroll.pin(proxy, lastID: lastID, animated: false)
+            }
+            .onChange(of: positionID) { _, newID in
+                guard pinReady else { return }
+                let atBottom = newID == nil || newID == lastID || newID == ChatScroll.bottomID
+                if atBottom {
+                    follow = true
+                    pendingNew = 0
+                } else if newID != nil {
+                    follow = false
+                }
+            }
+    }
+}
+
+/// Holds live composer text without publishing into AppModel or the chat screen.
+final class ChatDraftBridge {
+    var text = ""
+    var appendHandler: ((String) -> Void)?
+    var replaceHandler: ((String) -> Void)?
+
+    func append(_ chunk: String) {
+        appendHandler?(chunk)
+    }
+
+    func replace(_ value: String) {
+        replaceHandler?(value)
+        text = value
+    }
+}
+
+enum ChatDraftIO {
+    static func scheduleSave(_ work: @escaping () -> Void) -> Task<Void, Never> {
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            guard !Task.isCancelled else { return }
+            work()
+        }
+    }
+
+    static func emitTyping(_ send: @escaping () -> Void) {
+        Task.detached(priority: .utility) {
+            send()
+        }
+    }
+}
+
+enum KODEImageCache {
+    private static let cache = NSCache<NSString, UIImage>()
+
+    static func image(key: String, data: Data) -> UIImage? {
+        let nsKey = key as NSString
+        if let hit = cache.object(forKey: nsKey) { return hit }
+        guard let image = UIImage(data: data) else { return nil }
+        cache.setObject(image, forKey: nsKey)
+        return image
+    }
+}
+
+private struct KODEPauseMotionKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var kodePauseMotion: Bool {
+        get { self[KODEPauseMotionKey.self] }
+        set { self[KODEPauseMotionKey.self] = newValue }
+    }
+}
+
+/// Text field whose keystrokes stay inside this view.
+struct IsolatedChatTextField: View {
+    let placeholder: String
+    var axis: Axis = .vertical
+    var lineLimit: ClosedRange<Int> = 1...5
+    var vertical: Bool = true
+    var seed: String
+    var bridge: ChatDraftBridge
+    var focused: FocusState<Bool>.Binding? = nil
+    var disablePredictive: Bool = false
+    var onChange: (String) -> Void
+
+    @State private var text = ""
+
+    var body: some View {
+        Group {
+            if let focused {
+                field.focused(focused)
+            } else {
+                field
+            }
+        }
+        .onAppear {
+            if text.isEmpty { text = seed }
+            bridge.text = text
+            bridge.appendHandler = { chunk in
+                text += chunk
+                bridge.text = text
+                onChange(text)
+            }
+            bridge.replaceHandler = { value in
+                text = value
+                bridge.text = text
+                onChange(text)
+            }
+        }
+        .onChange(of: text) { _, value in
+            bridge.text = value
+            onChange(value)
+        }
+    }
+
+    private var field: some View {
+        Group {
+            if vertical {
+                TextField(placeholder, text: $text, axis: .vertical)
+                    .lineLimit(lineLimit)
+            } else {
+                TextField(placeholder, text: $text)
+            }
+        }
+        .textInputAutocapitalization(disablePredictive ? .never : .sentences)
+        .autocorrectionDisabled(disablePredictive)
+    }
+}
+
+extension View {
+    func chatBottomPin(
+        lastID: String?,
+        lastOutgoing: Bool,
+        keyboardTick: Int,
+        proxy: ScrollViewProxy,
+        follow: Binding<Bool>,
+        pendingNew: Binding<Int>,
+        positionID: Binding<String?>
+    ) -> some View {
+        modifier(ChatBottomPinModifier(
+            lastID: lastID,
+            lastOutgoing: lastOutgoing,
+            keyboardTick: keyboardTick,
+            proxy: proxy,
+            follow: follow,
+            pendingNew: pendingNew,
+            positionID: positionID
+        ))
     }
 }

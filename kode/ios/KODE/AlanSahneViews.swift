@@ -942,7 +942,7 @@ struct MasaPersonCard: View {
     @ViewBuilder
     private func masaAvatar(name: String, size: CGFloat) -> some View {
         ZStack {
-            TimelineView(.animation(minimumInterval: speaking ? 1.0 / 12.0 : 1, paused: !speaking || model.settings.reduceMotion)) { context in
+            TimelineView(.animation(minimumInterval: speaking ? 1.0 / 12.0 : 1, paused: !speaking || model.pausesAmbientMotion)) { context in
                 let level = max(0, min(1, model.speakingLevel(for: identity)))
                 let pulse = speaking ? 0.45 + 0.55 * abs(sin(context.date.timeIntervalSinceReferenceDate * (4 + level * 8))) : 0
                 RoundedRectangle(cornerRadius: (size + 8) * (ringIsRound ? 0.5 : 0.34), style: .continuous)
@@ -1051,11 +1051,12 @@ struct MasaLiveControls: View {
                     icon: model.callMuted ? .micOff : .mic,
                     active: !model.callMuted
                 ) { model.setCallMuted(!model.callMuted) }
+                CallAudioRouteButton(masaLabeled: true)
                 labeledButton(
-                    title: model.callDeafened ? "Hoparlör kapalı" : "Hoparlör açık",
+                    title: model.callDeafened ? "Sessiz açık" : "Sessiz",
                     icon: model.callDeafened ? .speakerOff : .speaker,
-                    active: !model.callDeafened
-                ) { model.toggleMasaSpeaker() }
+                    active: model.callDeafened
+                ) { model.toggleCallDeafened() }
             }
             HStack(spacing: 8) {
                 labeledButton(
@@ -1078,8 +1079,9 @@ struct MasaLiveControls: View {
             compactButton(icon: model.callMuted ? .micOff : .mic, label: "Mikrofon") {
                 model.setCallMuted(!model.callMuted)
             }
-            compactButton(icon: model.callDeafened ? .speakerOff : .speaker, label: "Hoparlör") {
-                model.toggleMasaSpeaker()
+            CallAudioRouteButton(masaCompact: true)
+            compactButton(icon: model.callDeafened ? .speakerOff : .speaker, label: "Sessiz") {
+                model.toggleCallDeafened()
             }
             compactButton(icon: model.callCameraOn ? .camera : .cameraOff, label: "Kamera") {
                 model.toggleCallCamera()
@@ -1103,8 +1105,9 @@ struct MasaLiveControls: View {
             compactButton(icon: model.callMuted ? .micOff : .mic, label: "Mikrofon") {
                 model.setCallMuted(!model.callMuted)
             }
-            compactButton(icon: model.callDeafened ? .speakerOff : .speaker, label: "Hoparlör") {
-                model.toggleMasaSpeaker()
+            CallAudioRouteButton(masaCompact: true)
+            compactButton(icon: model.callDeafened ? .speakerOff : .speaker, label: "Sessiz") {
+                model.toggleCallDeafened()
             }
             compactButton(icon: model.callCameraOn ? .camera : .cameraOff, label: "Kamera") {
                 model.toggleCallCamera()

@@ -135,62 +135,76 @@ struct WorldHubHeaderInset<Accessory: View>: ViewModifier {
 
 struct WorldLevelStrip: View {
     @EnvironmentObject var model: AppModel
+    @State private var showSparkExplain = false
 
     var body: some View {
-        let state = model.questState
-        VStack(spacing: 9) {
-            Button {
-                model.worldHubSection = .store
-            } label: {
-                KozSparkCounterHeader()
-            }
-            .buttonStyle(KODEPressButtonStyle())
-            .accessibilityLabel("Spark bakiyesi \(SparkPoints.displayText(fifths: model.sparkBalanceFifths)), mağaza")
-            Button {
-                model.worldHubSection = .quests
-            } label: {
-                HStack(spacing: 10) {
-                    levelBadge(state.level)
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Text(ProfileLevelCalculator.title(for: state.level))
-                                .font(KozFont.body(13, weight: .bold, relativeTo: .subheadline))
-                                .foregroundStyle(Koz.paper)
-                                .lineLimit(1)
-                            Spacer(minLength: 4)
-                            Text("\(state.currentLevelXP)/\(state.nextLevelXP) XP")
-                                .font(KozFont.mono(10))
-                                .foregroundStyle(Koz.muted)
-                                .lineLimit(1)
-                        }
-                        GeometryReader { geo in
-                            ZStack(alignment: .leading) {
-                                Capsule().fill(Koz.raised)
-                                Capsule()
-                                    .fill(LinearGradient(colors: [Koz.teal, Koz.ok, Koz.spark], startPoint: .leading, endPoint: .trailing))
-                                    .frame(width: max(6, geo.size.width * CGFloat(state.progress)))
-                            }
-                        }
-                        .frame(height: 5)
-                    }
+        Button {
+            showSparkExplain = true
+        } label: {
+            HStack(spacing: 12) {
+                SparkEmblemView(size: 36, animated: !model.pausesAmbientMotion, showHalo: true)
+                    .frame(width: 42, height: 42)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(SparkPoints.displayText(fifths: model.sparkBalanceFifths))
+                        .font(KozFont.display(22))
+                        .foregroundStyle(Koz.spark)
+                        .contentTransition(.numericText())
+                        .animation(.easeOut(duration: 0.3), value: model.sparkBalanceFifths)
+                        .lineLimit(1)
+                    Text("Toplam Spark bakiyen")
+                        .font(KozFont.body(12, weight: .semibold, relativeTo: .caption))
+                        .foregroundStyle(Koz.muted)
+                        .lineLimit(1)
                 }
-                .contentShape(Rectangle())
+                Spacer(minLength: 4)
+                Image(systemName: "info.circle")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Koz.muted)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Seviye \(state.level), görevler")
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .kozCard(radius: 18, folded: true, stroke: Koz.spark.opacity(0.3))
+            .contentShape(Rectangle())
         }
-        .padding(10)
-        .kozCard(radius: 18, folded: true, stroke: Koz.spark.opacity(0.3))
+        .buttonStyle(KODEPressButtonStyle())
+        .accessibilityLabel("Spark bakiyesi \(SparkPoints.displayText(fifths: model.sparkBalanceFifths)). Açıklama için dokun.")
+        .sheet(isPresented: $showSparkExplain) {
+            SparkBalanceExplainSheet()
+                .environmentObject(model)
+                .presentationDetents([.height(280)])
+                .presentationDragIndicator(.visible)
+        }
     }
+}
 
-    private func levelBadge(_ level: Int) -> some View {
-        VStack(spacing: 0) {
-            Text("SV").font(KozFont.mono(8, weight: .semibold)).foregroundStyle(Koz.spark)
-            Text("\(level)").font(KozFont.display(16)).foregroundStyle(Koz.paper)
+private struct SparkBalanceExplainSheet: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 12) {
+                SparkEmblemView(size: 40, animated: !model.pausesAmbientMotion, showHalo: true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(SparkPoints.displayText(fifths: model.sparkBalanceFifths))
+                        .font(KozFont.display(26))
+                        .foregroundStyle(Koz.spark)
+                    Text("Toplam Spark bakiyen")
+                        .font(KozFont.body(13, weight: .semibold, relativeTo: .caption))
+                        .foregroundStyle(Koz.muted)
+                }
+                Spacer(minLength: 0)
+                KCloseButton { dismiss() }
+            }
+            Text("Paylaşımlarına gelen her beğeni 1 Spark, KODE World hikâyelerine gelen her Spark +0,2 Spark kazandırır. Satın aldığın tüm Spark karakterlerini, profil kapaklarını, çerçevelerini ve Alan davet kartlarını Stüdyom sekmesinden anında yönetebilirsin.")
+                .font(KODEType.caption)
+                .foregroundStyle(model.palette.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
         }
-        .frame(width: 34, height: 34)
-        .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Koz.spark.opacity(0.16)))
-        .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).stroke(Koz.spark.opacity(0.45), lineWidth: 1))
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(KozBackdrop())
     }
 }
 

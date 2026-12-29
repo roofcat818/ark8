@@ -17,8 +17,15 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var switcherShield = false
     @Published var profile = ProfileState()
     @Published var settings = KODESettings()
+    @Published var lowPowerModeEnabled = ProcessInfo.processInfo.isLowPowerModeEnabled
+    /// Ambient motion pauses for Güç tasarrufu or iOS Low Power Mode. Lightning ignores this.
+    var pausesAmbientMotion: Bool { settings.powerSaving || lowPowerModeEnabled }
+    var powerSavingToggleOn: Bool { pausesAmbientMotion }
     @Published var contacts: [Contact] = []
-    @Published var messages: [ChatMessage] = []
+    @Published var messages: [ChatMessage] = [] {
+        didSet { messageQueryCache.removeAll(keepingCapacity: true) }
+    }
+    var messageQueryCache: [String: [ChatMessage]] = [:]
     @Published var calls: [CallRecord] = []
     @Published var selectedTab = 0 {
         didSet {
@@ -85,6 +92,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var incomingBanner: IncomingBanner?
     @Published var callMuted = false
     @Published var callDeafened = false
+    var micMutedBeforeDeafen = false
     @Published var callSpeaker = false
     @Published var callBluetooth = false
     @Published var callAudioOutput: CallAudioOutput = .receiver
@@ -222,8 +230,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var activeCall: CallRecord?
     @Published var conversationChromeIDs: Set<String> = []
     var hidesTabBar: Bool {
-        !conversationChromeIDs.isEmpty
-            || showsExpandedAlanMasa
+        KODEChromePolicy.hidesTabBar(
+            selectedTab: selectedTab,
+            conversationIDs: conversationChromeIDs,
+            expandedMasa: showsExpandedAlanMasa
+        )
     }
 
     func enterConversationChrome(_ id: String) {
@@ -442,6 +453,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             }
         }
         restore()
+        migratePowerSavingPreference()
+        NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.refreshLowPowerMode() }
+        }
         KODEHaptics.enabled = settings.hapticPattern
         IdentitySchemaMigration.applyPreservedAppearance(to: &settings)
         composerMode = settings.defaultComposer
@@ -514,6 +529,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         settings = snap.settings
         settings.relayURL = Self.liveRelayURL
         settings.demoMode = false
+        migratePowerSavingPreference()
         sessions = snap.sessions
         outbox = snap.outbox
         onboarded = snap.onboarded

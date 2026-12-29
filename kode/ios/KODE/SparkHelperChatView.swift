@@ -27,7 +27,9 @@ private struct SparkHelperStoryTarget: Identifiable {
 
 struct SparkHelperChatView: View {
     @EnvironmentObject var model: AppModel
-    @State private var draft = ""
+    @State private var draftBridge = ChatDraftBridge()
+    @State private var composerEmpty = true
+    @State private var suggestionDraft = ""
     @State private var log: [SparkHelperEntry] = []
     @State private var pendingAdminCommand: String?
     @State private var showAlanPick = false
@@ -41,6 +43,9 @@ struct SparkHelperChatView: View {
     @State private var pendingProfileChatID: String?
     @State private var profileOpen = false
     @State private var storyTarget: SparkHelperStoryTarget?
+    @State private var scroll = ChatScrollState()
+    @State private var scrollPositionID: String?
+    @State private var keyboardScrollTick = 0
 
     private enum SparkAdminStep: Equatable {
         case commands
@@ -126,15 +131,24 @@ struct SparkHelperChatView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     stepContent
-                    Color.clear.frame(height: 1).id("spark-bottom")
+                    ChatBottomAnchor()
                 }
+                .scrollTargetLayout()
                 .padding(16)
             }
             .kozChatKeyboardDismiss()
-            .onChange(of: log.count) { _, _ in
-                withAnimation(.easeOut(duration: 0.2)) {
-                    proxy.scrollTo("spark-bottom", anchor: .bottom)
-                }
+            .chatBottomPin(
+                lastID: log.last?.id.uuidString,
+                lastOutgoing: true,
+                keyboardTick: keyboardScrollTick,
+                proxy: proxy,
+                follow: $scroll.follow,
+                pendingNew: $scroll.pendingNew,
+                positionID: $scrollPositionID
+            )
+            .kodeScrollChrome(unread: scroll.pendingNew, chat: true, awayFromLatest: !scroll.follow)
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                if scroll.follow { keyboardScrollTick += 1 }
             }
         }
     }
@@ -146,6 +160,7 @@ struct SparkHelperChatView: View {
             welcomeCard
             ForEach(log) { entry in
                 entryView(entry)
+                    .id(entry.id.uuidString)
             }
         case .roomAlans:
             alanPickList(title: "Oda açılacak Alan") { alan in
@@ -224,7 +239,7 @@ struct SparkHelperChatView: View {
     @ViewBuilder
     private var suggestionBar: some View {
         let items = SparkHelperIntent.suggestions(
-            for: draft,
+            for: suggestionDraft,
             includeAdmin: isAdmin,
             includeInvite: !model.invitableAlanlar().isEmpty
         )
@@ -242,21 +257,32 @@ struct SparkHelperChatView: View {
     }
 
     private var composer: some View {
-        let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let empty = composerEmpty
         return HStack(spacing: 8) {
-            TextField("Bir şey sor ya da / yaz", text: $draft)
+            IsolatedChatTextField(
+                placeholder: "Bir şey sor ya da / yaz",
+                vertical: false,
+                seed: "",
+                bridge: draftBridge,
+                disablePredictive: true,
+                onChange: { value in
+                    let nextEmpty = value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    if nextEmpty != composerEmpty { composerEmpty = nextEmpty }
+                    let oldCmds = SparkHelperIntent.suggestions(for: suggestionDraft, includeAdmin: isAdmin, includeInvite: !model.invitableAlanlar().isEmpty).map(\.cmd)
+                    let newCmds = SparkHelperIntent.suggestions(for: value, includeAdmin: isAdmin, includeInvite: !model.invitableAlanlar().isEmpty).map(\.cmd)
+                    if oldCmds != newCmds { suggestionDraft = value }
+                }
+            )
                 .font(KozFont.body(15))
                 .foregroundStyle(Koz.paper)
                 .tint(Koz.ember)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
                 .submitLabel(.send)
-                .onSubmit { ask(draft) }
+                .onSubmit { ask(draftBridge.text) }
                 .padding(.horizontal, 14)
                 .frame(minHeight: 42)
                 .background(Capsule().fill(Koz.layer))
                 .overlay(Capsule().stroke(Koz.line, lineWidth: 1))
-            KozIconButton(icon: "arrow.up", label: "Sor", side: 42, filled: true) { ask(draft) }
+            KozIconButton(icon: "arrow.up", label: "Sor", side: 42, filled: true) { ask(draftBridge.text) }
                 .disabled(empty)
                 .opacity(empty ? 0.45 : 1)
         }
@@ -422,8 +448,12 @@ struct SparkHelperChatView: View {
     private func ask(_ raw: String) {
         let cmd = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cmd.isEmpty else { return }
-        draft = ""
+        draftBridge.replace("")
+        composerEmpty = true
+        suggestionDraft = ""
         sparkStep = .commands
+        scroll.follow = true
+        scroll.pendingNew = 0
 
         if SparkHelper.asksForSummary(cmd) {
             append(cmd, SparkHelper.reply(command: cmd, voice: voice, context: SparkHelperContext()))

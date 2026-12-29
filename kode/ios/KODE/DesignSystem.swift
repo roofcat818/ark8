@@ -768,8 +768,8 @@ struct KAvatar: View {
         let presetRaw = model.avatarPreset(personID: personID, name: name, callIdentity: callIdentity)
         let avatarMotionAllowed = model.avatarAnimated(personID: personID, name: name, callIdentity: callIdentity)
         let sparkChar = SparkStoreCatalog.character(forPreset: presetRaw)
-        let shouldAnimateAvatar = !staticRender && avatarMotionAllowed && !model.settings.reduceMotion && (animated || presetRaw == AvatarPreset.spark.rawValue || sparkChar != nil)
-        let shouldAnimateFrame = !staticRender && avatarMotionAllowed && !model.settings.reduceMotion && (animated || presetRaw == AvatarPreset.spark.rawValue || sparkChar != nil)
+        let shouldAnimateAvatar = !staticRender && avatarMotionAllowed && !model.pausesAmbientMotion && (animated || presetRaw == AvatarPreset.spark.rawValue || sparkChar != nil)
+        let shouldAnimateFrame = !staticRender && avatarMotionAllowed && !model.pausesAmbientMotion && (animated || presetRaw == AvatarPreset.spark.rawValue || sparkChar != nil)
         let shownFace = face ?? model.profileFace(personID: personID, name: name, callIdentity: callIdentity)
         let avatarImage = shownFace == .photo ? model.avatarImage(personID: personID, name: name, callIdentity: callIdentity) : nil
         // Spark characters (Mıstık, Kibritçi Duman, Tersyüz Pera) render as circular
@@ -777,7 +777,7 @@ struct KAvatar: View {
         let showsSparkCharacterBadge = shownFace == .avatar
             && sparkChar != nil
             && !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let sparkCharAnimated = avatarMotionAllowed && !model.settings.reduceMotion
+        let sparkCharAnimated = avatarMotionAllowed && !model.pausesAmbientMotion
         ZStack {
             if showsSparkCharacterBadge, let sparkChar {
                 let rawFrame = model.avatarFrame(personID: personID, name: name, callIdentity: callIdentity)
@@ -1199,7 +1199,7 @@ struct SparkGlowMark: View {
     var body: some View {
         SparkEmblemView(
             size: size,
-            animated: !model.settings.reduceMotion,
+            animated: !model.pausesAmbientMotion,
             showHalo: size >= 34
         )
     }
@@ -1355,7 +1355,7 @@ struct SparkCollectOverlay: View {
         GeometryReader { geo in
             let target = CGPoint(x: 36, y: 28)
             ZStack {
-                if !reduceMotion && !model.settings.reduceMotion {
+                if !reduceMotion && !model.pausesAmbientMotion {
                     ForEach(0..<7, id: \.self) { index in
                         Image(systemName: index.isMultiple(of: 2) ? "sparkle" : "circle.fill")
                             .font(.system(size: index.isMultiple(of: 2) ? 12 : 7))
@@ -1383,7 +1383,7 @@ struct SparkCollectOverlay: View {
     }
 
     private func start() {
-        let quiet = reduceMotion || model.settings.reduceMotion
+        let quiet = reduceMotion || model.pausesAmbientMotion
         withAnimation(quiet ? .easeOut(duration: 0.2) : .easeIn(duration: 0.9)) {
             fly = true
             glow = true
@@ -1429,11 +1429,12 @@ struct NudgeBurstOverlay: View {
     @State private var ripple = false
     @State private var sparks = false
 
-    private var quiet: Bool { reduceMotion || model.settings.reduceMotion }
+    /// Lightning always plays, including during Güç tasarrufu and Reduce Motion.
+    private var quiet: Bool { false }
 
     var body: some View {
         if let ch = burst.effectiveCharacter {
-            SparkNudgeFloodOverlay(character: ch, burst: burst, reduceMotionSetting: model.settings.reduceMotion)
+            SparkNudgeFloodOverlay(character: ch, burst: burst, reduceMotionSetting: false)
         } else {
             sparkNudgeBody
         }

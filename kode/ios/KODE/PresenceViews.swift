@@ -1,6 +1,20 @@
 import SwiftUI
 import KODECore
 
+private struct PresenceGlow: ViewModifier {
+    var online: Bool
+    var color: Color
+    var size: CGFloat
+    @Environment(\.kodePauseMotion) private var pauseMotion
+
+    func body(content: Content) -> some View {
+        content.shadow(
+            color: online && !pauseMotion ? color.opacity(0.9) : .clear,
+            radius: online && !pauseMotion ? max(3, size * 0.45) : 0
+        )
+    }
+}
+
 /// Köz tarzı durum simgeleri.
 struct PresenceDot: View {
     let status: PresenceStatus
@@ -45,7 +59,89 @@ struct PresenceDot: View {
             }
         }
         .frame(width: size, height: size)
+        .modifier(PresenceGlow(online: status == .online, color: color, size: size))
         .accessibilityLabel(status.turkishLabel)
+    }
+}
+
+enum KODEStatusGlyphKind {
+    case sending, sent, delivered, read, lastSeen
+}
+
+/// Köz teslim ve son görülme simgeleri. Çift tik kullanmaz.
+struct KODEStatusGlyph: View {
+    let kind: KODEStatusGlyphKind
+    var size: CGFloat = 12
+    var lit: Bool = false
+
+    var body: some View {
+        let color: Color = {
+            switch kind {
+            case .read: return Koz.spark
+            case .lastSeen: return Koz.apricot
+            case .delivered: return Koz.teal
+            case .sent, .sending: return Koz.muted
+            }
+        }()
+        Canvas { ctx, canvas in
+            let s = min(canvas.width, canvas.height)
+            func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * s, y: y * s) }
+            func spark(_ cx: CGFloat, _ cy: CGFloat, _ r: CGFloat) -> Path {
+                var path = Path()
+                path.move(to: p(cx, cy - r))
+                path.addLine(to: p(cx + r * 0.72, cy))
+                path.addLine(to: p(cx, cy + r))
+                path.addLine(to: p(cx - r * 0.72, cy))
+                path.closeSubpath()
+                return path
+            }
+            switch kind {
+            case .sending:
+                ctx.stroke(Path(ellipseIn: CGRect(x: s * 0.18, y: s * 0.18, width: s * 0.64, height: s * 0.64)), with: .color(color), lineWidth: max(1, s * 0.12))
+            case .sent:
+                ctx.fill(spark(0.5, 0.5, 0.34), with: .color(color))
+            case .delivered:
+                ctx.fill(spark(0.38, 0.52, 0.28), with: .color(color.opacity(0.7)))
+                ctx.fill(spark(0.62, 0.46, 0.3), with: .color(color))
+            case .read:
+                ctx.fill(spark(0.38, 0.52, 0.28), with: .color(color.opacity(0.85)))
+                ctx.fill(spark(0.62, 0.46, 0.32), with: .color(color))
+            case .lastSeen:
+                let ring = Path(ellipseIn: CGRect(x: s * 0.12, y: s * 0.12, width: s * 0.76, height: s * 0.76))
+                ctx.stroke(ring, with: .color(color), lineWidth: max(1, s * 0.12))
+                var hand = Path()
+                hand.move(to: p(0.5, 0.5))
+                hand.addLine(to: p(0.5, 0.28))
+                hand.move(to: p(0.5, 0.5))
+                hand.addLine(to: p(0.68, 0.58))
+                ctx.stroke(hand, with: .color(color), style: StrokeStyle(lineWidth: max(1, s * 0.1), lineCap: .round))
+            }
+        }
+        .frame(width: size, height: size)
+        .shadow(color: (kind == .read || lit) ? color.opacity(0.75) : .clear, radius: (kind == .read || lit) ? 3 : 0)
+        .accessibilityLabel(label)
+    }
+
+    private var label: String {
+        switch kind {
+        case .sending: return "Gönderiliyor"
+        case .sent: return "Gönderildi"
+        case .delivered: return "İletildi"
+        case .read: return "Okundu"
+        case .lastSeen: return "Son görülme"
+        }
+    }
+}
+
+extension DeliveryStatus {
+    var kodeGlyph: KODEStatusGlyphKind {
+        switch self {
+        case .sending: return .sending
+        case .sent: return .sent
+        case .delivered: return .delivered
+        case .read: return .read
+        case .failed: return .sending
+        }
     }
 }
 

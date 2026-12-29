@@ -366,16 +366,17 @@ struct AlanHangoutBar: View {
             }
             .buttonStyle(KODEPressButtonStyle())
             .accessibilityLabel("Mikrofon")
+            CallAudioRouteButton(compact: true)
             Button {
-                model.setCallDeafened(!model.callDeafened)
+                model.toggleCallDeafened()
             } label: {
-                Image(systemName: model.callDeafened ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                Image(systemName: model.callDeafened ? "speaker.slash.fill" : "speaker.wave.2")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(model.palette.text)
+                    .foregroundStyle(model.callDeafened ? model.palette.accent : model.palette.text)
                     .frame(width: 28, height: 28)
             }
             .buttonStyle(KODEPressButtonStyle())
-            .accessibilityLabel("Hoparlör")
+            .accessibilityLabel("Sessiz")
             Button("Ayrıl") { model.endCall() }
                 .buttonStyle(KODEPillButtonStyle(role: .destructive))
         }
@@ -490,7 +491,7 @@ struct VoiceCallView: View {
                         SparkCallStageView(
                             character: sparkCallChar,
                             size: 172,
-                            quiet: model.settings.reduceMotion,
+                            quiet: model.pausesAmbientMotion,
                             ringing: !settled,
                             settled: settled,
                             speaking: remoteSpeaking,
@@ -503,7 +504,7 @@ struct VoiceCallView: View {
                             personID: call.contactID,
                             size: 112,
                             speaking: remoteSpeaking,
-                            animated: !model.settings.reduceMotion
+                            animated: !model.pausesAmbientMotion
                         )
                     }
                     Text(call.contactName)
@@ -633,7 +634,7 @@ struct VoiceCallView: View {
                 SparkCallBackdrop(
                     character: callTheme.character,
                     wallpaperStyle: callTheme,
-                    quiet: model.settings.reduceMotion,
+                    quiet: model.pausesAmbientMotion,
                     settled: settled
                 )
                 .ignoresSafeArea()
@@ -668,7 +669,10 @@ struct VoiceCallView: View {
                             }
                         }
                     }
-                    callRouteMenu
+                    CallAudioRouteButton()
+                    toggle("Sessiz", model.callDeafened, model.callDeafened ? "speaker.slash.fill" : "speaker.wave.2") {
+                        model.toggleCallDeafened()
+                    }
                     CallChatButton()
                 }
                 KODECallHangupButton(title: model.t("call.hangup")) {
@@ -695,11 +699,14 @@ struct VoiceCallView: View {
             .padding(.bottom, 10)
         }
         .foregroundStyle(primaryTextColor)
-        .fullScreenCover(isPresented: $showExpandedScreenShare) {
-            ScreenShareViewer(peerName: remoteScreenSharerName) {
-                showExpandedScreenShare = false
+        .overlay {
+            if showExpandedScreenShare {
+                ScreenShareViewer(peerName: remoteScreenSharerName) {
+                    showExpandedScreenShare = false
+                }
+                .environmentObject(model)
+                .ignoresSafeArea()
             }
-            .environmentObject(model)
         }
         .onChange(of: remoteScreenActive) { _, active in
             if !active {
@@ -834,24 +841,6 @@ struct VoiceCallView: View {
                 }
             }
         }
-    }
-
-    private var callRouteMenu: some View {
-        Menu {
-            Button("Hoparlör") { model.selectCallOutput(.speaker) }
-            if UIDevice.current.userInterfaceIdiom != .pad {
-                Button("iPhone") { model.selectCallOutput(.receiver) }
-            }
-            Button("Kulaklık") { model.selectCallOutput(.headset) }
-        } label: {
-            KODECallControlVisual(
-                title: CallAudioRouteLogic.label(for: model.callAudioOutput, pad: UIDevice.current.userInterfaceIdiom == .pad),
-                icon: model.callAudioOutput == .speaker ? "speaker.wave.2.fill" : (model.callAudioOutput == .headset ? "headphones" : "iphone"),
-                active: model.callAudioOutput == .speaker
-            )
-        }
-        .buttonStyle(KODEPressButtonStyle())
-        .accessibilityLabel("Ses çıkışı")
     }
 
     private static func clock(_ interval: TimeInterval) -> String {
@@ -994,5 +983,182 @@ struct WebRTCVideoView: UIViewRepresentable {
     func updateUIView(_ uiView: WebRTCVideoRenderer, context: Context) {
         uiView.attach(track)
         uiView.setFill(fill)
+    }
+}
+
+struct CallAudioRouteButton: View {
+    @EnvironmentObject var model: AppModel
+    var compact = false
+    var masaCompact = false
+    var masaLabeled = false
+    @State private var showPicker = false
+
+    private var title: String {
+        CallAudioRouteLogic.label(for: model.callAudioOutput, pad: UIDevice.current.userInterfaceIdiom == .pad)
+    }
+
+    private var icon: String {
+        switch model.callAudioOutput {
+        case .speaker: return "speaker.wave.2.fill"
+        case .headset: return "headphones"
+        case .receiver: return "iphone"
+        }
+    }
+
+    var body: some View {
+        Group {
+            if compact {
+                Button(action: tap) {
+                    Image(systemName: icon)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(model.palette.text)
+                        .frame(width: 28, height: 28)
+                }
+                .buttonStyle(KODEPressButtonStyle())
+            } else if masaCompact {
+                Button(action: tap) {
+                    VStack(spacing: 2) {
+                        Image(systemName: icon)
+                            .font(.system(size: 13, weight: .semibold))
+                        Text("Hoparlör")
+                            .font(.system(size: 9, weight: .semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
+                    .foregroundStyle(AlanSahneTheme.text)
+                    .frame(maxWidth: .infinity, minHeight: 40)
+                }
+                .buttonStyle(.plain)
+            } else if masaLabeled {
+                Button(action: tap) {
+                    HStack(spacing: 6) {
+                        Image(systemName: icon)
+                        Text(title)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(model.callAudioOutput == .speaker ? Color.black : AlanSahneTheme.text)
+                    .frame(maxWidth: .infinity, minHeight: 40)
+                    .background(model.callAudioOutput == .speaker ? AlanSahneTheme.accent : AlanSahneTheme.elevated)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            } else {
+                Button(action: tap) {
+                    KODECallControlVisual(title: title, icon: icon, active: model.callAudioOutput == .speaker)
+                }
+                .buttonStyle(KODEPressButtonStyle())
+            }
+        }
+        .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in showPicker = true })
+        .accessibilityLabel("Hoparlör")
+        .accessibilityHint("Dokununca hoparlör ve ahize değişir. Kulaklık bağlıysa veya basılı tutunca çıkış listesi açılır.")
+        .sheet(isPresented: $showPicker) {
+            CallAudioRouteSheet()
+                .environmentObject(model)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+        }
+    }
+
+    private func tap() {
+        model.tapCallSpeakerRoute { showPicker = true }
+    }
+}
+
+struct CallAudioRouteSheet: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var choices: [CallAudioRouteChoice] = []
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 10) {
+                    ForEach(choices) { choice in
+                        Button {
+                            select(choice)
+                        } label: {
+                            HStack(spacing: 14) {
+                                Image(systemName: choice.icon)
+                                    .font(.system(size: 20, weight: .semibold))
+                                    .foregroundStyle(Koz.paper)
+                                    .frame(width: 36, height: 36)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(choice.title)
+                                        .font(KozFont.body(16, weight: .semibold))
+                                        .foregroundStyle(Koz.paper)
+                                    Text(choice.subtitle)
+                                        .font(KozFont.body(12))
+                                        .foregroundStyle(Koz.muted)
+                                }
+                                Spacer()
+                                if CallAudioController.shared.isRouteActive(choice) {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .font(.system(size: 22, weight: .semibold))
+                                        .foregroundStyle(Koz.ember)
+                                }
+                            }
+                            .padding(.horizontal, 16)
+                            .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+                            .background(Koz.fold(16, sharp: 6).fill(Koz.layer.opacity(0.9)))
+                            .overlay(Koz.fold(16, sharp: 6).stroke(Koz.line, lineWidth: 1))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    HStack(spacing: 14) {
+                        Image(systemName: "airplayaudio")
+                            .font(.system(size: 20, weight: .semibold))
+                            .foregroundStyle(Koz.paper)
+                            .frame(width: 36, height: 36)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("AirPlay ve diğerleri")
+                                .font(KozFont.body(16, weight: .semibold))
+                                .foregroundStyle(Koz.paper)
+                            Text("Sistem çıkış seçici")
+                                .font(KozFont.body(12))
+                                .foregroundStyle(Koz.muted)
+                        }
+                        Spacer()
+                        AudioRoutePicker()
+                            .frame(width: 44, height: 44)
+                    }
+                    .padding(.horizontal, 16)
+                    .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+                    .background(Koz.fold(16, sharp: 6).fill(Koz.layer.opacity(0.9)))
+                    .overlay(Koz.fold(16, sharp: 6).stroke(Koz.line, lineWidth: 1))
+                }
+                .padding(16)
+            }
+            .background(Koz.ink.ignoresSafeArea())
+            .navigationTitle("Ses çıkışı")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Kapat") { dismiss() }
+                }
+            }
+        }
+        .onAppear { refresh() }
+        .onChange(of: model.callAudioOutput) { _, _ in refresh() }
+        .onChange(of: model.callHeadsetAvailable) { _, _ in refresh() }
+    }
+
+    private func refresh() {
+        choices = CallAudioController.shared.routeChoices()
+    }
+
+    private func select(_ choice: CallAudioRouteChoice) {
+        if let uid = choice.inputUID {
+            CallAudioController.shared.selectPreferredInput(uid: uid)
+            model.callAudioOutput = CallAudioController.shared.output
+            model.callSpeaker = model.callAudioOutput == .speaker
+            model.callBluetooth = model.callAudioOutput == .headset
+        } else {
+            model.selectCallOutput(choice.output)
+        }
+        refresh()
     }
 }

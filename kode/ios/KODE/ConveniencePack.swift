@@ -665,7 +665,7 @@ struct InviteCard: View {
                 HStack(spacing: 12) {
                     Group {
                         if let ch = effectiveAvatarCharacter {
-                            SparkAlanEmblemBadge(character: ch, size: 52, animated: !model.settings.reduceMotion)
+                            SparkAlanEmblemBadge(character: ch, size: 52, animated: !model.pausesAmbientMotion)
                         } else if let iconJPEG, let image = UIImage(data: iconJPEG) {
                             Image(uiImage: image)
                                 .resizable()
@@ -1418,7 +1418,7 @@ struct ProfileCardAvatarButton<Content: View>: View {
             if canFlip {
                 Button {
                     KODEHaptics.tap()
-                    withAnimation(model.settings.reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.78)) {
+                    withAnimation(model.pausesAmbientMotion ? nil : .spring(response: 0.42, dampingFraction: 0.78)) {
                         flipped.toggle()
                     }
                 } label: {

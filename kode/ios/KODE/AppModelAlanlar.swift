@@ -116,6 +116,7 @@ extension AppModel {
         selectedTab = 3
         pendingOpenAlanID = alan.id
         if !callSpeaker { setCallSpeaker(true) }
+        restoreVisibleChrome()
     }
 
     func minimizeAlanMasa() {
@@ -125,6 +126,7 @@ extension AppModel {
             previewAlanMasaID = nil
             alanMasaPresentation = .orta
         }
+        restoreVisibleChrome()
     }
 
     func expandAlanMasa(alan: KodeAlan? = nil) {
@@ -139,6 +141,7 @@ extension AppModel {
             return
         }
         alanMasaPresentation = .buyuk
+        restoreVisibleChrome()
     }
 
     func restoreAlanMasaOrta() {
@@ -150,6 +153,7 @@ extension AppModel {
             previewAlanMasaID = nil
             alanMasaPresentation = .orta
         }
+        restoreVisibleChrome()
     }
 
     func moveMasaSeat(to seat: Int) {
@@ -219,12 +223,7 @@ extension AppModel {
     }
 
     func toggleMasaSpeaker() {
-        if callDeafened {
-            setCallDeafened(false)
-            setCallSpeaker(true)
-        } else {
-            setCallDeafened(true)
-        }
+        tapCallSpeakerRoute(openPicker: {})
     }
 
     func masaSeatDurationLabel(for identity: String, now: Date = Date()) -> String {

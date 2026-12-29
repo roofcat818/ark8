@@ -939,6 +939,7 @@ extension AppModel {
             announce: announce,
             callID: callID
         )
+        restoreVisibleChrome()
     }
 
     func sendAlanRoomText(_ text: String, alan: KodeAlan, room: KodeAlanRoom, replyTo: String? = nil, gif: Bool = false) {

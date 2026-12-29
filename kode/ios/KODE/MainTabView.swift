@@ -3,9 +3,11 @@ import UIKit
 
 struct MainTabView: View {
     @EnvironmentObject var model: AppModel
-    @State private var keyboardOpen = false
+    @ObservedObject private var keyboard = KODEKeyboardGate.shared
     @State private var statusMenuOpen = false
     @State private var showStatusSheet = false
+
+    private var keyboardOpen: Bool { keyboard.isOpen }
 
     private var showsChrome: Bool {
         !model.hidesTabBar && !(model.selectedTab == 2 && model.showWorldViewer)
@@ -82,19 +84,14 @@ struct MainTabView: View {
                 }
             }
         }
-        .onChange(of: model.selectedTab) { _, _ in statusMenuOpen = false }
+        .onChange(of: model.selectedTab) { _, _ in
+            statusMenuOpen = false
+            keyboard.reconcile()
+        }
         .sheet(isPresented: $showStatusSheet) { PresencePickerSheet() }
         .animation(KODEMotion.fade, value: model.selectedTab)
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { note in
-            let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
-            let open = (frame?.height ?? 300) > 120
-            guard open != keyboardOpen else { return }
-            withAnimation(.easeOut(duration: 0.2)) { keyboardOpen = open }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            guard keyboardOpen else { return }
-            withAnimation(.easeOut(duration: 0.2)) { keyboardOpen = false }
-        }
+        .animation(.easeOut(duration: 0.2), value: keyboardOpen)
+        .environment(\.kodePauseMotion, keyboardOpen)
         .tint(model.palette.accent)
         .onAppear {
             KODETabChrome.apply()
@@ -392,6 +389,17 @@ struct KozStatusDropdown: View {
                 .buttonStyle(KODEPressButtonStyle())
             }
             Rectangle().fill(Koz.line).frame(height: 1).padding(.vertical, 3)
+            Toggle(isOn: Binding(
+                get: { model.powerSavingToggleOn },
+                set: { model.setPowerSaving($0) }
+            )) {
+                Text("Güç tasarrufu")
+                    .font(KozFont.body(13, weight: .semibold))
+                    .foregroundStyle(Koz.paper)
+            }
+            .tint(Koz.ember)
+            .padding(.horizontal, 10)
+            .frame(height: 40)
             Button {
                 onClose()
                 onMore()
@@ -423,7 +431,7 @@ struct FeedCreateTopButton: View {
     @State private var bounce = false
 
     private var onFeed: Bool { model.selectedTab == 2 }
-    private var quiet: Bool { reduceMotion || model.settings.reduceMotion }
+    private var quiet: Bool { reduceMotion || model.pausesAmbientMotion }
 
     var body: some View {
         Button {

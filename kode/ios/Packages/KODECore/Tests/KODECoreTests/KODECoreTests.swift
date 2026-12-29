@@ -1445,6 +1445,62 @@ final class KODECoreTests: XCTestCase {
         XCTAssertEqual(CallChrome.occupancyLabel(count: 2), "2 kişi içeride")
         XCTAssertTrue(CallChrome.isGroupCall(contactID: "g:abc"))
         XCTAssertFalse(CallChrome.isGroupCall(contactID: "KODE-AAAA-BBBB"))
+        XCTAssertTrue(CallChrome.showsCompactCallCard(
+            contactID: "KODE-AAAA-BBBB",
+            localCameraOn: false,
+            remoteCameraLive: false,
+            remoteJPEG: false,
+            localScreenOn: false,
+            remoteScreenOn: false,
+            screenSharingEnabled: false,
+            userExpanded: false
+        ))
+        XCTAssertFalse(CallChrome.showsCompactCallCard(
+            contactID: "KODE-AAAA-BBBB",
+            localCameraOn: false,
+            remoteCameraLive: true,
+            remoteJPEG: false,
+            localScreenOn: false,
+            remoteScreenOn: false,
+            screenSharingEnabled: false,
+            userExpanded: false
+        ))
+        XCTAssertFalse(CallChrome.remoteVideoIsLive(
+            trackPresent: true,
+            trackEnabled: true,
+            usingSFU: true,
+            rosterConfirmsRemoteVideo: false
+        ))
+        XCTAssertTrue(CallChrome.remoteVideoIsLive(
+            trackPresent: true,
+            trackEnabled: true,
+            usingSFU: true,
+            rosterConfirmsRemoteVideo: true
+        ))
+        XCTAssertFalse(CallChrome.rosterConfirmsRemoteVideo(
+            participants: [("aa", false, false), ("bb", false, false)],
+            localIdentity: "aa",
+            kodeID: "KODE"
+        ))
+        XCTAssertTrue(CallChrome.rosterConfirmsRemoteVideo(
+            participants: [("aa", false, false), ("bb", true, false)],
+            localIdentity: "aa",
+            kodeID: "KODE"
+        ))
+        XCTAssertTrue(KODEChromePolicy.hidesTabBar(selectedTab: 0, conversationIDs: ["chat:1"], expandedMasa: false))
+        XCTAssertFalse(KODEChromePolicy.hidesTabBar(selectedTab: 3, conversationIDs: ["chat:1"], expandedMasa: false))
+        XCTAssertTrue(KODEChromePolicy.hidesTabBar(selectedTab: 3, conversationIDs: [], expandedMasa: true))
+        XCTAssertFalse(KODEChromePolicy.hidesTabBar(selectedTab: 3, conversationIDs: [], expandedMasa: false))
+        XCTAssertTrue(CallChrome.showsCompactCallCard(
+            contactID: "g:room",
+            localCameraOn: false,
+            remoteCameraLive: false,
+            remoteJPEG: false,
+            localScreenOn: false,
+            remoteScreenOn: false,
+            screenSharingEnabled: false,
+            userExpanded: false
+        ) == false)
         XCTAssertEqual(CallChrome.groupID(from: "g:abc"), "abc")
         XCTAssertEqual(CallChrome.alanRoomContactID(alanID: "alan1", roomID: "room2"), "a:alan1:room2")
         XCTAssertEqual(CallChrome.alanRoomIDs(from: "a:alan1:room2")?.alanID, "alan1")

@@ -98,7 +98,6 @@ public enum SparkHelper {
         ("/magaza", "Mağaza"),
         ("/hikaye", "Hikâyeler"),
         ("/durum", "Durumum"),
-        ("/pre-ilani", "Pre İlanı"),
         ("/spark-ipucu", "Spark İpucu"),
     ]
 
@@ -121,7 +120,6 @@ public enum SparkHelper {
         case "gorevler", "gorev", "gorevlerim": return "/gorevler"
         case "alan-davet", "duyuru", "davet": return "/alan-davet"
         case "masa-durumu", "masa-ac", "masa", "masalar": return "/masa-durumu"
-        case "pre-ilani", "pre-bul", "pre", "ilan": return "/pre-ilani"
         case "spark-ipucu", "ipucu": return "/spark-ipucu"
         case "kim-cevrimici", "cevrimici", "online": return "/kim-cevrimici"
         case "magaza", "market": return "/magaza"
@@ -156,7 +154,6 @@ public enum SparkHelper {
         case "/gorevler": return questsReply(voice, context)
         case "/alan-davet": return alanInviteReply(voice, context)
         case "/masa-durumu": return masaReply(voice, context)
-        case "/pre-ilani": return preReply(voice, context)
         case "/spark-ipucu": return tipReply(voice, context)
         case "/kim-cevrimici": return onlineReply(voice, context)
         case "/magaza": return storeReply(voice, context)
@@ -252,15 +249,6 @@ public enum SparkHelper {
         }
         let lines = occupied.map { "\($0.name) · \($0.seatedCount)/\($0.seatMax) koltuk dolu." }.joined(separator: "\n")
         return say(voice, mistik: "Canlı Masa: \(lines)", other: "Dolu masalar:\n\(lines)")
-    }
-
-    private static func preReply(_ voice: SparkHelperVoice, _ context: SparkHelperContext) -> String {
-        _ = context
-        return say(
-            voice,
-            mistik: "Oyun ekibi toplanıyor! Pre kartına oyun, rütbe ve açık slot yaz, KODE World'e bırakalım.",
-            other: "Oyun ekibi mi arıyorsun? Oyunu, rütbeni ve kaç kişi aradığını yazıp KODE World'de paylaşabilirsin."
-        )
     }
 
     private static func tipReply(_ voice: SparkHelperVoice, _ context: SparkHelperContext) -> String {

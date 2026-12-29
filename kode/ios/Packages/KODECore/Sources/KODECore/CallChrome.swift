@@ -5,6 +5,47 @@ public enum CallChrome {
         contactID.hasPrefix("g:") || contactID.hasPrefix("a:")
     }
 
+    /// Compact 1:1 voice card. Fullscreen only after a confirmed camera/screen, JPEG relay frame, or an explicit expand.
+    /// A stray WebRTC video track must not flip the card by itself: both peers receive the same SFU roster.
+    public static func showsCompactCallCard(
+        contactID: String,
+        localCameraOn: Bool,
+        remoteCameraLive: Bool,
+        remoteJPEG: Bool,
+        localScreenOn: Bool,
+        remoteScreenOn: Bool,
+        screenSharingEnabled: Bool,
+        userExpanded: Bool
+    ) -> Bool {
+        if isGroupCall(contactID: contactID) { return false }
+        if userExpanded { return false }
+        if localCameraOn || remoteCameraLive || remoteJPEG { return false }
+        if screenSharingEnabled && (localScreenOn || remoteScreenOn) { return false }
+        return true
+    }
+
+    /// SFU audio calls can still surface a disabled video receiver. Treat remote video as live only when the roster agrees.
+    public static func remoteVideoIsLive(
+        trackPresent: Bool,
+        trackEnabled: Bool,
+        usingSFU: Bool,
+        rosterConfirmsRemoteVideo: Bool
+    ) -> Bool {
+        guard trackPresent, trackEnabled else { return false }
+        if usingSFU { return rosterConfirmsRemoteVideo }
+        return true
+    }
+
+    public static func rosterConfirmsRemoteVideo(
+        participants: [(identity: String, cameraOn: Bool, screenShare: Bool)],
+        localIdentity: String,
+        kodeID: String
+    ) -> Bool {
+        participants.contains { person in
+            person.identity != localIdentity && person.identity != kodeID && (person.cameraOn || person.screenShare)
+        }
+    }
+
     public static func cameraEnabled(camerasOn: Int, localCameraOn: Bool) -> Bool {
         localCameraOn || camerasOn < KodeLimits.simultaneousCamerasMax
     }
@@ -57,6 +98,25 @@ public enum CallChrome {
         incomingCreatedAt.filter { created in
             created <= now && (lastRead == nil || created > lastRead!)
         }.count
+    }
+}
+
+public enum KODEChromePolicy {
+    /// Tab bar visibility is derived from the visible tab and the conversations that actually hide chrome.
+    /// A leftover conversation id from a background tab must not keep the bar hidden after join/leave/minimize.
+    public static func hidesTabBar(
+        selectedTab: Int,
+        conversationIDs: Set<String>,
+        expandedMasa: Bool
+    ) -> Bool {
+        if expandedMasa { return true }
+        if selectedTab == 0 {
+            return conversationIDs.contains { $0.hasPrefix("chat:") || $0.hasPrefix("thread:") || $0 == "bot" }
+        }
+        if selectedTab == 3 {
+            return conversationIDs.contains { $0.hasPrefix("alan:") }
+        }
+        return false
     }
 }
 

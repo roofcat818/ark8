@@ -34,6 +34,7 @@ struct SparkStoreSheet: View {
     @State private var detailCharacter: SparkCharacterID?
     @State private var previewingRingtone: SparkCharacterID?
     @State private var showSparkHistory = false
+    @State private var studioPreviewAnimated = true
 
     private var ownedCharacterCount: Int {
         SparkCharacterID.allCases.filter { model.ownsSparkCharacter($0) }.count
@@ -57,9 +58,6 @@ struct SparkStoreSheet: View {
                         } else {
                             studioContent
                         }
-                        if inHub {
-                            balanceHeader
-                        }
                     }
                         .frame(width: max(0, proxy.size.width - 32), alignment: .leading)
                         .padding(16)
@@ -72,7 +70,7 @@ struct SparkStoreSheet: View {
                 if let ch = celebratingCharacter {
                     SparkUnlockCelebrationOverlay(
                         character: ch,
-                        reduceMotionSetting: model.settings.reduceMotion
+                        reduceMotionSetting: model.pausesAmbientMotion
                     ) {
                         withAnimation(.easeOut(duration: 0.25)) {
                             celebratingCharacter = nil
@@ -184,7 +182,7 @@ struct SparkStoreSheet: View {
                             )
                         )
                         .frame(width: 62, height: 62)
-                    SparkEmblemView(size: 46, animated: !model.settings.reduceMotion, showHalo: true)
+                    SparkEmblemView(size: 46, animated: !model.pausesAmbientMotion, showHalo: true)
                 }
                 VStack(alignment: .leading, spacing: 3) {
                     Text(SparkPoints.displayText(fifths: model.sparkBalanceFifths))
@@ -262,7 +260,7 @@ struct SparkStoreSheet: View {
                     badgeColor: Color(hex: "6EE7A8")
                 )
 
-                RareSparkIntroBanner(reduceMotion: model.settings.reduceMotion)
+                RareSparkIntroBanner(reduceMotion: model.pausesAmbientMotion)
 
                 ForEach(SparkCharacterID.rareCases) { character in
                     characterStoreCard(character)
@@ -345,7 +343,7 @@ struct SparkStoreSheet: View {
                             character: character,
                             frameStyle: owned ? model.profile.frameStyle(for: character) : character.defaultFrameStyle,
                             size: 68,
-                            animated: !model.settings.reduceMotion,
+                            animated: !model.pausesAmbientMotion,
                             interactive: true,
                             showcase: true
                         )
@@ -354,7 +352,7 @@ struct SparkStoreSheet: View {
                         SparkCharacterBadge(
                             character: character,
                             size: 68,
-                            animated: !model.settings.reduceMotion,
+                            animated: !model.pausesAmbientMotion,
                             interactive: true,
                             frameStyle: owned ? model.profile.frameStyle(for: character) : character.defaultFrameStyle
                         )
@@ -513,8 +511,8 @@ struct SparkStoreSheet: View {
 
         return HStack(spacing: 14) {
             ZStack {
-                KODEMascotAvatar(style: .spark, size: 54, accent: model.palette.accent, animated: !model.settings.reduceMotion)
-                AvatarFrameRing(frameID: "spark", size: 54, animated: !model.settings.reduceMotion)
+                KODEMascotAvatar(style: .spark, size: 54, accent: model.palette.accent, animated: !model.pausesAmbientMotion)
+                AvatarFrameRing(frameID: "spark", size: 54, animated: !model.pausesAmbientMotion)
             }
             .allowsHitTesting(false)
             VStack(alignment: .leading, spacing: 4) {
@@ -609,7 +607,7 @@ struct SparkStoreSheet: View {
                                         SparkCharacterBadge(
                                             character: item,
                                             size: 56,
-                                            animated: !model.settings.reduceMotion && model.profile.avatarAnimated,
+                                            animated: studioPreviewAnimated,
                                             interactive: false,
                                             frameStyle: itemOwned ? model.profile.frameStyle(for: item) : item.defaultFrameStyle
                                         )
@@ -654,15 +652,12 @@ struct SparkStoreSheet: View {
                 // Animation & Profile Cover controls for active Spark profile avatar
                 if model.ownsAnySparkCharacter {
                     VStack(alignment: .leading, spacing: 10) {
-                        Picker("Profil avatarı", selection: Binding(
-                            get: { model.profile.avatarAnimated },
-                            set: { model.setAvatarAnimated($0) }
-                        )) {
+                        Picker("Önizleme", selection: $studioPreviewAnimated) {
                             Text("Animasyonlu").tag(true)
                             Text("Hareketsiz").tag(false)
                         }
                         .pickerStyle(.segmented)
-                        Text("Yalnızca profil avatarı ve kapağının hareketini açar veya kapatır; özel Alan avatarı, arama sahnesi, Lightning ve çıkartmalar her zaman çalışır.")
+                        Text("Bu anahtar yalnızca Stüdyo önizlemesini değiştirir. Uygulamadaki hareket Güç tasarrufu ile yönetilir. Lightning her zaman oynar.")
                             .font(.caption2)
                             .foregroundStyle(model.palette.secondary)
 
@@ -701,7 +696,7 @@ struct SparkStoreSheet: View {
                                 character: ch,
                                 frameStyle: selectedFrame,
                                 size: 74,
-                                animated: !model.settings.reduceMotion && model.profile.avatarAnimated,
+                                animated: studioPreviewAnimated,
                                 interactive: true,
                                 showcase: true
                             )
@@ -709,7 +704,7 @@ struct SparkStoreSheet: View {
                             SparkCharacterBadge(
                                 character: ch,
                                 size: 68,
-                                animated: !model.settings.reduceMotion && model.profile.avatarAnimated,
+                                animated: studioPreviewAnimated,
                                 interactive: true,
                                 frameStyle: selectedFrame
                             )
@@ -723,7 +718,7 @@ struct SparkStoreSheet: View {
                         SparkAlanEmblemBadge(
                             character: ch,
                             size: 68,
-                            animated: !model.settings.reduceMotion
+                            animated: studioPreviewAnimated
                         )
                         Text("Alan Arması")
                             .font(.system(size: 10, weight: .semibold))
@@ -826,8 +821,8 @@ Alan Arması: \(ch.alanEmblemTitle)
                             .frame(height: 118)
                             .overlay {
                                 ZStack {
-                                    SparkCallBackdrop(character: activeCallTheme.character, wallpaperStyle: activeCallTheme, quiet: model.settings.reduceMotion, settled: false)
-                                    SparkCallStageView(character: activeCallTheme.character, size: 68, quiet: model.settings.reduceMotion, ringing: true, settled: false, ozelPose: model.profile.ozelPose(for: activeCallTheme.character), ozelFrame: model.profile.frameStyle(for: activeCallTheme.character))
+                                    SparkCallBackdrop(character: activeCallTheme.character, wallpaperStyle: activeCallTheme, quiet: !studioPreviewAnimated, settled: false)
+                                    SparkCallStageView(character: activeCallTheme.character, size: 68, quiet: !studioPreviewAnimated, ringing: true, settled: false, ozelPose: model.profile.ozelPose(for: activeCallTheme.character), ozelFrame: model.profile.frameStyle(for: activeCallTheme.character))
                                     VStack {
                                         Spacer()
                                         Text("Çalarken")

@@ -20,8 +20,8 @@ struct RootView: View {
 
             if model.signingOut {
                 ZStack {
-                    KozTransitionBackdrop(quiet: model.settings.reduceMotion)
-                    KozBrandLockup(quiet: model.settings.reduceMotion, caption: "Güvenle çıkış yapılıyor…")
+                    KozTransitionBackdrop(quiet: model.pausesAmbientMotion)
+                    KozBrandLockup(quiet: model.pausesAmbientMotion, caption: "Güvenle çıkış yapılıyor…")
                 }
                 .ignoresSafeArea()
                 .transition(.opacity)
@@ -29,8 +29,8 @@ struct RootView: View {
 
             if model.dissolving {
                 ZStack {
-                    KozTransitionBackdrop(quiet: model.settings.reduceMotion)
-                    KozBrandLockup(quiet: model.settings.reduceMotion, caption: "Bir saniye…")
+                    KozTransitionBackdrop(quiet: model.pausesAmbientMotion)
+                    KozBrandLockup(quiet: model.pausesAmbientMotion, caption: "Bir saniye…")
                 }
                 .ignoresSafeArea()
                 .transition(.opacity)
@@ -264,8 +264,8 @@ struct KODEPrivacyShieldView: View {
 
     var body: some View {
         ZStack {
-            KozTransitionBackdrop(quiet: model.settings.reduceMotion)
-            KozBrandLockup(quiet: model.settings.reduceMotion)
+            KozTransitionBackdrop(quiet: model.pausesAmbientMotion)
+            KozBrandLockup(quiet: model.pausesAmbientMotion)
         }
         .ignoresSafeArea()
         .accessibilityElement(children: .ignore)

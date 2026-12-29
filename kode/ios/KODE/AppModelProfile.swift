@@ -33,7 +33,7 @@ extension AppModel {
     func contactImage(_ contact: Contact) -> UIImage? {
         guard !contact.avatarHidden,
               let file = contact.photoFile, let data = vault.readBlob(file) else { return nil }
-        return UIImage(data: data)
+        return KODEImageCache.image(key: "contact:\(contact.id):\(file)", data: data)
     }
 
     func profileThumbnail() -> Data? {
@@ -43,7 +43,7 @@ extension AppModel {
 
     func profileImage() -> UIImage? {
         guard let file = profile.photoFile, let data = vault.readBlob(file) else { return nil }
-        return UIImage(data: data)
+        return KODEImageCache.image(key: "profile:\(file)", data: data)
     }
 
     func avatarImage(personID: String? = nil, name: String = "", callIdentity: String? = nil) -> UIImage? {

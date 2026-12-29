@@ -65,7 +65,7 @@ struct HowKODEWorksView: View {
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(KozTransitionBackdrop(quiet: model.settings.reduceMotion))
+        .background(KozTransitionBackdrop(quiet: model.pausesAmbientMotion))
     }
 }
 
@@ -269,8 +269,8 @@ struct AccountOnboardingView: View {
             }
             if busy {
                 ZStack {
-                    KozTransitionBackdrop(quiet: model.settings.reduceMotion)
-                    KozBrandLockup(quiet: model.settings.reduceMotion, caption: mode == 0 ? "Giriş yapılıyor…" : "Hesabın hazırlanıyor…")
+                    KozTransitionBackdrop(quiet: model.pausesAmbientMotion)
+                    KozBrandLockup(quiet: model.pausesAmbientMotion, caption: mode == 0 ? "Giriş yapılıyor…" : "Hesabın hazırlanıyor…")
                 }
                 .ignoresSafeArea()
                 .transition(.opacity)
@@ -279,7 +279,7 @@ struct AccountOnboardingView: View {
         .animation(.easeInOut(duration: 0.25), value: busy)
         .foregroundStyle(model.palette.text)
         .onAppear {
-            guard !reduceMotion, !model.settings.reduceMotion else { return }
+            guard !reduceMotion, !model.pausesAmbientMotion else { return }
             withAnimation(.easeInOut(duration: 3.2).repeatForever(autoreverses: true)) { aurora = true }
         }
         .onChange(of: username) { _, _ in scheduleAvailability() }
@@ -287,7 +287,7 @@ struct AccountOnboardingView: View {
     }
 
     private var authBackground: some View {
-        KozTransitionBackdrop(quiet: reduceMotion || model.settings.reduceMotion)
+        KozTransitionBackdrop(quiet: reduceMotion || model.pausesAmbientMotion)
     }
 
     private func authField(_ title: String, text: Binding<String>) -> some View {

@@ -59,14 +59,14 @@ struct QuestsHubView: View {
 
                 switch selectedTab {
                 case .quests:
+                    if inHub {
+                        levelBanner
+                    }
                     questsSection
                 case .characters:
                     characterProgressionSection
                 case .sparkHistory:
                     sparkHistoryAndWishlistSection
-                }
-                if inHub {
-                    levelBanner
                 }
             }
             .kozContentInsets()
@@ -358,7 +358,7 @@ struct QuestsHubView: View {
     // MARK: - Tab 2: Character Progression
 
     private var characterProgressionSection: some View {
-        let motionAllowed = !model.settings.reduceMotion && model.profile.avatarAnimated
+        let motionAllowed = !model.pausesAmbientMotion
         return VStack(alignment: .leading, spacing: 14) {
             sectionHeader(
                 "Karakter Geliştirme",

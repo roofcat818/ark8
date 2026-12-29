@@ -12,12 +12,13 @@ import WebRTC
 
 extension AppModel {
     var sparkAvatarMotionEnabled: Bool {
-        !settings.reduceMotion && !UIAccessibility.isReduceMotionEnabled
+        !pausesAmbientMotion && !UIAccessibility.isReduceMotionEnabled
     }
 
     func avatarAnimated(personID: String? = nil, name: String = "", callIdentity: String? = nil) -> Bool {
+        if pausesAmbientMotion { return false }
         if let resolved = resolvedPersonID(personID: personID, name: name, callIdentity: callIdentity) {
-            if resolved == kodeID { return profile.avatarAnimated }
+            if resolved == kodeID { return true }
             if let contact = contacts.first(where: { $0.id == resolved }) { return contact.avatarAnimated }
         }
         return true

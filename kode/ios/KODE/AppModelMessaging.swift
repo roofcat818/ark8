@@ -67,7 +67,10 @@ extension AppModel {
     }
 
     func messages(for contactID: String) -> [ChatMessage] {
-        messages.filter { $0.contactID == contactID && keepsMessage($0) }.sorted { $0.createdAt < $1.createdAt }
+        if let cached = messageQueryCache[contactID] { return cached }
+        let list = messages.filter { $0.contactID == contactID && keepsMessage($0) }.sorted { $0.createdAt < $1.createdAt }
+        messageQueryCache[contactID] = list
+        return list
     }
 
     func keepsMessage(_ message: ChatMessage, now: Date = Date()) -> Bool {
@@ -76,6 +79,7 @@ extension AppModel {
 
     func keepMessage(_ message: ChatMessage) {
         keptMessageIDs.insert(message.id)
+        messageQueryCache.removeAll(keepingCapacity: true)
         UserDefaults.standard.set(Array(keptMessageIDs), forKey: "kode.keptMessages")
         toast = "Silinmeyecek"
     }
@@ -110,8 +114,10 @@ extension AppModel {
     func saveDraft(_ text: String, threadID: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
+            guard chatDrafts[threadID] != nil else { return }
             chatDrafts.removeValue(forKey: threadID)
         } else {
+            guard chatDrafts[threadID] != text else { return }
             chatDrafts[threadID] = text
         }
         UserDefaults.standard.set(chatDrafts, forKey: "kode.drafts")
@@ -323,12 +329,7 @@ extension AppModel {
         nudgeSentAt[contact.id, default: []].append(now)
         lastNudgeAt[contact.id] = now
         noteUserActivity()
-        nudgeBurst = nil
-        if let senderChar = activeSparkCharacter {
-            playClassicNudge(spark: true, mistik: senderChar == .mistik, character: senderChar, from: contact)
-        } else {
-            playClassicNudge(spark: false, mistik: false)
-        }
+        playOutgoingNudgeBurst()
         messages.append(
             ChatMessage(
                 id: UUID().uuidString,
@@ -400,7 +401,11 @@ extension AppModel {
         guard ActivitySignal.shouldEmit(presence: profile.presence.rawValue, invisible: profile.presence == .invisible) else { return }
         if state != .idle, !ActivitySignal.shouldSend(lastSent: lastActivitySent[contact.id]) { return }
         lastActivitySent[contact.id] = state == .idle ? nil : Date()
-        transmit(kind: .typing, body: Data(state.rawValue.utf8), to: contact, replyTo: nil, messageID: nil, ephemeral: true)
+        let peer = contact
+        let payload = Data(state.rawValue.utf8)
+        Task.detached(priority: .utility) { [weak self] in
+            await self?.transmit(kind: .typing, body: payload, to: peer, replyTo: nil, messageID: nil, ephemeral: true)
+        }
     }
 
     func sendThreadActivity(_ state: TypingState, threadID: String, mailbox: String, key: Data) {
@@ -411,12 +416,16 @@ extension AppModel {
         let wire = ThreadTypingWire(threadID: threadID, senderID: kodeID, senderName: profile.displayName.isEmpty ? kodeID : profile.displayName, state: state.rawValue)
         guard let plain = try? JSONEncoder().encode(wire),
               let sealed = try? GroupCrypto.seal(plain, groupKey: key) else { return }
-        relay.put(
-            mailbox: mailbox,
-            id: Hex.encode(Data((0..<16).map { _ in UInt8.random(in: 0...255) })),
-            blob: sealed,
-            ephemeral: true
-        )
+        let box = mailbox
+        let blob = sealed
+        Task { @MainActor [weak self] in
+            self?.relay.put(
+                mailbox: box,
+                id: Hex.encode(Data((0..<16).map { _ in UInt8.random(in: 0...255) })),
+                blob: blob,
+                ephemeral: true
+            )
+        }
     }
 
     func typingPreview(for threadID: String) -> String? {
@@ -925,6 +934,7 @@ extension AppModel {
 
     func handleIncomingNudge(from contact: Contact) {
         if isNudgeMuted(contact.id) { return }
+        if let sent = lastNudgeAt[contact.id], Date().timeIntervalSince(sent) < 2.5 { return }
         if activeChatID == contact.id {
             playNudgeBurst(from: contact)
         } else {
@@ -971,7 +981,7 @@ extension AppModel {
             if settings.hapticPattern || settings.nudgeEnabled { haptics.nudgeBurst() }
             haptics.playNudgeSound()
         }
-        if settings.shakeAnimation, !settings.reduceMotion {
+        if settings.shakeAnimation {
             nudgeShake = true
             nudgeShakeTrigger += 1
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
@@ -1008,6 +1018,23 @@ extension AppModel {
     private func playNudgeBurst(from contact: Contact) {
         let ch = sparkCharacterAvatar(contact: contact)
         playClassicNudge(spark: usesSparkAvatar(contact: contact), mistik: ch == .mistik, character: ch, from: contact)
+    }
+
+    /// Sender sees the same Spark Lightning show the receiver gets, using the local avatar.
+    private func playOutgoingNudgeBurst() {
+        let ch = sparkCharacterAvatar()
+        let me = Contact(
+            id: kodeID,
+            displayName: profile.displayName.isEmpty ? "Sen" : profile.displayName,
+            statusText: "",
+            agreementPub: identity.publicIdentity.agreement,
+            signingPub: identity.publicIdentity.signing,
+            verified: true,
+            blockedUnknown: false,
+            isDemo: false,
+            avatarPreset: profile.avatarPreset.rawValue
+        )
+        playClassicNudge(spark: usesSparkAvatar(), mistik: ch == .mistik, character: ch, from: me)
     }
 
     func triggerNudge() {

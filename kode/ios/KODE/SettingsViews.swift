@@ -102,7 +102,7 @@ struct IdentityProfileSettings: View {
                                     SparkProfileCoverView(
                                         style: cover,
                                         height: 124,
-                                        animated: !model.settings.reduceMotion && model.profile.avatarAnimated,
+                                        animated: !model.pausesAmbientMotion,
                                         fadeToColor: model.palette.surface
                                     )
                                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -111,7 +111,7 @@ struct IdentityProfileSettings: View {
                                     character: activeChar,
                                     frameStyle: model.profile.frameStyle(for: activeChar),
                                     size: 102,
-                                    animated: !model.settings.reduceMotion && model.profile.avatarAnimated,
+                                    animated: !model.pausesAmbientMotion,
                                     interactive: true,
                                     showsSavedScene: true
                                 )
@@ -190,15 +190,7 @@ struct IdentityProfileSettings: View {
                         }
                         if model.activeSparkCharacter != nil {
                             VStack(alignment: .leading, spacing: 10) {
-                                Picker("Profil avatarı", selection: Binding(
-                                    get: { model.profile.avatarAnimated },
-                                    set: { model.setAvatarAnimated($0) }
-                                )) {
-                                    Text("Animasyonlu").tag(true)
-                                    Text("Hareketsiz").tag(false)
-                                }
-                                .pickerStyle(.segmented)
-                                Text("Yalnızca profil avatarı ve kapağının hareketini açar veya kapatır; arama, Lightning ve çıkartmalar her zaman çalışır.")
+                                Text("Profil avatarı ve kapağı, Güç tasarrufu kapalıyken hareket eder. Lightning her zaman oynar.")
                                     .font(KODEType.caption)
                                     .foregroundStyle(model.palette.secondary)
 
@@ -723,7 +715,10 @@ struct AppearanceSettings: View {
 
                 KODEGroupedCard(title: "Hareket") {
                     VStack(spacing: 0) {
-                        Toggle("Animasyonları azalt", isOn: bind(\.reduceMotion))
+                        Toggle("Güç tasarrufu", isOn: Binding(
+                            get: { model.powerSavingToggleOn },
+                            set: { model.setPowerSaving($0) }
+                        ))
                             .padding(14)
                         KODEHairline()
                         Toggle("Dokunsal geri bildirim", isOn: bind(\.hapticPattern))
@@ -732,7 +727,7 @@ struct AppearanceSettings: View {
                     .tint(model.palette.accent)
                     .foregroundStyle(model.palette.text)
                 }
-                settingsFooter("Hareket azaltılınca geçişler sakinleşir. Dokunsal geri bildirim gönderim ve tepkilerde kısa bir dokunuş hissi verir.")
+                settingsFooter("Güç tasarrufu açıkken avatar, kapak, Sakal, arka plan ve emoji döngüleri durağan görüntüye geçer. Lightning gösterisi her zaman oynar. iOS Düşük Güç Modu açıkken bu anahtar açık kalır.")
             }
             .padding(.vertical, 12)
         }
@@ -966,7 +961,7 @@ struct SparkleMistikProfileSection: View {
                         SparkCharacterBadge(
                             character: ch,
                             size: 56,
-                            animated: !model.settings.reduceMotion && model.profile.avatarAnimated,
+                            animated: !model.pausesAmbientMotion,
                             interactive: false,
                             frameStyle: model.profile.frameStyle(for: ch)
                         )
@@ -975,7 +970,7 @@ struct SparkleMistikProfileSection: View {
                             Circle()
                                 .fill(Color(hex: "F5B544").opacity(0.16))
                                 .frame(width: 56, height: 56)
-                            SparkEmblemView(size: 32, animated: !model.settings.reduceMotion)
+                            SparkEmblemView(size: 32, animated: !model.pausesAmbientMotion)
                         }
                     }
 

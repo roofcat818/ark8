@@ -14,7 +14,8 @@ final class SparkHelperIntentTests: XCTestCase {
         XCTAssertEqual(SparkHelperIntent.resolve("arkadaşımı davet etmek istiyorum")?.command, "/alan-davet")
         XCTAssertEqual(SparkHelperIntent.resolve("oda aç")?.command, "/oda-ac")
         XCTAssertEqual(SparkHelperIntent.resolve("birini yönetici yapmak istiyorum")?.command, "/yonetici-yap")
-        XCTAssertEqual(SparkHelperIntent.resolve("pre ilanı ver")?.command, "/pre-ilani")
+        XCTAssertNil(SparkHelperIntent.resolve("pre ilanı ver"))
+        XCTAssertNil(SparkHelperIntent.resolve("/pre-ilani"))
         XCTAssertEqual(SparkHelperIntent.resolve("spark nasıl kazanılır")?.command, "/spark-ipucu")
         XCTAssertNil(SparkHelperIntent.resolve("hava çok güzel"))
     }

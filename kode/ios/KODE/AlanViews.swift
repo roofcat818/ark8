@@ -687,16 +687,17 @@ struct AlanDetailView: View {
                 }
                 .buttonStyle(KODEPressButtonStyle())
                 .accessibilityLabel("Mikrofon")
+                CallAudioRouteButton(compact: true)
                 Button {
-                    model.setCallDeafened(!model.callDeafened)
+                    model.toggleCallDeafened()
                 } label: {
-                    Image(systemName: model.callDeafened ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                    Image(systemName: model.callDeafened ? "speaker.slash.fill" : "speaker.wave.2")
                         .font(.caption)
-                        .foregroundStyle(model.palette.text)
+                        .foregroundStyle(model.callDeafened ? model.palette.accent : model.palette.text)
                         .frame(width: 28, height: 28)
                 }
                 .buttonStyle(KODEPressButtonStyle())
-                .accessibilityLabel("Hoparlör")
+                .accessibilityLabel("Sessiz")
             }
         }
         .padding(.leading, 28)
@@ -912,12 +913,17 @@ struct AlanRoomChatScreen: View {
     @State private var voiceRoom: KodeAlanRoom?
     @State private var voiceCount = 0
     @State private var showInfo = false
-    @State private var draft = ""
+    @State private var draftBridge = ChatDraftBridge()
+    @State private var composerEmpty = true
+    @State private var draftSaveTask: Task<Void, Never>?
     @State private var replyTo: ChatMessage?
     @FocusState private var composerFocused: Bool
     @State private var alanKeyboardTick = 0
+    @State private var scroll = ChatScrollState()
+    @State private var scrollPositionID: String?
     @State private var showAttach = false
     @State private var showDrawer = false
+    @State private var showStickerDrawer = false
     @State private var showGIF = false
     @State private var showCamera = false
     @State private var showGallery = false
@@ -946,7 +952,7 @@ struct AlanRoomChatScreen: View {
                 }
                 messageList(alan: alan)
                 VStack(spacing: 0) {
-                    if let aboveComposer, !showDrawer, !showGIF {
+                    if let aboveComposer, !showDrawer, !showStickerDrawer, !showGIF {
                         aboveComposer
                             .padding(.horizontal, 12)
                             .padding(.top, 8)
@@ -964,16 +970,19 @@ struct AlanRoomChatScreen: View {
                     }
                     if showDrawer {
                         EmojiStickerDrawer(onEmoji: { emoji in
-                            draft += emoji
+                            draftBridge.append(emoji)
                             showDrawer = false
+                        })
+                    }
+                    if showStickerDrawer {
+                        SparkStickerPickerDrawer(onSparkSticker: { sticker in
+                            model.sendAlanSparkSticker(sticker, alan: alan, room: room, replyTo: replyTo?.id)
+                            replyTo = nil
+                            showStickerDrawer = false
                         }, onMistikSticker: { sticker in
                             model.sendAlanMistikSticker(sticker, alan: alan, room: room, replyTo: replyTo?.id)
                             replyTo = nil
-                            showDrawer = false
-                        }, onSparkSticker: { sticker in
-                            model.sendAlanSparkSticker(sticker, alan: alan, room: room, replyTo: replyTo?.id)
-                            replyTo = nil
-                            showDrawer = false
+                            showStickerDrawer = false
                         })
                     }
                     if showGIF {
@@ -1000,7 +1009,10 @@ struct AlanRoomChatScreen: View {
                 model.viewingAlanDetail = false
                 model.activeChatID = threadID
                 model.markChatRead(threadID)
-                if draft.isEmpty { draft = model.chatDrafts[threadID] ?? "" }
+                if draftBridge.text.isEmpty, let saved = model.chatDrafts[threadID] {
+                    draftBridge.replace(saved)
+                    composerEmpty = saved.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                }
                 model.requestHistoryIfNeeded(
                     threadID: threadID,
                     mailbox: model.alanRoomMailbox(alan: alan, roomID: room.id),
@@ -1026,11 +1038,8 @@ struct AlanRoomChatScreen: View {
                 if model.activeChatID == threadID { model.activeChatID = nil }
                 model.markChatRead(threadID)
             }
-            .onChange(of: composerFocused) { _, focused in
-                if focused { alanKeyboardTick += 1 }
-            }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-                alanKeyboardTick += 1
+                if scroll.follow { alanKeyboardTick += 1 }
             }
             .sheet(isPresented: $showInfo) {
                 ThreadSettingsSheet(threadID: threadID, members: alan.members, retention: room.retention, shareHistory: room.shareHistory)
@@ -1201,16 +1210,20 @@ struct AlanRoomChatScreen: View {
                     }
                     ChatBottomAnchor()
                 }
+                .scrollTargetLayout()
                 .padding(12)
             }
             .kozChatKeyboardDismiss()
-            .onAppear { ChatScroll.scrollToBottom(proxy) }
-            .onChange(of: thread.last?.id) { _, _ in
-                if thread.last?.outgoing == true { ChatScroll.scrollToBottom(proxy) }
-            }
-            .onChange(of: alanKeyboardTick) { _, _ in
-                ChatScroll.scrollToBottom(proxy)
-            }
+            .chatBottomPin(
+                lastID: thread.last?.id,
+                lastOutgoing: thread.last?.outgoing == true,
+                keyboardTick: alanKeyboardTick,
+                proxy: proxy,
+                follow: $scroll.follow,
+                pendingNew: $scroll.pendingNew,
+                positionID: $scrollPositionID
+            )
+            .kodeScrollChrome(unread: scroll.pendingNew, chat: true, awayFromLatest: !scroll.follow)
             .clipped()
         }
     }
@@ -1256,9 +1269,28 @@ struct AlanRoomChatScreen: View {
                         Text(Self.time(message.createdAt))
                             .font(KozFont.mono(10))
                             .foregroundStyle(Koz.dim)
+                        if message.outgoing, message.status != .failed {
+                            KODEStatusGlyph(
+                                kind: (message.status == .read && !model.settings.readReceipts) ? .delivered : message.status.kodeGlyph,
+                                size: 11,
+                                lit: message.status == .read && model.settings.readReceipts
+                            )
+                        }
                     }
                 }
                 roomBody(message)
+                if collapsed, message.outgoing, message.status != .failed {
+                    HStack(spacing: 5) {
+                        Text(Self.time(message.createdAt))
+                            .font(KozFont.mono(10))
+                            .foregroundStyle(Koz.dim)
+                        KODEStatusGlyph(
+                            kind: (message.status == .read && !model.settings.readReceipts) ? .delivered : message.status.kodeGlyph,
+                            size: 11,
+                            lit: message.status == .read && model.settings.readReceipts
+                        )
+                    }
+                }
                 if message.outgoing && message.status == .failed {
                     KozRetryButton { model.retryFailed(message) }
                 }
@@ -1362,13 +1394,31 @@ struct AlanRoomChatScreen: View {
                         .frame(width: 32, height: 32)
                 }
                 .accessibilityLabel("Ekle")
-                Button { showDrawer.toggle(); showGIF = false } label: {
+                Button { showDrawer.toggle(); showStickerDrawer = false; showGIF = false } label: {
                     Image(systemName: "face.smiling")
                 }
-                TextField("\(alanRoomDisplayName(room.name)) odasına yaz…", text: $draft, axis: .vertical)
-                    .font(KozFont.body(14.5))
-                    .focused($composerFocused)
-                Button { showGIF.toggle(); showDrawer = false } label: {
+                .accessibilityLabel("Emoji")
+                Button { showStickerDrawer.toggle(); showDrawer = false; showGIF = false } label: {
+                    Image(systemName: "seal")
+                        .foregroundStyle(showStickerDrawer ? Koz.apricot : Koz.muted)
+                }
+                .accessibilityLabel("Çıkartma")
+                IsolatedChatTextField(
+                    placeholder: "\(alanRoomDisplayName(room.name)) odasına yaz…",
+                    seed: model.chatDrafts[threadID] ?? "",
+                    bridge: draftBridge,
+                    focused: $composerFocused,
+                    onChange: { value in
+                        let empty = value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        if empty != composerEmpty { composerEmpty = empty }
+                        draftSaveTask?.cancel()
+                        draftSaveTask = ChatDraftIO.scheduleSave {
+                            model.saveDraft(value, threadID: threadID)
+                        }
+                    }
+                )
+                .font(KozFont.body(14.5))
+                Button { showGIF.toggle(); showDrawer = false; showStickerDrawer = false } label: {
                     Text("GIF")
                         .font(KODEType.micro.weight(.bold))
                         .padding(.horizontal, 8)
@@ -1379,14 +1429,18 @@ struct AlanRoomChatScreen: View {
                     TelsizInlineButton(session: telsizSession)
                 }
                 Button {
-                    model.sendAlanRoomText(draft, alan: alan, room: room, replyTo: replyTo?.id)
-                    draft = ""
+                    model.sendAlanRoomText(draftBridge.text, alan: alan, room: room, replyTo: replyTo?.id)
+                    draftBridge.replace("")
+                    composerEmpty = true
+                    model.saveDraft("", threadID: threadID)
                     replyTo = nil
+                    scroll.follow = true
+                    scroll.pendingNew = 0
                 } label: {
                     Image(systemName: "paperplane.fill")
                         .foregroundStyle(model.palette.accent)
                 }
-                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(composerEmpty)
             }
             .foregroundStyle(model.palette.text)
             .padding(.horizontal, 10)
@@ -1500,7 +1554,7 @@ struct AlanIconView: View {
                 SparkAlanEmblemBadge(
                     character: ch,
                     size: size,
-                    animated: !model.settings.reduceMotion
+                    animated: !model.pausesAmbientMotion
                 )
             } else if let data = alan.iconJPEG, let image = UIImage(data: data) {
                 Image(uiImage: image).resizable().scaledToFill()
@@ -1764,7 +1818,7 @@ struct AlanSettingsView: View {
                                     SparkAlanEmblemBadge(
                                         character: ch,
                                         size: 54,
-                                        animated: !model.settings.reduceMotion
+                                        animated: !model.pausesAmbientMotion
                                     )
                                 }
                                 .frame(width: 112)

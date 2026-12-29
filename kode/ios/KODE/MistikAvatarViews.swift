@@ -914,7 +914,7 @@ struct MistikStickerBubble: View {
     @State private var appeared = false
     @State private var wiggle = false
 
-    private var quiet: Bool { reduceMotion || model.settings.reduceMotion }
+    private var quiet: Bool { reduceMotion || model.pausesAmbientMotion }
     private var accent: Color { MistikPalette.accent(for: sticker.id) }
 
     var body: some View {

@@ -94,10 +94,11 @@ struct SakalLifeOverlay: View {
     let art: SakalArt
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.sakalReduceMotion) private var appReduceMotion
+    @Environment(\.kodePauseMotion) private var pauseMotion
     @State private var seed = Double.random(in: 0..<1000)
 
     var body: some View {
-        if systemReduceMotion || appReduceMotion {
+        if systemReduceMotion || appReduceMotion || pauseMotion {
             Canvas { ctx, size in
                 drawSteam(&ctx, size, 0.6, onlySolid: true)
             }

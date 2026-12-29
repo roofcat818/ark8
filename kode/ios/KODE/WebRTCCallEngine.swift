@@ -438,9 +438,11 @@ final class WebRTCVideoRenderer: UIView {
     required init?(coder: NSCoder) { nil }
 
     func attach(_ track: RTCVideoTrack?) {
+        if self.track === track { return }
         if let current = self.track { current.remove(videoView) }
         self.track = track
-        track?.add(videoView)
+        guard let track, track.isEnabled else { return }
+        track.add(videoView)
     }
 
     func setFill(_ fill: Bool) {
