@@ -1,0 +1,389 @@
+import Foundation
+import SwiftUI
+import Combine
+import LocalAuthentication
+import UserNotifications
+import UIKit
+import AVFoundation
+import ActivityKit
+import CryptoKit
+import KODECore
+import WebRTC
+
+extension AppModel {
+    func clearChat(_ contact: Contact) {
+        for msg in messages where msg.contactID == contact.id {
+            if let file = msg.audioFile { vault.deleteBlob(file) }
+            if let file = msg.mediaFile { vault.deleteBlob(file) }
+        }
+        messages.removeAll { $0.contactID == contact.id }
+        persist()
+    }
+
+    func deleteChat(_ contact: Contact) {
+        clearChat(contact)
+        if let idx = contacts.firstIndex(where: { $0.id == contact.id }) {
+            contacts[idx].chatHidden = true
+        }
+        persist()
+    }
+
+    func deleteAllChats() {
+        for contact in contacts where contact.friendship == "friends" {
+            clearChat(contact)
+            if let idx = contacts.firstIndex(where: { $0.id == contact.id }) {
+                contacts[idx].chatHidden = true
+            }
+        }
+        persist()
+    }
+
+    func removeContact(_ contact: Contact) {
+        clearChat(contact)
+        calls.removeAll { $0.contactID == contact.id }
+        contacts.removeAll { $0.id == contact.id }
+        sessions[contact.id] = nil
+        persist()
+    }
+
+    func unhideChat(for contactID: String) {
+        guard let idx = contacts.firstIndex(where: { $0.id == contactID }), contacts[idx].chatHidden else { return }
+        contacts[idx].chatHidden = false
+        persist()
+    }
+
+    func setHideUsername(_ contact: Contact, _ hidden: Bool) {
+        guard let idx = contacts.firstIndex(where: { $0.id == contact.id }) else { return }
+        contacts[idx].hideUsername = hidden
+        persist()
+    }
+
+    func setArchived(_ contact: Contact, _ archived: Bool) {
+        guard let idx = contacts.firstIndex(where: { $0.id == contact.id }) else { return }
+        contacts[idx].archived = archived
+        persist()
+    }
+
+    func setGroupArchived(_ group: KodeGroup, _ archived: Bool) {
+        guard let idx = groups.firstIndex(where: { $0.id == group.id }) else { return }
+        groups[idx].archived = archived
+        persist()
+        toast = archived ? "Grup arşivlendi" : "Grup arşivden çıkarıldı"
+    }
+
+    func setNickname(_ contact: Contact, _ nickname: String) {
+        guard let idx = contacts.firstIndex(where: { $0.id == contact.id }) else { return }
+        contacts[idx].localNickname = nickname.trimmingCharacters(in: .whitespacesAndNewlines)
+        persist()
+    }
+
+    func setBlocked(_ contact: Contact, _ blocked: Bool) {
+        guard let idx = contacts.firstIndex(where: { $0.id == contact.id }) else { return }
+        contacts[idx].blocked = blocked
+        persist()
+        syncPushPreferencesIfNeeded()
+        Task { await syncWorldBlock(contact.id, blocked: blocked) }
+    }
+
+    var activeContacts: [Contact] {
+        let live = contacts.filter { !$0.archived && !$0.chatHidden && $0.friendship == "friends" }
+        let pinned = pinnedChatIDs.compactMap { id in live.first(where: { $0.id == id }) }
+        let rest = live.filter { !pinnedChatIDs.contains($0.id) }
+        return pinned + rest
+    }
+
+    var chatsUnreadTotal: Int {
+        activeContacts.reduce(0) { $0 + unreadCount(for: $1.id) }
+            + groups.reduce(0) { $0 + unreadCount(for: "g:\($1.id)") }
+    }
+
+    func togglePin(_ threadID: String) {
+        if let idx = pinnedChatIDs.firstIndex(of: threadID) {
+            pinnedChatIDs.remove(at: idx)
+        } else if ChatPinPolicy.canPin(currentCount: pinnedChatIDs.count, alreadyPinned: false) {
+            pinnedChatIDs.append(threadID)
+        } else {
+            toast = "En fazla 3 sohbet sabitlenebilir"
+        }
+        persistChatPrefs()
+    }
+
+    func muteChat(_ threadID: String, option: String) {
+        let value = ChatMute.until(option: option)
+        mutedUntil[threadID] = value.forever ? Date.distantFuture : value.until
+        persistChatPrefs()
+        syncPushPreferencesIfNeeded()
+    }
+
+    func isChatMuted(_ threadID: String) -> Bool {
+        ChatMute.isMuted(until: mutedUntil[threadID], forever: mutedUntil[threadID] == Date.distantFuture)
+    }
+
+    private func persistChatPrefs() {
+        UserDefaults.standard.set(pinnedChatIDs, forKey: "kode.pins")
+        UserDefaults.standard.set(Array(nudgeMutedChatIDs), forKey: "kode.nudgeMutes")
+        let raw = mutedUntil.mapValues { $0.timeIntervalSince1970 }
+        UserDefaults.standard.set(raw, forKey: "kode.mutes")
+        let reads = chatLastRead.mapValues { $0.timeIntervalSince1970 }
+        UserDefaults.standard.set(reads, forKey: "kode.chatLastRead")
+    }
+
+    func loadChatPrefs() {
+        pinnedChatIDs = UserDefaults.standard.stringArray(forKey: "kode.pins") ?? []
+        nudgeMutedChatIDs = Set(UserDefaults.standard.stringArray(forKey: "kode.nudgeMutes") ?? [])
+        if let raw = UserDefaults.standard.dictionary(forKey: "kode.mutes") as? [String: Double] {
+            mutedUntil = raw.mapValues { Date(timeIntervalSince1970: $0) }
+        }
+        if let raw = UserDefaults.standard.dictionary(forKey: "kode.chatLastRead") as? [String: Double] {
+            chatLastRead = raw.mapValues { Date(timeIntervalSince1970: $0) }
+        } else {
+            var seeded: [String: Date] = [:]
+            for message in messages {
+                let stamp = message.createdAt
+                if let existing = seeded[message.contactID] {
+                    seeded[message.contactID] = max(existing, stamp)
+                } else {
+                    seeded[message.contactID] = stamp
+                }
+            }
+            chatLastRead = seeded
+            persistChatPrefs()
+        }
+    }
+    var archivedContacts: [Contact] { contacts.filter(\.archived) }
+    var activeGroups: [KodeGroup] {
+        groups.filter { !$0.archived }.sorted { lhs, rhs in
+            let lp = pinnedChatIDs.contains("g:\(lhs.id)")
+            let rp = pinnedChatIDs.contains("g:\(rhs.id)")
+            if lp != rp { return lp }
+            let ld = messages(for: "g:\(lhs.id)").last?.createdAt ?? lhs.createdAt
+            let rd = messages(for: "g:\(rhs.id)").last?.createdAt ?? rhs.createdAt
+            return ld > rd
+        }
+    }
+    var archivedGroups: [KodeGroup] { groups.filter(\.archived) }
+    var totalArchivedChatsCount: Int { archivedContacts.count + archivedGroups.count }
+    var archivedUnreadTotal: Int {
+        archivedContacts.reduce(0) { $0 + unreadCount(for: $1.id) }
+            + archivedGroups.reduce(0) { $0 + unreadCount(for: "g:\($1.id)") }
+    }
+    var blockedContacts: [Contact] { contacts.filter(\.blocked) }
+
+    func ensureDemoPeer() {
+        if contacts.contains(where: { $0.isDemo }) { return }
+        let peer = LocalIdentity.generate()
+        demoPeer = peer
+        persistDemoPeer(peer)
+        let contact = Contact(
+            id: peer.kodeID,
+            displayName: "Deneme Kişisi",
+            statusText: "Tek cihaz döngüsü",
+            agreementPub: peer.publicIdentity.agreement,
+            signingPub: peer.publicIdentity.signing,
+            verified: true,
+            blockedUnknown: false,
+            isDemo: true
+        )
+        contacts.append(contact)
+        _ = session(for: contact, initiator: true)
+        persist()
+    }
+
+    func ensureDestroyScreenshotDemo() {
+        onboarded = true
+        locked = false
+        profile.displayName = "Kaan"
+        profile.setupComplete = true
+        UserDefaults.standard.set("kaan", forKey: "kode.username")
+        selectedTab = 4
+    }
+
+    func ensureAlanScreenshotDemo() {
+        onboarded = true
+        locked = false
+        profile.displayName = "Kaan"
+        profile.setupComplete = true
+        selectedTab = 3
+        if alanlar.contains(where: { $0.name == "Kod Ekibi" }) {
+            pendingOpenAlanID = alanlar.first(where: { $0.name == "Kod Ekibi" })?.id
+            if ProcessInfo.processInfo.arguments.contains("-KODEAlanChatDemo") {
+                pendingOpenRoomID = "room-genel"
+            }
+            if ProcessInfo.processInfo.arguments.contains("-KODEAlanSettingsDemo") {
+                pendingAlanSettingsID = pendingOpenAlanID
+            }
+            return
+        }
+        let members = [
+            GroupMember(id: kodeID, role: .admin, displayName: "Kaan", signingPub: identity.publicIdentity.signing),
+            GroupMember(id: "demo-ayse", role: .admin, displayName: "Ayşe"),
+            GroupMember(id: "demo-deniz", role: .member, displayName: "Deniz"),
+            GroupMember(id: "demo-mert", role: .member, displayName: "Mert"),
+            GroupMember(id: "demo-ece", role: .member, displayName: "Ece"),
+        ]
+        let rooms = [
+            KodeAlanRoom(id: "room-genel", name: "genel", kind: "text"),
+            KodeAlanRoom(id: "room-duyuru", name: "duyurular", kind: "text"),
+            KodeAlanRoom(id: "room-tasarim", name: "tasarım", kind: "text"),
+            KodeAlanRoom(id: "room-sohbet", name: "Sohbet", kind: "voice"),
+        ]
+        let alan = KodeAlan(
+            id: "alan-kod-ekibi",
+            name: "Kod Ekibi",
+            detail: "Tasarım, yayın ve oda sohbeti.",
+            key: GroupCrypto.freshKey(),
+            inviteCode: "kod123",
+            members: members,
+            rooms: rooms,
+            createdAt: Date()
+        )
+        alanlar.insert(alan, at: 0)
+        let thread = CallChrome.alanRoomContactID(alanID: alan.id, roomID: "room-genel")
+        let now = Date()
+        func meta(_ id: String, _ name: String) -> String {
+            let data = (try? JSONEncoder().encode(GroupSenderMeta(senderID: id, senderName: name))) ?? Data()
+            return String(data: data, encoding: .utf8) ?? ""
+        }
+        let samples: [(String, String, String, Bool, TimeInterval)] = [
+            ("m1", "demo-ayse", "Ayşe", false, -420),
+            ("m2", "demo-ayse", "Ayşe", false, -400),
+            ("m3", "demo-deniz", "Deniz", false, -240),
+            ("m4", kodeID, "Kaan", true, -180),
+            ("m5", "demo-mert", "Mert", false, -90),
+            ("m6", "demo-mert", "Mert", false, -70),
+        ]
+        let texts = [
+            "Sabah derlemesi yeşil, TestFlight’a hazırız.",
+            "Alan odalarını da yeni düzene çekelim.",
+            "Ben #genel’deyim, ses odasına da bakacağım.",
+            "Tamam, pinlediğim notu üste koydum.",
+            "Sohbet odasında iki kişiyiz.",
+            "Katılmak isteyen yazsın.",
+        ]
+        for (index, sample) in samples.enumerated() {
+            messages.append(
+                ChatMessage(
+                    id: sample.0,
+                    contactID: thread,
+                    kind: .text,
+                    text: texts[index],
+                    audioFile: nil,
+                    mediaFile: nil,
+                    outgoing: sample.3,
+                    createdAt: now.addingTimeInterval(sample.4),
+                    expiresAt: now.addingTimeInterval(20 * 3600),
+                    status: .delivered,
+                    replyTo: nil,
+                    reaction: nil,
+                    listened: true,
+                    collapsed: false,
+                    payloadJSON: meta(sample.1, sample.2)
+                )
+            )
+        }
+        pinnedThreadMessages[thread] = ["m4"]
+        threadTyping[thread] = [(id: "demo-deniz", name: "Deniz")]
+        let voiceKey = alanRoomKey(alanID: alan.id, roomID: "room-sohbet")
+        demoRoomOccupancy[voiceKey] = RosterSummary(room: voiceKey, count: 2, cameras: 0, identities: ["demo-mert", "demo-ece"])
+        pendingOpenAlanID = alan.id
+        if ProcessInfo.processInfo.arguments.contains("-KODEAlanChatDemo") {
+            pendingOpenRoomID = "room-genel"
+        }
+        if ProcessInfo.processInfo.arguments.contains("-KODEAlanSettingsDemo") {
+            pendingAlanSettingsID = alan.id
+        }
+        persist()
+    }
+
+    private func persistDemoPeer(_ peer: LocalIdentity) {
+        KeychainStore.set(peer.agreementPrivate.rawRepresentation, account: "demo.agreement")
+        KeychainStore.set(peer.signingPrivate.rawRepresentation, account: "demo.signing")
+    }
+
+    private func loadDemoPeer() -> LocalIdentity? {
+        guard
+            let a = KeychainStore.get("demo.agreement"),
+            let s = KeychainStore.get("demo.signing"),
+            let agreement = try? Curve25519.KeyAgreement.PrivateKey(rawRepresentation: a),
+            let signing = try? Curve25519.Signing.PrivateKey(rawRepresentation: s)
+        else { return nil }
+        return LocalIdentity(agreementPrivate: agreement, signingPrivate: signing)
+    }
+
+    func openChat(forCall call: CallRecord) {
+        if let groupID = CallChrome.groupID(from: call.contactID) {
+            selectedTab = 0
+            pendingOpenChatID = nil
+            pendingOpenGroupID = groupID
+            return
+        }
+        if let room = CallChrome.alanRoomIDs(from: call.contactID) {
+            selectedTab = 3
+            pendingOpenAlanID = room.alanID
+            pendingOpenRoomID = room.roomID
+            return
+        }
+        if call.contactID.hasPrefix("a:") {
+            selectedTab = 3
+            pendingOpenAlanID = String(call.contactID.dropFirst(2))
+            return
+        }
+        selectedTab = 0
+        pendingOpenGroupID = nil
+        pendingOpenChatID = call.contactID
+    }
+
+    func markChatUnread(_ threadID: String) {
+        chatLastRead[threadID] = .distantPast
+        refreshAppBadge()
+        persistChatPrefs()
+    }
+
+    func markChatRead(_ threadID: String) {
+        let unread = messages(for: threadID).filter { !$0.outgoing && $0.status != .read }
+        chatLastRead[threadID] = Date()
+        refreshAppBadge()
+        persistChatPrefs()
+        guard PrivacyShare.shouldPublish(localEnabled: settings.readReceipts),
+              let contact = contacts.first(where: { $0.id == threadID }) else { return }
+        for message in unread {
+            if let body = MessageControl.encode(.init(op: "read", id: message.id)) {
+                transmit(kind: .receipt, body: body, to: contact, replyTo: nil, messageID: nil)
+            }
+        }
+    }
+
+    func playNextUnplayedVoice(after id: String) {
+        guard settings.radioAutoPlay else { return }
+        guard let current = messages.first(where: { $0.id == id }) else { return }
+        let next = messages(for: current.contactID).first {
+            $0.kind == .voice && !$0.outgoing && !$0.listened && $0.createdAt > current.createdAt
+        }
+        if let next { playVoice(next) }
+    }
+
+    func firstUnreadID(in threadID: String) -> String? {
+        let last = chatLastRead[threadID]
+        return messages(for: threadID).first(where: { !$0.outgoing && (last == nil || $0.createdAt > last!) })?.id
+    }
+
+    func unreadCount(for threadID: String) -> Int {
+        let stamps = messages(for: threadID).filter { !$0.outgoing }.map(\.createdAt)
+        let counted = CallChrome.unreadCount(incomingCreatedAt: stamps, lastRead: chatLastRead[threadID])
+        if counted == 0, chatLastRead[threadID] == .distantPast {
+            return 1
+        }
+        return counted
+    }
+
+    func voiceCount(for threadID: String) -> Int {
+        if activeCall?.contactID == threadID {
+            return max(1, sfuRoster?.participants.count ?? 1)
+        }
+        if threadID.hasPrefix("g:") {
+            let room = groupCallRoom(String(threadID.dropFirst(2)))
+            return rosterSummaries[room]?.0.count ?? 0
+        }
+        return 0
+    }
+}
