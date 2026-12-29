@@ -1705,9 +1705,13 @@ struct ContactDetailSheet: View {
         HStack(spacing: 16) {
             quickAction("Sohbet", icon: "bubble.left") {
                 if standalone {
+                    model.showFeedActivity = false
+                    model.showWorldViewer = false
                     model.unhideChat(for: live.id)
                     model.pendingOpenChatID = live.id
                     model.selectedTab = 0
+                    if model.activeCall != nil, !model.callMinimized { model.callMinimized = true }
+                    KozNavigation.dismissAllSheets()
                 }
                 dismiss()
             }

@@ -198,3 +198,18 @@ struct KozProfileTile: View {
         .contentShape(Rectangle())
     }
 }
+
+enum KozNavigation {
+    /// İç içe açılmış sayfaları kapatır; profil kartından sohbete geçerken kullanılır.
+    @MainActor
+    static func dismissAllSheets() {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        for scene in scenes {
+            for window in scene.windows where window.isKeyWindow {
+                if let root = window.rootViewController, root.presentedViewController != nil {
+                    root.dismiss(animated: true)
+                }
+            }
+        }
+    }
+}
