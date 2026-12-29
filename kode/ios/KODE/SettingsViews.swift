@@ -128,18 +128,18 @@ struct IdentityProfileSettings: View {
                                     systemImage: "photo.badge.plus"
                                 )
                                 .font(KODEType.caption.weight(.semibold))
-                                .foregroundStyle(Color(hex: "07120C"))
+                                .foregroundStyle(Color(hex: "1E1420"))
                                 .frame(maxWidth: .infinity, minHeight: 38)
                                 .padding(.horizontal, 14)
                                 .background(
                                     LinearGradient(
-                                        colors: [Color(hex: "34D399"), model.palette.accent],
+                                        colors: [Color(hex: "FFB36B"), model.palette.accent],
                                         startPoint: .topLeading,
                                         endPoint: .bottomTrailing
                                     )
                                 )
                                 .clipShape(Capsule())
-                                .overlay(Capsule().stroke(Color(hex: "6EE7A8").opacity(0.45), lineWidth: 1))
+                                .overlay(Capsule().stroke(Color(hex: "FFB36B").opacity(0.45), lineWidth: 1))
                             }
                             Button {
                                 showCamera = true
@@ -785,7 +785,7 @@ struct AppearanceChatPreview: View {
                             .foregroundStyle(model.palette.onAccent)
                             .padding(pad)
                             .background(
-                                LinearGradient(colors: [Color(hex: "2DD4BF"), Color(hex: "14B8A6")], startPoint: .topLeading, endPoint: .bottomTrailing)
+                                LinearGradient(colors: [Color(hex: "FFB36B"), Color(hex: "FF7A6B")], startPoint: .topLeading, endPoint: .bottomTrailing)
                             )
                             .clipShape(KODEBubbleShape(outgoing: true))
                         HStack(spacing: 4) {
@@ -819,7 +819,7 @@ struct ChatBackdrop: View {
                     for x in stride(from: 0, through: size.width, by: step) {
                         for y in stride(from: 0, through: size.height, by: step) {
                             let rect = CGRect(x: x, y: y, width: 1.4, height: 1.4)
-                            context.fill(Path(ellipseIn: rect), with: .color(Color(hex: "8A97AD").opacity(0.22)))
+                            context.fill(Path(ellipseIn: rect), with: .color(Color(hex: "A9AFC8").opacity(0.22)))
                         }
                     }
                 }

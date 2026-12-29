@@ -264,7 +264,7 @@ struct KodeFeedView: View {
                     if group.items.contains(where: \.isCloseFriendsStory) {
                         Image(systemName: "star.fill")
                             .font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(Color(hex: "2DD4BF"))
+                            .foregroundStyle(Color(hex: "FF7A6B"))
                     }
                     Text(shownName)
                         .font(KODEType.micro.weight(hasUnseen ? .semibold : .regular))
@@ -409,7 +409,7 @@ struct FeedShareSheet: View {
                     title: FeedShareCopy.audienceFriends,
                     detail: FeedShareCopy.audienceFriendsDetail,
                     icon: "person.2.fill",
-                    glow: Color(hex: "6EE7A8")
+                    glow: Color(hex: "FFB36B")
                 ) {
                     model.storyAudienceWorld = false
                     onStory()
@@ -418,7 +418,7 @@ struct FeedShareSheet: View {
                     title: FeedShareCopy.audienceWorld,
                     detail: FeedShareCopy.audienceWorldDetail,
                     icon: "globe.europe.africa.fill",
-                    glow: Color(hex: "2DD4BF")
+                    glow: Color(hex: "FF7A6B")
                 ) {
                     if model.worldRulesAccepted {
                         model.storyAudienceWorld = true
@@ -442,7 +442,7 @@ struct FeedShareSheet: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(
             LinearGradient(
-                colors: [Color(hex: "07080C"), Color(hex: "132033"), Color(hex: "07080C")],
+                colors: [Color(hex: "0C0F1B"), Color(hex: "132033"), Color(hex: "0C0F1B")],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
@@ -462,9 +462,9 @@ struct FeedShareSheet: View {
             HStack(spacing: 14) {
                 Image(systemName: icon)
                     .font(.title2.weight(.semibold))
-                    .foregroundStyle(Color(hex: "07080C"))
+                    .foregroundStyle(Color(hex: "0C0F1B"))
                     .frame(width: 52, height: 52)
-                    .background(LinearGradient(colors: [Color(hex: "6EE7A8"), Color(hex: "2DD4BF")], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .background(LinearGradient(colors: [Color(hex: "FFB36B"), Color(hex: "FF7A6B")], startPoint: .topLeading, endPoint: .bottomTrailing))
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title).font(.title3.weight(.bold)).foregroundStyle(model.palette.text)
@@ -477,9 +477,9 @@ struct FeedShareSheet: View {
             .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .stroke(Color(hex: "6EE7A8").opacity(0.35), lineWidth: 1)
+                    .stroke(Color(hex: "FFB36B").opacity(0.35), lineWidth: 1)
             )
-            .shadow(color: Color(hex: "2DD4BF").opacity(0.18), radius: 16, y: 8)
+            .shadow(color: Color(hex: "FF7A6B").opacity(0.18), radius: 16, y: 8)
         }
         .buttonStyle(KODEPressButtonStyle())
     }
@@ -560,7 +560,7 @@ struct NewPostView: View {
                         PhotosPicker(selection: $pickerItem, matching: .images) {
                             Label(FeedShareCopy.photo, systemImage: "photo")
                                 .font(KODEType.caption.weight(.semibold))
-                                .foregroundStyle(Color(hex: "6EE7A8"))
+                                .foregroundStyle(Color(hex: "FFB36B"))
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 8)
                                 .frame(minHeight: 36)
@@ -681,10 +681,10 @@ struct NewPostView: View {
                 if reframe {
                     Label("Konumu ayarlamak için sürükle", systemImage: "hand.draw")
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Color(hex: "E6EDF7"))
+                        .foregroundStyle(Color(hex: "F5EDE1"))
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
-                        .background(Color(hex: "07080C").opacity(0.72))
+                        .background(Color(hex: "0C0F1B").opacity(0.72))
                         .clipShape(Capsule())
                         .padding(.bottom, 10)
                         .allowsHitTesting(false)
@@ -927,7 +927,7 @@ struct StoryCreatorView: View {
                     }
                     .font(.custom(fontName, size: textSize * textScale))
                     .multilineTextAlignment(.center)
-                    .foregroundStyle(textBackdrop == 2 ? Color(hex: "07080C") : textColor)
+                    .foregroundStyle(textBackdrop == 2 ? Color(hex: "0C0F1B") : textColor)
                     .padding(.horizontal, textBackdrop == 0 ? 16 : 16)
                     .padding(.vertical, textBackdrop == 0 ? 6 : 8)
                     .background(
@@ -971,11 +971,11 @@ struct StoryCreatorView: View {
                 VStack(spacing: KODESpace.md) {
                     ZStack {
                         Circle()
-                            .fill(Color(hex: "2DD4BF").opacity(0.16))
+                            .fill(Color(hex: "FF7A6B").opacity(0.16))
                             .frame(width: 82, height: 82)
                         Image(systemName: model.storyAudienceWorld ? "globe.europe.africa.fill" : "sparkles.rectangle.stack")
                             .font(.system(size: 34, weight: .semibold))
-                            .foregroundStyle(Color(hex: "6EE7A8"))
+                            .foregroundStyle(Color(hex: "FFB36B"))
                     }
                     Text(model.storyAudienceWorld ? "KODE World Hikâyesi" : "Hikâye Oluştur")
                         .font(KODEType.title)
@@ -992,19 +992,19 @@ struct StoryCreatorView: View {
                         PhotosPicker(selection: $pickerItem, matching: .images) {
                             Label("Galeri", systemImage: "photo.on.rectangle")
                                 .font(KODEType.caption.weight(.semibold))
-                                .foregroundStyle(Color(hex: "07120C"))
+                                .foregroundStyle(Color(hex: "1E1420"))
                                 .padding(.horizontal, 18)
                                 .padding(.vertical, 10)
                                 .frame(minHeight: 40)
                                 .background(
                                     LinearGradient(
-                                        colors: [Color(hex: "34D399"), model.palette.accent],
+                                        colors: [Color(hex: "FFB36B"), model.palette.accent],
                                         startPoint: .topLeading,
                                         endPoint: .bottomTrailing
                                     )
                                 )
                                 .clipShape(Capsule())
-                                .overlay(Capsule().stroke(Color(hex: "6EE7A8").opacity(0.45), lineWidth: 1))
+                                .overlay(Capsule().stroke(Color(hex: "FFB36B").opacity(0.45), lineWidth: 1))
                         }
                         Button { showCamera = true } label: {
                             Label("Kamera", systemImage: "camera.fill")
@@ -1095,7 +1095,7 @@ struct StoryCreatorView: View {
                             Spacer()
                             Button("Yeniden dene") { shareStory() }
                                 .font(.caption.weight(.bold))
-                                .foregroundStyle(Color(hex: "6EE7A8"))
+                                .foregroundStyle(Color(hex: "FFB36B"))
                         }
                     }
                     alanInviteControls
@@ -1104,17 +1104,17 @@ struct StoryCreatorView: View {
                         Button(action: shareStory) {
                             HStack(spacing: 6) {
                                 if publishing {
-                                    ProgressView().tint(Color(hex: "07080C"))
+                                    ProgressView().tint(Color(hex: "0C0F1B"))
                                 }
                                 Text(publishing ? "Yükleniyor…" : (model.storyAudienceWorld ? "World’de paylaş" : (model.storyAudienceCloseFriends ? "Yakın Arkadaşlarla paylaş" : "Hikâyende paylaş")))
                                     .font(.subheadline.weight(.bold))
                             }
-                            .foregroundStyle(Color(hex: "07080C"))
+                            .foregroundStyle(Color(hex: "0C0F1B"))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
                             .background(
                                 LinearGradient(
-                                    colors: [Color(hex: "6EE7A8"), Color(hex: "2DD4BF")],
+                                    colors: [Color(hex: "FFB36B"), Color(hex: "FF7A6B")],
                                     startPoint: .topLeading,
                                     endPoint: .bottomTrailing
                                 )
@@ -1254,10 +1254,10 @@ struct StoryCreatorView: View {
                         .lineLimit(1)
                 }
                 .font(.caption.weight(.bold))
-                .foregroundStyle(publishAlanInvite ? Color(hex: "07120C") : .white)
+                .foregroundStyle(publishAlanInvite ? Color(hex: "1E1420") : .white)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
-                .background(publishAlanInvite ? Color(hex: "6EE7A8") : Color(hex: "181C26").opacity(0.92))
+                .background(publishAlanInvite ? Color(hex: "FFB36B") : Color(hex: "1D2338").opacity(0.92))
                 .clipShape(Capsule())
             }
             .buttonStyle(KODEPressButtonStyle())
@@ -1290,14 +1290,14 @@ struct StoryCreatorView: View {
                     Text(model.storyAudienceWorld ? "World" : (model.storyAudienceCloseFriends ? "Yakın (\(model.eligibleCloseFriends().count))" : "Arkadaşlar"))
                         .font(.caption.weight(.bold))
                 }
-                .foregroundStyle((model.storyAudienceWorld || model.storyAudienceCloseFriends) ? Color(hex: "6EE7A8") : .white)
+                .foregroundStyle((model.storyAudienceWorld || model.storyAudienceCloseFriends) ? Color(hex: "FFB36B") : .white)
                 .padding(.horizontal, 11)
                 .padding(.vertical, 11)
-                .background(Color(hex: "181C26").opacity(0.92))
+                .background(Color(hex: "1D2338").opacity(0.92))
                 .clipShape(Capsule())
                 .overlay(
                     Capsule().stroke(
-                        (model.storyAudienceWorld || model.storyAudienceCloseFriends) ? Color(hex: "2DD4BF").opacity(0.75) : Color.white.opacity(0.2),
+                        (model.storyAudienceWorld || model.storyAudienceCloseFriends) ? Color(hex: "FF7A6B").opacity(0.75) : Color.white.opacity(0.2),
                         lineWidth: 1
                     )
                 )
@@ -1310,11 +1310,11 @@ struct StoryCreatorView: View {
                 } label: {
                     Image(systemName: "person.badge.plus")
                         .font(.caption.weight(.bold))
-                        .foregroundStyle(Color(hex: "6EE7A8"))
+                        .foregroundStyle(Color(hex: "FFB36B"))
                         .frame(width: 36, height: 36)
-                        .background(Color(hex: "181C26").opacity(0.92))
+                        .background(Color(hex: "1D2338").opacity(0.92))
                         .clipShape(Circle())
-                        .overlay(Circle().stroke(Color(hex: "2DD4BF").opacity(0.6), lineWidth: 1))
+                        .overlay(Circle().stroke(Color(hex: "FF7A6B").opacity(0.6), lineWidth: 1))
                 }
                 .buttonStyle(KODEPressButtonStyle())
                 .accessibilityLabel("Yakın arkadaşları düzenle")
@@ -1330,7 +1330,7 @@ struct StoryCreatorView: View {
                         ForEach(fonts, id: \.self) { name in
                             Button(name.split(separator: "-").first.map(String.init) ?? name) { fontName = name }
                                 .font(.custom(name, size: 14))
-                                .foregroundStyle(fontName == name ? Color(hex: "6EE7A8") : .white)
+                                .foregroundStyle(fontName == name ? Color(hex: "FFB36B") : .white)
                         }
                     }
                     .padding(.horizontal, 14)
@@ -1346,7 +1346,7 @@ struct StoryCreatorView: View {
                 .clipShape(Capsule())
                 Button("Bitti") { editingOverlay = false }
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(Color(hex: "6EE7A8"))
+                    .foregroundStyle(Color(hex: "FFB36B"))
                     .padding(.trailing, 14)
             }
             HStack(spacing: 10) {
@@ -1357,7 +1357,7 @@ struct StoryCreatorView: View {
                     }
                 }
                 Slider(value: $textSize, in: 18...48)
-                    .tint(Color(hex: "6EE7A8"))
+                    .tint(Color(hex: "FFB36B"))
             }
             .padding(.horizontal, 14)
         }
@@ -1393,7 +1393,7 @@ struct StoryCreatorView: View {
                 }
                 Button("Bitti") { drawingMode = false }
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(Color(hex: "6EE7A8"))
+                    .foregroundStyle(Color(hex: "FFB36B"))
             }
             .padding(.horizontal, 14)
         }
@@ -1412,10 +1412,10 @@ struct StoryCreatorView: View {
                     } label: {
                         Text(filter.turkishLabel)
                             .font(.caption.weight(.bold))
-                            .foregroundStyle(selectedFilter == filter ? Color(hex: "07080C") : .white)
+                            .foregroundStyle(selectedFilter == filter ? Color(hex: "0C0F1B") : .white)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 7)
-                            .background(selectedFilter == filter ? Color(hex: "6EE7A8") : Color.black.opacity(0.55))
+                            .background(selectedFilter == filter ? Color(hex: "FFB36B") : Color.black.opacity(0.55))
                             .clipShape(Capsule())
                     }
                 }
@@ -1813,7 +1813,7 @@ struct StoryViewer: View {
                                 if authorStories.count > 1 {
                                     Text("\(authorIdx + 1)/\(authorStories.count)")
                                         .font(.caption2.weight(.semibold).monospacedDigit())
-                                        .foregroundStyle(Color(hex: "6EE7A8"))
+                                        .foregroundStyle(Color(hex: "FFB36B"))
                                         .padding(.horizontal, 6)
                                         .padding(.vertical, 2)
                                         .background(Color.white.opacity(0.14))
@@ -1853,10 +1853,10 @@ struct StoryViewer: View {
                     } label: {
                         Text("Zıpla")
                             .font(.subheadline.weight(.bold))
-                            .foregroundStyle(Color(hex: "07080C"))
+                            .foregroundStyle(Color(hex: "0C0F1B"))
                             .padding(.horizontal, 22)
                             .padding(.vertical, 10)
-                            .background(Color(hex: "6EE7A8"))
+                            .background(Color(hex: "FFB36B"))
                             .clipShape(Capsule())
                     }
                     .accessibilityLabel(live.alanInviteName.map { "\($0) Alanına zıpla" } ?? "Alan'a zıpla")
@@ -2027,8 +2027,8 @@ struct StoryViewer: View {
                     KAvatar(name: model.ownFeedAuthorName(), personID: model.kodeID, size: 92, animated: true)
                     Image(systemName: "plus.circle.fill")
                         .font(.system(size: 28, weight: .bold))
-                        .foregroundStyle(Color(hex: "2DD4BF"))
-                        .background(Circle().fill(Color(hex: "07080C")).padding(3))
+                        .foregroundStyle(Color(hex: "FF7A6B"))
+                        .background(Circle().fill(Color(hex: "0C0F1B")).padding(3))
                         .offset(x: 4, y: 4)
                 }
                 VStack(spacing: 6) {
@@ -2064,11 +2064,11 @@ struct StoryViewer: View {
             .frame(maxWidth: 340)
             .background(
                 RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .fill(Color(hex: "101218"))
+                    .fill(Color(hex: "151A2C"))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .stroke(Color(hex: "6EE7A8").opacity(0.35), lineWidth: 1)
+                    .stroke(Color(hex: "FFB36B").opacity(0.35), lineWidth: 1)
             )
             .padding(.horizontal, 28)
             VStack {

@@ -181,7 +181,7 @@ struct CallContactPickerSheet: View {
             } label: {
                 Image(systemName: "phone.fill")
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(offline ? model.palette.secondary : Color(hex: "07120C"))
+                    .foregroundStyle(offline ? model.palette.secondary : Color(hex: "1E1420"))
                     .frame(width: 38, height: 38)
                     .background(
                         Group {
@@ -189,7 +189,7 @@ struct CallContactPickerSheet: View {
                                 model.palette.elevated
                             } else {
                                 LinearGradient(
-                                    colors: [Color(hex: "34D399"), model.palette.accent],
+                                    colors: [Color(hex: "FFB36B"), model.palette.accent],
                                     startPoint: .topLeading,
                                     endPoint: .bottomTrailing
                                 )
@@ -199,7 +199,7 @@ struct CallContactPickerSheet: View {
                     .clipShape(Circle())
                     .overlay(
                         Circle().stroke(
-                            offline ? model.palette.hairline : Color(hex: "6EE7A8").opacity(0.42),
+                            offline ? model.palette.hairline : Color(hex: "FFB36B").opacity(0.42),
                             lineWidth: 1
                         )
                     )
@@ -350,7 +350,7 @@ struct VoiceCallView: View {
         let localSpeaking = model.speakingIDs.contains(model.localCallIdentity) || model.speakingIDs.contains(model.kodeID)
         let usesMediaBackdrop = callTheme != nil || videoActive
         let primaryTextColor: Color = usesMediaBackdrop ? .white : model.palette.text
-        let pillBg: Color = usesMediaBackdrop ? Color(hex: "07080C").opacity(0.68) : model.palette.surface.opacity(0.85)
+        let pillBg: Color = usesMediaBackdrop ? Color(hex: "0C0F1B").opacity(0.68) : model.palette.surface.opacity(0.85)
         let pillStroke: Color = usesMediaBackdrop ? Color.white.opacity(0.16) : model.palette.hairline
 
         ZStack {
@@ -612,7 +612,7 @@ struct VoiceCallView: View {
                     .fill(.ultraThinMaterial)
                     .overlay(
                         RoundedRectangle(cornerRadius: 28, style: .continuous)
-                            .fill(Color(hex: "07080C").opacity(0.62))
+                            .fill(Color(hex: "0C0F1B").opacity(0.62))
                     )
                     .overlay(
                         RoundedRectangle(cornerRadius: 28, style: .continuous)
@@ -873,12 +873,12 @@ private struct FloatingScreenShareCard: View {
                         Text("Büyüt")
                             .font(.system(size: 11, weight: .semibold))
                     }
-                    .foregroundStyle(Color(hex: "07120C"))
+                    .foregroundStyle(Color(hex: "1E1420"))
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
                     .background(
                         LinearGradient(
-                            colors: [Color(hex: "34D399"), model.palette.accent],
+                            colors: [Color(hex: "FFB36B"), model.palette.accent],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )

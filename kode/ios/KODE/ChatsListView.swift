@@ -121,16 +121,16 @@ struct ChatsListView: View {
                 .font(.caption.weight(.semibold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
-                .foregroundStyle(selected ? Color(hex: "07120C") : model.palette.text)
+                .foregroundStyle(selected ? Color(hex: "1E1420") : model.palette.text)
                 .padding(.horizontal, 9)
                 .padding(.vertical, 7)
                 .background(
                     selected
-                        ? AnyShapeStyle(LinearGradient(colors: [Color(hex: "34D399"), model.palette.accent], startPoint: .topLeading, endPoint: .bottomTrailing))
+                        ? AnyShapeStyle(LinearGradient(colors: [Color(hex: "FFB36B"), model.palette.accent], startPoint: .topLeading, endPoint: .bottomTrailing))
                         : AnyShapeStyle(model.palette.elevated)
                 )
                 .clipShape(Capsule())
-                .overlay(Capsule().stroke(selected ? Color(hex: "6EE7A8").opacity(0.45) : model.palette.hairline, lineWidth: 1))
+                .overlay(Capsule().stroke(selected ? Color(hex: "FFB36B").opacity(0.45) : model.palette.hairline, lineWidth: 1))
                 .contentShape(Capsule())
         }
         .buttonStyle(KODEPressButtonStyle())
@@ -279,17 +279,17 @@ struct ChatsListView: View {
                 } label: {
                     Image(systemName: "plus")
                         .font(.title2.weight(.bold))
-                        .foregroundStyle(Color(hex: "07120C"))
+                        .foregroundStyle(Color(hex: "1E1420"))
                         .frame(width: 56, height: 56)
                         .background(
                             LinearGradient(
-                                colors: [Color(hex: "34D399"), model.palette.accent],
+                                colors: [Color(hex: "FFB36B"), model.palette.accent],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             )
                         )
                         .clipShape(Circle())
-                        .overlay(Circle().stroke(Color(hex: "6EE7A8").opacity(0.45), lineWidth: 1))
+                        .overlay(Circle().stroke(Color(hex: "FFB36B").opacity(0.45), lineWidth: 1))
                         .shadow(color: model.palette.accent.opacity(0.32), radius: 12, y: 4)
                 }
                 .padding(.trailing, 18)

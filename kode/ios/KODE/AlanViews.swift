@@ -496,7 +496,7 @@ struct AlanDetailView: View {
                         .foregroundStyle(Color.black)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 3)
-                        .background(Color(hex: "2DD4BF"))
+                        .background(Color(hex: "FF7A6B"))
                         .clipShape(Capsule())
                         .accessibilityLabel("\(unread) okunmamış")
                 }
@@ -1741,18 +1741,18 @@ struct AlanSettingsView: View {
                                 systemImage: "photo.badge.plus"
                             )
                             .font(KODEType.caption.weight(.semibold))
-                            .foregroundStyle(Color(hex: "07120C"))
+                            .foregroundStyle(Color(hex: "1E1420"))
                             .frame(maxWidth: .infinity, minHeight: 38)
                             .padding(.horizontal, 14)
                             .background(
                                 LinearGradient(
-                                    colors: [Color(hex: "34D399"), model.palette.accent],
+                                    colors: [Color(hex: "FFB36B"), model.palette.accent],
                                     startPoint: .topLeading,
                                     endPoint: .bottomTrailing
                                 )
                             )
                             .clipShape(Capsule())
-                            .overlay(Capsule().stroke(Color(hex: "6EE7A8").opacity(0.45), lineWidth: 1))
+                            .overlay(Capsule().stroke(Color(hex: "FFB36B").opacity(0.45), lineWidth: 1))
                         }
                     }
                     if iconJPEG != nil {

@@ -567,11 +567,11 @@ struct InviteCard: View {
             case .classic:
                 model.palette.surface
             case .mistikPrism:
-                LinearGradient(colors: [Color(hex: "141D30"), Color(hex: "1E1733"), Color(hex: "101218")], startPoint: .topLeading, endPoint: .bottomTrailing)
+                LinearGradient(colors: [Color(hex: "141D30"), Color(hex: "1E1733"), Color(hex: "151A2C")], startPoint: .topLeading, endPoint: .bottomTrailing)
             case .mistikAurora:
-                LinearGradient(colors: [Color(hex: "0E1F21"), Color(hex: "101218"), Color(hex: "122536")], startPoint: .topLeading, endPoint: .bottomTrailing)
+                LinearGradient(colors: [Color(hex: "0E1F21"), Color(hex: "151A2C"), Color(hex: "122536")], startPoint: .topLeading, endPoint: .bottomTrailing)
             case .mistikStardust:
-                LinearGradient(colors: [Color(hex: "221B12"), Color(hex: "171D2B"), Color(hex: "101218")], startPoint: .topLeading, endPoint: .bottomTrailing)
+                LinearGradient(colors: [Color(hex: "221B12"), Color(hex: "171D2B"), Color(hex: "151A2C")], startPoint: .topLeading, endPoint: .bottomTrailing)
             case .dumanEmber:
                 LinearGradient(colors: [Color(hex: "241418"), Color(hex: "191124"), Color(hex: "120F1C")], startPoint: .topLeading, endPoint: .bottomTrailing)
             case .dumanCabaret:
@@ -644,7 +644,7 @@ struct InviteCard: View {
                     .foregroundStyle(accentColors.first ?? MistikPalette.gold)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
-                    .background(Color(hex: "07080C").opacity(0.55))
+                    .background(Color(hex: "0C0F1B").opacity(0.55))
                     .clipShape(Capsule())
                     .overlay(
                         Capsule().stroke((accentColors.first ?? MistikPalette.gold).opacity(0.45), lineWidth: 0.8)
@@ -702,7 +702,7 @@ struct InviteCard: View {
                     HStack(spacing: 10) {
                         Button(joinTitle, action: onJoin)
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Color(hex: "07080C"))
+                            .foregroundStyle(Color(hex: "0C0F1B"))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 10)
                             .background(

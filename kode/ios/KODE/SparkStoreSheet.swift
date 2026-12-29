@@ -306,7 +306,7 @@ struct SparkStoreSheet: View {
                         if let rarity = character.rarityLabel {
                             Text(rarity)
                                 .font(.system(size: 9, weight: .heavy))
-                                .foregroundStyle(Color(hex: "07080C"))
+                                .foregroundStyle(Color(hex: "0C0F1B"))
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
                                 .background(Capsule().fill(Color(hex: "F5B544")))
@@ -314,7 +314,7 @@ struct SparkStoreSheet: View {
                         if owned {
                             Text(using ? "Aktif" : "Sahipsin")
                                 .font(.caption2.weight(.bold))
-                                .foregroundStyle(Color(hex: "081018"))
+                                .foregroundStyle(Color(hex: "1E1420"))
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 2)
                                 .background(using ? model.palette.accent : borderCol)
@@ -490,10 +490,10 @@ struct SparkStoreSheet: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(coverStyle.title)
                                     .font(.caption.weight(.bold))
-                                    .foregroundStyle(Color(hex: "E6EDF7"))
+                                    .foregroundStyle(Color(hex: "F5EDE1"))
                                 Text(coverStyle.subtitle)
                                     .font(.system(size: 10, weight: .medium))
-                                    .foregroundStyle(Color(hex: "E6EDF7").opacity(0.85))
+                                    .foregroundStyle(Color(hex: "F5EDE1").opacity(0.85))
                                     .lineLimit(2)
                             }
                             Spacer(minLength: 0)
@@ -591,7 +591,7 @@ struct SparkStoreSheet: View {
                 } label: {
                     Text(using ? "Kullanılıyor" : "Kullan")
                         .font(.caption.weight(.bold))
-                        .foregroundStyle(using ? model.palette.accent : Color(hex: "081018"))
+                        .foregroundStyle(using ? model.palette.accent : Color(hex: "1E1420"))
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
                         .background(using ? model.palette.accent.opacity(0.16) : Color(hex: "F5B544"))
@@ -906,7 +906,7 @@ Alan Arması: \(ch.alanEmblemTitle)
                                     Image(activeCallTheme.assetName)
                                         .resizable()
                                         .scaledToFill()
-                                    Color(hex: "07080C").opacity(0.28)
+                                    Color(hex: "0C0F1B").opacity(0.28)
                                     VStack(spacing: 4) {
                                         SparkCharacterBadge(character: activeCallTheme.character, size: 42, animated: false, interactive: false)
                                         Text("00:42")
@@ -960,7 +960,7 @@ Alan Arması: \(ch.alanEmblemTitle)
                                                     Image(systemName: "checkmark.circle.fill")
                                                         .font(.system(size: 13, weight: .bold))
                                                         .foregroundStyle(model.palette.accent)
-                                                        .background(Circle().fill(Color(hex: "07080C")))
+                                                        .background(Circle().fill(Color(hex: "0C0F1B")))
                                                         .padding(4)
                                                 }
                                             }

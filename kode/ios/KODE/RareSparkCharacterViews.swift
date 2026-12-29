@@ -1472,7 +1472,7 @@ private struct StageWaterWaveShape: Shape {
 struct KaptanAnimatedProfileCoverView: View {
     var height: CGFloat = 172
     var animated: Bool = true
-    var fadeToColor: Color = Color(hex: "101218")
+    var fadeToColor: Color = Color(hex: "151A2C")
 
     /// Smooth 7.5-second continuous loop: curtains open wide, hold open while Kaptan chills,
     /// gently sway, then briefly draw slightly and reopen smoothly.
@@ -1658,7 +1658,7 @@ struct KaptanAnimatedProfileCoverView: View {
 struct YankiAnimatedProfileCoverView: View {
     var height: CGFloat = 172
     var animated: Bool = true
-    var fadeToColor: Color = Color(hex: "101218")
+    var fadeToColor: Color = Color(hex: "151A2C")
 
     var body: some View {
         TimelineView(.animation(minimumInterval: animated ? 1.0 / 24.0 : 60, paused: !animated)) { context in

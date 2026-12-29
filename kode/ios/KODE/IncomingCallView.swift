@@ -32,7 +32,7 @@ struct IncomingCallView: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 6)
-                .background(Color(hex: "07080C").opacity(0.62))
+                .background(Color(hex: "0C0F1B").opacity(0.62))
                 .clipShape(Capsule())
                 .padding(.top, 16)
             Spacer(minLength: 8)
@@ -53,7 +53,7 @@ struct IncomingCallView: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 6)
-            .background(Color(hex: "07080C").opacity(0.62))
+            .background(Color(hex: "0C0F1B").opacity(0.62))
             .clipShape(Capsule())
             Spacer(minLength: 8)
             HStack(spacing: 44) {
@@ -66,7 +66,7 @@ struct IncomingCallView: View {
                 }
                 callButton(
                     title: "Kabul",
-                    colors: [Color(hex: "34D399"), Color(hex: "2DD4BF")],
+                    colors: [Color(hex: "FFB36B"), Color(hex: "FF7A6B")],
                     icon: "phone.fill"
                 ) {
                     model.answerIncomingCall()
@@ -79,7 +79,7 @@ struct IncomingCallView: View {
                     .fill(.ultraThinMaterial)
                     .overlay(
                         RoundedRectangle(cornerRadius: 28, style: .continuous)
-                            .fill(Color(hex: "07080C").opacity(0.55))
+                            .fill(Color(hex: "0C0F1B").opacity(0.55))
                     )
             }
             .padding(.bottom, 16)
@@ -118,7 +118,7 @@ struct IncomingCallView: View {
             }
         } else {
             LinearGradient(
-                colors: [Color(hex: "07080C"), Color(hex: "132033"), Color(hex: "07080C")],
+                colors: [Color(hex: "0C0F1B"), Color(hex: "132033"), Color(hex: "0C0F1B")],
                 startPoint: .top,
                 endPoint: .bottom
             )

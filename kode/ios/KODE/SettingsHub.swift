@@ -220,12 +220,12 @@ struct SettingsHubView: View {
                             SparkEmblemView(size: 14, animated: false)
                             Text(sparkChar.displayName)
                                 .font(.system(size: 11, weight: .bold))
-                                .foregroundStyle(Color(hex: "E6EDF7"))
+                                .foregroundStyle(Color(hex: "F5EDE1"))
                                 .lineLimit(1)
                         }
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
-                        .background(Color(hex: "07080C").opacity(0.68))
+                        .background(Color(hex: "0C0F1B").opacity(0.68))
                         .clipShape(Capsule())
                         .overlay(Capsule().stroke(sparkChar.primaryColor.opacity(0.45), lineWidth: 1))
 
@@ -242,10 +242,10 @@ struct SettingsHubView: View {
                                 Text(activeCover != nil ? "Kapak Açık" : "Kapak Kapalı")
                                     .font(.system(size: 11, weight: .semibold))
                             }
-                            .foregroundStyle(activeCover != nil ? Color(hex: "E6EDF7") : model.palette.secondary)
+                            .foregroundStyle(activeCover != nil ? Color(hex: "F5EDE1") : model.palette.secondary)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
-                            .background(Color(hex: "07080C").opacity(0.72))
+                            .background(Color(hex: "0C0F1B").opacity(0.72))
                             .clipShape(Capsule())
                             .overlay(
                                 Capsule().stroke(
@@ -280,7 +280,7 @@ struct SettingsHubView: View {
                     } label: {
                         Image(systemName: "pencil")
                             .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(Color(hex: "081018"))
+                            .foregroundStyle(Color(hex: "1E1420"))
                             .frame(width: 28, height: 28)
                             .background(sparkChar.primaryColor)
                             .clipShape(Circle())

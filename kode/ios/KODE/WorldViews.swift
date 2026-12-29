@@ -24,11 +24,11 @@ struct WorldRulesSheet: View {
                 HStack(spacing: 10) {
                     ZStack {
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(Color(hex: "2DD4BF").opacity(0.16))
+                            .fill(Color(hex: "FF7A6B").opacity(0.16))
                             .frame(width: 44, height: 44)
                         Image(systemName: "globe.europe.africa.fill")
                             .font(.title2.weight(.bold))
-                            .foregroundStyle(Color(hex: "6EE7A8"))
+                            .foregroundStyle(Color(hex: "FFB36B"))
                     }
                     VStack(alignment: .leading, spacing: 2) {
                         Text("KODE World Kuralları")
@@ -206,15 +206,15 @@ struct WorldStoryViewer: View {
                 } else {
                     ZStack {
                         LinearGradient(
-                            colors: [Color(hex: "07080C"), Color(hex: "101218")],
+                            colors: [Color(hex: "0C0F1B"), Color(hex: "151A2C")],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )
                         VStack(spacing: 12) {
-                            ProgressView().tint(Color(hex: "6EE7A8"))
+                            ProgressView().tint(Color(hex: "FFB36B"))
                             Text("Hikâye yükleniyor…")
                                 .font(KODEType.caption)
-                                .foregroundStyle(Color(hex: "8A97AD"))
+                                .foregroundStyle(Color(hex: "A9AFC8"))
                         }
                     }
                     .frame(width: geo.size.width, height: geo.size.height)
@@ -309,7 +309,7 @@ struct WorldStoryViewer: View {
                         Capsule()
                             .fill(
                                 LinearGradient(
-                                    colors: [Color(hex: "6EE7A8"), Color(hex: "2DD4BF")],
+                                    colors: [Color(hex: "FFB36B"), Color(hex: "FF7A6B")],
                                     startPoint: .leading,
                                     endPoint: .trailing
                                 )
@@ -343,7 +343,7 @@ struct WorldStoryViewer: View {
                 HStack(spacing: 6) {
                     Label("KODE World", systemImage: "globe.europe.africa.fill")
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Color(hex: "6EE7A8"))
+                        .foregroundStyle(Color(hex: "FFB36B"))
                     Text("·")
                         .foregroundStyle(.white.opacity(0.45))
                     Text(FeedTTLLabel.text(kind: "story", expiresAt: story.expiresAt))
@@ -415,10 +415,10 @@ struct WorldStoryViewer: View {
                 } label: {
                     Text("Zıpla")
                         .font(.subheadline.weight(.bold))
-                        .foregroundStyle(Color(hex: "07080C"))
+                        .foregroundStyle(Color(hex: "0C0F1B"))
                         .padding(.horizontal, 22)
                         .padding(.vertical, 10)
-                        .background(Color(hex: "6EE7A8"))
+                        .background(Color(hex: "FFB36B"))
                         .clipShape(Capsule())
                 }
                 .accessibilityLabel("Alan'a zıpla")
@@ -519,7 +519,7 @@ struct WorldStoryViewer: View {
             HStack {
                 Label("KODE World", systemImage: "globe.europe.africa.fill")
                     .font(.headline)
-                    .foregroundStyle(Color(hex: "6EE7A8"))
+                    .foregroundStyle(Color(hex: "FFB36B"))
                 Spacer()
                 KCloseButton { closeViewer() }
             }
@@ -530,23 +530,23 @@ struct WorldStoryViewer: View {
 
             ZStack {
                 Circle()
-                    .fill(Color(hex: "2DD4BF").opacity(0.15))
+                    .fill(Color(hex: "FF7A6B").opacity(0.15))
                     .frame(width: 88, height: 88)
                 Image(systemName: "globe.europe.africa.fill")
                     .font(.system(size: 38, weight: .bold))
-                    .foregroundStyle(Color(hex: "6EE7A8"))
+                    .foregroundStyle(Color(hex: "FFB36B"))
             }
             Text(model.worldLoading ? "KODE World yükleniyor…" : "KODE World henüz boş")
                 .font(KODEType.title)
                 .foregroundStyle(.white)
             Text("Herkese açık 12 saatlik hikâyeni paylaş ve ilk anı başlat.")
                 .font(KODEType.caption)
-                .foregroundStyle(Color(hex: "8A97AD"))
+                .foregroundStyle(Color(hex: "A9AFC8"))
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 36)
 
             if model.worldLoading {
-                ProgressView().tint(Color(hex: "6EE7A8"))
+                ProgressView().tint(Color(hex: "FFB36B"))
             } else {
                 HStack(spacing: 12) {
                     Button {

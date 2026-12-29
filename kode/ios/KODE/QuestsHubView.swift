@@ -46,7 +46,7 @@ struct ProfileLevelCard: View {
                             if state.claimableCount > 0 {
                                 Text("\(state.claimableCount) ödül")
                                     .font(.system(size: 10, weight: .bold))
-                                    .foregroundStyle(Color(hex: "081018"))
+                                    .foregroundStyle(Color(hex: "1E1420"))
                                     .padding(.horizontal, 7)
                                     .padding(.vertical, 2)
                                     .background(Color(hex: "2DD4BF"))
@@ -252,7 +252,7 @@ struct QuestsHubView: View {
                             Text(copiedInvite ? "Kopyalandı" : "Kopyala")
                                 .font(.caption.weight(.bold))
                         }
-                        .foregroundStyle(Color(hex: "081018"))
+                        .foregroundStyle(Color(hex: "1E1420"))
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
                         .background(Color(hex: "6EE7A8"))
@@ -375,7 +375,7 @@ struct QuestsHubView: View {
                 } label: {
                     HStack(spacing: 6) {
                         if busy {
-                            ProgressView().tint(Color(hex: "081018")).scaleEffect(0.8)
+                            ProgressView().tint(Color(hex: "1E1420")).scaleEffect(0.8)
                         } else {
                             Image(systemName: isClassicReward ? "sparkles" : "gift.fill")
                                 .font(.caption.weight(.bold))
@@ -414,7 +414,7 @@ struct QuestsHubView: View {
             if isClassicReward {
                 Text("Klasik Spark")
                     .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(Color(hex: "081018"))
+                    .foregroundStyle(Color(hex: "1E1420"))
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3)
                     .background(Color(hex: "F5B544"))
@@ -476,7 +476,7 @@ struct QuestsHubView: View {
                                 if let rarity = character.rarityLabel {
                                     Text(rarity)
                                         .font(.system(size: 9, weight: .heavy))
-                                        .foregroundStyle(Color(hex: "081018"))
+                                        .foregroundStyle(Color(hex: "1E1420"))
                                         .padding(.horizontal, 6)
                                         .padding(.vertical, 2)
                                         .background(character.primaryColor)
@@ -525,7 +525,7 @@ struct QuestsHubView: View {
                                 } label: {
                                     Text(active ? "Açık" : "Kapalı")
                                         .font(.caption2.weight(.bold))
-                                        .foregroundStyle(active ? Color(hex: "081018") : model.palette.secondary)
+                                        .foregroundStyle(active ? Color(hex: "1E1420") : model.palette.secondary)
                                         .padding(.horizontal, 10)
                                         .padding(.vertical, 6)
                                         .background(active ? Color(hex: "2DD4BF") : model.palette.elevated)
@@ -926,7 +926,7 @@ struct SparkCharacterUpgradeOverlay: View {
         if activeUpgradeIDs.contains("yanki_night_cat") {
             Image(systemName: "moon.stars.fill")
                 .font(.system(size: max(12, size * 0.18)))
-                .foregroundStyle(Color(hex: "E6EDF7"))
+                .foregroundStyle(Color(hex: "F5EDE1"))
                 .shadow(color: Color(hex: "38BDF8").opacity(0.8), radius: 5)
                 .offset(x: size * 0.44, y: -size * 0.40)
         }

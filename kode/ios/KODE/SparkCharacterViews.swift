@@ -1761,7 +1761,7 @@ struct SparkProfileCoverView: View {
     var style: SparkProfileCoverStyle
     var height: CGFloat = 172
     var animated: Bool = true
-    var fadeToColor: Color = Color(hex: "101218")
+    var fadeToColor: Color = Color(hex: "151A2C")
 
     var body: some View {
         switch style {

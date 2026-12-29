@@ -81,12 +81,12 @@ struct MainTabView: View {
                     .background {
                         ZStack {
                             Rectangle().fill(.ultraThinMaterial)
-                            Color(hex: "101218").opacity(0.85)
+                            Color(hex: "151A2C").opacity(0.85)
                         }
                     }
                     .overlay(alignment: .top) {
                         Rectangle()
-                            .fill(Color(hex: "242938"))
+                            .fill(Color(hex: "343C5C"))
                             .frame(height: 1)
                     }
                 }
@@ -295,9 +295,9 @@ struct KODEPersistentTopBar: View {
                 }
                 .padding(.horizontal, 11)
                 .padding(.vertical, 6)
-                .background(Color(hex: "181C26").opacity(0.92))
+                .background(Color(hex: "1D2338").opacity(0.92))
                 .clipShape(Capsule())
-                .overlay(Capsule().stroke(Color(hex: "242938"), lineWidth: 1))
+                .overlay(Capsule().stroke(Color(hex: "343C5C"), lineWidth: 1))
                 .contentShape(Capsule())
             }
             .buttonStyle(KODEPressButtonStyle())
@@ -343,12 +343,12 @@ struct KODEPersistentTopBar: View {
         .background {
             ZStack {
                 Rectangle().fill(.ultraThinMaterial)
-                Color(hex: "101218").opacity(0.85)
+                Color(hex: "151A2C").opacity(0.85)
             }
         }
         .overlay(alignment: .bottom) {
             Rectangle()
-                .fill(Color(hex: "242938"))
+                .fill(Color(hex: "343C5C"))
                 .frame(height: 1)
         }
     }
@@ -415,7 +415,7 @@ struct FeedCreateTopButton: View {
                 }
                 Image(systemName: "plus")
                     .font(.system(size: side > 34 ? 15 : 13.5, weight: .bold))
-                    .foregroundStyle(onFeed ? Color(hex: "081018") : model.palette.text)
+                    .foregroundStyle(onFeed ? Color(hex: "1E1420") : model.palette.text)
             }
             .frame(width: side, height: side)
             .contentShape(Circle())
@@ -458,8 +458,8 @@ struct KODEEdgeFade: View {
     var body: some View {
         LinearGradient(
             colors: edge == .top
-                ? [Color(hex: "07080C").opacity(0.92), Color(hex: "07080C").opacity(0)]
-                : [Color(hex: "07080C").opacity(0), Color(hex: "07080C").opacity(0.92)],
+                ? [Color(hex: "0C0F1B").opacity(0.92), Color(hex: "0C0F1B").opacity(0)]
+                : [Color(hex: "0C0F1B").opacity(0), Color(hex: "0C0F1B").opacity(0.92)],
             startPoint: .top,
             endPoint: .bottom
         )
@@ -473,7 +473,7 @@ enum KODETabChrome {
         let appearance = UITabBarAppearance()
         appearance.configureWithDefaultBackground()
         let muted = UIColor(red: 0.54, green: 0.59, blue: 0.68, alpha: 1)
-        let selected = UIColor(red: 0.13, green: 0.77, blue: 0.37, alpha: 1)
+        let selected = UIColor(red: 1.0, green: 0.70, blue: 0.42, alpha: 1)
         for item in [appearance.stackedLayoutAppearance, appearance.inlineLayoutAppearance, appearance.compactInlineLayoutAppearance] {
             item.normal.iconColor = muted
             item.normal.titleTextAttributes = [.foregroundColor: muted]
@@ -482,6 +482,12 @@ enum KODETabChrome {
         }
         UITabBar.appearance().standardAppearance = appearance
         UITabBar.appearance().scrollEdgeAppearance = appearance
+        if let title = UIFont(name: "BricolageGrotesque-SemiBold", size: 17) {
+            UINavigationBar.appearance().titleTextAttributes = [.font: title, .foregroundColor: UIColor(Koz.paper)]
+        }
+        if let large = UIFont(name: "BricolageGrotesque-Bold", size: 30) {
+            UINavigationBar.appearance().largeTitleTextAttributes = [.font: large, .foregroundColor: UIColor(Koz.paper)]
+        }
     }
 }
 
@@ -554,7 +560,7 @@ struct TabReselectHook: UIViewRepresentable {
 
 /// Custom colorful K-WORLD tab icon: vibrant violet/pink/gold/cyan globe with a tilted orbit ring and sparkles.
 private struct KWorldTabIcon: View {
-    var cutoutColor: Color = Color(hex: "101218")
+    var cutoutColor: Color = Color(hex: "151A2C")
 
     static let globeGradient = LinearGradient(
         colors: [

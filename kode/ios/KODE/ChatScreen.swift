@@ -396,7 +396,7 @@ struct ChatScreen: View {
             model.palette.accent.opacity(0.35)
         } else if message.outgoing {
             LinearGradient(
-                colors: [Color(hex: "2DD4BF"), Color(hex: "14B8A6")],
+                colors: [Color(hex: "FFB36B"), Color(hex: "FF7A6B")],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
@@ -1424,7 +1424,7 @@ struct EmojiStickerDrawer: View {
             .font(.caption)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .background(category == title ? Color(hex: "2DD4BF").opacity(0.25) : Color.clear)
+            .background(category == title ? Color(hex: "FF7A6B").opacity(0.25) : Color.clear)
             .clipShape(Capsule())
     }
 
@@ -1523,7 +1523,7 @@ struct ContactDetailSheet: View {
             }
             .background(
                 LinearGradient(
-                    colors: [Color(hex: "07080C"), Color(hex: "101218"), Color(hex: "07080C")],
+                    colors: [Color(hex: "0C0F1B"), Color(hex: "151A2C"), Color(hex: "0C0F1B")],
                     startPoint: .top,
                     endPoint: .bottom
                 )
@@ -1599,7 +1599,7 @@ struct ContactDetailSheet: View {
                         Circle()
                             .fill(model.palette.elevated)
                             .frame(width: 118, height: 118)
-                            .shadow(color: Color(hex: "2DD4BF").opacity(0.22), radius: 18)
+                            .shadow(color: Color(hex: "FF7A6B").opacity(0.22), radius: 18)
                         KAvatar(
                             name: live.shownName,
                             personID: live.id,
@@ -1695,7 +1695,7 @@ struct ContactDetailSheet: View {
                     } else {
                         Image(systemName: icon)
                             .font(.system(size: 18, weight: .bold))
-                            .foregroundStyle(disabled ? model.palette.secondary : Color(hex: "07080C"))
+                            .foregroundStyle(disabled ? model.palette.secondary : Color(hex: "0C0F1B"))
                     }
                 }
                 .frame(width: 56, height: 56)
@@ -1703,7 +1703,7 @@ struct ContactDetailSheet: View {
                     Circle().fill(
                         disabled
                         ? model.palette.elevated
-                        : (sparkVibration != nil ? model.palette.surface : Color(hex: "2DD4BF"))
+                        : (sparkVibration != nil ? model.palette.surface : Color(hex: "FF7A6B"))
                     )
                 )
                 .overlay(
@@ -1712,7 +1712,7 @@ struct ContactDetailSheet: View {
                         lineWidth: 1
                     )
                 )
-                .shadow(color: disabled ? .clear : Color(hex: "2DD4BF").opacity(0.35), radius: 10)
+                .shadow(color: disabled ? .clear : Color(hex: "FF7A6B").opacity(0.35), radius: 10)
                 Text(title)
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(model.palette.text)

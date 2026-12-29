@@ -4,14 +4,14 @@ import WebRTC
 import KODECore
 
 enum AlanSahneTheme {
-    static let background = Color(hex: "07080C")
-    static let surface = Color(hex: "101218")
-    static let elevated = Color(hex: "181C26")
-    static let hairline = Color(hex: "242938")
-    static let accent = Color(hex: "2DD4BF")
-    static let text = Color(hex: "F4F7FB")
-    static let secondary = Color(hex: "8B93A7")
-    static let danger = Color(hex: "F87171")
+    static let background = Color(hex: "0C0F1B")
+    static let surface = Color(hex: "151A2C")
+    static let elevated = Color(hex: "1D2338")
+    static let hairline = Color(hex: "343C5C")
+    static let accent = Color(hex: "FF7A6B")
+    static let text = Color(hex: "F5EDE1")
+    static let secondary = Color(hex: "A9AFC8")
+    static let danger = Color(hex: "FF5A6E")
 }
 
 func alanRoomDisplayName(_ name: String) -> String {
