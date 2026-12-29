@@ -2506,7 +2506,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func sendGIF(_ gif: GIFItem, to contact: Contact) {
-        let url = gif.previewUrl.isEmpty ? gif.mp4Url : gif.previewUrl
+        let url = gif.sendURL
+        guard !url.isEmpty else { return }
         sendText(url, to: contact, replyTo: nil)
     }
 

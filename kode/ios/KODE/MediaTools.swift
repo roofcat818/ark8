@@ -286,3 +286,207 @@ final class QRScannerController: NSObject, AVCaptureMetadataOutputObjectsDelegat
         onCode?(value)
     }
 }
+
+// MARK: - Animated GIFs
+
+/// Decoded, downsampled frames for one GIF.
+final class GIFAnimation: @unchecked Sendable {
+    let frames: [CGImage]
+    let delays: [Double]
+    let duration: Double
+    let size: CGSize
+    let cost: Int
+
+    init(frames: [CGImage], delays: [Double]) {
+        self.frames = frames
+        self.delays = delays
+        self.duration = delays.reduce(0, +)
+        let first = frames[0]
+        self.size = CGSize(width: first.width, height: first.height)
+        self.cost = frames.reduce(0) { $0 + $1.bytesPerRow * $1.height }
+    }
+}
+
+enum GIFDecoder {
+    static func decode(_ data: Data, maxPixel: Int, budget: Int) -> GIFAnimation? {
+        let sourceOptions = [kCGImageSourceShouldCache: false] as CFDictionary
+        guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions) else { return nil }
+        let count = CGImageSourceGetCount(source)
+        guard count > 0 else { return nil }
+
+        let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        let width = (props?[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue ?? Double(maxPixel)
+        let height = (props?[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue ?? Double(maxPixel)
+        guard width > 0, height > 0 else { return nil }
+
+        // Keep at most 80 frames and fit them inside the byte budget.
+        let step = max(1, Int((Double(count) / 80.0).rounded(.up)))
+        let kept = (count + step - 1) / step
+        let longest = max(width, height)
+        var pixel = min(Double(maxPixel), longest)
+        let perFrame = (width * height * 4) * pow(pixel / longest, 2)
+        let total = perFrame * Double(kept)
+        if total > Double(budget) {
+            pixel = max(64, pixel * (Double(budget) / total).squareRoot())
+        }
+
+        let thumbOptions: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: Int(pixel),
+        ]
+        let options = thumbOptions as CFDictionary
+
+        var frames: [CGImage] = []
+        var delays: [Double] = []
+        frames.reserveCapacity(kept)
+        delays.reserveCapacity(kept)
+        var index = 0
+        while index < count {
+            let end = min(count, index + step)
+            var delay = 0.0
+            for i in index..<end { delay += frameDelay(source, i) }
+            if let frame = CGImageSourceCreateThumbnailAtIndex(source, index, options) {
+                frames.append(frame)
+                delays.append(delay)
+            } else if !delays.isEmpty {
+                delays[delays.count - 1] += delay
+            }
+            index = end
+        }
+        guard !frames.isEmpty else { return nil }
+        return GIFAnimation(frames: frames, delays: delays)
+    }
+
+    private static func frameDelay(_ source: CGImageSource, _ index: Int) -> Double {
+        guard let props = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any] else { return 0.1 }
+        var value: Double?
+        if let gif = props[kCGImagePropertyGIFDictionary] as? [CFString: Any] {
+            value = (gif[kCGImagePropertyGIFUnclampedDelayTime] as? NSNumber)?.doubleValue
+                ?? (gif[kCGImagePropertyGIFDelayTime] as? NSNumber)?.doubleValue
+        } else if let webp = props[kCGImagePropertyWebPDictionary] as? [CFString: Any] {
+            value = (webp[kCGImagePropertyWebPUnclampedDelayTime] as? NSNumber)?.doubleValue
+                ?? (webp[kCGImagePropertyWebPDelayTime] as? NSNumber)?.doubleValue
+        }
+        guard let delay = value, delay >= 0.02 else { return 0.1 }
+        return delay
+    }
+}
+
+/// Fetches and decodes GIFs. URLCache is disabled app-wide, so this keeps a small RAM cache.
+/// NSCache is thread-safe, so views can read hits synchronously.
+final class GIFFrameCache: @unchecked Sendable {
+    static let shared = GIFFrameCache()
+    let storage = NSCache<NSString, GIFAnimation>()
+
+    private init() {
+        storage.totalCostLimit = 48 * 1024 * 1024
+        storage.countLimit = 60
+    }
+
+    static func key(_ raw: String, _ maxPixel: Int) -> String { "\(maxPixel)|\(raw)" }
+
+    func get(_ raw: String, maxPixel: Int) -> GIFAnimation? {
+        storage.object(forKey: GIFFrameCache.key(raw, maxPixel) as NSString)
+    }
+}
+
+@MainActor
+final class GIFLoader {
+    static let shared = GIFLoader()
+
+    private let cache = GIFFrameCache.shared.storage
+    private var inflight: [String: Task<GIFAnimation?, Never>] = [:]
+    private let session: URLSession
+
+    private init() {
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.timeoutIntervalForRequest = 15
+        config.timeoutIntervalForResource = 30
+        config.httpMaximumConnectionsPerHost = 6
+        session = URLSession(configuration: config)
+    }
+
+    func load(_ raw: String, maxPixel: Int, budget: Int) async -> GIFAnimation? {
+        let k = GIFFrameCache.key(raw, maxPixel)
+        if let hit = cache.object(forKey: k as NSString) { return hit }
+        if let running = inflight[k] { return await running.value }
+        guard let url = URL(string: raw), let scheme = url.scheme?.lowercased(),
+              scheme == "https" || scheme == "http" else { return nil }
+        let session = self.session
+        let task = Task<GIFAnimation?, Never> {
+            guard let (data, response) = try? await session.data(from: url),
+                  let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+                  !data.isEmpty, data.count <= 12 * 1024 * 1024 else { return nil }
+            return await Task.detached(priority: .userInitiated) {
+                GIFDecoder.decode(data, maxPixel: maxPixel, budget: budget)
+            }.value
+        }
+        inflight[k] = task
+        let result = await task.value
+        inflight[k] = nil
+        if let result { cache.setObject(result, forKey: k as NSString, cost: result.cost) }
+        return result
+    }
+}
+
+final class GIFLayerView: UIView {
+    private var animation: GIFAnimation?
+    private var playing = true
+    private var observer: NSObjectProtocol?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        layer.masksToBounds = true
+        observer = NotificationCenter.default.addObserver(
+            forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.restart()
+        }
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    deinit {
+        if let observer { NotificationCenter.default.removeObserver(observer) }
+    }
+
+    func configure(_ next: GIFAnimation, fill: Bool, playing: Bool) {
+        layer.contentsGravity = fill ? .resizeAspectFill : .resizeAspect
+        guard animation !== next || self.playing != playing else { return }
+        animation = next
+        self.playing = playing
+        restart()
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window == nil { layer.removeAnimation(forKey: "gif") } else { restart() }
+    }
+
+    private func restart() {
+        layer.removeAnimation(forKey: "gif")
+        guard let animation else { return }
+        layer.contents = animation.frames[0]
+        guard playing, window != nil, animation.frames.count > 1, animation.duration > 0 else { return }
+        var times: [NSNumber] = [0]
+        var elapsed = 0.0
+        for delay in animation.delays {
+            elapsed += delay
+            times.append(NSNumber(value: min(1, elapsed / animation.duration)))
+        }
+        times[times.count - 1] = 1
+        let keyframes = CAKeyframeAnimation(keyPath: "contents")
+        keyframes.values = animation.frames
+        keyframes.keyTimes = times
+        keyframes.calculationMode = .discrete
+        keyframes.duration = animation.duration
+        keyframes.repeatCount = .infinity
+        keyframes.isRemovedOnCompletion = false
+        layer.add(keyframes, forKey: "gif")
+    }
+}

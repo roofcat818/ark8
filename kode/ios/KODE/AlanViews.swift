@@ -1023,7 +1023,7 @@ struct AlanRoomChatScreen: View {
                     }
                     if showGIF {
                         GIFDrawer { gif in
-                            let url = gif.previewUrl.isEmpty ? gif.mp4Url : gif.previewUrl
+                            let url = gif.sendURL
                             model.sendAlanRoomText(url, alan: alan, room: room, replyTo: replyTo?.id, gif: true)
                             replyTo = nil
                             showGIF = false

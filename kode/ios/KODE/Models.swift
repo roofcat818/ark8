@@ -447,6 +447,19 @@ struct GIFItem: Codable, Identifiable, Equatable {
     var previewUrl: String
     var mp4Url: String
     var title: String
+
+    /// Stored in the message. A plain https URL to the stable route also renders on Build 32.
+    var sendURL: String {
+        let raw = previewUrl.isEmpty ? mp4Url : previewUrl
+        if let id = GIFProxy.giphyID(in: raw) { return GIFProxy.stableURL(id: id) }
+        return raw
+    }
+
+    var thumbURL: String {
+        let raw = previewUrl.isEmpty ? mp4Url : previewUrl
+        if let id = GIFProxy.giphyID(in: raw) { return GIFProxy.stableURL(id: id, rendition: "100.webp") }
+        return GIFProxy.displayURL(raw)
+    }
 }
 
 struct IncomingBanner: Equatable {

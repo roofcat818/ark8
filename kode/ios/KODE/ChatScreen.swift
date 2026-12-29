@@ -1300,47 +1300,219 @@ struct GIFDrawer: View {
     var onPick: (GIFItem) -> Void
     @State private var query = ""
     @State private var items: [GIFItem] = []
+    @State private var searchSeq = 0
+    @State private var loading = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             TextField("GIF ara", text: $query)
                 .textInputAutocapitalization(.never)
-                .onSubmit { Task { items = await model.fetchGIFs(query: query) } }
+                .submitLabel(.search)
+                .onSubmit {
+                    let q = query
+                    Task { await search(q) }
+                }
             ScrollView {
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-                    ForEach(items) { item in
-                        Button {
-                            onPick(item)
-                        } label: {
-                            AsyncImage(url: URL(string: item.previewUrl)) { image in
-                                image.resizable().scaledToFill()
-                            } placeholder: {
-                                model.palette.elevated
-                            }
-                            .frame(height: 84)
-                            .clipped()
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                if items.isEmpty {
+                    Group {
+                        if loading {
+                            ProgressView()
+                        } else {
+                            Text("GIF bulunamadı")
+                                .font(.footnote)
+                                .foregroundStyle(model.palette.secondary)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 84)
+                } else {
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                        ForEach(items) { item in
+                            cell(item)
+                                .id(item.id)
                         }
                     }
                 }
             }
             .frame(maxHeight: 220)
+            Text("Powered by GIPHY")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(model.palette.secondary)
+                .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(12)
-        .task { items = await model.fetchGIFs(query: "") }
+        .task { await search("") }
+    }
+
+    private func cell(_ item: GIFItem) -> some View {
+        Button {
+            onPick(item)
+        } label: {
+            model.palette.elevated
+                .frame(maxWidth: .infinity)
+                .frame(height: 84)
+                .overlay {
+                    AnimatedGIFView(
+                        url: item.thumbURL,
+                        fallbackURL: GIFProxy.displayURL(item.sendURL),
+                        fill: true,
+                        maxPixel: 200,
+                        budget: 2 * 1024 * 1024,
+                        placeholder: model.palette.elevated,
+                        retryable: false
+                    )
+                    .allowsHitTesting(false)
+                }
+                .clipped()
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contentShape(Rectangle())
+        .accessibilityLabel(item.title.isEmpty ? "GIF" : item.title)
+    }
+
+    @MainActor
+    private func search(_ q: String) async {
+        searchSeq += 1
+        let seq = searchSeq
+        loading = true
+        let result = await model.fetchGIFs(query: q)
+        guard seq == searchSeq else { return }
+        loading = false
+        guard !Task.isCancelled else { return }
+        var seen = Set<String>()
+        items = result.filter { !$0.sendURL.isEmpty && seen.insert($0.id).inserted }
     }
 }
 
 struct GIFBubble: View {
     let url: String
     var body: some View {
-        AsyncImage(url: URL(string: GIFProxy.displayURL(url))) { image in
-            image.resizable().scaledToFit()
-        } placeholder: {
-            ProgressView()
+        AnimatedGIFView(url: GIFProxy.displayURL(url))
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
+}
+
+struct GIFLayerRepresentable: UIViewRepresentable {
+    let animation: GIFAnimation
+    let fill: Bool
+    let playing: Bool
+
+    func makeUIView(context: Context) -> GIFLayerView {
+        let view = GIFLayerView(frame: .zero)
+        view.configure(animation, fill: fill, playing: playing)
+        return view
+    }
+
+    func updateUIView(_ view: GIFLayerView, context: Context) {
+        view.configure(animation, fill: fill, playing: playing)
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: GIFLayerView, context: Context) -> CGSize? {
+        proposal.replacingUnspecifiedDimensions(by: CGSize(width: 120, height: 90))
+    }
+}
+
+/// Animated GIF with loading and failure states.
+struct AnimatedGIFView: View {
+    let url: String
+    var fallbackURL: String? = nil
+    var fill: Bool = false
+    var maxPixel: Int = 360
+    var budget: Int = 6 * 1024 * 1024
+    var placeholder: Color = Color.gray.opacity(0.15)
+    var retryable: Bool = true
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var animation: GIFAnimation?
+    @State private var loadedURL: String?
+    @State private var failed = false
+    @State private var attempt = 0
+
+    private var current: GIFAnimation? {
+        if loadedURL == url, let animation { return animation }
+        return GIFFrameCache.shared.get(url, maxPixel: maxPixel)
+    }
+
+    var body: some View {
+        ZStack { content }
+            .task(id: "\(attempt)|\(url)") { await load() }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if let current {
+            let layer = GIFLayerRepresentable(animation: current, fill: fill, playing: !reduceMotion)
+            if fill {
+                layer
+            } else {
+                let fitted = fittedSize(current.size)
+                layer.frame(width: fitted.width, height: fitted.height)
+            }
+        } else if failed {
+            failure
+        } else {
+            ZStack {
+                placeholder
+                ProgressView()
+            }
+            .frame(width: fill ? nil : 120, height: fill ? nil : 90)
         }
-        .frame(maxWidth: 180, maxHeight: 180)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func fittedSize(_ size: CGSize) -> CGSize {
+        guard size.width > 0, size.height > 0 else { return CGSize(width: 120, height: 90) }
+        let scale = min(180 / size.width, 180 / size.height)
+        return CGSize(width: max(40, size.width * scale), height: max(40, size.height * scale))
+    }
+
+    @ViewBuilder
+    private var failure: some View {
+        let label = ZStack {
+            placeholder
+            VStack(spacing: 4) {
+                Image(systemName: "photo.badge.exclamationmark")
+                    .font(.system(size: 18, weight: .medium))
+                if retryable {
+                    Text("GIF yüklenemedi")
+                        .font(.caption2.weight(.semibold))
+                    Text("Tekrar dene")
+                        .font(.caption2)
+                        .opacity(0.8)
+                }
+            }
+            .foregroundStyle(.secondary)
+            .padding(6)
+        }
+        if retryable {
+            Button {
+                failed = false
+                attempt += 1
+            } label: {
+                label
+                    .frame(width: 140, height: 100)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        } else {
+            label
+        }
+    }
+
+    @MainActor
+    private func load() async {
+        failed = false
+        var result = await GIFLoader.shared.load(url, maxPixel: maxPixel, budget: budget)
+        if result == nil, !Task.isCancelled, let fallbackURL, fallbackURL != url {
+            result = await GIFLoader.shared.load(fallbackURL, maxPixel: maxPixel, budget: budget)
+        }
+        guard !Task.isCancelled else { return }
+        if let result {
+            animation = result
+            loadedURL = url
+        } else {
+            failed = true
+        }
     }
 }
 

@@ -167,7 +167,7 @@ struct ThreadChatScreen: View {
                 }
                 if showGIF {
                     GIFDrawer { gif in
-                        let url = gif.previewUrl.isEmpty ? gif.mp4Url : gif.previewUrl
+                        let url = gif.sendURL
                         onSend(url, replyTo?.id, true)
                         replyTo = nil
                         showGIF = false
