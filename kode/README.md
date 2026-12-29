@@ -1,6 +1,6 @@
 # KODE
 
-KODE, kayıt gerektirmeyen, iz bırakmayan, neo-BBM esintili yerel bir iOS sohbet uygulamasıdır. Bu klasör `roofcat818/ark8` içindeki mevcut Flutter projesinden tamamen ayrıdır; KODE’nin tüm kodu, testleri ve belgeleri yalnızca `kode/` altındadır.
+KODE, kayıt gerektirmeyen, iz bırakmayan, neo-BBM esintili yerel bir iOS sohbet uygulamasıdır. KODE’nin tüm kodu, testleri ve belgeleri yalnızca `kode/` altındadır.
 
 ## Mimari
 
@@ -8,7 +8,6 @@ KODE, kayıt gerektirmeyen, iz bırakmayan, neo-BBM esintili yerel bir iOS sohbe
 | --- | --- |
 | `kode/ios` | Yerel SwiftUI istemci (iOS 17+). Kimlik, oturum ve kasa cihazda kalır. |
 | `kode/ios/Packages/KODECore` | Platformdan bağımsız kripto, dolgu, kör posta kutusu, ratchet ve imha motoru. |
-| `kode/relay-server` | Sıfır log, yalnızca RAM, mühürlü gönderici rölesi (Node yedek). |
 | `kode/relay-worker` | Aynı sözleşme, Cloudflare Workers + Durable Objects + TURN. |
 
 ### Kimlik
@@ -28,25 +27,6 @@ Mesajlar ve arama kaydı Keychain korumalı simetrik anahtarla AES-GCM olarak sa
 
 ### Tuzak PIN ve Hesabı İmha Et
 Kilit ekranında tuzak PIN girilirse anahtarlar, sohbetler ve arama kaydı sessizce silinir; uygulama boş bir KODE olarak açılır. `Ayarlar` ekranındaki **Hesabı İmha Et** aynı imhayı onay penceresinden sonra çalıştırır: Keychain, kimlik, profil fotoğrafı, mesajlar, arama kaydı silinir, kör posta kutusu aboneliği kapanır ve sıfır kayıt açılış ekranına dönülür.
-
-## Röle sunucusunu çalıştırma
-
-```bash
-cd kode/relay-server
-npm install
-npm test
-npm run dev
-```
-
-Varsayılan adres: `ws://127.0.0.1:8080` (`PORT` veya `KODE_RELAY_PORT`). Durum sayfası: `GET /`. Sağlık kontrolü: `GET /health`. Davet: `POST /invite` ve `POST /invite/take`. Süreç IP, User-Agent veya başlık yazmaz; diske zarf yazmaz.
-
-Docker:
-
-```bash
-cd kode/relay-server
-docker build -t kode-relay .
-docker run --rm -p 8080:8080 kode-relay
-```
 
 ## Swift çekirdek testleri
 

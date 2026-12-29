@@ -1,18 +1,10 @@
 # KODE-local ignores. Do not rely on editing the repository root .gitignore.
-relay-server/node_modules/
-relay-server/dist/
-relay-server/coverage/
 relay-worker/node_modules/
 relay-worker/dist/
 relay-worker/.wrangler/
 ios/.build/
 ios/Packages/KODECore/.build/
 ios/DerivedData/
-desktop/node_modules/
-desktop/dist/
-desktop/dist-electron/
-desktop/release/
-desktop/swift-interop/.build/
 **/__pycache__/
 **/.DS_Store
 *.xcuserstate

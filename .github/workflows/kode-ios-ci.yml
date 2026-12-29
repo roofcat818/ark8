@@ -24,7 +24,7 @@ jobs:
     timeout-minutes: 15
     defaults:
       run:
-        working-directory: kode/relay-server
+        working-directory: kode/relay-worker
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -34,24 +34,15 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: kode/relay-server/package-lock.json
-
-      - name: Install relay dependencies
-        run: npm ci || npm install
-
-      - name: Run relay tests
-        run: npm test
+          cache-dependency-path: kode/relay-worker/package-lock.json
 
       - name: Install worker dependencies
-        working-directory: kode/relay-worker
         run: npm ci || npm install
 
       - name: Typecheck worker
-        working-directory: kode/relay-worker
         run: npm run typecheck
 
       - name: Run worker tests
-        working-directory: kode/relay-worker
         run: npm test
 
   ios:

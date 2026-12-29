@@ -1,22 +1,21 @@
-import { defineWorkersConfig } from "@cloudflare/vitest-pool-workers/config";
+import { cloudflareTest } from "@cloudflare/vitest-plugin";
+import { defineConfig } from "vitest/config";
 
-export default defineWorkersConfig({
-  test: {
-    fileParallelism: false,
-    poolOptions: {
-      workers: {
-        isolatedStorage: false,
-        singleWorker: true,
-        wrangler: { configPath: "./wrangler.jsonc" },
-        miniflare: {
-          bindings: {
-            ALLOW_DEBUG_STATS: "1",
-            TEST_NO_KEEPALIVE: "1",
-            GIF_PROXY_SECRET: "gif-test-secret",
-            ALLOWED_COUNTRIES: "TR",
-          },
+export default defineConfig({
+  plugins: [
+    cloudflareTest({
+      wrangler: { configPath: "./wrangler.jsonc" },
+      miniflare: {
+        bindings: {
+          ALLOW_DEBUG_STATS: "1",
+          TEST_NO_KEEPALIVE: "1",
+          GIF_PROXY_SECRET: "gif-test-secret",
+          ALLOWED_COUNTRIES: "TR",
         },
       },
-    },
+    }),
+  ],
+  test: {
+    fileParallelism: false,
   },
 });

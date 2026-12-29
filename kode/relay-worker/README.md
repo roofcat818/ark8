@@ -2,8 +2,6 @@
 
 Zero-log, RAM-only, E2EE-opaque relay on Cloudflare Workers + Durable Objects (free plan). Message bytes stay in Durable Object RAM. SQLite-backed Durable Objects are declared only because the free plan requires `new_sqlite_classes`; this Worker never writes envelope, invite, handshake, or call media bytes to storage, KV, or logs.
 
-The existing Node relay in `kode/relay-server/` stays available as a fallback.
-
 ## What clients use
 
 Same HTTPS routes as the Node relay:

@@ -14,21 +14,6 @@ build/
 *.dSYM.zip
 *.dSYM
 
-# Flutter
-mobile/.flutter-plugins
-mobile/.flutter-plugins-dependencies
-mobile/.metadata
-mobile/ios/Pods/
-mobile/ios/.symlinks/
-mobile/ios/Flutter/Flutter.framework
-mobile/ios/Flutter/Flutter.podspec
-mobile/android/.gradle/
-mobile/android/local.properties
-mobile/android/app/debug
-mobile/android/app/profile
-mobile/android/app/release
-mobile/**/GeneratedPluginRegistrant.*
-
 # Secrets and local runtime
 .env
 .env.*
@@ -39,10 +24,6 @@ certs/
 *.key
 *.jks
 *.keystore
-!mobile/android/app/ark8-beta.jks
-!kode/android/app/kode-release.jks
-mobile/android/key.properties
-relay/data/
 coverage/
 
 # IDE
