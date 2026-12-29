@@ -15,6 +15,7 @@ export interface Env {
   SFU_APP_TOKEN?: string;
   GIF_PROXY_SECRET?: string;
   GIF_PROVIDER?: string;
+  GIPHY_API_KEY?: string;
   KLIPY_API_KEY?: string;
   KODE_PUBLIC_BASE?: string;
   ALLOW_DEBUG_STATS?: string;

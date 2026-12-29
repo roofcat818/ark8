@@ -1,4 +1,4 @@
-import { GIF_MAX_BYTES, GIF_PROXY_TTL_SEC } from "./constants";
+import { GIF_MAX_BYTES, GIF_PROXY_TTL_SEC, GIPHY_MEDIA_CACHE_SEC, GIPHY_MEDIA_MEMORY_BYTES } from "./constants";
 import type { Env } from "./env";
 import { MemoryCache } from "./cache";
 
@@ -7,6 +7,9 @@ export interface GifItem {
   previewUrl: string;
   mp4Url: string;
   title: string;
+  giphyId?: string;
+  stableUrl?: string;
+  thumbUrl?: string;
 }
 
 const gifBytes = new MemoryCache<{ bytes: Uint8Array; type: string }>(10 * 60 * 1000);
@@ -78,6 +81,18 @@ export async function proxiedGifURL(env: Env, publicBase: string, source: string
 export async function rewriteGifItems(env: Env, publicBase: string, items: GifItem[]): Promise<GifItem[]> {
   const out: GifItem[] = [];
   for (const item of items) {
+    if (isGiphyId(item.id) && isGiphySource(item.previewUrl || item.mp4Url)) {
+      const stableUrl = giphyStableURL(publicBase, item.id, "200.gif");
+      out.push({
+        ...item,
+        giphyId: item.id,
+        stableUrl,
+        thumbUrl: giphyStableURL(publicBase, item.id, "100.webp"),
+        previewUrl: stableUrl,
+        mp4Url: giphyStableURL(publicBase, item.id, "200.mp4"),
+      });
+      continue;
+    }
     out.push({
       ...item,
       previewUrl: await proxiedGifURL(env, publicBase, item.previewUrl),
@@ -119,18 +134,156 @@ export async function proxyGifFile(env: Env, url: URL, fetchImpl: typeof fetch =
   }
 }
 
+export const GIPHY_ROUTE_PREFIX = "/v1/gif/giphy/";
+const GIPHY_ID = /^[A-Za-z0-9]{1,64}$/;
+const GIPHY_RENDITIONS: Record<string, string> = {
+  "200.gif": "image/gif",
+  "200.webp": "image/webp",
+  "200.mp4": "video/mp4",
+  "200w.gif": "image/gif",
+  "200w.webp": "image/webp",
+  "100.gif": "image/gif",
+  "100.webp": "image/webp",
+};
+
+export function isGiphyId(id: string): boolean {
+  return GIPHY_ID.test(id);
+}
+
+export function giphyStableURL(publicBase: string, id: string, rendition = "200.gif"): string {
+  return `${publicBase.replace(/\/$/, "")}${GIPHY_ROUTE_PREFIX}${id}/${rendition}`;
+}
+
+export function parseGiphyRoute(path: string): { id: string; rendition: string } | null {
+  if (!path.startsWith(GIPHY_ROUTE_PREFIX)) return null;
+  const parts = path.slice(GIPHY_ROUTE_PREFIX.length).split("/");
+  if (parts.length !== 2) return null;
+  const [id, rendition] = parts as [string, string];
+  if (!isGiphyId(id) || !Object.prototype.hasOwnProperty.call(GIPHY_RENDITIONS, rendition)) return null;
+  return { id, rendition };
+}
+
+/** Bounded isolate-local cache; the Cache API is a no-op on workers.dev. */
+const giphyMemory = new Map<string, { bytes: Uint8Array; expiresAt: number }>();
+let giphyMemoryBytes = 0;
+
+function rememberGiphy(key: string, bytes: Uint8Array): void {
+  const prev = giphyMemory.get(key);
+  if (prev) {
+    giphyMemoryBytes -= prev.bytes.byteLength;
+    giphyMemory.delete(key);
+  }
+  giphyMemory.set(key, { bytes, expiresAt: Date.now() + GIPHY_MEDIA_CACHE_SEC * 1000 });
+  giphyMemoryBytes += bytes.byteLength;
+  while (giphyMemoryBytes > GIPHY_MEDIA_MEMORY_BYTES) {
+    const first = giphyMemory.keys().next().value;
+    if (first === undefined) break;
+    giphyMemoryBytes -= giphyMemory.get(first)!.bytes.byteLength;
+    giphyMemory.delete(first);
+  }
+}
+
+function giphyResponse(bytes: Uint8Array, type: string): Response {
+  return new Response(bytes, {
+    status: 200,
+    headers: {
+      "content-type": type,
+      "content-length": String(bytes.byteLength),
+      "cache-control": `public, max-age=${GIPHY_MEDIA_CACHE_SEC}`,
+      "x-content-type-options": "nosniff",
+    },
+  });
+}
+
+function edgeCache(): Cache | null {
+  try {
+    return typeof caches !== "undefined" ? caches.default : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function serveGiphyMedia(
+  url: URL,
+  fetchImpl: typeof fetch = fetch,
+  ctx?: ExecutionContext,
+): Promise<Response> {
+  const route = parseGiphyRoute(url.pathname);
+  if (!route) return json(400, { ok: false, c: "gif_route" });
+  const { id, rendition } = route;
+  const type = GIPHY_RENDITIONS[rendition]!;
+  const key = `${id}/${rendition}`;
+
+  const hit = giphyMemory.get(key);
+  if (hit && hit.expiresAt > Date.now()) return giphyResponse(hit.bytes, type);
+
+  const cache = edgeCache();
+  const cacheKey = new Request(`${url.origin}${GIPHY_ROUTE_PREFIX}${key}`);
+  if (cache) {
+    try {
+      const cached = await cache.match(cacheKey);
+      if (cached) {
+        const bytes = new Uint8Array(await cached.arrayBuffer());
+        rememberGiphy(key, bytes);
+        return giphyResponse(bytes, type);
+      }
+    } catch {
+      // Cache misses and cache failures both fall through to upstream.
+    }
+  }
+
+  try {
+    const upstream = await fetchImpl(`https://media.giphy.com/media/${id}/${rendition}`, {
+      headers: { accept: type },
+      redirect: "manual",
+      cf: { cacheEverything: true, cacheTtlByStatus: { "200-299": GIPHY_MEDIA_CACHE_SEC, "404": 60, "500-599": 0 } },
+    });
+    if (upstream.status === 404) return json(404, { ok: false, c: "gif_not_found" });
+    if (!upstream.ok) return json(502, { ok: false, c: "gif_upstream" });
+    const upstreamType = (upstream.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
+    if (upstreamType !== type) return json(415, { ok: false, c: "gif_type" });
+    const length = Number(upstream.headers.get("content-length") ?? "0");
+    if (length > GIF_MAX_BYTES) return json(413, { ok: false, c: "too_large" });
+    const bytes = new Uint8Array(await upstream.arrayBuffer());
+    if (bytes.byteLength === 0) return json(502, { ok: false, c: "gif_upstream" });
+    if (bytes.byteLength > GIF_MAX_BYTES) return json(413, { ok: false, c: "too_large" });
+    rememberGiphy(key, bytes);
+    if (cache) {
+      const put = cache.put(cacheKey, giphyResponse(bytes, type)).catch(() => undefined);
+      if (ctx) ctx.waitUntil(put);
+      else await put;
+    }
+    return giphyResponse(bytes, type);
+  } catch {
+    return json(502, { ok: false, c: "gif_upstream" });
+  }
+}
+
+// Temporary fallback until the GIPHY_API_KEY secret is set on the Worker.
+const GIPHY_FALLBACK_KEY = "sXpGFDGZs0Dv1mmNFvYaGUvYwKX0PWIh";
+
+export function giphyApiKey(env: Env): string {
+  return env.GIPHY_API_KEY?.trim() || GIPHY_FALLBACK_KEY;
+}
+
+function isGiphySource(raw: string): boolean {
+  const url = raw ? isAllowedGifURL(raw) : null;
+  return !!url && isAllowedGifHost(url.hostname, "giphy");
+}
+
 export async function searchGifs(env: Env, query: string, fetchImpl: typeof fetch = fetch): Promise<GifItem[]> {
   const provider = (env.GIF_PROVIDER ?? "giphy").trim().toLowerCase();
   if (provider === "klipy" && env.KLIPY_API_KEY?.trim()) {
     return searchKlipy(env.KLIPY_API_KEY.trim(), query, fetchImpl);
   }
-  return searchGiphy(query, fetchImpl);
+  return searchGiphy(giphyApiKey(env), query, fetchImpl);
 }
 
-async function searchGiphy(query: string, fetchImpl: typeof fetch): Promise<GifItem[]> {
+async function searchGiphy(apiKey: string, query: string, fetchImpl: typeof fetch): Promise<GifItem[]> {
+  const k = encodeURIComponent(apiKey);
   const endpoint = query
-    ? `https://api.giphy.com/v1/gifs/search?api_key=sXpGFDGZs0Dv1mmNFvYaGUvYwKX0PWIh&q=${encodeURIComponent(query)}&limit=24&rating=pg`
-    : "https://api.giphy.com/v1/gifs/trending?api_key=sXpGFDGZs0Dv1mmNFvYaGUvYwKX0PWIh&limit=24&rating=pg";
+    ? `https://api.giphy.com/v1/gifs/search?api_key=${k}&q=${encodeURIComponent(query)}&limit=24&rating=pg`
+    : `https://api.giphy.com/v1/gifs/trending?api_key=${k}&limit=24&rating=pg`;
   const upstream = await fetchImpl(endpoint);
   if (!upstream.ok) return [];
   const payload = (await upstream.json()) as {

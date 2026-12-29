@@ -51,7 +51,7 @@ import {
   type PushPrefs,
 } from "./apns";
 import { regionAllowed } from "./geo";
-import { proxyGifFile, rewriteGifItems, searchGifs, type GifItem } from "./gif";
+import { GIPHY_ROUTE_PREFIX, proxyGifFile, rewriteGifItems, searchGifs, serveGiphyMedia, type GifItem } from "./gif";
 import { AccountDirectory } from "./accounts";
 import { RelayHubV3 } from "./hub";
 import { NonceCache, TokenBucket } from "./limits";
@@ -74,6 +74,7 @@ const callBuckets = new TokenBucket(50, 400);
 const turnBuckets = new TokenBucket(0.3, 12);
 const sfuBuckets = new TokenBucket(4, 40);
 const gifBuckets = new TokenBucket(8, 60);
+const giphyMediaBuckets = new TokenBucket(16, 180);
 const nonces = new NonceCache();
 
 const PUBLIC_GET = new Set([
@@ -129,7 +130,7 @@ const HUB_PATHS = new Set([
 ]);
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     const path = url.pathname === "" ? "/" : url.pathname;
     const ipKey = ipBucketKey(request);
@@ -167,6 +168,11 @@ export default {
 
     if (!regionAllowed(request, env)) {
       return json(451, { ok: false, c: "region_not_allowed" });
+    }
+
+    if (request.method === "GET" && path.startsWith(GIPHY_ROUTE_PREFIX)) {
+      if (!(await allowGiphyMedia(env, ipKey))) return json(429, { ok: false, c: "rate_limited" });
+      return serveGiphyMedia(url, fetch, ctx);
     }
 
     if (!(await allowIp(env, ipKey))) {
@@ -1199,6 +1205,15 @@ async function readBody(request: Request, maxBytes: number): Promise<ArrayBuffer
 function ipBucketKey(request: Request): string {
   const ip = request.headers.get("cf-connecting-ip") ?? "local";
   return ip;
+}
+
+/** GIF media gets its own budget so a picker full of thumbnails can't starve messaging. */
+async function allowGiphyMedia(env: Env, key: string): Promise<boolean> {
+  if (env.IP_LIMITER) {
+    const result = await env.IP_LIMITER.limit({ key: `giphy:${key}` });
+    if (!result.success) return false;
+  }
+  return giphyMediaBuckets.take(`giphy:${key}`);
 }
 
 async function allowIp(env: Env, key: string): Promise<boolean> {

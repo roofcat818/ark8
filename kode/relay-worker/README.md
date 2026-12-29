@@ -26,7 +26,7 @@ New routes:
 
 `ALLOWED_COUNTRIES` defaults to `TR`. Empty means allow all. Non-matching `request.cf.country` gets HTTP 451 `region_not_allowed`, except `/health`. Create R2 bucket `kode-feed` and bind it as `FEED_BUCKET` before deploy.
 
-SFU secrets: `SFU_APP_ID`, `SFU_APP_TOKEN`. Missing secrets return `sfu_unavailable` and clients keep the P2P path. Optional `GIF_PROVIDER=klipy` plus `KLIPY_API_KEY`.
+SFU secrets: `SFU_APP_ID`, `SFU_APP_TOKEN`. Missing secrets return `sfu_unavailable` and clients keep the P2P path. GIPHY secret: `GIPHY_API_KEY`. Stable GIF media: `GET /v1/gif/giphy/<id>/<rendition>`. Optional `GIF_PROVIDER=klipy` plus `KLIPY_API_KEY`.
 
 Mutating routes and `/v1/ws` require the client's Ed25519 identity signature:
 
