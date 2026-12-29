@@ -23,33 +23,34 @@ enum KODERadius {
 }
 
 enum KODEType {
-    static let display = Font.system(.largeTitle, design: .rounded).weight(.bold)
-    static let title = Font.system(.title2, design: .rounded).weight(.semibold)
-    static let headline = Font.system(.headline)
-    static let body = Font.system(.body)
-    static let caption = Font.system(.subheadline)
-    static let micro = Font.system(.caption2).weight(.medium)
+    static let display = KozFont.display(28, relativeTo: .largeTitle)
+    static let title = KozFont.display(22, relativeTo: .title2)
+    static let headline = KozFont.body(16, weight: .semibold, relativeTo: .headline)
+    static let body = KozFont.body(15, relativeTo: .body)
+    static let caption = KozFont.body(13.5, relativeTo: .subheadline)
+    static let micro = KozFont.body(11, weight: .medium, relativeTo: .caption2)
+    static let mono = KozFont.mono(11)
 }
 
+/// Kat izli sohbet balonu: gönderen tarafın alt köşesi keskin.
 struct KODEBubbleShape: Shape {
     var outgoing: Bool
 
     func path(in rect: CGRect) -> Path {
-        let radius: CGFloat = 20
-        var path = Path(roundedRect: rect, cornerRadius: radius)
-        if outgoing {
-            path.addRect(CGRect(x: rect.maxX - radius, y: rect.minY, width: radius, height: radius))
-        } else {
-            path.addRect(CGRect(x: rect.minX, y: rect.minY, width: radius, height: radius))
-        }
-        return path
+        UnevenRoundedRectangle(
+            topLeadingRadius: 20,
+            bottomLeadingRadius: outgoing ? 20 : 5,
+            bottomTrailingRadius: outgoing ? 5 : 20,
+            topTrailingRadius: 20,
+            style: .continuous
+        ).path(in: rect)
     }
 }
 
 struct KODEAurora: View {
     var body: some View {
         LinearGradient(
-            colors: [Color(hex: "2DD4BF").opacity(0.16), Color(hex: "14B8A6").opacity(0.08), Color.clear],
+            colors: [Koz.ember.opacity(0.14), Koz.apricot.opacity(0.06), Color.clear],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )
@@ -71,9 +72,8 @@ struct KODELogo: View {
             .clipShape(RoundedRectangle(cornerRadius: size * 0.223, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: size * 0.223, style: .continuous)
-                    .stroke(Color(hex: "34D399").opacity(0.55), lineWidth: max(0.8, size * 0.035))
+                    .stroke(Koz.lineStrong.opacity(0.8), lineWidth: max(0.8, size * 0.035))
             )
-            .shadow(color: Color(hex: "34D399").opacity(0.38), radius: size * 0.16, y: 0)
             .accessibilityHidden(true)
     }
 }
@@ -94,7 +94,7 @@ struct KODEWordmark: View {
         HStack(spacing: 8) {
             KODELogo(size: markSize)
             Text("KODE")
-                .font(.system(size: markSize * 0.62, weight: .bold, design: .rounded))
+                .font(KozFont.display(markSize * 0.62))
                 .foregroundStyle(model.palette.text)
                 .tracking(0.6)
         }
@@ -150,10 +150,10 @@ struct KODESectionHeader: View {
 
     var body: some View {
         Text(title)
-            .font(KODEType.micro.weight(.semibold))
-            .foregroundStyle(model.palette.secondary)
+            .font(KozFont.mono(10.5, weight: .semibold))
+            .foregroundStyle(Koz.dim)
             .textCase(.uppercase)
-            .tracking(0.6)
+            .tracking(1.2)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 4)
     }
@@ -170,12 +170,7 @@ struct KODEGroupedCard<Content: View>: View {
             VStack(spacing: 0) {
                 content
             }
-            .background(model.palette.surface)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(model.palette.hairline, lineWidth: 1)
-            )
+            .kozCard(radius: 20)
         }
         .padding(.horizontal, 16)
         .padding(.bottom, KODESpace.listSection)
@@ -196,10 +191,7 @@ struct KODEChip: View {
     var action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            Text(title)
-        }
-        .buttonStyle(KODEPillButtonStyle(role: selected ? .primary : .secondary))
+        KozChip(title: title, selected: selected, action: action)
     }
 }
 
@@ -248,7 +240,7 @@ struct KODEScreenBackground: ViewModifier {
     @EnvironmentObject var model: AppModel
     func body(content: Content) -> some View {
         content
-            .background(model.palette.background.ignoresSafeArea())
+            .background(KozBackdrop())
     }
 }
 
@@ -262,19 +254,12 @@ struct KCloseButton: View {
             if let action { action() } else { dismiss() }
         } label: {
             Image(systemName: "xmark")
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(Color(hex: "07080C"))
-                .frame(width: 32, height: 32)
-                .background(
-                    LinearGradient(
-                        colors: [Color(hex: "6EE7A8"), Color(hex: "2DD4BF")],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .clipShape(Circle())
-                .overlay(Circle().stroke(Color.white.opacity(0.35), lineWidth: 1))
-                .shadow(color: Color(hex: "2DD4BF").opacity(0.45), radius: 6)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(Koz.paper)
+                .frame(width: 34, height: 34)
+                .background(Circle().fill(Koz.layer.opacity(0.94)))
+                .overlay(Circle().stroke(Koz.lineStrong, lineWidth: 1))
+                .contentShape(Circle())
         }
         .buttonStyle(KODEPressButtonStyle())
         .accessibilityLabel("Kapat")
@@ -352,9 +337,9 @@ struct KODEPillButtonStyle: ButtonStyle {
 
     private var foreground: Color {
         switch role {
-        case .primary: return Color(hex: "07120C")
+        case .primary: return Color(hex: "1E1420")
         case .secondary: return model.palette.text
-        case .accentTint: return Color(hex: "6EE7A8")
+        case .accentTint: return Koz.emberSoft
         case .destructive: return model.palette.danger
         case .destructiveFilled: return .white
         }
@@ -365,7 +350,7 @@ struct KODEPillButtonStyle: ButtonStyle {
         switch role {
         case .primary:
             LinearGradient(
-                colors: [Color(hex: "34D399"), model.palette.accent],
+                colors: [Color(hex: "FFB36B"), model.palette.accent],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
@@ -389,7 +374,7 @@ struct KODEPillButtonStyle: ButtonStyle {
 
     private var borderColor: Color {
         switch role {
-        case .primary: return Color(hex: "6EE7A8").opacity(0.45)
+        case .primary: return Color(hex: "FFB36B").opacity(0.45)
         case .secondary: return model.palette.hairline
         case .accentTint: return model.palette.accent.opacity(0.4)
         case .destructive: return model.palette.danger.opacity(0.45)
@@ -403,23 +388,23 @@ struct KODEPrimaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(KODEType.headline)
-            .foregroundStyle(Color(hex: "07120C"))
+            .foregroundStyle(Color(hex: "1E1420"))
             .frame(maxWidth: .infinity, minHeight: 50)
             .padding(.horizontal, 18)
             .background(
                 LinearGradient(
-                    colors: [Color(hex: "34D399"), model.palette.accent],
+                    colors: [Color(hex: "FFB36B"), model.palette.accent],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
             )
-            .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
+            .clipShape(Koz.fold(15, sharp: 5))
             .overlay(
-                RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous)
-                    .stroke(Color(hex: "6EE7A8").opacity(0.42), lineWidth: 1)
+                Koz.fold(15, sharp: 5)
+                    .stroke(Color(hex: "FFB36B").opacity(0.42), lineWidth: 1)
             )
             .shadow(color: model.palette.accent.opacity(0.24), radius: 10, y: 4)
-            .contentShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
+            .contentShape(Koz.fold(15, sharp: 5))
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
             .opacity(configuration.isPressed ? 0.88 : 1)
             .animation(.spring(response: 0.22, dampingFraction: 0.78), value: configuration.isPressed)
@@ -435,12 +420,12 @@ struct KODESecondaryButtonStyle: ButtonStyle {
             .frame(maxWidth: .infinity, minHeight: 50)
             .padding(.horizontal, 18)
             .background(model.palette.elevated)
-            .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
+            .clipShape(Koz.fold(15, sharp: 5))
             .overlay(
-                RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous)
+                Koz.fold(15, sharp: 5)
                     .stroke(model.palette.hairline, lineWidth: 1)
             )
-            .contentShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
+            .contentShape(Koz.fold(15, sharp: 5))
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
             .opacity(configuration.isPressed ? 0.88 : 1)
             .animation(.spring(response: 0.22, dampingFraction: 0.78), value: configuration.isPressed)
@@ -461,12 +446,12 @@ struct KODEDestructiveButtonStyle: ButtonStyle {
                     model.palette.danger.opacity(0.14)
                 }
             )
-            .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
+            .clipShape(Koz.fold(15, sharp: 5))
             .overlay(
-                RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous)
+                Koz.fold(15, sharp: 5)
                     .stroke(model.palette.danger.opacity(0.45), lineWidth: 1)
             )
-            .contentShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
+            .contentShape(Koz.fold(15, sharp: 5))
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
             .opacity(configuration.isPressed ? 0.88 : 1)
             .animation(.spring(response: 0.22, dampingFraction: 0.78), value: configuration.isPressed)
@@ -498,31 +483,7 @@ struct KODEIconButton: View {
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: systemName)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(filled ? Color(hex: "07120C") : model.palette.text)
-                .frame(width: 44, height: 44)
-                .background(
-                    Group {
-                        if filled {
-                            LinearGradient(
-                                colors: [Color(hex: "34D399"), model.palette.accent],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        } else {
-                            model.palette.elevated
-                        }
-                    }
-                )
-                .clipShape(Circle())
-                .overlay(
-                    Circle().stroke(
-                        filled ? Color(hex: "6EE7A8").opacity(0.42) : model.palette.hairline,
-                        lineWidth: 1
-                    )
-                )
-                .contentShape(Circle())
+            KozIconTile(icon: systemName, side: 42, filled: filled)
         }
         .buttonStyle(KODEPressButtonStyle())
     }
@@ -540,24 +501,24 @@ struct KODECallControlVisual: View {
             ZStack(alignment: .topTrailing) {
                 Image(systemName: icon)
                     .font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(active ? Color(hex: "6EE7A8") : model.palette.text)
+                    .foregroundStyle(active ? Koz.onEmber : model.palette.text)
                     .frame(width: 52, height: 52)
                     .background(
                         active
-                            ? model.palette.accent.opacity(0.24)
+                            ? Koz.paper
                             : model.palette.elevated.opacity(0.92)
                     )
-                    .clipShape(Circle())
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .overlay(
-                        Circle().stroke(
-                            active ? model.palette.accent.opacity(0.55) : model.palette.hairline,
+                        RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(
+                            active ? Koz.paper : Koz.lineStrong,
                             lineWidth: 1
                         )
                     )
                 if badgeCount > 0 {
                     Text(badgeCount > 99 ? "99+" : "\(badgeCount)")
                         .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(Color(hex: "07120C"))
+                        .foregroundStyle(Color(hex: "1E1420"))
                         .padding(.horizontal, 5)
                         .padding(.vertical, 2)
                         .background(model.palette.accent)
@@ -567,7 +528,7 @@ struct KODECallControlVisual: View {
             }
             Text(title)
                 .font(KODEType.micro)
-                .foregroundStyle(active ? Color(hex: "6EE7A8") : model.palette.text.opacity(0.9))
+                .foregroundStyle(active ? Koz.paper : model.palette.text.opacity(0.9))
                 .lineLimit(1)
                 .minimumScaleFactor(0.82)
         }
@@ -689,13 +650,13 @@ struct KButton: View {
             .padding(.horizontal, 18)
             .foregroundStyle(foreground)
             .background(background)
-            .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
+            .clipShape(Koz.fold(15, sharp: 5))
             .overlay(
-                RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous)
+                Koz.fold(15, sharp: 5)
                     .stroke(borderColor, lineWidth: 1)
             )
             .shadow(color: kind == .primary ? model.palette.accent.opacity(0.24) : .clear, radius: 10, y: 4)
-            .contentShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
+            .contentShape(Koz.fold(15, sharp: 5))
         }
         .disabled(disabled || busy)
         .opacity(disabled ? 0.45 : 1)
@@ -704,7 +665,7 @@ struct KButton: View {
 
     private var foreground: Color {
         switch kind {
-        case .primary: return Color(hex: "07120C")
+        case .primary: return Color(hex: "1E1420")
         case .secondary: return model.palette.text
         case .destructive: return model.palette.danger
         }
@@ -715,7 +676,7 @@ struct KButton: View {
         switch kind {
         case .primary:
             LinearGradient(
-                colors: [Color(hex: "34D399"), model.palette.accent],
+                colors: [Color(hex: "FFB36B"), model.palette.accent],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
@@ -731,7 +692,7 @@ struct KButton: View {
 
     private var borderColor: Color {
         switch kind {
-        case .primary: return Color(hex: "6EE7A8").opacity(0.42)
+        case .primary: return Color(hex: "FFB36B").opacity(0.42)
         case .secondary: return model.palette.hairline
         case .destructive: return model.palette.danger.opacity(0.45)
         }
@@ -778,7 +739,7 @@ struct KODEPulseDot: View {
 
     var body: some View {
         Circle()
-            .fill(active ? model.palette.accent : model.palette.secondary)
+            .fill(active ? Koz.ok : model.palette.secondary)
             .frame(width: size, height: size)
             .overlay(Circle().stroke(model.palette.background, lineWidth: 2))
             .opacity(active && pulse ? 0.55 : 1)
@@ -829,7 +790,7 @@ struct KAvatar: View {
                         Circle()
                             .stroke(
                                 LinearGradient(
-                                    colors: [Color(hex: "6EE7A8"), Color(hex: "2DD4BF")],
+                                    colors: [Color(hex: "FFB36B"), Color(hex: "FF7A6B")],
                                     startPoint: .topLeading,
                                     endPoint: .bottomTrailing
                                 ),
@@ -869,7 +830,7 @@ struct KAvatar: View {
                     RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
                         .stroke(
                             speaking
-                                ? AnyShapeStyle(LinearGradient(colors: [Color(hex: "6EE7A8"), Color(hex: "2DD4BF")], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                ? AnyShapeStyle(LinearGradient(colors: [Color(hex: "FFB36B"), Color(hex: "FF7A6B")], startPoint: .topLeading, endPoint: .bottomTrailing))
                                 : AnyShapeStyle(model.palette.accent.opacity(0.35)),
                             lineWidth: speaking ? max(2.8, size * 0.08) : 1.5
                         )
@@ -1077,7 +1038,7 @@ struct KODESparkPillButtonStyle: ButtonStyle {
                     Capsule().fill(KODESparkPalette.gradient)
                 } else {
                     ZStack {
-                        Capsule().fill(Color(hex: "101218").opacity(0.88))
+                        Capsule().fill(Color(hex: "151A2C").opacity(0.88))
                         Capsule().fill(KODESparkPalette.softTintGradient)
                     }
                 }
@@ -1326,7 +1287,7 @@ struct SparkTopButton: View {
                         .foregroundStyle(.white)
                         .padding(.horizontal, 3.5)
                         .padding(.vertical, 1)
-                        .background(Color(hex: "07080C").opacity(0.94))
+                        .background(Color(hex: "0C0F1B").opacity(0.94))
                         .clipShape(Capsule())
                         .overlay(Capsule().stroke(KODESparkPalette.borderGradient, lineWidth: 0.85))
                         .padding(1)
@@ -1461,16 +1422,17 @@ struct NudgeSystemLine: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: sparkLine ? "sparkles" : "iphone.radiowaves.left.and.right")
+            Image(systemName: sparkLine ? "sparkles" : "bolt.fill")
                 .font(.caption.weight(.bold))
-                .foregroundStyle(sparkLine ? Color(hex: "F5B544") : model.palette.secondary)
+                .foregroundStyle(Koz.spark)
             Text(nudgeCaption)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(model.palette.secondary)
+                .font(KozFont.body(12, weight: .semibold, relativeTo: .caption))
+                .foregroundStyle(Koz.spark)
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 7)
-        .background(Capsule().fill(model.palette.surface))
+        .padding(.vertical, 6)
+        .background(Capsule().fill(Koz.spark.opacity(0.12)))
+        .overlay(Capsule().stroke(Koz.spark.opacity(0.35), lineWidth: 1))
         .frame(maxWidth: .infinity)
     }
 
@@ -1567,11 +1529,6 @@ struct KODECard<Content: View>: View {
     var body: some View {
         content
             .padding(KODESpace.md)
-            .background(model.palette.surface)
-            .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous)
-                    .stroke(model.palette.hairline.opacity(0.7), lineWidth: 0.6)
-            )
+            .kozCard(radius: 20, folded: true)
     }
 }

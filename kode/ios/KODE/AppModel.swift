@@ -20,7 +20,21 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var contacts: [Contact] = []
     @Published var messages: [ChatMessage] = []
     @Published var calls: [CallRecord] = []
-    @Published var selectedTab = 0
+    @Published var selectedTab = 0 {
+        didSet {
+            // Eski "Kişiler" sekmesi (1) artık Sohbetler içindeki Kişiler bölümüdür.
+            if selectedTab == 1 {
+                chatsHubSection = .people
+                selectedTab = 0
+            }
+        }
+    }
+    @Published var chatsHubSection: ChatsHubSection = .messages
+    @Published var chatsHubQuery = ""
+    @Published var worldHubSection: WorldHubSection = .feed
+    @Published var showOwnProfileCard = false
+    @Published var showsAlanList = true
+    @Published var alanCreateRequest = 0
     @Published var viewingAlanID: String?
     @Published var viewingAlanDetail = false
     @Published var scrollToTopTick = 0
@@ -95,7 +109,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var callConnectedAt: Date?
     @Published var showGIFDrawer = false
     @Published var activeChatID: String?
-    @Published var pendingOpenChatID: String?
+    @Published var pendingOpenChatID: String? {
+        didSet { if pendingOpenChatID != nil { chatsHubSection = .messages } }
+    }
     @Published var pendingFeedQuote: FeedQuoteWire?
     @Published var sparkCount = 0
     /// Exact Spark balance in fifths of a point (KODE World Sparks add 1 fifth = 0,2 each).
@@ -149,8 +165,12 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     var memberAvatarPreset: [String: String] = UserDefaults.standard.dictionary(forKey: "kode.memberAvatarPreset") as? [String: String] ?? [:]
     var memberAvatarFrame: [String: String] = UserDefaults.standard.dictionary(forKey: "kode.memberAvatarFrame") as? [String: String] ?? [:]
     @Published var sparkCollectTick = 0
-    @Published var pendingOpenGroupID: String?
-    @Published var pendingOpenAlanID: String?
+    @Published var pendingOpenGroupID: String? {
+        didSet { if pendingOpenGroupID != nil { chatsHubSection = .messages } }
+    }
+    @Published var pendingOpenAlanID: String? {
+        didSet { if pendingOpenAlanID != nil { showsAlanList = false } }
+    }
     @Published var pendingOpenRoomID: String?
     @Published var callMinimized = false
     @Published var chatLastRead: [String: Date] = [:]
@@ -178,7 +198,6 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var conversationChromeIDs: Set<String> = []
     var hidesTabBar: Bool {
         !conversationChromeIDs.isEmpty
-            || (activeCall != nil && !callMinimized && !isAlanHangout)
             || showsExpandedAlanMasa
     }
 
@@ -590,7 +609,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         toast = "Davet kartı: \(style.title)"
     }
 
-    private func resolvedPersonID(personID: String?, name: String, callIdentity: String?) -> String? {
+    func resolvedPersonID(personID: String?, name: String, callIdentity: String?) -> String? {
         if let personID, !personID.isEmpty { return personID }
         if let callIdentity {
             if callIdentity == localCallIdentity { return kodeID }
@@ -3981,6 +4000,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         case PushNotificationKind.dm.rawValue, PushNotificationKind.voice.rawValue,
              PushNotificationKind.nudge.rawValue, PushNotificationKind.group.rawValue,
              PushNotificationKind.mention.rawValue, PushNotificationKind.invite.rawValue:
+            chatsHubSection = .messages
             selectedTab = 0
         default:
             break
@@ -4203,7 +4223,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     var showsMiniMasaBar: Bool {
         guard isAlanHangout else { return false }
         if showsExpandedAlanMasa { return false }
-        return alanMasaPresentation == .kucuk || selectedTab != 3
+        return alanMasaPresentation == .kucuk || selectedTab != 3 || showsAlanList || (viewingAlanID != nil && viewingAlanID != hangoutAlanID)
     }
 
     func masaRoom(for alan: KodeAlan) -> KodeAlanRoom? {

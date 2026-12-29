@@ -6,7 +6,7 @@ struct AccountAvatarButton: View {
     var size: CGFloat = 32
 
     var body: some View {
-        Button { model.showSettings = true } label: {
+        Button { model.showOwnProfileCard = true } label: {
             ZStack(alignment: .bottomTrailing) {
                 ProfileAvatarView(size: size)
                 PresenceDot(status: model.profile.presence, size: max(8, size * 0.28))
@@ -33,6 +33,10 @@ struct SettingsHubView: View {
     @FocusState private var nameFocused: Bool
 
     var embedded = false
+    var profileOnly = false
+    @State private var settingsQuery = ""
+    @State private var showStudio = false
+    @State private var showOwnIdentity = false
 
     private var kodeAdi: String {
         UserDefaults.standard.string(forKey: "kode.username") ?? ""
@@ -42,13 +46,11 @@ struct SettingsHubView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    profileHero
-                    ProfileLevelCard()
-                    settingsCard("Hesap") {
-                        hubLink("Profil", "person.crop.square", value: "", tone: "64748B") { IdentityProfileSettings() }
-                        KODEHairline()
-                        hubLink("Kimliğim", "qrcode", value: kodeAdi.isEmpty ? "" : "@\(kodeAdi)", tone: "64748B") { IdentityView() }
-                        KODEHairline()
+                    if profileOnly {
+                        profileOnlyContent
+                    } else {
+                    settingsHeader
+                    settingsCard("Hesap", keys: "parola oturum yedek") {
                         if model.backupPendingRestore {
                             hubButton("Şifreli yedeği tekrar indir", "icloud.and.arrow.down", tone: "F5B544") {
                                 Task { _ = await model.retryPendingBackupRestore(showToast: true) }
@@ -62,53 +64,55 @@ struct SettingsHubView: View {
                             confirmSignOut = true
                         }
                     }
-                    settingsFooter("KODE ADI, parola ve kimlik kartın burada durur.")
+                    hubFooter("KODE ADI, parola ve kimlik kartın burada durur.")
 
-                    settingsCard("Gizlilik") {
-                        hubLink("Gizlilik ve kilit", "lock.shield", value: model.settings.biometricLock ? "Face ID" : "Kapalı", tone: "2DD4BF") { PrivacySettings() }
+                    settingsCard("Gizlilik ve kilit", keys: "face id engellenenler davetler imha") {
+                        hubLink("Gizlilik ve kilit", "lock.shield", value: model.settings.biometricLock ? "Face ID" : "Kapalı", tone: "6EE7A8") { PrivacySettings() }
                         KODEHairline()
-                        hubLink("Engellenenler", "hand.raised", value: "\(model.blockedContacts.count)", tone: "2DD4BF") { BlockedContactsSettings() }
+                        hubLink("Engellenenler", "hand.raised", value: "\(model.blockedContacts.count)", tone: "6EE7A8") { BlockedContactsSettings() }
                         KODEHairline()
-                        hubLink("Davetler ve imha", "timer", value: model.settings.defaultDestruct.turkishLabel, tone: "2DD4BF") { DestructSettings() }
+                        hubLink("Davetler ve imha", "timer", value: model.settings.defaultDestruct.turkishLabel, tone: "6EE7A8") { DestructSettings() }
                     }
-                    settingsFooter("Kilit, okundu bilgisi ve son görülme bu karttan yönetilir.")
+                    hubFooter("Kilit, okundu bilgisi ve son görülme bu karttan yönetilir.")
 
-                    settingsCard("Sohbetler") {
+                    settingsCard("Sohbetler", keys: "sohbet davranışı medya bağlantılar") {
                         hubLink("Sohbet davranışı", "text.bubble", value: model.settings.enterToSend ? "Enter gönderir" : "Düğme", tone: "38BDF8") { ChatSettings() }
                         KODEHairline()
                         hubLink("Medya ve bağlantılar", "photo", value: model.settings.mediaAutoDownload ? "Otomatik" : "Elle", tone: "38BDF8") { MediaSettings() }
                     }
-                    settingsFooter("Aramalar sohbet başlığından başlar. Geçmiş her sohbetin içinde ve cevapsız aramalar Bildirimler’dedir.")
+                    hubFooter("Aramalar sohbet başlığından başlar. Geçmiş her sohbetin içinde ve cevapsız aramalar Bildirimler’dedir.")
 
-                    settingsCard("Bildirimler") {
+                    settingsCard("Bildirimler", keys: "sesler lightning arama ses izi") {
                         hubLink("Bildirimler", "bell", value: model.settings.hideNotificationPreview ? "Gizli önizleme" : "Açık", tone: "F5B544") { NotificationSettings() }
                         KODEHairline()
                         hubLink("Sesler ve Lightning", "waveform", value: model.settings.hapticPattern ? "Açık" : "Kapalı", tone: "F5B544") { HapticSettings() }
                         KODEHairline()
                         hubLink("Arama ve Ses İzi", "dot.radiowaves.left.and.right", value: model.settings.preferSpeaker ? "Hoparlör" : "Ahize", tone: "F5B544") { CallRadioSettings() }
                     }
-                    settingsFooter("Önizleme kapalıyken kilit ekranında yalnızca yeni şifreli mesaj yazar.")
+                    hubFooter("Önizleme kapalıyken kilit ekranında yalnızca yeni şifreli mesaj yazar.")
 
-                    settingsCard("Görünüm") {
-                        hubLink("Görünüm", "paintbrush", value: "\(Int(model.settings.fontSize)) pt", tone: "A78BFA") { AppearanceSettings() }
+                    settingsCard("Görünüm", keys: "tema yazı köz") {
+                        hubLink("Görünüm", "paintbrush", value: "Köz · \(Int(model.settings.fontSize)) pt", tone: "A78BFA") { AppearanceSettings() }
                     }
-                    settingsFooter("Yazı boyutu, balon aralığı ve sohbet arka planı canlı önizlemeyle ayarlanır.")
+                    hubFooter("Yazı boyutu, balon aralığı ve sohbet arka planı canlı önizlemeyle ayarlanır.")
 
-                    settingsCard("Depolama") {
-                        hubLink("Depolama", "internaldrive", value: ByteCountFormatter.string(fromByteCount: model.vault.cacheBytes(), countStyle: .file), tone: "2DD4BF") { StorageSettingsView() }
+                    settingsCard("Depolama", keys: "önbellek") {
+                        hubLink("Depolama", "internaldrive", value: ByteCountFormatter.string(fromByteCount: model.vault.cacheBytes(), countStyle: .file), tone: "6EE7A8") { StorageSettingsView() }
                     }
-                    settingsFooter("Önbellek temizliği mesajları silmez. Medya kasada kalır. Müzik üst çubuktaki nota düğmesinden açılır.")
+                    hubFooter("Önbellek temizliği mesajları silmez. Medya kasada kalır. Müzik üst çubuktaki nota düğmesinden açılır.")
 
-                    settingsCard("Yardım") {
+                    settingsCard("Yardım", keys: "sürüm lisans sorun hakkında") {
                         hubLink("KODE nasıl çalışır", "questionmark.circle", value: "", tone: "94A3B8") { SettingsHelpView() }
                         KODEHairline()
                         hubLink("Sürüm ve lisanslar", "info.circle", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0", tone: "94A3B8") { AboutSettingsView() }
                         KODEHairline()
                         hubButton("Sorun bildir", "exclamationmark.bubble", tone: "94A3B8") { model.showProblemReport = true }
                     }
-                    settingsFooter("Bir şey ters giderse sorun bildirimi cihazından çıkar; mesaj içeriği eklenmez.")
+                    hubFooter("Bir şey ters giderse sorun bildirimi cihazından çıkar; mesaj içeriği eklenmez.")
 
-                    destroyAccountSection
+                    if settingsQuery.isEmpty {
+                        destroyAccountSection
+                    }
 
                     Text("KODE · uçtan uca şifreli")
                         .font(KODEType.caption.weight(.semibold))
@@ -116,11 +120,12 @@ struct SettingsHubView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.top, 8)
                         .padding(.bottom, 28)
+                        }
+                    }
+                    .padding(.bottom, embedded ? 24 : 12)
                 }
-                .padding(.bottom, embedded ? 88 : 12)
-            }
-            .background(model.palette.background)
-            .navigationTitle(embedded ? "" : "Ayarlar")
+                .background(KozBackdrop())
+                .navigationTitle(embedded ? "" : (profileOnly ? "Profil kartım" : "Ayarlar"))
             .navigationBarTitleDisplayMode(.inline)
             .kodeScrollChrome()
             .modifier(EmbeddedTabRootChrome(embedded: embedded))
@@ -138,7 +143,7 @@ struct SettingsHubView: View {
                 settingsDestination
             }
             .onAppear {
-                if let pending = model.pendingSettingsRoute {
+                if !profileOnly, let pending = model.pendingSettingsRoute {
                     route = pending
                     model.pendingSettingsRoute = nil
                 }
@@ -177,12 +182,93 @@ struct SettingsHubView: View {
             .sheet(isPresented: $showNotePicker) {
                 ProfileNotePickerSheet()
             }
+            .sheet(isPresented: Binding(
+                get: { showStudio || (profileOnly && model.showSpark) },
+                set: { open in
+                    if !open {
+                        showStudio = false
+                        if profileOnly { model.showSpark = false }
+                    }
+                }
+            )) {
+                SparkStoreSheet(startInStudio: showStudio)
+            }
+            .sheet(isPresented: $showOwnIdentity) {
+                NavigationStack {
+                    ScrollView { KimligimCard().padding(20) }
+                        .background(KozBackdrop())
+                        .foregroundStyle(model.palette.text)
+                        .navigationTitle("Kimliğim")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton { showOwnIdentity = false } } }
+                }
+            }
             .task {
                 model.ensureProfileIdentity()
                 await model.refreshSparkCount()
                 await model.refreshQuestState()
             }
         }
+    }
+
+    @ViewBuilder
+    private func hubFooter(_ text: String) -> some View {
+        if settingsQuery.isEmpty {
+            settingsFooter(text)
+        }
+    }
+
+    private var settingsHeader: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if embedded {
+                Text("Ayarlar")
+                    .font(KozFont.display(28, relativeTo: .largeTitle))
+                    .foregroundStyle(Koz.paper)
+            }
+            KozSearchField(placeholder: "Ayarlarda ara", text: $settingsQuery)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 6)
+        .padding(.bottom, 16)
+    }
+
+    private var profileOnlyContent: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            profileHero
+            ProfileLevelCard()
+            KozLabel(text: "Profil ayarları")
+                .padding(.horizontal, 20)
+                .padding(.bottom, 10)
+            profileTiles
+                .padding(.horizontal, 16)
+                .padding(.bottom, 28)
+        }
+    }
+
+    private var profileTiles: some View {
+        let spark = model.activeSparkCharacter
+        let columns = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
+        return LazyVGrid(columns: columns, spacing: 10) {
+            NavigationLink { IdentityProfileSettings() } label: {
+                KozProfileTile(icon: "person", title: "Profili düzenle", detail: "Fotoğraf, nick")
+            }
+            NavigationLink { IdentityProfileSettings() } label: {
+                KozProfileTile(icon: "sparkles", title: "Spark avatarı", detail: spark?.displayName ?? "Avatar seç", tint: Koz.water)
+            }
+            Button { showStudio = true } label: {
+                KozProfileTile(icon: "circle.dashed", title: "Çerçeve", detail: spark.map { model.profile.frameStyle(for: $0).title } ?? "Stüdyom", tint: Koz.ember)
+            }
+            NavigationLink { IdentityProfileSettings() } label: {
+                KozProfileTile(icon: "photo", title: "Profil kapağı", detail: model.activeProfileCover?.title ?? (spark == nil ? "Spark avatarıyla" : "Kapalı"), tint: Koz.water)
+            }
+            Button { showNotePicker = true } label: {
+                KozProfileTile(icon: "text.quote", title: "Profil notu", detail: model.ownNote, tint: Koz.spark)
+            }
+            NavigationLink { PrivacySettings() } label: {
+                KozProfileTile(icon: "eye", title: "Görünürlük", detail: "Hakkında, durum", tint: Koz.ok)
+            }
+        }
+        .buttonStyle(KODEPressButtonStyle())
     }
 
     private var profileHero: some View {
@@ -197,9 +283,9 @@ struct SettingsHubView: View {
                     if let cover = activeCover {
                         SparkProfileCoverView(
                             style: cover,
-                            height: 176,
+                            height: profileOnly ? 320 : 176,
                             animated: motionAllowed,
-                            fadeToColor: model.palette.surface
+                            fadeToColor: profileOnly ? Koz.ink : model.palette.surface
                         )
                     } else {
                         LinearGradient(
@@ -220,12 +306,12 @@ struct SettingsHubView: View {
                             SparkEmblemView(size: 14, animated: false)
                             Text(sparkChar.displayName)
                                 .font(.system(size: 11, weight: .bold))
-                                .foregroundStyle(Color(hex: "E6EDF7"))
+                                .foregroundStyle(Color(hex: "F5EDE1"))
                                 .lineLimit(1)
                         }
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
-                        .background(Color(hex: "07080C").opacity(0.68))
+                        .background(Color(hex: "0C0F1B").opacity(0.68))
                         .clipShape(Capsule())
                         .overlay(Capsule().stroke(sparkChar.primaryColor.opacity(0.45), lineWidth: 1))
 
@@ -242,10 +328,10 @@ struct SettingsHubView: View {
                                 Text(activeCover != nil ? "Kapak Açık" : "Kapak Kapalı")
                                     .font(.system(size: 11, weight: .semibold))
                             }
-                            .foregroundStyle(activeCover != nil ? Color(hex: "E6EDF7") : model.palette.secondary)
+                            .foregroundStyle(activeCover != nil ? Color(hex: "F5EDE1") : model.palette.secondary)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
-                            .background(Color(hex: "07080C").opacity(0.72))
+                            .background(Color(hex: "0C0F1B").opacity(0.72))
                             .clipShape(Capsule())
                             .overlay(
                                 Capsule().stroke(
@@ -280,7 +366,7 @@ struct SettingsHubView: View {
                     } label: {
                         Image(systemName: "pencil")
                             .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(Color(hex: "081018"))
+                            .foregroundStyle(Color(hex: "1E1420"))
                             .frame(width: 28, height: 28)
                             .background(sparkChar.primaryColor)
                             .clipShape(Circle())
@@ -368,7 +454,9 @@ struct SettingsHubView: View {
                     .buttonStyle(KODEPillButtonStyle(role: .accentTint))
                     .accessibilityLabel("Durum")
 
-                    Button { model.showIdentity = true } label: {
+                    Button {
+                        if profileOnly { showOwnIdentity = true } else { model.showIdentity = true }
+                    } label: {
                         HStack(spacing: 5) {
                             Image(systemName: "qrcode")
                                 .font(.system(size: 11, weight: .bold))
@@ -378,8 +466,11 @@ struct SettingsHubView: View {
                     .buttonStyle(KODEPillButtonStyle(role: .primary))
                 }
 
-                SparkCountBadge(count: model.sparkCount)
-                    .padding(.top, 2)
+                Button { showStudio = true } label: {
+                    SparkCountBadge(count: model.sparkCount)
+                }
+                .buttonStyle(KODEPressButtonStyle())
+                .padding(.top, 2)
 
                 OwnNowPlayingCard()
                     .padding(.horizontal, 16)
@@ -393,7 +484,7 @@ struct SettingsHubView: View {
             .padding(.bottom, 18)
         }
         .frame(maxWidth: .infinity)
-        .background(model.palette.surface)
+        .background(profileOnly ? Koz.ink : model.palette.surface)
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 22, style: .continuous)
@@ -414,7 +505,7 @@ struct SettingsHubView: View {
                     lineWidth: activeSpark != nil ? 1.2 : 1
                 )
         )
-        .padding(.horizontal, 16)
+        .padding(.horizontal, profileOnly ? 8 : 16)
         .padding(.bottom, 18)
     }
 
@@ -445,9 +536,13 @@ struct SettingsHubView: View {
         }
     }
 
-    private func settingsCard<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        KODEGroupedCard(title: title) {
-            VStack(spacing: 0) { content() }
+    @ViewBuilder
+    private func settingsCard<Content: View>(_ title: String, keys: String = "", @ViewBuilder content: () -> Content) -> some View {
+        let q = settingsQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        if q.isEmpty || "\(title) \(keys)".localizedCaseInsensitiveContains(q) {
+            KODEGroupedCard(title: title) {
+                VStack(spacing: 0) { content() }
+            }
         }
     }
 
@@ -475,6 +570,7 @@ struct SettingsHubView: View {
                 .background(Color(hex: tone).opacity(0.16))
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             Text(title)
+                .font(KozFont.body(14.5, weight: .medium))
                 .foregroundStyle(danger ? model.palette.danger : model.palette.text)
             Spacer()
             if !value.isEmpty {
@@ -488,8 +584,8 @@ struct SettingsHubView: View {
                 .foregroundStyle(model.palette.secondary)
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, KODESpace.listRow)
-        .frame(minHeight: KODESpace.listMinRow)
+        .padding(.vertical, 11)
+        .frame(minHeight: 54)
     }
 
     private var destroyAccountSection: some View {

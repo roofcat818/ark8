@@ -159,7 +159,7 @@ struct AccountOnboardingView: View {
             ScrollView {
                 VStack(spacing: 16) {
                     KODELogo(size: 76)
-                        .shadow(color: Color(hex: "34D399").opacity(aurora ? 0.7 : 0.28), radius: aurora ? 18 : 8)
+                        .shadow(color: Color(hex: "FFB36B").opacity(aurora ? 0.7 : 0.28), radius: aurora ? 18 : 8)
                     Text("KODE")
                         .font(.system(size: 36, weight: .bold, design: .rounded))
                         .foregroundStyle(model.palette.accent)
@@ -242,18 +242,18 @@ struct AccountOnboardingView: View {
                             }
                         }
                         .font(.headline)
-                        .foregroundStyle(Color(hex: "07080C"))
+                        .foregroundStyle(Color(hex: "0C0F1B"))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
                         .background(
                             LinearGradient(
-                                colors: [Color(hex: "6EE7A8"), Color(hex: "2DD4BF"), Color(hex: "14B8A6")],
+                                colors: [Color(hex: "FFB36B"), Color(hex: "FF7A6B"), Color(hex: "FF7A6B")],
                                 startPoint: .leading,
                                 endPoint: .trailing
                             )
                         )
                         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .shadow(color: Color(hex: "2DD4BF").opacity(0.45), radius: 12, y: 4)
+                        .shadow(color: Color(hex: "FF7A6B").opacity(0.45), radius: 12, y: 4)
                         .disabled(busy || (mode == 1 && (!passwordReady || availability == "Alınmış")))
                     }
                     .padding(18)
@@ -277,12 +277,12 @@ struct AccountOnboardingView: View {
         ZStack {
             model.palette.background
             Circle()
-                .fill(Color(hex: "2DD4BF").opacity(0.28))
+                .fill(Color(hex: "FF7A6B").opacity(0.28))
                 .frame(width: 280, height: 280)
                 .blur(radius: 50)
                 .offset(x: aurora ? 70 : -40, y: aurora ? -180 : -120)
             Circle()
-                .fill(Color(hex: "14B8A6").opacity(0.22))
+                .fill(Color(hex: "FF7A6B").opacity(0.22))
                 .frame(width: 240, height: 240)
                 .blur(radius: 46)
                 .offset(x: aurora ? -80 : 50, y: aurora ? 220 : 160)
@@ -340,12 +340,12 @@ struct KODEPrimaryButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(KODEType.headline)
-            .foregroundStyle(Color(hex: "07120C"))
+            .foregroundStyle(Color(hex: "1E1420"))
             .frame(maxWidth: .infinity, minHeight: 50)
             .padding(.horizontal, 18)
             .background(
                 LinearGradient(
-                    colors: [Color(hex: "34D399"), Color(hex: "2DD4BF")],
+                    colors: [Color(hex: "FFB36B"), Color(hex: "FF7A6B")],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
@@ -353,9 +353,9 @@ struct KODEPrimaryButton: ButtonStyle {
             .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous)
-                    .stroke(Color(hex: "6EE7A8").opacity(0.42), lineWidth: 1)
+                    .stroke(Color(hex: "FFB36B").opacity(0.42), lineWidth: 1)
             )
-            .shadow(color: Color(hex: "2DD4BF").opacity(0.24), radius: 10, y: 4)
+            .shadow(color: Color(hex: "FF7A6B").opacity(0.24), radius: 10, y: 4)
             .contentShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
             .opacity(configuration.isPressed ? 0.88 : 1)

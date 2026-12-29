@@ -86,6 +86,7 @@ struct IdentityProfileSettings: View {
     @State private var pickerItem: PhotosPickerItem?
     @State private var showCamera = false
     @State private var nickDraft = ""
+    @State private var showLocalIdentity = false
 
     var body: some View {
         ScrollView {
@@ -128,18 +129,18 @@ struct IdentityProfileSettings: View {
                                     systemImage: "photo.badge.plus"
                                 )
                                 .font(KODEType.caption.weight(.semibold))
-                                .foregroundStyle(Color(hex: "07120C"))
+                                .foregroundStyle(Color(hex: "1E1420"))
                                 .frame(maxWidth: .infinity, minHeight: 38)
                                 .padding(.horizontal, 14)
                                 .background(
                                     LinearGradient(
-                                        colors: [Color(hex: "34D399"), model.palette.accent],
+                                        colors: [Color(hex: "FFB36B"), model.palette.accent],
                                         startPoint: .topLeading,
                                         endPoint: .bottomTrailing
                                     )
                                 )
                                 .clipShape(Capsule())
-                                .overlay(Capsule().stroke(Color(hex: "6EE7A8").opacity(0.45), lineWidth: 1))
+                                .overlay(Capsule().stroke(Color(hex: "FFB36B").opacity(0.45), lineWidth: 1))
                             }
                             Button {
                                 showCamera = true
@@ -232,7 +233,7 @@ struct IdentityProfileSettings: View {
                         Text(model.ownNote)
                             .font(KODEType.caption)
                             .foregroundStyle(model.palette.secondary)
-                        Button("Kimliğim kartını aç") { model.showIdentity = true }
+                        Button("Kimliğim kartını aç") { showLocalIdentity = true }
                     }
                     .padding(14)
                     .foregroundStyle(model.palette.text)
@@ -270,6 +271,9 @@ struct IdentityProfileSettings: View {
         }
         .sheet(isPresented: $showCamera) {
             CameraPicker { data in model.setProfilePhoto(data) }
+        }
+        .sheet(isPresented: $showLocalIdentity) {
+            IdentityView()
         }
         .background(SwipeBackEnabler())
     }
@@ -762,9 +766,9 @@ struct AppearanceChatPreview: View {
                             .font(.system(size: size, weight: weight))
                             .foregroundStyle(model.palette.text)
                             .padding(pad)
-                            .background(model.palette.elevated)
+                            .background(Koz.theirsGradient)
                             .clipShape(KODEBubbleShape(outgoing: false))
-                            .overlay(KODEBubbleShape(outgoing: false).stroke(model.palette.hairline, lineWidth: 1))
+                            .overlay(KODEBubbleShape(outgoing: false).stroke(Koz.bubbleTheirsLine, lineWidth: 1))
                         HStack(spacing: 6) {
                             Text("20:14").font(.caption2).foregroundStyle(model.palette.secondary)
                             Text("❤️")
@@ -782,11 +786,9 @@ struct AppearanceChatPreview: View {
                     VStack(alignment: .trailing, spacing: 4) {
                         Text("Tamam, kapıdayım.")
                             .font(.system(size: size, weight: weight))
-                            .foregroundStyle(model.palette.onAccent)
+                            .foregroundStyle(Koz.bubbleMineText)
                             .padding(pad)
-                            .background(
-                                LinearGradient(colors: [Color(hex: "2DD4BF"), Color(hex: "14B8A6")], startPoint: .topLeading, endPoint: .bottomTrailing)
-                            )
+                            .background(Koz.mineGradient)
                             .clipShape(KODEBubbleShape(outgoing: true))
                         HStack(spacing: 4) {
                             Text("20:15").font(.caption2)
@@ -810,7 +812,7 @@ struct ChatBackdrop: View {
 
     var body: some View {
         ZStack {
-            model.palette.background
+            KozBackdrop()
             if kind == "aurora" {
                 KODEAurora()
             } else if kind == "pattern" {
@@ -819,7 +821,7 @@ struct ChatBackdrop: View {
                     for x in stride(from: 0, through: size.width, by: step) {
                         for y in stride(from: 0, through: size.height, by: step) {
                             let rect = CGRect(x: x, y: y, width: 1.4, height: 1.4)
-                            context.fill(Path(ellipseIn: rect), with: .color(Color(hex: "8A97AD").opacity(0.22)))
+                            context.fill(Path(ellipseIn: rect), with: .color(Color(hex: "A9AFC8").opacity(0.22)))
                         }
                     }
                 }
@@ -921,6 +923,7 @@ struct NowPlayingSettings: View {
 
 struct SparkleMistikProfileSection: View {
     @EnvironmentObject var model: AppModel
+    @State private var showLocalStore = false
 
     private var activeChar: SparkCharacterID? {
         model.activeSparkCharacter ?? SparkCharacterID.allCases.first(where: { model.ownsSparkCharacter($0) })
@@ -964,7 +967,7 @@ struct SparkleMistikProfileSection: View {
                 }
 
                 Button {
-                    model.showSpark = true
+                    showLocalStore = true
                 } label: {
                     Label(
                         model.ownsAnySparkCharacter ? "Spark Mağazası ve Stüdyom’u Aç" : "Spark Mağazası’nı Aç",
@@ -972,6 +975,9 @@ struct SparkleMistikProfileSection: View {
                     )
                 }
                 .buttonStyle(KODESparkPrimaryButtonStyle())
+                .sheet(isPresented: $showLocalStore) {
+                    SparkStoreSheet(startInStudio: model.ownsAnySparkCharacter)
+                }
             }
             .padding(14)
         }

@@ -100,11 +100,11 @@ struct CallMinimizedBar: View {
                         .lineLimit(1)
                     Spacer(minLength: 0)
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(Koz.onEmber)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
                 .frame(maxWidth: .infinity)
-                .background(model.palette.accent)
+                .background(Koz.emberGradient)
             }
         }
         .buttonStyle(KODEPressButtonStyle())

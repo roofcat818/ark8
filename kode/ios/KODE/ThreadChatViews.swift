@@ -4,7 +4,7 @@ import PhotosUI
 import KODECore
 
 enum MemberChrome {
-    static let palette = ["C81E32", "E5A03B", "3D8BFF", "2F9E6B", "9B72F2", "D46A8A", "4C6A7A", "C47A3A"]
+    static let palette = ["FF7A6B", "FFB36B", "56B8EE", "6EE7A8", "C4A1FF", "F9A8D4", "7DD3FC", "F5B544"]
 
     static func color(for memberID: String) -> Color {
         let hash = memberID.utf8.reduce(0) { ($0 &* 31) &+ Int($1) }
@@ -23,6 +23,8 @@ struct ThreadChatScreen: View {
     var headerAccessory: AnyView? = nil
     var hidesChrome: Bool = false
     var searchTick: Int = 0
+    var composerPlaceholder: String? = nil
+    var keepsTabBar = false
     var onSend: (String, String?, Bool) -> Void
 
     @State private var draft = ""
@@ -176,7 +178,7 @@ struct ThreadChatScreen: View {
                 composer
             }
         }
-        .background(model.palette.background)
+        .background(KozBackdrop())
         .navigationTitle(hidesChrome ? "" : title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(hidesChrome ? .hidden : .automatic, for: .navigationBar)
@@ -196,7 +198,7 @@ struct ThreadChatScreen: View {
             keyboardScrollTick += 1
         }
         .onAppear {
-            model.enterConversationChrome("thread:\(threadID)")
+            if !keepsTabBar { model.enterConversationChrome("thread:\(threadID)") }
             model.activeChatID = threadID
             if model.incomingBanner?.contactID == threadID || threadID.hasPrefix("g:") || threadID.hasPrefix("a:") {
                 model.incomingBanner = nil
@@ -266,16 +268,23 @@ struct ThreadChatScreen: View {
         let meta = message.payloadJSON.flatMap { $0.data(using: .utf8) }.flatMap { try? JSONDecoder().decode(GroupSenderMeta.self, from: $0) }
         let sender = message.outgoing ? "Siz" : (meta?.senderName.isEmpty == false ? meta!.senderName : "Üye")
         let color = MemberChrome.color(for: meta?.senderID.isEmpty == false ? meta!.senderID : sender)
-        return HStack(alignment: .bottom, spacing: 8) {
+        return HStack(alignment: .top, spacing: 8) {
             if message.outgoing { Spacer(minLength: 36) }
             if !message.outgoing {
-                KAvatar(name: sender, personID: meta?.senderID, size: 28)
+                KozAvatarLink(personID: meta?.senderID, name: sender) {
+                    KAvatar(name: sender, personID: meta?.senderID, size: 32)
+                }
             }
             VStack(alignment: message.outgoing ? .trailing : .leading, spacing: 4) {
                 if !message.outgoing {
-                    Text(sender)
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(color)
+                    HStack(spacing: 6) {
+                        Text(sender)
+                            .font(KozFont.body(12, weight: .bold, relativeTo: .caption))
+                            .foregroundStyle(color)
+                        Text(message.createdAt, style: .time)
+                            .font(KozFont.mono(9.5))
+                            .foregroundStyle(Koz.dim)
+                    }
                 }
                 if let quote = model.quotedPreview(for: message) {
                     Text(quote)
@@ -341,26 +350,20 @@ struct ThreadChatScreen: View {
                         if !extra.isEmpty {
                             MentionText(
                                 text: extra,
-                                color: message.outgoing ? model.palette.onAccent : model.palette.text,
-                                accent: message.outgoing ? model.palette.onAccent : model.palette.accent
+                                color: message.outgoing ? Koz.bubbleMineText : model.palette.text,
+                                accent: message.outgoing ? Color(hex: "8A2E2A") : Koz.apricot
                             )
-                            .padding(12)
-                            .background(message.outgoing ? model.palette.bubbleMine : model.palette.bubbleTheirs)
-                            .foregroundStyle(message.outgoing ? model.palette.onAccent : model.palette.text)
-                            .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
+                            .modifier(KozBubble(outgoing: message.outgoing, compact: model.settings.bubbleDensity == "compact"))
                         }
                         AlanLinkInviteCard(message: message, code: code, persistStatus: false)
                     }
                 } else if ChatRenderRules.showsAsPlainText(kind: message.kind.rawValue, text: message.text) {
                     MentionText(
                         text: message.text,
-                        color: message.outgoing ? model.palette.onAccent : model.palette.text,
-                        accent: message.outgoing ? model.palette.onAccent : model.palette.accent
+                        color: message.outgoing ? Koz.bubbleMineText : model.palette.text,
+                        accent: message.outgoing ? Color(hex: "8A2E2A") : Koz.apricot
                     )
-                        .padding(12)
-                        .background(message.outgoing ? model.palette.bubbleMine : model.palette.bubbleTheirs)
-                        .foregroundStyle(message.outgoing ? model.palette.onAccent : model.palette.text)
-                        .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
+                        .modifier(KozBubble(outgoing: message.outgoing, compact: model.settings.bubbleDensity == "compact"))
                 } else {
                     Text("Medya")
                         .font(.caption)
@@ -464,17 +467,19 @@ struct ThreadChatScreen: View {
                         .font(.system(size: 17, weight: .semibold))
                 }
                 .accessibilityLabel("Anket oluştur")
-                TextField("Mesaj yaz...", text: $draft, axis: .vertical)
+                TextField(composerPlaceholder ?? "Mesaj yaz...", text: $draft, axis: .vertical)
+                    .font(KozFont.body(14.5))
+                    .lineLimit(1...5)
                     .onChange(of: draft) { _, value in
                         model.saveDraft(value, threadID: threadID)
                         model.sendThreadActivity(value.isEmpty ? .idle : .typing, threadID: threadID, mailbox: mailbox, key: key)
                     }
                 Button { showGIF.toggle(); showDrawer = false } label: {
                     Text("GIF")
-                        .font(KODEType.micro.weight(.bold))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .overlay(Capsule().stroke(model.palette.hairline))
+                        .font(KozFont.mono(10, weight: .semibold))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(Koz.lineStrong, lineWidth: 1))
                 }
                 if telsizSession.phase == .idle {
                     TelsizInlineButton(session: telsizSession)
@@ -491,15 +496,13 @@ struct ThreadChatScreen: View {
                 .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
             .foregroundStyle(model.palette.text)
+            .padding(.leading, 6)
+            .padding(.trailing, 12)
+            .padding(.vertical, 6)
+            .background(Koz.fold(18, sharp: 6).fill(Koz.surface))
+            .overlay(Koz.fold(18, sharp: 6).stroke(Koz.lineStrong, lineWidth: 1))
             .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .background(.ultraThinMaterial)
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .stroke(model.palette.hairline, lineWidth: 1)
-            )
-            .padding(.horizontal, 12)
+            .padding(.top, 6)
             .padding(.bottom, 8)
             if telsizSession.phase != .idle {
                 TelsizComposerPanel(threadID: threadID, replyTo: replyTo?.id, onSent: {
@@ -507,7 +510,7 @@ struct ThreadChatScreen: View {
                 }, session: telsizSession, liveOnly: true)
             }
         }
-        .background(model.palette.surface)
+        .background(Koz.ink.opacity(0.96))
         .onChange(of: pickerItems) { _, items in
             guard !items.isEmpty else { return }
             preparingMedia = true

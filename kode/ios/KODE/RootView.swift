@@ -136,7 +136,7 @@ struct RootView: View {
                 }
             }
         )) { call in
-            VoiceCallView(call: call)
+            KozCallHost(call: call)
             .toolbar(.hidden, for: .tabBar)
             .transition(.opacity.combined(with: .scale(scale: 0.98)))
         }
@@ -333,14 +333,14 @@ struct KODEPrivacyShieldView: View {
                             Text("KODE")
                                 .font(.system(size: 20, weight: .bold, design: .rounded))
                                 .tracking(5)
-                                .foregroundStyle(Color(hex: "E6EDF7"))
+                                .foregroundStyle(Color(hex: "F5EDE1"))
                             HStack(spacing: 5) {
                                 Image(systemName: "lock.fill")
                                     .font(.system(size: 10, weight: .semibold))
-                                    .foregroundStyle(Color(hex: "8A97AD"))
+                                    .foregroundStyle(Color(hex: "A9AFC8"))
                                 Text("Uçtan uca şifreli")
                                     .font(.caption.weight(.medium))
-                                    .foregroundStyle(Color(hex: "8A97AD"))
+                                    .foregroundStyle(Color(hex: "A9AFC8"))
                             }
                         }
                     }

@@ -133,8 +133,7 @@ struct ChatScreen: View {
                 composer
             }
         }
-        .background(model.palette.background.ignoresSafeArea())
-        .background(ChatBackdrop(kind: model.settings.chatBackground))
+        .background(ChatBackdrop(kind: model.settings.chatBackground).ignoresSafeArea())
         .modifier(NudgeShakeModifier(trigger: model.activeChatID == contact.id ? model.nudgeShakeTrigger : 0))
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .navigationBar)
@@ -393,15 +392,11 @@ struct ChatScreen: View {
     @ViewBuilder
     private func bubbleFill(_ message: ChatMessage) -> some View {
         if searchHit(message) {
-            model.palette.accent.opacity(0.35)
+            if message.outgoing { Koz.apricot } else { Koz.raised }
         } else if message.outgoing {
-            LinearGradient(
-                colors: [Color(hex: "2DD4BF"), Color(hex: "14B8A6")],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
+            Koz.mineGradient
         } else {
-            model.palette.bubbleTheirs
+            Koz.theirsGradient
         }
     }
 
@@ -486,25 +481,20 @@ struct ChatScreen: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            Button {
+            KozIconButton(icon: "chevron.left", label: "Sohbetler") {
                 if model.pendingOpenChatID == contact.id { model.pendingOpenChatID = nil }
                 if model.activeChatID == contact.id { model.activeChatID = nil }
                 if let onLeave { onLeave() } else { dismiss() }
-            } label: {
-                Image(systemName: "chevron.left")
-                    .font(.headline)
-                    .foregroundStyle(model.palette.text)
-                    .frame(width: 32, height: 44)
             }
-            .accessibilityLabel("Sohbetler")
             Button {
                 showContactDetail = true
             } label: {
                 HStack(spacing: 10) {
-                    ContactAvatarView(contact: liveContact, size: 36, isAnimated: true, showsOnlineDot: true)
+                    ContactAvatarView(contact: liveContact, size: 40, isAnimated: true, showsOnlineDot: true)
+                        .allowsHitTesting(false)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(model.displayName(for: liveContact))
-                            .font(.headline)
+                            .font(KozFont.display(17, relativeTo: .headline))
                             .foregroundStyle(model.palette.text)
                             .lineLimit(1)
                             .truncationMode(.tail)
@@ -519,8 +509,8 @@ struct ChatScreen: View {
                             }
                         } else {
                             Text(headerStatus)
-                                .font(.caption)
-                                .foregroundStyle(model.palette.secondary)
+                                .font(KozFont.body(12, relativeTo: .caption))
+                                .foregroundStyle(liveContact.displayedPresence == .offline ? Koz.muted : Koz.ok)
                                 .lineLimit(1)
                         }
                     }
@@ -529,27 +519,28 @@ struct ChatScreen: View {
                 }
             }
             .buttonStyle(KODEPressButtonStyle())
-            KODEIconButton(systemName: "phone") { model.startCall(with: contact) }
-            KODEIconButton(systemName: "video") {
+            KozIconButton(icon: "phone", label: "Sesli arama") { model.startCall(with: contact) }
+            KozIconButton(icon: "video", label: "Görüntülü arama") {
                 model.startCall(with: contact)
                 model.toggleCallCamera()
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(.ultraThinMaterial)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(Koz.ink.opacity(0.94).ignoresSafeArea(edges: .top))
+        .overlay(alignment: .bottom) { Rectangle().fill(Koz.line.opacity(0.6)).frame(height: 1) }
         .contentShape(Rectangle())
         .zIndex(2)
     }
 
     private var securityPill: some View {
-        Text(model.t("chat.e2ee"))
-            .font(.caption2.weight(.semibold))
+        Label(model.t("chat.e2ee"), systemImage: "lock")
+            .font(KozFont.body(11, weight: .medium, relativeTo: .caption2))
             .foregroundStyle(model.palette.secondary)
             .multilineTextAlignment(.center)
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .background(.ultraThinMaterial)
+            .background(Koz.surface)
             .clipShape(Capsule())
             .overlay(Capsule().stroke(model.palette.hairline, lineWidth: 1))
             .padding(.vertical, 8)
@@ -558,7 +549,7 @@ struct ChatScreen: View {
 
     private func timeDivider(_ date: Date) -> some View {
         Text(Self.dividerTime(date))
-            .font(.caption2.weight(.medium))
+            .font(KozFont.mono(10.5, weight: .medium))
             .foregroundStyle(model.palette.secondary)
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
@@ -577,13 +568,18 @@ struct ChatScreen: View {
                     Button {
                         jumpID = message.replyTo
                     } label: {
-                        Text(quote)
-                            .font(.caption)
-                            .foregroundStyle(model.palette.secondary)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(model.palette.elevated)
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                        HStack(spacing: 8) {
+                            Capsule().fill(Koz.apricot).frame(width: 3)
+                            Text(quote)
+                                .font(KozFont.body(12, relativeTo: .caption))
+                                .foregroundStyle(Koz.muted)
+                                .lineLimit(2)
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Koz.layer)
+                        .clipShape(Koz.fold(12, sharp: 4))
                     }
                     .buttonStyle(KODEPressButtonStyle())
                 }
@@ -678,13 +674,7 @@ struct ChatScreen: View {
                                 fontSize: model.settings.fontSize,
                                 bold: model.settings.boldText
                             )
-                            .padding(model.settings.bubbleDensity == "compact" ? 8 : 12)
-                            .background(bubbleFill(message))
-                            .clipShape(KODEBubbleShape(outgoing: message.outgoing))
-                            .overlay(
-                                KODEBubbleShape(outgoing: message.outgoing)
-                                    .stroke(message.outgoing ? Color.clear : model.palette.hairline, lineWidth: 1)
-                            )
+                            .modifier(KozBubble(outgoing: message.outgoing, compact: model.settings.bubbleDensity == "compact", highlighted: searchHit(message)))
                         }
                         AlanLinkInviteCard(message: message, code: code)
                     }
@@ -696,9 +686,7 @@ struct ChatScreen: View {
                             fontSize: model.settings.fontSize,
                             bold: false
                         )
-                            .padding(12)
-                            .background(message.outgoing ? model.palette.bubbleMine : model.palette.bubbleTheirs)
-                            .clipShape(RoundedRectangle(cornerRadius: 18))
+                            .modifier(KozBubble(outgoing: message.outgoing, compact: model.settings.bubbleDensity == "compact", highlighted: searchHit(message)))
                         LinkPreviewCard(card: preview.preview)
                     }
                 } else if message.kind == .text, message.payloadJSON.flatMap({ FeedQuoteWire.unpack(Data($0.utf8)) }) == nil, JumboEmoji.isJumbo(message.text) {
@@ -720,13 +708,7 @@ struct ChatScreen: View {
                             fontSize: model.settings.fontSize,
                             bold: model.settings.boldText
                         )
-                            .padding(model.settings.bubbleDensity == "compact" ? 8 : 12)
-                        .background(bubbleFill(message))
-                        .clipShape(KODEBubbleShape(outgoing: message.outgoing))
-                        .overlay(
-                            KODEBubbleShape(outgoing: message.outgoing)
-                                .stroke(message.outgoing ? Color.clear : model.palette.hairline, lineWidth: 1)
-                        )
+                            .modifier(KozBubble(outgoing: message.outgoing, compact: model.settings.bubbleDensity == "compact", highlighted: searchHit(message)))
                 }
                 if revealedTimeID == message.id || showTicks {
                     HStack(spacing: 6) {
@@ -741,7 +723,7 @@ struct ChatScreen: View {
                             }
                         }
                     }
-                    .font(.caption2)
+                    .font(KozFont.mono(10))
                     .foregroundStyle(model.palette.secondary)
                 }
                 if message.payloadJSON?.contains("\"edited\":true") == true {
@@ -760,9 +742,10 @@ struct ChatScreen: View {
                         .font(.caption)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
-                        .background(model.palette.elevated)
+                        .background(Koz.raised)
                         .clipShape(Capsule())
-                        .offset(y: -6)
+                        .overlay(Capsule().stroke(Koz.lineStrong, lineWidth: 1))
+                        .offset(y: -10)
                 }
             }
             .onTapGesture {
@@ -831,48 +814,19 @@ struct ChatScreen: View {
                 .buttonStyle(KODEPressButtonStyle())
                 .padding(.horizontal)
             }
-            HStack(spacing: 8) {
-                PhotosPicker(selection: $pickerItems, maxSelectionCount: 8, matching: .any(of: [.images, .videos])) {
-                    Image(systemName: "plus")
-                        .font(.system(size: 18, weight: .semibold))
-                        .frame(width: 36, height: 36)
-                }
-                Button { showDrawer.toggle(); showGIF = false } label: {
-                    Image(systemName: "face.smiling")
-                        .font(.system(size: 18, weight: .semibold))
-                }
-                TextField("Mesaj yaz...", text: $draft, axis: .vertical)
-                    .focused($composerFocused)
-                    .textInputAutocapitalization(model.settings.disablePredictiveKeyboard ? .never : .sentences)
-                    .autocorrectionDisabled(model.settings.disablePredictiveKeyboard)
-                Button { showGIF.toggle(); showDrawer = false } label: {
-                    Text("GIF")
-                        .font(KODEType.micro.weight(.bold))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .overlay(Capsule().stroke(model.palette.hairline))
-                }
-                Button { sendDraft() } label: {
-                    Image(systemName: "paperplane.fill")
-                        .foregroundStyle(model.palette.accent)
-                }
-                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && model.pendingFeedQuote == nil)
-            }
-            .foregroundStyle(model.palette.text)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .background(.ultraThinMaterial)
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .stroke(model.palette.hairline, lineWidth: 1)
-            )
-            .padding(.horizontal, 12)
             TelsizComposerBar(contact: contact, replyTo: replyTo?.id) {
                 replyTo = nil
             }
+            HStack(alignment: .bottom, spacing: 8) {
+                composerField
+                sendButton
+            }
+            .padding(.horizontal, 12)
+            .padding(.bottom, 8)
         }
-        .background(model.palette.surface)
+        .padding(.top, 8)
+        .background(Koz.ink.opacity(0.96).ignoresSafeArea(edges: .bottom))
+        .overlay(alignment: .top) { Rectangle().fill(Koz.line.opacity(0.6)).frame(height: 1) }
         .foregroundStyle(model.palette.text)
         .onChange(of: draft) { _, value in
             if !value.isEmpty {
@@ -884,6 +838,65 @@ struct ChatScreen: View {
                 sendDraft()
             }
         }
+    }
+
+    private var composerField: some View {
+        let shape = Koz.fold(18, sharp: 6)
+        return HStack(spacing: 6) {
+            PhotosPicker(selection: $pickerItems, maxSelectionCount: 8, matching: .any(of: [.images, .videos])) {
+                Image(systemName: "plus")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Koz.muted)
+                    .frame(width: 32, height: 36)
+            }
+            .accessibilityLabel("Medya ekle")
+            Button { showDrawer.toggle(); showGIF = false } label: {
+                Image(systemName: "face.smiling")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(showDrawer ? Koz.apricot : Koz.muted)
+                    .frame(width: 28, height: 36)
+            }
+            .accessibilityLabel("Emoji ve çıkartmalar")
+            TextField("Mesaj yaz...", text: $draft, axis: .vertical)
+                .font(KozFont.body(15))
+                .lineLimit(1...5)
+                .focused($composerFocused)
+                .textInputAutocapitalization(model.settings.disablePredictiveKeyboard ? .never : .sentences)
+                .autocorrectionDisabled(model.settings.disablePredictiveKeyboard)
+            Button { showGIF.toggle(); showDrawer = false } label: {
+                Text("GIF")
+                    .font(KozFont.mono(10.5, weight: .semibold))
+                    .foregroundStyle(showGIF ? Koz.apricot : Koz.paper)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 4)
+                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Koz.layer))
+                    .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).stroke(Koz.lineStrong, lineWidth: 1))
+            }
+            .accessibilityLabel("GIF")
+        }
+        .foregroundStyle(model.palette.text)
+        .padding(.leading, 6)
+        .padding(.trailing, 10)
+        .padding(.vertical, 6)
+        .background(shape.fill(Koz.surface))
+        .overlay(shape.stroke(Koz.lineStrong, lineWidth: 1))
+    }
+
+    private var sendButton: some View {
+        let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && model.pendingFeedQuote == nil
+        let shape = Koz.fold(17, sharp: 6)
+        return Button { sendDraft() } label: {
+            Image(systemName: "paperplane.fill")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(Koz.onEmber)
+                .frame(width: 48, height: 48)
+                .background(shape.fill(Koz.emberGradient))
+                .opacity(empty ? 0.5 : 1)
+                .contentShape(shape)
+        }
+        .buttonStyle(KODEPressButtonStyle())
+        .disabled(empty)
+        .accessibilityLabel("Gönder")
     }
 
     private var radioGesture: some Gesture {
@@ -1051,16 +1064,16 @@ struct VoiceNoteBubble: View {
         let bars = message.waveform.isEmpty
             ? VoiceNoteFormat.fallbackBars(seed: message.id)
             : VoiceNoteFormat.normalizedBars(message.waveform)
-        let tint = message.outgoing ? model.palette.onAccent : model.palette.text
+        let tint = message.outgoing ? Koz.bubbleMineText : Koz.apricot
         HStack(spacing: 10) {
             Button {
                 model.playVoice(message)
             } label: {
                 Image(systemName: playing ? "pause.fill" : "play.fill")
                     .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(message.outgoing ? model.palette.accent : model.palette.onAccent)
-                    .frame(width: 32, height: 32)
-                    .background(message.outgoing ? model.palette.onAccent : model.palette.accent)
+                    .foregroundStyle(message.outgoing ? Koz.bubbleMineStart : Koz.onEmber)
+                    .frame(width: 34, height: 34)
+                    .background(message.outgoing ? Koz.bubbleMineText : Koz.water)
                     .clipShape(Circle())
             }
             .buttonStyle(KODEPressButtonStyle())
@@ -1072,7 +1085,7 @@ struct VoiceNoteBubble: View {
                     ForEach(Array(bars.enumerated()), id: \.offset) { index, value in
                         let filled = Double(index) / Double(max(bars.count - 1, 1)) <= progress
                         Capsule()
-                            .fill(filled ? tint : tint.opacity(0.35))
+                            .fill(filled ? tint : (message.outgoing ? tint.opacity(0.3) : Koz.dim.opacity(0.7)))
                             .frame(width: barWidth, height: 8 + CGFloat(value) * 18)
                     }
                 }
@@ -1097,14 +1110,15 @@ struct VoiceNoteBubble: View {
             VStack(alignment: .trailing, spacing: 4) {
                 Text(VoiceNoteFormat.durationLabel(message.duration))
                     .onAppear { model.resolveVoiceDuration(message) }
-                    .font(.caption.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(tint.opacity(0.9))
+                    .font(KozFont.mono(11, weight: .medium))
+                    .foregroundStyle(message.outgoing ? Koz.bubbleMineText : Koz.paper)
                     .lineLimit(1)
                 Button {
                     model.cycleVoicePlaybackRate()
                 } label: {
                     Text(rateLabel)
                         .font(.caption2.weight(.bold))
+                        .foregroundStyle(message.outgoing ? Koz.bubbleMineText : Koz.paper)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
                         .background(tint.opacity(0.16))
@@ -1116,8 +1130,9 @@ struct VoiceNoteBubble: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .background(message.outgoing ? model.palette.bubbleMine : model.palette.bubbleTheirs)
-        .clipShape(RoundedRectangle(cornerRadius: model.settings.bubbleStyle == .rounded ? 18 : 8))
+        .background(message.outgoing ? Koz.mineGradient : Koz.theirsGradient)
+        .clipShape(KODEBubbleShape(outgoing: message.outgoing))
+        .overlay(KODEBubbleShape(outgoing: message.outgoing).stroke(message.outgoing ? Color.clear : Koz.bubbleTheirsLine, lineWidth: 1))
     }
 
     private var rateLabel: String {
@@ -1596,7 +1611,7 @@ struct EmojiStickerDrawer: View {
             .font(.caption)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .background(category == title ? Color(hex: "2DD4BF").opacity(0.25) : Color.clear)
+            .background(category == title ? Color(hex: "FF7A6B").opacity(0.25) : Color.clear)
             .clipShape(Capsule())
     }
 
@@ -1613,6 +1628,10 @@ struct ContactDetailSheet: View {
     @Environment(\.dismiss) private var dismiss
     let contact: Contact
     var editNickname: () -> Void
+    var standalone = false
+    @State private var nicknameDraft = ""
+    @State private var showNickname = false
+    @State private var confirmRemove = false
     @State private var confirmClear = false
     @State private var confirmDelete = false
     @State private var confirmBlock = false
@@ -1620,6 +1639,13 @@ struct ContactDetailSheet: View {
 
     private var live: Contact {
         model.contacts.first(where: { $0.id == contact.id }) ?? contact
+    }
+
+    private var sharedAlanNames: String {
+        model.alanlar
+            .filter { alan in alan.members.contains { $0.id == live.id } }
+            .map(\.name)
+            .joined(separator: ", ")
     }
 
     private var isFriend: Bool {
@@ -1646,9 +1672,30 @@ struct ContactDetailSheet: View {
                         .padding(.horizontal, 16)
                     }
                     KODEGroupedCard(title: "Kişi") {
-                        detailButton("Takma ad düzenle", icon: "pencil") {
-                            dismiss()
-                            editNickname()
+                        if !sharedAlanNames.isEmpty {
+                            HStack(spacing: 8) {
+                                detailLabel("Ortak Alanlar", icon: "hexagon")
+                                Text(sharedAlanNames)
+                                    .font(KozFont.body(12, relativeTo: .caption))
+                                    .foregroundStyle(Koz.muted)
+                                    .lineLimit(1)
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 14)
+                            KODEHairline()
+                        }
+                        detailButton("Takma ad ver", icon: "pencil") {
+                            if standalone {
+                                nicknameDraft = live.localNickname
+                                showNickname = true
+                            } else {
+                                dismiss()
+                                editNickname()
+                            }
+                        }
+                        KODEHairline()
+                        detailButton(model.isChatMuted(live.id) ? "Sesi aç" : "Sessize al", icon: "bell.slash") {
+                            model.muteChat(live.id, option: model.isChatMuted(live.id) ? "off" : "forever")
                         }
                         KODEHairline()
                         if let link = live.username.isEmpty || live.hideUsername ? nil : KodeLink.profileURL(username: live.username) {
@@ -1695,18 +1742,31 @@ struct ContactDetailSheet: View {
             }
             .background(
                 LinearGradient(
-                    colors: [Color(hex: "07080C"), Color(hex: "101218"), Color(hex: "07080C")],
+                    colors: [Color(hex: "0C0F1B"), Color(hex: "151A2C"), Color(hex: "0C0F1B")],
                     startPoint: .top,
                     endPoint: .bottom
                 )
                 .ignoresSafeArea()
             )
-            .navigationTitle("Kişi Detayı")
+            .navigationTitle("")
+            .toolbarBackground(.hidden, for: .navigationBar)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     KCloseButton()
                 }
+            }
+            .alert("Takma ad ver", isPresented: $showNickname) {
+                TextField("Takma ad", text: $nicknameDraft)
+                Button("Kaydet") { model.setNickname(live, nicknameDraft) }
+                Button("Vazgeç", role: .cancel) {}
+            }
+            .confirmationDialog("Arkadaşlıktan çıkar", isPresented: $confirmRemove, titleVisibility: .visible) {
+                Button("Arkadaşlıktan çıkar", role: .destructive) {
+                    model.removeContact(live)
+                    dismiss()
+                }
+                Button("Vazgeç", role: .cancel) {}
             }
             .confirmationDialog("Sohbeti temizle", isPresented: $confirmClear, titleVisibility: .visible) {
                 Button("Sohbeti temizle", role: .destructive) {
@@ -1743,35 +1803,38 @@ struct ContactDetailSheet: View {
 
     private var hero: some View {
         VStack(spacing: 10) {
-            ProfileCardAvatarButton(personID: live.id) {
-                if let sparkChar = live.effectiveSparkCharacter {
-                    let peerAnimated = live.avatarAnimated && !model.settings.reduceMotion
-                    let peerFrame = SparkFrameStyle.resolved(live.avatarFrame, for: sparkChar)
-                    VStack(spacing: 0) {
-                        if let cover = live.effectiveProfileCover {
-                            SparkProfileCoverView(
-                                style: cover,
-                                height: 156,
-                                animated: peerAnimated,
-                                fadeToColor: model.palette.background
-                            )
-                            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                            .padding(.horizontal, 16)
+            if let sparkChar = live.effectiveSparkCharacter {
+                let peerAnimated = live.avatarAnimated && !model.settings.reduceMotion
+                let peerFrame = SparkFrameStyle.resolved(live.avatarFrame, for: sparkChar)
+                VStack(spacing: 0) {
+                    if let cover = live.effectiveProfileCover {
+                        SparkProfileCoverView(
+                            style: cover,
+                            height: 280,
+                            animated: peerAnimated,
+                            fadeToColor: model.palette.background
+                        )
+                        .overlay(alignment: .topLeading) {
+                            KozCharacterTag(character: sparkChar).padding(14)
                         }
+                    }
+                    ProfileCardAvatarButton(personID: live.id) {
                         SparkHeroProfileAvatar(
                             character: sparkChar,
                             frameStyle: peerFrame,
                             size: 118,
                             animated: peerAnimated
                         )
-                        .padding(.top, live.effectiveProfileCover != nil ? -68 : 0)
                     }
-                } else {
+                    .padding(.top, live.effectiveProfileCover != nil ? -90 : 0)
+                }
+            } else {
+                ProfileCardAvatarButton(personID: live.id) {
                     ZStack {
                         Circle()
                             .fill(model.palette.elevated)
                             .frame(width: 118, height: 118)
-                            .shadow(color: Color(hex: "2DD4BF").opacity(0.22), radius: 18)
+                            .shadow(color: Koz.ember.opacity(0.22), radius: 18)
                         KAvatar(
                             name: live.shownName,
                             personID: live.id,
@@ -1812,19 +1875,30 @@ struct ContactDetailSheet: View {
 
     private var quickActions: some View {
         HStack(spacing: 16) {
-            quickAction("Mesaj", icon: "bubble.left.fill") { dismiss() }
-            quickAction("Ara", icon: "phone.fill", disabled: live.blocked || live.displayedPresence == .offline) {
+            quickAction("Sohbet", icon: "bubble.left") {
+                if standalone {
+                    model.showFeedActivity = false
+                    model.showWorldViewer = false
+                    model.unhideChat(for: live.id)
+                    model.pendingOpenChatID = live.id
+                    model.selectedTab = 0
+                    if model.activeCall != nil, !model.callMinimized { model.callMinimized = true }
+                    KozNavigation.dismissAllSheets()
+                }
+                dismiss()
+            }
+            quickAction("Sesli", icon: "phone", disabled: live.blocked || live.displayedPresence == .offline) {
                 dismiss()
                 model.startCall(with: live)
             }
-            quickAction("Görüntülü", icon: "video.fill", disabled: live.blocked || live.displayedPresence == .offline) {
+            quickAction("Görüntülü", icon: "video", disabled: live.blocked || live.displayedPresence == .offline) {
                 dismiss()
                 model.startCall(with: live)
                 model.toggleCallCamera()
             }
             quickAction(
                 "Lightning",
-                icon: "iphone.radiowaves.left.and.right",
+                icon: "bolt.fill",
                 disabled: live.blocked,
                 sparkVibration: model.activeSparkCharacter
             ) {
@@ -1847,6 +1921,10 @@ struct ContactDetailSheet: View {
                 dangerButton("Bildir") { confirmReport = true }
                 KODEHairline()
                 dangerButton("Sohbeti sil") { confirmDelete = true }
+                if isFriend {
+                    KODEHairline()
+                    dangerButton("Arkadaşlıktan çıkar") { confirmRemove = true }
+                }
             }
             .background(model.palette.danger.opacity(0.10))
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -1863,28 +1941,21 @@ struct ContactDetailSheet: View {
             VStack(spacing: 8) {
                 Group {
                     if let ch = sparkVibration, !disabled {
-                        SparkVibrationIcon(character: ch, side: 36)
+                        SparkVibrationIcon(character: ch, side: 32)
                     } else {
                         Image(systemName: icon)
-                            .font(.system(size: 18, weight: .bold))
-                            .foregroundStyle(disabled ? model.palette.secondary : Color(hex: "07080C"))
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(disabled ? Koz.dim : (icon == "bolt.fill" ? Koz.spark : Koz.paper))
                     }
                 }
-                .frame(width: 56, height: 56)
-                .background(
-                    Circle().fill(
-                        disabled
-                        ? model.palette.elevated
-                        : (sparkVibration != nil ? model.palette.surface : Color(hex: "2DD4BF"))
-                    )
-                )
+                .frame(width: 54, height: 54)
+                .background(RoundedRectangle(cornerRadius: 17, style: .continuous).fill(Koz.layer))
                 .overlay(
-                    Circle().stroke(
-                        (sparkVibration != nil && !disabled) ? (sparkVibration?.primaryColor.opacity(0.6) ?? Color.clear) : Color.clear,
+                    RoundedRectangle(cornerRadius: 17, style: .continuous).stroke(
+                        (sparkVibration != nil && !disabled) ? (sparkVibration?.primaryColor.opacity(0.6) ?? Koz.line) : Koz.line,
                         lineWidth: 1
                     )
                 )
-                .shadow(color: disabled ? .clear : Color(hex: "2DD4BF").opacity(0.35), radius: 10)
                 Text(title)
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(model.palette.text)

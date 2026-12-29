@@ -5,7 +5,9 @@ import KODECore
 struct ContactsView: View {
     @EnvironmentObject var model: AppModel
     @State private var showManual = false
-    @State private var query = ""
+    var inHub = false
+    @State private var localQuery = ""
+    private var query: String { inHub ? model.chatsHubQuery : localQuery }
     @State private var selected: Contact?
     @State private var confirmRemove: Contact?
 
@@ -37,10 +39,10 @@ struct ContactsView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: KODESpace.listSection) {
-                    KTextField(placeholder: "KODE ADI ile ara", text: $query)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .padding(.horizontal, 16)
+                    if !inHub {
+                        KozSearchField(placeholder: "KODE ADI ile ara", text: $localQuery)
+                            .padding(.horizontal, 16)
+                    }
 
                     Button { showManual = true } label: {
                         HStack(spacing: 12) {
@@ -67,13 +69,13 @@ struct ContactsView: View {
                         KODEGroupedCard(title: "Arkadaşlık istekleri") {
                             ForEach(pending) { contact in
                                 HStack(spacing: 12) {
-                                    ContactAvatarView(contact: contact, size: 40, isAnimated: true, showsOnlineDot: true)
-                                    Text(contact.shownName).foregroundStyle(model.palette.text)
-                                    Spacer()
-                                    Button("Kabul et") { model.acceptFriend(contact) }
-                                        .buttonStyle(KODEPillButtonStyle(role: .primary))
-                                    Button("Reddet", role: .destructive) { model.declineFriend(contact) }
-                                        .buttonStyle(KODEPillButtonStyle(role: .destructive))
+                                    KozAvatarLink(personID: contact.id, name: contact.shownName) {
+                                        ContactAvatarView(contact: contact, size: 40, isAnimated: true, showsOnlineDot: true)
+                                    }
+                                    Text(contact.shownName).font(KozFont.body(14, weight: .semibold)).foregroundStyle(model.palette.text).lineLimit(1)
+                                    Spacer(minLength: 4)
+                                    KozButton(title: "Reddet", ghost: true, compact: true) { model.declineFriend(contact) }
+                                    KozButton(title: "Kabul et", compact: true) { model.acceptFriend(contact) }
                                 }
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, KODESpace.listRow)
@@ -86,7 +88,9 @@ struct ContactsView: View {
                         KODEGroupedCard(title: "Gönderilen istekler") {
                             ForEach(outgoing) { contact in
                                 HStack(spacing: 12) {
-                                    ContactAvatarView(contact: contact, size: 40, isAnimated: false, showsOnlineDot: false)
+                                    KozAvatarLink(personID: contact.id, name: contact.shownName) {
+                            ContactAvatarView(contact: contact, size: 40, isAnimated: false, showsOnlineDot: false)
+                        }
                                     Text(contact.shownName).foregroundStyle(model.palette.text)
                                     Spacer()
                                     Text("Bekliyor")
@@ -130,13 +134,14 @@ struct ContactsView: View {
                         }
                     }
                 }
-                .padding(.vertical, KODESpace.listSection)
-                .padding(.bottom, 76)
+                .padding(.top, inHub ? 4 : KODESpace.listSection)
+                .padding(.bottom, 24)
             }
-            .background(model.palette.background)
+            .modifier(ChatsHubHeaderInset(enabled: inHub))
+            .background(KozBackdrop())
             .kodeTabRoot()
             .sheet(item: $selected) { contact in
-                ContactProfileSheet(contact: contact)
+                ContactDetailSheet(contact: contact, editNickname: {}, standalone: true)
             }
             .sheet(isPresented: $showManual) {
                 AddFriendSheet()
@@ -159,31 +164,31 @@ struct ContactsView: View {
                     ContactAvatarView(contact: contact, size: 44, isAnimated: true, showsOnlineDot: true)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(contact.shownName)
+                            .font(KozFont.body(15, weight: .semibold))
                             .foregroundStyle(model.palette.text)
+                            .lineLimit(1)
                         Text(statusLine(contact))
-                            .font(.caption)
-                            .foregroundStyle(offline ? model.palette.secondary : model.palette.accent)
+                            .font(KozFont.body(12.5, relativeTo: .caption))
+                            .foregroundStyle(offline ? model.palette.secondary : Koz.ok)
                             .lineLimit(1)
                     }
                     Spacer(minLength: 4)
                 }
             }
             .buttonStyle(KODEPressButtonStyle())
-            Button("Ara") { model.startCall(with: contact) }
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(offline || contact.blocked ? model.palette.secondary : model.palette.accent)
-                .disabled(offline || contact.blocked)
-            Button("Mesaj") {
+            KozIconButton(icon: "bubble.left", label: "Mesaj", side: 36) {
                 model.unhideChat(for: contact.id)
                 model.pendingOpenChatID = contact.id
                 model.selectedTab = 0
             }
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(model.palette.accent)
+            KozIconButton(icon: "phone", label: "Ara", side: 36, tint: offline || contact.blocked ? Koz.dim : Koz.apricot) {
+                model.startCall(with: contact)
+            }
+            .disabled(offline || contact.blocked)
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, KODESpace.listRow)
-        .frame(minHeight: KODESpace.listMinRow)
+        .padding(.vertical, 10)
+        .frame(minHeight: 64)
         .opacity(offline ? 0.72 : 1)
     }
 

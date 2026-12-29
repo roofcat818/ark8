@@ -19,7 +19,13 @@ struct SparkStoreSheet: View {
         var id: String { rawValue }
     }
 
-    @State private var activeTab: StoreTab = .store
+    var inHub = false
+    @State private var activeTab: StoreTab
+
+    init(inHub: Bool = false, startInStudio: Bool = false) {
+        self.inHub = inHub
+        _activeTab = State(initialValue: startInStudio ? .studio : .store)
+    }
     @State private var storeFilter: StoreFilter = .all
     @State private var studioCharacter: SparkCharacterID = .mistik
     @State private var busyID: String?
@@ -39,19 +45,29 @@ struct SparkStoreSheet: View {
                 GeometryReader { proxy in
                     ScrollView {
                         VStack(alignment: .leading, spacing: 18) {
-                        balanceHeader
+                        if !inHub {
+                            balanceHeader
+                        }
 
                         // Mode switcher: Mağaza vs Stüdyom (all purchased Spark avatar settings right here!)
-                        Picker("Spark Görünümü", selection: $activeTab) {
-                            Text("Mağaza").tag(StoreTab.store)
-                            Text(ownedCharacterCount > 0 ? "Stüdyom (\(ownedCharacterCount))" : "Stüdyom").tag(StoreTab.studio)
+                        HStack(spacing: 8) {
+                            KozChip(title: "Mağaza", selected: activeTab == .store) { activeTab = .store }
+                            KozChip(title: ownedCharacterCount > 0 ? "Stüdyom (\(ownedCharacterCount))" : "Stüdyom", selected: activeTab == .studio) { activeTab = .studio }
+                            Spacer(minLength: 0)
+                            if inHub {
+                                KozIconButton(icon: "clock.arrow.circlepath", label: "Spark geçmişi ve istek listesi", side: 32, tint: Koz.spark, badge: model.sparkWishlist.count) {
+                                    showSparkHistory = true
+                                }
+                            }
                         }
-                        .pickerStyle(.segmented)
 
                         if activeTab == .store {
                             storeContent
                         } else {
                             studioContent
+                        }
+                        if inHub {
+                            balanceHeader
                         }
                     }
                         .frame(width: max(0, proxy.size.width - 32), alignment: .leading)
@@ -76,6 +92,7 @@ struct SparkStoreSheet: View {
             }
             .navigationTitle("Spark")
             .navigationBarTitleDisplayMode(.inline)
+            .modifier(EmbeddedTabRootChrome(embedded: inHub))
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
@@ -285,13 +302,25 @@ struct SparkStoreSheet: View {
             // Header: avatar + title/badges/price + tagline
             HStack(alignment: .top, spacing: 12) {
                 VStack(spacing: 5) {
-                    SparkCharacterBadge(
-                        character: character,
-                        size: 68,
-                        animated: !model.settings.reduceMotion,
-                        interactive: true,
-                        frameStyle: owned ? model.profile.frameStyle(for: character) : character.defaultFrameStyle
-                    )
+                    if character == .yanki {
+                        RareHeroProfileScene(
+                            character: character,
+                            frameStyle: owned ? model.profile.frameStyle(for: character) : character.defaultFrameStyle,
+                            size: 68,
+                            animated: !model.settings.reduceMotion,
+                            interactive: true,
+                            showcase: true
+                        )
+                        .padding(.bottom, 6)
+                    } else {
+                        SparkCharacterBadge(
+                            character: character,
+                            size: 68,
+                            animated: !model.settings.reduceMotion,
+                            interactive: true,
+                            frameStyle: owned ? model.profile.frameStyle(for: character) : character.defaultFrameStyle
+                        )
+                    }
                     Text("Dokun ✨")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(borderCol.opacity(0.9))
@@ -306,7 +335,7 @@ struct SparkStoreSheet: View {
                         if let rarity = character.rarityLabel {
                             Text(rarity)
                                 .font(.system(size: 9, weight: .heavy))
-                                .foregroundStyle(Color(hex: "07080C"))
+                                .foregroundStyle(Color(hex: "0C0F1B"))
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
                                 .background(Capsule().fill(Color(hex: "F5B544")))
@@ -314,7 +343,7 @@ struct SparkStoreSheet: View {
                         if owned {
                             Text(using ? "Aktif" : "Sahipsin")
                                 .font(.caption2.weight(.bold))
-                                .foregroundStyle(Color(hex: "081018"))
+                                .foregroundStyle(Color(hex: "1E1420"))
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 2)
                                 .background(using ? model.palette.accent : borderCol)
@@ -490,10 +519,10 @@ struct SparkStoreSheet: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(coverStyle.title)
                                     .font(.caption.weight(.bold))
-                                    .foregroundStyle(Color(hex: "E6EDF7"))
+                                    .foregroundStyle(Color(hex: "F5EDE1"))
                                 Text(coverStyle.subtitle)
                                     .font(.system(size: 10, weight: .medium))
-                                    .foregroundStyle(Color(hex: "E6EDF7").opacity(0.85))
+                                    .foregroundStyle(Color(hex: "F5EDE1").opacity(0.85))
                                     .lineLimit(2)
                             }
                             Spacer(minLength: 0)
@@ -591,7 +620,7 @@ struct SparkStoreSheet: View {
                 } label: {
                     Text(using ? "Kullanılıyor" : "Kullan")
                         .font(.caption.weight(.bold))
-                        .foregroundStyle(using ? model.palette.accent : Color(hex: "081018"))
+                        .foregroundStyle(using ? model.palette.accent : Color(hex: "1E1420"))
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
                         .background(using ? model.palette.accent.opacity(0.16) : Color(hex: "F5B544"))
@@ -761,7 +790,8 @@ struct SparkStoreSheet: View {
                                 frameStyle: selectedFrame,
                                 size: 74,
                                 animated: !model.settings.reduceMotion && model.profile.avatarAnimated,
-                                interactive: true
+                                interactive: true,
+                                showcase: true
                             )
                         } else {
                             SparkCharacterBadge(
@@ -906,7 +936,7 @@ Alan Arması: \(ch.alanEmblemTitle)
                                     Image(activeCallTheme.assetName)
                                         .resizable()
                                         .scaledToFill()
-                                    Color(hex: "07080C").opacity(0.28)
+                                    Color(hex: "0C0F1B").opacity(0.28)
                                     VStack(spacing: 4) {
                                         SparkCharacterBadge(character: activeCallTheme.character, size: 42, animated: false, interactive: false)
                                         Text("00:42")
@@ -960,7 +990,7 @@ Alan Arması: \(ch.alanEmblemTitle)
                                                     Image(systemName: "checkmark.circle.fill")
                                                         .font(.system(size: 13, weight: .bold))
                                                         .foregroundStyle(model.palette.accent)
-                                                        .background(Circle().fill(Color(hex: "07080C")))
+                                                        .background(Circle().fill(Color(hex: "0C0F1B")))
                                                         .padding(4)
                                                 }
                                             }

@@ -33,12 +33,15 @@ struct CloseFriendsPickerSheet: View {
                     } else {
                         ForEach(mutualFriends) { contact in
                             let selected = model.isCloseFriend(contact.id)
+                            HStack(spacing: 12) {
+                            KozAvatarLink(personID: contact.id, name: contact.shownName) {
+                                KAvatar(name: contact.shownName, personID: contact.id, size: 36)
+                            }
                             Button {
                                 KODEHaptics.soft()
                                 model.toggleCloseFriend(contact.id)
                             } label: {
                                 HStack(spacing: 12) {
-                                    KAvatar(name: contact.shownName, personID: contact.id, size: 36)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(contact.shownName)
                                             .font(.subheadline.weight(.semibold))
@@ -52,11 +55,12 @@ struct CloseFriendsPickerSheet: View {
                                     Spacer()
                                     Image(systemName: selected ? "star.circle.fill" : "circle")
                                         .font(.title3)
-                                        .foregroundStyle(selected ? Color(hex: "2DD4BF") : model.palette.secondary)
+                                        .foregroundStyle(selected ? Color(hex: "FF7A6B") : model.palette.secondary)
                                 }
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                            }
                             .listRowBackground(model.palette.surface)
                         }
                     }
@@ -85,10 +89,10 @@ struct StoryCloseFriendsBadge: View {
             Text("Yakın Arkadaşlar")
                 .font(.caption2.weight(.bold))
         }
-        .foregroundStyle(Color(hex: "07080C"))
+        .foregroundStyle(Color(hex: "0C0F1B"))
         .padding(.horizontal, 8)
         .padding(.vertical, 3)
-        .background(Color(hex: "2DD4BF"))
+        .background(Color(hex: "FF7A6B"))
         .clipShape(Capsule())
     }
 }
@@ -109,15 +113,15 @@ struct StoryEmojiSummaryStrip: View {
                                 Text(item.emoji).font(.subheadline)
                                 Text("\(item.count)")
                                     .font(.caption2.weight(.bold).monospacedDigit())
-                                    .foregroundStyle(item.reactedByMe ? Color(hex: "6EE7A8") : .white)
+                                    .foregroundStyle(item.reactedByMe ? Color(hex: "FFB36B") : .white)
                             }
                             .padding(.horizontal, 9)
                             .padding(.vertical, 5)
-                            .background(item.reactedByMe ? Color(hex: "2DD4BF").opacity(0.28) : Color.black.opacity(0.45))
+                            .background(item.reactedByMe ? Color(hex: "FF7A6B").opacity(0.28) : Color.black.opacity(0.45))
                             .clipShape(Capsule())
                             .overlay(
                                 Capsule().stroke(
-                                    item.reactedByMe ? Color(hex: "6EE7A8").opacity(0.8) : Color.white.opacity(0.2),
+                                    item.reactedByMe ? Color(hex: "FFB36B").opacity(0.8) : Color.white.opacity(0.2),
                                     lineWidth: 1
                                 )
                             )

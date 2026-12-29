@@ -16,24 +16,22 @@ struct KODEPalette {
     var onAccent: Color
 
     static func make(theme: AppThemeKind, accentHex: String) -> KODEPalette {
-        let accent = Color(hex: "2DD4BF")
-        let accentPressed = Color(hex: "2DD4BF")
-        let onAccent = Color.black
+        let accent = Koz.ember
         _ = theme
         _ = accentHex
         return KODEPalette(
-            background: Color(hex: "07080C"),
-            surface: Color(hex: "101218"),
-            elevated: Color(hex: "181C26"),
-            text: Color(hex: "E6EDF7"),
-            secondary: Color(hex: "8A97AD"),
-            hairline: Color(hex: "242938"),
-            danger: Color(hex: "F87171"),
-            bubbleMine: accent,
-            bubbleTheirs: Color(hex: "101218"),
+            background: Koz.ink,
+            surface: Koz.surface,
+            elevated: Koz.layer,
+            text: Koz.paper,
+            secondary: Koz.muted,
+            hairline: Koz.line,
+            danger: Koz.danger,
+            bubbleMine: Koz.bubbleMineEnd,
+            bubbleTheirs: Koz.bubbleTheirsEnd,
             accent: accent,
-            accentPressed: accentPressed,
-            onAccent: onAccent
+            accentPressed: Koz.apricot,
+            onAccent: Koz.onEmber
         )
     }
 }
