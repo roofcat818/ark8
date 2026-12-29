@@ -40,8 +40,6 @@ struct ThreadChatScreen: View {
     @State private var cancelArmed = false
     @State private var recordStartedAt: Date?
     @State private var keyboardScrollTick = 0
-    @State private var chatEmojiFX: EmojiEffect?
-    @State private var chatEmojiFXTick = 0
     @State private var pickerItems: [PhotosPickerItem] = []
     @State private var pendingMedia: [PendingMedia] = []
     @State private var showMediaPreview = false
@@ -112,16 +110,7 @@ struct ThreadChatScreen: View {
                     }
                 }
                 .kodeScrollChrome(unread: scroll.pendingNew, chat: true, awayFromLatest: scroll.pendingNew > 0)
-                .overlay {
-                    ChatEmojiFXLayer(effect: chatEmojiFX, trigger: chatEmojiFXTick)
-                }
                 .clipped()
-                .onChange(of: chatEmojiFXTick) { _, tick in
-                    guard tick > 0 else { return }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) {
-                        if chatEmojiFXTick == tick { chatEmojiFX = nil }
-                    }
-                }
                 .onChange(of: keyboardScrollTick) { _, _ in
                     ChatScroll.scrollToBottom(proxy)
                 }
@@ -287,7 +276,7 @@ struct ThreadChatScreen: View {
                     }
                 }
                 if let quote = model.quotedPreview(for: message) {
-                    Text(quote)
+                    KODEEmojiText(quote, size: 12, relativeTo: .caption)
                         .font(.caption)
                         .foregroundStyle(model.palette.secondary)
                         .padding(8)
@@ -357,6 +346,8 @@ struct ThreadChatScreen: View {
                         }
                         AlanLinkInviteCard(message: message, code: code, persistStatus: false)
                     }
+                } else if message.kind == .text, JumboEmoji.isJumbo(message.text) {
+                    KODEJumboEmoji(text: message.text, size: 46, id: message.id)
                 } else if ChatRenderRules.showsAsPlainText(kind: message.kind.rawValue, text: message.text) {
                     MentionText(
                         text: message.text,
@@ -386,8 +377,7 @@ struct ThreadChatScreen: View {
                     }
                 }
                 if let reaction = message.reaction {
-                    Text(reaction)
-                        .font(.caption)
+                    KODEEmojiReaction(reaction: reaction, id: message.id)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
                         .background(model.palette.elevated)
@@ -423,14 +413,13 @@ struct ThreadChatScreen: View {
             })
             if !message.outgoing { Spacer(minLength: 36) }
         }
-        .modifier(ChatEmojiFXHost(message: message, effect: $chatEmojiFX, trigger: $chatEmojiFXTick))
     }
 
     private var composer: some View {
         VStack(spacing: 8) {
             if let replyTo {
                 HStack {
-                    Text(ChatPreview.label(for: replyTo)).font(.caption).lineLimit(1)
+                    KODEEmojiText(ChatPreview.label(for: replyTo), size: 12, relativeTo: .caption).font(.caption).lineLimit(1)
                     Spacer()
                     Button("Kapat") { self.replyTo = nil }
                 }

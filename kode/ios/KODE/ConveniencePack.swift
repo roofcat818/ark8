@@ -913,6 +913,7 @@ struct MentionText: View {
 
 struct ChatLinkedText: View {
     @EnvironmentObject var model: AppModel
+    @Environment(\.kodeEmoji) private var emojiPrefs
     let text: String
     let outgoing: Bool
     let fontSize: Double
@@ -922,7 +923,7 @@ struct ChatLinkedText: View {
     var mentionAccent: Color? = nil
 
     var body: some View {
-        Text(attributed)
+        KODEEmojiRenderer.text(attributed, source: text, fontSize: CGFloat(fontSize), enabled: emojiPrefs.enabled)
             .font(.custom(bold ? "Onest-SemiBold" : "Onest-Regular", fixedSize: fontSize))
             .environment(\.openURL, OpenURLAction { url in
                 model.openChatLink(url)

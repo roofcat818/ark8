@@ -359,7 +359,7 @@ struct KodeFeedView: View {
                         .allowsHitTesting(false)
                 }
                 if !item.caption.isEmpty {
-                    Text(item.caption).font(KODEType.body).foregroundStyle(model.palette.text)
+                    KODEEmojiText(item.caption, size: 15).font(KODEType.body).foregroundStyle(model.palette.text)
                 }
                 let liveItem = model.feedItems.first(where: { $0.id == item.id }) ?? item
                 HStack(spacing: 10) {
@@ -945,7 +945,7 @@ struct StoryCreatorView: View {
                         if editingOverlay {
                             TextField("Yazı ekle…", text: $overlay, axis: .vertical)
                         } else {
-                            Text(overlay)
+                            KODEEmojiText(overlay, size: textSize * textScale, relativeTo: nil)
                         }
                     }
                     .font(.custom(fontName, size: textSize * textScale))
@@ -976,8 +976,7 @@ struct StoryCreatorView: View {
                 ForEach($stickers) { $sticker in
                     Group {
                         if let emoji = sticker.emoji {
-                            Text(emoji)
-                                .font(.system(size: 48 * sticker.scale))
+                            KODEEmojiGlyph(emoji: emoji, size: 48 * sticker.scale)
                         } else {
                             Image(systemName: sticker.symbol)
                                 .font(.system(size: 42 * sticker.scale, weight: .bold))
@@ -1183,8 +1182,7 @@ struct StoryCreatorView: View {
                                     stickers.append(StorySticker(symbol: "", emoji: emoji))
                                     showStickers = false
                                 } label: {
-                                    Text(emoji)
-                                        .font(.system(size: 32))
+                                    KODEEmojiGlyph(emoji: emoji, size: 32)
                                         .frame(width: 52, height: 52)
                                         .background(model.palette.elevated)
                                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -1614,7 +1612,8 @@ struct StoryCreatorView: View {
                     .paragraphStyle: paragraph,
                 ]
                 let maxBox = CGSize(width: canvas.width - 180, height: 420)
-                let bounds = (text as NSString).boundingRect(with: maxBox, options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: attrs, context: nil)
+                let styled = KODEEmojiRenderer.attributedString(text, attributes: attrs, fontSize: uiFont.pointSize, enabled: model.settings.kodeEmoji)
+                let bounds = styled.boundingRect(with: maxBox, options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
                 let padX: CGFloat = 32
                 let padY: CGFloat = 18
                 let boxRect = CGRect(
@@ -1633,9 +1632,10 @@ struct StoryCreatorView: View {
                     UIColor(textColor).withAlphaComponent(0.92).setFill()
                     UIBezierPath(roundedRect: boxRect, cornerRadius: 24).fill()
                 }
-                (text as NSString).draw(
-                    in: CGRect(x: -bounds.width / 2, y: -bounds.height / 2, width: bounds.width, height: bounds.height + 8),
-                    withAttributes: attrs
+                styled.draw(
+                    with: CGRect(x: -bounds.width / 2, y: -bounds.height / 2, width: bounds.width, height: bounds.height + 8),
+                    options: [.usesLineFragmentOrigin, .usesFontLeading],
+                    context: nil
                 )
                 ctx?.restoreGState()
             }
@@ -1646,9 +1646,14 @@ struct StoryCreatorView: View {
                 ctx?.translateBy(x: canvas.width / 2 + sticker.offset.width * 2.2, y: canvas.height / 2 + sticker.offset.height * 2.2)
                 ctx?.rotate(by: CGFloat(sticker.rotation.radians))
                 if let emoji = sticker.emoji {
-                    let attrs: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 104 * sticker.scale)]
-                    let sz = (emoji as NSString).size(withAttributes: attrs)
-                    (emoji as NSString).draw(at: CGPoint(x: -sz.width / 2, y: -sz.height / 2), withAttributes: attrs)
+                    if model.settings.kodeEmoji, let image = KODEEmojiStore.shared.image(for: emoji, large: true) {
+                        let side = 104 * sticker.scale * 1.25
+                        image.draw(in: CGRect(x: -side / 2, y: -side / 2, width: side, height: side))
+                    } else {
+                        let attrs: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 104 * sticker.scale)]
+                        let sz = (emoji as NSString).size(withAttributes: attrs)
+                        (emoji as NSString).draw(at: CGPoint(x: -sz.width / 2, y: -sz.height / 2), withAttributes: attrs)
+                    }
                 } else {
                     let config = UIImage.SymbolConfiguration(pointSize: 84 * sticker.scale, weight: .bold)
                     if let sym = UIImage(systemName: sticker.symbol, withConfiguration: config)?.withTintColor(UIColor(model.palette.accent), renderingMode: .alwaysOriginal) {
@@ -1963,8 +1968,7 @@ struct StoryViewer: View {
                 .padding(.bottom, 18)
             }
             if let floatingEmoji {
-                Text(floatingEmoji)
-                    .font(.system(size: 76))
+                KODEEmojiGlyph(emoji: floatingEmoji, size: 76)
                     .shadow(color: .black.opacity(0.45), radius: 12)
                     .transition(.scale.combined(with: .opacity))
                     .allowsHitTesting(false)
@@ -1984,8 +1988,7 @@ struct StoryViewer: View {
                                 if floatingEmoji == emoji { floatingEmoji = nil }
                             }
                         } label: {
-                            Text(emoji)
-                                .font(.system(size: 34))
+                            KODEEmojiGlyph(emoji: emoji, size: 34)
                                 .scaleEffect(showEmojiTray ? 1.08 : 0.6)
                                 .animation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true), value: showEmojiTray)
                         }
@@ -2186,7 +2189,7 @@ struct StoryAudienceView: View {
                         }
                         Text(reaction.name).foregroundStyle(model.palette.text)
                         Spacer()
-                        Text(reaction.emoji).font(.title3)
+                        KODEEmojiGlyph(emoji: reaction.emoji, size: 20)
                     }
                     .listRowBackground(model.palette.surface)
                 }
@@ -2559,7 +2562,7 @@ struct FeedActivityView: View {
                                 .font(KozFont.body(14.5, weight: .semibold))
                                 .foregroundStyle(Koz.paper)
                                 .lineLimit(1)
-                            Text(NotificationCopy.action(kind: item.kind, text: item.text))
+                            KODEEmojiText(NotificationCopy.action(kind: item.kind, text: item.text), size: 12.5, relativeTo: .caption)
                                 .font(KozFont.body(12.5, relativeTo: .caption))
                                 .foregroundStyle(Koz.muted)
                                 .lineLimit(2)

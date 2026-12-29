@@ -7,6 +7,7 @@ struct OSSNotice: Decodable, Identifiable, Equatable {
     var license: String
     var version: String?
     var files: [String]
+    var note: String? = nil
 
     var id: String { name }
 
@@ -79,6 +80,11 @@ struct OSSNoticeView: View {
                 Text([notice.license, notice.version ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(KODEType.caption.weight(.semibold))
                     .foregroundStyle(model.palette.accent)
+                if let note = notice.note, !note.isEmpty {
+                    Text(note)
+                        .font(KODEType.caption)
+                        .foregroundStyle(model.palette.secondary)
+                }
                 Text(notice.text())
                     .font(.system(size: 11, design: .monospaced))
                     .foregroundStyle(model.palette.text)

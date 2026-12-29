@@ -133,7 +133,7 @@ struct IncomingBannerView: View {
                     }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(banner.name).font(.subheadline.weight(.semibold))
-                        Text(banner.isNudge ? "Lightning gönderdi" : banner.preview).font(.caption).lineLimit(1)
+                        KODEEmojiText(banner.isNudge ? "Lightning gönderdi" : banner.preview, size: 12, relativeTo: .caption).font(.caption).lineLimit(1)
                     }
                     Spacer(minLength: 4)
                 }
@@ -207,87 +207,5 @@ struct MiniPlayerOverlay: View {
                 }
         )
         .padding(16)
-    }
-}
-
-struct EmojiFXOverlay: View {
-    let effect: EmojiEffect
-    let trigger: Int
-    @State private var started = Date()
-
-    var body: some View {
-        TimelineView(.animation) { timeline in
-            Canvas { context, size in
-                let t = timeline.date.timeIntervalSince(started)
-                guard t < 2.4 else { return }
-                switch effect {
-                case .splash:
-                    drawSplash(context: &context, size: size, t: t)
-                case .kiss:
-                    drawGlyphs(context: &context, size: size, t: t, glyph: "💋")
-                case .shatter:
-                    drawShatter(context: &context, size: size, t: t)
-                case .winter:
-                    drawGlyphs(context: &context, size: size, t: t, glyph: "❄️")
-                case .christmas:
-                    drawGlyphs(context: &context, size: size, t: t, glyph: "🎄")
-                case .rain:
-                    drawRain(context: &context, size: size, t: t)
-                case .heart:
-                    let beat = 1 + 0.18 * abs(sin(t * .pi * 3))
-                    context.draw(Text("❤️").font(.system(size: 92 * beat)), at: CGPoint(x: size.width / 2, y: size.height / 2))
-                case .heartbreak:
-                    let split = min(80, t * 50)
-                    context.draw(Text("💔").font(.system(size: 96)), at: CGPoint(x: size.width / 2, y: size.height / 2))
-                    context.draw(Text("💔").font(.system(size: 54)), at: CGPoint(x: size.width / 2 - split, y: size.height / 2 + split))
-                    context.draw(Text("💔").font(.system(size: 54)), at: CGPoint(x: size.width / 2 + split, y: size.height / 2 + split))
-                }
-            }
-        }
-        .allowsHitTesting(false)
-        .clipped()
-        .onChange(of: trigger) { _, _ in started = Date() }
-        .onAppear { started = Date() }
-    }
-
-    private func drawSplash(context: inout GraphicsContext, size: CGSize, t: Double) {
-        for i in 0..<18 {
-            let angle = Double(i) / 18 * .pi * 2
-            let radius = 40 + t * 180
-            let x = size.width / 2 + cos(angle) * radius
-            let y = size.height / 2 + sin(angle) * radius + t * 40
-            let rect = CGRect(x: x, y: y, width: 10, height: 16)
-            context.fill(Path(ellipseIn: rect), with: .color(.cyan.opacity(max(0, 1 - t / 2.2))))
-        }
-    }
-
-    private func drawRain(context: inout GraphicsContext, size: CGSize, t: Double) {
-        for i in 0..<28 {
-            let x = CGFloat((i * 37) % Int(max(size.width, 1)))
-            let y = CGFloat((t * 420 + Double(i * 28)).truncatingRemainder(dividingBy: Double(size.height + 40)))
-            var path = Path()
-            path.move(to: CGPoint(x: x, y: y))
-            path.addLine(to: CGPoint(x: x + 2, y: y + 16))
-            context.stroke(path, with: .color(.blue.opacity(0.7)), lineWidth: 2)
-        }
-    }
-
-    private func drawShatter(context: inout GraphicsContext, size: CGSize, t: Double) {
-        let origin = CGPoint(x: size.width / 2, y: size.height / 2)
-        for i in 0..<16 {
-            let angle = Double(i) / 16 * .pi * 2
-            var path = Path()
-            path.move(to: origin)
-            path.addLine(to: CGPoint(x: origin.x + cos(angle) * (80 + t * 220), y: origin.y + sin(angle) * (80 + t * 220)))
-            context.stroke(path, with: .color(.white.opacity(max(0, 0.85 - t / 2.4))), lineWidth: 1.4)
-        }
-    }
-
-    private func drawGlyphs(context: inout GraphicsContext, size: CGSize, t: Double, glyph: String) {
-        for i in 0..<12 {
-            let x = size.width * CGFloat((i * 17) % 10) / 10
-            let y = size.height - CGFloat(t) * 180 - CGFloat(i * 12)
-            context.draw(Text(glyph).font(.largeTitle), at: CGPoint(x: x, y: y))
-        }
     }
 }

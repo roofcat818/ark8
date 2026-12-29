@@ -420,7 +420,7 @@ struct ChatsListView: View {
                 .clipShape(Circle())
             VStack(alignment: .leading, spacing: 4) {
                 Text(group.name).font(KozFont.body(15, weight: .semibold)).foregroundStyle(model.palette.text)
-                Text(model.typingPreview(for: thread) ?? groupPreview(group))
+                KODEEmojiText(model.typingPreview(for: thread) ?? groupPreview(group), size: 12, relativeTo: .caption)
                     .font(.caption)
                     .foregroundStyle(model.palette.secondary)
                     .lineLimit(1)
@@ -576,7 +576,7 @@ struct ChatsListView: View {
                     }
                 }
                 if !subtitle.isEmpty {
-                    Text(subtitle)
+                    KODEEmojiText(subtitle, size: 13, relativeTo: .footnote)
                         .font(KozFont.body(13, relativeTo: .footnote))
                         .foregroundStyle(typing == nil ? model.palette.secondary : model.palette.accent)
                         .lineLimit(1)

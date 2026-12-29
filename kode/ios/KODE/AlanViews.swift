@@ -932,8 +932,6 @@ struct AlanRoomChatScreen: View {
     @State private var holding = false
     @State private var cancelArmed = false
     @State private var recordStartedAt: Date?
-    @State private var chatEmojiFX: EmojiEffect?
-    @State private var chatEmojiFXTick = 0
     @StateObject private var telsizSession = TelsizComposerSession()
 
     var alan: KodeAlan? { model.alanlar.first(where: { $0.id == alanID }) }
@@ -1140,7 +1138,7 @@ struct AlanRoomChatScreen: View {
                     Image(systemName: "pin.fill")
                         .font(.caption)
                         .foregroundStyle(model.palette.accent)
-                    Text(first.text)
+                    KODEEmojiText(first.text, size: 12, relativeTo: .caption)
                         .font(.caption)
                         .foregroundStyle(model.palette.text)
                         .lineLimit(1)
@@ -1201,16 +1199,7 @@ struct AlanRoomChatScreen: View {
             .onChange(of: alanKeyboardTick) { _, _ in
                 ChatScroll.scrollToBottom(proxy)
             }
-            .overlay {
-                ChatEmojiFXLayer(effect: chatEmojiFX, trigger: chatEmojiFXTick)
-            }
             .clipped()
-            .onChange(of: chatEmojiFXTick) { _, tick in
-                guard tick > 0 else { return }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) {
-                    if chatEmojiFXTick == tick { chatEmojiFX = nil }
-                }
-            }
         }
     }
 
@@ -1262,7 +1251,6 @@ struct AlanRoomChatScreen: View {
             Spacer(minLength: 12)
         }
         .padding(.vertical, collapsed ? 2 : 8)
-        .modifier(ChatEmojiFXHost(message: message, effect: $chatEmojiFX, trigger: $chatEmojiFXTick))
         .contextMenu {
             Button("Yanıtla") { replyTo = message }
             Button("Sabitle") { model.togglePinnedThreadMessage(message.id, threadID: threadID) }
@@ -1296,16 +1284,16 @@ struct AlanRoomChatScreen: View {
             let extra = ChatKodeLink.textWithoutAlanLink(in: message.text)
             VStack(alignment: .leading, spacing: 6) {
                 if !extra.isEmpty {
-                    Text(extra)
+                    KODEEmojiText(extra, size: CGFloat(model.settings.fontSize), relativeTo: nil)
                         .font(.system(size: model.settings.fontSize))
                         .foregroundStyle(model.palette.text)
                 }
                 AlanLinkInviteCard(message: message, code: code, persistStatus: false)
             }
         } else if JumboEmoji.isJumbo(message.text) {
-            Text(message.text).font(.system(size: 42))
+            KODEJumboEmoji(text: message.text, size: 42, id: message.id)
         } else if ChatRenderRules.showsAsPlainText(kind: message.kind.rawValue, text: message.text) {
-            Text(message.text)
+            KODEEmojiText(message.text, size: CGFloat(model.settings.fontSize))
                 .font(KozFont.body(CGFloat(model.settings.fontSize)))
                 .foregroundStyle(message.outgoing ? Koz.bubbleMineText : Koz.paper)
                 .modifier(KozBubble(outgoing: message.outgoing, compact: true))
@@ -1346,7 +1334,7 @@ struct AlanRoomChatScreen: View {
         VStack(spacing: 8) {
             if let replyTo {
                 HStack {
-                    Text(ChatPreview.label(for: replyTo)).font(.caption).lineLimit(1)
+                    KODEEmojiText(ChatPreview.label(for: replyTo), size: 12, relativeTo: .caption).font(.caption).lineLimit(1)
                     Spacer()
                     Button("Kapat") { self.replyTo = nil }
                 }

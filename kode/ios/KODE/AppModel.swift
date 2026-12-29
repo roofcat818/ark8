@@ -83,8 +83,6 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var showFeedActivity = false
     @Published var miniPlayer: FeedVideoCard?
     @Published var incomingBanner: IncomingBanner?
-    @Published var emojiFX: EmojiEffect?
-    @Published var emojiFXTrigger = 0
     @Published var callMuted = false
     @Published var callDeafened = false
     @Published var callSpeaker = false
@@ -199,7 +197,6 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var pinnedChatIDs: [String] = []
     @Published var keptMessageIDs: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "kode.keptMessages") ?? [])
     @Published var seenStoryIDs: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "kode.seenStories") ?? [])
-    @Published var playedEmojiFXIDs: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "kode.playedEmojiFX") ?? [])
     @Published var nudgeMutedChatIDs: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "kode.nudgeMutes") ?? [])
     @Published var pendingNudgeChatIDs: Set<String> = []
     @Published var nudgeBurst: NudgeBurstState?

@@ -1,0 +1,16 @@
+{
+  "emoji": [
+    {
+      "codepoints": "1F3F4 E006B E006B E0074 E0063 E007F",
+      "name": "KKTC bayrağı",
+      "svg": "kktc.svg",
+      "kind": "flag",
+      "large": true,
+      "group": "Bayraklar",
+      "after": "🇹🇷"
+    }
+  ],
+  "front": {
+    "Bayraklar": ["🇹🇷", "1F3F4 E006B E006B E0074 E0063 E007F"]
+  }
+}

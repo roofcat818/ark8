@@ -549,6 +549,10 @@ struct ChatSettings: View {
                     Toggle("Tahmini klavyeyi kapat", isOn: bind(\.disablePredictiveKeyboard)).padding(14)
                 }
                 settingsFooter("Yazı boyutu ve balon aralığı Görünüm’dedir.")
+                KODEGroupedCard(title: "Emoji") {
+                    Toggle("KODE Emoji", isOn: bind(\.kodeEmoji)).padding(14)
+                }
+                settingsFooter("Kapatırsan emojiler iPhone’un kendi görünümüyle gösterilir.")
                 KODEGroupedCard(title: "Dinleme") {
                     Toggle("Yakınlık sensörüyle ahize", isOn: bind(\.proximityEarpiece)).padding(14)
                     KODEHairline()

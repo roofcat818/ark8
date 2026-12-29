@@ -431,7 +431,7 @@ struct WorldStoryViewer: View {
             }
             let visibleCaption = model.visibleStoryCaption(story.caption)
             if !visibleCaption.isEmpty {
-                Text(visibleCaption)
+                KODEEmojiText(visibleCaption, size: 15, relativeTo: .subheadline)
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.white)
                     .lineLimit(captionExpanded ? 8 : 2)

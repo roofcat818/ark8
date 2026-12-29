@@ -488,35 +488,6 @@ struct NudgeBurstState: Equatable {
     }
 }
 
-enum EmojiEffect: String, Equatable {
-    case splash, kiss, shatter, winter, christmas, rain, heart, heartbreak
-
-    var soundName: String {
-        switch self {
-        case .splash: return "fx-splash"
-        case .kiss: return "fx-kiss"
-        case .shatter: return "fx-shatter"
-        case .winter: return "fx-winter"
-        case .christmas: return "fx-christmas"
-        case .rain: return "fx-rain"
-        case .heart: return "fx-heart"
-        case .heartbreak: return "fx-heartbreak"
-        }
-    }
-
-    static func detect(in text: String) -> EmojiEffect? {
-        if text.contains("💔") { return .heartbreak }
-        if text.contains("❤️") || text.contains("♥️") || text.contains("❤") { return .heart }
-        if text.contains("💦") || text.contains("💧") { return .splash }
-        if text.contains("💋") || text.contains("😘") { return .kiss }
-        if text.contains("😡") || text.contains("🤬") { return .shatter }
-        if text.contains("❄️") || text.contains("⛄") { return .winter }
-        if text.contains("🎄") || text.contains("🎅") { return .christmas }
-        if text.contains("🌧️") || text.contains("☔") { return .rain }
-        return nil
-    }
-}
-
 enum LockTimeout: String, Codable, CaseIterable {
     case immediately
     case oneMinute
@@ -595,24 +566,7 @@ enum PresenceLifecycle {
 
 enum JumboEmoji {
     static func isJumbo(_ text: String) -> Bool {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return false }
-        var count = 0
-        for character in trimmed {
-            if character.isWhitespace { continue }
-            guard character.isJumboEmoji else { return false }
-            count += 1
-            if count > 3 { return false }
-        }
-        return (1...3).contains(count)
-    }
-}
-
-private extension Character {
-    var isJumboEmoji: Bool {
-        guard let first = unicodeScalars.first else { return false }
-        if first.properties.isEmojiPresentation { return true }
-        return first.properties.isEmoji && unicodeScalars.contains { $0.value == 0xFE0F }
+        KODEEmojiIndex.jumboClusters(text) != nil
     }
 }
 
@@ -976,6 +930,7 @@ struct KODESettings: Codable, Equatable {
     var bubbleDensity: String = "comfortable"
     var groupMessages: Bool = true
     var reduceMotion: Bool = false
+    var kodeEmoji: Bool = true
 
     enum CodingKeys: String, CodingKey {
         case theme, accentHex, language, biometricLock, pinLock, lockTimeout
@@ -989,7 +944,7 @@ struct KODESettings: Codable, Equatable {
         case bubbleStyle, fontSize, enterToSend, viewOnceDefault, stripEXIF
         case hideNotificationPreview, quietHours, callNotifications
         case disablePredictiveKeyboard, hideUsername
-        case boldText, chatBackground, bubbleDensity, groupMessages, reduceMotion
+        case boldText, chatBackground, bubbleDensity, groupMessages, reduceMotion, kodeEmoji
     }
 
     init() {}
@@ -1054,6 +1009,7 @@ struct KODESettings: Codable, Equatable {
         bubbleDensity = try c.decodeIfPresent(String.self, forKey: .bubbleDensity) ?? "comfortable"
         groupMessages = try c.decodeIfPresent(Bool.self, forKey: .groupMessages) ?? true
         reduceMotion = try c.decodeIfPresent(Bool.self, forKey: .reduceMotion) ?? false
+        kodeEmoji = try c.decodeIfPresent(Bool.self, forKey: .kodeEmoji) ?? true
     }
 }
 

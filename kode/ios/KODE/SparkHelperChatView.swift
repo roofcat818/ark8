@@ -165,7 +165,7 @@ struct SparkHelperChatView: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
                 .background(Koz.fold(10, sharp: 4).fill(Koz.mineGradient))
-            Text(entry.reply)
+            KODEEmojiText(entry.reply, size: 14.5, relativeTo: .subheadline)
                 .font(KozFont.body(14.5, relativeTo: .subheadline))
                 .foregroundStyle(Koz.paper)
                 .fixedSize(horizontal: false, vertical: true)

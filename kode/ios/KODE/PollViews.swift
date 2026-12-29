@@ -21,7 +21,7 @@ struct PinnedMessageBanner: View {
                         Text("Sabitlenmiş mesaj")
                             .font(.caption2.weight(.bold))
                             .foregroundStyle(Color(hex: "FFB36B"))
-                        Text(PinnedMessageRules.preview(text: ChatPreview.label(for: message)))
+                        KODEEmojiText(PinnedMessageRules.preview(text: ChatPreview.label(for: message)), size: 12, relativeTo: .caption)
                             .font(.caption)
                             .foregroundStyle(model.palette.text)
                             .lineLimit(1)
@@ -72,7 +72,7 @@ struct PollBubbleCard: View {
                     .foregroundStyle(model.palette.secondary)
             }
 
-            Text(state.poll.question)
+            KODEEmojiText(state.poll.question, size: 15, relativeTo: .subheadline)
                 .font(.subheadline.weight(.bold))
                 .foregroundStyle(model.palette.text)
                 .fixedSize(horizontal: false, vertical: true)
@@ -99,7 +99,7 @@ struct PollBubbleCard: View {
                                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(selected ? Color(hex: "FF7A6B") : model.palette.secondary)
-                                Text(option.text)
+                                KODEEmojiText(option.text, size: 15, relativeTo: .subheadline)
                                     .font(.subheadline.weight(selected ? .semibold : .regular))
                                     .foregroundStyle(model.palette.text)
                                     .multilineTextAlignment(.leading)

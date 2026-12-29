@@ -1,0 +1,29 @@
+[
+  {
+    "name": "Fluent Emoji",
+    "license": "MIT",
+    "version": "",
+    "files": [
+      "fluent-emoji-MIT.txt"
+    ],
+    "note": "KODE Emoji çizimlerinin çoğu Microsoft Fluent Emoji temel alınarak yeniden tasarlandı."
+  },
+  {
+    "name": "Noto Emoji",
+    "license": "Apache 2.0",
+    "version": "",
+    "files": [
+      "noto-emoji-Apache-2.0.txt"
+    ],
+    "note": "Bazı KODE Emoji çizimleri Google Noto Emoji temel alınarak yeniden tasarlandı."
+  },
+  {
+    "name": "Noto Emoji bayrakları",
+    "license": "Kamu malı",
+    "version": "",
+    "files": [
+      "noto-region-flags.txt"
+    ],
+    "note": "Ülke bayrakları Noto Emoji region-flags koleksiyonundan uyarlandı."
+  }
+]

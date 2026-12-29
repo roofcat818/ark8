@@ -324,7 +324,6 @@ extension AppModel {
         lastNudgeAt[contact.id] = now
         noteUserActivity()
         nudgeBurst = nil
-        emojiFX = nil
         if let senderChar = activeSparkCharacter {
             playClassicNudge(spark: true, mistik: senderChar == .mistik, character: senderChar, from: contact)
         } else {
@@ -915,35 +914,6 @@ extension AppModel {
         messages[idx].listened = true
         messages[idx].text = ViewOncePhoto.openedLabel
         persist()
-    }
-
-    func takeEmojiEffect(for message: ChatMessage) -> EmojiEffect? {
-        if ChatRenderRules.isLegacyNudge(kind: message.kind.rawValue, text: message.text) { return nil }
-        if let effect = messageEmojiEffect(message), markEmojiFXPlayed(message.id) {
-            haptics.playEffectSound(effect.soundName)
-            return effect
-        }
-        if let reaction = message.reaction, let effect = EmojiEffect.detect(in: reaction), markEmojiFXPlayed("\(message.id):reaction") {
-            haptics.playEffectSound(effect.soundName)
-            return effect
-        }
-        return nil
-    }
-
-    private func messageEmojiEffect(_ message: ChatMessage) -> EmojiEffect? {
-        if let quote = message.payloadJSON.flatMap({ FeedQuoteWire.unpack(Data($0.utf8)) }),
-           let effect = EmojiEffect.detect(in: quote.body) {
-            return effect
-        }
-        return EmojiEffect.detect(in: message.text)
-    }
-
-    @discardableResult
-    private func markEmojiFXPlayed(_ key: String) -> Bool {
-        guard !playedEmojiFXIDs.contains(key) else { return false }
-        playedEmojiFXIDs.insert(key)
-        UserDefaults.standard.set(Array(playedEmojiFXIDs.suffix(400)), forKey: "kode.playedEmojiFX")
-        return true
     }
 
     func consumePendingNudge(for chatID: String) {
