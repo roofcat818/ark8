@@ -894,7 +894,7 @@ struct MentionText: View {
     let accent: Color
 
     var body: some View {
-        ChatLinkedText(text: text, outgoing: false, fontSize: 17, bold: false, baseColor: color, linkColor: accent, mentionAccent: accent)
+        ChatLinkedText(text: text, outgoing: false, fontSize: 15.5, bold: false, baseColor: color, linkColor: accent, mentionAccent: accent)
     }
 }
 
@@ -910,7 +910,7 @@ struct ChatLinkedText: View {
 
     var body: some View {
         Text(attributed)
-            .font(.system(size: fontSize, weight: bold ? .semibold : .regular))
+            .font(.custom(bold ? "Onest-SemiBold" : "Onest-Regular", fixedSize: fontSize))
             .environment(\.openURL, OpenURLAction { url in
                 model.openChatLink(url)
                 return .handled
@@ -919,8 +919,8 @@ struct ChatLinkedText: View {
 
     private var attributed: AttributedString {
         var result = AttributedString(text)
-        let ink = baseColor ?? (outgoing ? model.palette.onAccent : model.palette.text)
-        let linkInk = linkColor ?? (outgoing ? model.palette.onAccent : model.palette.accent)
+        let ink = baseColor ?? (outgoing ? Koz.bubbleMineText : model.palette.text)
+        let linkInk = linkColor ?? (outgoing ? Color(hex: "8A2E2A") : Koz.apricot)
         result.foregroundColor = ink
         if let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) {
             let full = NSRange(text.startIndex..., in: text)
@@ -1074,9 +1074,9 @@ struct TelsizInlineButton: View {
 
     var body: some View {
         Button(action: start) {
-            Image(systemName: "wave.3.right.circle.fill")
-                .font(.system(size: 20, weight: .bold))
-                .foregroundStyle(model.palette.accent)
+            Image(systemName: "waveform")
+                .font(.system(size: 17, weight: .bold))
+                .foregroundStyle(Koz.water)
                 .frame(width: 32, height: 32)
                 .contentShape(Rectangle())
         }
@@ -1147,29 +1147,30 @@ struct TelsizComposerPanel: View {
     }
 
     private var idleRow: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             Button(action: start) {
-                Image(systemName: "waveform")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(model.palette.accent)
-                    .frame(width: 44, height: 44)
-                    .background(Circle().fill(model.palette.accent.opacity(0.18)))
-                    .overlay(Circle().stroke(model.palette.accent.opacity(0.85), lineWidth: 1.2))
+                HStack(spacing: 6) {
+                    Image(systemName: "waveform")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(Koz.water)
+                    Text("Ses İzi")
+                        .font(KozFont.body(12.5, weight: .semibold, relativeTo: .footnote))
+                        .foregroundStyle(Koz.paper)
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 32)
+                .background(Capsule().fill(Koz.water.opacity(0.14)))
+                .overlay(Capsule().stroke(Koz.water.opacity(0.55), lineWidth: 1))
+                .contentShape(Capsule())
             }
+            .buttonStyle(KODEPressButtonStyle())
             .accessibilityLabel("Ses İzi")
-            Text("Ses İzi")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(model.palette.secondary)
-            Spacer()
             if let contact {
                 NudgeComposerButton(contact: contact)
-                Text("Lightning")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(model.palette.secondary)
             }
+            Spacer(minLength: 0)
         }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 8)
+        .padding(.horizontal, 12)
     }
 
     private var liveRow: some View {
@@ -1322,28 +1323,25 @@ struct NudgeComposerButton: View {
             Button {
                 model.sendNudge(to: contact)
             } label: {
-                ZStack {
-                    Circle()
-                        .fill(decision.allowed ? model.palette.accent.opacity(0.2) : model.palette.elevated)
-                        .frame(width: 44, height: 44)
-                        .shadow(color: decision.allowed ? model.palette.accent.opacity(0.55) : .clear, radius: 10)
-                    if decision.allowed {
-                        if let ch = model.activeSparkCharacter {
-                            SparkVibrationIcon(character: ch, side: 30)
-                        } else {
-                            Image(systemName: "bolt.fill")
-                                .font(.system(size: 18, weight: .bold))
-                                .foregroundStyle(model.palette.accent)
-                                .symbolEffect(.variableColor.iterative, isActive: !model.settings.reduceMotion)
-                        }
+                HStack(spacing: 6) {
+                    if decision.allowed, let ch = model.activeSparkCharacter {
+                        SparkVibrationIcon(character: ch, side: 18)
                     } else {
-                        Text(NudgePolicy.countdownLabel(decision.retryAfter))
-                            .font(.caption.weight(.bold).monospacedDigit())
-                            .foregroundStyle(model.palette.secondary)
+                        Image(systemName: "bolt.fill")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(decision.allowed ? Koz.spark : Koz.dim)
                     }
+                    Text(decision.allowed ? "Lightning" : NudgePolicy.countdownLabel(decision.retryAfter))
+                        .font(KozFont.body(12.5, weight: .semibold, relativeTo: .footnote))
+                        .foregroundStyle(decision.allowed ? Koz.spark : Koz.muted)
                 }
-                .overlay(Circle().stroke(model.palette.accent.opacity(decision.allowed ? 0.7 : 0.2), lineWidth: 1))
+                .padding(.horizontal, 12)
+                .frame(height: 32)
+                .background(Capsule().fill(decision.allowed ? Koz.spark.opacity(0.14) : Koz.layer))
+                .overlay(Capsule().stroke(Koz.spark.opacity(decision.allowed ? 0.55 : 0.2), lineWidth: 1))
+                .contentShape(Capsule())
             }
+            .buttonStyle(KODEPressButtonStyle())
             .disabled(!decision.allowed)
             .accessibilityLabel(model.t("chat.nudge"))
         }

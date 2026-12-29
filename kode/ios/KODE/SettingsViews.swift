@@ -766,9 +766,9 @@ struct AppearanceChatPreview: View {
                             .font(.system(size: size, weight: weight))
                             .foregroundStyle(model.palette.text)
                             .padding(pad)
-                            .background(model.palette.elevated)
+                            .background(Koz.theirsGradient)
                             .clipShape(KODEBubbleShape(outgoing: false))
-                            .overlay(KODEBubbleShape(outgoing: false).stroke(model.palette.hairline, lineWidth: 1))
+                            .overlay(KODEBubbleShape(outgoing: false).stroke(Koz.bubbleTheirsLine, lineWidth: 1))
                         HStack(spacing: 6) {
                             Text("20:14").font(.caption2).foregroundStyle(model.palette.secondary)
                             Text("❤️")
@@ -786,11 +786,9 @@ struct AppearanceChatPreview: View {
                     VStack(alignment: .trailing, spacing: 4) {
                         Text("Tamam, kapıdayım.")
                             .font(.system(size: size, weight: weight))
-                            .foregroundStyle(model.palette.onAccent)
+                            .foregroundStyle(Koz.bubbleMineText)
                             .padding(pad)
-                            .background(
-                                LinearGradient(colors: [Color(hex: "FFB36B"), Color(hex: "FF7A6B")], startPoint: .topLeading, endPoint: .bottomTrailing)
-                            )
+                            .background(Koz.mineGradient)
                             .clipShape(KODEBubbleShape(outgoing: true))
                         HStack(spacing: 4) {
                             Text("20:15").font(.caption2)
@@ -814,7 +812,7 @@ struct ChatBackdrop: View {
 
     var body: some View {
         ZStack {
-            model.palette.background
+            KozBackdrop()
             if kind == "aurora" {
                 KODEAurora()
             } else if kind == "pattern" {

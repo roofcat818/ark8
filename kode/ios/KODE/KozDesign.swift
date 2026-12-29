@@ -399,3 +399,20 @@ struct KozSparkOrb: View {
         .contentShape(Circle())
     }
 }
+
+struct KozBubble: ViewModifier {
+    let outgoing: Bool
+    var compact = false
+    var highlighted = false
+
+    func body(content: Content) -> some View {
+        let shape = KODEBubbleShape(outgoing: outgoing)
+        content
+            .padding(.horizontal, compact ? 10 : 13)
+            .padding(.vertical, compact ? 7 : 10)
+            .background(outgoing ? Koz.mineGradient : Koz.theirsGradient)
+            .clipShape(shape)
+            .overlay(shape.stroke(highlighted ? Koz.spark : (outgoing ? Color.clear : Koz.bubbleTheirsLine), lineWidth: highlighted ? 2 : 1))
+            .shadow(color: outgoing ? Koz.ember.opacity(0.16) : Color.black.opacity(0.22), radius: 6, y: 3)
+    }
+}

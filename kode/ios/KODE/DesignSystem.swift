@@ -1422,16 +1422,17 @@ struct NudgeSystemLine: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: sparkLine ? "sparkles" : "iphone.radiowaves.left.and.right")
+            Image(systemName: sparkLine ? "sparkles" : "bolt.fill")
                 .font(.caption.weight(.bold))
-                .foregroundStyle(sparkLine ? Color(hex: "F5B544") : model.palette.secondary)
+                .foregroundStyle(Koz.spark)
             Text(nudgeCaption)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(model.palette.secondary)
+                .font(KozFont.body(12, weight: .semibold, relativeTo: .caption))
+                .foregroundStyle(Koz.spark)
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 7)
-        .background(Capsule().fill(model.palette.surface))
+        .padding(.vertical, 6)
+        .background(Capsule().fill(Koz.spark.opacity(0.12)))
+        .overlay(Capsule().stroke(Koz.spark.opacity(0.35), lineWidth: 1))
         .frame(maxWidth: .infinity)
     }
 
