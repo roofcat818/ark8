@@ -102,7 +102,7 @@ struct WorldHubHeader: View {
 
     private var items: [KozSegmentItem<WorldHubSection>] {
         [
-            KozSegmentItem(id: .feed, title: "Akış", icon: "sparkles"),
+            KozSegmentItem(id: .feed, title: "Akış", icon: "sparkles", usesSparkGlyph: true),
             KozSegmentItem(id: .quests, title: "Görevler", icon: "flag", badge: model.questState.claimableCount),
             KozSegmentItem(id: .store, title: "Mağaza", icon: "bag")
         ]
@@ -196,7 +196,7 @@ private struct SparkBalanceExplainSheet: View {
                 Spacer(minLength: 0)
                 KCloseButton { dismiss() }
             }
-            Text("Paylaşımlarına gelen her beğeni 1 Spark, KODE World hikâyelerine gelen her Spark +0,2 Spark kazandırır. Satın aldığın tüm Spark karakterlerini, profil kapaklarını, çerçevelerini ve Alan davet kartlarını Stüdyom sekmesinden anında yönetebilirsin.")
+            Text("Paylaşımlarına gelen her beğeni 1 Spark, KODE World hikâyelerine gelen her Spark +0,2 Spark kazandırır. Satın aldığın tüm Spark karakterlerini, profil kapaklarını, çerçevelerini ve Alan davet kartı çerçevelerini Stüdyom sekmesinden anında yönetebilirsin.")
                 .font(KODEType.caption)
                 .foregroundStyle(model.palette.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -213,7 +213,7 @@ struct KozSparkBalance: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            SparkEmblemShape().fill(Koz.spark).frame(width: 12, height: 12)
+            SparkEmblemView(size: 14, animated: false, showHalo: false)
             Text(SparkPoints.displayText(fifths: model.sparkBalanceFifths))
                 .font(KozFont.mono(13, weight: .semibold))
                 .foregroundStyle(Koz.spark)

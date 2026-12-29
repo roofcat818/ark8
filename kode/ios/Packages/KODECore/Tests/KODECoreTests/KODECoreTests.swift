@@ -1209,7 +1209,10 @@ final class KODECoreTests: XCTestCase {
         XCTAssertTrue(GroupCrypto.canAddMember(currentCount: 7))
         XCTAssertFalse(GroupCrypto.canAddMember(currentCount: 8))
         XCTAssertEqual(GroupRole.admin.turkishLabel, "Yönetici")
+        XCTAssertEqual(GroupRole.moderator.turkishLabel, "Moderatör")
         XCTAssertEqual(GroupRole.member.turkishLabel, "Üye")
+        let unknown = try JSONDecoder().decode(GroupRole.self, from: Data("\"owner\"".utf8))
+        XCTAssertEqual(unknown, .member)
     }
 
     func testFeedFanOutAndVisibilityRequireMutualFriends() {

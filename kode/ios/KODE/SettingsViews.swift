@@ -222,7 +222,7 @@ struct IdentityProfileSettings: View {
                 settingsFooter("Fotoğraf yerine avatar kullanmak istersen buradan seçebilirsin.")
 
                 SparkleMistikProfileSection()
-                settingsFooter("Satın aldığın Spark karakterlerini, çerçevelerini, ek özel Alan avatarlarını ve Alan davet kartı tasarımlarını üst çubuktaki Spark menüsünden (Stüdyom) yönetebilirsin.")
+                settingsFooter("Satın aldığın Spark karakterlerini, çerçevelerini, ek özel Alan avatarlarını ve Alan davet kartı çerçevesi tasarımlarını üst çubuktaki Spark menüsünden (Stüdyom) yönetebilirsin.")
 
                 KODEGroupedCard(title: "Kimlik") {
                     VStack(alignment: .leading, spacing: 10) {
@@ -714,20 +714,12 @@ struct AppearanceSettings: View {
                 settingsFooter("Rahat aralık daha ferah durur. Gruplama aynı kişiden gelen ardışık mesajları yaklaştırır.")
 
                 KODEGroupedCard(title: "Hareket") {
-                    VStack(spacing: 0) {
-                        Toggle("Güç tasarrufu", isOn: Binding(
-                            get: { model.powerSavingToggleOn },
-                            set: { model.setPowerSaving($0) }
-                        ))
-                            .padding(14)
-                        KODEHairline()
-                        Toggle("Dokunsal geri bildirim", isOn: bind(\.hapticPattern))
-                            .padding(14)
-                    }
-                    .tint(model.palette.accent)
-                    .foregroundStyle(model.palette.text)
+                    Toggle("Dokunsal geri bildirim", isOn: bind(\.hapticPattern))
+                        .padding(14)
+                        .tint(model.palette.accent)
+                        .foregroundStyle(model.palette.text)
                 }
-                settingsFooter("Güç tasarrufu açıkken avatar, kapak, Sakal, arka plan ve emoji döngüleri durağan görüntüye geçer. Lightning gösterisi her zaman oynar. iOS Düşük Güç Modu açıkken bu anahtar açık kalır.")
+                settingsFooter("Güç tasarrufu üst çubuktaki yaprak düğmesinden açılır. Açıkken avatar, kapak, Sakal, arka plan ve emoji döngüleri durağan görüntüye geçer. Lightning gösterisi her zaman oynar.")
             }
             .padding(.vertical, 12)
         }
@@ -980,7 +972,7 @@ struct SparkleMistikProfileSection: View {
                             .foregroundStyle(model.palette.text)
                         Text(
                             activeChar != nil
-                                ? "Büyük profil avatarı, özel profil kapağı, 6 çerçeve, ek özel Alan arması, Alan davet kartı, arama duvar kâğıdı, zil sesi ve 10 çıkartma ayarları Spark menüsünde."
+                                ? "Büyük profil avatarı, özel profil kapağı, 6 çerçeve, ek özel Alan arması, Alan davet kartı çerçevesi, arama duvar kâğıdı, zil sesi ve 10 çıkartma ayarları Spark menüsünde."
                                 : "Nadir Kaptan Tuş ve Mavi Yankı dahil Spark karakter paketleriyle etkileşimli profil avatarları, kapaklar ve tüm özellikleri keşfet."
                         )
                         .font(KODEType.caption)

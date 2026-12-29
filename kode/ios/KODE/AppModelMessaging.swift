@@ -37,6 +37,7 @@ extension AppModel {
     }
 
     func togglePinnedThreadMessage(_ messageID: String, threadID: String) {
+        guard canPinThread(threadID) else { return }
         var pins = pinnedThreadMessages[threadID] ?? []
         if let idx = pins.firstIndex(of: messageID) {
             pins.remove(at: idx)
@@ -759,7 +760,7 @@ extension AppModel {
     }
 
     func deleteMessageForEveryone(_ message: ChatMessage) {
-        guard message.outgoing else { return }
+        guard message.outgoing || canModerateThread(message.contactID) else { return }
         if let contact = contacts.first(where: { $0.id == message.contactID }) {
             if let body = MessageControl.encode(.init(op: "delete", id: message.id)) {
                 transmit(kind: .text, body: body, to: contact, replyTo: nil, messageID: nil)

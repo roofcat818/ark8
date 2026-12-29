@@ -17,6 +17,7 @@ extension AppModel {
     }
 
     func togglePin(message: ChatMessage) {
+        guard canPinThread(message.contactID) else { return }
         if isMessagePinned(message) {
             unpinMessage(in: message.contactID)
         } else {

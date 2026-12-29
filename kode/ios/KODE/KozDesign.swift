@@ -180,6 +180,7 @@ struct KozSegmentItem<ID: Hashable>: Identifiable {
     let icon: String
     var badge: Int = 0
     var isNew = false
+    var usesSparkGlyph = false
 }
 
 struct KozNewBadge: View {
@@ -221,8 +222,12 @@ struct KozSegmented<ID: Hashable>: View {
             withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) { selection = item.id }
         } label: {
             HStack(spacing: 5) {
-                Image(systemName: item.icon)
-                    .font(.system(size: 12, weight: .semibold))
+                if item.usesSparkGlyph {
+                    SparkEmblemView(size: 16, animated: false, showHalo: false)
+                } else {
+                    Image(systemName: item.icon)
+                        .font(.system(size: 12, weight: .semibold))
+                }
                 Text(item.title)
                     .font(KozFont.body(13, weight: .semibold, relativeTo: .subheadline))
                     .lineLimit(1)
@@ -405,10 +410,7 @@ struct KozSparkOrb: View {
                     endRadius: side * 0.75
                 )
             )
-            SparkEmblemShape()
-                .fill(Color.white)
-                .frame(width: side * 0.46, height: side * 0.46)
-                .shadow(color: Color.white.opacity(0.6), radius: 3)
+            SparkEmblemView(size: side * 0.62, animated: false, showHalo: false)
         }
         .frame(width: side, height: side)
         .overlay(Circle().stroke(Koz.ink.opacity(0.9), lineWidth: 2))

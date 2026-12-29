@@ -264,8 +264,21 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         }
     }
 
-    func putCircle(id: String, kind: String, owner: String, members: [String], slots: [String]) {
-        postJSON(path: "/v1/circle/put", body: ["id": id, "kind": kind, "owner": owner, "members": members, "slots": slots]) { _, _ in }
+    func putCircle(id: String, kind: String, owner: String, members: [String], slots: [String], roles: [String: String] = [:]) {
+        var body: [String: Any] = ["id": id, "kind": kind, "owner": owner, "members": members, "slots": slots]
+        if !roles.isEmpty { body["roles"] = roles }
+        postJSON(path: "/v1/circle/put", body: body) { _, _ in }
+    }
+
+    func moderateCircle(id: String, action: String, target: String, role: String?) {
+        guard !target.isEmpty else { return }
+        var body: [String: Any] = ["id": id, "action": action, "target": target]
+        if let role { body["role"] = role }
+        postJSON(path: "/v1/circle/moderate", body: body) { _, _ in }
+    }
+
+    func moderateSFU(room: String, alanID: String, target: String, action: String) {
+        postJSON(path: "/v1/sfu/moderate", body: ["room": room, "alan": alanID, "target": target, "action": action]) { _, _ in }
     }
 
     func syncCircles(completion: @escaping ([String: Any]?) -> Void) {

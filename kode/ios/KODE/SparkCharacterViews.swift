@@ -897,7 +897,7 @@ struct SparkUnlockCelebrationOverlay: View {
                             .font(.title.weight(.bold))
                             .foregroundStyle(Color(hex: "E6EDF7"))
 
-                        Text("Hareketli avatar, \(SparkFrameStyle.styles(for: .duman).count) çerçeve, 10 çıkartma, kabare davet kartları, arama sahnesi, caz zil sesi ve alevli Lightning hazır!")
+                        Text("Hareketli avatar, \(SparkFrameStyle.styles(for: .duman).count) çerçeve, 10 çıkartma, kabare davet kartı çerçeveleri, arama sahnesi, caz zil sesi ve alevli Lightning hazır!")
                             .font(.caption)
                             .foregroundStyle(Color(hex: "8A97AD"))
                             .multilineTextAlignment(.center)
@@ -983,7 +983,7 @@ struct SparkUnlockCelebrationOverlay: View {
                             .font(.title.weight(.bold))
                             .foregroundStyle(Color(hex: "E6EDF7"))
 
-                        Text("Çift yüzlü animasyonlu avatar, \(SparkFrameStyle.styles(for: .pera).count) çerçeve, 3 pozlu 10 çıkartma, kurdele davet kartları, salıncak arama sahnesi ve müzik kutusu zil sesi hazır!")
+                        Text("Çift yüzlü animasyonlu avatar, \(SparkFrameStyle.styles(for: .pera).count) çerçeve, 3 pozlu 10 çıkartma, kurdele davet kartı çerçeveleri, salıncak arama sahnesi ve müzik kutusu zil sesi hazır!")
                             .font(.caption)
                             .foregroundStyle(Color(hex: "8A97AD"))
                             .multilineTextAlignment(.center)
@@ -1360,7 +1360,7 @@ struct SparkNudgeFloodOverlay: View {
                 secondary: DumanPalette.violet,
                 tertiary: DumanPalette.lime,
                 bannerIcon: "flame.fill",
-                bannerTitle: "Kibritçi Duman · \(burst.name) titretti!"
+                bannerTitle: "\(burst.name) sana Lightning gönderdi ⚡"
             )
         case .pera:
             choreographedFlood(
@@ -1369,21 +1369,18 @@ struct SparkNudgeFloodOverlay: View {
                 secondary: PeraPalette.sky,
                 tertiary: PeraPalette.crimson,
                 bannerIcon: "sparkles",
-                bannerTitle: "Tersyüz Pera · \(burst.name) titretti!"
+                bannerTitle: "\(burst.name) sana Lightning gönderdi ⚡"
             )
         case .kaptan:
             KaptanNudgeShowOverlay(burst: burst, reduceMotionSetting: reduceMotionSetting)
         case .yanki:
             YankiNudgeShowOverlay(burst: burst, reduceMotionSetting: reduceMotionSetting)
-        case .lop, .minder, .sakal:
-            choreographedFlood(
-                slots: Self.ozelSlots(for: character),
-                primary: OzelPalette.of(character).primary,
-                secondary: OzelPalette.of(character).secondary,
-                tertiary: OzelPalette.of(character).accent,
-                bannerIcon: OzelPalette.symbol(character),
-                bannerTitle: "\(character.displayName) · \(burst.name) titretti!"
-            )
+        case .lop:
+            LopNudgeShowOverlay(burst: burst)
+        case .minder:
+            MinderNudgeShowOverlay(burst: burst)
+        case .sakal:
+            SakalNudgeShowOverlay(burst: burst)
         }
     }
 
@@ -1764,7 +1761,7 @@ struct SparkAlanEmblemBadge: View {
         case .duman: return (0..<4).map { "DumanAlanAvatar_\($0)" }
         case .pera: return (0..<4).map { "PeraAlanAvatar_\($0)" }
         case .kaptan: return (0..<4).map { "KaptanAlanAvatar_\($0)" }
-        case .yanki: return ["YankiHero_sit"]
+        case .yanki: return (0..<4).map { "YankiAlanAvatar_\($0)" }
         case .lop: return (0..<4).map { "LopAlanAvatar_\($0)" }
         case .minder: return (0..<4).map { "MinderAlanAvatar_\($0)" }
         case .sakal: return (0..<4).map { "SakalAlanAvatar_\($0)" }
@@ -1777,7 +1774,7 @@ struct SparkAlanEmblemBadge: View {
         case .duman: return "DumanAlanAvatar_static"
         case .pera: return "PeraAlanAvatar_static"
         case .kaptan: return "KaptanAlanAvatar_static"
-        case .yanki: return "YankiHero_sit"
+        case .yanki: return "YankiAlanAvatar_static"
         case .lop: return "LopAlanAvatar_static"
         case .minder: return "MinderAlanAvatar_static"
         case .sakal: return "SakalAlanAvatar_static"
@@ -1826,6 +1823,84 @@ struct SparkAlanEmblemBadge: View {
     }
 }
 
+/// Ornate Alan / invite frame with a transparent center so the cover or avatar shows through.
+struct SparkAlanInviteFrame: View {
+    var character: SparkCharacterID?
+    var frameStyle: SparkFrameStyle? = nil
+    var size: CGFloat
+    var animated: Bool = true
+
+    private var colors: [Color] {
+        guard let character else { return [Koz.apricot, Koz.ember, Koz.spark, Koz.apricot] }
+        switch character {
+        case .mistik: return [MistikPalette.turquoise, MistikPalette.gold, MistikPalette.hotPink, MistikPalette.turquoise]
+        case .duman: return [DumanPalette.flame, DumanPalette.amber, DumanPalette.violet, DumanPalette.flame]
+        case .pera: return [PeraPalette.pink, PeraPalette.sky, PeraPalette.crimson, PeraPalette.pink]
+        case .kaptan: return [KaptanPalette.paperGold, KaptanPalette.turquoise, KaptanPalette.sunYellow, KaptanPalette.paperGold]
+        case .yanki: return [YankiPalette.cobalt, YankiPalette.waterGlow, YankiPalette.roseHair, YankiPalette.cobalt]
+        case .lop, .minder, .sakal:
+            let p = OzelPalette.of(character)
+            return [p.primary, p.accent, p.secondary, p.primary]
+        }
+    }
+
+    private var ornament: String {
+        switch frameStyle ?? character?.defaultFrameStyle {
+        case .mistikPrismatic, .mistikAurora, .mistikStarlight, .mistikNeonRose, .mistikNebula, .mistikSolarFlare: return "sparkle"
+        case .dumanEmber, .dumanSmoke, .dumanLime, .dumanVelvet, .dumanInferno, .dumanCabaretGold: return "flame.fill"
+        case .peraRibbon, .peraMirror, .peraPorcelain, .peraPrism, .peraTwinEclipse, .peraMusicBox: return "seal.fill"
+        case .kaptanPaperGold, .kaptanPianoKeys, .kaptanFloatingHands, .kaptanTurquoiseTide, .kaptanOrigamiCrown, .kaptanMaestro: return "music.note"
+        case .yankiWaterMirror, .yankiBrushStroke, .yankiBlackCat, .yankiCrimsonPetals, .yankiSpiralTide, .yankiMidnightInk: return "drop.fill"
+        case .lopTentacle, .lopBubble, .lopZigzag: return "circle.fill"
+        case .minderLips, .minderKnit, .minderInk: return "heart.fill"
+        case .sakalMandarin, .sakalCoffee, .sakalBeard: return "leaf.fill"
+        case .none: return "sparkle"
+        }
+    }
+
+    var body: some View {
+        let ring = max(3.2, size * 0.11)
+        TimelineView(.animation(minimumInterval: animated ? 1.0 / 20.0 : 30, paused: !animated)) { context in
+            let t = animated ? context.date.timeIntervalSinceReferenceDate : 0
+            let pulse = animated ? 0.55 + 0.45 * sin(t * 2.4) : 0.7
+            ZStack {
+                Circle()
+                    .stroke(
+                        AngularGradient(colors: colors, center: .center, angle: .degrees(t * 28)),
+                        lineWidth: ring * 1.55
+                    )
+                    .blur(radius: max(1, size * 0.03))
+                    .opacity(0.35 + 0.25 * pulse)
+                Circle()
+                    .stroke(
+                        AngularGradient(colors: colors, center: .center, angle: .degrees(t * 36)),
+                        lineWidth: ring
+                    )
+                Circle()
+                    .stroke(Color.white.opacity(0.55), lineWidth: max(0.6, ring * 0.22))
+                    .padding(ring * 0.42)
+                Circle()
+                    .stroke(
+                        AngularGradient(colors: colors.reversed(), center: .center, angle: .degrees(-t * 22)),
+                        style: StrokeStyle(lineWidth: max(0.7, size * 0.016), dash: [size * 0.04, size * 0.035])
+                    )
+                    .padding(ring * 0.95)
+                ForEach(0..<6, id: \.self) { i in
+                    Image(systemName: i.isMultiple(of: 2) ? ornament : "sparkle")
+                        .font(.system(size: max(5, size * 0.11), weight: .bold))
+                        .foregroundStyle(colors[i % colors.count])
+                        .shadow(color: colors[i % colors.count].opacity(0.7), radius: 2)
+                        .offset(y: -(size * 0.46))
+                        .rotationEffect(.degrees(Double(i) * 60 + t * 18))
+                }
+            }
+            .frame(width: size, height: size)
+        }
+        .frame(width: size, height: size)
+        .allowsHitTesting(false)
+    }
+}
+
 
 // MARK: - Spark Profile Cover & Magnificent Hero Avatar (Build 18)
 
@@ -1835,15 +1910,16 @@ struct SparkProfileCoverView: View {
     var height: CGFloat = 172
     var animated: Bool = true
     var fadeToColor: Color = Color(hex: "151A2C")
+    var fit: Bool = false
 
     var body: some View {
         switch style {
         case .kaptanHarbor:
             KaptanAnimatedProfileCoverView(height: height, animated: animated, fadeToColor: fadeToColor)
         case .yankiMirror:
-            YankiAnimatedProfileCoverView(height: height, animated: animated, fadeToColor: fadeToColor)
+            YankiAnimatedProfileCoverView(height: height, animated: animated, fadeToColor: fadeToColor, fit: fit)
         case .lopLagoon, .minderDusk, .sakalGrove:
-            OzelAnimatedProfileCoverView(style: style, height: height, animated: animated, fadeToColor: fadeToColor)
+            OzelAnimatedProfileCoverView(style: style, height: height, animated: animated, fadeToColor: fadeToColor, fit: fit)
         default:
             standardCoverBody
         }
@@ -1862,9 +1938,9 @@ struct SparkProfileCoverView: View {
                 ZStack {
                     Image(style.assetName)
                         .resizable()
-                        .scaledToFill()
+                        .aspectRatio(contentMode: fit ? .fit : .fill)
                         .sakalLife(style.assetName)
-                        .frame(width: geo.size.width + 14, height: height + 14)
+                        .frame(width: geo.size.width + (fit ? 0 : 14), height: height + (fit ? 0 : 14))
                         .offset(x: drift, y: -drift * 0.45)
                         .clipped()
 
@@ -2066,7 +2142,7 @@ struct SparkProfileCoverPickerStrip: View {
         let activeCover = model.activeProfileCover
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
-                ForEach(SparkProfileCoverStyle.allCases) { style in
+                ForEach(SparkProfileCoverStyle.allCases.sorted { model.ownsSparkCharacter($0.character) && !model.ownsSparkCharacter($1.character) }) { style in
                     let owned = model.ownsSparkCharacter(style.character)
                     let selected = activeCover == style
                     Button {

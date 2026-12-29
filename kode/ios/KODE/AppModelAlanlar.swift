@@ -66,6 +66,20 @@ extension AppModel {
         return alanlar.first
     }
 
+    /// Yeni ve henüz açılmamış Alan varsa onu, yoksa son ziyaret edileni, o da yoksa en yeniyi seçer.
+    var alanSelectorAlan: KodeAlan? {
+        if latestAlanIsNew, let latest = latestAlan { return latest }
+        if let lastVisitedAlanID, let match = alanlar.first(where: { $0.id == lastVisitedAlanID }) { return match }
+        return latestAlan
+    }
+
+    func rememberVisitedAlan(_ alanID: String) {
+        guard alanlar.contains(where: { $0.id == alanID }) else { return }
+        lastVisitedAlanID = alanID
+        UserDefaults.standard.set(alanID, forKey: "kode.lastVisitedAlanID")
+        markLatestAlanSeen(alanID)
+    }
+
     func noteLatestAlan(_ alanID: String) {
         latestAlanID = alanID
         latestAlanIsNew = true

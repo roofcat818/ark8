@@ -132,7 +132,7 @@ struct OzelCharacterAvatar: View {
                 .interpolation(.high)
                 .scaledToFit()
                 .sakalLife(asset)
-                .frame(width: size * 0.96, height: size * 0.96)
+                .frame(width: size, height: size)
                 .scaleEffect(pop)
                 .rotationEffect(.degrees(wobble))
                 .offset(y: idle + hop)
@@ -605,6 +605,7 @@ struct OzelAnimatedProfileCoverView: View {
     var height: CGFloat
     var animated: Bool
     var fadeToColor: Color
+    var fit: Bool = false
 
     var body: some View {
         TimelineView(.animation(minimumInterval: animated ? 1.0 / 20.0 : 60, paused: !animated)) { context in
@@ -621,9 +622,9 @@ struct OzelAnimatedProfileCoverView: View {
             ZStack {
                 Image(style.assetName)
                     .resizable()
-                    .scaledToFill()
+                    .aspectRatio(contentMode: fit ? .fit : .fill)
                     .sakalLife(style.assetName)
-                    .frame(width: geo.size.width + 12, height: height + 12)
+                    .frame(width: geo.size.width + (fit ? 0 : 12), height: height + (fit ? 0 : 12))
                     .offset(x: drift, y: -drift * 0.4)
                 OzelAmbientParticles(character: style.character, t: t)
                 fade
@@ -890,5 +891,127 @@ struct OzelPosePicker: View {
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(KODEPressButtonStyle())
+    }
+}
+
+// MARK: - ÖZEL Lightning şovları
+
+struct LopNudgeShowOverlay: View {
+    var burst: NudgeBurstState
+    @State private var startedAt = Date()
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+            let t = max(0, context.date.timeIntervalSince(startedAt))
+            GeometryReader { geo in
+                let w = geo.size.width
+                let h = geo.size.height
+                let rise = min(1, t / 0.45)
+                let tongue = t > 0.7 ? min(1, (t - 0.7) / 0.45) : 0
+                let laugh = t > 1.35
+                ZStack {
+                    LinearGradient(colors: [Color(hex: "0B2230").opacity(0.2), Color(hex: "2DD4BF").opacity(0.35 * rise)], startPoint: .top, endPoint: .bottom)
+                        .ignoresSafeArea()
+                    Ellipse()
+                        .fill(Color(hex: "2DD4BF").opacity(0.45))
+                        .frame(width: w * 1.2, height: 180 + 220 * rise)
+                        .offset(y: h * (0.72 - 0.28 * rise))
+                    Image(laugh ? "LopFull_kahkaha" : (tongue > 0.2 ? "LopFull_selam" : "LopFull_dil"))
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 220, height: 220)
+                        .rotationEffect(.degrees(laugh ? sin(t * 10) * 8 : 0))
+                        .offset(y: laugh ? -20 : 40 * (1 - rise))
+                    ForEach(0..<10, id: \.self) { i in
+                        Circle()
+                            .stroke(Color.white.opacity(0.7), lineWidth: 1.5)
+                            .frame(width: 10 + CGFloat(i) * 3, height: 10 + CGFloat(i) * 3)
+                            .offset(x: CGFloat(i - 5) * 18, y: -40 - CGFloat((t * 40 + Double(i) * 8).truncatingRemainder(dividingBy: 80)))
+                            .opacity(tongue)
+                    }
+                    lightningBanner(burst.name)
+                }
+                .frame(width: w, height: h)
+            }
+        }
+        .allowsHitTesting(false)
+        .ignoresSafeArea()
+    }
+}
+
+struct MinderNudgeShowOverlay: View {
+    var burst: NudgeBurstState
+    @State private var startedAt = Date()
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+            let t = max(0, context.date.timeIntervalSince(startedAt))
+            GeometryReader { geo in
+                let w = geo.size.width
+                let hop = t < 1.2 ? abs(sin(t * 7)) : 0
+                let pose = t < 1.15 ? "MinderFull_selam" : (t < 1.7 ? "MinderFull_otur" : "MinderFull_gozkirp")
+                let x = t < 1.7 ? -w * 0.35 + CGFloat(min(1, t / 1.15)) * w * 0.7 : w * 0.35 + CGFloat(min(1, (t - 1.7) / 0.5)) * w * 0.4
+                ZStack {
+                    Color(hex: "5A2A1E").opacity(0.28).ignoresSafeArea()
+                    Image(pose)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 210, height: 210)
+                        .scaleEffect(x: 1 + hop * 0.08, y: 1 - hop * 0.12)
+                        .position(x: w * 0.5 + x * 0.15, y: geo.size.height * 0.48 - hop * 36)
+                    lightningBanner(burst.name)
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .ignoresSafeArea()
+    }
+}
+
+struct SakalNudgeShowOverlay: View {
+    var burst: NudgeBurstState
+    @State private var startedAt = Date()
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+            let t = max(0, context.date.timeIntervalSince(startedAt))
+            GeometryReader { geo in
+                let w = geo.size.width
+                let h = geo.size.height
+                ZStack {
+                    Color(hex: "16261A").opacity(0.32).ignoresSafeArea()
+                    Image(t < 1.2 ? "SakalFull_super" : "SakalFull_kahve")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 230, height: 230)
+                        .position(x: w * 0.5, y: h * 0.5)
+                    ForEach(0..<6, id: \.self) { i in
+                        Circle()
+                            .fill(Color(hex: "FB923C"))
+                            .frame(width: 22, height: 22)
+                            .position(
+                                x: w * 0.5 + CGFloat(cos(t * 3 + Double(i))) * 90,
+                                y: h * 0.42 + CGFloat(sin(t * 4 + Double(i) * 0.7)) * 50
+                            )
+                    }
+                    lightningBanner(burst.name)
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .ignoresSafeArea()
+    }
+}
+
+private func lightningBanner(_ name: String) -> some View {
+    VStack {
+        Text("\(name) sana Lightning gönderdi ⚡")
+            .font(.subheadline.weight(.bold))
+            .foregroundStyle(Color(hex: "E6EDF7"))
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(Capsule().fill(Color(hex: "07080C").opacity(0.9)))
+            .padding(.top, 64)
+        Spacer()
     }
 }

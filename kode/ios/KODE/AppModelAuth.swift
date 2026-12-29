@@ -475,6 +475,11 @@ extension AppModel {
             $0.powerSaving = enabled
             $0.reduceMotion = enabled
         }
+        toast = enabled ? "Güç tasarrufu açık" : "Güç tasarrufu kapalı"
+    }
+
+    func togglePowerSaving() {
+        setPowerSaving(!powerSavingToggleOn)
     }
 
     func migratePowerSavingPreference() {

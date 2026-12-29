@@ -280,6 +280,7 @@ struct ChatScreen: View {
             detail: detail,
             initial: String(title.prefix(1)).uppercased(),
             iconJPEG: alan?.iconJPEG,
+            coverJPEG: alan?.coverJPEG,
             mistikAvatar: alan?.usesMistikAvatar ?? false,
             mistikFrameStyle: resolvedFrameStyle,
             cardStyle: resolvedCardStyle,
@@ -852,9 +853,8 @@ struct ChatScreen: View {
             }
             .accessibilityLabel("Emoji")
             Button { showStickerDrawer.toggle(); showDrawer = false; showGIF = false } label: {
-                Image(systemName: "seal")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(showStickerDrawer ? Koz.apricot : Koz.muted)
+                SparkEmblemView(size: 22, animated: false, showHalo: false)
+                    .opacity(showStickerDrawer ? 1 : 0.88)
                     .frame(width: 28, height: 36)
             }
             .accessibilityLabel("Çıkartma")
@@ -1662,6 +1662,7 @@ struct SparkStickerPickerDrawer: View {
     var onMistikSticker: ((MistikSticker) -> Void)? = nil
     @State private var detailCharacter: SparkCharacterID?
     @State private var buying = false
+    @State private var previewingRingtone: SparkCharacterID?
 
     private var ownedPacks: [SparkCharacterID] {
         SparkCharacterID.allCases.filter { model.ownsSparkCharacter($0) }
@@ -1698,8 +1699,20 @@ struct SparkStickerPickerDrawer: View {
             SparkPackDetailSheet(
                 character: character,
                 busy: buying,
-                playingRingtone: false,
-                onRingtone: {},
+                playingRingtone: previewingRingtone == character,
+                onRingtone: {
+                    if previewingRingtone == character {
+                        previewingRingtone = nil
+                        model.haptics.stopPlayback()
+                    } else {
+                        previewingRingtone = character
+                        model.haptics.playSparkCharacterRingtonePreview(character)
+                        let duration = model.haptics.lastToneDuration
+                        DispatchQueue.main.asyncAfter(deadline: .now() + max(0.4, duration)) {
+                            if previewingRingtone == character { previewingRingtone = nil }
+                        }
+                    }
+                },
                 onBuy: {
                     buying = true
                     Task {

@@ -58,6 +58,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     /// En son oluşturulan veya katılınan Alan.
     @Published var latestAlanID: String? = UserDefaults.standard.string(forKey: "kode.latestAlanID")
     @Published var latestAlanIsNew: Bool = UserDefaults.standard.bool(forKey: "kode.latestAlanIsNew")
+    /// Son açılan Alan; uygulama yeniden açılınca Alanlar sekmesi buna döner.
+    @Published var lastVisitedAlanID: String? = UserDefaults.standard.string(forKey: "kode.lastVisitedAlanID")
     var rosterSummaries: [String: (RosterSummary, Date)] = [:]
     @Published var demoRoomOccupancy: [String: RosterSummary] = [:]
     @Published var pinnedThreadMessages: [String: [String]] = [:]
@@ -69,6 +71,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var showFeedCreateSheet = false
     @Published var showNewPost = false
     @Published var showStoryCreator = false
+    /// Quick-share entry from the create sheet: "camera", "gallery", "text", or nil.
+    var pendingStoryStart: String? = nil
+    var pendingPostStart: String? = nil
     @Published var storyAudienceWorld = false
     @Published var storyAudienceCloseFriends = false
     @Published var pinnedMessageIDs: [String: String] = [:]

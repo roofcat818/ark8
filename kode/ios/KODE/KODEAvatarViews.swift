@@ -167,7 +167,12 @@ struct AvatarPresetPicker: View {
     var onPick: (AvatarPreset) -> Void
 
     private var shownPresets: [AvatarPreset] {
-        includeSpark ? AvatarPreset.allCases : AvatarPreset.allCases.filter { $0.isFree }
+        let base = includeSpark ? AvatarPreset.allCases : AvatarPreset.allCases.filter { $0.isFree }
+        return base.sorted { lhs, rhs in
+            let leftOwned = lhs.requiredStoreItemID.map { model.ownedSparkItems.contains($0) } ?? true
+            let rightOwned = rhs.requiredStoreItemID.map { model.ownedSparkItems.contains($0) } ?? true
+            return leftOwned && !rightOwned
+        }
     }
 
     var body: some View {

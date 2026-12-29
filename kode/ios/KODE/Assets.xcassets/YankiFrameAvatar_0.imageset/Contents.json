@@ -1,0 +1,18 @@
+{
+  "images": [
+    {
+      "filename": "YankiFrameAvatar_0@2x.jpg",
+      "idiom": "universal",
+      "scale": "2x"
+    },
+    {
+      "filename": "YankiFrameAvatar_0@3x.jpg",
+      "idiom": "universal",
+      "scale": "3x"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}

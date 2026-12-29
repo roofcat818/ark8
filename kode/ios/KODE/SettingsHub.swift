@@ -93,21 +93,9 @@ struct SettingsHubView: View {
                     }
                     hubFooter("Önizleme kapalıyken kilit ekranında yalnızca yeni şifreli mesaj yazar.")
 
-                    settingsCard("Görünüm", keys: "tema yazı köz güç tasarrufu") {
+                    settingsCard("Görünüm", keys: "tema yazı köz") {
                         hubLink("Görünüm", "paintbrush", value: "Köz · \(Int(model.settings.fontSize)) pt", tone: "A78BFA") { AppearanceSettings() }
-                        KODEHairline()
-                        Toggle(isOn: Binding(
-                            get: { model.powerSavingToggleOn },
-                            set: { model.setPowerSaving($0) }
-                        )) {
-                            Text("Güç tasarrufu")
-                                .foregroundStyle(model.palette.text)
-                        }
-                        .tint(model.palette.accent)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
                     }
-                    hubFooter("Güç tasarrufu süs animasyonlarını durdurur. Lightning her zaman oynar. Düşük Güç Modu açıkken anahtar açık görünür.")
 
                     settingsCard("Depolama", keys: "önbellek") {
                         hubLink("Depolama", "internaldrive", value: ByteCountFormatter.string(fromByteCount: model.vault.cacheBytes(), countStyle: .file), tone: "6EE7A8") { StorageSettingsView() }

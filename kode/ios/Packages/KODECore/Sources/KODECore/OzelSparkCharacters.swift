@@ -36,14 +36,14 @@ public struct OzelSparkPose: Identifiable, Equatable, Hashable, Sendable {
 
     private static let minderPoses: [OzelSparkPose] = [
         OzelSparkPose(character: .minder, index: 0, key: "otur", title: "Keyif", avatarAsset: "MinderAvatar_otur", fullAsset: "MinderFull_otur"),
-        OzelSparkPose(character: .minder, index: 1, key: "selam", title: "Selam", avatarAsset: "MinderAvatar_selam", fullAsset: "MinderFull_selam"),
-        OzelSparkPose(character: .minder, index: 2, key: "gozkirp", title: "Göz Kırp", avatarAsset: "MinderAvatar_gozkirp", fullAsset: "MinderFull_gozkirp"),
+        OzelSparkPose(character: .minder, index: 1, key: "selam", title: "Zıpla", avatarAsset: "MinderAvatar_selam", fullAsset: "MinderFull_selam"),
+        OzelSparkPose(character: .minder, index: 2, key: "gozkirp", title: "Sürüklen", avatarAsset: "MinderAvatar_gozkirp", fullAsset: "MinderFull_gozkirp"),
     ]
 
     private static let sakalPoses: [OzelSparkPose] = [
-        OzelSparkPose(character: .sakal, index: 0, key: "kahve", title: "Kahve Keyfi", avatarAsset: "SakalAvatar_kahve", fullAsset: "SakalFull_kahve"),
-        OzelSparkPose(character: .sakal, index: 1, key: "mandalina", title: "Mandalina (Mor)", avatarAsset: "SakalAvatar_mandalina", fullAsset: "SakalFull_mandalina"),
-        OzelSparkPose(character: .sakal, index: 2, key: "super", title: "Süper", avatarAsset: "SakalAvatar_super", fullAsset: "SakalFull_super"),
+        OzelSparkPose(character: .sakal, index: 0, key: "kahve", title: "Sakal Örgüsü", avatarAsset: "SakalAvatar_kahve", fullAsset: "SakalFull_kahve"),
+        OzelSparkPose(character: .sakal, index: 1, key: "mandalina", title: "Sandalye Keyfi", avatarAsset: "SakalAvatar_mandalina", fullAsset: "SakalFull_mandalina"),
+        OzelSparkPose(character: .sakal, index: 2, key: "super", title: "Serinlik", avatarAsset: "SakalAvatar_super", fullAsset: "SakalFull_super"),
     ]
 }
 
@@ -81,6 +81,12 @@ public extension SparkInviteCardStyle {
         case .sakalGrove: return "SakalInviteCard_0"
         case .sakalCoffee: return "SakalInviteCard_1"
         case .sakalPurple: return "SakalInviteCard_2"
+        case .kaptanOrigami: return "KaptanInviteCard_0"
+        case .kaptanPiano: return "KaptanInviteCard_1"
+        case .kaptanTide: return "KaptanInviteCard_2"
+        case .yankiMirror: return "YankiInviteCard_0"
+        case .yankiCat: return "YankiInviteCard_1"
+        case .yankiPetals: return "YankiInviteCard_2"
         default: return nil
         }
     }
@@ -103,7 +109,7 @@ extension SparkSticker {
     public static let minderAll: [SparkSticker] = [
         SparkSticker(character: .minder, stickerID: "keyif", caption: "Keyfim yerinde", assetName: "MinderPose_keyif"),
         SparkSticker(character: .minder, stickerID: "selam", caption: "Merhaba!", assetName: "MinderPose_selam"),
-        SparkSticker(character: .minder, stickerID: "gozkirp", caption: "Anlaştık", assetName: "MinderPose_gozkirp"),
+        SparkSticker(character: .minder, stickerID: "gozkirp", caption: "Sürükleniyorum", assetName: "MinderPose_gozkirp"),
         SparkSticker(character: .minder, stickerID: "sok", caption: "Ne?!", assetName: "MinderPose_sok"),
         SparkSticker(character: .minder, stickerID: "uyku", caption: "Esneme vakti", assetName: "MinderPose_uyku"),
         SparkSticker(character: .minder, stickerID: "opucuk", caption: "Muck!", assetName: "MinderPose_opucuk"),
@@ -117,9 +123,9 @@ extension SparkSticker {
         SparkSticker(character: .sakal, stickerID: "kahve", caption: "Kahve keyfi", assetName: "SakalPose_kahve"),
         SparkSticker(character: .sakal, stickerID: "mandalina", caption: "Mandalina?", assetName: "SakalPose_mandalina"),
         SparkSticker(character: .sakal, stickerID: "super", caption: "Süper!", assetName: "SakalPose_super"),
-        SparkSticker(character: .sakal, stickerID: "sok", caption: "Oha!", assetName: "SakalPose_sok"),
-        SparkSticker(character: .sakal, stickerID: "uyku", caption: "Biraz kestireyim", assetName: "SakalPose_uyku"),
-        SparkSticker(character: .sakal, stickerID: "kahkaha", caption: "Kahkaha attım", assetName: "SakalPose_kahkaha"),
+        SparkSticker(character: .sakal, stickerID: "sok", caption: "Bir dakika!", assetName: "SakalPose_sok"),
+        SparkSticker(character: .sakal, stickerID: "uyku", caption: "Sakalımı örüyorum", assetName: "SakalPose_uyku"),
+        SparkSticker(character: .sakal, stickerID: "kahkaha", caption: "Serinliyorum", assetName: "SakalPose_kahkaha"),
         SparkSticker(character: .sakal, stickerID: "kizgin", caption: "Hıh!", assetName: "SakalPose_kizgin"),
         SparkSticker(character: .sakal, stickerID: "jonglor", caption: "Hallederim!", assetName: "SakalPose_jonglor"),
         SparkSticker(character: .sakal, stickerID: "selam", caption: "Hoş geldin!", assetName: "SakalPose_selam"),

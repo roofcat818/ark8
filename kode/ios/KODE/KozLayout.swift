@@ -16,7 +16,7 @@ enum KozLayout {
     static let section: CGFloat = 18
     static let contentTop: CGFloat = 8
     static let contentBottom: CGFloat = 24
-    static let fabClearance: CGFloat = 84
+    static let fabClearance: CGFloat = 96
     static let barHeight: CGFloat = 62
     static let radiusSmall: CGFloat = 12
     static let radiusCard: CGFloat = 20

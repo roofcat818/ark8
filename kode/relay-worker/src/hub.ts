@@ -51,12 +51,27 @@ interface EphemeralEnvelope {
   expiresAt: number;
 }
 
+type CircleRole = "admin" | "moderator" | "member";
+
 interface CircleRecord {
   id: string;
   kind: "group" | "alan";
   owner: string;
   members: string[];
   slots: string[];
+  roles?: Record<string, CircleRole>;
+}
+
+function circleRole(circle: CircleRecord, identity: string): CircleRole {
+  if (identity === circle.owner) return "admin";
+  const role = circle.roles?.[identity];
+  if (role === "admin" || role === "moderator") return role;
+  return "member";
+}
+
+function canModerateCircle(circle: CircleRecord, identity: string): boolean {
+  const role = circleRole(circle, identity);
+  return role === "admin" || role === "moderator";
 }
 
 interface SocketAttach {
@@ -332,6 +347,12 @@ export class RelayHubV3 extends DurableObject<Env> {
     }
     if (request.method === "POST" && path === "/v1/circle/put") {
       return this.putCircle(request);
+    }
+    if (request.method === "POST" && path === "/v1/circle/moderate") {
+      return this.moderateCircle(request);
+    }
+    if (request.method === "POST" && path === "/v1/circle/role") {
+      return this.circleRoleLookup(request);
     }
     if (request.method === "POST" && path === "/v1/circle/sync") {
       return this.syncCircles(request);
@@ -1178,10 +1199,96 @@ export class RelayHubV3 extends DurableObject<Env> {
     if (existing && existing.owner !== identity && !existing.members.includes(identity)) {
       return json(403, { ok: false, c: "forbidden" });
     }
-    const record: CircleRecord = { id, kind, owner: existing?.owner ?? owner, members: [...new Set(members)], slots };
+    const nextMembers = [...new Set(members)];
+    const roles = existing ? { ...(existing.roles ?? {}) } : {};
+    const incomingRoles = body?.roles && typeof body.roles === "object" && !Array.isArray(body.roles)
+      ? body.roles as Record<string, unknown>
+      : null;
+    if (existing && incomingRoles) {
+      const actor = circleRole(existing, identity);
+      if (actor !== "admin") {
+        const removed = existing.members.filter((member) => !nextMembers.includes(member));
+        const added = nextMembers.filter((member) => !existing.members.includes(member));
+        if (added.length > 0 || removed.some((member) => circleRole(existing, member) !== "member" || actor !== "moderator")) {
+          return json(403, { ok: false, c: "forbidden" });
+        }
+      }
+      for (const [member, role] of Object.entries(incomingRoles)) {
+        const key = member.toLowerCase();
+        if (!nextMembers.includes(key)) continue;
+        const nextRole: CircleRole = role === "admin" || role === "moderator" ? role : "member";
+        const previous = circleRole(existing, key);
+        if (nextRole !== previous && actor !== "admin") return json(403, { ok: false, c: "forbidden" });
+        roles[key] = nextRole;
+      }
+    } else if (!existing) {
+      roles[owner] = "admin";
+      if (incomingRoles) {
+        for (const [member, role] of Object.entries(incomingRoles)) {
+          const key = member.toLowerCase();
+          if (key === owner) continue;
+          roles[key] = role === "moderator" ? "moderator" : "member";
+        }
+      }
+    } else if (existing) {
+      const actor = circleRole(existing, identity);
+      const removed = existing.members.filter((member) => !nextMembers.includes(member));
+      if (removed.length > 0 && actor !== "admin" && !(actor === "moderator" && removed.every((member) => circleRole(existing, member) === "member"))) {
+        return json(403, { ok: false, c: "forbidden" });
+      }
+    }
+    for (const member of Object.keys(roles)) {
+      if (!nextMembers.includes(member)) delete roles[member];
+    }
+    const record: CircleRecord = { id, kind, owner: existing?.owner ?? owner, members: nextMembers, slots, roles };
     this.circles.set(id, record);
     await this.ctx.storage.put(`cir:${id}`, record);
     return json(200, { ok: true });
+  }
+
+  private async moderateCircle(request: Request): Promise<Response> {
+    const identity = (request.headers.get("x-kode-identity") ?? "").toLowerCase();
+    const body = await readJson(request);
+    const id = typeof body?.id === "string" ? body.id : "";
+    const action = typeof body?.action === "string" ? body.action : "";
+    const target = typeof body?.target === "string" ? body.target.toLowerCase() : "";
+    const circle = this.circles.get(id);
+    if (!circle || !circle.members.includes(identity) || !/^[0-9a-f]{64}$/.test(target)) {
+      return json(400, { ok: false, c: "bad_circle" });
+    }
+    const actor = circleRole(circle, identity);
+    if (action === "role") {
+      if (actor !== "admin" || target === circle.owner) return json(403, { ok: false, c: "forbidden" });
+      const role = body?.role === "admin" || body?.role === "moderator" ? body.role : "member";
+      circle.roles = { ...(circle.roles ?? {}), [target]: role };
+      this.circles.set(id, circle);
+      await this.ctx.storage.put(`cir:${id}`, circle);
+      return json(200, { ok: true, role });
+    }
+    if (action === "kick") {
+      if (!canModerateCircle(circle, identity) || target === identity || target === circle.owner) {
+        return json(403, { ok: false, c: "forbidden" });
+      }
+      const targetRole = circleRole(circle, target);
+      if (actor === "moderator" && targetRole !== "member") return json(403, { ok: false, c: "forbidden" });
+      if (actor === "admin" && targetRole === "admin" && target !== identity) return json(403, { ok: false, c: "forbidden" });
+      circle.members = circle.members.filter((member) => member !== target);
+      if (circle.roles) delete circle.roles[target];
+      this.circles.set(id, circle);
+      await this.ctx.storage.put(`cir:${id}`, circle);
+      this.pushCircle(circle.members, { t: "circle", event: "member_removed", id: circle.id, kind: circle.kind, member: target });
+      return json(200, { ok: true });
+    }
+    return json(400, { ok: false, c: "bad_action" });
+  }
+
+  private async circleRoleLookup(request: Request): Promise<Response> {
+    const identity = (request.headers.get("x-kode-identity") ?? "").toLowerCase();
+    const body = await readJson(request);
+    const id = typeof body?.id === "string" ? body.id : "";
+    const circle = this.circles.get(id);
+    if (!circle || !circle.members.includes(identity)) return json(403, { ok: false, c: "forbidden" });
+    return json(200, { ok: true, role: circleRole(circle, identity), owner: circle.owner });
   }
 
   private async syncCircles(request: Request): Promise<Response> {

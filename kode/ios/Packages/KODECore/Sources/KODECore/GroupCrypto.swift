@@ -3,14 +3,25 @@ import Crypto
 
 public enum GroupRole: String, Codable, Sendable {
     case admin
+    case moderator
     case member
 
     public var turkishLabel: String {
         switch self {
         case .admin: return "Yönetici"
+        case .moderator: return "Moderatör"
         case .member: return "Üye"
         }
     }
+
+    /// Build 36 clients only know admin and member. Anything else is a member.
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = GroupRole(rawValue: raw) ?? .member
+    }
+
+    public var canAdministerAlan: Bool { self == .admin }
+    public var canModerateAlan: Bool { self == .admin || self == .moderator }
 }
 
 public struct GroupMember: Codable, Equatable, Sendable, Identifiable {

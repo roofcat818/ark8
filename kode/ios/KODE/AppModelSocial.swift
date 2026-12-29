@@ -492,7 +492,7 @@ extension AppModel {
 
     func addAlanRoom(alanID: String, name: String, kind: String = "text") {
         guard let idx = alanlar.firstIndex(where: { $0.id == alanID }) else { return }
-        guard alanlar[idx].members.first(where: { $0.id == kodeID })?.role == .admin else { return }
+        guard alanlar[idx].canModerate(kodeID) else { return }
         guard alanlar[idx].rooms.count < KodeLimits.roomsPerAlanMax else {
             toast = "Bir alanda en fazla 8 oda olabilir"
             return
@@ -507,7 +507,7 @@ extension AppModel {
         watchSocialMailboxes()
     }
 
-    func updateAlanProfile(alanID: String, name: String, detail: String, iconJPEG: Data?, iconStyle: String? = nil) {
+    func updateAlanProfile(alanID: String, name: String, detail: String, iconJPEG: Data?, iconStyle: String? = nil, coverJPEG: Data? = nil, iconFrameStyle: String? = nil) {
         guard let idx = alanlar.firstIndex(where: { $0.id == alanID }) else { return }
         guard alanlar[idx].members.first(where: { $0.id == kodeID })?.role == .admin else { return }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -526,6 +526,10 @@ extension AppModel {
             alanlar[idx].iconStyle = nil
             alanlar[idx].iconJPEG = normalizedAlanIcon(iconJPEG)
         }
+        alanlar[idx].coverJPEG = normalizedAlanCover(coverJPEG)
+        if let iconFrameStyle, let style = SparkFrameStyle(rawValue: iconFrameStyle), ownsSparkCharacter(style.character) {
+            alanlar[idx].iconFrameStyle = style.rawValue
+        }
         alanlar[idx].profileUpdatedAt = Date()
         alanlar[idx] = styledAlanForOutgoing(alanlar[idx])
         persist()
@@ -535,7 +539,7 @@ extension AppModel {
 
     func renameAlanRoom(alanID: String, roomID: String, name: String) {
         guard let idx = alanlar.firstIndex(where: { $0.id == alanID }),
-              alanlar[idx].members.first(where: { $0.id == kodeID })?.role == .admin,
+              alanlar[idx].canAdminister(kodeID),
               let room = alanlar[idx].rooms.firstIndex(where: { $0.id == roomID }) else { return }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
@@ -575,8 +579,20 @@ extension AppModel {
 
     func moveAlanRooms(alanID: String, from: IndexSet, to: Int) {
         guard let idx = alanlar.firstIndex(where: { $0.id == alanID }),
-              alanlar[idx].members.first(where: { $0.id == kodeID })?.role == .admin else { return }
+              alanlar[idx].canModerate(kodeID) else { return }
         alanlar[idx].rooms.move(fromOffsets: from, toOffset: to)
+        persist()
+        publishAlanInvite(alanlar[idx])
+        syncAlanCard(alanlar[idx])
+    }
+
+    func shiftAlanRoom(alanID: String, roomID: String, delta: Int) {
+        guard let idx = alanlar.firstIndex(where: { $0.id == alanID }),
+              alanlar[idx].canModerate(kodeID),
+              let room = alanlar[idx].rooms.firstIndex(where: { $0.id == roomID }) else { return }
+        let next = room + delta
+        guard alanlar[idx].rooms.indices.contains(next) else { return }
+        alanlar[idx].rooms.swapAt(room, next)
         persist()
         publishAlanInvite(alanlar[idx])
         syncAlanCard(alanlar[idx])
@@ -584,13 +600,15 @@ extension AppModel {
 
     func setAlanMemberRole(_ memberID: String, alanID: String, role: GroupRole) {
         guard let idx = alanlar.firstIndex(where: { $0.id == alanID }),
-              alanlar[idx].members.first(where: { $0.id == kodeID })?.role == .admin,
+              alanlar[idx].canAdminister(kodeID),
               memberID != kodeID,
               let member = alanlar[idx].members.firstIndex(where: { $0.id == memberID }) else { return }
+        guard role == .admin || role == .moderator || role == .member else { return }
         alanlar[idx].members[member].role = role
         persist()
         publishAlanInvite(alanlar[idx])
         syncAlanCard(alanlar[idx])
+        relay.moderateCircle(id: alanID, action: "role", target: relayIdentity(for: alanlar[idx].members[member].signingPub) ?? "", role: role.rawValue)
     }
 
     func muteAlan(_ alan: KodeAlan, muted: Bool) {
@@ -609,6 +627,12 @@ extension AppModel {
         return MediaSanitizer.alanIconJPEG(from: data)
     }
 
+    func normalizedAlanCover(_ data: Data?) -> Data? {
+        guard let data, !data.isEmpty else { return nil }
+        if data.count <= InviteCardDisplay.maxAlanCoverBytes { return data }
+        return MediaSanitizer.alanCoverJPEG(from: data)
+    }
+
     func normalizedAlan(_ alan: KodeAlan) -> KodeAlan {
         var copy = alan
         copy.dropDeletedRooms()
@@ -617,6 +641,7 @@ extension AppModel {
         } else {
             copy.iconJPEG = normalizedAlanIcon(alan.iconJPEG)
         }
+        copy.coverJPEG = normalizedAlanCover(alan.coverJPEG)
         return copy
     }
 
@@ -633,7 +658,9 @@ extension AppModel {
                 alanCharacter: copy.sparkAvatarCharacter
             )
             copy.inviteCardStyle = card.isPremium ? card.rawValue : nil
-            if let alanChar = copy.sparkAvatarCharacter, ownsSparkCharacter(alanChar) {
+            if let raw = copy.iconFrameStyle, let style = SparkFrameStyle(rawValue: raw), ownsSparkCharacter(style.character) {
+                copy.iconFrameStyle = style.rawValue
+            } else if let alanChar = copy.sparkAvatarCharacter, ownsSparkCharacter(alanChar) {
                 copy.iconFrameStyle = profile.frameStyle(for: alanChar).rawValue
             } else {
                 copy.iconFrameStyle = nil
@@ -672,6 +699,10 @@ extension AppModel {
                 changed = true
             } else if let data = alanlar[idx].iconJPEG, data.count > InviteCardDisplay.maxAlanIconBytes {
                 alanlar[idx].iconJPEG = MediaSanitizer.alanIconJPEG(from: data)
+                changed = true
+            }
+            if let data = alanlar[idx].coverJPEG, data.count > InviteCardDisplay.maxAlanCoverBytes {
+                alanlar[idx].coverJPEG = MediaSanitizer.alanCoverJPEG(from: data)
                 changed = true
             }
         }
@@ -784,6 +815,7 @@ extension AppModel {
         let safeAlan = styledAlanForOutgoing(alan)
         if let idx = alanlar.firstIndex(where: { $0.id == safeAlan.id }) {
             alanlar[idx].iconJPEG = safeAlan.iconJPEG
+            alanlar[idx].coverJPEG = safeAlan.coverJPEG
             alanlar[idx].iconFrameStyle = safeAlan.iconFrameStyle
             alanlar[idx].inviteCardStyle = safeAlan.inviteCardStyle
         }
@@ -2460,7 +2492,13 @@ extension AppModel {
         let ownerMember = alan.members.first(where: { $0.role == .admin }) ?? alan.members.first
         guard let owner = relayIdentity(for: ownerMember?.signingPub) else { return }
         let members = alan.members.compactMap { relayIdentity(for: $0.signingPub) }
-        relay.putCircle(id: alan.id, kind: "alan", owner: owner, members: members, slots: [alanSlot(alan.inviteCode)])
+        var roles: [String: String] = [:]
+        for member in alan.members {
+            if let identity = relayIdentity(for: member.signingPub) {
+                roles[identity] = member.role.rawValue
+            }
+        }
+        relay.putCircle(id: alan.id, kind: "alan", owner: owner, members: members, slots: [alanSlot(alan.inviteCode)], roles: roles)
     }
 
     func syncCirclesFromServer() {
@@ -2800,10 +2838,40 @@ extension AppModel {
         leaveAlan(alan)
     }
 
+    func alan(forThread threadID: String) -> KodeAlan? {
+        alanlar.first { alan in
+            alan.rooms.contains { CallChrome.alanRoomContactID(alanID: alan.id, roomID: $0.id) == threadID }
+        }
+    }
+
+    func canModerateThread(_ threadID: String) -> Bool {
+        guard let alan = alan(forThread: threadID) else { return false }
+        return alan.canModerate(kodeID)
+    }
+
+    func canPinThread(_ threadID: String) -> Bool {
+        alan(forThread: threadID) == nil || canModerateThread(threadID)
+    }
+
+    func moderateAlanVoice(alan: KodeAlan, roomID: String, target: String, action: String) {
+        guard alan.canModerate(kodeID), target != localCallIdentity, target != kodeID else { return }
+        let seed = "alan-\(alan.id)-\(roomID)"
+        let room = String(SHA256.hash(data: Data(seed.utf8)).map { String(format: "%02x", $0) }.joined().prefix(32))
+        relay.moderateSFU(room: room, alanID: alan.id, target: target, action: action)
+        toast = action == "mute" ? "Kişi susturuldu" : "Kişi masadan çıkarıldı"
+    }
+
     func kickAlanMember(_ memberID: String, alan: KodeAlan) {
-        guard alan.members.first(where: { $0.id == kodeID })?.role == .admin, memberID != kodeID else { return }
+        guard alan.canModerate(kodeID), memberID != kodeID else { return }
+        let targetRole = alan.role(of: memberID)
+        if !alan.canAdminister(kodeID), targetRole != .member { return }
+        if targetRole == .admin { return }
         guard let idx = alanlar.firstIndex(where: { $0.id == alan.id }) else { return }
+        let targetIdentity = relayIdentity(for: alan.members.first(where: { $0.id == memberID })?.signingPub)
         alanlar[idx].members.removeAll { $0.id == memberID }
+        if let targetIdentity {
+            relay.moderateCircle(id: alan.id, action: "kick", target: targetIdentity, role: nil)
+        }
         persist()
         publishAlanInvite(alanlar[idx])
         if let contact = contacts.first(where: { $0.id == memberID }),

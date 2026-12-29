@@ -104,21 +104,21 @@ public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Senda
     public var bundleDetail: String {
         switch self {
         case .mistik:
-            return "Büyük hareketli profil avatarı, özel profil kapağı (Kozmik Gece), ek özel hareketli Alan avatarı (Kozmik Arma), 6 özel çerçeve, 3 özel davet kartı, özel Lightning animasyonu, 10 çıkartma, hareketli arama ekranı + sabit arama duvar kâğıdı ve zil sesi"
+            return "Büyük hareketli profil avatarı, özel profil kapağı (Kozmik Gece), ek özel hareketli Alan avatarı (Kozmik Arma), 6 özel çerçeve, 3 özel davet kartı çerçevesi, özel Lightning animasyonu, 10 çıkartma, hareketli arama ekranı + sabit arama duvar kâğıdı ve zil sesi"
         case .duman:
-            return "Büyük alevli-dumanlı profil avatarı, özel profil kapağı (Gece Kabaresi), ek özel hareketli Alan avatarı (Alev Arması), 6 özel çerçeve, 3 kabare davet kartı, kibrit-duman Lightning animasyonu, 10 özgün çıkartma, hareketli arama sahnesi + sabit kabare duvar kâğıdı ve caz zil sesi"
+            return "Büyük alevli-dumanlı profil avatarı, özel profil kapağı (Gece Kabaresi), ek özel hareketli Alan avatarı (Alev Arması), 6 özel çerçeve, 3 kabare davet kartı çerçevesi, kibrit-duman Lightning animasyonu, 10 özgün çıkartma, hareketli arama sahnesi + sabit kabare duvar kâğıdı ve caz zil sesi"
         case .pera:
-            return "Büyük çift yüz animasyonlu profil avatarı, özel profil kapağı (Ayna Rüyası), ek özel hareketli Alan avatarı (Porselen Ayna), 6 özel çerçeve, 3 kurdele davet kartı, tersyüz ayna Lightning animasyonu, 10 özgün çıkartma, hareketli salıncak sahnesi + sabit kurdele duvar kâğıdı ve müzik kutusu zil sesi"
+            return "Büyük çift yüz animasyonlu profil avatarı, özel profil kapağı (Ayna Rüyası), ek özel hareketli Alan avatarı (Porselen Ayna), 6 özel çerçeve, 3 kurdele davet kartı çerçevesi, tersyüz ayna Lightning animasyonu, 10 özgün çıkartma, hareketli salıncak sahnesi + sabit kurdele duvar kâğıdı ve müzik kutusu zil sesi"
         case .kaptan:
-            return "NADİR PAKET · Dokununca kayıktan piyano sahnesine geçen büyük etkileşimli profil avatarı, özel profil kapağı (Kâğıt Liman), ek özel hareketli Alan avatarı (Kâğıt Kaptan Arması), 6 gösterişli çerçeve, 3 özel davet kartı, çok aşamalı uçan eller + kâğıt kayık + uzun dil Lightning şovu, 10 özgün çıkartma, tam ekran hareketli arama sahnesi + sabit Kâğıt Liman duvar kâğıdı ve çılgın piyano zil sesi"
+            return "NADİR PAKET · Dokununca kayıktan piyano sahnesine geçen büyük etkileşimli profil avatarı, özel profil kapağı (Kâğıt Liman), ek özel hareketli Alan avatarı (Kâğıt Kaptan Arması), 6 gösterişli çerçeve, 3 özel davet kartı çerçevesi, çok aşamalı uçan eller + kâğıt kayık + uzun dil Lightning şovu, 10 özgün çıkartma, tam ekran hareketli arama sahnesi + sabit Kâğıt Liman duvar kâğıdı ve çılgın piyano zil sesi"
         case .yanki:
-            return "NADİR PAKET · Sürekli dalgalanan su yansımalı ve dokununca siyah kedinin gözlerini açtığı büyük etkileşimli profil avatarı, özel profil kapağı (Mavi Su Aynası), ek özel hareketli Alan avatarı (Ayna Suyu Arması), 6 gösterişli çerçeve, 3 özel davet kartı, çok aşamalı fırça darbesi + yürüyen siyah kedi + yükselen yansıma + kızıl yaprak Lightning şovu, 10 özgün çıkartma, tam ekran hareketli arama sahnesi + sabit Mavi Su Aynası duvar kâğıdı ve gizemli su-yaylı zil sesi"
+            return "NADİR PAKET · Sürekli dalgalanan su yansımalı ve dokununca siyah kedinin gözlerini açtığı büyük etkileşimli profil avatarı, özel profil kapağı (Mavi Su Aynası), ek özel hareketli Alan avatarı (Ayna Suyu Arması), 6 gösterişli çerçeve, 3 özel davet kartı çerçevesi, çok aşamalı fırça darbesi + yürüyen siyah kedi + yükselen yansıma + kızıl yaprak Lightning şovu, 10 özgün çıkartma, tam ekran hareketli arama sahnesi + sabit Mavi Su Aynası duvar kâğıdı ve gizemli su-yaylı zil sesi"
         case .lop:
-            return "ÖZEL PAKET · 3 seçilebilir profil pozu, dokununca dili uzayıp kabarcık fışkırtan avatar, hareketli profil kapağı (Mercan Lagünü), hareketli Alan arması (Mercan Arması), 3 özel çerçeve, 3 davet kartı, kabarcık Lightning şovu, 10 çıkartma, hareketli arama sahnesi + sabit Mercan Lagünü duvar kâğıdı ve kabarcıklı zil sesi"
+            return "ÖZEL PAKET · 3 seçilebilir profil pozu, dokununca dili uzayıp kabarcık fışkırtan avatar, hareketli profil kapağı (Mercan Lagünü), hareketli Alan arması (Mercan Arması), 3 özel çerçeve, 3 davet kartı çerçevesi, kabarcık Lightning şovu, 10 çıkartma, hareketli arama sahnesi + sabit Mercan Lagünü duvar kâğıdı ve kabarcıklı zil sesi"
         case .minder:
-            return "ÖZEL PAKET · 3 seçilebilir profil pozu, dokununca zıplayıp kalp saçan avatar, hareketli profil kapağı (Akşam Minderi), hareketli Alan arması (Minder Arması), 3 özel çerçeve, 3 davet kartı, kalpli Lightning şovu, 10 çıkartma, hareketli arama sahnesi + sabit Akşam Minderi duvar kâğıdı ve neşeli zil sesi"
+            return "ÖZEL PAKET · 3 seçilebilir profil pozu, dokununca zıplayıp kalp saçan avatar, hareketli profil kapağı (Akşam Minderi), hareketli Alan arması (Minder Arması), 3 özel çerçeve, 3 davet kartı çerçevesi, kalpli Lightning şovu, 10 çıkartma, hareketli arama sahnesi + sabit Akşam Minderi duvar kâğıdı ve neşeli zil sesi"
         case .sakal:
-            return "ÖZEL PAKET · 3 seçilebilir profil pozu, dokununca mandalina fırlatıp buhar çıkaran avatar, hareketli profil kapağı (Mandalina Bahçesi), hareketli Alan arması (Mandalina Arması), 3 özel çerçeve, 3 davet kartı, mandalina Lightning şovu, 10 çıkartma, hareketli arama sahnesi + sabit Mandalina Bahçesi duvar kâğıdı ve marimba zil sesi"
+            return "ÖZEL PAKET · 3 seçilebilir profil pozu, dokununca mandalina fırlatıp buhar çıkaran avatar, hareketli profil kapağı (Mandalina Bahçesi), hareketli Alan arması (Mandalina Arması), 3 özel çerçeve, 3 davet kartı çerçevesi, mandalina Lightning şovu, 10 çıkartma, hareketli arama sahnesi + sabit Mandalina Bahçesi duvar kâğıdı ve marimba zil sesi"
         }
     }
 
@@ -182,7 +182,7 @@ public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Senda
         case .duman: return .dumanEmber
         case .pera: return .peraRibbon
         case .kaptan: return .kaptanPaperGold
-        case .yanki: return .yankiWaterMirror
+        case .yanki: return .yankiBrushStroke
         case .lop: return .lopTentacle
         case .minder: return .minderLips
         case .sakal: return .sakalMandarin
@@ -456,12 +456,12 @@ public struct SparkSticker: Identifiable, Equatable, Hashable, Sendable {
     public static let kaptanAll: [SparkSticker] = [
         SparkSticker(character: .kaptan, stickerID: "kaptan", caption: "Kaptan geldi!", assetName: "KaptanPose_kaptan"),
         SparkSticker(character: .kaptan, stickerID: "piyano", caption: "Nota zamanı!", assetName: "KaptanPose_piyano"),
-        SparkSticker(character: .kaptan, stickerID: "alkis", caption: "Efsane!", assetName: "KaptanPose_alkis"),
+        SparkSticker(character: .kaptan, stickerID: "alkis", caption: "Seksek!", assetName: "KaptanPose_alkis"),
         SparkSticker(character: .kaptan, stickerID: "dalgali", caption: "Dalgalandık!", assetName: "KaptanPose_dalgali"),
-        SparkSticker(character: .kaptan, stickerID: "sok", caption: "Yok artık!", assetName: "KaptanPose_sok"),
-        SparkSticker(character: .kaptan, stickerID: "dil", caption: "Hıh!", assetName: "KaptanPose_dil"),
-        SparkSticker(character: .kaptan, stickerID: "selam", caption: "Selam tayfa!", assetName: "KaptanPose_selam"),
-        SparkSticker(character: .kaptan, stickerID: "kahkaha", caption: "Hahaha!", assetName: "KaptanPose_kahkaha"),
+        SparkSticker(character: .kaptan, stickerID: "sok", caption: "Uçuyorum!", assetName: "KaptanPose_sok"),
+        SparkSticker(character: .kaptan, stickerID: "dil", caption: "Şaheser", assetName: "KaptanPose_dil"),
+        SparkSticker(character: .kaptan, stickerID: "selam", caption: "Hazırlanıyorum", assetName: "KaptanPose_selam"),
+        SparkSticker(character: .kaptan, stickerID: "kahkaha", caption: "Gölgem bile keyifte", assetName: "KaptanPose_kahkaha"),
         SparkSticker(character: .kaptan, stickerID: "bekle", caption: "Limandayım", assetName: "KaptanPose_bekle"),
         SparkSticker(character: .kaptan, stickerID: "kactim", caption: "Açıldım ben!", assetName: "KaptanPose_kactim"),
     ]
@@ -470,13 +470,13 @@ public struct SparkSticker: Identifiable, Equatable, Hashable, Sendable {
         SparkSticker(character: .yanki, stickerID: "yanki", caption: "Suda yankı...", assetName: "YankiPose_yanki"),
         SparkSticker(character: .yanki, stickerID: "kedi", caption: "Miyav?", assetName: "YankiPose_kedi"),
         SparkSticker(character: .yanki, stickerID: "selam", caption: "Selam", assetName: "YankiPose_selam"),
-        SparkSticker(character: .yanki, stickerID: "dusun", caption: "Derinlerde...", assetName: "YankiPose_dusun"),
-        SparkSticker(character: .yanki, stickerID: "firca", caption: "Mavi darbe!", assetName: "YankiPose_firca"),
+        SparkSticker(character: .yanki, stickerID: "dusun", caption: "Su kenarı", assetName: "YankiPose_dusun"),
+        SparkSticker(character: .yanki, stickerID: "firca", caption: "Kedi bakışı", assetName: "YankiPose_firca"),
         SparkSticker(character: .yanki, stickerID: "cicek", caption: "Sana çiçek", assetName: "YankiPose_cicek"),
-        SparkSticker(character: .yanki, stickerID: "gece", caption: "Gece kuşu", assetName: "YankiPose_gece"),
+        SparkSticker(character: .yanki, stickerID: "gece", caption: "Miyav uykusu", assetName: "YankiPose_gece"),
         SparkSticker(character: .yanki, stickerID: "sakin", caption: "Akışına bırak", assetName: "YankiPose_sakin"),
-        SparkSticker(character: .yanki, stickerID: "hayran", caption: "Büyülendim", assetName: "YankiPose_hayran"),
-        SparkSticker(character: .yanki, stickerID: "gorusuruz", caption: "Suda kayboldum", assetName: "YankiPose_gorusuruz"),
+        SparkSticker(character: .yanki, stickerID: "hayran", caption: "Miyav?", assetName: "YankiPose_hayran"),
+        SparkSticker(character: .yanki, stickerID: "gorusuruz", caption: "Geriniyorum", assetName: "YankiPose_gorusuruz"),
     ]
 
     public static func all(for character: SparkCharacterID) -> [SparkSticker] {

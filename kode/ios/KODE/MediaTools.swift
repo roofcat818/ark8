@@ -110,6 +110,11 @@ enum MediaSanitizer {
         return stripEXIF(from: jpeg)
     }
 
+    /// Downscales an Alan cover photo for the same sealed invite packet as the avatar.
+    static func alanCoverJPEG(from imageData: Data) -> Data? {
+        alanIconJPEG(from: imageData, maxSide: 720, maxBytes: InviteCardDisplay.maxAlanCoverBytes)
+    }
+
     /// Downscales and recompresses an Alan icon so it stays well within SealedSender packet limits.
     static func alanIconJPEG(from imageData: Data, maxSide: CGFloat = 360, maxBytes: Int = InviteCardDisplay.maxAlanIconBytes) -> Data? {
         guard let image = UIImage(data: imageData) else { return nil }

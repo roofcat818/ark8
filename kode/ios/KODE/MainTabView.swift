@@ -52,18 +52,24 @@ struct MainTabView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .clipped()
             if showsChrome && !keyboardOpen {
-                HStack(spacing: 4) {
-                    tabButton(0, "Sohbetler", "bubble.left.and.text.bubble.right", badge: model.chatsUnreadTotal)
-                    tabButton(2, "Spark", "sparkles", badge: model.questState.claimableCount)
-                    tabButton(3, "Alanlar", "hexagon", badge: model.alanUnreadTotal)
-                    tabButton(4, "Ayarlar", "gearshape")
+                ZStack(alignment: .top) {
+                    HStack(spacing: 4) {
+                        tabButton(0, "Sohbetler", "bubble.left.and.text.bubble.right", badge: model.chatsUnreadTotal)
+                        tabButton(2, "Spark", "sparkles", badge: model.questState.claimableCount)
+                        Color.clear.frame(width: 58, height: 50)
+                        tabButton(3, "Alanlar", "hexagon", badge: model.alanUnreadTotal)
+                        tabButton(4, "Ayarlar", "gearshape")
+                    }
+                    .padding(6)
+                    .background(Koz.fold(KozLayout.radiusBar, sharp: 8).fill(Koz.surface.opacity(0.82)))
+                    .overlay(Koz.fold(KozLayout.radiusBar, sharp: 8).stroke(Koz.line, lineWidth: 1))
+                    .padding(.horizontal, 12)
+                    .padding(.top, 18)
+                    .padding(.bottom, 4)
+
+                    FeedCreateCenterButton()
+                        .offset(y: -6)
                 }
-                .padding(6)
-                .background(Koz.fold(KozLayout.radiusBar, sharp: 8).fill(Koz.surface.opacity(0.82)))
-                .overlay(Koz.fold(KozLayout.radiusBar, sharp: 8).stroke(Koz.line, lineWidth: 1))
-                .padding(.horizontal, 12)
-                .padding(.top, 8)
-                .padding(.bottom, 4)
                 .kozChrome(.bottom)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -124,9 +130,9 @@ struct MainTabView: View {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { model.showStoryCreator = true }
                 }
             )
-            .presentationDetents([.height(420)])
+            .presentationDetents([.height(560)])
             .presentationDragIndicator(.visible)
-            .presentationBackground(model.palette.background)
+            .presentationBackground(Koz.ink)
         }
         .sheet(isPresented: $model.showNewPost) {
             KodeTermsGate { NewPostView() }
@@ -163,7 +169,7 @@ struct MainTabView: View {
                     .padding(.vertical, 8)
                     .background(model.palette.elevated)
                     .clipShape(Capsule())
-                    .padding(.bottom, model.hidesTabBar ? 8 : 58)
+                    .padding(.bottom, model.hidesTabBar ? 8 : 78)
             }
         }
     }
@@ -273,9 +279,7 @@ struct KODEPersistentTopBar: View {
                 KozIconButton(icon: "bell", label: "Bildirimler", side: iconSide, badge: model.unreadActivityCount) {
                     model.showFeedActivity.toggle()
                 }
-                if model.selectedTab != 4 {
-                    FeedCreateTopButton(side: iconSide)
-                }
+                PowerSavingTopButton(side: iconSide)
             }
             .padding(3)
             .background(Koz.fold(16, sharp: 5).fill(Koz.layer.opacity(0.7)))
@@ -389,17 +393,6 @@ struct KozStatusDropdown: View {
                 .buttonStyle(KODEPressButtonStyle())
             }
             Rectangle().fill(Koz.line).frame(height: 1).padding(.vertical, 3)
-            Toggle(isOn: Binding(
-                get: { model.powerSavingToggleOn },
-                set: { model.setPowerSaving($0) }
-            )) {
-                Text("Güç tasarrufu")
-                    .font(KozFont.body(13, weight: .semibold))
-                    .foregroundStyle(Koz.paper)
-            }
-            .tint(Koz.ember)
-            .padding(.horizontal, 10)
-            .frame(height: 40)
             Button {
                 onClose()
                 onMore()
@@ -424,56 +417,119 @@ struct KozStatusDropdown: View {
     }
 }
 
-struct FeedCreateTopButton: View {
+/// Raised center create control. A folded Köz card with an ember spark, not a plus.
+struct FeedCreateCenterButton: View {
     @EnvironmentObject var model: AppModel
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    var side: CGFloat = 32
-    @State private var bounce = false
-
-    private var onFeed: Bool { model.selectedTab == 2 }
-    private var quiet: Bool { reduceMotion || model.pausesAmbientMotion }
 
     var body: some View {
         Button {
-            if model.selectedTab == 3 {
-                model.showFeedActivity = false
-                model.alanCreateRequest += 1
-            } else {
-                model.showFeedCreateSheet = true
-            }
+            KODEHaptics.tap()
+            model.showFeedActivity = false
+            model.showFeedCreateSheet = true
         } label: {
-            KozIconTile(icon: "plus", side: side, filled: true)
-                .shadow(color: Koz.ember.opacity(0.3), radius: 8, y: 4)
-                .scaleEffect(bounce && !quiet ? 1.07 : 1)
+            ZStack {
+                Koz.fold(18, sharp: 6)
+                    .fill(Koz.emberGradient)
+                    .frame(width: 56, height: 56)
+                    .overlay(
+                        Koz.fold(18, sharp: 6)
+                            .stroke(Color.white.opacity(0.28), lineWidth: 1)
+                    )
+                    .shadow(color: Koz.ember.opacity(0.45), radius: 12, y: 6)
+                KozCreateGlyph(size: 28)
+            }
+            .frame(width: 64, height: 64)
+            .contentShape(Rectangle())
         }
         .buttonStyle(KODEPressButtonStyle())
-        .accessibilityLabel("Oluştur")
-        .onAppear {
-            if onFeed { playEnter() }
-        }
-        .onChange(of: model.selectedTab) { previous, tab in
-            if tab == 2, previous != 2 {
-                playEnter()
-            } else if tab != 2 {
-                bounce = false
-            }
-        }
+        .accessibilityLabel("Paylaş")
     }
+}
 
-    private func playEnter() {
-        guard !quiet else {
-            bounce = false
-            return
+struct KozCreateGlyph: View {
+    var size: CGFloat = 28
+
+    var body: some View {
+        ZStack {
+            Koz.fold(size * 0.28, sharp: size * 0.1)
+                .fill(Koz.onEmber.opacity(0.92))
+                .frame(width: size * 0.72, height: size * 0.86)
+                .rotationEffect(.degrees(-8))
+                .offset(x: -size * 0.06, y: size * 0.04)
+            Koz.fold(size * 0.28, sharp: size * 0.1)
+                .stroke(Koz.paper.opacity(0.9), lineWidth: max(1.2, size * 0.06))
+                .frame(width: size * 0.72, height: size * 0.86)
+                .rotationEffect(.degrees(7))
+                .offset(x: size * 0.08, y: -size * 0.02)
+            SparkEmblemShape(pinch: 0.16)
+                .fill(Koz.apricot)
+                .frame(width: size * 0.34, height: size * 0.34)
+                .offset(x: size * 0.22, y: -size * 0.28)
         }
-        bounce = false
-        withAnimation(.spring(response: 0.26, dampingFraction: 0.58)) {
-            bounce = true
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
-            withAnimation(.spring(response: 0.30, dampingFraction: 0.78)) {
-                bounce = false
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+struct PowerSavingTopButton: View {
+    @EnvironmentObject var model: AppModel
+    var side: CGFloat = 32
+
+    private var on: Bool { model.powerSavingToggleOn }
+
+    var body: some View {
+        Button {
+            KODEHaptics.selection()
+            model.togglePowerSaving()
+        } label: {
+            ZStack {
+                RoundedRectangle(cornerRadius: side * 0.35, style: .continuous)
+                    .fill(on ? Koz.ok.opacity(0.22) : Koz.layer)
+                PowerSavingGlyph(size: side * 0.62, lit: on)
             }
+            .frame(width: side, height: side)
+            .overlay(
+                RoundedRectangle(cornerRadius: side * 0.35, style: .continuous)
+                    .stroke(on ? Koz.ok.opacity(0.85) : Koz.line, lineWidth: on ? 1.4 : 1)
+            )
+            .shadow(color: on ? Koz.ok.opacity(0.45) : .clear, radius: on ? 6 : 0)
         }
+        .buttonStyle(KODEPressButtonStyle())
+        .accessibilityLabel(on ? "Güç tasarrufu açık" : "Güç tasarrufu kapalı")
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// Leaf over a small battery, lit when Güç tasarrufu is on.
+struct PowerSavingGlyph: View {
+    var size: CGFloat
+    var lit: Bool
+
+    var body: some View {
+        let tint = lit ? Koz.ok : Koz.muted
+        ZStack(alignment: .bottomTrailing) {
+            Image(systemName: "leaf.fill")
+                .font(.system(size: size * 0.78, weight: .semibold))
+                .foregroundStyle(tint)
+                .offset(x: -size * 0.08, y: -size * 0.06)
+            RoundedRectangle(cornerRadius: size * 0.08, style: .continuous)
+                .stroke(tint, lineWidth: max(1, size * 0.07))
+                .frame(width: size * 0.42, height: size * 0.26)
+                .overlay(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: size * 0.04, style: .continuous)
+                        .fill(tint)
+                        .frame(width: lit ? size * 0.28 : size * 0.12, height: size * 0.14)
+                        .padding(.leading, size * 0.04)
+                }
+                .overlay(alignment: .trailing) {
+                    Capsule()
+                        .fill(tint)
+                        .frame(width: size * 0.05, height: size * 0.12)
+                        .offset(x: size * 0.06)
+                }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
     }
 }
 

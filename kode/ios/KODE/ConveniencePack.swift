@@ -510,6 +510,7 @@ struct InviteCard: View {
     let detail: String
     let initial: String
     var iconJPEG: Data? = nil
+    var coverJPEG: Data? = nil
     var mistikAvatar: Bool = false
     var mistikFrameStyle: MistikFrameStyle = .prismatic
     var cardStyle: MistikInviteCardStyle = .classic
@@ -593,19 +594,7 @@ struct InviteCard: View {
                 LinearGradient(colors: [Color(hex: "111E2D"), Color(hex: "1E1528"), Color(hex: "231A14")], startPoint: .topLeading, endPoint: .bottomTrailing)
             case .peraPorcelain:
                 LinearGradient(colors: [Color(hex: "241922"), Color(hex: "171C28"), Color(hex: "122026")], startPoint: .topLeading, endPoint: .bottomTrailing)
-            case .kaptanOrigami:
-                LinearGradient(colors: [Color(hex: "221B10"), Color(hex: "10232C"), Color(hex: "0D1724")], startPoint: .topLeading, endPoint: .bottomTrailing)
-            case .kaptanPiano:
-                LinearGradient(colors: [Color(hex: "241911"), Color(hex: "1B1422"), Color(hex: "111827")], startPoint: .topLeading, endPoint: .bottomTrailing)
-            case .kaptanTide:
-                LinearGradient(colors: [Color(hex: "0D252C"), Color(hex: "122030"), Color(hex: "1A1C26")], startPoint: .topLeading, endPoint: .bottomTrailing)
-            case .yankiMirror:
-                LinearGradient(colors: [Color(hex: "0E1F32"), Color(hex: "17192C"), Color(hex: "221424")], startPoint: .topLeading, endPoint: .bottomTrailing)
-            case .yankiCat:
-                LinearGradient(colors: [Color(hex: "15131E"), Color(hex: "111F2D"), Color(hex: "1C1524")], startPoint: .topLeading, endPoint: .bottomTrailing)
-            case .yankiPetals:
-                LinearGradient(colors: [Color(hex: "26121C"), Color(hex: "151B2C"), Color(hex: "0F2030")], startPoint: .topLeading, endPoint: .bottomTrailing)
-            case .lopLagoon, .lopTongue, .lopZigzag, .minderCushion, .minderLips, .minderDusk, .sakalGrove, .sakalCoffee, .sakalPurple:
+            case .kaptanOrigami, .kaptanPiano, .kaptanTide, .yankiMirror, .yankiCat, .yankiPetals, .lopLagoon, .lopTongue, .lopZigzag, .minderCushion, .minderLips, .minderDusk, .sakalGrove, .sakalCoffee, .sakalPurple:
                 OzelInviteCardBackground(style: effectiveCardStyle)
             }
         }
@@ -663,40 +652,7 @@ struct InviteCard: View {
                 }
 
                 HStack(spacing: 12) {
-                    Group {
-                        if let ch = effectiveAvatarCharacter {
-                            SparkAlanEmblemBadge(character: ch, size: 52, animated: !model.pausesAmbientMotion)
-                        } else if let iconJPEG, let image = UIImage(data: iconJPEG) {
-                            Image(uiImage: image)
-                                .resizable()
-                                .scaledToFill()
-                                .frame(width: 52, height: 52)
-                                .clipShape(Circle())
-                                .overlay(
-                                    Circle().stroke(
-                                        cardStyle.isPremium
-                                            ? AnyShapeStyle(LinearGradient(colors: accentColors, startPoint: .topLeading, endPoint: .bottomTrailing))
-                                            : AnyShapeStyle(model.palette.accent.opacity(0.7)),
-                                        lineWidth: cardStyle.isPremium ? 1.8 : 1.1
-                                    )
-                                )
-                        } else {
-                            Text(initial)
-                                .font(.system(size: 22, weight: .black, design: .rounded))
-                                .foregroundStyle(cardStyle.isPremium ? (accentColors.first ?? model.palette.accent) : model.palette.accent)
-                                .frame(width: 52, height: 52)
-                                .background(model.palette.elevated)
-                                .clipShape(Circle())
-                                .overlay(
-                                    Circle().stroke(
-                                        cardStyle.isPremium
-                                            ? AnyShapeStyle(LinearGradient(colors: accentColors, startPoint: .topLeading, endPoint: .bottomTrailing))
-                                            : AnyShapeStyle(model.palette.accent.opacity(0.7)),
-                                        lineWidth: cardStyle.isPremium ? 1.8 : 1.1
-                                    )
-                                )
-                        }
-                    }
+                    inviteAvatar
                     VStack(alignment: .leading, spacing: 3) {
                         Text(title)
                             .font(KODEType.headline)
@@ -750,6 +706,56 @@ struct InviteCard: View {
             y: 3
         )
     }
+
+    /// Cover fills the circle when present; otherwise the current Alan avatar. The ornate frame stays empty in the middle.
+    private var inviteAvatar: some View {
+        let side: CGFloat = 58
+        let inner: CGFloat = 42
+        return ZStack {
+            Group {
+                if let coverJPEG, let image = UIImage(data: coverJPEG) {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: inner, height: inner, alignment: .top)
+                } else if let ch = effectiveAvatarCharacter {
+                    SparkAlanEmblemBadge(character: ch, size: inner, animated: !model.pausesAmbientMotion)
+                } else if let iconJPEG, let image = UIImage(data: iconJPEG) {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: inner, height: inner)
+                } else {
+                    Text(initial)
+                        .font(.system(size: 18, weight: .black, design: .rounded))
+                        .foregroundStyle(cardStyle.isPremium ? (accentColors.first ?? model.palette.accent) : model.palette.accent)
+                        .frame(width: inner, height: inner)
+                        .background(model.palette.elevated)
+                }
+            }
+            .frame(width: inner, height: inner)
+            .clipShape(Circle())
+
+            if effectiveAvatarCharacter != nil || sparkFrameStyle != nil || effectiveCardStyle.isPremium {
+                SparkAlanInviteFrame(
+                    character: effectiveAvatarCharacter,
+                    frameStyle: sparkFrameStyle ?? effectiveAvatarCharacter?.defaultFrameStyle,
+                    size: side,
+                    animated: !model.pausesAmbientMotion
+                )
+            } else {
+                Circle()
+                    .stroke(
+                        cardStyle.isPremium
+                            ? AnyShapeStyle(LinearGradient(colors: accentColors, startPoint: .topLeading, endPoint: .bottomTrailing))
+                            : AnyShapeStyle(model.palette.accent.opacity(0.7)),
+                        lineWidth: cardStyle.isPremium ? 1.8 : 1.1
+                    )
+                    .frame(width: inner + 4, height: inner + 4)
+            }
+        }
+        .frame(width: side, height: side)
+    }
 }
 
 struct AlanLinkInviteCard: View {
@@ -761,6 +767,7 @@ struct AlanLinkInviteCard: View {
     @State private var detail = "Alan daveti"
     @State private var initial = "A"
     @State private var iconJPEG: Data?
+    @State private var coverJPEG: Data?
     @State private var mistikAvatar = false
     @State private var mistikFrameStyle: MistikFrameStyle = .prismatic
     @State private var cardStyle: MistikInviteCardStyle = .classic
@@ -783,6 +790,7 @@ struct AlanLinkInviteCard: View {
             detail: detail,
             initial: initial,
             iconJPEG: iconJPEG,
+            coverJPEG: coverJPEG,
             mistikAvatar: mistikAvatar,
             mistikFrameStyle: mistikFrameStyle,
             cardStyle: cardStyle,
@@ -830,6 +838,7 @@ struct AlanLinkInviteCard: View {
         title = alan.name
         initial = String(alan.name.prefix(1)).uppercased()
         iconJPEG = alan.iconJPEG
+        coverJPEG = alan.coverJPEG
         mistikAvatar = alan.usesMistikAvatar
         mistikFrameStyle = MistikFrameStyle.resolved(alan.iconFrameStyle)
         cardStyle = MistikInviteCardStyle.resolved(alan.inviteCardStyle)

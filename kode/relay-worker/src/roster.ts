@@ -29,10 +29,12 @@ export interface RosterSnapshot {
   participants: RosterParticipant[];
   cameras: number;
   epoch: number;
+  muted?: string[];
 }
 
 export class CallRosterState {
   readonly participants = new Map<string, RosterParticipant>();
+  readonly muted = new Set<string>();
   epoch = 1;
 
   constructor(
@@ -80,6 +82,7 @@ export class CallRosterState {
   leave(identity: string): boolean {
     this.sweep();
     const removed = this.participants.delete(identity);
+    this.muted.delete(identity);
     if (removed) this.epoch += 1;
     return removed;
   }
@@ -103,6 +106,9 @@ export class CallRosterState {
   setTracks(identity: string, tracks: RosterTrack[]): { ok: true } | { ok: false; c: string } {
     const participant = this.touch(identity);
     if (!participant) return { ok: false, c: "not_in_room" };
+    if (this.muted.has(identity) && tracks.some((track) => track.kind === "audio")) {
+      return { ok: false, c: "muted" };
+    }
     const wantsVideo = tracks.some((track) => track.kind === "video" || track.kind === "screen");
     if (wantsVideo && !participant.cameraOn && !participant.screenShare) {
       const cameras = this.cameraCount();
@@ -148,11 +154,14 @@ export class CallRosterState {
       })),
       cameras: this.cameraCount(),
       epoch: this.epoch,
+      muted: [...this.muted],
     };
   }
 
   restore(snapshot: RosterSnapshot): void {
     this.participants.clear();
+    this.muted.clear();
+    for (const identity of snapshot.muted ?? []) this.muted.add(identity);
     this.epoch = snapshot.epoch || 1;
     for (const participant of snapshot.participants ?? []) {
       if (!participant?.identity || !participant.sessionId) continue;
@@ -209,6 +218,25 @@ export class CallRosterV3 extends DurableObject<Env> {
     }
     if (path.endsWith("/leave")) {
       roster.leave(identity);
+      await this.persist(roster);
+      return json(200, { ok: true, roster: roster.snapshot() });
+    }
+    if (path.endsWith("/moderate")) {
+      const target = typeof body.target === "string" ? body.target.toLowerCase() : "";
+      const action = body.action === "mute" || body.action === "kick" ? body.action : "";
+      if (!/^[0-9a-f]{64}$/.test(target) || !action || target === identity) {
+        return json(400, { ok: false, c: "bad_moderate" });
+      }
+      if (action === "kick") roster.leave(target);
+      else {
+        const participant = roster.touch(target);
+        if (participant) {
+          roster.muted.add(target);
+          participant.tracks = participant.tracks.filter((track) => track.kind !== "audio");
+          participant.cameraOn = participant.tracks.some((track) => track.kind === "video");
+          roster.epoch += 1;
+        }
+      }
       await this.persist(roster);
       return json(200, { ok: true, roster: roster.snapshot() });
     }

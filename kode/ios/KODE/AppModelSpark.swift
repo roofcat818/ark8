@@ -65,7 +65,7 @@ extension AppModel {
 
     func setSparkInviteCardStyle(_ style: SparkInviteCardStyle, for character: SparkCharacterID) {
         if style.isPremium && !ownsSparkCharacter(character) {
-            toast = "Özel davet kartları \(character.displayName) paketiyle açılır"
+            toast = "Özel davet kartı çerçeveleri \(character.displayName) paketiyle açılır"
             showSpark = true
             return
         }
@@ -80,7 +80,7 @@ extension AppModel {
             }
         }
         refreshAdminAlanMistikStyles()
-        toast = "Davet kartı: \(style.title)"
+        toast = "Davet kartı çerçevesi: \(style.title)"
     }
 
     /// ÖZEL karakterin profil pozu. Dokununca anında kaydedilir.
@@ -183,13 +183,13 @@ extension AppModel {
 
     func setMistikInviteCardStyle(_ style: MistikInviteCardStyle) {
         if style.isPremium && !ownsSparkleMistik {
-            toast = "Özel davet kartları Sparkle Mıstık paketiyle açılır"
+            toast = "Özel davet kartı çerçeveleri Sparkle Mıstık paketiyle açılır"
             showSpark = true
             return
         }
         updateProfile { $0.mistikInviteCardStyle = style.rawValue }
         refreshAdminAlanMistikStyles()
-        toast = "Davet kartı: \(style.title)"
+        toast = "Davet kartı çerçevesi: \(style.title)"
     }
 
     func usesSparkAvatar(personID: String? = nil, contact: Contact? = nil) -> Bool {

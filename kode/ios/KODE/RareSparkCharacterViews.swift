@@ -41,6 +41,7 @@ struct KaptanCharacterAvatar: View {
     var interactive: Bool = false
     /// Kendi avatarımızsa kaydedilmiş piyano sahnesini gösterir.
     var showsSavedScene: Bool = false
+    var frameStyle: SparkFrameStyle = .kaptanPaperGold
 
     @State private var tapBounce = false
 
@@ -48,12 +49,15 @@ struct KaptanCharacterAvatar: View {
         (interactive || showsSavedScene) && model.profile.kaptanPianoScene
     }
 
-    private static let frameNames = (0..<8).map { "KaptanAvatar_\($0)" }
+    private var frameAvatarName: String {
+        let styles = SparkFrameStyle.styles(for: .kaptan)
+        let idx = styles.firstIndex(of: frameStyle) ?? 0
+        return "KaptanFrameAvatar_\(max(0, min(5, idx)))"
+    }
 
     var body: some View {
         let base = TimelineView(.animation(minimumInterval: animated ? 1.0 / 12.0 : 10, paused: !animated)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
-            let idx = animated ? Int((t * 8.0).truncatingRemainder(dividingBy: 8)) : 0
             let bob = animated ? sin(t * 2.6) * (size * 0.025) : 0
             let sway = animated ? sin(t * 1.9) * 3.0 : 0
 
@@ -79,10 +83,10 @@ struct KaptanCharacterAvatar: View {
                         .scaleEffect(0.84 + 0.05 * sin(t * 2.2))
                 }
 
-                Image(tapModePiano ? "KaptanFull_piano" : (animated ? Self.frameNames[max(0, min(7, idx))] : "KaptanAvatar_static"))
+                Image(tapModePiano ? "KaptanAvatar_piano" : frameAvatarName)
                     .resizable()
                     .scaledToFit()
-                    .frame(width: size * 0.92, height: size * 0.92)
+                    .frame(width: size, height: size)
                     .offset(y: bob)
                     .rotationEffect(.degrees(sway))
                     .scaleEffect(tapBounce ? 1.12 : 1.0)
@@ -122,7 +126,7 @@ struct KaptanProfileBadge: View {
 
     var body: some View {
         ZStack {
-            KaptanCharacterAvatar(size: size, animated: animated, interactive: interactive, showsSavedScene: showsSavedScene)
+            KaptanCharacterAvatar(size: size, animated: animated, interactive: interactive, showsSavedScene: showsSavedScene, frameStyle: frameStyle)
             KaptanFrameRing(style: frameStyle, size: size, animated: animated)
         }
         .frame(width: size, height: size)
@@ -294,6 +298,23 @@ struct YankiCharacterAvatar: View {
     var size: CGFloat
     var animated: Bool = true
     var interactive: Bool = false
+    var frameStyle: SparkFrameStyle = .yankiBrushStroke
+
+    private var frameAvatarName: String {
+        let styles = SparkFrameStyle.styles(for: .yanki)
+        let idx = styles.firstIndex(of: frameStyle) ?? 0
+        return "YankiFrameAvatar_\(max(0, min(5, idx)))"
+    }
+
+    /// Cat-eye glow sits on the close-up cat frames; other poses hide it.
+    private var catEyePoints: (CGPoint, CGPoint)? {
+        switch frameStyle {
+        case .yankiBlackCat, .yankiMidnightInk:
+            return (CGPoint(x: 0.42, y: 0.46), CGPoint(x: 0.58, y: 0.46))
+        default:
+            return nil
+        }
+    }
 
     @State private var catEyesWide = false
 
@@ -302,7 +323,7 @@ struct YankiCharacterAvatar: View {
             let t = context.date.timeIntervalSinceReferenceDate
             let breath: CGFloat = animated ? 1.02 + CGFloat(sin(t * 1.6)) * 0.015 : 1.0
             ZStack {
-                Image("YankiAvatar_cat")
+                Image(frameAvatarName)
                     .resizable()
                     .scaledToFill()
                     .frame(width: size, height: size)
@@ -314,8 +335,8 @@ struct YankiCharacterAvatar: View {
                         endPoint: .bottom
                     )
                 }
-                if catEyesWide {
-                    YankiCatEyeGlow(size: size, left: CGPoint(x: 0.495, y: 0.865), right: CGPoint(x: 0.585, y: 0.865))
+                if catEyesWide, let eyes = catEyePoints {
+                    YankiCatEyeGlow(size: size, left: eyes.0, right: eyes.1)
                         .transition(.opacity)
                 }
             }
@@ -376,7 +397,7 @@ struct YankiProfileBadge: View {
 
     var body: some View {
         ZStack {
-            YankiCharacterAvatar(size: size, animated: animated, interactive: interactive)
+            YankiCharacterAvatar(size: size, animated: animated, interactive: interactive, frameStyle: frameStyle)
             YankiFrameRing(style: frameStyle, size: size, animated: animated)
         }
         .frame(width: size, height: size)
@@ -686,7 +707,7 @@ struct RareHeroProfileScene: View {
                             .offset(y: size * 0.32)
                     }
                 } else {
-                    YankiCatEyeGlow(size: size, left: CGPoint(x: 0.495, y: 0.865), right: CGPoint(x: 0.585, y: 0.865))
+                    YankiCatEyeGlow(size: size, left: CGPoint(x: 0.42, y: 0.46), right: CGPoint(x: 0.58, y: 0.46))
                         .transition(.opacity)
                 }
             }
@@ -872,7 +893,7 @@ struct KaptanNudgeShowOverlay: View {
                         HStack(spacing: 8) {
                             Image(systemName: "pianokeys")
                                 .foregroundStyle(KaptanPalette.sunYellow)
-                            Text("NADİR · Kaptan Tuş · (burst.senderName) titretti!")
+                            Text("\(burst.name) sana Lightning gönderdi ⚡")
                                 .font(.subheadline.weight(.bold))
                                 .foregroundStyle(Color(hex: "E6EDF7"))
                                 .lineLimit(1)
@@ -1053,7 +1074,7 @@ struct YankiNudgeShowOverlay: View {
                         HStack(spacing: 8) {
                             Image(systemName: "drop.fill")
                                 .foregroundStyle(YankiPalette.waterGlow)
-                            Text("NADİR · Mavi Yankı · (burst.senderName) titretti!")
+                            Text("\(burst.name) sana Lightning gönderdi ⚡")
                                 .font(.subheadline.weight(.bold))
                                 .foregroundStyle(Color(hex: "E6EDF7"))
                                 .lineLimit(1)
@@ -1648,11 +1669,12 @@ struct YankiAnimatedProfileCoverView: View {
     var height: CGFloat = 172
     var animated: Bool = true
     var fadeToColor: Color = Color(hex: "151A2C")
+    var fit: Bool = false
 
     /// YankiProfileCover görselinin oranı ve parmak ucunun konumu.
     private static let aspect: CGFloat = 1179.0 / 1080.0
-    private static let fingertip = CGPoint(x: 0.655, y: 0.745)
-    private static let waterline: CGFloat = 0.69
+    private static let fingertip = CGPoint(x: 0.557, y: 0.723)
+    private static let waterline: CGFloat = 0.681
 
     var body: some View {
         TimelineView(.animation(minimumInterval: animated ? 1.0 / 24.0 : 60, paused: !animated)) { context in
@@ -1692,7 +1714,7 @@ struct YankiAnimatedProfileCoverView: View {
     }
 
     private func artRect(width w: CGFloat) -> CGRect {
-        let artW = max(w, height * Self.aspect)
+        let artW = fit ? min(w, height * Self.aspect) : max(w, height * Self.aspect)
         let artH = artW / Self.aspect
         let x = (w - artW) / 2
         let overflow = max(0, artH - height)

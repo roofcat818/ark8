@@ -100,6 +100,7 @@ const SFU_PATHS = new Set([
   "/v1/sfu/roster",
   "/v1/sfu/summary",
   "/v1/sfu/camera",
+  "/v1/sfu/moderate",
 ]);
 
 const HUB_PATHS = new Set([
@@ -123,6 +124,7 @@ const HUB_PATHS = new Set([
   "/v1/circle/put",
   "/v1/circle/sync",
   "/v1/circle/cascade",
+  "/v1/circle/moderate",
 ]);
 
 export default {
@@ -482,6 +484,24 @@ async function handleSfu(
 
   if (path === "/v1/sfu/roster") {
     return rosterFetch(env, room, identity, "/roster", { room });
+  }
+
+  if (path === "/v1/sfu/moderate") {
+    const alanID = typeof body.alan === "string" ? body.alan : "";
+    const target = typeof body.target === "string" ? body.target.toLowerCase() : "";
+    const action = body.action === "mute" || body.action === "kick" ? body.action : "";
+    if (!alanID || !/^[0-9a-f]{64}$/.test(target) || !action) return json(400, { ok: false, c: "bad_moderate" });
+    const hub = env.RELAY_HUB.get(env.RELAY_HUB.idFromName("hub"));
+    const roleResponse = await hub.fetch("https://hub/v1/circle/role", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-kode-identity": identity },
+      body: JSON.stringify({ id: alanID }),
+    });
+    if (roleResponse.status !== 200) return json(403, { ok: false, c: "forbidden" });
+    const roleBody = (await roleResponse.json()) as { role?: string };
+    if (roleBody.role !== "admin" && roleBody.role !== "moderator") return json(403, { ok: false, c: "forbidden" });
+    if (target === identity) return json(403, { ok: false, c: "forbidden" });
+    return rosterFetch(env, room, identity, "/moderate", { room, target, action });
   }
 
   if (path === "/v1/sfu/camera") {

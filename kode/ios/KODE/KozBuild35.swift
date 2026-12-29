@@ -295,20 +295,10 @@ struct KozSparkGlyph: View {
     var active = true
 
     var body: some View {
-        ZStack {
-            SparkEmblemShape()
-                .fill(active
-                      ? AnyShapeStyle(LinearGradient(colors: [Color(hex: "FFE7A8"), Koz.spark, Koz.ember], startPoint: .topLeading, endPoint: .bottomTrailing))
-                      : AnyShapeStyle(Koz.dim))
-                .frame(width: size * 0.82, height: size * 0.82)
-                .offset(x: -size * 0.06, y: size * 0.05)
-            SparkEmblemShape()
-                .fill(active ? Koz.apricot : Koz.dim)
-                .frame(width: size * 0.34, height: size * 0.34)
-                .offset(x: size * 0.33, y: -size * 0.32)
-        }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
+        SparkEmblemView(size: size, animated: false, showHalo: false)
+            .opacity(active ? 1 : 0.72)
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
     }
 }
 
@@ -481,7 +471,7 @@ struct SparkPackDetailSheet: View {
                             }
                         }
                         section("Profil kapağı · \(cover.title)", icon: "photo.fill") {
-                            SparkProfileCoverView(style: cover, height: 150, animated: motion, fadeToColor: Koz.surface)
+                            SparkProfileCoverView(style: cover, height: coverPreviewHeight(cover), animated: motion, fadeToColor: Koz.surface, fit: true)
                                 .clipShape(Koz.fold(14, sharp: 5))
                             Text(cover.subtitle).font(KozFont.body(12, relativeTo: .caption)).foregroundStyle(Koz.muted)
                         }
@@ -489,7 +479,7 @@ struct SparkPackDetailSheet: View {
                             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 10) {
                                 ForEach(frames) { frame in
                                     VStack(spacing: 6) {
-                                        SparkCharacterBadge(character: character, size: 60, animated: false, interactive: false, frameStyle: frame)
+                                        SparkCharacterBadge(character: character, size: 60, animated: false, interactive: false, frameStyle: frame, ozelPose: frames.firstIndex(of: frame))
                                         Text(frame.title)
                                             .font(KozFont.body(11, weight: .semibold, relativeTo: .caption2))
                                             .foregroundStyle(Koz.paper)
@@ -523,7 +513,7 @@ struct SparkPackDetailSheet: View {
                                 }
                             }
                         }
-                        section("\(cards.count)× davet kartı", icon: "rectangle.stack.fill") {
+                        section("\(cards.count)× davet kartı çerçevesi", icon: "rectangle.stack.fill") {
                             ForEach(cards) { style in
                                 VStack(alignment: .leading, spacing: 6) {
                                     Text(style.title)
@@ -560,14 +550,14 @@ struct SparkPackDetailSheet: View {
                             }
                         }
                         section("Arama sahnesi ve duvar kâğıdı", icon: "phone.fill") {
-                            Color.clear
-                                .frame(height: 220)
-                                .overlay {
-                                    Image(wallpaper.assetName)
-                                        .resizable()
-                                        .scaledToFill()
-                                        .sakalLife(wallpaper.assetName)
-                                }
+                            Image(wallpaper.assetName)
+                                .resizable()
+                                .scaledToFit()
+                                .sakalLife(wallpaper.assetName)
+                                .aspectRatio(9.0 / 16.0, contentMode: .fit)
+                                .frame(maxHeight: 360)
+                                .frame(maxWidth: .infinity)
+                                .background(Koz.ink)
                                 .clipShape(Koz.fold(14, sharp: 5))
                             Text(wallpaper.title).font(KozFont.body(12, relativeTo: .caption)).foregroundStyle(Koz.muted)
                         }
@@ -578,6 +568,8 @@ struct SparkPackDetailSheet: View {
                             HStack(spacing: 12) {
                                 SparkVibrationIcon(character: character, side: 44)
                                 KozButton(title: "Lightning'i önizle", icon: "bolt.fill", ghost: true, expand: true) {
+                                    model.haptics.sparkCharacterNudgeBurst(character)
+                                    model.haptics.playSparkCharacterNudgeSound(character)
                                     let next = NudgeBurstState(contactID: model.kodeID, name: model.ownFeedAuthorName(), trigger: (burst?.trigger ?? 0) + 1, spark: true, mistik: character == .mistik, sparkCharacter: character)
                                     burst = next
                                     DispatchQueue.main.asyncAfter(deadline: .now() + 2.25) {
@@ -601,6 +593,10 @@ struct SparkPackDetailSheet: View {
             KCloseButton { dismiss() }.padding(14)
         }
         .presentationDragIndicator(.visible)
+    }
+
+    private func coverPreviewHeight(_ cover: SparkProfileCoverStyle) -> CGFloat {
+        cover == .yankiMirror ? 190 * (1080.0 / 1179.0) : 190
     }
 
     private func header(_ cover: SparkProfileCoverStyle) -> some View {

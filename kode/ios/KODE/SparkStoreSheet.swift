@@ -194,7 +194,7 @@ struct SparkStoreSheet: View {
                 }
                 Spacer(minLength: 0)
             }
-            Text("Paylaşımlarına gelen her beğeni 1 Spark, KODE World hikâyelerine gelen her Spark +0,2 Spark kazandırır. Satın aldığın tüm Spark karakterlerini, profil kapaklarını, çerçevelerini ve Alan davet kartlarını Stüdyom sekmesinden anında yönetebilirsin.")
+            Text("Paylaşımlarına gelen her beğeni 1 Spark, KODE World hikâyelerine gelen her Spark +0,2 Spark kazandırır. Satın aldığın tüm Spark karakterlerini, profil kapaklarını, çerçevelerini ve Alan davet kartı çerçevelerini Stüdyom sekmesinden anında yönetebilirsin.")
                 .font(KODEType.caption)
                 .foregroundStyle(model.palette.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -262,7 +262,7 @@ struct SparkStoreSheet: View {
 
                 RareSparkIntroBanner(reduceMotion: model.pausesAmbientMotion)
 
-                ForEach(SparkCharacterID.rareCases) { character in
+                ForEach(ownedFirst(SparkCharacterID.rareCases)) { character in
                     characterStoreCard(character)
                 }
             }
@@ -276,7 +276,7 @@ struct SparkStoreSheet: View {
                 )
                 .padding(.top, storeFilter == .all ? 4 : 0)
 
-                ForEach(SparkCharacterID.ozelCases) { character in
+                ForEach(ownedFirst(SparkCharacterID.ozelCases)) { character in
                     characterStoreCard(character)
                 }
             }
@@ -290,7 +290,7 @@ struct SparkStoreSheet: View {
                 )
                 .padding(.top, storeFilter == .all ? 4 : 0)
 
-                ForEach(SparkCharacterID.standardCases) { character in
+                ForEach(ownedFirst(SparkCharacterID.standardCases)) { character in
                     characterStoreCard(character)
                 }
             }
@@ -388,8 +388,7 @@ struct SparkStoreSheet: View {
                         Spacer(minLength: 4)
                         if !owned {
                             HStack(spacing: 3) {
-                                Image(systemName: "sparkles")
-                                    .font(.caption2.weight(.bold))
+                                SparkEmblemView(size: 12, animated: false, showHalo: false)
                                 Text("\(catalogPrice)")
                                     .font(.subheadline.weight(.bold))
                             }
@@ -592,7 +591,7 @@ struct SparkStoreSheet: View {
 
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
-                        ForEach(SparkCharacterID.allCases) { item in
+                        ForEach(ownedFirst(SparkCharacterID.allCases)) { item in
                             let itemOwned = model.ownsSparkCharacter(item)
                             let selected = studioCharacter == item
                             let activeProfile = itemOwned && model.profile.avatarPreset.sparkCharacter == item
@@ -732,7 +731,7 @@ struct SparkStoreSheet: View {
                         Text(owned
                              ? """
 Çerçeve: \(selectedFrame.title)
-Davet Kartı: \(selectedCard.title)
+Davet kartı çerçevesi: \(selectedCard.title)
 Alan Arması: \(ch.alanEmblemTitle)
 """
                              : "Bu karakterin çerçeve, kart, özel Alan arması ve çıkartmalarını açmak için Mağaza’dan satın al.")
@@ -778,6 +777,14 @@ Alan Arması: \(ch.alanEmblemTitle)
                             model.haptics.sparkCharacterNudgeBurst(ch)
                             model.haptics.playSparkCharacterNudgeSound(ch)
                         }
+                        model.nudgeBurst = NudgeBurstState(
+                            contactID: model.kodeID,
+                            name: model.ownFeedAuthorName(),
+                            trigger: (model.nudgeBurst?.trigger ?? 0) + 1,
+                            spark: true,
+                            mistik: ch == .mistik,
+                            sparkCharacter: ch
+                        )
                     } label: {
                         Label("Lightning", systemImage: "bolt.fill")
                             .lineLimit(1)
@@ -874,7 +881,7 @@ Alan Arması: \(ch.alanEmblemTitle)
 
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 10) {
-                            ForEach(SparkCallWallpaperStyle.allCases) { style in
+                            ForEach(SparkCallWallpaperStyle.allCases.sorted { model.ownsSparkCharacter($0.character) && !model.ownsSparkCharacter($1.character) }) { style in
                                 let styleOwned = model.ownsSparkCharacter(style.character)
                                 let selected = model.activeCallWallpaper == style
                                 Button {
@@ -994,7 +1001,7 @@ Alan Arması: \(ch.alanEmblemTitle)
 
             // 4. Live Alan Invite Card Preview + Style Picker
             VStack(alignment: .leading, spacing: 10) {
-                Text("ALAN DAVET KARTI TASARIMI")
+                Text("ALAN DAVET KARTI ÇERÇEVESİ")
                     .font(KODEType.micro.weight(.bold))
                     .foregroundStyle(model.palette.secondary)
                     .tracking(0.8)
@@ -1159,6 +1166,10 @@ Alan Arması: \(ch.alanEmblemTitle)
         stopRingtonePreview()
         previewingRingtone = character
         model.haptics.playSparkCharacterRingtonePreview(character)
+        let duration = model.haptics.lastToneDuration
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0.4, duration)) {
+            if previewingRingtone == character { previewingRingtone = nil }
+        }
     }
 
     private func stopRingtonePreview() {
@@ -1181,6 +1192,10 @@ Alan Arması: \(ch.alanEmblemTitle)
                 }
             }
         }
+    }
+
+    private func ownedFirst(_ items: [SparkCharacterID]) -> [SparkCharacterID] {
+        items.sorted { model.ownsSparkCharacter($0) && !model.ownsSparkCharacter($1) }
     }
 
     private func buyClassicSpark() {

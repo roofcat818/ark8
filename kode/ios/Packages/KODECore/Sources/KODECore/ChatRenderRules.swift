@@ -182,6 +182,8 @@ public enum NotificationCopy {
 public enum InviteCardDisplay {
     /// Max byte size for an Alan icon JPEG so double-base64 sealed invites stay well within PacketBucket limits.
     public static let maxAlanIconBytes = 80_000
+    /// Cover photos share the invite packet, so they stay near the icon budget.
+    public static let maxAlanCoverBytes = 70_000
 
     /// Infers "alan" or "group" when the PendingInvite record is missing.
     public static func inferredKind(inviteKind: String?, messageText: String) -> String {

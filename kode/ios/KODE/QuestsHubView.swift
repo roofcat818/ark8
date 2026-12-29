@@ -365,7 +365,7 @@ struct QuestsHubView: View {
                 subtitle: "Profil seviyen arttıkça her Spark karakteri kendine özgü aksesuarlar ve hareketler açar."
             )
 
-            ForEach(SparkCharacterID.allCases) { character in
+            ForEach(SparkCharacterID.allCases.sorted { model.ownsSparkCharacter($0) && !model.ownsSparkCharacter($1) }) { character in
                 let owned = model.ownsSparkCharacter(character)
                 let upgrades = SparkCharacterUpgrade.upgrades(for: character)
                 let activeIDs = model.activeUpgradeIDs(for: character)

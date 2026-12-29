@@ -261,12 +261,13 @@ struct AlanDetailView: View {
         ScrollView {
             if let alan {
                 VStack(alignment: .leading, spacing: 16) {
+                    alanHeaderBanner(alan)
                     roomPanel(title: "METİN ODALARI", icon: "door.left.hand.open") {
                         let textRooms = alan.rooms.filter { !$0.isVoice }
                         ForEach(textRooms) { room in
                             textRoomRow(alan: alan, room: room)
                         }
-                        if alan.rooms.count < KodeLimits.roomsPerAlanMax, isAdmin(alan) {
+                        if alan.rooms.count < KodeLimits.roomsPerAlanMax, alan.canModerate(model.kodeID) {
                             Button { showRoom = true } label: {
                                 HStack(spacing: 12) {
                                     Image(systemName: "plus")
@@ -399,7 +400,7 @@ struct AlanDetailView: View {
                         }
                         .buttonStyle(KODEPrimaryButtonStyle())
                     }
-                    if alan?.members.first(where: { $0.id == model.kodeID })?.role == .admin, member.id != model.kodeID {
+                    if let alan, alan.canModerate(model.kodeID), member.id != model.kodeID, member.role == .member || (alan.canAdminister(model.kodeID) && member.role != .admin) {
                         Button("Üyeyi çıkar", role: .destructive) { pendingKick = member }
                     }
                 }
@@ -554,7 +555,7 @@ struct AlanDetailView: View {
             let identities = voiceIdentities(summary)
             if !identities.isEmpty {
                 ForEach(orderedVoiceMembers(identities), id: \.self) { identity in
-                    voiceMemberRow(identity: identity, alan: alan, joinedHere: joined)
+                    voiceMemberRow(identity: identity, alan: alan, roomID: room.id, joinedHere: joined)
                 }
             } else if let summary, summary.count > 0 {
                 Text("\(summary.count) kişi seste")
@@ -661,7 +662,7 @@ struct AlanDetailView: View {
         return mine + others
     }
 
-    private func voiceMemberRow(identity: String, alan: KodeAlan, joinedHere: Bool) -> some View {
+    private func voiceMemberRow(identity: String, alan: KodeAlan, roomID: String, joinedHere: Bool) -> some View {
         let name = participantHandle(identity, alan: alan)
         let isSelf = identity == model.localCallIdentity
         return HStack(spacing: 8) {
@@ -700,6 +701,12 @@ struct AlanDetailView: View {
                 .accessibilityLabel("Sessiz")
             }
         }
+        .contextMenu {
+            if !isSelf, alan.canModerate(model.kodeID) {
+                Button("Sustur") { model.moderateAlanVoice(alan: alan, roomID: roomID, target: identity, action: "mute") }
+                Button("Masadan çıkar", role: .destructive) { model.moderateAlanVoice(alan: alan, roomID: roomID, target: identity, action: "kick") }
+            }
+        }
         .padding(.leading, 28)
         .padding(.trailing, 14)
         .padding(.vertical, 6)
@@ -717,11 +724,7 @@ struct AlanDetailView: View {
                     HStack(spacing: 6) {
                         Text(member.displayName)
                             .foregroundStyle(member.role == .admin ? model.palette.accent : model.palette.text)
-                        if member.role == .admin {
-                            Image(systemName: "crown.fill")
-                                .font(.caption2)
-                                .foregroundStyle(model.palette.accent)
-                        }
+                        AlanRoleBadge(role: member.role)
                     }
                     Text(model.memberActivity(for: member))
                         .font(.caption)
@@ -736,7 +739,18 @@ struct AlanDetailView: View {
         }
         .buttonStyle(KODEPressButtonStyle())
         .contextMenu {
-            if isAdmin(alan), member.id != model.kodeID {
+            if alan.canAdminister(model.kodeID), member.id != model.kodeID {
+                if member.role != .moderator {
+                    Button("Moderatör yap") { model.setAlanMemberRole(member.id, alanID: alan.id, role: .moderator) }
+                }
+                if member.role == .moderator {
+                    Button("Moderatörlüğü kaldır") { model.setAlanMemberRole(member.id, alanID: alan.id, role: .member) }
+                }
+                Button(member.role == .admin ? "Üye yap" : "Yönetici yap") {
+                    model.setAlanMemberRole(member.id, alanID: alan.id, role: member.role == .admin ? .member : .admin)
+                }
+            }
+            if alan.canModerate(model.kodeID), member.id != model.kodeID, member.role == .member || alan.canAdminister(model.kodeID) && member.role != .admin {
                 Button("Üyeyi çıkar", role: .destructive) { pendingKick = member }
             }
         }
@@ -766,6 +780,40 @@ struct AlanDetailView: View {
             return "@\(username)"
         }
         return participantName(identity, alan: alan)
+    }
+
+    private func alanHeaderBanner(_ alan: KodeAlan) -> some View {
+        VStack(spacing: 0) {
+            if let data = alan.coverJPEG, let image = UIImage(data: data) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 148)
+                    .clipped()
+                    .overlay(alignment: .bottom) {
+                        LinearGradient(colors: [.clear, model.palette.surface], startPoint: .top, endPoint: .bottom)
+                            .frame(height: 48)
+                    }
+            }
+            HStack(spacing: 12) {
+                AlanIconView(alan: alan, size: 52)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(alan.name)
+                        .font(KODEType.headline)
+                        .foregroundStyle(model.palette.text)
+                    Text(alan.detail.isEmpty ? "\(alan.members.count) üye" : alan.detail)
+                        .font(KODEType.caption)
+                        .foregroundStyle(model.palette.secondary)
+                        .lineLimit(2)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(14)
+        }
+        .background(model.palette.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .padding(.horizontal, 14)
     }
 
     private func refreshSummaries() async {
@@ -1261,11 +1309,7 @@ struct AlanRoomChatScreen: View {
                             .font(KozFont.body(12.5, weight: .bold, relativeTo: .caption))
                             .foregroundStyle(admin ? Koz.apricot : Koz.paper)
                             .lineLimit(1)
-                        if admin {
-                            Image(systemName: "crown.fill")
-                                .font(.system(size: 9))
-                                .foregroundStyle(Koz.spark)
-                        }
+                        AlanRoleBadge(role: member?.role ?? .member)
                         Text(Self.time(message.createdAt))
                             .font(KozFont.mono(10))
                             .foregroundStyle(Koz.dim)
@@ -1300,8 +1344,13 @@ struct AlanRoomChatScreen: View {
         .padding(.vertical, collapsed ? 2 : 8)
         .contextMenu {
             Button("Yanıtla") { replyTo = message }
-            Button("Sabitle") { model.togglePinnedThreadMessage(message.id, threadID: threadID) }
+            if model.canPinThread(threadID) {
+                Button("Sabitle") { model.togglePinnedThreadMessage(message.id, threadID: threadID) }
+            }
             Button("Kopyala") { UIPasteboard.general.string = message.text }
+            if !message.outgoing, model.canModerateThread(threadID) {
+                Button("Herkesten sil", role: .destructive) { model.deleteMessageForEveryone(message) }
+            }
         }
     }
 
@@ -1543,6 +1592,38 @@ struct RoomVoiceBubble: View {
     }
 }
 
+/// Alan avatar inside the empty-center ornate invite frame.
+struct AlanFramedAvatar: View {
+    @EnvironmentObject var model: AppModel
+    let alan: KodeAlan
+    var size: CGFloat = 72
+
+    private var character: SparkCharacterID? {
+        alan.sparkAvatarCharacter ?? alan.iconFrameStyle.flatMap { SparkFrameStyle(rawValue: $0)?.character }
+    }
+
+    private var frameStyle: SparkFrameStyle? {
+        guard let character else { return nil }
+        return SparkFrameStyle.resolved(alan.iconFrameStyle, for: character)
+    }
+
+    var body: some View {
+        let inner = size * 0.72
+        ZStack {
+            AlanIconView(alan: alan, size: inner)
+            if character != nil || frameStyle != nil {
+                SparkAlanInviteFrame(
+                    character: character,
+                    frameStyle: frameStyle,
+                    size: size,
+                    animated: !model.pausesAmbientMotion
+                )
+            }
+        }
+        .frame(width: size, height: size)
+    }
+}
+
 struct AlanIconView: View {
     @EnvironmentObject var model: AppModel
     let alan: KodeAlan
@@ -1578,8 +1659,11 @@ struct AlanSettingsView: View {
     @State private var nameDraft = ""
     @State private var detailDraft = ""
     @State private var iconJPEG: Data?
+    @State private var coverJPEG: Data?
     @State private var iconStyle: String?
+    @State private var frameStyleRaw: String?
     @State private var pickerItem: PhotosPickerItem?
+    @State private var coverPickerItem: PhotosPickerItem?
     @State private var roomName = ""
     @State private var roomKind = "text"
     @State private var showAddRoom = false
@@ -1593,16 +1677,17 @@ struct AlanSettingsView: View {
     @State private var profileSaved = false
 
     private var alan: KodeAlan? { model.alanlar.first(where: { $0.id == alanID }) }
-    private var isAdmin: Bool { alan?.members.first(where: { $0.id == model.kodeID })?.role == .admin }
+    private var isAdmin: Bool { alan?.canAdminister(model.kodeID) == true }
+    private var canModerate: Bool { alan?.canModerate(model.kodeID) == true }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 if let alan {
                     VStack(alignment: .leading, spacing: 0) {
-                        headerCard(alan)
+                        identityPreview(alan)
                         genelCard(alan)
-                        alanPhotoCard(alan)
+                        identityEditor(alan)
                         roomsCard(alan)
                         membersCard(alan)
                         notifyCard(alan)
@@ -1622,7 +1707,7 @@ struct AlanSettingsView: View {
                 if isAdmin {
                     ToolbarItem(placement: .confirmationAction) {
                         KODESaveButton(saved: profileSaved) {
-                            model.updateAlanProfile(alanID: alanID, name: nameDraft, detail: detailDraft, iconJPEG: iconJPEG, iconStyle: iconStyle)
+                            model.updateAlanProfile(alanID: alanID, name: nameDraft, detail: detailDraft, iconJPEG: iconJPEG, iconStyle: iconStyle, coverJPEG: coverJPEG, iconFrameStyle: frameStyleRaw)
                             profileSaved = true
                         }
                     }
@@ -1633,8 +1718,13 @@ struct AlanSettingsView: View {
             .onChange(of: detailDraft) { _, _ in profileSaved = false }
             .onChange(of: iconJPEG) { _, _ in profileSaved = false }
             .onChange(of: iconStyle) { _, _ in profileSaved = false }
+            .onChange(of: coverJPEG) { _, _ in profileSaved = false }
+            .onChange(of: frameStyleRaw) { _, _ in profileSaved = false }
             .onChange(of: pickerItem) { _, item in
                 Task { await loadIcon(item) }
+            }
+            .onChange(of: coverPickerItem) { _, item in
+                Task { await loadCover(item) }
             }
             .alert("Oda ekle", isPresented: $showAddRoom) {
                 TextField("Oda adı", text: $roomName)
@@ -1691,27 +1781,47 @@ struct AlanSettingsView: View {
         EmptyView()
     }
 
-    private func headerCard(_ alan: KodeAlan) -> some View {
-        HStack(spacing: 14) {
-            AlanIconView(alan: previewAlan(alan), size: 72)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(nameDraft.isEmpty ? alan.name : nameDraft)
-                    .font(KODEType.title)
-                    .foregroundStyle(model.palette.text)
-                Text(detailDraft.isEmpty ? "Açıklama yok" : detailDraft)
-                    .font(KODEType.caption)
-                    .foregroundStyle(model.palette.secondary)
-                    .lineLimit(2)
-                Text("\(alan.members.count)/\(KodeLimits.alanMembersMax) üye · \(alan.rooms.count)/\(KodeLimits.roomsPerAlanMax) oda")
-                    .font(KODEType.caption.weight(.semibold))
-                    .foregroundStyle(model.palette.accent)
+    private func identityPreview(_ alan: KodeAlan) -> some View {
+        let preview = previewAlan(alan)
+        return VStack(spacing: 0) {
+            ZStack(alignment: .bottom) {
+                Group {
+                    if let coverJPEG, let image = UIImage(data: coverJPEG) {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                    } else {
+                        LinearGradient(colors: [Koz.raised, Koz.surface, Koz.ink], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 152)
+                .clipped()
+                LinearGradient(colors: [.clear, Koz.surface.opacity(0.7), Koz.ink], startPoint: .center, endPoint: .bottom)
             }
-            Spacer()
+            .frame(height: 152)
+            AlanFramedAvatar(alan: preview, size: 84)
+                .offset(y: -28)
+                .padding(.bottom, -20)
+            VStack(spacing: 4) {
+                Text(nameDraft.isEmpty ? alan.name : nameDraft)
+                    .font(KozFont.display(22))
+                    .foregroundStyle(Koz.paper)
+                Text(detailDraft.isEmpty ? "Açıklama yok" : detailDraft)
+                    .font(KozFont.body(13, relativeTo: .caption))
+                    .foregroundStyle(Koz.muted)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                Text("\(alan.members.count)/\(KodeLimits.alanMembersMax) üye · \(alan.rooms.count)/\(KodeLimits.roomsPerAlanMax) oda")
+                    .font(KozFont.body(12, weight: .semibold, relativeTo: .caption))
+                    .foregroundStyle(Koz.apricot)
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 8)
         }
-        .padding(16)
-        .background(model.palette.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(model.palette.hairline, lineWidth: 1))
+        .background(Koz.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Koz.line, lineWidth: 1))
         .padding(.horizontal, 16)
         .padding(.bottom, 16)
     }
@@ -1734,11 +1844,19 @@ struct AlanSettingsView: View {
         model.ownedSparkItems.contains(SparkStoreCatalog.mistikAvatarItemID)
     }
 
+    private func identityEditor(_ alan: KodeAlan) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            alanPhotoCard(alan)
+            alanCoverCard(alan)
+            alanFrameCard(alan)
+        }
+    }
+
     /// Alan photo + animated Alan avatar. Visible to every member; only admins can change it.
     private func alanPhotoCard(_ alan: KodeAlan) -> some View {
         let preview = previewAlan(alan)
         let selectedSparkChar = SparkCharacterID.from(presetRaw: iconStyle)
-        return KODEGroupedCard(title: "Alan Fotoğrafı") {
+        return KODEGroupedCard(title: "Alan fotoğrafı ve avatar") {
             VStack(spacing: 14) {
                 AlanIconView(alan: preview, size: 96)
                 Text(selectedSparkChar != nil ? "Hareketli \(selectedSparkChar!.displayName) avatarı kullanılıyor" : (iconJPEG != nil ? "Alan fotoğrafı kullanılıyor" : "Alan fotoğrafı yok"))
@@ -1801,7 +1919,7 @@ struct AlanSettingsView: View {
                             }
                             .frame(width: 104)
 
-                            ForEach(SparkCharacterID.allCases) { ch in
+                            ForEach(SparkCharacterID.allCases.sorted { model.ownsSparkCharacter($0) && !model.ownsSparkCharacter($1) }) { ch in
                                 let ownsChar = model.ownsSparkCharacter(ch)
                                 alanAvatarChoice(
                                     title: ch.displayName,
@@ -1836,6 +1954,49 @@ struct AlanSettingsView: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity)
+        }
+    }
+
+    private func alanFrameCard(_ alan: KodeAlan) -> some View {
+        let character = SparkCharacterID.from(presetRaw: iconStyle) ?? model.activeSparkCharacter
+        let styles = character.map { SparkFrameStyle.styles(for: $0) } ?? []
+        return KODEGroupedCard(title: "Davet kartı çerçevesi") {
+            VStack(alignment: .leading, spacing: 10) {
+                if styles.isEmpty {
+                    Text("Çerçeve için bir Spark Alan avatarı seç.")
+                        .font(KODEType.caption)
+                        .foregroundStyle(model.palette.secondary)
+                } else {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(styles.sorted { model.ownsSparkCharacter($0.character) && !model.ownsSparkCharacter($1.character) }) { style in
+                                let owned = model.ownsSparkCharacter(style.character)
+                                Button {
+                                    if owned { frameStyleRaw = style.rawValue } else { model.showSpark = true }
+                                } label: {
+                                    VStack(spacing: 6) {
+                                        ZStack {
+                                            Circle().fill(Koz.layer).frame(width: 42, height: 42)
+                                            SparkAlanInviteFrame(character: style.character, frameStyle: style, size: 58, animated: false)
+                                        }
+                                        .frame(width: 58, height: 58)
+                                        Text(style.title)
+                                            .font(.caption2.weight(.semibold))
+                                            .foregroundStyle(model.palette.text)
+                                            .lineLimit(1)
+                                    }
+                                    .padding(8)
+                                    .background(frameStyleRaw == style.rawValue ? model.palette.accent.opacity(0.22) : model.palette.elevated)
+                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                    .opacity(owned ? 1 : 0.5)
+                                }
+                                .buttonStyle(KODEPressButtonStyle())
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(14)
         }
     }
 
@@ -1876,40 +2037,116 @@ struct AlanSettingsView: View {
         .buttonStyle(KODEPressButtonStyle())
     }
 
-    private func roomsCard(_ alan: KodeAlan) -> some View {
-        KODEGroupedCard(title: "Odalar") {
-            VStack(spacing: 0) {
-                List {
-                    ForEach(alan.rooms) { room in
-                        HStack {
-                            Image(systemName: room.isVoice ? "speaker.wave.2.fill" : "door.left.hand.open")
-                                .foregroundStyle(model.palette.accent)
-                                .frame(width: 22)
-                            Text(room.name).foregroundStyle(model.palette.text)
-                            Spacer()
+    private func alanCoverCard(_ alan: KodeAlan) -> some View {
+        KODEGroupedCard(title: "Kapak fotoğrafı") {
+            VStack(spacing: 12) {
+                Group {
+                    if let coverJPEG, let image = UIImage(data: coverJPEG) {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                    } else {
+                        ZStack {
+                            Koz.raised
+                            Text("Kapak yok")
+                                .font(KODEType.caption)
+                                .foregroundStyle(model.palette.secondary)
                         }
-                        .listRowBackground(model.palette.surface)
-                        .listRowInsets(EdgeInsets(top: KODESpace.listRow, leading: 14, bottom: KODESpace.listRow, trailing: 14))
-                        .contextMenu {
-                            if isAdmin {
-                                Button("Yeniden adlandır") {
-                                    renameDraft = room.name
-                                    renameRoom = room
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 120)
+                .clipped()
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                if isAdmin {
+                    PhotosPicker(selection: $coverPickerItem, matching: .images) {
+                        Label(coverJPEG == nil ? "Kapak fotoğrafı ekle" : "Kapağı değiştir", systemImage: "photo.on.rectangle")
+                            .font(KODEType.caption.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 38)
+                    }
+                    .buttonStyle(KODEPillButtonStyle(role: .primary))
+                    if coverJPEG != nil {
+                        Button(role: .destructive) { coverJPEG = nil } label: {
+                            Label("Kapağı sil", systemImage: "trash")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(KODEPillButtonStyle(role: .destructive))
+                    }
+                    if !model.ownedProfileCoverStyles.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(model.ownedProfileCoverStyles) { style in
+                                    Button {
+                                        if let image = UIImage(named: style.assetName),
+                                           let data = image.jpegData(compressionQuality: 0.82) {
+                                            coverJPEG = MediaSanitizer.alanCoverJPEG(from: data) ?? data
+                                        }
+                                    } label: {
+                                        Image(style.assetName)
+                                            .resizable()
+                                            .scaledToFill()
+                                            .frame(width: 92, height: 54)
+                                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                    }
+                                    .buttonStyle(KODEPressButtonStyle())
+                                    .accessibilityLabel(style.title)
                                 }
-                                Button("Sil", role: .destructive) { deleteRoom = room }
                             }
                         }
                     }
-                    .onMove { source, destination in
-                        guard isAdmin else { return }
-                        model.moveAlanRooms(alanID: alanID, from: source, to: destination)
-                    }
                 }
-                .listStyle(.plain)
-                .scrollDisabled(true)
-                .frame(height: CGFloat(max(alan.rooms.count, 1)) * KODESpace.listMinRow)
-                .environment(\.editMode, .constant(isAdmin ? .active : .inactive))
-                if isAdmin, alan.rooms.count < KodeLimits.roomsPerAlanMax {
+            }
+            .padding(14)
+        }
+    }
+
+    private func roomsCard(_ alan: KodeAlan) -> some View {
+        KODEGroupedCard(title: "Odalar") {
+            VStack(spacing: 0) {
+                ForEach(Array(alan.rooms.enumerated()), id: \.element.id) { index, room in
+                    HStack(spacing: 10) {
+                        Image(systemName: room.isVoice ? "speaker.wave.2.fill" : "door.left.hand.open")
+                            .foregroundStyle(model.palette.accent)
+                            .frame(width: 22)
+                        Text(room.name).foregroundStyle(model.palette.text)
+                        Spacer()
+                        if canModerate {
+                            Button {
+                                model.shiftAlanRoom(alanID: alanID, roomID: room.id, delta: -1)
+                            } label: {
+                                Image(systemName: "chevron.up")
+                                    .font(.system(size: 13, weight: .bold))
+                                    .frame(width: 32, height: 32)
+                            }
+                            .disabled(index == 0)
+                            .opacity(index == 0 ? 0.35 : 1)
+                            .accessibilityLabel("Yukarı taşı")
+                            Button {
+                                model.shiftAlanRoom(alanID: alanID, roomID: room.id, delta: 1)
+                            } label: {
+                                Image(systemName: "chevron.down")
+                                    .font(.system(size: 13, weight: .bold))
+                                    .frame(width: 32, height: 32)
+                            }
+                            .disabled(index == alan.rooms.count - 1)
+                            .opacity(index == alan.rooms.count - 1 ? 0.35 : 1)
+                            .accessibilityLabel("Aşağı taşı")
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: KODESpace.listMinRow)
+                    .contextMenu {
+                        if isAdmin {
+                            Button("Yeniden adlandır") {
+                                renameDraft = room.name
+                                renameRoom = room
+                            }
+                            Button("Sil", role: .destructive) { deleteRoom = room }
+                        }
+                    }
+                    KODEHairline()
+                }
+                if canModerate, alan.rooms.count < KodeLimits.roomsPerAlanMax {
                     HStack {
                         Button("Metin odası ekle") { roomKind = "text"; showAddRoom = true }
                         Spacer()
@@ -1919,8 +2156,8 @@ struct AlanSettingsView: View {
                     .foregroundStyle(model.palette.accent)
                     .padding(14)
                 }
-                if isAdmin {
-                    Text("Sıralamak için odayı basılı tutup sürükleyin.")
+                if canModerate {
+                    Text("Sırayı oklarla değiştir.")
                         .font(KODEType.caption)
                         .foregroundStyle(model.palette.secondary)
                         .padding(.horizontal, 14)
@@ -1938,8 +2175,11 @@ struct AlanSettingsView: View {
                         HStack(spacing: 10) {
                             KAvatar(name: member.displayName, personID: member.id, size: 34)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(member.displayName).foregroundStyle(model.palette.text)
-                                Text(member.role == .admin ? "Yönetici" : "Üye")
+                                HStack(spacing: 6) {
+                                    Text(member.displayName).foregroundStyle(model.palette.text)
+                                    AlanRoleBadge(role: member.role)
+                                }
+                                Text(member.role.turkishLabel)
                                     .font(.caption)
                                     .foregroundStyle(model.palette.secondary)
                             }
@@ -2024,7 +2264,7 @@ struct AlanSettingsView: View {
                     .padding(.horizontal, -24)
                     .padding(.top, -24)
                 Text(member.displayName).font(.title3.weight(.semibold))
-                Text(member.role == .admin ? "Yönetici" : "Üye")
+                Text(member.role.turkishLabel)
                     .foregroundStyle(model.palette.secondary)
                 if let contact = model.contacts.first(where: { $0.id == member.id }) {
                     Button("Mesaj") {
@@ -2036,10 +2276,24 @@ struct AlanSettingsView: View {
                     .buttonStyle(KODEPrimaryButtonStyle())
                 }
                 if isAdmin, member.id != model.kodeID {
+                    if member.role != .moderator {
+                        Button("Moderatör yap") {
+                            model.setAlanMemberRole(member.id, alanID: alanID, role: .moderator)
+                            selectedMember = nil
+                        }
+                    }
+                    if member.role == .moderator {
+                        Button("Moderatörlüğü kaldır") {
+                            model.setAlanMemberRole(member.id, alanID: alanID, role: .member)
+                            selectedMember = nil
+                        }
+                    }
                     Button(member.role == .admin ? "Üye yap" : "Yönetici yap") {
                         model.setAlanMemberRole(member.id, alanID: alanID, role: member.role == .admin ? .member : .admin)
                         selectedMember = nil
                     }
+                }
+                if canModerate, member.id != model.kodeID, member.role == .member || (isAdmin && member.role != .admin) {
                     Button("Üyeyi çıkar", role: .destructive) { pendingKick = member }
                 }
                 Spacer()
@@ -2057,7 +2311,9 @@ struct AlanSettingsView: View {
         copy.name = nameDraft.isEmpty ? alan.name : nameDraft
         copy.detail = detailDraft
         copy.iconJPEG = iconJPEG
+        copy.coverJPEG = coverJPEG
         copy.iconStyle = iconStyle
+        copy.iconFrameStyle = frameStyleRaw
         return copy
     }
 
@@ -2066,7 +2322,9 @@ struct AlanSettingsView: View {
         nameDraft = alan.name
         detailDraft = alan.detail
         iconJPEG = alan.iconJPEG
+        coverJPEG = alan.coverJPEG
         iconStyle = alan.iconStyle
+        frameStyleRaw = alan.iconFrameStyle
         profileSaved = true
     }
 
@@ -2077,6 +2335,41 @@ struct AlanSettingsView: View {
             iconJPEG = jpeg
             // Choosing a photo switches the Alan back from the animated avatar.
             iconStyle = nil
+        }
+    }
+
+    private func loadCover(_ item: PhotosPickerItem?) async {
+        guard let item, let data = try? await item.loadTransferable(type: Data.self),
+              let jpeg = MediaSanitizer.alanCoverJPEG(from: data) else { return }
+        await MainActor.run { coverJPEG = jpeg }
+    }
+}
+
+struct AlanRoleBadge: View {
+    let role: GroupRole
+    var compact: Bool = false
+
+    var body: some View {
+        if role == .admin {
+            Image(systemName: "crown.fill")
+                .font(.system(size: compact ? 8 : 9, weight: .bold))
+                .foregroundStyle(compact ? Koz.onEmber : Koz.spark)
+                .frame(width: compact ? 16 : nil, height: compact ? 16 : nil)
+                .background {
+                    if compact { Circle().fill(Koz.spark) }
+                }
+                .offset(x: compact ? 3 : 0, y: compact ? -3 : 0)
+                .accessibilityLabel("Yönetici")
+        } else if role == .moderator {
+            Image(systemName: "shield.fill")
+                .font(.system(size: compact ? 8 : 9, weight: .bold))
+                .foregroundStyle(Color.white)
+                .frame(width: compact ? 16 : nil, height: compact ? 16 : nil)
+                .background {
+                    if compact { Circle().fill(Color(red: 0.22, green: 0.48, blue: 0.78)) }
+                }
+                .offset(x: compact ? 3 : 0, y: compact ? -3 : 0)
+                .accessibilityLabel("Moderatör")
         }
     }
 }

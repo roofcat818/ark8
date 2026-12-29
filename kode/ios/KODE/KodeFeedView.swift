@@ -408,13 +408,19 @@ struct FeedShareSheet: View {
     var onPost: () -> Void
     var onStory: () -> Void
     @State private var pickingAudience = false
+    @State private var pendingStoryQuick: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text(pickingAudience ? FeedShareCopy.audienceTitle : FeedShareCopy.chooseKind)
-                    .font(KODEType.title)
-                    .foregroundStyle(model.palette.text)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(pickingAudience ? FeedShareCopy.audienceTitle : FeedShareCopy.chooseKind)
+                        .font(KozFont.display(24))
+                        .foregroundStyle(Koz.paper)
+                    Text(pickingAudience ? "Hikâyen seçtiğin kitleye gider." : "Hikâye 12 saat, gönderi 24 saat durur.")
+                        .font(KozFont.body(13, relativeTo: .caption))
+                        .foregroundStyle(Koz.muted)
+                }
                 Spacer()
                 KCloseButton { dismiss() }
             }
@@ -423,77 +429,154 @@ struct FeedShareSheet: View {
                     title: FeedShareCopy.audienceFriends,
                     detail: FeedShareCopy.audienceFriendsDetail,
                     icon: "person.2.fill",
-                    glow: Color(hex: "FFB36B")
+                    glow: Koz.apricot
                 ) {
                     model.storyAudienceWorld = false
-                    onStory()
+                    finishStory()
                 }
                 audienceCard(
                     title: FeedShareCopy.audienceWorld,
                     detail: FeedShareCopy.audienceWorldDetail,
                     icon: "globe.europe.africa.fill",
-                    glow: Color(hex: "FF7A6B")
+                    glow: Koz.ember
                 ) {
                     if model.worldRulesAccepted {
                         model.storyAudienceWorld = true
-                        onStory()
+                        finishStory()
                     } else {
                         model.showWorldRules = true
                     }
                 }
             } else {
-                shareCard(title: FeedShareCopy.storyCard, detail: FeedShareCopy.storyCardDetail, icon: "circle.dashed") {
+                shareCard(
+                    title: FeedShareCopy.storyCard,
+                    detail: FeedShareCopy.storyCardDetail,
+                    illustration: .story
+                ) {
+                    pendingStoryQuick = nil
                     pickingAudience = true
+                } actions: {
+                    quickChip("Kamera", icon: "camera.fill") {
+                        pendingStoryQuick = "camera"
+                        pickingAudience = true
+                    }
+                    quickChip("Galeri", icon: "photo.on.rectangle") {
+                        pendingStoryQuick = "gallery"
+                        pickingAudience = true
+                    }
                 }
-                shareCard(title: FeedShareCopy.postCard, detail: FeedShareCopy.postCardDetail, icon: "square.and.pencil") {
+                shareCard(
+                    title: FeedShareCopy.postCard,
+                    detail: FeedShareCopy.postCardDetail,
+                    illustration: .post
+                ) {
                     model.storyAudienceWorld = false
+                    model.pendingPostStart = "text"
                     onPost()
+                } actions: {
+                    quickChip("Yazı", icon: "text.alignleft") {
+                        model.pendingPostStart = "text"
+                        onPost()
+                    }
+                    quickChip("Fotoğraf", icon: "photo") {
+                        model.pendingPostStart = "gallery"
+                        onPost()
+                    }
                 }
             }
             Spacer(minLength: 0)
         }
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(
-            LinearGradient(
-                colors: [Color(hex: "0C0F1B"), Color(hex: "132033"), Color(hex: "0C0F1B")],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            .ignoresSafeArea()
-        )
+        .background(KozBackdrop())
         .sheet(isPresented: $model.showWorldRules) {
             WorldRulesSheet {
                 model.showWorldRules = false
                 model.storyAudienceWorld = true
-                onStory()
+                finishStory()
             }
         }
     }
 
-    private func shareCard(title: String, detail: String, icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 14) {
-                Image(systemName: icon)
-                    .font(.title2.weight(.semibold))
-                    .foregroundStyle(Color(hex: "0C0F1B"))
-                    .frame(width: 52, height: 52)
-                    .background(LinearGradient(colors: [Color(hex: "FFB36B"), Color(hex: "FF7A6B")], startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(title).font(.title3.weight(.bold)).foregroundStyle(model.palette.text)
-                    Text(detail).font(.caption).foregroundStyle(model.palette.secondary)
+    private func finishStory() {
+        model.pendingStoryStart = pendingStoryQuick
+        onStory()
+    }
+
+    private enum ShareArt { case story, post }
+
+    private func shareCard<Actions: View>(
+        title: String,
+        detail: String,
+        illustration: ShareArt,
+        action: @escaping () -> Void,
+        @ViewBuilder actions: () -> Actions
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Button(action: action) {
+                HStack(spacing: 14) {
+                    shareIllustration(illustration)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(title)
+                            .font(KozFont.heading(20))
+                            .foregroundStyle(Koz.paper)
+                        Text(detail)
+                            .font(KozFont.body(13, relativeTo: .caption))
+                            .foregroundStyle(Koz.muted)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(Koz.dim)
                 }
-                Spacer()
+                .contentShape(Rectangle())
             }
-            .padding(16)
-            .background(model.palette.surface.opacity(0.92))
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .stroke(Color(hex: "FFB36B").opacity(0.35), lineWidth: 1)
-            )
-            .shadow(color: Color(hex: "FF7A6B").opacity(0.18), radius: 16, y: 8)
+            .buttonStyle(KODEPressButtonStyle())
+            HStack(spacing: 8) { actions() }
+        }
+        .padding(16)
+        .background(Koz.fold(22, sharp: 8).fill(Koz.surface))
+        .overlay(Koz.fold(22, sharp: 8).stroke(Koz.lineStrong, lineWidth: 1))
+        .shadow(color: Koz.ember.opacity(0.16), radius: 16, y: 8)
+    }
+
+    private func shareIllustration(_ kind: ShareArt) -> some View {
+        ZStack {
+            Koz.fold(18, sharp: 6)
+                .fill(kind == .story ? Koz.ember.opacity(0.22) : Koz.water.opacity(0.18))
+                .frame(width: 72, height: 72)
+            if kind == .story {
+                Circle()
+                    .stroke(Koz.emberGradient, lineWidth: 3)
+                    .frame(width: 42, height: 42)
+                Circle()
+                    .fill(Koz.apricot.opacity(0.85))
+                    .frame(width: 28, height: 28)
+            } else {
+                Koz.fold(8, sharp: 3)
+                    .fill(Koz.raised)
+                    .frame(width: 40, height: 32)
+                    .overlay(alignment: .topLeading) {
+                        Capsule().fill(Koz.apricot).frame(width: 18, height: 3).padding(7)
+                    }
+                    .overlay(alignment: .bottomLeading) {
+                        Capsule().fill(Koz.muted).frame(width: 26, height: 3).padding(.leading, 7).padding(.bottom, 8)
+                    }
+            }
+        }
+    }
+
+    private func quickChip(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: icon).font(.system(size: 12, weight: .bold))
+                Text(title).font(KozFont.body(13, weight: .semibold, relativeTo: .caption))
+            }
+            .foregroundStyle(Koz.paper)
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: 36)
+            .background(Capsule().fill(Koz.layer))
+            .overlay(Capsule().stroke(Koz.line, lineWidth: 1))
         }
         .buttonStyle(KODEPressButtonStyle())
     }
@@ -508,18 +591,13 @@ struct FeedShareSheet: View {
                         .font(.title)
                         .foregroundStyle(glow)
                 }
-                Text(title).font(.title3.weight(.bold)).foregroundStyle(model.palette.text)
-                Text(detail).font(.caption).foregroundStyle(model.palette.secondary)
+                Text(title).font(KozFont.heading(18)).foregroundStyle(Koz.paper)
+                Text(detail).font(KozFont.body(13, relativeTo: .caption)).foregroundStyle(Koz.muted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(18)
-            .background(model.palette.surface.opacity(0.94))
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .stroke(glow.opacity(0.55), lineWidth: 1.2)
-            )
-            .shadow(color: glow.opacity(0.28), radius: 18, y: 8)
+            .background(Koz.fold(22, sharp: 8).fill(Koz.surface))
+            .overlay(Koz.fold(22, sharp: 8).stroke(glow.opacity(0.55), lineWidth: 1.2))
         }
         .buttonStyle(KODEPressButtonStyle())
     }
@@ -532,6 +610,7 @@ struct NewPostView: View {
     @State private var pickerItem: PhotosPickerItem?
     @State private var photoJPEG: Data?
     @State private var showCamera = false
+    @State private var showGallery = false
     @State private var publishing = false
     @State private var publishError: String?
     @State private var photoRatio: PostPhotoRatio = .original
@@ -631,6 +710,7 @@ struct NewPostView: View {
                     .fontWeight(.semibold)
                 }
             }
+            .photosPicker(isPresented: $showGallery, selection: $pickerItem, matching: .images)
             .onChange(of: pickerItem) { _, item in
                 Task {
                     guard let item, let data = try? await item.loadTransferable(type: Data.self) else { return }
@@ -645,7 +725,18 @@ struct NewPostView: View {
                 }
                 .ignoresSafeArea()
             }
-            .onAppear { captionFocused = true }
+            .onAppear {
+                captionFocused = model.pendingPostStart != "gallery" && model.pendingPostStart != "camera"
+                switch model.pendingPostStart {
+                case "camera":
+                    showCamera = true
+                case "gallery":
+                    showGallery = true
+                default:
+                    break
+                }
+                model.pendingPostStart = nil
+            }
         }
     }
 
@@ -830,6 +921,7 @@ struct StoryCreatorView: View {
     @State private var overlay = ""
     @State private var editingOverlay = false
     @State private var showCamera = false
+    @State private var showGallery = false
     @State private var publishing = false
     @State private var publishError: String?
     @State private var fillScreen = false
@@ -1235,6 +1327,7 @@ struct StoryCreatorView: View {
         .onChange(of: selectedFilter) { _, _ in
             updateFilteredPreview()
         }
+        .photosPicker(isPresented: $showGallery, selection: $pickerItem, matching: .images)
         .fullScreenCover(isPresented: $showCamera) {
             CameraPicker(allowsEditing: false) { data in
                 photoJPEG = MediaSanitizer.feedJPEG(from: data, maxSide: 1600, maxBytes: 900_000) ?? MediaSanitizer.stripEXIF(from: data)
@@ -1242,6 +1335,17 @@ struct StoryCreatorView: View {
                 updateFilteredPreview()
             }
             .ignoresSafeArea()
+        }
+        .onAppear {
+            switch model.pendingStoryStart {
+            case "camera":
+                showCamera = true
+            case "gallery":
+                showGallery = true
+            default:
+                break
+            }
+            model.pendingStoryStart = nil
         }
     }
 
@@ -2355,9 +2459,8 @@ struct FeedSparkControl: View {
                     onCount()
                 } label: {
                     HStack(spacing: 4) {
-                        Image(systemName: "sparkle")
-                            .font(.caption2.weight(.bold))
-                            .foregroundStyle((item.likeCount ?? 0) > 0 ? model.palette.accent : model.palette.secondary)
+                        SparkEmblemView(size: 14, animated: false, showHalo: false)
+                            .opacity((item.likeCount ?? 0) > 0 ? 1 : 0.55)
                         Text("\(item.likeCount ?? 0)")
                             .font(KODEType.caption.weight(.semibold).monospacedDigit())
                             .foregroundStyle((item.likeCount ?? 0) > 0 ? model.palette.accent : model.palette.secondary)
@@ -2396,7 +2499,7 @@ struct FeedLikesSheet: View {
                         }
                         Text(person.name).foregroundStyle(model.palette.text)
                         Spacer()
-                        Image(systemName: "sparkle").foregroundStyle(Koz.spark)
+                        SparkEmblemView(size: 16, animated: false, showHalo: false)
                     }
                     .listRowBackground(model.palette.surface)
                 }

@@ -78,7 +78,7 @@ struct AlanCanliSahneView: View {
                                 // Rozet açıldıktan kısa süre sonra kalkar.
                                 guard showsNewBadge(alan) else { return }
                                 try? await Task.sleep(nanoseconds: 2_500_000_000)
-                                if !Task.isCancelled { model.markLatestAlanSeen(alan.id) }
+                                if !Task.isCancelled { model.rememberVisitedAlan(alan.id) }
                             }
                     }
                 }
@@ -121,6 +121,7 @@ struct AlanCanliSahneView: View {
         .onChange(of: selectedAlanID) { _, id in
             KODEKeyboard.dismiss()
             model.viewingAlanID = id
+            if let id, !model.showsAlanList { model.rememberVisitedAlan(id) }
             if let alan, let preferred = alan.chatRooms.first ?? alan.rooms.first {
                 if selectedRoomID == nil || alan.chatRooms.contains(where: { $0.id == selectedRoomID }) == false {
                     selectedRoomID = preferred.id
@@ -185,9 +186,9 @@ struct AlanCanliSahneView: View {
         }
     }
 
-    /// Listede sağdaki sekme en son oluşturulan/katılınan Alan'ı gösterir; içerideyken açık Alan'ı.
+    /// Listede sağdaki sekme, açılmamış yeni Alan varsa onu, yoksa son ziyaret edilen Alan'ı gösterir.
     private func segmentAlan(_ current: KodeAlan) -> KodeAlan {
-        model.showsAlanList ? (model.latestAlan ?? current) : current
+        model.showsAlanList ? (model.alanSelectorAlan ?? current) : current
     }
 
     private func showsNewBadge(_ item: KodeAlan) -> Bool {
@@ -198,11 +199,12 @@ struct AlanCanliSahneView: View {
         Binding(
             get: { model.showsAlanList },
             set: { list in
-                if !list, model.showsAlanList, let latest = model.latestAlan {
-                    if selectedAlanID != latest.id {
-                        selectedAlanID = latest.id
-                        selectedRoomID = latest.chatRooms.first?.id ?? latest.rooms.first?.id
+                if !list, model.showsAlanList, let chosen = model.alanSelectorAlan {
+                    if selectedAlanID != chosen.id {
+                        selectedAlanID = chosen.id
+                        selectedRoomID = chosen.chatRooms.first?.id ?? chosen.rooms.first?.id
                     }
+                    model.rememberVisitedAlan(chosen.id)
                 }
                 model.showsAlanList = list
             }
@@ -252,6 +254,7 @@ struct AlanCanliSahneView: View {
             selectedRoomID = item.chatRooms.first?.id ?? item.rooms.first?.id
         }
         model.showsAlanList = false
+        model.rememberVisitedAlan(item.id)
     }
 
     private func alanCard(_ item: KodeAlan) -> some View {
@@ -355,7 +358,7 @@ struct AlanCanliSahneView: View {
                 roomID: room.id,
                 embedded: true,
                 selectedRoomID: $selectedRoomID,
-                onAddRoom: isAdmin(alan) ? { showAddRoom = true } : nil,
+                onAddRoom: alan.canModerate(model.kodeID) ? { showAddRoom = true } : nil,
                 aboveComposer: AnyView(masaDock(alan))
             )
             .id("\(alan.id)-\(room.id)")
@@ -440,7 +443,7 @@ struct AlanCanliSahneView: View {
             Menu {
                 Button("Odalar ve üyeler") { showOverview = true }
                 Button("Üyeler") { showMembers = true }
-                if isAdmin(alan), alan.rooms.count < KodeLimits.roomsPerAlanMax {
+                if alan.canModerate(model.kodeID), alan.rooms.count < KodeLimits.roomsPerAlanMax {
                     Button("Oda Ekle") { showAddRoom = true }
                 }
                 Button("Alan Ayarları") { showSettings = true }
@@ -556,7 +559,7 @@ struct AlanCanliSahneView: View {
         if let pending = model.pendingOpenAlanID, model.alanlar.contains(where: { $0.id == pending }) {
             selectedAlanID = pending
         } else if selectedAlanID == nil || model.alanlar.contains(where: { $0.id == selectedAlanID }) == false {
-            selectedAlanID = model.latestAlan?.id
+            selectedAlanID = model.alanSelectorAlan?.id
         }
         if let pendingRoom = model.pendingOpenRoomID {
             selectedRoomID = pendingRoom
@@ -1234,7 +1237,7 @@ struct AlanSahneMembersSheet: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(member.displayName)
                                     .foregroundStyle(AlanSahneTheme.text)
-                                Text(member.role == .admin ? "Yönetici" : "Üye")
+                                Text(member.role.turkishLabel)
                                     .font(.caption)
                                     .foregroundStyle(AlanSahneTheme.secondary)
                             }
@@ -1319,12 +1322,23 @@ struct AlanGenelBakisSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                header
-                roomsSection
-                membersSection
+                if liveAlan.coverJPEG != nil {
+                    coverBanner
+                    header
+                        .padding(.horizontal, 16)
+                        .offset(y: -22)
+                        .padding(.bottom, -10)
+                }
+                VStack(alignment: .leading, spacing: 18) {
+                    if liveAlan.coverJPEG == nil {
+                        header
+                    }
+                    roomsSection
+                    membersSection
+                }
+                .padding(.horizontal, 16)
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 22)
+            .padding(.top, liveAlan.coverJPEG == nil ? 22 : 0)
             .padding(.bottom, 20)
         }
         .background(Koz.surface.ignoresSafeArea())
@@ -1355,9 +1369,42 @@ struct AlanGenelBakisSheet: View {
         }
     }
 
+    private var coverBanner: some View {
+        let height: CGFloat = 152
+        return ZStack(alignment: .topTrailing) {
+            if let data = liveAlan.coverJPEG, let image = UIImage(data: data) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(maxWidth: .infinity)
+                    .frame(height: height, alignment: .top)
+                    .clipped()
+            }
+            LinearGradient(
+                colors: [.clear, Koz.surface.opacity(0.55), Koz.surface],
+                startPoint: .center,
+                endPoint: .bottom
+            )
+            KCloseButton { dismiss() }
+                .padding(.top, 12)
+                .padding(.trailing, 12)
+                .shadow(color: .black.opacity(0.45), radius: 6, y: 1)
+        }
+        .frame(height: height)
+        .clipShape(
+            UnevenRoundedRectangle(
+                topLeadingRadius: 20,
+                bottomLeadingRadius: 0,
+                bottomTrailingRadius: 0,
+                topTrailingRadius: 20,
+                style: .continuous
+            )
+        )
+    }
+
     private var header: some View {
         HStack(spacing: 12) {
-            KozAlanTile(alan: liveAlan, size: 44)
+            AlanFramedAvatar(alan: liveAlan, size: 56)
             VStack(alignment: .leading, spacing: 3) {
                 Text(liveAlan.name)
                     .font(KozFont.display(20))
@@ -1368,7 +1415,9 @@ struct AlanGenelBakisSheet: View {
                     .foregroundStyle(Koz.muted)
             }
             Spacer(minLength: 6)
-            KCloseButton { dismiss() }
+            if liveAlan.coverJPEG == nil {
+                KCloseButton { dismiss() }
+            }
         }
     }
 
@@ -1377,7 +1426,7 @@ struct AlanGenelBakisSheet: View {
             HStack {
                 KozLabel(text: "Odalar")
                 Spacer()
-                if isAdmin, liveAlan.rooms.count < KodeLimits.roomsPerAlanMax, !addingRoom {
+                if liveAlan.canModerate(model.kodeID), liveAlan.rooms.count < KodeLimits.roomsPerAlanMax, !addingRoom {
                     Button { addingRoom = true } label: {
                         Label("Oda ekle", systemImage: "plus")
                             .font(KozFont.body(12.5, weight: .semibold, relativeTo: .caption))
@@ -1515,14 +1564,7 @@ struct AlanGenelBakisSheet: View {
                                 KAvatar(name: member.displayName, personID: member.id, size: 48, staticRender: true)
                                     .overlay(alignment: .bottomTrailing) { MemberPresenceBadge(memberID: member.id, size: 12) }
                                     .overlay(alignment: .topTrailing) {
-                                        if member.role == .admin {
-                                            Image(systemName: "crown.fill")
-                                                .font(.system(size: 8, weight: .bold))
-                                                .foregroundStyle(Koz.onEmber)
-                                                .frame(width: 16, height: 16)
-                                                .background(Circle().fill(Koz.spark))
-                                                .offset(x: 3, y: -3)
-                                        }
+                                        AlanRoleBadge(role: member.role, compact: true)
                                     }
                             }
                             Text(member.id == model.kodeID ? "Sen" : member.displayName)

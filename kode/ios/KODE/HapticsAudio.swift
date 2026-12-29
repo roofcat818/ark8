@@ -42,6 +42,7 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
     private var meterTimer: Timer?
     private var progressTimer: Timer?
     private var playbackRate: Float = 1
+    private(set) var lastToneDuration: TimeInterval = 1.6
     var onPlaybackProgress: ((TimeInterval, TimeInterval, Bool) -> Void)?
     var onPlaybackFinished: (() -> Void)?
 
@@ -127,7 +128,7 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
     private func prepareMixableToneSession() {
         guard !CallAudioController.sessionHeld else { return }
         let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
+        try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
         try? session.setActive(true)
     }
 
@@ -464,6 +465,8 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
             let p = try AVAudioPlayer(contentsOf: url)
             p.volume = volume
             p.prepareToPlay()
+            p.delegate = self
+            lastToneDuration = p.duration
             p.play()
             player = p
         } catch {}

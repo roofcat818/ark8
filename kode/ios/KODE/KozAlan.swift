@@ -344,6 +344,7 @@ struct KozAlanStoryInviteView: View {
     @State private var publishError: String?
     @State private var showRules = false
     @State private var stageSize: CGSize = CGSize(width: 360, height: 480)
+    @State private var note = ""
 
     private var card: KozStoryInviteCard {
         let styled = model.styledAlanForOutgoing(alan)
@@ -354,8 +355,9 @@ struct KozAlanStoryInviteView: View {
             members: alan.members.count,
             rooms: alan.chatRooms.isEmpty ? alan.rooms.count : alan.chatRooms.count,
             icon: alan.iconJPEG.flatMap { UIImage(data: $0) },
+            coverImage: alan.coverJPEG.flatMap { UIImage(data: $0) },
             character: character,
-            tag: character.map { style.isPremium ? "\($0.displayName) · \(style.title)" : $0.displayName },
+            note: note,
             tileAsset: character.map { AppModel.sparkProfilePhotoAsset($0, kaptanPiano: $0 == .kaptan && model.profile.kaptanPianoScene, ozelPose: model.profile.ozelPose(for: $0)) }
         )
     }
@@ -415,6 +417,14 @@ struct KozAlanStoryInviteView: View {
                     .foregroundStyle(Koz.muted)
                     .opacity(offset == .zero ? 1 : 0)
                     .allowsHitTesting(false)
+                TextField("Davetine bir not yaz…", text: $note)
+                    .font(KozFont.body(14))
+                    .foregroundStyle(Koz.paper)
+                    .padding(.horizontal, 14)
+                    .frame(height: 44)
+                    .background(Koz.fold(14, sharp: 5).fill(Koz.layer))
+                    .overlay(Koz.fold(14, sharp: 5).stroke(Koz.line, lineWidth: 1))
+                    .padding(.horizontal, 24)
             }
             .frame(width: geo.size.width, height: geo.size.height)
             .onAppear { stageSize = geo.size }
@@ -583,8 +593,9 @@ struct KozStoryInviteCard: View {
     let members: Int
     let rooms: Int
     let icon: UIImage?
+    var coverImage: UIImage? = nil
     let character: SparkCharacterID?
-    let tag: String?
+    var note: String = ""
     let tileAsset: String?
 
     static let height: CGFloat = 450
@@ -598,20 +609,14 @@ struct KozStoryInviteCard: View {
             VStack(spacing: 6) {
                 tile
                     .padding(.top, -40)
-                if let tag {
-                    HStack(spacing: 5) {
-                        SparkEmblemShape().fill(Koz.spark).frame(width: 10, height: 10)
-                        Text(tag)
-                            .font(KozFont.body(11, weight: .semibold, relativeTo: .caption))
-                            .foregroundStyle(Koz.paper)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Capsule().fill(accent.opacity(0.16)))
-                    .overlay(Capsule().stroke(accent.opacity(0.4), lineWidth: 1))
-                    .padding(.top, 4)
+                if !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Text(note)
+                        .font(KozFont.body(13, weight: .semibold, relativeTo: .caption))
+                        .foregroundStyle(Koz.paper)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .padding(.horizontal, 8)
+                        .padding(.top, 4)
                 }
                 Text("ALAN DAVETİ")
                     .font(KozFont.mono(10.5, weight: .semibold))
@@ -647,7 +652,13 @@ struct KozStoryInviteCard: View {
 
     private var cover: some View {
         ZStack(alignment: .topLeading) {
-            if let character {
+            if let coverImage {
+                Image(uiImage: coverImage)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 300, height: 200, alignment: .top)
+                    .clipped()
+            } else if let character {
                 Image(SparkProfileCoverStyle.style(for: character).assetName)
                     .resizable()
                     .scaledToFill()
@@ -668,6 +679,11 @@ struct KozStoryInviteCard: View {
         return Group {
             if let icon {
                 Image(uiImage: icon).resizable().scaledToFill()
+            } else if coverImage != nil, let tileAsset {
+                Image(tileAsset)
+                    .resizable()
+                    .scaledToFill()
+                    .sakalLife(tileAsset)
             } else if let tileAsset {
                 Image(tileAsset)
                     .resizable()

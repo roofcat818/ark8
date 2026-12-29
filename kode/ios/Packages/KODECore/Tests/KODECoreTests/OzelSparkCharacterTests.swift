@@ -37,7 +37,7 @@ final class OzelSparkCharacterTests: XCTestCase {
             XCTAssertEqual(OzelSparkPose.resolved(9, for: ch)?.index, 0)
             XCTAssertEqual(OzelSparkPose.resolved(nil, for: ch)?.index, 0)
         }
-        XCTAssertEqual(OzelSparkPose.all(for: .sakal).map(\.title), ["Kahve Keyfi", "Mandalina (Mor)", "Süper"])
+        XCTAssertEqual(OzelSparkPose.all(for: .sakal).map(\.title), ["Sakal Örgüsü", "Sandalye Keyfi", "Serinlik"])
         XCTAssertNil(OzelSparkPose.resolved(0, for: .kaptan))
     }
 
