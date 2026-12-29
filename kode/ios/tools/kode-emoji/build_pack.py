@@ -7,6 +7,8 @@
 
 Kullanım:
   python build_pack.py --src <kaynak klasörü>
+
+KODE'ye özel emojiler custom/ klasöründen eklenir (bkz. README.md).
 """
 import argparse, glob, io, json, os, re, sys
 from multiprocessing import Pool
@@ -85,6 +87,54 @@ def aliases(path):
     return res
 
 
+def parse_cps(text):
+    return [int(x, 16) for x in text.replace("_", " ").split()]
+
+
+def glyph_of(cps):
+    return "".join(map(chr, cps))
+
+
+def load_custom(folder):
+    """custom/custom.json içindeki KODE'ye özel emojileri okur."""
+    manifest = os.path.join(folder, "custom.json")
+    if not os.path.exists(manifest):
+        return [], {}
+    j = json.load(open(manifest, encoding="utf-8"))
+    entries = []
+    for e in j.get("emoji", []):
+        cps = parse_cps(e["codepoints"])
+        entries.append(dict(key=key(cps), cps=cps, glyph=glyph_of(cps), name=e.get("name", ""),
+                            kind=e.get("kind", "noto"), svg=os.path.join(folder, e["svg"]),
+                            large=bool(e.get("large", False)), group=e.get("group"),
+                            after=e.get("after")))
+    hexchars = set("0123456789abcdefABCDEF_ ")
+    front = {g: [glyph_of(parse_cps(x)) if x and all(c in hexchars for c in x) else x for x in items]
+             for g, items in j.get("front", {}).items()}
+    return entries, front
+
+
+def place_custom(items, entries, front_items):
+    """Özel emojileri gruba yerleştirir; front listesindekileri ülke bayraklarının önüne alır."""
+    items = list(items)
+    for e in entries:
+        if e["glyph"] in items:
+            continue
+        if e.get("after") and e["after"] in items:
+            items.insert(items.index(e["after"]) + 1, e["glyph"])
+        else:
+            items.append(e["glyph"])
+    if front_items:
+        moved = [g for g in front_items if g in items]
+        rest = [g for g in items if g not in moved]
+        # Genel bayrak simgelerinden (🏁 🚩 … 🏴‍☠️) sonra, ülke bayraklarından önce.
+        lead = 0
+        while lead < len(rest) and not any(0x1F1E6 <= ord(c) <= 0x1F1FF for c in rest[lead]):
+            lead += 1
+        items = rest[:lead] + moved + rest[lead:]
+    return items
+
+
 def encode(im):
     buf = io.BytesIO()
     im.save(buf, "WEBP", quality=QUALITY, alpha_quality=90, method=5)
@@ -104,6 +154,8 @@ def main():
     ap.add_argument("--src", required=True, help="fetch_sources.sh ile indirilen klasör")
     ap.add_argument("--out", default=os.path.normpath(os.path.join(HERE, "..", "..", "KODE", "KODEEmoji")))
     ap.add_argument("--jobs", type=int, default=os.cpu_count())
+    ap.add_argument("--custom", default=os.path.join(HERE, "custom"),
+                    help="KODE'ye özel emoji klasörü (custom.json + SVG dosyaları)")
     a = ap.parse_args()
 
     version, uni = read_unicode(os.path.join(a.src, "emoji-test.txt"))
@@ -111,6 +163,7 @@ def main():
     noto = noto_sources(os.path.join(a.src, "noto", "2D", "svg"))
     flags = noto_sources(os.path.join(a.src, "noto", "third_party", "region-flags", "waved-svg"))
     alias = aliases(os.path.join(a.src, "noto", "emoji_aliases.txt"))
+    custom, front = load_custom(a.custom)
 
     common = set()
     for line in open(os.path.join(HERE, "common_emoji.txt"), encoding="utf-8"):
@@ -119,7 +172,7 @@ def main():
         for e in line.split():
             common.add(key(map(ord, e)))
 
-    jobs, missing, counts = [], [], {"fluent": 0, "noto": 0, "flag": 0}
+    jobs, missing, counts = [], [], {"fluent": 0, "noto": 0, "flag": 0, "custom": 0}
     for u in uni:
         k = u["key"]
         if k in fluent:
@@ -137,6 +190,17 @@ def main():
             continue
         counts[kind] += 1
         jobs.append((k, kind, p, k in common))
+
+    custom_by_group = {}
+    packed_keys = {j[0] for j in jobs}
+    for e in custom:
+        if e["key"] in packed_keys:
+            raise SystemExit(f"özel emoji Unicode listesinde zaten var: {e['key']}")
+        if not os.path.exists(e["svg"]):
+            raise SystemExit(f"özel emoji SVG bulunamadı: {e['svg']}")
+        counts["custom"] += 1
+        jobs.append((e["key"], e["kind"], e["svg"], e["large"] or e["key"] in common))
+        custom_by_group.setdefault(e["group"], []).append(e)
 
     with Pool(a.jobs) as pool:
         results = pool.map(work, jobs, chunksize=16)
@@ -157,6 +221,8 @@ def main():
         items = [u["glyph"] for u in uni
                  if u["group"] == g and u["key"] in small
                  and not any(0x1F3FB <= c <= 0x1F3FF for c in u["cps"])]
+        items = place_custom(items, [e for e in custom_by_group.get(title, []) if e["key"] in small],
+                             front.get(title))
         groups.append({"title": title, "emoji": items})
 
     index = {"format": 1, "unicode": version, "size": SIZE, "largeSize": LARGE,
@@ -166,7 +232,8 @@ def main():
 
     report = {"unicode": version, "target": len(uni), "packed": len(small), "large": len(large),
               "sources": counts, "missing": [f'{u["key"]} {u["name"]}' for u in missing],
-              "unknownCommon": sorted(common - set(small)), "packBytes": len(blob)}
+              "unknownCommon": sorted(common - set(small)), "packBytes": len(blob),
+              "custom": [f'{e["key"]} {e["name"]}' for e in custom]}
     with open(os.path.join(HERE, "pack_report.json"), "w", encoding="utf-8") as f:
         json.dump(report, f, ensure_ascii=False, indent=2)
         f.write("\n")

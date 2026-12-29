@@ -113,6 +113,58 @@ final class KODEEmojiIndexTests: XCTestCase {
         XCTAssertLessThan(KODEEmojiMotion.pop(at: 0), 1)
     }
 
+    private func bundledPack() throws -> (KODEEmojiIndex, URL) {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("KODE/KODEEmoji")
+        let jsonURL = root.appendingPathComponent("index.json")
+        guard FileManager.default.fileExists(atPath: jsonURL.path) else {
+            throw XCTSkip("KODEEmoji paketi bulunamadı")
+        }
+        return (try KODEEmojiIndex(json: Data(contentsOf: jsonURL)), root)
+    }
+
+    func testNorthernCyprusFlagIsOneClusterAndResolves() throws {
+        let kktc = KODECustomEmoji.northernCyprusFlag
+        XCTAssertEqual(kktc.count, 1)
+        XCTAssertEqual(kktc.unicodeScalars.count, 6)
+        XCTAssertEqual(KODEEmojiIndex.key(for: kktc), KODECustomEmoji.northernCyprusFlagKey)
+        XCTAssertTrue(KODEEmojiIndex.isEmojiCluster(try XCTUnwrap(kktc.first)))
+
+        let (index, root) = try bundledPack()
+        let key = try XCTUnwrap(index.directKey(for: kktc))
+        XCTAssertEqual(key, KODECustomEmoji.northernCyprusFlagKey)
+        let pack = try Data(contentsOf: root.appendingPathComponent(index.pack))
+        for slice in [try XCTUnwrap(index.slice(for: key)), try XCTUnwrap(index.largeSlice(for: key))] {
+            XCTAssertLessThanOrEqual(slice.offset + slice.length, pack.count)
+            let bytes = pack.subdata(in: slice.offset..<(slice.offset + slice.length))
+            XCTAssertEqual(String(decoding: bytes.prefix(4), as: UTF8.self), "RIFF")
+        }
+
+        // "Selam 🇹🇷<KKTC>": iki bayrak da paketteki görsele çözülür.
+        let text = "Selam 🇹🇷" + kktc
+        XCTAssertEqual(text.count, 8)
+        let parts = index.segments(text)
+        XCTAssertEqual(parts, [.text("Selam "), .emoji("🇹🇷", key: "1f1f9_1f1f7"), .emoji(kktc, key: key)])
+        XCTAssertEqual(index.reactionSegments(kktc), [.emoji(kktc, key: key)])
+        XCTAssertEqual(KODEEmojiIndex.jumboClusters("🇹🇷" + kktc), ["🇹🇷", kktc])
+
+        // Seçici: Bayraklar grubunun önünde, 🇹🇷 hemen KKTC'den önce.
+        let flags = try XCTUnwrap(index.groups.first { $0.title == "Bayraklar" }).emoji
+        let tr = try XCTUnwrap(flags.firstIndex(of: "🇹🇷"))
+        XCTAssertEqual(flags[tr + 1], kktc)
+        XCTAssertLessThan(tr, 12)
+    }
+
+    func testNorthernCyprusFlagSearchKeywords() {
+        let kktc = KODECustomEmoji.northernCyprusFlag
+        for q in ["kktc", "KKTC", "kıbrıs", "kuzey kıbrıs", "cyprus"] {
+            XCTAssertTrue(EmojiSearch.search(q).contains(kktc), q)
+        }
+    }
+
     func testBundledPackCoversEveryEntry() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -126,7 +178,7 @@ final class KODEEmojiIndexTests: XCTestCase {
         let index = try KODEEmojiIndex(json: Data(contentsOf: jsonURL))
         let pack = try Data(contentsOf: root.appendingPathComponent(index.pack))
         XCTAssertGreaterThan(index.count, 3700)
-        XCTAssertEqual(index.largeCount, 300)
+        XCTAssertEqual(index.largeCount, 301)
         for key in index.allKeys {
             let slice = try XCTUnwrap(index.slice(for: key))
             XCTAssertLessThanOrEqual(slice.offset + slice.length, pack.count, key)

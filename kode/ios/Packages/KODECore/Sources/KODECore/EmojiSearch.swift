@@ -42,6 +42,9 @@ public enum EmojiSearch {
         EmojiEntry("🌹", ["rose", "gül"]),
         EmojiEntry("☀️", ["sun", "güneş"]),
         EmojiEntry("🌧️", ["rain", "yağmur"]),
+        EmojiEntry("🇹🇷", ["türkiye", "turkey", "bayrak", "bayrağı", "flag"]),
+        EmojiEntry(KODECustomEmoji.northernCyprusFlag,
+                   ["kktc", "kıbrıs", "kibris", "kuzey kıbrıs", "kuzey kibris", "cyprus", "north cyprus", "bayrak", "bayrağı", "flag"]),
     ]
 
     public static func search(_ query: String, in entries: [EmojiEntry] = catalog) -> [String] {

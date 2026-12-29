@@ -1,14 +1,18 @@
 {
   "unicode": "18.0",
   "target": 3963,
-  "packed": 3963,
-  "large": 300,
+  "packed": 3964,
+  "large": 301,
   "sources": {
     "fluent": 3145,
     "noto": 556,
-    "flag": 262
+    "flag": 262,
+    "custom": 1
   },
   "missing": [],
   "unknownCommon": [],
-  "packBytes": 6014108
+  "packBytes": 6019222,
+  "custom": [
+    "1f3f4_e006b_e006b_e0074_e0063_e007f KKTC bayrağı"
+  ]
 }

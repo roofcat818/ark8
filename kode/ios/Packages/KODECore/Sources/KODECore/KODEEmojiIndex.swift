@@ -1,5 +1,13 @@
 import Foundation
 
+/// Unicode'da olmayan, yalnızca KODE'ye özel emojiler.
+public enum KODECustomEmoji {
+    /// KKTC bayrağı: 🏴 + "kktc" etiket harfleri + CANCEL TAG. Diğer platformlarda siyah bayrak görünür.
+    public static let northernCyprusFlag = "\u{1F3F4}\u{E006B}\u{E006B}\u{E0074}\u{E0063}\u{E007F}"
+    /// Paket anahtarı (`KODEEmojiIndex.key(for:)` ile aynı biçim).
+    public static let northernCyprusFlagKey = "1f3f4_e006b_e006b_e0074_e0063_e007f"
+}
+
 /// KODE Emoji paketinin dizini ve metin ayrıştırma kuralları.
 /// Ağdaki mesajlar her zaman düz Unicode kalır; bu tip yalnızca gösterim içindir.
 public struct KODEEmojiIndex: Sendable {
