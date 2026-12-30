@@ -201,6 +201,36 @@ final class AlanKodiChatTests: XCTestCase {
         XCTAssertTrue(model.showsAlanKodiCard(adminMessage!, alan: alan))
     }
 
+    func testCommandListLeavesTwoMessagesOnPhoneAndPad() {
+        let screens: [(CGSize, Bool)] = [
+            (CGSize(width: 375, height: 667), true),
+            (CGSize(width: 375, height: 667), false),
+            (CGSize(width: 393, height: 852), true),
+            (CGSize(width: 393, height: 852), false),
+            (CGSize(width: 430, height: 932), true),
+            (CGSize(width: 430, height: 932), false),
+            (CGSize(width: 768, height: 1024), true),
+            (CGSize(width: 768, height: 1024), false),
+            (CGSize(width: 1024, height: 1366), true),
+            (CGSize(width: 1024, height: 1366), false),
+        ]
+        for (screen, withTable) in screens {
+            let keyboard = AlanKodiCommandListLayout.keyboardHeight(for: screen)
+            let header: CGFloat = withTable ? 96 : 52
+            let available = screen.height - header - keyboard
+            let table = withTable ? AlanKodiCommandListLayout.compactTableReserve : 0
+            let list = AlanKodiCommandListLayout.listHeight(available: available, table: table)
+            XCTAssertLessThanOrEqual(list, AlanKodiCommandListLayout.rowHeight * AlanKodiCommandListLayout.maxRows, "\(screen) liste 4 satırı aşmamalı")
+            XCTAssertTrue(
+                AlanKodiCommandListLayout.messagesRemainVisible(available: available, table: table, list: list),
+                "\(screen) table=\(withTable) son iki ileti görünür kalmalı, available=\(available) list=\(list)"
+            )
+            if available - table - AlanKodiCommandListLayout.composerReserve - AlanKodiCommandListLayout.messageReserve >= AlanKodiCommandListLayout.rowHeight * AlanKodiCommandListLayout.minRows {
+                XCTAssertGreaterThanOrEqual(list, AlanKodiCommandListLayout.rowHeight * AlanKodiCommandListLayout.minRows, "\(screen) en az 3 satır")
+            }
+        }
+    }
+
     private func signAlanWire(messageID: String, senderID: String, senderName: String, text: String, kind: String, key: Curve25519.Signing.PrivateKey) throws -> Data {
         let item = SignedHistoryItem(messageID: messageID, senderID: senderID, senderName: senderName, text: text, createdAt: 1_700_000_000, replyTo: nil, kind: kind, signature: Data())
         return try RoomHistoryAuth.sign(RoomHistoryAuth.messageCanonical(item), privateKey: key)

@@ -1050,6 +1050,9 @@ struct AlanRoomChatScreen: View {
     @State private var draftBridge = ChatDraftBridge()
     @State private var composerEmpty = true
     @State private var alanComposerDraft = ""
+    @State private var alanChatColumnHeight: CGFloat = 0
+    @State private var alanTableHeight: CGFloat = 0
+    @ObservedObject private var alanKeyboard = KODEKeyboardGate.shared
     @State private var draftSaveTask: Task<Void, Never>?
     @State private var replyTo: ChatMessage?
     @FocusState private var composerFocused: Bool
@@ -1075,6 +1078,16 @@ struct AlanRoomChatScreen: View {
     var room: KodeAlanRoom? { alan?.rooms.first(where: { $0.id == roomID }) }
     var threadID: String { CallChrome.alanRoomContactID(alanID: alanID, roomID: roomID) }
 
+    private var alanCommandListOpen: Bool {
+        alanKeyboard.isOpen && AlanKodi.looksLikeSlash(alanComposerDraft)
+    }
+
+    private var alanCommandListHeight: CGFloat {
+        let table = alanTableHeight > 0 ? alanTableHeight : (aboveComposer == nil ? 0 : AlanKodiCommandListLayout.compactTableReserve)
+        let available = alanChatColumnHeight > 0 ? alanChatColumnHeight : 280
+        return AlanKodiCommandListLayout.listHeight(available: available, table: table)
+    }
+
     var body: some View {
         if let alan, let room {
             VStack(spacing: 0) {
@@ -1092,6 +1105,11 @@ struct AlanRoomChatScreen: View {
                         aboveComposer
                             .padding(.horizontal, 12)
                             .padding(.top, 8)
+                            .background {
+                                GeometryReader { geo in
+                                    Color.clear.preference(key: AlanChatTableHeightKey.self, value: geo.size.height)
+                                }
+                            }
                     }
                     if let line = model.typingPreview(for: threadID) {
                         HStack(spacing: 8) {
@@ -1128,7 +1146,7 @@ struct AlanRoomChatScreen: View {
                             showGIF = false
                         }
                     }
-                    AlanKodiComposerAccessory(alan: alan, draft: alanComposerDraft) { command in
+                    AlanKodiComposerAccessory(alan: alan, draft: alanComposerDraft, maxHeight: alanCommandListHeight) { command in
                         draftBridge.replace(command)
                         alanComposerDraft = command
                         composerEmpty = command.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -1140,6 +1158,14 @@ struct AlanRoomChatScreen: View {
             .background {
                 if embedded { Color.clear } else { KozBackdrop() }
             }
+            .background {
+                GeometryReader { geo in
+                    Color.clear.preference(key: AlanChatColumnHeightKey.self, value: geo.size.height)
+                }
+            }
+            .onPreferenceChange(AlanChatColumnHeightKey.self) { alanChatColumnHeight = $0 }
+            .onPreferenceChange(AlanChatTableHeightKey.self) { alanTableHeight = $0 }
+            .environment(\.alanKodiCommandListOpen, alanCommandListOpen)
             .navigationBarBackButtonHidden(true)
             .toolbar(.hidden, for: .navigationBar)
             .toolbar(.visible, for: .tabBar)
@@ -1671,6 +1697,16 @@ struct AlanRoomChatScreen: View {
         formatter.dateFormat = "HH:mm"
         return formatter.string(from: date)
     }
+}
+
+private struct AlanChatColumnHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+private struct AlanChatTableHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
 struct AlanAttachSheet: View {

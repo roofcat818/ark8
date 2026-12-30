@@ -335,6 +335,7 @@ struct KozMasaDock<Expanded: View, Compact: View>: View {
     @ViewBuilder var full: () -> Expanded
     @ViewBuilder var compact: () -> Compact
     @ObservedObject private var keyboard = KODEKeyboardGate.shared
+    @Environment(\.alanKodiCommandListOpen) private var commandListOpen
 
     init(expanded: Bool, @ViewBuilder full: @escaping () -> Expanded, @ViewBuilder compact: @escaping () -> Compact) {
         self.expanded = expanded
@@ -344,9 +345,9 @@ struct KozMasaDock<Expanded: View, Compact: View>: View {
 
     var body: some View {
         Group {
-            if expanded && !keyboard.isOpen { full() } else { compact() }
+            if expanded && !keyboard.isOpen && !commandListOpen { full() } else { compact() }
         }
-        .frame(maxHeight: expanded && !keyboard.isOpen ? 320 : nil)
+        .frame(maxHeight: expanded && !keyboard.isOpen && !commandListOpen ? 320 : nil)
         .clipped()
     }
 }

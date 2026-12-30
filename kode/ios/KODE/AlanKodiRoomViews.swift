@@ -13,7 +13,49 @@ enum AlanKodiRoomChrome {
     static var ink: Color { Koz.ink }
     static let side: CGFloat = 20
     static let tap: CGFloat = 44
+}
 
+/// Command list height from the space actually left above the composer.
+enum AlanKodiCommandListLayout {
+    static let rowHeight: CGFloat = 44
+    static let maxRows: CGFloat = 4
+    static let minRows: CGFloat = 3
+    /// Two short Alan bubbles, so the chat stays readable above the list.
+    static let messageReserve: CGFloat = 96
+    static let composerReserve: CGFloat = 64
+    static let compactTableReserve: CGFloat = 72
+
+    static func keyboardHeight(for screen: CGSize) -> CGFloat {
+        if screen.width >= 768 { return 398 }
+        if screen.height <= 667 { return 260 }
+        if screen.height <= 852 { return 336 }
+        return 346
+    }
+
+    static func listHeight(available: CGFloat, table: CGFloat, composer: CGFloat = composerReserve) -> CGFloat {
+        let left = available - table - composer - messageReserve
+        let cap = rowHeight * maxRows
+        guard left > 0 else { return 0 }
+        return min(cap, left)
+    }
+
+    static func messagesRemainVisible(available: CGFloat, table: CGFloat, list: CGFloat, composer: CGFloat = composerReserve) -> Bool {
+        available - table - list - composer >= messageReserve - 0.5
+    }
+}
+
+private struct AlanKodiCommandListKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var alanKodiCommandListOpen: Bool {
+        get { self[AlanKodiCommandListKey.self] }
+        set { self[AlanKodiCommandListKey.self] = newValue }
+    }
+}
+
+extension AlanKodiRoomChrome {
     static var cardFill: LinearGradient {
         LinearGradient(
             colors: [apricot.opacity(0.13), ember.opacity(0.05), Koz.spark.opacity(0.06)],
@@ -128,6 +170,7 @@ struct AlanKodiComposerAccessory: View {
     @EnvironmentObject var model: AppModel
     let alan: KodeAlan
     let draft: String
+    var maxHeight: CGFloat = AlanKodiCommandListLayout.rowHeight * AlanKodiCommandListLayout.maxRows
     var onPick: (String) -> Void
 
     var body: some View {
@@ -181,7 +224,7 @@ struct AlanKodiComposerAccessory: View {
                             }
                         }
                     }
-                    .frame(maxHeight: 220)
+                    .frame(maxHeight: max(AlanKodiCommandListLayout.rowHeight, maxHeight))
                 }
             }
             .background(AlanKodiRoomChrome.surface)
