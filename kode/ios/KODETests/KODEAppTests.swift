@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 import UIKit
 @testable import KODE
 import KODECore
@@ -218,6 +219,59 @@ final class KODEAppTests: XCTestCase {
         XCTAssertEqual(decoded?.participants.count, 1)
         XCTAssertEqual(decoded?.participants.first?.screenShare, true)
         XCTAssertEqual(decoded?.epoch, 2)
+    }
+
+    @MainActor
+    func testAlanCoverSavePlanLeavesUntouchedCoverAlone() {
+        XCTAssertEqual(AlanCoverEdit.unchanged, .unchanged)
+        XCTAssertNotEqual(AlanCoverEdit.remove, .unchanged)
+        let source = Data([0xFF, 0xD8, 0xFF])
+        XCTAssertEqual(AlanCoverEdit.replace(source), .replace(source))
+        let first = AppModel.freshAlanCoverObjectID()
+        let second = AppModel.freshAlanCoverObjectID()
+        XCTAssertEqual(first.count, 48)
+        XCTAssertNotEqual(first, second)
+        XCTAssertFalse(first.contains("-"))
+    }
+
+    @MainActor
+    func testRenderInviteFramesAndAlanCovers() {
+        let model = AppModel()
+        let styles: [SparkInviteCardStyle] = [.mistikPrism, .dumanEmber, .peraRibbon, .kaptanOrigami, .lopLagoon, .minderCushion, .sakalGrove]
+        let covers = ["MistikAlanCover", "DumanAlanCover", "PeraAlanCover", "KaptanAlanCover", "LopAlanCover", "MinderAlanCover", "SakalAlanCover"]
+        let dir = URL(fileURLWithPath: "/tmp/kode-review/renders", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        for style in styles {
+            for scheme in [ColorScheme.light, ColorScheme.dark] {
+                let card = InviteCard(
+                    title: "Deneme Alan",
+                    detail: "3/50 üye",
+                    initial: "D",
+                    sparkCardStyle: style,
+                    showsActions: true
+                )
+                .environmentObject(model)
+                .environment(\.colorScheme, scheme)
+                .frame(width: 276)
+                let renderer = ImageRenderer(content: card)
+                renderer.scale = 3
+                guard let image = renderer.uiImage, let data = image.pngData() else {
+                    XCTFail("frame \(style.rawValue)")
+                    continue
+                }
+                let name = "\(style.rawValue)-\(scheme == .dark ? "dark" : "light").png"
+                try? data.write(to: dir.appendingPathComponent(name))
+                XCTAssertGreaterThan(data.count, 1000)
+            }
+        }
+        for cover in covers {
+            guard let image = UIImage(named: cover), let data = image.jpegData(compressionQuality: 0.9) else {
+                XCTFail(cover)
+                continue
+            }
+            XCTAssertEqual(image.size.width / image.size.height, 2, accuracy: 0.02)
+            try? data.write(to: dir.appendingPathComponent("\(cover).jpg"))
+        }
     }
 
     func testDuressDecision() {

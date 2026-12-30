@@ -275,6 +275,25 @@ public enum VaultBackupGuard {
         return result
     }
 
+    public static let messageTombstoneTTL: TimeInterval = 48 * 60 * 60
+
+    public static func liveMessageTombstones(_ tombstones: [String: Double], now: Date = Date()) -> [String: Double] {
+        let cutoff = now.timeIntervalSince1970 - messageTombstoneTTL
+        return tombstones.filter { $0.value >= cutoff }
+    }
+
+    public static func mergeMessageTombstones(local: [String: Double], server: [String: Double], now: Date = Date()) -> [String: Double] {
+        liveMessageTombstones(mergeTimestamps(local: local, server: server), now: now)
+    }
+
+    public static func messagesSurvivingTombstones<T>(
+        _ messages: [T],
+        id: (T) -> String,
+        tombstones: [String: Double]
+    ) -> [T] {
+        messages.filter { tombstones[id($0)] == nil }
+    }
+
     public static func mergeTimestamps(local: [String: Double], server: [String: Double]) -> [String: Double] {
         var merged = server
         for (key, value) in local {

@@ -422,18 +422,18 @@ extension AppModel {
     }
 
     func persistAlanKodiSaved() {
-        if let data = try? JSONEncoder().encode(alanKodiSaved) {
-            UserDefaults.standard.set(data, forKey: "kode.alanKodi.saved.\(kodeID)")
-        }
-        UserDefaults.standard.set(alanKodiSavedDeletedIDs, forKey: "kode.alanKodi.savedDeleted.\(kodeID)")
+        persist()
     }
 
     func loadAlanKodiSaved() {
-        if let data = UserDefaults.standard.data(forKey: "kode.alanKodi.saved.\(kodeID)"),
+        if alanKodiSaved.isEmpty,
+           let data = UserDefaults.standard.data(forKey: "kode.alanKodi.saved.\(kodeID)"),
            let saved = try? JSONDecoder().decode([String: [AlanKodiSavedItem]].self, from: data) {
             alanKodiSaved = saved
         }
-        alanKodiSavedDeletedIDs = UserDefaults.standard.stringArray(forKey: "kode.alanKodi.savedDeleted.\(kodeID)") ?? alanKodiSavedDeletedIDs
+        if alanKodiSavedDeletedIDs.isEmpty {
+            alanKodiSavedDeletedIDs = UserDefaults.standard.stringArray(forKey: "kode.alanKodi.savedDeleted.\(kodeID)") ?? alanKodiSavedDeletedIDs
+        }
         let deleted = Set(alanKodiSavedDeletedIDs)
         if !deleted.isEmpty {
             for alanID in alanKodiSaved.keys {
@@ -465,12 +465,11 @@ extension AppModel {
         lines.append(AlanKodiLine(id: UUID().uuidString, command: command, reply: reply))
         if lines.count > 80 { lines.removeFirst(lines.count - 80) }
         alanKodiLogs[alanID] = lines
-        if let data = try? JSONEncoder().encode(alanKodiLogs) {
-            UserDefaults.standard.set(data, forKey: alanKodiLogKey)
-        }
+        persist()
     }
 
     func loadAlanKodiLogs() {
+        if !alanKodiLogs.isEmpty { return }
         guard let data = UserDefaults.standard.data(forKey: alanKodiLogKey),
               let logs = try? JSONDecoder().decode([String: [AlanKodiLine]].self, from: data) else { return }
         alanKodiLogs = logs

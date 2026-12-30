@@ -56,11 +56,16 @@ final class SecureVault {
         var threadPolls: [String: KodePollState] = [:]
         var closeFriendIDs: [String] = []
         var feedItemKeys: [String: Data] = [:]
+        var chatDrafts: [String: String] = [:]
+        var alanKodiSaved: [String: [AlanKodiSavedItem]] = [:]
+        var alanKodiLogs: [String: [AlanKodiLine]] = [:]
+        var deletedMessageTombstones: [String: Double] = [:]
 
         enum CodingKeys: String, CodingKey {
             case contacts, messages, calls, profile, settings, sessions, onboarded
             case groups, alanlar, feedItems, feedKeys, outbox, pendingInvites, feedActivity
             case pinnedMessageIDs, threadPolls, closeFriendIDs, feedItemKeys
+            case chatDrafts, alanKodiSaved, alanKodiLogs, deletedMessageTombstones
         }
 
         init(
@@ -81,7 +86,11 @@ final class SecureVault {
             pinnedMessageIDs: [String: String] = [:],
             threadPolls: [String: KodePollState] = [:],
             closeFriendIDs: [String] = [],
-            feedItemKeys: [String: Data] = [:]
+            feedItemKeys: [String: Data] = [:],
+            chatDrafts: [String: String] = [:],
+            alanKodiSaved: [String: [AlanKodiSavedItem]] = [:],
+            alanKodiLogs: [String: [AlanKodiLine]] = [:],
+            deletedMessageTombstones: [String: Double] = [:]
         ) {
             self.contacts = contacts
             self.messages = messages
@@ -101,6 +110,10 @@ final class SecureVault {
             self.threadPolls = threadPolls
             self.closeFriendIDs = closeFriendIDs
             self.feedItemKeys = feedItemKeys
+            self.chatDrafts = chatDrafts
+            self.alanKodiSaved = alanKodiSaved
+            self.alanKodiLogs = alanKodiLogs
+            self.deletedMessageTombstones = deletedMessageTombstones
         }
 
         init(from decoder: Decoder) throws {
@@ -123,6 +136,10 @@ final class SecureVault {
             threadPolls = try c.decodeIfPresent([String: KodePollState].self, forKey: .threadPolls) ?? [:]
             closeFriendIDs = try c.decodeIfPresent([String].self, forKey: .closeFriendIDs) ?? []
             feedItemKeys = try c.decodeIfPresent([String: Data].self, forKey: .feedItemKeys) ?? [:]
+            chatDrafts = try c.decodeIfPresent([String: String].self, forKey: .chatDrafts) ?? [:]
+            alanKodiSaved = try c.decodeIfPresent([String: [AlanKodiSavedItem]].self, forKey: .alanKodiSaved) ?? [:]
+            alanKodiLogs = try c.decodeIfPresent([String: [AlanKodiLine]].self, forKey: .alanKodiLogs) ?? [:]
+            deletedMessageTombstones = try c.decodeIfPresent([String: Double].self, forKey: .deletedMessageTombstones) ?? [:]
         }
     }
 
@@ -170,6 +187,7 @@ final class SecureVault {
         var alanKodiSaved: [String: [AlanKodiSavedItem]] = [:]
         /// Deleted saved-item ids. A deletion on one device removes the item everywhere.
         var alanKodiSavedDeletedIDs: [String] = []
+        var deletedMessageTombstones: [String: Double] = [:]
 
         enum CodingKeys: String, CodingKey {
             case schemaVersion, createdAt, username, contacts, messages, calls, profile, profilePhotoData
@@ -178,7 +196,7 @@ final class SecureVault {
             case nudgeMutedChatIDs, mutedChats, chatLastRead, worldRulesAccepted, ownedSparkItems
             case pinnedMessageIDs, threadPolls, closeFriendIDs, pinnedAlanIDs, chatDrafts, sparkWishlist, circleTombstones
             case spotifyAccountID, spotifyRefresh, spotifyAccess, spotifyExpiry, spotifyUpdatedAt, spotifyDisconnected
-            case alanKodiSaved, alanKodiSavedDeletedIDs
+            case alanKodiSaved, alanKodiSavedDeletedIDs, deletedMessageTombstones
         }
 
         init(
@@ -221,7 +239,8 @@ final class SecureVault {
             spotifyUpdatedAt: Double = 0,
             spotifyDisconnected: Bool = false,
             alanKodiSaved: [String: [AlanKodiSavedItem]] = [:],
-            alanKodiSavedDeletedIDs: [String] = []
+            alanKodiSavedDeletedIDs: [String] = [],
+            deletedMessageTombstones: [String: Double] = [:]
         ) {
             self.schemaVersion = schemaVersion
             self.createdAt = createdAt
@@ -263,6 +282,7 @@ final class SecureVault {
             self.spotifyDisconnected = spotifyDisconnected
             self.alanKodiSaved = alanKodiSaved
             self.alanKodiSavedDeletedIDs = alanKodiSavedDeletedIDs
+            self.deletedMessageTombstones = deletedMessageTombstones
         }
 
         init(from decoder: Decoder) throws {
@@ -307,6 +327,7 @@ final class SecureVault {
             spotifyDisconnected = try c.decodeIfPresent(Bool.self, forKey: .spotifyDisconnected) ?? false
             alanKodiSaved = try c.decodeIfPresent([String: [AlanKodiSavedItem]].self, forKey: .alanKodiSaved) ?? [:]
             alanKodiSavedDeletedIDs = try c.decodeIfPresent([String].self, forKey: .alanKodiSavedDeletedIDs) ?? []
+            deletedMessageTombstones = try c.decodeIfPresent([String: Double].self, forKey: .deletedMessageTombstones) ?? [:]
         }
 
         func contentDigest() -> String {
@@ -401,11 +422,19 @@ final class SecureVault {
             )
             let mergedAlanlar = alanOrder.compactMap { mergedAlanByID[$0] }.filter { !tombstones.contains($0.id) }
 
+            let mergedTombstones = VaultBackupGuard.mergeMessageTombstones(
+                local: local.deletedMessageTombstones,
+                server: server.deletedMessageTombstones
+            )
             var msgByID: [String: ChatMessage] = KodeDictionary.fromPairs(server.messages.map { ($0.id, $0) })
             for msg in local.messages {
                 msgByID[msg.id] = msg
             }
-            let mergedMessages = msgByID.values.sorted { $0.createdAt < $1.createdAt }
+            let mergedMessages = VaultBackupGuard.messagesSurvivingTombstones(
+                Array(msgByID.values),
+                id: { $0.id },
+                tombstones: mergedTombstones
+            ).sorted { $0.createdAt < $1.createdAt }
             let validMsgIDs = Set(mergedMessages.map(\.id))
             let mergedKept = Array(Set(local.keptMessageIDs).union(server.keptMessageIDs).intersection(validMsgIDs)).sorted()
 
@@ -535,7 +564,8 @@ final class SecureVault {
                 spotifyUpdatedAt: spotifyWinner.spotifyUpdatedAt,
                 spotifyDisconnected: spotifyWinner.spotifyDisconnected,
                 alanKodiSaved: mergedSaved,
-                alanKodiSavedDeletedIDs: Array(savedDeleted.suffix(400))
+                alanKodiSavedDeletedIDs: Array(savedDeleted.suffix(400)),
+                deletedMessageTombstones: mergedTombstones
             )
         }
     }

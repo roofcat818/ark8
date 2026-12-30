@@ -2055,6 +2055,26 @@ final class KODECoreTests: XCTestCase {
             SparkInviteCardStyle.resolvedForDisplay(cardStyle: "minder_lips", alanCharacter: nil),
             .minderLips
         )
+        XCTAssertEqual(
+            SparkInviteCardStyle.resolvedForDisplay(cardStyle: "classic", alanCharacter: .minder),
+            .classic
+        )
+    }
+
+    func testDeletedMessagesStayGoneAcrossBackupMerge() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let local = ["gone": now.timeIntervalSince1970 - 60]
+        let lateServer: [String: Double] = [:]
+        let merged = VaultBackupGuard.mergeMessageTombstones(local: local, server: lateServer, now: now)
+        let surviving = VaultBackupGuard.messagesSurvivingTombstones(["gone", "kept"], id: { $0 }, tombstones: merged)
+        XCTAssertEqual(surviving, ["kept"])
+
+        let expired = VaultBackupGuard.mergeMessageTombstones(
+            local: ["old": now.timeIntervalSince1970 - VaultBackupGuard.messageTombstoneTTL - 10],
+            server: [:],
+            now: now
+        )
+        XCTAssertTrue(expired.isEmpty)
     }
 
     func testWorldStoryOwnershipAndSelfSparkBlock() {

@@ -1,10 +1,17 @@
 import type { Env } from "./env";
 
 export const ALAN_COVER_MAX_BYTES = 900_000;
-export const ALAN_COVER_ID_RE = /^[A-Za-z0-9_-]{16,80}$/;
+export const ALAN_COVER_ID_RE = /^[A-Za-z0-9_-]{32,80}$/;
 
 export function alanCoverObjectKey(id: string): string {
   return `alan-cover/${id}`;
+}
+
+async function storedAuthor(env: Env, id: string): Promise<string | null> {
+  if (!env.FEED_BUCKET) return null;
+  const head = await env.FEED_BUCKET.head(alanCoverObjectKey(id));
+  if (!head) return null;
+  return head.customMetadata?.author ?? "";
 }
 
 export async function putAlanCover(
@@ -18,9 +25,26 @@ export async function putAlanCover(
   if (bytes.byteLength === 0 || bytes.byteLength > ALAN_COVER_MAX_BYTES) {
     return { ok: false, status: 413, c: "too_large" };
   }
+  const existing = await storedAuthor(env, id);
+  if (existing !== null && existing !== author) {
+    return { ok: false, status: 403, c: "cover_forbidden" };
+  }
+  if (existing === null) {
+    const created = await env.FEED_BUCKET.put(alanCoverObjectKey(id), bytes, {
+      onlyIf: { etagDoesNotMatch: "*" },
+      customMetadata: { kind: "alan-cover", author },
+    });
+    if (!created) {
+      const winner = await storedAuthor(env, id);
+      if (winner !== author) return { ok: false, status: 403, c: "cover_forbidden" };
+    }
+    return { ok: true };
+  }
   await env.FEED_BUCKET.put(alanCoverObjectKey(id), bytes, {
     customMetadata: { kind: "alan-cover", author },
   });
+  const confirmed = await storedAuthor(env, id);
+  if (confirmed !== author) return { ok: false, status: 403, c: "cover_forbidden" };
   return { ok: true };
 }
 
@@ -39,9 +63,13 @@ export async function getAlanCover(
 export async function dropAlanCover(
   env: Env,
   id: string,
+  author: string,
 ): Promise<{ ok: true } | { ok: false; status: number; c: string }> {
   if (!env.FEED_BUCKET) return { ok: false, status: 503, c: "feed_unavailable" };
   if (!ALAN_COVER_ID_RE.test(id)) return { ok: false, status: 400, c: "bad_cover_id" };
+  const existing = await storedAuthor(env, id);
+  if (existing === null) return { ok: true };
+  if (existing !== author) return { ok: false, status: 403, c: "cover_forbidden" };
   await env.FEED_BUCKET.delete(alanCoverObjectKey(id));
   return { ok: true };
 }

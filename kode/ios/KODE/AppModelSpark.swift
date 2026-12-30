@@ -150,6 +150,31 @@ extension AppModel {
         SparkProfileCoverStyle.allCases.filter { ownsSparkCharacter($0.character) }
     }
 
+    struct AlanCoverChoice: Identifiable {
+        var character: SparkCharacterID
+        var id: String { character.rawValue }
+        var title: String { character.displayName }
+        var assetName: String {
+            switch character {
+            case .mistik: return "MistikAlanCover"
+            case .duman: return "DumanAlanCover"
+            case .pera: return "PeraAlanCover"
+            case .kaptan: return "KaptanAlanCover"
+            case .yanki: return "YankiProfileCover"
+            case .lop: return "LopAlanCover"
+            case .minder: return "MinderAlanCover"
+            case .sakal: return "SakalAlanCover"
+            }
+        }
+    }
+
+    var ownedAlanCoverChoices: [AlanCoverChoice] {
+        SparkCharacterID.availableCases.compactMap { character in
+            guard ownsSparkCharacter(character) else { return nil }
+            return AlanCoverChoice(character: character)
+        }
+    }
+
     func setProfileCoverEnabled(_ enabled: Bool) {
         guard activeSparkCharacter != nil else {
             toast = "Profil kapağı yalnızca Spark avatar kullanıcılarında aktiftir"

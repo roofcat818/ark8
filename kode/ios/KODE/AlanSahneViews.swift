@@ -1556,12 +1556,12 @@ struct AlanGenelBakisSheet: View {
     private var coverBanner: some View {
         let height: CGFloat = 152
         return ZStack(alignment: .topTrailing) {
-            if let data = liveAlan.coverJPEG, let image = UIImage(data: data) {
+            if let data = model.displayedAlanCover(liveAlan), let image = UIImage(data: data) {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
                     .frame(maxWidth: .infinity)
-                    .frame(height: height, alignment: .top)
+                    .aspectRatio(2, contentMode: .fit)
                     .clipped()
             } else {
                 LinearGradient(colors: [Koz.raised, Koz.surface, Koz.ink], startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -1644,7 +1644,7 @@ struct AlanGenelBakisSheet: View {
             detail: detailDraft,
             iconJPEG: liveAlan.iconJPEG,
             iconStyle: liveAlan.iconStyle,
-            coverJPEG: liveAlan.coverJPEG,
+            coverJPEG: model.displayedAlanCover(liveAlan) ?? liveAlan.coverJPEG,
             iconFrameStyle: liveAlan.iconFrameStyle,
             inviteCardStyle: liveAlan.inviteCardStyle
         )

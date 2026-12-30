@@ -512,6 +512,8 @@ struct InviteCard: View {
     let initial: String
     var iconJPEG: Data? = nil
     var coverJPEG: Data? = nil
+    var coverObjectID: String? = nil
+    var alanID: String? = nil
     var mistikAvatar: Bool = false
     var mistikFrameStyle: MistikFrameStyle = .prismatic
     var cardStyle: MistikInviteCardStyle = .classic
@@ -586,9 +588,14 @@ struct InviteCard: View {
         cardUsesThemeSurface ? model.palette.secondary : Color.white.opacity(0.74)
     }
 
+    private var displayCoverJPEG: Data? {
+        if let coverObjectID, let hq = model.alanCoverHQ[coverObjectID] { return hq }
+        return coverJPEG
+    }
+
     private var cardBackground: some View {
         Group {
-            if let coverJPEG, let image = KODEImageCache.image(key: KODEImageCache.contentKey("cover", data: coverJPEG), data: coverJPEG) {
+            if let coverJPEG = displayCoverJPEG, let image = KODEImageCache.image(key: coverObjectID.map { "cover-object-\($0)" } ?? KODEImageCache.contentKey("cover", data: coverJPEG), data: coverJPEG) {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
@@ -739,7 +746,7 @@ struct InviteCard: View {
                         .foregroundStyle(statusIsError ? Color(hex: "F87171") : cardDetailColor)
                 }
             }
-            .padding(16)
+            .padding(effectiveCardStyle.isPremium ? 22 : 16)
         }
         .frame(maxWidth: 276, alignment: .leading)
         .background(cardBackground)
@@ -750,31 +757,20 @@ struct InviteCard: View {
             radius: 12,
             y: 4
         )
+        .task(id: coverObjectID ?? "") {
+            guard let alanID, let alan = model.alanlar.first(where: { $0.id == alanID }) else { return }
+            await model.refreshAlanCover(alan)
+        }
     }
 
-    /// Kaptan keeps the rare card treatment. Every other premium card wears a grand outer frame and an empty interior.
+    /// Every released Spark card wears that character's own ornate frame. The interior stays empty.
     @ViewBuilder
     private var inviteOuterFrame: some View {
-        let rare = effectiveCardStyle == .kaptanOrigami || effectiveCardStyle == .kaptanPiano || effectiveCardStyle == .kaptanTide
-        if rare || !effectiveCardStyle.isPremium {
-            RoundedRectangle(cornerRadius: KODERadius.lg, style: .continuous)
-                .stroke(borderStroke, lineWidth: cardStyle.isPremium ? 1.3 : 0.7)
+        if let character = effectiveCardStyle.ownerCharacter, SparkRelease.isEnabled(character) {
+            SparkInviteOrnateFrame(character: character, colors: accentColors)
         } else {
-            ZStack {
-                RoundedRectangle(cornerRadius: KODERadius.lg, style: .continuous)
-                    .stroke(
-                        LinearGradient(colors: accentColors, startPoint: .topLeading, endPoint: .bottomTrailing),
-                        lineWidth: 3.2
-                    )
-                RoundedRectangle(cornerRadius: KODERadius.lg - 3, style: .continuous)
-                    .stroke(Color.white.opacity(0.28), lineWidth: 0.8)
-                    .padding(3.5)
-                RoundedRectangle(cornerRadius: KODERadius.lg - 6, style: .continuous)
-                    .stroke((accentColors.last ?? Koz.apricot).opacity(0.55), style: StrokeStyle(lineWidth: 1, dash: outerDash))
-                    .padding(6)
-                inviteCornerOrnaments
-            }
-            .allowsHitTesting(false)
+            RoundedRectangle(cornerRadius: KODERadius.lg, style: .continuous)
+                .stroke(borderStroke, lineWidth: 0.7)
         }
     }
 
@@ -897,6 +893,8 @@ struct AlanLinkInviteCard: View {
             initial: initial,
             iconJPEG: iconJPEG,
             coverJPEG: coverJPEG,
+            coverObjectID: alanID.flatMap { id in model.alanlar.first(where: { $0.id == id })?.coverObjectID },
+            alanID: alanID,
             mistikAvatar: mistikAvatar,
             mistikFrameStyle: mistikFrameStyle,
             cardStyle: cardStyle,
@@ -1434,6 +1432,89 @@ struct ProfileCardAvatarButton<Content: View>: View {
     private func fallbackName(_ id: String?) -> String {
         if id == model.kodeID { return model.ownFeedAuthorName() }
         return model.contacts.first(where: { $0.id == id })?.shownName ?? "KODE"
+    }
+}
+
+/// Vector frame drawn at the card edge. Motifs come from each character, not from a figure inside the card.
+struct SparkInviteOrnateFrame: View {
+    let character: SparkCharacterID
+    let colors: [Color]
+
+    var body: some View {
+        GeometryReader { geo in
+            let inset: CGFloat = 5
+            ZStack {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .stroke(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 7)
+                RoundedRectangle(cornerRadius: 15, style: .continuous)
+                    .stroke(Color.white.opacity(0.55), lineWidth: 1.2)
+                    .padding(4)
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .stroke((colors.last ?? .white).opacity(0.8), style: StrokeStyle(lineWidth: 1.4, dash: dash))
+                    .padding(8)
+                edgeMarks(in: geo.size)
+                cornerMarks(in: geo.size, inset: inset)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    private var dash: [CGFloat] {
+        switch character {
+        case .duman: return [6, 3]
+        case .pera: return [2, 3]
+        case .lop: return [8, 3, 2, 3]
+        case .minder: return [1.5, 3]
+        case .sakal: return [5, 2]
+        case .kaptan: return [10, 4]
+        default: return [3, 3]
+        }
+    }
+
+    private var motif: String {
+        switch character {
+        case .mistik: return "sparkle"
+        case .duman: return "flame.fill"
+        case .pera: return "seal.fill"
+        case .kaptan: return "ferry.fill"
+        case .lop: return "drop.fill"
+        case .minder: return "heart.fill"
+        case .sakal: return "leaf.fill"
+        case .yanki: return "sparkle"
+        }
+    }
+
+    private func cornerMarks(in size: CGSize, inset: CGFloat) -> some View {
+        let points = [
+            CGPoint(x: 16, y: 16),
+            CGPoint(x: size.width - 16, y: 16),
+            CGPoint(x: 16, y: size.height - 16),
+            CGPoint(x: size.width - 16, y: size.height - 16),
+        ]
+        return ZStack {
+            ForEach(Array(points.enumerated()), id: \.offset) { index, point in
+                ZStack {
+                    Circle()
+                        .fill((colors.first ?? .white).opacity(0.92))
+                        .frame(width: 18, height: 18)
+                    Image(systemName: index.isMultiple(of: 2) ? motif : "sparkle")
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundStyle(Color.white)
+                }
+                .position(point)
+            }
+        }
+    }
+
+    private func edgeMarks(in size: CGSize) -> some View {
+        let midX = size.width / 2
+        let midY = size.height / 2
+        return ZStack {
+            Capsule().fill(colors.first ?? .white).frame(width: 28, height: 5).position(x: midX, y: 6)
+            Capsule().fill(colors.last ?? .white).frame(width: 28, height: 5).position(x: midX, y: size.height - 6)
+            Capsule().fill(colors.first ?? .white).frame(width: 5, height: 22).position(x: 6, y: midY)
+            Capsule().fill(colors.last ?? .white).frame(width: 5, height: 22).position(x: size.width - 6, y: midY)
+        }
     }
 }
 

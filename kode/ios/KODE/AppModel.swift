@@ -266,7 +266,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var nudgeSentAt: [String: [Date]] = [:]
     @Published var mutedUntil: [String: Date] = [:]
     @Published var chatSearch = ""
-    @Published var chatDrafts: [String: String] = UserDefaults.standard.dictionary(forKey: "kode.drafts") as? [String: String] ?? [:]
+    @Published var chatDrafts: [String: String] = [:]
+    var deletedMessageTombstones: [String: Double] = [:]
     @Published var feedLoading = false
     @Published var invite: InviteTicket?
     @Published var relayConnected = false
@@ -586,6 +587,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             contacts[idx].username = savedNames[contacts[idx].id] ?? contacts[idx].username
             contacts[idx].hideUsername = hiddenNames.contains(contacts[idx].id)
         }
+        deletedMessageTombstones = VaultBackupGuard.liveMessageTombstones(snap.deletedMessageTombstones)
+        chatDrafts = snap.chatDrafts
+        if chatDrafts.isEmpty, let legacy = UserDefaults.standard.dictionary(forKey: "kode.drafts") as? [String: String], !legacy.isEmpty {
+            chatDrafts = legacy
+        }
         messages = snap.messages.map { message in
             var copy = message
             copy.expiresAt = MessageExpiry.clamped(
@@ -594,7 +600,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 sharedThread: ConversationRetentionPolicy.isSharedThread(message.contactID)
             )
             return hydrateMediaMessage(copy)
-        }
+        }.filter { deletedMessageTombstones[$0.id] == nil }
         calls = snap.calls
         profile = snap.profile
         retireWithdrawnSparkAvatar()
@@ -608,7 +614,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         outbox = snap.outbox
         onboarded = snap.onboarded
         restoreSocial(snap)
+        if !snap.alanKodiSaved.isEmpty { alanKodiSaved = snap.alanKodiSaved }
+        if !snap.alanKodiLogs.isEmpty { alanKodiLogs = snap.alanKodiLogs }
         loadAlanKodiSaved()
+        migratePlaintextSecretsIfNeeded()
         if onboarded && !profile.setupComplete && profile.displayName.isEmpty == false {
             profile.setupComplete = true
         }
@@ -665,6 +674,22 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         persist()
     }
 
+    func migratePlaintextSecretsIfNeeded() {
+        persist()
+        flushPersist()
+        guard let verified = vault.load() else { return }
+        if verified.chatDrafts == chatDrafts {
+            UserDefaults.standard.removeObject(forKey: "kode.drafts")
+        }
+        if verified.alanKodiSaved == alanKodiSaved {
+            UserDefaults.standard.removeObject(forKey: "kode.alanKodi.saved.\(kodeID)")
+            UserDefaults.standard.removeObject(forKey: "kode.alanKodi.savedDeleted.\(kodeID)")
+        }
+        if verified.alanKodiLogs == alanKodiLogs {
+            UserDefaults.standard.removeObject(forKey: "kode.alanKodi.logs.\(kodeID)")
+        }
+    }
+
     func persist() {
         guard !vault.storeUnreadable else { return }
         let snapshot = SecureVault.Snapshot(
@@ -685,7 +710,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             pinnedMessageIDs: pinnedMessageIDs,
             threadPolls: threadPolls,
             closeFriendIDs: Array(closeFriendIDs),
-            feedItemKeys: feedItemKeys
+            feedItemKeys: feedItemKeys,
+            chatDrafts: chatDrafts,
+            alanKodiSaved: alanKodiSaved,
+            alanKodiLogs: alanKodiLogs,
+            deletedMessageTombstones: VaultBackupGuard.liveMessageTombstones(deletedMessageTombstones)
         )
         persistWork?.cancel()
         let names = KodeDictionary.fromPairs(contacts.map { ($0.id, $0.username) })

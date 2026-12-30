@@ -952,7 +952,7 @@ public enum SparkInviteCardStyle: String, CaseIterable, Codable, Identifiable, S
                 return parsed
             }
             if cardStyle == SparkInviteCardStyle.classic.rawValue {
-                return alanCharacter?.defaultInviteCardStyle ?? .classic
+                return .classic
             }
         }
         return alanCharacter?.defaultInviteCardStyle ?? .classic

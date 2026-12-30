@@ -966,7 +966,7 @@ async function handleAlanCover(path: string, bodyBuf: ArrayBuffer, env: Env, ide
     return jsonBody(200, { ok: true, b: btoa(binary) });
   }
   if (path === "/v1/alan/cover/drop") {
-    const dropped = await dropAlanCover(env, id);
+    const dropped = await dropAlanCover(env, id, identity);
     if (!dropped.ok) return json(dropped.status, { ok: false, c: dropped.c });
     return json(200, { ok: true });
   }

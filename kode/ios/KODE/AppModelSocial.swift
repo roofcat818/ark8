@@ -1,8 +1,15 @@
 import Foundation
 import AVFoundation
 import CryptoKit
+import Security
 import UIKit
 import KODECore
+
+enum AlanCoverEdit: Equatable {
+    case unchanged
+    case replace(Data)
+    case remove
+}
 
 extension AppModel {
     func openChatLink(_ url: URL) {
@@ -512,7 +519,7 @@ extension AppModel {
         watchSocialMailboxes()
     }
 
-    func updateAlanProfile(alanID: String, name: String, detail: String, iconJPEG: Data?, iconStyle: String? = nil, coverJPEG: Data? = nil, iconFrameStyle: String? = nil, inviteCardStyle: String? = nil) {
+    func updateAlanProfile(alanID: String, name: String, detail: String, iconJPEG: Data?, iconStyle: String? = nil, coverJPEG: Data? = nil, iconFrameStyle: String? = nil, inviteCardStyle: String? = nil, coverEdit: AlanCoverEdit = .unchanged) {
         guard let idx = alanlar.firstIndex(where: { $0.id == alanID }) else { return }
         guard alanlar[idx].members.first(where: { $0.id == kodeID })?.role == .admin else { return }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -532,20 +539,30 @@ extension AppModel {
             alanlar[idx].iconJPEG = normalizedAlanIcon(iconJPEG)
         }
         let previousCoverID = alanlar[idx].coverObjectID
-        if let coverJPEG {
-            alanlar[idx].coverJPEG = MediaSanitizer.alanCoverPreviewJPEG(from: coverJPEG) ?? normalizedAlanCover(coverJPEG)
-        } else {
+        switch coverEdit {
+        case .unchanged:
+            break
+        case .replace(let source):
+            alanlar[idx].coverJPEG = MediaSanitizer.alanCoverPreviewJPEG(from: source) ?? normalizedAlanCover(source)
+        case .remove:
             alanlar[idx].coverJPEG = nil
-            alanlar[idx].coverObjectID = nil
         }
         if let iconFrameStyle, let style = SparkFrameStyle(rawValue: iconFrameStyle), ownsSparkCharacter(style.character) {
             alanlar[idx].iconFrameStyle = style.rawValue
         } else if iconFrameStyle == nil {
             alanlar[idx].iconFrameStyle = nil
         }
-        if let inviteCardStyle, let style = SparkInviteCardStyle(rawValue: inviteCardStyle) {
-            alanlar[idx].inviteCardStyle = style.isPremium ? style.rawValue : nil
-        } else if inviteCardStyle == nil {
+        let previousCard = alanlar[idx].inviteCardStyle
+        if let inviteCardStyle, inviteCardStyle != previousCard {
+            if inviteCardStyle == SparkInviteCardStyle.classic.rawValue {
+                alanlar[idx].inviteCardStyle = SparkInviteCardStyle.classic.rawValue
+            } else if let style = SparkInviteCardStyle(rawValue: inviteCardStyle),
+                      style.isPremium,
+                      let owner = style.ownerCharacter,
+                      ownsSparkCharacter(owner) {
+                alanlar[idx].inviteCardStyle = style.rawValue
+            }
+        } else if inviteCardStyle == nil, previousCard == nil {
             alanlar[idx].inviteCardStyle = nil
         }
         alanlar[idx].profileUpdatedAt = Date()
@@ -554,37 +571,63 @@ extension AppModel {
         publishAlanInvite(alanlar[idx])
         syncAlanCard(alanlar[idx])
         let saved = alanlar[idx]
-        Task { await self.syncAlanCoverObject(saved, previousID: previousCoverID, sourceJPEG: coverJPEG) }
+        Task { await self.syncAlanCoverObject(saved, previousID: previousCoverID, edit: coverEdit) }
     }
 
-    func syncAlanCoverObject(_ alan: KodeAlan, previousID: String?, sourceJPEG: Data?) async {
-        guard let idx = alanlar.firstIndex(where: { $0.id == alan.id }) else { return }
-        guard let sourceJPEG else {
-            if let previousID { await relay.dropAlanCover(id: previousID) }
+    func syncAlanCoverObject(_ alan: KodeAlan, previousID: String?, edit: AlanCoverEdit) async {
+        switch edit {
+        case .unchanged:
             return
+        case .remove:
+            if let previousID { _ = await relay.dropAlanCover(id: previousID) }
+            guard let live = alanlar.firstIndex(where: { $0.id == alan.id }) else { return }
+            alanlar[live].coverObjectID = nil
+            if let previousID { alanCoverHQ.removeValue(forKey: previousID) }
+            persist()
+            syncAlanCard(alanlar[live])
+        case .replace(let source):
+            guard let hq = MediaSanitizer.alanCoverHQJPEG(from: source),
+                  let sealed = try? GroupCrypto.seal(hq, groupKey: alan.key) else { return }
+            let objectID = Self.freshAlanCoverObjectID()
+            let uploaded = await relay.putAlanCover(id: objectID, blob: sealed)
+            guard uploaded, let live = alanlar.firstIndex(where: { $0.id == alan.id }) else { return }
+            alanlar[live].coverObjectID = objectID
+            rememberAlanCover(objectID, data: hq)
+            persist()
+            syncAlanCard(alanlar[live])
+            if let previousID, previousID != objectID {
+                _ = await relay.dropAlanCover(id: previousID)
+                alanCoverHQ.removeValue(forKey: previousID)
+            }
         }
-        guard let hq = MediaSanitizer.alanCoverHQJPEG(from: sourceJPEG) ?? Optional(sourceJPEG),
-              let sealed = try? GroupCrypto.seal(hq, groupKey: alan.key) else { return }
-        let objectID = previousID ?? alanCoverObjectID(for: alan.id)
-        let uploaded = await relay.putAlanCover(id: objectID, blob: sealed)
-        guard uploaded, let live = alanlar.firstIndex(where: { $0.id == alan.id }) else { return }
-        alanlar[live].coverObjectID = objectID
-        alanCoverHQ[alan.id] = hq
-        persist()
-        syncAlanCard(alanlar[live])
     }
 
     func refreshAlanCover(_ alan: KodeAlan) async {
-        guard let objectID = alan.coverObjectID, alanCoverHQ[alan.id] == nil else { return }
+        guard let objectID = alan.coverObjectID, alanCoverHQ[objectID] == nil else { return }
         guard let sealed = await relay.getAlanCover(id: objectID),
               let plain = try? GroupCrypto.open(sealed, groupKey: alan.key) else { return }
-        alanCoverHQ[alan.id] = plain
+        rememberAlanCover(objectID, data: plain)
     }
 
-    func alanCoverObjectID(for alanID: String) -> String {
-        let cleaned = alanID.replacingOccurrences(of: "-", with: "")
-        let base = "cover" + cleaned
-        return String(base.prefix(80))
+    func displayedAlanCover(_ alan: KodeAlan) -> Data? {
+        if let objectID = alan.coverObjectID, let hq = alanCoverHQ[objectID] { return hq }
+        if alan.coverObjectID != nil {
+            Task { await refreshAlanCover(alan) }
+        }
+        return alan.coverJPEG
+    }
+
+    private func rememberAlanCover(_ objectID: String, data: Data) {
+        alanCoverHQ[objectID] = data
+        if alanCoverHQ.count > 8, let oldest = alanCoverHQ.keys.first(where: { $0 != objectID }) {
+            alanCoverHQ.removeValue(forKey: oldest)
+        }
+    }
+
+    static func freshAlanCoverObjectID() -> String {
+        var bytes = [UInt8](repeating: 0, count: 24)
+        _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        return bytes.map { String(format: "%02x", $0) }.joined()
     }
 
     func renameAlanRoom(alanID: String, roomID: String, name: String) {
@@ -700,12 +743,13 @@ extension AppModel {
         let isAdmin = copy.members.contains(where: { $0.id == kodeID && $0.role == .admin })
         guard isAdmin else { return copy }
         // An owned Spark card can be chosen even when the Alan avatar is a different character or a photo.
-        if let raw = copy.inviteCardStyle,
-           let style = SparkInviteCardStyle(rawValue: raw),
-           style.isPremium,
-           let owner = style.ownerCharacter,
-           ownsSparkCharacter(owner),
-           SparkRelease.isEnabled(owner) {
+        if let raw = copy.inviteCardStyle, raw == SparkInviteCardStyle.classic.rawValue {
+            copy.inviteCardStyle = raw
+        } else if let raw = copy.inviteCardStyle,
+                  let style = SparkInviteCardStyle(rawValue: raw),
+                  style.isPremium,
+                  let owner = style.ownerCharacter,
+                  SparkRelease.isEnabled(owner) {
             copy.inviteCardStyle = style.rawValue
         } else {
             copy.inviteCardStyle = nil

@@ -794,12 +794,12 @@ struct AlanDetailView: View {
 
     private func alanHeaderBanner(_ alan: KodeAlan) -> some View {
         VStack(spacing: 0) {
-            if let data = alan.coverJPEG, let image = UIImage(data: data) {
+            if let data = model.displayedAlanCover(alan), let image = UIImage(data: data) {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
                     .frame(maxWidth: .infinity)
-                    .frame(height: 148)
+                    .aspectRatio(2, contentMode: .fit)
                     .clipped()
                     .overlay(alignment: .bottom) {
                         LinearGradient(colors: [.clear, model.palette.surface], startPoint: .top, endPoint: .bottom)
@@ -1780,6 +1780,7 @@ struct AlanSettingsView: View {
     @State private var iconJPEG: Data?
     @State private var coverJPEG: Data?
     @State private var coverSourceJPEG: Data?
+    @State private var coverEdit: AlanCoverEdit = .unchanged
     @State private var coverCropItem: AlanCoverCropItem?
     @State private var iconStyle: String?
     @State private var frameStyleRaw: String?
@@ -1932,6 +1933,7 @@ struct AlanSettingsView: View {
                 AlanCoverCropSheet(source: item.data) { cropped in
                     coverSourceJPEG = cropped
                     coverJPEG = MediaSanitizer.alanCoverPreviewJPEG(from: cropped) ?? cropped
+                    coverEdit = .replace(cropped)
                     coverCropItem = nil
                 } onCancel: {
                     coverCropItem = nil
@@ -2055,7 +2057,7 @@ extension AlanSettingsView {
         return VStack(spacing: 0) {
             ZStack(alignment: .bottom) {
                 Group {
-                    if let coverJPEG = model.alanCoverHQ[alan.id] ?? coverJPEG, let image = UIImage(data: coverJPEG) {
+                    if let coverJPEG = alan.coverObjectID.flatMap({ model.alanCoverHQ[$0] }) ?? coverJPEG, let image = UIImage(data: coverJPEG) {
                         Image(uiImage: image)
                             .resizable()
                             .scaledToFill()
@@ -2129,7 +2131,8 @@ extension AlanSettingsView {
         guard let alan else { return }
         let name = embedded ? alan.name : nameDraft
         let detail = embedded ? alan.detail : detailDraft
-        model.updateAlanProfile(alanID: alanID, name: name, detail: detail, iconJPEG: iconJPEG, iconStyle: iconStyle, coverJPEG: coverSourceJPEG ?? coverJPEG, iconFrameStyle: frameStyleRaw, inviteCardStyle: inviteCardStyleRaw)
+        model.updateAlanProfile(alanID: alanID, name: name, detail: detail, iconJPEG: iconJPEG, iconStyle: iconStyle, coverJPEG: coverJPEG, iconFrameStyle: frameStyleRaw, inviteCardStyle: inviteCardStyleRaw, coverEdit: coverEdit)
+        coverEdit = .unchanged
         profileSaved = true
     }
 
@@ -2253,7 +2256,9 @@ extension AlanSettingsView {
                     detail: "Davet kartı önizlemesi",
                     initial: String((nameDraft.isEmpty ? alan.name : nameDraft).prefix(1)).uppercased(),
                     iconJPEG: iconJPEG,
-                    coverJPEG: coverJPEG,
+                        coverJPEG: model.alanCoverHQ[alan.coverObjectID ?? ""] ?? coverJPEG,
+                        coverObjectID: alan.coverObjectID,
+                        alanID: alan.id,
                     sparkAvatarCharacter: avatarCharacter,
                     sparkFrameStyle: avatarCharacter.map { SparkFrameStyle.resolved(frameStyleRaw, for: $0) },
                     sparkCardStyle: selected,
@@ -2273,7 +2278,7 @@ extension AlanSettingsView {
                     HStack(spacing: 10) {
                         ForEach(styles) { style in
                             Button {
-                                inviteCardStyleRaw = style.isPremium ? style.rawValue : nil
+                                inviteCardStyleRaw = style.rawValue
                             } label: {
                                 VStack(spacing: 6) {
                                     RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -2367,7 +2372,7 @@ extension AlanSettingsView {
                     }
                     .buttonStyle(KODEPillButtonStyle(role: .primary))
                     if coverJPEG != nil {
-                        Button(role: .destructive) { coverJPEG = nil } label: {
+                        Button(role: .destructive) { coverJPEG = nil; coverSourceJPEG = nil; coverEdit = .remove } label: {
                             Label("Kapağı sil", systemImage: "trash")
                                 .frame(maxWidth: .infinity)
                         }
@@ -2376,22 +2381,23 @@ extension AlanSettingsView {
                     if !model.ownedProfileCoverStyles.isEmpty {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
-                                ForEach(model.ownedProfileCoverStyles) { style in
+                                ForEach(model.ownedAlanCoverChoices) { choice in
                                     Button {
-                                        if let image = UIImage(named: style.assetName),
+                                        if let image = UIImage(named: choice.assetName),
                                            let data = image.jpegData(compressionQuality: 0.92) {
                                             coverSourceJPEG = data
                                             coverJPEG = MediaSanitizer.alanCoverPreviewJPEG(from: data) ?? data
+                                            coverEdit = .replace(data)
                                         }
                                     } label: {
-                                        Image(style.assetName)
+                                        Image(choice.assetName)
                                             .resizable()
                                             .scaledToFill()
                                             .frame(width: 92, height: 54)
                                             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                                     }
                                     .buttonStyle(KODEPressButtonStyle())
-                                    .accessibilityLabel(style.title)
+                                    .accessibilityLabel(choice.title)
                                 }
                             }
                         }
@@ -2590,7 +2596,8 @@ extension AlanSettingsView {
         detailDraft = alan.detail
         iconJPEG = alan.iconJPEG
         coverJPEG = alan.coverJPEG
-        coverSourceJPEG = model.alanCoverHQ[alan.id] ?? alan.coverJPEG
+        coverSourceJPEG = alan.coverObjectID.flatMap { model.alanCoverHQ[$0] } ?? alan.coverJPEG
+        coverEdit = .unchanged
         Task { await model.refreshAlanCover(alan) }
         iconStyle = alan.iconStyle
         frameStyleRaw = alan.iconFrameStyle

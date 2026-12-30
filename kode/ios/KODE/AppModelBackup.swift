@@ -152,7 +152,8 @@ extension AppModel {
             spotifyUpdatedAt: SpotifyAuth.shared.exportedUpdatedAt(accountID: kodeID),
             spotifyDisconnected: SpotifyAuth.shared.exportedDisconnected(accountID: kodeID),
             alanKodiSaved: alanKodiSaved,
-            alanKodiSavedDeletedIDs: alanKodiSavedDeletedIDs
+            alanKodiSavedDeletedIDs: alanKodiSavedDeletedIDs,
+            deletedMessageTombstones: VaultBackupGuard.liveMessageTombstones(deletedMessageTombstones)
         )
     }
 
@@ -271,6 +272,10 @@ extension AppModel {
         alanlar = payload.alanlar.filter { !circleTombstones.contains($0.id) }
         sessions = payload.sessions
         keptMessageIDs = Set(payload.keptMessageIDs)
+        deletedMessageTombstones = VaultBackupGuard.mergeMessageTombstones(
+            local: deletedMessageTombstones,
+            server: payload.deletedMessageTombstones
+        )
         messages = payload.messages.compactMap { message -> ChatMessage? in
             var copy = message
             copy.expiresAt = MessageExpiry.clamped(
@@ -287,6 +292,7 @@ extension AppModel {
                 viewOnceOpened: copy.viewOnceOpened,
                 hasLocalAudioFile: copy.audioFile != nil
             ) else { return nil }
+            guard deletedMessageTombstones[copy.id] == nil else { return nil }
             return hydrateMediaMessage(copy)
         }
         let validMsgIDs = Set(messages.map(\.id))
@@ -353,12 +359,13 @@ extension AppModel {
         closeFriendIDs = Set(payload.closeFriendIDs)
         pinnedAlanIDs = payload.pinnedAlanIDs
         chatDrafts = payload.chatDrafts
+        persist()
         sparkWishlist = payload.sparkWishlist
         alanKodiSaved = payload.alanKodiSaved
         alanKodiSavedDeletedIDs = payload.alanKodiSavedDeletedIDs
         persistAlanKodiSaved()
         UserDefaults.standard.set(pinnedAlanIDs, forKey: "kode.pinnedAlanIDs")
-        UserDefaults.standard.set(chatDrafts, forKey: "kode.drafts")
+        persist()
         UserDefaults.standard.set(sparkWishlist, forKey: "kode.sparkWishlist")
 
         UserDefaults.standard.set(Array(keptMessageIDs), forKey: "kode.keptMessages")

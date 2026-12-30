@@ -96,7 +96,7 @@ extension AppModel {
             guard chatDrafts[threadID] != text else { return }
             chatDrafts[threadID] = text
         }
-        UserDefaults.standard.set(chatDrafts, forKey: "kode.drafts")
+        persist()
     }
 
     func forward(_ message: ChatMessage, to contact: Contact) {
@@ -772,6 +772,7 @@ extension AppModel {
         messages[idx].audioFile = nil
         messages[idx].mediaFile = nil
         messages[idx].payloadJSON = "{\"deleted\":true}"
+        deletedMessageTombstones[id] = Date().timeIntervalSince1970
         persist()
     }
 
@@ -779,6 +780,7 @@ extension AppModel {
         if let file = message.audioFile { vault.deleteBlob(file) }
         if let file = message.mediaFile { vault.deleteBlob(file) }
         messages.removeAll { $0.id == message.id }
+        deletedMessageTombstones[message.id] = Date().timeIntervalSince1970
         persist()
     }
 

@@ -361,7 +361,7 @@ struct KozAlanStoryInviteView: View {
             rooms: alan.chatRooms.isEmpty ? alan.rooms.count : alan.chatRooms.count,
             icon: styled.iconJPEG.flatMap { UIImage(data: $0) },
             coverImage: styled.coverJPEG.flatMap { UIImage(data: $0) },
-            coverJPEG: styled.coverJPEG,
+            coverJPEG: model.displayedAlanCover(styled) ?? styled.coverJPEG,
             iconJPEG: styled.iconJPEG,
             character: styled.sparkAvatarCharacter,
             cardStyle: SparkInviteCardStyle.resolvedForDisplay(cardStyle: styled.inviteCardStyle, alanCharacter: styled.sparkAvatarCharacter),
@@ -544,6 +544,7 @@ struct KozAlanStoryInviteView: View {
         publishError = nil
         let toWorld = world
         Task { @MainActor in
+            await model.refreshAlanCover(alan)
             guard let jpeg = render() else {
                 publishing = false
                 publishError = "Davet kartı hazırlanamadı."
@@ -640,6 +641,7 @@ struct KozStoryInviteCard: View {
             initial: String(name.prefix(1)).uppercased(),
             iconJPEG: iconJPEG ?? icon?.jpegData(compressionQuality: 0.85),
             coverJPEG: coverJPEG ?? coverImage?.jpegData(compressionQuality: 0.85),
+            coverObjectID: nil,
             sparkAvatarCharacter: character,
             sparkFrameStyle: frameStyle,
             sparkCardStyle: cardStyle,
