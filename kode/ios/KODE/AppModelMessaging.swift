@@ -87,16 +87,23 @@ extension AppModel {
         }
     }
 
-    func saveDraft(_ text: String, threadID: String) {
+    func saveDraft(_ text: String, threadID: String, immediate: Bool = false) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var changed = false
         if trimmed.isEmpty {
-            guard chatDrafts[threadID] != nil else { return }
-            chatDrafts.removeValue(forKey: threadID)
-        } else {
-            guard chatDrafts[threadID] != text else { return }
+            if chatDrafts[threadID] != nil {
+                chatDrafts.removeValue(forKey: threadID)
+                changed = true
+            }
+        } else if chatDrafts[threadID] != text {
             chatDrafts[threadID] = text
+            changed = true
         }
-        persist()
+        if immediate || (changed && trimmed.isEmpty) {
+            flushDraftPersist()
+        } else if changed {
+            scheduleDraftPersist()
+        }
     }
 
     func forward(_ message: ChatMessage, to contact: Contact) {

@@ -221,6 +221,32 @@ final class KODEAppTests: XCTestCase {
         XCTAssertEqual(decoded?.epoch, 2)
     }
 
+    @MainActor
+    func testDraftSavesCoalesceUntilPauseOrFlush() async {
+        let model = AppModel()
+        let thread = "draft-coalesce-test"
+        model.chatDrafts.removeValue(forKey: thread)
+        model.flushPersist()
+        let before = model.persistScheduleCount
+        for index in 1...12 {
+            model.saveDraft("taslak \(index)", threadID: thread)
+        }
+        XCTAssertEqual(model.chatDrafts[thread], "taslak 12")
+        XCTAssertEqual(model.persistScheduleCount, before)
+        XCTAssertNotEqual(model.vault.load()?.chatDrafts[thread], "taslak 12")
+        try? await Task.sleep(nanoseconds: 700_000_000)
+        XCTAssertGreaterThan(model.persistScheduleCount, before)
+        XCTAssertEqual(model.vault.load()?.chatDrafts[thread], "taslak 12")
+
+        let afterPause = model.persistScheduleCount
+        model.saveDraft("hemen yazıldı", threadID: thread)
+        XCTAssertEqual(model.persistScheduleCount, afterPause)
+        model.flushDraftPersist()
+        XCTAssertEqual(model.vault.load()?.chatDrafts[thread], "hemen yazıldı")
+        model.saveDraft("", threadID: thread)
+        XCTAssertNil(model.vault.load()?.chatDrafts[thread])
+    }
+
     func testPendingCoverPreviewFollowsUnsavedEdit() {
         let old = Data([1, 2, 3])
         let hq = Data([9, 9, 9])

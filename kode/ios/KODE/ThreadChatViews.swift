@@ -196,7 +196,7 @@ struct ThreadChatScreen: View {
         }
         .onDisappear {
             model.leaveConversationChrome("thread:\(threadID)")
-            model.saveDraft(draftBridge.text, threadID: threadID)
+            model.saveDraft(draftBridge.text, threadID: threadID, immediate: true)
             if model.activeChatID == threadID { model.activeChatID = nil }
         }
         .toolbar(.hidden, for: .tabBar)

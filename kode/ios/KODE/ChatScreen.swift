@@ -131,7 +131,7 @@ struct ChatScreen: View {
         }
         .onDisappear {
             model.leaveConversationChrome("chat:\(contact.id)")
-            model.saveDraft(draftBridge.text, threadID: contact.id)
+            model.saveDraft(draftBridge.text, threadID: contact.id, immediate: true)
             model.activeChatID = nil
         }
         .onChange(of: pickerItems) { _, items in

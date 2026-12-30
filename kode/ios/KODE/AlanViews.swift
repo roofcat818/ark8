@@ -1159,6 +1159,7 @@ struct AlanRoomChatScreen: View {
             .onDisappear {
                 if !embedded { model.leaveConversationChrome("alan:\(threadID)") }
                 if model.activeChatID == threadID { model.activeChatID = nil }
+                model.saveDraft(draftBridge.text, threadID: threadID, immediate: true)
                 model.markChatRead(threadID)
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in

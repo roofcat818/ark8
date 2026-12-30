@@ -412,6 +412,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     var cryptoTail: Task<Void, Never>?
     private let persistQueue = DispatchQueue(label: "app.kode.persist", qos: .utility)
     private var persistWork: DispatchWorkItem?
+    private var draftPersistTask: Task<Void, Never>?
+    var persistScheduleCount = 0
     private var presenceTimer: Timer?
     private var heartbeatTimer: Timer?
     private var lastUserActivity = Date()
@@ -743,7 +745,26 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
     }
 
+    func scheduleDraftPersist() {
+        draftPersistTask?.cancel()
+        draftPersistTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 450_000_000)
+            guard !Task.isCancelled, let self else { return }
+            self.draftPersistTask = nil
+            self.persist()
+            self.flushPersist()
+        }
+    }
+
+    func flushDraftPersist() {
+        draftPersistTask?.cancel()
+        draftPersistTask = nil
+        persist()
+        flushPersist()
+    }
+
     func persist() {
+        persistScheduleCount += 1
         guard !vault.storeUnreadable else { return }
         let snapshot = SecureVault.Snapshot(
             contacts: contacts,
@@ -971,7 +992,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 self.heartbeatTimer?.invalidate()
                 self.backgroundedAt = Date()
                 self.refreshPresenceLifecycle()
-                self.flushPersist()
+                self.flushDraftPersist()
                 if self.callScreenOn { ScreenShareIPC.beatHeartbeat() }
                 self.syncBackupInBackground()
                 self.nowPlayingManager.flushBeforeSuspend()
