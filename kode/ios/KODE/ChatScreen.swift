@@ -424,7 +424,6 @@ struct ChatScreen: View {
         .frame(maxWidth: .infinity)
         .background(Koz.surface)
         .kozChrome(.bottom)
-        .opacity(1)
     }
 
     private func nearingExpiry(_ message: ChatMessage) -> Bool {
@@ -593,7 +592,7 @@ struct ChatScreen: View {
                     } label: {
                         HStack(spacing: 8) {
                             Capsule().fill(Koz.apricot).frame(width: 3)
-                            KODEEmojiText(quote.contains("[[kode:") ? "Mesaj" : quote, size: 12, relativeTo: .caption)
+                            KODEEmojiText(quote, size: 12, relativeTo: .caption)
                                 .font(KozFont.body(12, relativeTo: .caption))
                                 .foregroundStyle(Koz.muted)
                                 .lineLimit(2)

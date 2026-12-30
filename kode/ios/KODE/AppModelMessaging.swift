@@ -949,7 +949,7 @@ extension AppModel {
             if usesSparkAvatar(contact: contact) {
                 playNudgeBurst(from: contact)
             } else {
-                playClassicNudge(spark: false)
+                playClassicNudge(spark: false, from: contact, received: true)
             }
             let shown = contact.id
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
@@ -996,8 +996,8 @@ extension AppModel {
         let duration: TimeInterval = 2.55
         if !chatMuted {
             haptics.playThunder()
+            haptics.thunderStrikes()
         }
-        haptics.thunderStrikes()
         let shownSender: String
         if let ch = effectiveChar {
             shownSender = contact.id != kodeID ? contact.shownName : (profile.displayName.isEmpty ? ch.displayName : profile.displayName)

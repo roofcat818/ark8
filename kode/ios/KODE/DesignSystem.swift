@@ -1562,6 +1562,7 @@ enum ChatPreview {
         if ChatRenderRules.isVoiceMedia(text) { return "Ses İzi" }
         if let sticker = KODEStickerWire.parseAny(text) { return sticker.caption }
         if let stickerPreview = KODEStickerWire.previewText(for: text) { return stickerPreview }
+        if text.contains("[[kode:sticker:") { return "Çıkartma" }
         if ChatKodeLink.isRemoteMediaMessage(text) { return "GIF" }
         if MediaCard.parse(text) != nil { return "Fotoğraf" }
         if text.contains("[[kode:") { return "Mesaj" }
@@ -1848,14 +1849,20 @@ private struct BoltRNG {
 }
 
 enum LightningTorch {
+    private static var generation = 0
+
     static func blink() {
         guard UIApplication.shared.applicationState == .active else { return }
         guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized else { return }
         guard let device = AVCaptureDevice.default(for: .video), device.hasTorch, device.isTorchAvailable else { return }
+        generation += 1
+        let token = generation
         for (index, delay) in [0.12, 0.82, 1.52].enumerated() {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                guard token == generation else { return }
                 set(device, on: true)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                    guard token == generation else { return }
                     set(device, on: false)
                     if index == 2 { off() }
                 }
@@ -1864,6 +1871,7 @@ enum LightningTorch {
     }
 
     static func off() {
+        generation += 1
         guard let device = AVCaptureDevice.default(for: .video), device.hasTorch else { return }
         set(device, on: false)
     }
