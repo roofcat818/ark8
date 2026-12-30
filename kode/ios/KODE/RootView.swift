@@ -1,5 +1,32 @@
 import SwiftUI
+import UIKit
+import AVFoundation
+import Photos
+import UserNotifications
 import KODECore
+
+enum KODEPermissionPrompt {
+    static func requestUndetermined() {
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            guard settings.authorizationStatus == .notDetermined else { return }
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+                guard granted else { return }
+                DispatchQueue.main.async {
+                    UIApplication.shared.registerForRemoteNotifications()
+                }
+            }
+        }
+        if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
+            AVCaptureDevice.requestAccess(for: .audio) { _ in }
+        }
+        if AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined {
+            AVCaptureDevice.requestAccess(for: .video) { _ in }
+        }
+        if PHPhotoLibrary.authorizationStatus(for: .readWrite) == .notDetermined {
+            PHPhotoLibrary.requestAuthorization(for: .readWrite) { _ in }
+        }
+    }
+}
 
 struct RootView: View {
     @EnvironmentObject var model: AppModel
@@ -129,6 +156,10 @@ struct RootView: View {
             }
         }
         .tint(model.palette.accent)
+        .onAppear { if model.onboarded { KODEPermissionPrompt.requestUndetermined() } }
+        .onChange(of: model.onboarded) { _, ready in
+            if ready { KODEPermissionPrompt.requestUndetermined() }
+        }
         .animation(KODEMotion.snap, value: model.onboarded)
         .animation(KODEMotion.snap, value: model.locked)
         .animation(KODEMotion.dissolve, value: model.dissolving)
