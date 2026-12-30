@@ -383,9 +383,15 @@ struct WorldStoryViewer: View {
                         .foregroundStyle(Color(hex: "FFB36B"))
                     Text("·")
                         .foregroundStyle(.white.opacity(0.45))
-                    Text(FeedTTLLabel.text(kind: "story", expiresAt: story.expiresAt))
+                    TimelineView(.periodic(from: .now, by: 30)) { context in
+                        Text(
+                            model.isOwnWorldStory(story)
+                                ? FeedTTLLabel.authorRemaining(expiresAt: story.expiresAt, now: context.date)
+                                : FeedTTLLabel.text(kind: "story", expiresAt: story.expiresAt, now: context.date)
+                        )
                         .font(.caption2.weight(.medium))
                         .foregroundStyle(Color(hex: "F5B544"))
+                    }
                 }
             }
             Spacer(minLength: 4)

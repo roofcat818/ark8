@@ -129,6 +129,15 @@ public enum FeedTTLLabel {
         if hours > 0 { return "\(hours) sa sonra silinir" }
         return "\(max(1, minutes)) dk sonra silinir"
     }
+
+    /// Author-facing remaining time on their own story, e.g. "5 sa kaldı".
+    public static func authorRemaining(expiresAt: Date, now: Date = Date()) -> String {
+        let remain = max(0, expiresAt.timeIntervalSince(now))
+        let hours = Int(remain) / 3600
+        let minutes = (Int(remain) % 3600) / 60
+        if hours > 0 { return "\(hours) sa kaldı" }
+        return "\(max(1, minutes)) dk kaldı"
+    }
 }
 
 public struct RosterSummary: Equatable, Sendable {

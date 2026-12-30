@@ -1761,6 +1761,26 @@ extension AppModel {
         sendAlanRoomText(KODEStickerWire.encode(sticker), alan: alan, room: room, replyTo: replyTo)
     }
 
+    /// Oldest still-live story authored by this account, if any.
+    var ownActiveStory: KodeFeedItem? {
+        feedItems
+            .filter { $0.kind == "story" && !$0.isExpired && $0.authorID == kodeID }
+            .sorted { $0.createdAt < $1.createdAt }
+            .first
+    }
+
+    /// Opens the author's own story viewer from an avatar mark outside the feed.
+    func openOwnActiveStory() {
+        guard let story = ownActiveStory else { return }
+        showFeedActivity = false
+        showWorldViewer = false
+        worldHubSection = .feed
+        selectedTab = 2
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            NotificationCenter.default.post(name: Notification.Name("kode.openFeed"), object: story.id)
+        }
+    }
+
     func ownFeedAuthorName() -> String {
         FeedAuthorName.shown(
             authorID: kodeID,

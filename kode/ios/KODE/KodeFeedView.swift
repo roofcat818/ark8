@@ -235,6 +235,12 @@ struct KodeFeedView: View {
                     staticRender: true
                 )
                 .allowsHitTesting(false)
+                .overlay(alignment: .topLeading) {
+                    if ownActiveStory != nil {
+                        OwnStorySparkMark(side: 16)
+                            .offset(x: -3, y: -2)
+                    }
+                }
                 Text("Sen")
                     .font(KODEType.micro.weight(ownActiveStory != nil ? .semibold : .medium))
                     .foregroundStyle(ownActiveStory != nil ? model.palette.text : model.palette.secondary)
@@ -2029,9 +2035,17 @@ struct StoryViewer: View {
                                 }
                             }
                             HStack(spacing: 6) {
-                                Text(WorldStories.relativeAgeTurkish(createdAt: live.createdAt))
-                                    .font(.caption2)
-                                    .foregroundStyle(.white.opacity(0.72))
+                                if live.authorID == model.kodeID {
+                                    TimelineView(.periodic(from: .now, by: 30)) { context in
+                                        Text(FeedTTLLabel.authorRemaining(expiresAt: live.expiresAt, now: context.date))
+                                            .font(.caption2.weight(.semibold))
+                                            .foregroundStyle(Color(hex: "F5B544"))
+                                    }
+                                } else {
+                                    Text(WorldStories.relativeAgeTurkish(createdAt: live.createdAt))
+                                        .font(.caption2)
+                                        .foregroundStyle(.white.opacity(0.72))
+                                }
                                 if live.isCloseFriendsStory {
                                     StoryCloseFriendsBadge()
                                 }

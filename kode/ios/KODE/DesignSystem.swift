@@ -868,6 +868,49 @@ struct KAvatar: View {
     }
 }
 
+/// Small story-card spark tucked on an avatar corner. Not a ring, so it stays
+/// clear of avatar frames, the presence dot, and the level badge.
+struct OwnStorySparkMark: View {
+    var side: CGFloat = 16
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: side * 0.28, style: .continuous)
+                .fill(Color(hex: "141018"))
+            RoundedRectangle(cornerRadius: side * 0.28, style: .continuous)
+                .stroke(KODESparkPalette.prismGradient, lineWidth: max(1, side * 0.08))
+            SparkEmblemShape(pinch: 0.16)
+                .fill(KODESparkPalette.prismGradient)
+                .frame(width: side * 0.58, height: side * 0.58)
+        }
+        .frame(width: side * 0.86, height: side)
+        .shadow(color: KODESparkPalette.pink.opacity(0.55), radius: 2.5, y: 0.5)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Tappable own-story mark. Place it outside the avatar's own button so the
+/// avatar can keep opening the profile.
+struct OwnStorySparkButton: View {
+    @EnvironmentObject var model: AppModel
+    var side: CGFloat = 16
+
+    var body: some View {
+        if model.ownActiveStory != nil {
+            Button {
+                KODEHaptics.tap()
+                model.openOwnActiveStory()
+            } label: {
+                OwnStorySparkMark(side: side)
+                    .frame(width: max(28, side + 12), height: max(28, side + 12))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Hikâyeni aç")
+        }
+    }
+}
+
 struct KListRow<Trailing: View>: View {
     @EnvironmentObject var model: AppModel
     let title: String

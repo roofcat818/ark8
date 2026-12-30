@@ -352,25 +352,29 @@ struct KODEPersistentTopBar: View {
                 .accessibilityLabel("Durum: \(status.pillLabel), değiştir")
             }
             .frame(width: width <= 320 ? 36 : (compact ? 78 : 96))
-            Button { openProfile() } label: {
-                HStack(spacing: 4) {
-                    KAvatar(name: model.ownFeedAuthorName(), personID: model.kodeID, size: headerAvatarSide, animated: true)
-                        .allowsHitTesting(false)
-                    if width <= 320 {
-                        KozLevelBadge(
-                            level: model.questState.level,
-                            size: 16,
-                            character: model.activeSparkCharacter,
-                            animated: false,
-                            themeIndependent: true
-                        )
+            ZStack(alignment: .topLeading) {
+                Button { openProfile() } label: {
+                    HStack(spacing: 4) {
+                        KAvatar(name: model.ownFeedAuthorName(), personID: model.kodeID, size: headerAvatarSide, animated: true)
+                            .allowsHitTesting(false)
+                        if width <= 320 {
+                            KozLevelBadge(
+                                level: model.questState.level,
+                                size: 16,
+                                character: model.activeSparkCharacter,
+                                animated: false,
+                                themeIndependent: true
+                            )
+                        }
                     }
+                    .frame(height: headerAvatarSide + 4)
+                    .contentShape(Rectangle())
                 }
-                .frame(height: headerAvatarSide + 4)
-                .contentShape(Rectangle())
+                .buttonStyle(.plain)
+                .accessibilityLabel("Profil kartım, seviye \(model.questState.level)")
+                OwnStorySparkButton(side: 13)
+                    .offset(x: -7, y: -5)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Profil kartım, seviye \(model.questState.level)")
         }
         .padding(.leading, 10)
         .padding(.trailing, 5)

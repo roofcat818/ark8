@@ -359,6 +359,10 @@ struct SettingsHubView: View {
                             showsSavedScene: true
                         )
                     }
+                    .overlay(alignment: .topLeading) {
+                        OwnStorySparkButton(side: 18)
+                            .offset(x: -4, y: -2)
+                    }
                     NavigationLink {
                         IdentityProfileSettings()
                     } label: {
@@ -396,6 +400,10 @@ struct SettingsHubView: View {
                     ZStack(alignment: .bottomTrailing) {
                         ProfileCardAvatarButton(personID: model.kodeID, plainSize: 88) {
                             ProfileAvatarView(size: 88)
+                        }
+                        .overlay(alignment: .topLeading) {
+                            OwnStorySparkButton(side: 16)
+                                .offset(x: -4, y: -2)
                         }
                         NavigationLink {
                             IdentityProfileSettings()

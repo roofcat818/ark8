@@ -1578,6 +1578,8 @@ final class KODECoreTests: XCTestCase {
         let now = Date(timeIntervalSince1970: 1_000)
         XCTAssertEqual(FeedTTLLabel.text(kind: "post", expiresAt: now.addingTimeInterval(3 * 3600), now: now), "3 sa sonra silinir")
         XCTAssertEqual(FeedTTLLabel.text(kind: "story", expiresAt: now.addingTimeInterval(90), now: now), "1 dk sonra silinir")
+        XCTAssertEqual(FeedTTLLabel.authorRemaining(expiresAt: now.addingTimeInterval(5 * 3600 + 120), now: now), "5 sa kaldı")
+        XCTAssertEqual(FeedTTLLabel.authorRemaining(expiresAt: now.addingTimeInterval(90), now: now), "1 dk kaldı")
     }
 
     func testCallAudioRouteLogic() {
