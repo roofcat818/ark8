@@ -145,7 +145,7 @@ struct AlanCanliSahneView: View {
                 }
             }
             if model.pendingAlanSettingsID == id {
-                showSettings = true
+                showOverview = true
                 model.pendingAlanSettingsID = nil
             }
         }
@@ -502,11 +502,6 @@ struct AlanCanliSahneView: View {
                 .buttonStyle(KODEPressButtonStyle())
                 .accessibilityLabel("Alan Kodi")
             }
-            Button { showSettings = true } label: {
-                KozIconTile(icon: "ellipsis", side: 34)
-            }
-            .buttonStyle(KODEPressButtonStyle())
-            .accessibilityLabel("Oda ayarları")
         }
     }
 
@@ -1505,6 +1500,12 @@ struct AlanGenelBakisSheet: View {
     @State private var showAllMembers = false
     @State private var roomToDelete: KodeAlanRoom?
     @State private var swipedRoomID: String?
+    @State private var editingIdentity = false
+    @State private var nameDraft = ""
+    @State private var detailDraft = ""
+    @State private var photoEditorOpen = false
+    @State private var renameRoom: KodeAlanRoom?
+    @State private var renameDraft = ""
 
     private var liveAlan: KodeAlan {
         model.alanlar.first(where: { $0.id == alan.id }) ?? alan
@@ -1517,23 +1518,19 @@ struct AlanGenelBakisSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                if liveAlan.coverJPEG != nil {
-                    coverBanner
-                    header
-                        .padding(.horizontal, 16)
-                        .offset(y: -22)
-                        .padding(.bottom, -10)
-                }
+                coverBanner
+                header
+                    .padding(.horizontal, 16)
+                    .offset(y: -22)
+                    .padding(.bottom, -10)
                 VStack(alignment: .leading, spacing: 18) {
-                    if liveAlan.coverJPEG == nil {
-                        header
-                    }
                     roomsSection
                     membersSection
+                    AlanSettingsView(alanID: liveAlan.id, embedded: true, photoEditorOpen: $photoEditorOpen)
                 }
                 .padding(.horizontal, 16)
             }
-            .padding(.top, liveAlan.coverJPEG == nil ? 22 : 0)
+            .padding(.top, 0)
             .padding(.bottom, 20)
         }
         .background(Koz.surface.ignoresSafeArea())
@@ -1543,6 +1540,19 @@ struct AlanGenelBakisSheet: View {
         .sheet(isPresented: $showAllMembers) {
             AlanSahneMembersSheet(alan: liveAlan)
                 .environmentObject(model)
+        }
+        .onAppear {
+            nameDraft = liveAlan.name
+            detailDraft = liveAlan.detail
+        }
+        .onDisappear { saveIdentityIfNeeded() }
+        .alert("Odayı yeniden adlandır", isPresented: Binding(get: { renameRoom != nil }, set: { if !$0 { renameRoom = nil } })) {
+            TextField("Oda adı", text: $renameDraft)
+            Button("Kaydet") {
+                if let renameRoom { model.renameAlanRoom(alanID: liveAlan.id, roomID: renameRoom.id, name: renameDraft) }
+                renameRoom = nil
+            }
+            Button("Vazgeç", role: .cancel) { renameRoom = nil }
         }
         .alert(
             "Odayı sil",
@@ -1574,6 +1584,8 @@ struct AlanGenelBakisSheet: View {
                     .frame(maxWidth: .infinity)
                     .frame(height: height, alignment: .top)
                     .clipped()
+            } else {
+                LinearGradient(colors: [Koz.raised, Koz.surface, Koz.ink], startPoint: .topLeading, endPoint: .bottomTrailing)
             }
             LinearGradient(
                 colors: [.clear, Koz.surface.opacity(0.55), Koz.surface],
@@ -1598,22 +1610,66 @@ struct AlanGenelBakisSheet: View {
     }
 
     private var header: some View {
-        HStack(spacing: 12) {
-            AlanFramedAvatar(alan: liveAlan, size: 56)
+        HStack(alignment: .top, spacing: 12) {
+            Button {
+                if isAdmin { photoEditorOpen = true }
+            } label: {
+                AlanFramedAvatar(alan: liveAlan, size: 56)
+            }
+            .buttonStyle(.plain)
+            .disabled(!isAdmin)
+            .accessibilityLabel(isAdmin ? "Avatarı değiştir" : liveAlan.name)
             VStack(alignment: .leading, spacing: 3) {
-                Text(liveAlan.name)
-                    .font(KozFont.display(20))
-                    .foregroundStyle(Koz.paper)
-                    .lineLimit(2)
-                Text("\(liveAlan.chatRooms.count) oda · \(liveAlan.members.count) üye · \(seatedTotal) kişi masada")
-                    .font(KozFont.body(12, relativeTo: .caption))
-                    .foregroundStyle(Koz.muted)
+                if editingIdentity, isAdmin {
+                    TextField("Ad", text: $nameDraft)
+                        .font(KozFont.display(20))
+                    TextField("Açıklama", text: $detailDraft, axis: .vertical)
+                        .font(KozFont.body(13, relativeTo: .caption))
+                    Button("Kaydet") { saveIdentityIfNeeded() }
+                        .font(.caption.weight(.semibold))
+                } else {
+                    Text(liveAlan.name)
+                        .font(KozFont.display(20))
+                        .foregroundStyle(Koz.paper)
+                        .lineLimit(2)
+                    Text(liveAlan.detail.isEmpty ? "\(liveAlan.chatRooms.count) oda · \(liveAlan.members.count) üye · \(seatedTotal) kişi masada" : liveAlan.detail)
+                        .font(KozFont.body(12, relativeTo: .caption))
+                        .foregroundStyle(Koz.muted)
+                        .lineLimit(2)
+                }
             }
             Spacer(minLength: 6)
-            if liveAlan.coverJPEG == nil {
-                KCloseButton { dismiss() }
+            if isAdmin {
+                Button {
+                    if editingIdentity { saveIdentityIfNeeded() }
+                    editingIdentity.toggle()
+                } label: {
+                    Image(systemName: editingIdentity ? "checkmark" : "pencil")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(Koz.apricot)
+                        .frame(width: 32, height: 32)
+                }
+                .accessibilityLabel(editingIdentity ? "Kaydet" : "Adı ve açıklamayı düzenle")
             }
         }
+    }
+
+    private func saveIdentityIfNeeded() {
+        guard isAdmin else { return }
+        let name = nameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        guard name != liveAlan.name || detailDraft != liveAlan.detail else { return }
+        model.updateAlanProfile(
+            alanID: liveAlan.id,
+            name: name,
+            detail: detailDraft,
+            iconJPEG: liveAlan.iconJPEG,
+            iconStyle: liveAlan.iconStyle,
+            coverJPEG: liveAlan.coverJPEG,
+            iconFrameStyle: liveAlan.iconFrameStyle,
+            inviteCardStyle: liveAlan.inviteCardStyle
+        )
+        editingIdentity = false
     }
 
     private var roomsSection: some View {
@@ -1627,6 +1683,12 @@ struct AlanGenelBakisSheet: View {
                             .font(KozFont.body(12.5, weight: .semibold, relativeTo: .caption))
                             .foregroundStyle(Koz.apricot)
                     }
+                    .buttonStyle(.plain)
+                    Button("Ses") {
+                        model.addAlanRoom(alanID: liveAlan.id, name: "Ses", kind: "voice")
+                    }
+                    .font(KozFont.body(12.5, weight: .semibold, relativeTo: .caption))
+                    .foregroundStyle(Koz.apricot)
                     .buttonStyle(.plain)
                 }
             }
@@ -1650,11 +1712,34 @@ struct AlanGenelBakisSheet: View {
                 }
             }
             VStack(spacing: 0) {
-                ForEach(Array(liveAlan.chatRooms.enumerated()), id: \.element.id) { index, room in
+                ForEach(Array(liveAlan.rooms.enumerated()), id: \.element.id) { index, room in
                     if index > 0 {
                         Rectangle().fill(Koz.line).frame(height: 1)
                     }
-                    deletableRoomRow(room)
+                    HStack(spacing: 0) {
+                        deletableRoomRow(room)
+                        if liveAlan.canModerate(model.kodeID) {
+                            VStack(spacing: 0) {
+                                Button { model.shiftAlanRoom(alanID: liveAlan.id, roomID: room.id, delta: -1) } label: {
+                                    Image(systemName: "chevron.up").font(.system(size: 11, weight: .bold)).frame(width: 28, height: 22)
+                                }
+                                .disabled(index == 0)
+                                Button { model.shiftAlanRoom(alanID: liveAlan.id, roomID: room.id, delta: 1) } label: {
+                                    Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).frame(width: 28, height: 22)
+                                }
+                                .disabled(index == liveAlan.rooms.count - 1)
+                            }
+                            .foregroundStyle(Koz.muted)
+                        }
+                    }
+                    .contextMenu {
+                        if isAdmin {
+                            Button("Yeniden adlandır") {
+                                renameDraft = room.name
+                                renameRoom = room
+                            }
+                        }
+                    }
                 }
             }
             .background(Koz.layer)
@@ -1699,8 +1784,10 @@ struct AlanGenelBakisSheet: View {
         let unread = selected ? 0 : model.roomUnreadCount(alanID: liveAlan.id, roomID: room.id)
         return HStack(spacing: 8) {
             Button {
-                selectedRoomID = room.id
-                dismiss()
+                if !room.isVoice {
+                    selectedRoomID = room.id
+                    dismiss()
+                }
             } label: {
                 HStack(spacing: 12) {
                     KozRoomGlyph(size: 17, active: selected)

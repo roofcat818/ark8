@@ -251,6 +251,7 @@ struct AlanDetailView: View {
     @State private var summaries: [String: RosterSummary] = [:]
     @State private var showVoiceDebug = false
     @State private var showSettings = false
+    @State private var showOverview = false
     @State private var showFriendInvite = false
     @State private var showMembersMenu = false
 
@@ -334,7 +335,7 @@ struct AlanDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                Button { showSettings = true } label: {
+                Button { showOverview = true } label: {
                     HStack(spacing: 8) {
                         if let alan {
                             AlanIconView(alan: alan, size: 28)
@@ -370,13 +371,15 @@ struct AlanDetailView: View {
         .onAppear {
             model.viewingAlanID = alanID
             model.viewingAlanDetail = true
-            if model.pendingAlanSettingsID == alanID { showSettings = true }
+            if model.pendingAlanSettingsID == alanID { showOverview = true }
         }
         .onDisappear {
             model.viewingAlanDetail = false
         }
-        .sheet(isPresented: $showSettings) {
-            AlanSettingsView(alanID: alanID)
+        .sheet(isPresented: $showOverview) {
+            if let alan {
+                AlanGenelBakisSheet(alan: alan, summaries: summaries, selectedRoomID: selectedRoomID ?? .constant(nil))
+            }
         }
         .sheet(isPresented: $showFriendInvite) {
             if let alan {
@@ -1781,39 +1784,94 @@ struct AlanSettingsView: View {
     @State private var confirmDelete = false
     @State private var profileSaved = false
     @State private var showAlanKodi = false
+    var embedded = false
+    @Binding var photoEditorOpen: Bool
+
+    init(alanID: String, embedded: Bool = false, photoEditorOpen: Binding<Bool> = .constant(false)) {
+        self.alanID = alanID
+        self.embedded = embedded
+        _photoEditorOpen = photoEditorOpen
+    }
 
     private var alan: KodeAlan? { model.alanlar.first(where: { $0.id == alanID }) }
     private var isAdmin: Bool { alan?.canAdminister(model.kodeID) == true }
     private var canModerate: Bool { alan?.canModerate(model.kodeID) == true }
 
     var body: some View {
+        if embedded {
+            settingsBody
+        } else {
+            NavigationStack { settingsBody }
+        }
+    }
+
+    private var alanPhotoEditor: some View {
         NavigationStack {
             ScrollView {
-                if let alan {
-                    VStack(alignment: .leading, spacing: 0) {
-                        identityPreview(alan)
-                        genelCard(alan)
-                        identityEditor(alan)
-                        roomsCard(alan)
-                        notifyCard(alan)
-                        dangerCard(alan)
-                        alanKodiCard(alan)
-                    }
-                    .padding(.vertical, 12)
-                } else {
-                    KODEEmptyState(icon: "square.grid.2x2", title: "Alan bulunamadı", detail: "Bu alan artık bu cihazda yok.")
-                }
+                if let alan { alanPhotoCard(alan) }
             }
             .background(KozBackdrop())
-            .navigationTitle("Alan ayarları")
+            .navigationTitle("Avatar")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { KCloseButton() }
+                ToolbarItem(placement: .confirmationAction) {
+                    KODESaveButton(saved: profileSaved) { saveProfile() }
+                }
+                ToolbarItem(placement: .cancellationAction) {
+                    KCloseButton { photoEditorOpen = false }
+                }
+            }
+        }
+    }
+
+    private var settingsScroll: some View {
+        ScrollView {
+            if let alan {
+                VStack(alignment: .leading, spacing: 0) {
+                    if !embedded {
+                        identityPreview(alan)
+                        genelCard(alan)
+                    }
+                    identityEditor(alan)
+                    if !embedded { roomsCard(alan) }
+                    DisclosureGroup("Bildirimler") { notifyCard(alan) }
+                        .padding(.horizontal, 16)
+                    DisclosureGroup("Alan Kodi") { alanKodiCard(alan) }
+                        .padding(.horizontal, 16)
+                    DisclosureGroup("Alan işlemleri") { dangerCard(alan) }
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 12)
+                }
+                .padding(.vertical, embedded ? 0 : 12)
+            } else {
+                KODEEmptyState(icon: "square.grid.2x2", title: "Alan bulunamadı", detail: "Bu alan artık bu cihazda yok.")
+            }
+        }
+    }
+
+    private var settingsBody: some View {
+        settingsAlerts(settingsBase)
+    }
+
+    private var settingsBase: some View {
+        settingsDraftWatch(settingsChrome)
+    }
+
+    private var settingsChrome: some View {
+            settingsScroll
+            .background {
+                if embedded { Color.clear } else { KozBackdrop() }
+            }
+            .navigationTitle(embedded ? "" : "Alan ayarları")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if !embedded {
+                    ToolbarItem(placement: .topBarTrailing) { KCloseButton() }
+                }
                 if isAdmin {
                     ToolbarItem(placement: .confirmationAction) {
                         KODESaveButton(saved: profileSaved) {
-                            model.updateAlanProfile(alanID: alanID, name: nameDraft, detail: detailDraft, iconJPEG: iconJPEG, iconStyle: iconStyle, coverJPEG: coverJPEG, iconFrameStyle: frameStyleRaw, inviteCardStyle: inviteCardStyleRaw)
-                            profileSaved = true
+                            saveProfile()
                         }
                     }
                 }
@@ -1822,6 +1880,14 @@ struct AlanSettingsView: View {
                 load()
                 model.syncAlanKodi()
             }
+            .onDisappear { if embedded, isAdmin, !profileSaved { saveProfile() } }
+            .sheet(isPresented: $photoEditorOpen) {
+                alanPhotoEditor
+            }
+    }
+
+    private func settingsDraftWatch<V: View>(_ content: V) -> some View {
+        content
             .onChange(of: nameDraft) { _, _ in profileSaved = false }
             .onChange(of: detailDraft) { _, _ in profileSaved = false }
             .onChange(of: iconJPEG) { _, _ in profileSaved = false }
@@ -1835,6 +1901,10 @@ struct AlanSettingsView: View {
             .onChange(of: coverPickerItem) { _, item in
                 Task { await loadCover(item) }
             }
+    }
+
+    private func settingsAlerts<V: View>(_ content: V) -> some View {
+        content
             .alert("Oda ekle", isPresented: $showAddRoom) {
                 TextField("Oda adı", text: $roomName)
                 Button("Ekle") {
@@ -1864,33 +1934,57 @@ struct AlanSettingsView: View {
             .sheet(isPresented: $showAlanKodi) {
                 AlanKodiChatView(alanID: alanID)
             }
+            .modifier(AlanSettingsDialogs(
+                pendingKick: $pendingKick,
+                confirmLeave: $confirmLeave,
+                confirmDelete: $confirmDelete,
+                selectedMember: $selectedMember,
+                alan: alan,
+                onKick: { member in model.kickAlanMember(member.id, alan: memberAlan(member)) },
+                onLeave: { if let alan { model.leaveAlan(alan) }; dismiss() },
+                onDelete: { if let alan { model.destroyAlan(alan) }; dismiss() }
+            ))
+    }
+
+    private func memberAlan(_ member: GroupMember) -> KodeAlan {
+        alan ?? KodeAlan(id: alanID, name: "", key: Data(), inviteCode: "", members: [member], rooms: [], createdAt: Date())
+    }
+}
+
+private struct AlanSettingsDialogs: ViewModifier {
+    @Binding var pendingKick: GroupMember?
+    @Binding var confirmLeave: Bool
+    @Binding var confirmDelete: Bool
+    @Binding var selectedMember: GroupMember?
+    var alan: KodeAlan?
+    var onKick: (GroupMember) -> Void
+    var onLeave: () -> Void
+    var onDelete: () -> Void
+
+    func body(content: Content) -> some View {
+        content
             .confirmationDialog("Üyeyi çıkar", isPresented: Binding(get: { pendingKick != nil }, set: { if !$0 { pendingKick = nil } }), titleVisibility: .visible) {
                 Button("Çıkar", role: .destructive) {
-                    if let member = pendingKick, let alan { model.kickAlanMember(member.id, alan: alan) }
+                    if let member = pendingKick { onKick(member) }
                     pendingKick = nil
                     selectedMember = nil
                 }
                 Button("Vazgeç", role: .cancel) { pendingKick = nil }
             }
             .confirmationDialog("Alan'dan ayrıl", isPresented: $confirmLeave, titleVisibility: .visible) {
-                Button("Ayrıl", role: .destructive) {
-                    if let alan { model.leaveAlan(alan) }
-                    dismiss()
-                }
+                Button("Ayrıl", role: .destructive) { onLeave() }
                 Button("Vazgeç", role: .cancel) {}
             }
             .confirmationDialog("Alan'ı sil", isPresented: $confirmDelete, titleVisibility: .visible) {
-                Button("Sil", role: .destructive) {
-                    if let alan { model.destroyAlan(alan) }
-                    dismiss()
-                }
+                Button("Sil", role: .destructive) { onDelete() }
                 Button("Vazgeç", role: .cancel) {}
             }
-        }
     }
+}
 
+extension AlanSettingsView {
     @ViewBuilder
-    private func alanKodiCard(_ alan: KodeAlan) -> some View {
+    func alanKodiCard(_ alan: KodeAlan) -> some View {
         if isAdmin || (canModerate && model.alanKodiEnabled(alan.id)) {
             KODEGroupedCard(title: "Alan Kodi") {
                 VStack(alignment: .leading, spacing: 10) {
@@ -1982,10 +2076,25 @@ struct AlanSettingsView: View {
 
     private func identityEditor(_ alan: KodeAlan) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            alanPhotoCard(alan)
-            alanCoverCard(alan)
-            alanFrameCard(alan)
+            if !embedded { alanPhotoCard(alan) }
+            if embedded {
+                DisclosureGroup("Kapak") { alanCoverCard(alan) }
+                    .padding(.horizontal, 16)
+                DisclosureGroup("Davet kartı çerçevesi") { alanFrameCard(alan) }
+                    .padding(.horizontal, 16)
+            } else {
+                alanCoverCard(alan)
+                alanFrameCard(alan)
+            }
         }
+    }
+
+    private func saveProfile() {
+        guard let alan else { return }
+        let name = embedded ? alan.name : nameDraft
+        let detail = embedded ? alan.detail : detailDraft
+        model.updateAlanProfile(alanID: alanID, name: name, detail: detail, iconJPEG: iconJPEG, iconStyle: iconStyle, coverJPEG: coverJPEG, iconFrameStyle: frameStyleRaw, inviteCardStyle: inviteCardStyleRaw)
+        profileSaved = true
     }
 
     /// Alan photo + animated Alan avatar. Visible to every member; only admins can change it.
