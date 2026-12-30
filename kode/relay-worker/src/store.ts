@@ -18,6 +18,7 @@ export interface StoredEnvelope {
   blob: Uint8Array;
   storedAt: number;
   expiresAt: number;
+  soft?: boolean;
 }
 
 export interface InviteRecord {
@@ -44,23 +45,36 @@ export class RamStore {
 
   constructor(private readonly clock: Clock = systemClock) {}
 
-  putEnvelope(mailbox: string, id: string, blob: Uint8Array): StoredEnvelope | null {
-    return this.putEnvelopeDetailed(mailbox, id, blob)?.stored ?? null;
+  putEnvelope(mailbox: string, id: string, blob: Uint8Array, soft = false): StoredEnvelope | null {
+    return this.putEnvelopeDetailed(mailbox, id, blob, soft)?.stored ?? null;
   }
 
-  /** Stores mail even when the mailbox is full by dropping the oldest envelope, so a new send is never rejected. */
+  /** Keeps user mail. When full, drops the oldest low-value envelope first and never silently drops a real message. */
   putEnvelopeDetailed(
     mailbox: string,
     id: string,
     blob: Uint8Array,
-  ): { stored: StoredEnvelope; evicted: StoredEnvelope | null } | null {
+    soft = false,
+  ): { stored: StoredEnvelope; evicted: StoredEnvelope | null; droppedIncoming: boolean } | null {
     this.sweep();
     const queue = this.queues.get(mailbox) ?? [];
     const existing = queue.find((e) => e.id === id);
-    if (existing) return { stored: existing, evicted: null };
+    if (existing) return { stored: existing, evicted: null, droppedIncoming: false };
     let evicted: StoredEnvelope | null = null;
     if (queue.length >= MAX_QUEUE_PER_MAILBOX) {
-      evicted = queue.shift() ?? null;
+      const softIndex = queue.findIndex((item) => item.soft);
+      if (softIndex >= 0) {
+        evicted = queue.splice(softIndex, 1)[0] ?? null;
+      } else if (soft) {
+        const now = this.clock.now();
+        return {
+          stored: { id, mailbox, blob: blob.slice(), storedAt: now, expiresAt: now + MAX_ENVELOPE_TTL_MS, soft: true },
+          evicted: null,
+          droppedIncoming: true,
+        };
+      } else {
+        return null;
+      }
     }
     const now = this.clock.now();
     const env: StoredEnvelope = {
@@ -69,10 +83,11 @@ export class RamStore {
       blob: blob.slice(),
       storedAt: now,
       expiresAt: now + MAX_ENVELOPE_TTL_MS,
+      soft,
     };
     queue.push(env);
     this.queues.set(mailbox, queue);
-    return { stored: env, evicted };
+    return { stored: env, evicted, droppedIncoming: false };
   }
 
   list(mailbox: string, limit?: number): StoredEnvelope[] {

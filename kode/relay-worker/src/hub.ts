@@ -148,7 +148,7 @@ export class RelayHubV3 extends DurableObject<Env> {
     this.restored = true;
     const rows = await this.durable.load();
     for (const env of rows) {
-      this.store.putEnvelope(env.mailbox, env.id, env.blob);
+      this.store.putEnvelope(env.mailbox, env.id, env.blob, env.soft === true);
     }
     const invites = await this.ctx.storage.list<{ blob: Uint8Array; expiresAt: number }>({ prefix: "alan:" });
     const now = Date.now();
@@ -386,8 +386,9 @@ export class RelayHubV3 extends DurableObject<Env> {
           this.wakePollers(item.mailbox);
           continue;
         }
-        const placed = this.store.putEnvelopeDetailed(item.mailbox, item.id, item.blob);
+        const placed = this.store.putEnvelopeDetailed(item.mailbox, item.id, item.blob, item.soft);
         if (!placed) return json(429, { ok: false, c: "queue_full" });
+        if (placed.droppedIncoming) continue;
         if (placed.evicted) await this.durable.remove(placed.evicted.mailbox, placed.evicted.id);
         await this.durable.save(placed.stored);
         this.fanout(item.mailbox, item.id, item.blob);
@@ -533,7 +534,7 @@ export class RelayHubV3 extends DurableObject<Env> {
         this.handleSub(ws, attach, msg.m);
         return;
       case "put":
-        void this.handlePut(ws, msg.m, msg.id, msg.b, msg.e === true);
+        void this.handlePut(ws, msg.m, msg.id, msg.b, msg.e === true, msg.s === true);
         return;
       case "ack":
         this.store.ack(msg.m, msg.id);
@@ -673,7 +674,7 @@ export class RelayHubV3 extends DurableObject<Env> {
     if (attach?.sid) this.socketRates.delete(attach.sid);
   }
 
-  private async handlePut(ws: WebSocket, mailbox: string, id: string, b64: string, ephemeral = false): Promise<void> {
+  private async handlePut(ws: WebSocket, mailbox: string, id: string, b64: string, ephemeral = false, soft = false): Promise<void> {
     const blob = decodeEnvelopeBlob(b64);
     if (!blob) {
       this.send(ws, { t: "err", c: "bad_bucket", id });
@@ -688,9 +689,13 @@ export class RelayHubV3 extends DurableObject<Env> {
       this.send(ws, { t: "ok", id });
       return;
     }
-    const placed = this.store.putEnvelopeDetailed(mailbox, id, blob);
+    const placed = this.store.putEnvelopeDetailed(mailbox, id, blob, soft);
     if (!placed) {
       this.send(ws, { t: "err", c: "queue_full", id });
+      return;
+    }
+    if (placed.droppedIncoming) {
+      this.send(ws, { t: "ok", id });
       return;
     }
     if (placed.evicted) await this.durable.remove(placed.evicted.mailbox, placed.evicted.id);
@@ -1434,10 +1439,10 @@ function normalizeAckIDs(body: Record<string, unknown> | null): string[] | null 
 
 function normalizeSend(
   body: Record<string, unknown> | null,
-): Array<{ mailbox: string; id: string; blob: Uint8Array; ephemeral: boolean }> | null {
+): Array<{ mailbox: string; id: string; blob: Uint8Array; ephemeral: boolean; soft: boolean }> | null {
   if (!body) return null;
   const rawItems = Array.isArray(body.envelopes) ? body.envelopes : [body];
-  const items: Array<{ mailbox: string; id: string; blob: Uint8Array; ephemeral: boolean }> = [];
+  const items: Array<{ mailbox: string; id: string; blob: Uint8Array; ephemeral: boolean; soft: boolean }> = [];
   for (const raw of rawItems) {
     if (!raw || typeof raw !== "object") return null;
     const item = raw as Record<string, unknown>;
@@ -1450,7 +1455,7 @@ function normalizeSend(
     const id = typeof item.id === "string" ? item.id.toLowerCase() : "";
     const blob = typeof item.b === "string" ? decodeEnvelopeBlob(item.b) : null;
     if (!isHex(mailbox, MAILBOX_HEX_LEN) || !isHex(id, ENVELOPE_ID_HEX_LEN) || !blob) return null;
-    items.push({ mailbox, id, blob, ephemeral: item.e === true });
+    items.push({ mailbox, id, blob, ephemeral: item.e === true, soft: item.s === true });
   }
   return items.length > 0 ? items : null;
 }

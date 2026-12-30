@@ -228,7 +228,7 @@ extension AppModel {
                     if ephemeral {
                         self.relay.put(mailbox: packet.mailboxHex, id: packet.envelopeID, blob: packet.blob, ephemeral: true)
                     } else {
-                        self.enqueueOutbox(messageID: messageID, mailbox: packet.mailboxHex, envelopeID: packet.envelopeID, blob: packet.blob)
+                        self.enqueueOutbox(messageID: messageID, mailbox: packet.mailboxHex, envelopeID: packet.envelopeID, blob: packet.blob, soft: Self.isSoftPayload(kind))
                         self.flushPersist()
                         let resolvedPushKind = pushKindOverride ?? PushNotificationRules.kind(for: kind, suppress: suppressPush)
                         if !suppressPush, let resolvedPushKind, let toIdentity = self.relayIdentity(for: contact.signingPub) {
@@ -244,8 +244,17 @@ extension AppModel {
         }
     }
 
-    private func enqueueOutbox(messageID: String?, mailbox: String, envelopeID: String, blob: Data) {
-        outbox.append(OutboxItem(messageID: messageID, mailbox: mailbox, envelopeID: envelopeID, blob: blob, attempts: 0))
+    private static func isSoftPayload(_ kind: PayloadKind) -> Bool {
+        switch kind {
+        case .receipt, .profile, .voiceListened, .dummy, .screenshotAlert, .intro:
+            return true
+        default:
+            return false
+        }
+    }
+
+    private func enqueueOutbox(messageID: String?, mailbox: String, envelopeID: String, blob: Data, soft: Bool = false) {
+        outbox.append(OutboxItem(messageID: messageID, mailbox: mailbox, envelopeID: envelopeID, blob: blob, attempts: 0, soft: soft))
         markStatus(messageID, .sending)
         flushOutbox()
     }
@@ -265,7 +274,7 @@ extension AppModel {
             }
             item.attempts += 1
             let attempt = item.attempts
-            relay.put(mailbox: item.mailbox, id: item.envelopeID, blob: item.blob) { [weak self] ok in
+            relay.put(mailbox: item.mailbox, id: item.envelopeID, blob: item.blob, soft: item.soft) { [weak self] ok in
                 guard let self else { return }
                 if ok {
                     self.markStatus(item.messageID, .sent)

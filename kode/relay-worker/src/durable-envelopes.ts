@@ -14,6 +14,7 @@ export interface DurableEnvelopeRecord {
   blob: Uint8Array;
   storedAt: number;
   expiresAt: number;
+  soft?: boolean;
 }
 
 const PREFIX = "env:";
@@ -33,6 +34,7 @@ export class DurableEnvelopeStore {
       blob: env.blob.slice(),
       storedAt: env.storedAt,
       expiresAt: env.expiresAt,
+      soft: env.soft === true,
     });
   }
 
@@ -59,6 +61,7 @@ export class DurableEnvelopeStore {
         blob: blob.slice(),
         storedAt: row.storedAt,
         expiresAt: row.expiresAt,
+        soft: row.soft === true,
       });
     }
     return kept;
