@@ -447,13 +447,20 @@ extension AppModel {
                     self.toggleCallScreenShare()
                 }
             }
+            self.webrtc.onBroadcastStarted = { [weak self] in
+                Task { @MainActor in
+                    guard let self, self.activeCall != nil, !self.callScreenOn else { return }
+                    self.callScreenOn = true
+                    self.callCameraOn = false
+                    self.webrtcLocalTrack = nil
+                    self.sendWebRTCSignal(type: "screen", cameraOn: true)
+                    self.noteScreenShareSession()
+                    self.noteCallVideoChanged()
+                }
+            }
             self.webrtc.setScreenShareEnabled(true)
-            self.callScreenOn = true
             self.callCameraOn = false
             self.webrtcLocalTrack = nil
-            self.sendWebRTCSignal(type: "screen", cameraOn: true)
-            self.noteScreenShareSession()
-            self.noteCallVideoChanged()
         }
     }
 
@@ -800,12 +807,17 @@ extension AppModel {
         sfu.muted = callMuted
         sfu.onConnected = { [weak self] in
             Task { @MainActor in
+                self?.sfuRecoverAttempts = 0
                 self?.markCallMediaConnected()
             }
         }
         sfu.onFailed = { [weak self] in
             Task { @MainActor in
-                guard let self, self.usingSFU else { return }
+                guard let self, self.usingSFU, self.activeCall != nil else { return }
+                if self.isAlanHangout || self.callContactID?.hasPrefix("g:") == true {
+                    await self.recoverSFUConnection()
+                    return
+                }
                 self.usingSFU = false
                 self.sfu.stop()
                 if let contact = self.contacts.first(where: { $0.id == self.callContactID }) {
@@ -835,7 +847,7 @@ extension AppModel {
             Task { @MainActor in
                 guard let self else { return }
                 let previous = self.sfuRoster?.participants.count ?? 0
-                let wasPresent = self.sfuRoster?.participants.contains(where: { $0.identity == self.localCallIdentity }) == true
+                let wasPresent = self.rosterContainsSelf(self.sfuRoster)
                 self.sfuRoster = snapshot
                 if self.callMuted, snapshot.selfMuted.contains(self.localCallIdentity) == false {
                     self.publishSelfMute(true)
@@ -843,7 +855,7 @@ extension AppModel {
                 if snapshot.muted.contains(where: { $0 == self.localCallIdentity || $0 == self.kodeID }) {
                     self.setCallMuted(true)
                 }
-                if wasPresent, !snapshot.participants.contains(where: { $0.identity == self.localCallIdentity || $0.identity == self.kodeID }) {
+                if wasPresent, !self.rosterContainsSelf(snapshot) {
                     self.endCall(localOnly: true, missed: false)
                 }
                 let remoteSharing = KODEFeatureFlags.screenSharingEnabled && snapshot.participants.contains {
@@ -879,6 +891,10 @@ extension AppModel {
                 throw NSError(domain: "KODECall", code: 30, userInfo: [NSLocalizedDescriptionKey: "E2EE yok"])
             }
         } catch {
+            if isAlanHangout || callContactID?.hasPrefix("g:") == true {
+                await recoverSFUConnection()
+                return
+            }
             usingSFU = false
             sfu.stop()
             if let contact = contacts.first(where: { $0.id == callContactID }) {
@@ -888,6 +904,26 @@ extension AppModel {
                 callPhase = "failed"
             }
         }
+    }
+
+    private func rosterContainsSelf(_ snapshot: SFURosterSnapshot?) -> Bool {
+        snapshot?.participants.contains(where: { $0.identity == localCallIdentity || $0.identity == kodeID }) == true
+    }
+
+    private func recoverSFUConnection() async {
+        guard activeCall != nil, !sfuRecovering else { return }
+        sfuRecovering = true
+        defer { sfuRecovering = false }
+        sfuRecoverAttempts += 1
+        if sfuRecoverAttempts > 3 {
+            toast = "Ses odası bağlantısı koptu"
+            callPhase = "failed"
+            return
+        }
+        toast = "Bağlantı yenileniyor"
+        usingSFU = true
+        let mediaKey = CallMediaKey.derive(callKey: callKey, room: callRoom, epoch: mediaEpoch)
+        await startSFU(mediaKey: mediaKey)
     }
 
     func presentSharedCall(contactID: String, title: String, callID: String) {
@@ -1331,6 +1367,8 @@ extension AppModel {
         webrtc.stop()
         sfu.stop()
         usingSFU = false
+        sfuRecovering = false
+        sfuRecoverAttempts = 0
         if usingFrameVoice, !frameVoiceSession.isEmpty, !callRoom.isEmpty {
             let leavingRoom = callRoom
             let leavingSession = frameVoiceSession

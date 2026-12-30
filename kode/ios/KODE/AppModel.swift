@@ -71,6 +71,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var scrollToTopTick = 0
     @Published var groups: [KodeGroup] = []
     @Published var alanlar: [KodeAlan] = []
+    @Published var alanCoverHQ: [String: Data] = [:]
     @Published var feedItems: [KodeFeedItem] = []
     @Published var regionBlocked = false
     @Published var groupRemoteVideoTracks: [RTCVideoTrack] = []
@@ -392,6 +393,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     var webrtcLocalTrack: RTCVideoTrack?
     var relayMediaStarted = false
     var usingSFU = false
+    var sfuRecovering = false
+    var sfuRecoverAttempts = 0
     var usingFrameVoice = false
     var frameVoiceSession = ""
     var frameVoiceRosterTask: Task<Void, Never>?

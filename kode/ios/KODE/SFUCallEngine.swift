@@ -64,6 +64,7 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
     private var negotiationTail: Task<Void, Never>?
     private let screenCapturer = RTCVideoCapturer()
     private var screenPublishReady = false
+    private var stopped = true
 
     func isSpeaking(_ identity: String) -> Bool {
         speakingLock.lock()
@@ -81,6 +82,7 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
         iceServers: [IceServerConfig]
     ) async throws {
         stop()
+        stopped = false
         self.room = room
         self.localIdentity = identity
         // Session ownership stays with CallAudioController.
@@ -283,6 +285,7 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
     }
 
     func stop() {
+        stopped = true
         rosterTask?.cancel()
         rosterTask = nil
         levelTask?.cancel()
@@ -703,10 +706,11 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
 
     func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceConnectionState) {
         DispatchQueue.main.async {
+            guard !self.stopped else { return }
             switch newState {
             case .connected, .completed:
                 self.onConnected?()
-            case .failed, .closed:
+            case .failed:
                 self.onFailed?()
             default:
                 break

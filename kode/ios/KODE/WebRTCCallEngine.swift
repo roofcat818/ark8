@@ -14,6 +14,7 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
     var onRemoteVideo: ((RTCVideoTrack?) -> Void)?
     var onLocalVideo: ((RTCVideoTrack?) -> Void)?
     var onRemoteDescriptionApplied: (() -> Void)?
+    var onBroadcastStarted: (() -> Void)?
 
     private static let factory: RTCPeerConnectionFactory = {
         RTCInitializeSSL()
@@ -209,6 +210,8 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
             broadcastShare.onFrame = nil
             broadcastShare.onStarted = nil
             broadcastShare.onStopped = nil
+            screenShare.onStarted = nil
+            onBroadcastStarted = nil
             broadcastShare.stop(requestExtensionStop: true)
             screenPublishReady = false
             videoTrack?.isEnabled = false
@@ -247,9 +250,15 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
             self.screenPublishReady = true
             #if targetEnvironment(simulator)
             self.screenShare.onFrame = emit
+            self.screenShare.onStarted = { [weak self] in
+                self?.onBroadcastStarted?()
+            }
             self.screenShare.start()
             #else
             self.broadcastShare.onFrame = emit
+            self.broadcastShare.onStarted = { [weak self] in
+                self?.onBroadcastStarted?()
+            }
             self.broadcastShare.onStopped = { [weak self] in
                 self?.onBroadcastStopped?()
             }

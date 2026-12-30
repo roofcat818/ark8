@@ -20,6 +20,7 @@ final class BroadcastScreenShareReceiver {
     private var observing = false
     private let frameQueue = DispatchQueue(label: "kode.screenshare.frames")
     private var stoppingNotified = false
+    private var startedNotified = false
 
     func prepare() {
         frameQueue.sync {
@@ -30,6 +31,7 @@ final class BroadcastScreenShareReceiver {
             startObserving()
             startPoll()
             stoppingNotified = false
+            startedNotified = false
             running = true
         }
     }
@@ -100,7 +102,10 @@ final class BroadcastScreenShareReceiver {
         let frame = RTCVideoFrame(buffer: buffer, rotation: ._0, timeStampNs: stamp)
         DispatchQueue.main.async { [weak self] in
             guard let self, self.running else { return }
-            self.onStarted?()
+            if !self.startedNotified {
+                self.startedNotified = true
+                self.onStarted?()
+            }
             self.onFrame?(frame)
         }
     }

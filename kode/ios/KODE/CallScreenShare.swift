@@ -9,6 +9,7 @@ import WebRTC
 /// System-wide ReplayKit broadcast frames, with in-app capture as the simulator fallback.
 final class CallScreenShare: NSObject {
     var onFrame: ((RTCVideoFrame) -> Void)?
+    var onStarted: (() -> Void)?
     private(set) var running = false
     private var poll: Timer?
     private var lastSequence = ""
@@ -41,7 +42,10 @@ final class CallScreenShare: NSObject {
         recorder.startCapture { [weak self] sample, type, error in
             guard error == nil, type == .video else { return }
             self?.emit(sample)
-        } completionHandler: { _ in }
+        } completionHandler: { [weak self] error in
+            guard error == nil else { return }
+            DispatchQueue.main.async { self?.onStarted?() }
+        }
     }
 
     private func startBroadcastPoll() {
