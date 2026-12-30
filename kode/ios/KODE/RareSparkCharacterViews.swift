@@ -86,6 +86,7 @@ struct KaptanCharacterAvatar: View {
                 Image(tapModePiano ? "KaptanAvatar_piano" : frameAvatarName)
                     .resizable()
                     .scaledToFit()
+                    .sakalLife(tapModePiano ? "KaptanAvatar_piano" : frameAvatarName)
                     .frame(width: size, height: size)
                     .offset(y: bob)
                     .rotationEffect(.degrees(sway))

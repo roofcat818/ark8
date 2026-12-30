@@ -59,8 +59,160 @@ extension View {
     func sakalLife(_ asset: String) -> some View {
         if let art = SakalArt.of(asset) {
             overlay { SakalLifeOverlay(art: art) }
+        } else if let eyes = SparkEyeArt.of(asset) {
+            overlay { SparkEyeLifeOverlay(eyes: eyes) }
         } else {
             self
+        }
+    }
+}
+
+/// Occasional blink and glance for Spark avatars other than Sakal.
+/// Coordinates are fractions of the drawn image, same overlay slot as Sakal.
+struct SparkEye {
+    var x: CGFloat
+    var y: CGFloat
+    var rx: CGFloat
+    var ry: CGFloat
+    var lid: String
+    var white: String
+    var pupil: String
+}
+
+enum SparkEyeArt {
+    static func of(_ asset: String) -> [SparkEye]? { table[asset] }
+
+    private static func pair(_ a: SparkEye, _ b: SparkEye) -> [SparkEye] { [a, b] }
+
+    static let table: [String: [SparkEye]] = [
+        "MistikAvatar_static": pair(
+            SparkEye(x: 0.348, y: 0.318, rx: 0.058, ry: 0.056, lid: "1C4E5C", white: "FFEDE0", pupil: "1A120E"),
+            SparkEye(x: 0.652, y: 0.352, rx: 0.058, ry: 0.052, lid: "1C4E5C", white: "FEEBDD", pupil: "1A120E")
+        ),
+        "DumanAvatar_static": pair(
+            SparkEye(x: 0.397, y: 0.302, rx: 0.036, ry: 0.028, lid: "F0B48A", white: "FFF6EA", pupil: "2A1030"),
+            SparkEye(x: 0.544, y: 0.306, rx: 0.036, ry: 0.028, lid: "E8A878", white: "FFF6EA", pupil: "2A1030")
+        ),
+        "DumanAvatar_0": pair(
+            SparkEye(x: 0.397, y: 0.302, rx: 0.036, ry: 0.028, lid: "F0B48A", white: "FFF6EA", pupil: "2A1030"),
+            SparkEye(x: 0.544, y: 0.306, rx: 0.036, ry: 0.028, lid: "E8A878", white: "FFF6EA", pupil: "2A1030")
+        ),
+        "PeraAvatar_static": [
+            SparkEye(x: 0.422, y: 0.354, rx: 0.036, ry: 0.044, lid: "F3C2B4", white: "FFF8F2", pupil: "1A1210"),
+            SparkEye(x: 0.567, y: 0.352, rx: 0.036, ry: 0.044, lid: "F3C2B4", white: "FFF8F2", pupil: "1A1210"),
+            SparkEye(x: 0.423, y: 0.540, rx: 0.028, ry: 0.030, lid: "F3C2B4", white: "FFF8F2", pupil: "1A1210"),
+            SparkEye(x: 0.566, y: 0.538, rx: 0.028, ry: 0.030, lid: "F3C2B4", white: "FFF8F2", pupil: "1A1210")
+        ],
+        "PeraAvatar_0": [
+            SparkEye(x: 0.422, y: 0.354, rx: 0.036, ry: 0.044, lid: "F3C2B4", white: "FFF8F2", pupil: "1A1210"),
+            SparkEye(x: 0.567, y: 0.352, rx: 0.036, ry: 0.044, lid: "F3C2B4", white: "FFF8F2", pupil: "1A1210"),
+            SparkEye(x: 0.423, y: 0.540, rx: 0.028, ry: 0.030, lid: "F3C2B4", white: "FFF8F2", pupil: "1A1210"),
+            SparkEye(x: 0.566, y: 0.538, rx: 0.028, ry: 0.030, lid: "F3C2B4", white: "FFF8F2", pupil: "1A1210")
+        ],
+        "KaptanAvatar_static": pair(
+            SparkEye(x: 0.405, y: 0.600, rx: 0.068, ry: 0.064, lid: "E7C2A4", white: "F4FFFC", pupil: "1C1814"),
+            SparkEye(x: 0.601, y: 0.567, rx: 0.060, ry: 0.058, lid: "E7C2A4", white: "F4FFFC", pupil: "1C1814")
+        ),
+        "KaptanFrameAvatar_0": pair(
+            SparkEye(x: 0.405, y: 0.600, rx: 0.068, ry: 0.064, lid: "E7C2A4", white: "F4FFFC", pupil: "1C1814"),
+            SparkEye(x: 0.601, y: 0.567, rx: 0.060, ry: 0.058, lid: "E7C2A4", white: "F4FFFC", pupil: "1C1814")
+        ),
+        "LopAvatar_dil": [
+            SparkEye(x: 0.378, y: 0.458, rx: 0.040, ry: 0.040, lid: "149E98", white: "F7FFFE", pupil: "1A120C"),
+            SparkEye(x: 0.560, y: 0.302, rx: 0.030, ry: 0.026, lid: "149E98", white: "FDFEFC", pupil: "1A120C"),
+            SparkEye(x: 0.634, y: 0.601, rx: 0.022, ry: 0.026, lid: "149E98", white: "F6E8D7", pupil: "1A120C")
+        ],
+        "LopAvatar_selam": [
+            SparkEye(x: 0.355, y: 0.300, rx: 0.052, ry: 0.046, lid: "149E98", white: "F4FBFF", pupil: "1A120C"),
+            SparkEye(x: 0.318, y: 0.545, rx: 0.036, ry: 0.034, lid: "149E98", white: "FFF8F0", pupil: "1A120C"),
+            SparkEye(x: 0.588, y: 0.418, rx: 0.030, ry: 0.030, lid: "149E98", white: "FFFFFF", pupil: "1A120C")
+        ],
+        "MinderAvatar_otur": pair(
+            SparkEye(x: 0.291, y: 0.475, rx: 0.024, ry: 0.024, lid: "F0C27A", white: "F4FBFF", pupil: "1A2830"),
+            SparkEye(x: 0.602, y: 0.373, rx: 0.028, ry: 0.026, lid: "F0C27A", white: "F4F9FD", pupil: "1A2830")
+        ),
+        "MinderAvatar_selam": pair(
+            SparkEye(x: 0.250, y: 0.556, rx: 0.024, ry: 0.022, lid: "F0C27A", white: "FFFFFF", pupil: "1A2830"),
+            SparkEye(x: 0.537, y: 0.430, rx: 0.028, ry: 0.024, lid: "F0C27A", white: "F4FBFF", pupil: "1A2830")
+        )
+    ]
+}
+
+struct SparkEyeLifeOverlay: View {
+    let eyes: [SparkEye]
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.sakalReduceMotion) private var appReduceMotion
+    @Environment(\.kodePauseMotion) private var pauseMotion
+    @State private var seed = Double.random(in: 0..<1000)
+
+    var body: some View {
+        if systemReduceMotion || appReduceMotion || pauseMotion {
+            Color.clear.allowsHitTesting(false).accessibilityHidden(true)
+        } else {
+            TimelineView(.animation(minimumInterval: 1.0 / 10.0)) { context in
+                let state = eyeState(context.date.timeIntervalSinceReferenceDate)
+                Canvas { ctx, size in
+                    guard state.gaze != 0 || state.blink > 0.02 else { return }
+                    draw(&ctx, size, state)
+                }
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+
+    private func hash(_ n: Double) -> Double {
+        let v = sin(n * 12.9898 + seed * 78.233) * 43758.5453
+        return v - floor(v)
+    }
+
+    private func eyeState(_ t: Double) -> (gaze: CGFloat, blink: CGFloat) {
+        let slot = 3.6
+        let shifted = t + seed
+        let index = floor(shifted / slot)
+        let local = shifted - index * slot
+        let start = 0.25 + hash(index) * 1.1
+        let p = local - start
+        guard p >= 0 else { return (0, 0) }
+        let kind = hash(index + 0.37)
+        if kind < 0.45 {
+            let d = 0.26
+            if p < d { return (0, CGFloat(sin(p / d * .pi))) }
+            return (0, 0)
+        }
+        let dir: Double = kind < 0.72 ? -1 : 1
+        let total = 1.5
+        guard p < total else { return (0, 0) }
+        let ramp = min(1, min(p / 0.16, (total - p) / 0.2))
+        let eased = ramp * ramp * (3 - 2 * ramp)
+        return (CGFloat(dir * eased), 0)
+    }
+
+    private func draw(_ ctx: inout GraphicsContext, _ size: CGSize, _ state: (gaze: CGFloat, blink: CGFloat)) {
+        for eye in eyes {
+            let c = CGPoint(x: eye.x * size.width, y: eye.y * size.height)
+            let rx = eye.rx * size.width
+            let ry = eye.ry * size.height
+            guard rx > 0.8, ry > 0.8 else { continue }
+            let rect = CGRect(x: c.x - rx, y: c.y - ry, width: rx * 2, height: ry * 2)
+            if state.gaze != 0 {
+                var inner = ctx
+                inner.clip(to: Path(ellipseIn: rect))
+                inner.fill(Path(ellipseIn: rect), with: .color(Color(hex: eye.white)))
+                let pr = min(rx, ry) * 0.42
+                let travel = max(rx - pr * 1.15, rx * 0.18)
+                let pupil = CGRect(x: c.x + state.gaze * travel - pr, y: c.y - pr, width: pr * 2, height: pr * 2)
+                inner.fill(Path(ellipseIn: pupil), with: .color(Color(hex: eye.pupil)))
+            }
+            if state.blink > 0.02 {
+                var lid = ctx
+                lid.clip(to: Path(ellipseIn: rect.insetBy(dx: -rx * 0.06, dy: -ry * 0.08)))
+                let h = rect.height * min(1, state.blink * 1.12)
+                lid.fill(
+                    Path(CGRect(x: rect.minX - 1, y: rect.minY - 1, width: rect.width + 2, height: h)),
+                    with: .color(Color(hex: eye.lid))
+                )
+            }
         }
     }
 }

@@ -104,6 +104,7 @@ struct MistikCharacterAvatar: View {
                 Image(animated ? Self.frameNames[frameIndex] : "MistikAvatar_static")
                     .resizable()
                     .scaledToFit()
+                    .sakalLife(animated ? Self.frameNames[frameIndex] : "MistikAvatar_static")
                     .frame(width: size * Self.artFit, height: size * Self.artFit)
                     .scaleEffect(x: 1 + squash, y: 1 - squash, anchor: .center)
                     .rotationEffect(.degrees(tilt))
@@ -643,6 +644,7 @@ struct MistikCallStageView: View {
             Image("MistikAvatar_static")
                 .resizable()
                 .scaledToFit()
+                .sakalLife("MistikAvatar_static")
                 .frame(width: size * 0.94, height: size * 0.94)
                 .offset(y: -4)
                 .shadow(color: MistikPalette.turquoise.opacity(0.55), radius: 18)
@@ -1082,6 +1084,7 @@ struct MistikVibrationIcon: View {
             Image("MistikAvatar_static")
                 .resizable()
                 .scaledToFit()
+                .sakalLife("MistikAvatar_static")
                 .frame(width: side * 0.78, height: side * 0.78)
 
             Image(systemName: "sparkle")

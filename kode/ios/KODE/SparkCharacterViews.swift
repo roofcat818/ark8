@@ -178,6 +178,7 @@ struct DumanCharacterAvatar: View {
                     .resizable()
                     .interpolation(.high)
                     .scaledToFit()
+                    .sakalLife(animated ? Self.frameNames[frameIndex] : "DumanAvatar_static")
                     .frame(width: size * 0.94, height: size * 0.94)
                     .scaleEffect(flareScale)
             }
@@ -489,6 +490,7 @@ struct PeraCharacterAvatar: View {
                     .resizable()
                     .interpolation(.high)
                     .scaledToFit()
+                    .sakalLife(animated ? Self.frameNames[frameIndex] : "PeraAvatar_static")
                     .frame(width: size * 0.94, height: size * 0.94)
                     .rotationEffect(.degrees(spinFlip))
                     .scaleEffect(popScale)
