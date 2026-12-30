@@ -286,18 +286,6 @@ struct IdentityProfileSettings: View {
         .sheet(isPresented: $showLocalIdentity) {
             IdentityView()
         }
-        .background(SwipeBackEnabler())
-    }
-}
-
-private struct SwipeBackEnabler: UIViewControllerRepresentable {
-    func makeUIViewController(context: Context) -> UIViewController { UIViewController() }
-
-    func updateUIViewController(_ controller: UIViewController, context: Context) {
-        DispatchQueue.main.async {
-            controller.navigationController?.interactivePopGestureRecognizer?.isEnabled = true
-            controller.navigationController?.interactivePopGestureRecognizer?.delegate = nil
-        }
     }
 }
 

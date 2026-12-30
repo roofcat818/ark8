@@ -203,8 +203,6 @@ struct KozChatKeyboardDismiss: ViewModifier {
     func body(content: Content) -> some View {
         content
             .scrollDismissesKeyboard(.interactively)
-            .contentShape(Rectangle())
-            .simultaneousGesture(TapGesture().onEnded { KODEKeyboard.dismiss() })
     }
 }
 

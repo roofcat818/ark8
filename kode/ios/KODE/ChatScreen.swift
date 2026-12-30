@@ -806,9 +806,6 @@ struct ChatScreen: View {
                 Button("Tepki") { actionMessage = message }
                 Button("Sil", role: .destructive) { model.deleteMessageLocal(message) }
             }
-            .kodeSwipeToReply {
-                replyTo = message
-            }
             .animation(KODEMotion.fade, value: message.collapsed)
             if !message.outgoing && !centered { Spacer(minLength: 48) }
         }

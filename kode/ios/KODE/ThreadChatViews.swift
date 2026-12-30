@@ -402,9 +402,6 @@ struct ThreadChatScreen: View {
                 Button("Tepki") { actionMessage = message }
                 Button("Sil", role: .destructive) { model.deleteMessageLocal(message) }
             }
-            .kodeSwipeToReply {
-                replyTo = message
-            }
             if !message.outgoing { Spacer(minLength: 36) }
         }
     }

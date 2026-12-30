@@ -357,6 +357,8 @@ struct ChatsListView: View {
             .onChange(of: model.pendingOpenChatID) { _, newID in
                 if newID != nil {
                     showContacts = false
+                    model.chatsHubSection = .messages
+                    model.selectedTab = 0
                 }
             }
             .navigationDestination(isPresented: Binding(
