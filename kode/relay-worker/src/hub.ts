@@ -59,6 +59,32 @@ interface CircleRecord {
   members: string[];
   slots: string[];
   roles?: Record<string, CircleRole>;
+  kodi?: boolean;
+  kodiWelcome?: string;
+  kodiJoinSeq?: Record<string, number>;
+}
+
+interface KodiNotice {
+  id: string;
+  alan: string;
+  member: string;
+  at: number;
+  welcome: string;
+}
+
+const KODI_NOTICE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const KODI_NOTICE_CAP = 60;
+const KODI_WELCOME_DEFAULT = "Hoş geldin @{ad}!";
+
+function cleanKodiWelcome(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const text = raw.trim();
+  if (!text || text.length > 180) return null;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code < 32) return null;
+  }
+  return text;
 }
 
 function circleRole(circle: CircleRecord, identity: string): CircleRole {
@@ -323,6 +349,9 @@ export class RelayHubV3 extends DurableObject<Env> {
         return json(404, { ok: false, c: "invite_missing" });
       }
       return json(200, { ok: true, b: encodeBlob(hit.blob) });
+    }
+    if (request.method === "POST" && path === "/v1/alan/kodi") {
+      return this.alanKodi(request);
     }
     if (request.method === "POST" && path === "/v1/circle/put") {
       return this.putCircle(request);
@@ -1159,10 +1188,92 @@ export class RelayHubV3 extends DurableObject<Env> {
     for (const member of Object.keys(roles)) {
       if (!nextMembers.includes(member)) delete roles[member];
     }
-    const record: CircleRecord = { id, kind, owner: existing?.owner ?? owner, members: nextMembers, slots, roles };
+    const record: CircleRecord = {
+      id,
+      kind,
+      owner: existing?.owner ?? owner,
+      members: nextMembers,
+      slots,
+      roles,
+      kodi: existing?.kodi === true,
+      kodiWelcome: existing?.kodiWelcome,
+      kodiJoinSeq: { ...(existing?.kodiJoinSeq ?? {}) },
+    };
     this.circles.set(id, record);
     await this.ctx.storage.put(`cir:${id}`, record);
+    if (existing && kind === "alan" && record.kodi) {
+      const added = nextMembers.filter((member) => !existing.members.includes(member));
+      if (added.length > 0) await this.recordKodiWelcomes(record, added);
+    }
     return json(200, { ok: true });
+  }
+
+  private async alanKodi(request: Request): Promise<Response> {
+    const identity = (request.headers.get("x-kode-identity") ?? "").toLowerCase();
+    const body = await readJson(request);
+    const id = typeof body?.id === "string" ? body.id : "";
+    const action = typeof body?.action === "string" ? body.action : "";
+    const circle = this.circles.get(id);
+    if (!circle || circle.kind !== "alan" || !circle.members.includes(identity)) {
+      return json(403, { ok: false, c: "forbidden" });
+    }
+    const role = circleRole(circle, identity);
+    if (action === "status") {
+      if (role !== "admin" && role !== "moderator") return json(403, { ok: false, c: "forbidden" });
+      return json(200, { ok: true, on: circle.kodi === true, welcome: circle.kodiWelcome || KODI_WELCOME_DEFAULT, role });
+    }
+    if (action === "set") {
+      if (role !== "admin") return json(403, { ok: false, c: "forbidden" });
+      circle.kodi = body?.on === true;
+      this.circles.set(id, circle);
+      await this.ctx.storage.put(`cir:${id}`, circle);
+      this.pushCircle(circle.members, { t: "circle", event: "kodi", id: circle.id, kind: circle.kind });
+      return json(200, { ok: true, on: circle.kodi === true, welcome: circle.kodiWelcome || KODI_WELCOME_DEFAULT });
+    }
+    if (action === "welcome") {
+      if (role !== "admin" || circle.kodi !== true) return json(403, { ok: false, c: "forbidden" });
+      const welcome = cleanKodiWelcome(body?.welcome);
+      if (!welcome) return json(400, { ok: false, c: "bad_welcome" });
+      circle.kodiWelcome = welcome;
+      this.circles.set(id, circle);
+      await this.ctx.storage.put(`cir:${id}`, circle);
+      return json(200, { ok: true, welcome });
+    }
+    return json(400, { ok: false, c: "bad_action" });
+  }
+
+  private async recordKodiWelcomes(circle: CircleRecord, added: string[]): Promise<void> {
+    const seq = { ...(circle.kodiJoinSeq ?? {}) };
+    const key = `kodi:${circle.id}`;
+    const now = Date.now();
+    const previous = ((await this.ctx.storage.get<KodiNotice[]>(key)) ?? []).filter((notice) => now - notice.at < KODI_NOTICE_TTL_MS);
+    const welcome = circle.kodiWelcome || KODI_WELCOME_DEFAULT;
+    for (const member of added) {
+      const next = (seq[member] ?? 0) + 1;
+      seq[member] = next;
+      const id = `${circle.id}:${member}:${next}`;
+      if (!previous.some((notice) => notice.id === id)) {
+        previous.push({ id, alan: circle.id, member, at: now, welcome });
+      }
+    }
+    circle.kodiJoinSeq = seq;
+    this.circles.set(circle.id, circle);
+    await this.ctx.storage.put(`cir:${circle.id}`, circle);
+    await this.ctx.storage.put(key, previous.slice(-KODI_NOTICE_CAP));
+    this.pushCircle(circle.members, { t: "circle", event: "kodi_notice", id: circle.id, kind: circle.kind });
+  }
+
+  private async kodiNoticesFor(identity: string, circles: CircleRecord[]): Promise<KodiNotice[]> {
+    const now = Date.now();
+    const out: KodiNotice[] = [];
+    for (const circle of circles) {
+      if (circle.kind !== "alan" || !circle.members.includes(identity)) continue;
+      const rows = (await this.ctx.storage.get<KodiNotice[]>(`kodi:${circle.id}`)) ?? [];
+      for (const notice of rows) {
+        if (now - notice.at < KODI_NOTICE_TTL_MS) out.push(notice);
+      }
+    }
+    return out;
   }
 
   private async moderateCircle(request: Request): Promise<Response> {
@@ -1232,8 +1343,15 @@ export class RelayHubV3 extends DurableObject<Env> {
     const goneRaw = await this.ctx.storage.get<Array<{ id: string; kind: string }>>(`gone:${identity}`);
     await this.ctx.storage.delete(`gone:${identity}`);
     const circleMembers: Record<string, string[]> = {};
-    for (const circle of mine) circleMembers[circle.id] = circle.members;
-    return json(200, { ok: true, circles: mine.map((circle) => ({ id: circle.id, kind: circle.kind, owner: circle.owner })), circleMembers, gone: goneRaw ?? [] });
+    const kodi: Record<string, { on: boolean; welcome: string }> = {};
+    for (const circle of mine) {
+      circleMembers[circle.id] = circle.members;
+      if (circle.kind === "alan") {
+        kodi[circle.id] = { on: circle.kodi === true, welcome: circle.kodiWelcome || KODI_WELCOME_DEFAULT };
+      }
+    }
+    const kodiNotices = await this.kodiNoticesFor(identity, mine);
+    return json(200, { ok: true, circles: mine.map((circle) => ({ id: circle.id, kind: circle.kind, owner: circle.owner })), circleMembers, gone: goneRaw ?? [], kodi, kodiNotices });
   }
 
   private async cascadeIdentity(identity: string): Promise<void> {
@@ -1275,6 +1393,7 @@ export class RelayHubV3 extends DurableObject<Env> {
   private async deleteCircle(circle: CircleRecord, event: string): Promise<void> {
     this.circles.delete(circle.id);
     await this.ctx.storage.delete(`cir:${circle.id}`);
+    await this.ctx.storage.delete(`kodi:${circle.id}`);
     for (const slot of circle.slots) {
       this.alanInvites.delete(slot);
       await this.ctx.storage.delete(`alan:${slot}`);

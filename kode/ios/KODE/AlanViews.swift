@@ -1353,12 +1353,15 @@ struct AlanRoomChatScreen: View {
 
     private func roomBubble(_ message: ChatMessage, alan: KodeAlan, collapsed: Bool) -> some View {
         let meta = message.payloadJSON.flatMap { $0.data(using: .utf8) }.flatMap { try? JSONDecoder().decode(GroupSenderMeta.self, from: $0) }
-        let sender = message.outgoing ? (model.profile.displayName.isEmpty ? "Sen" : model.profile.displayName) : (meta?.senderName ?? "Üye")
+        let kodi = meta?.alanKodi == true
+        let sender = kodi ? AlanKodi.botName : (message.outgoing ? (model.profile.displayName.isEmpty ? "Sen" : model.profile.displayName) : (meta?.senderName ?? "Üye"))
         let member = alan.members.first(where: { $0.id == (meta?.senderID ?? (message.outgoing ? model.kodeID : "")) })
-        let admin = member?.role == .admin
+        let admin = !kodi && member?.role == .admin
         return HStack(alignment: .top, spacing: 10) {
             if collapsed {
                 Color.clear.frame(width: 36, height: 1)
+            } else if kodi {
+                KodeBotAvatar(size: 36)
             } else {
                 KozAvatarLink(personID: message.outgoing ? model.kodeID : senderID(message), name: sender) {
                     KAvatar(name: sender, personID: message.outgoing ? model.kodeID : senderID(message), size: 36)
@@ -1738,6 +1741,7 @@ struct AlanSettingsView: View {
     @State private var confirmLeave = false
     @State private var confirmDelete = false
     @State private var profileSaved = false
+    @State private var showAlanKodi = false
 
     private var alan: KodeAlan? { model.alanlar.first(where: { $0.id == alanID }) }
     private var isAdmin: Bool { alan?.canAdminister(model.kodeID) == true }
@@ -1754,7 +1758,7 @@ struct AlanSettingsView: View {
                         roomsCard(alan)
                         notifyCard(alan)
                         dangerCard(alan)
-                        alanAIHelperPlaceholder
+                        alanKodiCard(alan)
                     }
                     .padding(.vertical, 12)
                 } else {
@@ -1775,7 +1779,10 @@ struct AlanSettingsView: View {
                     }
                 }
             }
-            .onAppear { load() }
+            .onAppear {
+                load()
+                model.syncAlanKodi()
+            }
             .onChange(of: nameDraft) { _, _ in profileSaved = false }
             .onChange(of: detailDraft) { _, _ in profileSaved = false }
             .onChange(of: iconJPEG) { _, _ in profileSaved = false }
@@ -1815,6 +1822,9 @@ struct AlanSettingsView: View {
             .sheet(item: $selectedMember) { member in
                 memberSheet(member)
             }
+            .sheet(isPresented: $showAlanKodi) {
+                AlanKodiChatView(alanID: alanID)
+            }
             .confirmationDialog("Üyeyi çıkar", isPresented: Binding(get: { pendingKick != nil }, set: { if !$0 { pendingKick = nil } }), titleVisibility: .visible) {
                 Button("Çıkar", role: .destructive) {
                     if let member = pendingKick, let alan { model.kickAlanMember(member.id, alan: alan) }
@@ -1840,8 +1850,30 @@ struct AlanSettingsView: View {
         }
     }
 
-    private var alanAIHelperPlaceholder: some View {
-        EmptyView()
+    @ViewBuilder
+    private func alanKodiCard(_ alan: KodeAlan) -> some View {
+        if isAdmin || (canModerate && model.alanKodiEnabled(alan.id)) {
+            KODEGroupedCard(title: "Alan Kodi") {
+                VStack(alignment: .leading, spacing: 10) {
+                    if isAdmin {
+                        Toggle("Alan Kodi", isOn: Binding(
+                            get: { model.alanKodiEnabled(alan.id) },
+                            set: { model.setAlanKodiEnabled(alan, on: $0) }
+                        ))
+                        .tint(model.palette.accent)
+                        Text("Kapalıyken kimse kullanmaz. Açınca yönetici ve moderatör kendi özel panelinden komut verir.")
+                            .font(.caption)
+                            .foregroundStyle(model.palette.secondary)
+                    }
+                    if model.canUseAlanKodi(alan) {
+                        Button("Alan Kodi panelini aç") { showAlanKodi = true }
+                            .font(.subheadline.weight(.semibold))
+                    }
+                }
+                .padding(14)
+                .foregroundStyle(model.palette.text)
+            }
+        }
     }
 
     private func identityPreview(_ alan: KodeAlan) -> some View {

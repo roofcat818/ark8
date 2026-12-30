@@ -136,6 +136,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     var apnsToken = ""
     var applyingCallKitEnd = false
     @Published var pendingAlanSettingsID: String?
+    @Published var alanKodiOn: [String: Bool] = [:]
+    @Published var alanKodiWelcomes: [String: String] = [:]
+    @Published var alanKodiLogs: [String: [AlanKodiLine]] = [:]
     @Published var pendingSettingsRoute: String?
     @Published var remoteScreenShare = false
     @Published var showAlanScreenViewer = false

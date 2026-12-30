@@ -118,6 +118,7 @@ const HUB_PATHS = new Set([
   "/v1/circle/sync",
   "/v1/circle/cascade",
   "/v1/circle/moderate",
+  "/v1/alan/kodi",
 ]);
 
 export default {
@@ -374,6 +375,8 @@ export default {
           circles?: Array<{ id: string; kind: string; owner: string }>;
           circleMembers?: Record<string, string[]>;
           gone?: Array<{ id: string; kind: string }>;
+          kodi?: Record<string, { on: boolean; welcome: string }>;
+          kodiNotices?: Array<{ id: string; alan: string; member: string; at: number; welcome: string }>;
         };
         const coMembers = new Set<string>();
         for (const members of Object.values(data.circleMembers ?? {})) {
@@ -403,6 +406,8 @@ export default {
           circleMembers: data.circleMembers ?? {},
           gone: data.gone ?? [],
           memberProfiles,
+          kodi: data.kodi ?? {},
+          kodiNotices: data.kodiNotices ?? [],
         });
       } catch {
         return hubResponse;

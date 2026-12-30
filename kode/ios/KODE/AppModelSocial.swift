@@ -320,11 +320,12 @@ extension AppModel {
         customMessageID: String? = nil,
         poll: KodePollWire? = nil,
         pollVote: KodePollVoteWire? = nil,
-        notify: Bool = true
+        notify: Bool = true,
+        alanKodi: Bool = false
     ) {
         let now = Date()
         let messageID = customMessageID ?? UUID().uuidString
-        let senderName = profile.displayName.isEmpty ? kodeID : profile.displayName
+        let senderName = alanKodi ? AlanKodi.botName : (profile.displayName.isEmpty ? kodeID : profile.displayName)
         let item = SignedHistoryItem(
             messageID: messageID,
             senderID: kodeID,
@@ -337,7 +338,7 @@ extension AppModel {
         )
         let signature = (try? RoomHistoryAuth.sign(RoomHistoryAuth.messageCanonical(item), privateKey: identity.identity.signingPrivate)) ?? Data()
         if storeLocal {
-            let meta = GroupSenderMeta(senderID: kodeID, senderName: senderName)
+            let meta = GroupSenderMeta(senderID: kodeID, senderName: senderName, alanKodi: alanKodi ? true : nil)
             messages.append(hydrateMediaMessage(ChatMessage(
                 id: messageID,
                 contactID: threadID,
@@ -2209,7 +2210,11 @@ extension AppModel {
         if kind == "poll", let poll {
             ingestIncomingPoll(poll, threadID: threadID, creatorID: senderID ?? "", createdAt: created, retention: retention)
         }
-        let meta = GroupSenderMeta(senderID: senderID ?? "", senderName: senderName)
+        if kind == "alanKodi" {
+            let role = members.first(where: { $0.id == senderID })?.role
+            guard role == .admin || role == .moderator else { return }
+        }
+        let meta = GroupSenderMeta(senderID: senderID ?? "", senderName: kind == "alanKodi" ? AlanKodi.botName : senderName, alanKodi: kind == "alanKodi" ? true : nil)
         messages.append(hydrateMediaMessage(ChatMessage(
             id: messageID,
             contactID: threadID,
@@ -2532,6 +2537,7 @@ extension AppModel {
             }
             for group in self.groups { self.publishCircle(group) }
             for alan in self.alanlar { self.publishCircle(alan) }
+            self.applyAlanKodiSync(json)
         }
     }
 

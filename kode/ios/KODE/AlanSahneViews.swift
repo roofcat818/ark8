@@ -29,6 +29,7 @@ struct AlanCanliSahneView: View {
     @State private var nameDraft = ""
     @State private var codeDraft = ""
     @State private var showSettings = false
+    @State private var showAlanKodi = false
     @State private var showMembers = false
     @State private var showRooms = false
     @State private var showInvite = false
@@ -182,6 +183,9 @@ struct AlanCanliSahneView: View {
         }
         .sheet(isPresented: $showSettings) {
             if let alan { AlanSettingsView(alanID: alan.id) }
+        }
+        .sheet(isPresented: $showAlanKodi) {
+            if let alan { AlanKodiChatView(alanID: alan.id) }
         }
         .sheet(isPresented: $showMembers) {
             if let alan { AlanSahneMembersSheet(alan: alan) }
@@ -490,6 +494,13 @@ struct AlanCanliSahneView: View {
                 }
                 .buttonStyle(KODEPressButtonStyle())
                 .fixedSize()
+            }
+            if alan.canModerate(model.kodeID), model.alanKodiEnabled(alan.id) {
+                Button { showAlanKodi = true } label: {
+                    KodeBotAvatar(size: 34)
+                }
+                .buttonStyle(KODEPressButtonStyle())
+                .accessibilityLabel("Alan Kodi")
             }
             Button { showSettings = true } label: {
                 KozIconTile(icon: "ellipsis", side: 34)

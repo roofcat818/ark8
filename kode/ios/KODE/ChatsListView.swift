@@ -49,7 +49,16 @@ struct ChatsListView: View {
 
     private var sparkHelperRow: some View {
         HStack(spacing: 12) {
-            KodeBotAvatar(size: 48)
+            ZStack(alignment: .bottomTrailing) {
+                KodeBotAvatar(size: 48)
+                Image(systemName: "sparkle")
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundStyle(Koz.onEmber)
+                    .frame(width: 16, height: 16)
+                    .background(Circle().fill(Koz.emberGradient))
+                    .overlay(Circle().stroke(model.palette.surface, lineWidth: 1.5))
+                    .offset(x: 2, y: 2)
+            }
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
                     Text(SparkHelper.botName)
@@ -68,9 +77,13 @@ struct ChatsListView: View {
                     .lineLimit(1)
             }
             Spacer()
-            Image(systemName: "pin.fill")
-                .font(.caption2)
-                .foregroundStyle(model.palette.secondary)
+        }
+        .padding(.leading, 4)
+        .overlay(alignment: .leading) {
+            Capsule()
+                .fill(Koz.emberGradient)
+                .frame(width: 3, height: 28)
+                .padding(.leading, 2)
         }
     }
 

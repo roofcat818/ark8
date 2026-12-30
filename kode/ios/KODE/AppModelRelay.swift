@@ -192,6 +192,7 @@ extension AppModel {
         if event == "member_removed", let member {
             dropCircleMember(kind: kind, id: id, identity: member)
         }
+        if kind == "alan" { syncAlanKodi() }
     }
 
     func transmit(

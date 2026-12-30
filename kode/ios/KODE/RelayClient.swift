@@ -294,6 +294,15 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         }
     }
 
+    func alanKodi(id: String, action: String, on: Bool?, welcome: String?, completion: @escaping (Bool, [String: Any]?) -> Void) {
+        var body: [String: Any] = ["id": id, "action": action]
+        if let on { body["on"] = on }
+        if let welcome { body["welcome"] = welcome }
+        postJSON(path: "/v1/alan/kodi", body: body) { ok, json in
+            completion(ok && (json?["ok"] as? Bool ?? false), json)
+        }
+    }
+
     func syncCircles(completion: @escaping ([String: Any]?) -> Void) {
         postJSON(path: "/v1/circle/sync", body: [:]) { ok, json in
             completion(ok ? json : nil)

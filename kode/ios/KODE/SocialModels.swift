@@ -400,6 +400,7 @@ struct ThreadTypingWire: Codable {
 struct GroupSenderMeta: Codable {
     var senderID: String
     var senderName: String
+    var alanKodi: Bool? = nil
 }
 
 struct FeedNotice: Codable {
