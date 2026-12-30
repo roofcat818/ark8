@@ -530,26 +530,12 @@ struct AppearanceSettings: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 KODEGroupedCard(title: "Tema") {
-                    VStack(spacing: 0) {
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                         ForEach(AppThemeKind.allCases, id: \.self) { theme in
-                            Button {
-                                model.updateSettings { $0.theme = theme }
-                            } label: {
-                                HStack {
-                                    Text(theme.turkishName)
-                                        .foregroundStyle(model.palette.text)
-                                    Spacer()
-                                    if model.settings.theme == theme {
-                                        Image(systemName: "checkmark")
-                                            .foregroundStyle(model.palette.accent)
-                                    }
-                                }
-                                .padding(14)
-                            }
-                            .buttonStyle(.plain)
-                            if theme != AppThemeKind.allCases.last { KODEHairline() }
+                            themeTile(theme)
                         }
                     }
+                    .padding(12)
                 }
                 settingsFooter("Tema Ayarlar → Görünüm’den seçilir ve uygulamanın tamamına uygulanır.")
 
@@ -618,6 +604,54 @@ struct AppearanceSettings: View {
         .background(KozBackdrop())
         .navigationTitle("Görünüm")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func themeTile(_ theme: AppThemeKind) -> some View {
+        let palette = KODEPalette.make(theme: theme, accentHex: model.settings.accentHex)
+        let selected = model.settings.theme == theme
+        return Button {
+            model.updateSettings { $0.theme = theme }
+        } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(palette.accent)
+                        .frame(width: 14, height: 14)
+                    Text(theme.turkishName)
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(palette.text)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
+                        .multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
+                    if selected {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(palette.accent)
+                    }
+                }
+                HStack(spacing: 6) {
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(palette.bubbleTheirs)
+                        .frame(width: 36, height: 16)
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(palette.bubbleMine)
+                        .frame(width: 44, height: 16)
+                    Spacer(minLength: 0)
+                }
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, minHeight: 84, alignment: .topLeading)
+            .background(palette.background)
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(selected ? palette.accent : palette.hairline, lineWidth: selected ? 2.5 : 1)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(theme.turkishName)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func backgroundChoice(_ id: String, _ title: String) -> some View {

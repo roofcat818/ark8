@@ -914,7 +914,7 @@ struct ChatListSwipeRow<Content: View>: View {
             content()
                 .offset(x: offset)
         }
-        .clipped()
+        .clipShape(RoundedRectangle(cornerRadius: offset == 0 ? 0 : 18, style: .continuous))
         .simultaneousGesture(
             DragGesture(minimumDistance: 16, coordinateSpace: .local)
                 .onChanged { value in
