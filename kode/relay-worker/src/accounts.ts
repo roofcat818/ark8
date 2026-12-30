@@ -144,7 +144,7 @@ export class AccountDirectory extends DurableObject<Env> {
     const ip = request.headers.get("cf-connecting-ip") ?? "local";
     if (!username || auth.length < 32) return json(401, { ok: false, c: "auth_failed" });
     if (await this.locked(`user:${username}`) || await this.locked(`ip:${ip}`)) {
-      return json(429, { ok: false, c: "auth_failed" });
+      return json(429, { ok: false, c: "locked" });
     }
     const record = await this.ctx.storage.get<AccountRecord>(`user:${username}`);
     const salt = record?.salt ?? "00".repeat(16);
@@ -156,6 +156,7 @@ export class AccountDirectory extends DurableObject<Env> {
       return json(401, { ok: false, c: "auth_failed" });
     }
     await this.ctx.storage.delete(`fail:user:${username}`);
+    await this.ctx.storage.delete(`fail:ip:${ip}`);
     return json(200, {
       ok: true,
       username: record.username,

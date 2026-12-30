@@ -67,7 +67,8 @@ extension AppModel {
         case "bad_account", "bad_username": return "KODE ADI geçersiz"
         case "unauthorized", "bad_auth", "not_found": return "KODE ADI veya parola hatalı"
         case "network": return "Bağlantı kurulamadı. Ağı kontrol edin."
-        case "rate_limited": return "Çok fazla deneme. Biraz bekleyin."
+        case "rate_limited", "locked": return "Çok fazla deneme. Biraz bekleyin."
+        case "region_not_allowed": return "KODE bu bölgede kullanılamıyor."
         case "account_unavailable": return "Bu hesap kullanılamıyor"
         default: return fallback
         }

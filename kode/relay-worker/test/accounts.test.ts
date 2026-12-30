@@ -68,7 +68,7 @@ describe("username accounts", () => {
     }
     const locked = await accountPost("/v1/account/login", { username: "lockme", auth: "a".repeat(64) }, "203.0.113.77");
     expect(locked.status).toBe(429);
-    expect(await locked.json()).toEqual({ ok: false, c: "auth_failed" });
+    expect(await locked.json()).toEqual({ ok: false, c: "locked" });
   });
 
   it("holds a deleted username for 30 days before it can be registered again", async () => {
