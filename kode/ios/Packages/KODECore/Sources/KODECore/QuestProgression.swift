@@ -467,7 +467,7 @@ public struct SparkCharacterUpgrade: Identifiable, Codable, Equatable, Hashable,
             symbolName: "circle.circle.fill"
         ),
 
-        // Minder Bey
+        // Çorapzade
         SparkCharacterUpgrade(
             id: "minder_bowtie",
             character: .minder,

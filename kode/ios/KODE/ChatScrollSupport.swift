@@ -56,22 +56,26 @@ final class KODEScrollHandle: ObservableObject {
 
 struct KODEScrollObserver: UIViewRepresentable {
     var handle: KODEScrollHandle
+    var chat: Bool = false
 
     func makeUIView(context: Context) -> ProbeView {
         let view = ProbeView()
         view.isUserInteractionEnabled = false
         view.backgroundColor = .clear
         view.handle = handle
+        view.chat = chat
         return view
     }
 
     func updateUIView(_ uiView: ProbeView, context: Context) {
         uiView.handle = handle
+        uiView.chat = chat
         uiView.attach()
     }
 
     final class ProbeView: UIView {
         var handle: KODEScrollHandle?
+        var chat = false
         private weak var scrollView: UIScrollView?
         private var observations: [NSKeyValueObservation] = []
 
@@ -102,6 +106,7 @@ struct KODEScrollObserver: UIViewRepresentable {
                     },
                 ]
             }
+            if chat { found.refreshControl = nil }
             handle.attach(found)
         }
 
@@ -143,7 +148,7 @@ struct KODEScrollButtons: View {
                     handle.scrollToTop()
                 }
             }
-            if chat, handle.awayFromBottom || awayFromLatest || unread > 0 {
+            if chat, handle.awayFromBottom || unread > 0 {
                 Button {
                     handle.scrollToBottom()
                 } label: {
@@ -201,7 +206,7 @@ struct KODEScrollChrome: ViewModifier {
     func body(content: Content) -> some View {
         content
             .background(
-                KODEScrollObserver(handle: handle)
+                KODEScrollObserver(handle: handle, chat: chat)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .allowsHitTesting(false)
             )
@@ -379,6 +384,10 @@ private struct ChatTrueBottomPinner: UIViewRepresentable {
 
         func attach() {
             guard window != nil, let found = findScrollView() else { return }
+            if found.refreshControl != nil {
+                found.refreshControl?.endRefreshing()
+                found.refreshControl = nil
+            }
             if found !== scrollView {
                 scrollView = found
                 observations = [
@@ -480,7 +489,8 @@ private struct ChatFollowProbe: UIViewRepresentable {
             let inset = scroll.adjustedContentInset
             let visibleBottom = scroll.contentOffset.y + scroll.bounds.height - inset.bottom
             let distance = scroll.contentSize.height - visibleBottom
-            let next = distance <= 72
+            let fits = scroll.contentSize.height <= scroll.bounds.height - inset.top - inset.bottom + 8
+            let next = fits || distance <= 72
             let userScrolling = scroll.isDragging || scroll.isDecelerating || scroll.isTracking
             if userScrolling {
                 if follow != next {

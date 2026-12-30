@@ -196,7 +196,7 @@ public enum SparkHelper {
         case .kaptan: return "Kaptan kaydı tutmaz. \(privacyLine)"
         case .yanki: return "Yankı özet taşımaz. \(privacyLine)"
         case .lop: return "Löp bu konuda susar. \(privacyLine)"
-        case .minder: return "Minder Bey sır saklar. \(privacyLine)"
+        case .minder: return "Çorapzade sır saklar. \(privacyLine)"
         case .sakal: return "Sakal dedikodu yapmaz. \(privacyLine)"
         default: return privacyLine
         }
@@ -293,7 +293,7 @@ public enum SparkHelper {
         case .duman: return "Duman: \(other)"
         case .pera: return "Pera: \(other)"
         case .lop: return "Löp: \(other)"
-        case .minder: return "Minder Bey: \(other)"
+        case .minder: return "Çorapzade: \(other)"
         case .sakal: return "Sakal: \(other)"
         case .klasik: return other
         }

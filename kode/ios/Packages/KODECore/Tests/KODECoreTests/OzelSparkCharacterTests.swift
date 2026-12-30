@@ -5,7 +5,7 @@ final class OzelSparkCharacterTests: XCTestCase {
     func testOzelTierAndPrices() {
         XCTAssertEqual(SparkCharacterID.ozelCases, [.lop, .minder, .sakal])
         XCTAssertEqual(SparkCharacterID.lop.displayName, "Dilbaz Löp")
-        XCTAssertEqual(SparkCharacterID.minder.displayName, "Minder Bey")
+        XCTAssertEqual(SparkCharacterID.minder.displayName, "Çorapzade")
         XCTAssertEqual(SparkCharacterID.sakal.displayName, "Keyifçi Sakal")
         for ch in SparkCharacterID.ozelCases {
             XCTAssertTrue(ch.isOzel)

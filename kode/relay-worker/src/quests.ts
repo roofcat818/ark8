@@ -686,7 +686,7 @@ const ITEM_TITLES: Record<string, string> = {
   spark_avatar_kaptan: "Kaptan Tuş",
   spark_avatar_yanki: "Mavi Yankı",
   spark_avatar_lop: "Dilbaz Löp",
-  spark_avatar_minder: "Minder Bey",
+  spark_avatar_minder: "Çorapzade",
   spark_avatar_sakal: "Keyifçi Sakal",
 };
 

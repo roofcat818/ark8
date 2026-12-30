@@ -299,7 +299,7 @@ public enum SparkStoreCatalog {
     public static let kaptanCharacterName = "Kaptan Tuş"
     public static let yankiCharacterName = "Mavi Yankı"
     public static let lopCharacterName = "Dilbaz Löp"
-    public static let minderCharacterName = "Minder Bey"
+    public static let minderCharacterName = "Çorapzade"
     public static let sakalCharacterName = "Keyifçi Sakal"
 
     public static let sparkAvatarFinalPrice = 50
@@ -339,7 +339,7 @@ public enum SparkStoreCatalog {
 
     public static let minderAvatarFinalPrice = 75
     public static let minderAvatarTestPrice = 3
-    /// ÖZEL Minder Bey paketi. Test sürümlerinde 3 Spark; yayın fiyatı 75.
+    /// ÖZEL Çorapzade paketi. Test sürümlerinde 3 Spark; yayın fiyatı 75.
     public static let minderAvatarPrice = minderAvatarTestPrice
 
     public static let sakalAvatarFinalPrice = 75

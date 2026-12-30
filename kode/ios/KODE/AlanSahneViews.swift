@@ -156,7 +156,6 @@ struct AlanCanliSahneView: View {
                 try? await Task.sleep(nanoseconds: 3_000_000_000)
             }
         }
-        .refreshable { await refreshPresence() }
         .alert("Yeni alan", isPresented: $showCreate) {
             TextField("Alan adı", text: $nameDraft)
             Button("Oluştur") {
@@ -292,6 +291,7 @@ struct AlanCanliSahneView: View {
             }
             .kozContentInsets()
         }
+        .refreshable { await refreshPresence() }
     }
 
     private func openAlan(_ item: KodeAlan) {

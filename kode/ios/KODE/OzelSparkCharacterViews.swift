@@ -382,7 +382,7 @@ private struct OzelFramePainter {
         eye.stroke(pupil, with: .color(.black), lineWidth: max(0.8, size * 0.014))
     }
 
-    // MARK: Minder Bey
+    // MARK: Çorapzade
 
     func minderLips(_ ctx: inout GraphicsContext) {
         ring(&ctx, radius, ozelColor("3B0D0D"), lineW * 1.45)
