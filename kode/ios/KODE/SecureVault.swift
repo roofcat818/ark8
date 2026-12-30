@@ -166,6 +166,10 @@ final class SecureVault {
         var spotifyExpiry: String = ""
         var spotifyUpdatedAt: Double = 0
         var spotifyDisconnected: Bool = false
+        /// Private Alan Kodi /sakla items, keyed by Alan id.
+        var alanKodiSaved: [String: [AlanKodiSavedItem]] = [:]
+        /// Deleted saved-item ids. A deletion on one device removes the item everywhere.
+        var alanKodiSavedDeletedIDs: [String] = []
 
         enum CodingKeys: String, CodingKey {
             case schemaVersion, createdAt, username, contacts, messages, calls, profile, profilePhotoData
@@ -174,6 +178,7 @@ final class SecureVault {
             case nudgeMutedChatIDs, mutedChats, chatLastRead, worldRulesAccepted, ownedSparkItems
             case pinnedMessageIDs, threadPolls, closeFriendIDs, pinnedAlanIDs, chatDrafts, sparkWishlist, circleTombstones
             case spotifyAccountID, spotifyRefresh, spotifyAccess, spotifyExpiry, spotifyUpdatedAt, spotifyDisconnected
+            case alanKodiSaved, alanKodiSavedDeletedIDs
         }
 
         init(
@@ -214,7 +219,9 @@ final class SecureVault {
             spotifyAccess: String = "",
             spotifyExpiry: String = "",
             spotifyUpdatedAt: Double = 0,
-            spotifyDisconnected: Bool = false
+            spotifyDisconnected: Bool = false,
+            alanKodiSaved: [String: [AlanKodiSavedItem]] = [:],
+            alanKodiSavedDeletedIDs: [String] = []
         ) {
             self.schemaVersion = schemaVersion
             self.createdAt = createdAt
@@ -254,6 +261,8 @@ final class SecureVault {
             self.spotifyExpiry = spotifyExpiry
             self.spotifyUpdatedAt = spotifyUpdatedAt
             self.spotifyDisconnected = spotifyDisconnected
+            self.alanKodiSaved = alanKodiSaved
+            self.alanKodiSavedDeletedIDs = alanKodiSavedDeletedIDs
         }
 
         init(from decoder: Decoder) throws {
@@ -296,6 +305,8 @@ final class SecureVault {
             spotifyExpiry = try c.decodeIfPresent(String.self, forKey: .spotifyExpiry) ?? ""
             spotifyUpdatedAt = try c.decodeIfPresent(Double.self, forKey: .spotifyUpdatedAt) ?? 0
             spotifyDisconnected = try c.decodeIfPresent(Bool.self, forKey: .spotifyDisconnected) ?? false
+            alanKodiSaved = try c.decodeIfPresent([String: [AlanKodiSavedItem]].self, forKey: .alanKodiSaved) ?? [:]
+            alanKodiSavedDeletedIDs = try c.decodeIfPresent([String].self, forKey: .alanKodiSavedDeletedIDs) ?? []
         }
 
         func contentDigest() -> String {
@@ -458,6 +469,17 @@ final class SecureVault {
             }
 
             let spotifyWinner = local.spotifyUpdatedAt >= server.spotifyUpdatedAt ? local : server
+            let savedDeleted = Array(Set(local.alanKodiSavedDeletedIDs).union(server.alanKodiSavedDeletedIDs)).sorted()
+            let deletedSaved = Set(savedDeleted)
+            var mergedSaved: [String: [AlanKodiSavedItem]] = [:]
+            for alanID in Set(local.alanKodiSaved.keys).union(server.alanKodiSaved.keys) {
+                var byID: [String: AlanKodiSavedItem] = [:]
+                for item in (server.alanKodiSaved[alanID] ?? []) + (local.alanKodiSaved[alanID] ?? []) where !deletedSaved.contains(item.id) {
+                    byID[item.id] = item
+                }
+                let items = byID.values.sorted { $0.savedAt < $1.savedAt }
+                if !items.isEmpty { mergedSaved[alanID] = items }
+            }
 
             var mergedProfile = local.profile
             if mergedProfile.displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -511,7 +533,9 @@ final class SecureVault {
                 spotifyAccess: spotifyWinner.spotifyAccess,
                 spotifyExpiry: spotifyWinner.spotifyExpiry,
                 spotifyUpdatedAt: spotifyWinner.spotifyUpdatedAt,
-                spotifyDisconnected: spotifyWinner.spotifyDisconnected
+                spotifyDisconnected: spotifyWinner.spotifyDisconnected,
+                alanKodiSaved: mergedSaved,
+                alanKodiSavedDeletedIDs: Array(savedDeleted.suffix(400))
             )
         }
     }

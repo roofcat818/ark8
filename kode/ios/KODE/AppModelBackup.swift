@@ -64,6 +64,7 @@ extension AppModel {
 
     func buildCloudBackupPayload(username: String) -> SecureVault.CloudBackupPayload {
         SpotifyAuth.shared.bind(accountID: kodeID)
+        loadAlanKodiSaved()
         let now = Date()
         let preservedMessages = messages.filter { msg in
             VaultBackupGuard.shouldPreserveMessage(
@@ -145,7 +146,9 @@ extension AppModel {
             spotifyAccess: SpotifyAuth.shared.exportedAccess(accountID: kodeID),
             spotifyExpiry: SpotifyAuth.shared.exportedExpiry(accountID: kodeID),
             spotifyUpdatedAt: SpotifyAuth.shared.exportedUpdatedAt(accountID: kodeID),
-            spotifyDisconnected: SpotifyAuth.shared.exportedDisconnected(accountID: kodeID)
+            spotifyDisconnected: SpotifyAuth.shared.exportedDisconnected(accountID: kodeID),
+            alanKodiSaved: alanKodiSaved,
+            alanKodiSavedDeletedIDs: alanKodiSavedDeletedIDs
         )
     }
 
@@ -347,6 +350,9 @@ extension AppModel {
         pinnedAlanIDs = payload.pinnedAlanIDs
         chatDrafts = payload.chatDrafts
         sparkWishlist = payload.sparkWishlist
+        alanKodiSaved = payload.alanKodiSaved
+        alanKodiSavedDeletedIDs = payload.alanKodiSavedDeletedIDs
+        persistAlanKodiSaved()
         UserDefaults.standard.set(pinnedAlanIDs, forKey: "kode.pinnedAlanIDs")
         UserDefaults.standard.set(chatDrafts, forKey: "kode.drafts")
         UserDefaults.standard.set(sparkWishlist, forKey: "kode.sparkWishlist")

@@ -392,6 +392,7 @@ extension AppModel {
         items.append(AlanKodiSavedItem(id: UUID().uuidString, text: String(clean.prefix(500)), savedAt: Date()))
         alanKodiSaved[alanID] = items
         persistAlanKodiSaved()
+        scheduleBackupSync(immediate: true)
         return "Kaydedildi. 24 saat temizliğinden sonra da bu panelde durur."
     }
 
@@ -405,27 +406,49 @@ extension AppModel {
         guard let index = Int(token.trimmingCharacters(in: .whitespacesAndNewlines)), index >= 1 else { return "Silinecek numarayı yaz." }
         var items = alanKodiSaved[alanID] ?? []
         guard items.indices.contains(index - 1) else { return "Bu numarada kayıt yok." }
-        items.remove(at: index - 1)
+        let removed = items.remove(at: index - 1)
         alanKodiSaved[alanID] = items
+        noteAlanKodiSavedDeleted(removed.id)
         persistAlanKodiSaved()
+        scheduleBackupSync(immediate: true)
         return "Kayıt silindi."
     }
 
     func deleteAlanKodiSaved(id: String, alanID: String) {
         alanKodiSaved[alanID]?.removeAll { $0.id == id }
+        noteAlanKodiSavedDeleted(id)
         persistAlanKodiSaved()
+        scheduleBackupSync(immediate: true)
     }
 
-    private func persistAlanKodiSaved() {
+    func persistAlanKodiSaved() {
         if let data = try? JSONEncoder().encode(alanKodiSaved) {
             UserDefaults.standard.set(data, forKey: "kode.alanKodi.saved.\(kodeID)")
         }
+        UserDefaults.standard.set(alanKodiSavedDeletedIDs, forKey: "kode.alanKodi.savedDeleted.\(kodeID)")
     }
 
     func loadAlanKodiSaved() {
-        guard let data = UserDefaults.standard.data(forKey: "kode.alanKodi.saved.\(kodeID)"),
-              let saved = try? JSONDecoder().decode([String: [AlanKodiSavedItem]].self, from: data) else { return }
-        alanKodiSaved = saved
+        if let data = UserDefaults.standard.data(forKey: "kode.alanKodi.saved.\(kodeID)"),
+           let saved = try? JSONDecoder().decode([String: [AlanKodiSavedItem]].self, from: data) {
+            alanKodiSaved = saved
+        }
+        alanKodiSavedDeletedIDs = UserDefaults.standard.stringArray(forKey: "kode.alanKodi.savedDeleted.\(kodeID)") ?? alanKodiSavedDeletedIDs
+        let deleted = Set(alanKodiSavedDeletedIDs)
+        if !deleted.isEmpty {
+            for alanID in alanKodiSaved.keys {
+                alanKodiSaved[alanID]?.removeAll { deleted.contains($0.id) }
+            }
+        }
+    }
+
+    private func noteAlanKodiSavedDeleted(_ id: String) {
+        if !alanKodiSavedDeletedIDs.contains(id) {
+            alanKodiSavedDeletedIDs.append(id)
+        }
+        if alanKodiSavedDeletedIDs.count > 400 {
+            alanKodiSavedDeletedIDs.removeFirst(alanKodiSavedDeletedIDs.count - 400)
+        }
     }
 
     private func matchAlanMember(_ name: String, alan: KodeAlan) -> GroupMember? {

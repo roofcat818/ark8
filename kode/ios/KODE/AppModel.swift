@@ -143,6 +143,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var alanKodiBans: [String: [String]] = [:]
     @Published var alanKodiMutes: [String: [String: Double]] = [:]
     @Published var alanKodiSaved: [String: [AlanKodiSavedItem]] = [:]
+    var alanKodiSavedDeletedIDs: [String] = []
     @Published var alanKodiPlay: [String: AlanKodiPlayState] = [:]
     @Published var pendingSettingsRoute: String?
     @Published var remoteScreenShare = false
@@ -602,6 +603,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         outbox = snap.outbox
         onboarded = snap.onboarded
         restoreSocial(snap)
+        loadAlanKodiSaved()
         if onboarded && !profile.setupComplete && profile.displayName.isEmpty == false {
             profile.setupComplete = true
         }
