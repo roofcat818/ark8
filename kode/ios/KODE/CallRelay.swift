@@ -125,10 +125,19 @@ final class CallRelay: NSObject {
         }
     }
 
-    private func sendWS(_ object: [String: Any]) {
+    private func sendWS(_ object: [String: Any], completion: ((Error?) -> Void)? = nil) {
         guard let data = try? JSONSerialization.data(withJSONObject: object),
-              let text = String(data: data, encoding: .utf8) else { return }
-        wsTask?.send(.string(text)) { _ in }
+              let text = String(data: data, encoding: .utf8) else {
+            completion?(NSError(domain: "KODECall", code: 41))
+            return
+        }
+        guard let wsTask else {
+            completion?(NSError(domain: "KODECall", code: 42))
+            return
+        }
+        wsTask.send(.string(text)) { error in
+            completion?(error)
+        }
     }
 
     func send(pcm: Data) {
@@ -158,10 +167,17 @@ final class CallRelay: NSObject {
             URLQueryItem(name: "seq", value: String(seq)),
         ]
         if wsLive && wsSubscribed {
-            sendWS(["t": "call.signal", "room": room, "seq": Int(seq), "b": blob.base64EncodedString()])
+            sendWS(["t": "call.signal", "room": room, "seq": Int(seq), "b": blob.base64EncodedString()]) { [weak self] error in
+                guard error != nil else { return }
+                self?.postSignalHTTP(blob, url: components?.url)
+            }
             return
         }
-        guard let url = components?.url else { return }
+        postSignalHTTP(blob, url: components?.url)
+    }
+
+    private func postSignalHTTP(_ blob: Data, url: URL?) {
+        guard let url else { return }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")

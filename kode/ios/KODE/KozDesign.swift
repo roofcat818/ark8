@@ -226,6 +226,17 @@ extension View {
     func kozCard(radius: CGFloat = 20, folded: Bool = false, stroke: Color = Koz.line) -> some View {
         modifier(KozCardModifier(radius: radius, folded: folded, stroke: stroke))
     }
+
+    func kozListRowFrame() -> some View {
+        background(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(Koz.surface)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .stroke(Koz.line, lineWidth: 1)
+                )
+        )
+    }
 }
 
 struct KozLabel: View {

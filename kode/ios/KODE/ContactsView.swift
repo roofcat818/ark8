@@ -58,15 +58,15 @@ struct ContactsView: View {
                         }
                         .padding(.horizontal, 14)
                         .padding(.vertical, KODESpace.listRow)
-                        .background(model.palette.surface)
-                        .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
+                        .kozListRowFrame()
                     }
                     .buttonStyle(KODEPressButtonStyle())
                     .padding(.horizontal, 16)
 
                     let pending = model.contacts.filter { $0.friendship == "pendingIn" }
                     if !pending.isEmpty {
-                        KODEGroupedCard(title: "Arkadaşlık istekleri") {
+                        KozLabel(text: "Arkadaşlık istekleri").padding(.horizontal, 20)
+                        VStack(spacing: 8) {
                             ForEach(pending) { contact in
                                 HStack(spacing: 12) {
                                     KozAvatarLink(personID: contact.id, name: contact.shownName) {
@@ -79,13 +79,15 @@ struct ContactsView: View {
                                 }
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, KODESpace.listRow)
-                                KODEHairline()
+                                .kozListRowFrame()
                             }
                         }
+                        .padding(.horizontal, 16)
                     }
                     let outgoing = model.contacts.filter { $0.friendship == "pendingOut" }
                     if !outgoing.isEmpty {
-                        KODEGroupedCard(title: "Gönderilen istekler") {
+                        KozLabel(text: "Gönderilen istekler").padding(.horizontal, 20)
+                        VStack(spacing: 8) {
                             ForEach(outgoing) { contact in
                                 HStack(spacing: 12) {
                                     KozAvatarLink(personID: contact.id, name: contact.shownName) {
@@ -101,9 +103,10 @@ struct ContactsView: View {
                                 }
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, KODESpace.listRow)
-                                KODEHairline()
+                                .kozListRowFrame()
                             }
                         }
+                        .padding(.horizontal, 16)
                     }
 
                     if allFriends.isEmpty && pending.isEmpty && outgoing.isEmpty {
@@ -117,20 +120,24 @@ struct ContactsView: View {
                         .padding(.top, 12)
                     } else {
                         if !online.isEmpty {
-                            KODEGroupedCard(title: "Çevrimiçi — \(online.count)") {
+                            KozLabel(text: "Çevrimiçi — \(online.count)").padding(.horizontal, 20)
+                            VStack(spacing: 8) {
                                 ForEach(online) { contact in
                                     personRow(contact)
-                                    KODEHairline()
+                                        .kozListRowFrame()
                                 }
                             }
+                            .padding(.horizontal, 16)
                         }
                         if !offline.isEmpty {
-                            KODEGroupedCard(title: "Çevrimdışı — \(offline.count)") {
+                            KozLabel(text: "Çevrimdışı — \(offline.count)").padding(.horizontal, 20)
+                            VStack(spacing: 8) {
                                 ForEach(offline) { contact in
                                     personRow(contact)
-                                    KODEHairline()
+                                        .kozListRowFrame()
                                 }
                             }
+                            .padding(.horizontal, 16)
                         }
                     }
                 }

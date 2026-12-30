@@ -361,7 +361,11 @@ struct AlanCanliSahneView: View {
             }
         }
         .padding(12)
-        .kozCard(radius: 22, folded: true, stroke: seated > 0 ? Koz.ember.opacity(0.6) : Koz.line)
+        .kozListRowFrame()
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(seated > 0 ? Koz.ember.opacity(0.6) : Color.clear, lineWidth: 1)
+        )
         .contextMenu {
             if model.isAlanPinned(item.id) {
                 Button("Sabitlemeyi kaldır") { model.unpinAlan(item.id) }
@@ -1355,7 +1359,7 @@ struct AlanSahneMembersSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 8) {
                     ForEach(liveAlan.members) { member in
                         HStack(spacing: 10) {
                             KozAvatarLink(personID: member.id, name: member.displayName) {
@@ -1384,10 +1388,13 @@ struct AlanSahneMembersSheet: View {
                                 .accessibilityLabel("\(member.displayName) kişisini çıkar")
                             }
                         }
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, 14)
                         .padding(.vertical, 12)
+                        .kozListRowFrame()
                     }
                 }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
             }
             .background(KozBackdrop())
             .navigationTitle("Üyeler")

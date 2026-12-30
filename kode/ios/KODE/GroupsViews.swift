@@ -250,7 +250,8 @@ struct GroupMembersSheet: View {
             ScrollView {
                 if let group = model.groups.first(where: { $0.id == groupID }) {
                     VStack(alignment: .leading, spacing: 16) {
-                        KODEGroupedCard(title: "Üyeler") {
+                        VStack(alignment: .leading, spacing: 8) {
+                            KozLabel(text: "Üyeler")
                             ForEach(group.members) { member in
                                 HStack(spacing: 12) {
                                     KozAvatarLink(personID: member.id, name: member.displayName) {
@@ -272,9 +273,10 @@ struct GroupMembersSheet: View {
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, KODESpace.listRow)
                                 .frame(minHeight: KODESpace.listMinRow)
-                                KODEHairline()
+                                .kozListRowFrame()
                             }
                         }
+                        .padding(.horizontal, 16)
                         KODEGroupedCard(title: "Bağlantı") {
                             if group.role(of: model.kodeID) == .admin {
                                 Button { showFriendInvite = true } label: {

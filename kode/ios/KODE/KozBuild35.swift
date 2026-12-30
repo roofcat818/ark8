@@ -697,12 +697,13 @@ struct KozLevelBadge: View {
         let rank = tier.rawValue
         let metal = LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
         let shape = CharacterLevelBadgeShape(character: character)
-        let motion = animated && character != nil && rank >= 1
+        let compact = size <= 20
+        let motion = animated && character != nil && rank >= 1 && !compact
         TimelineView(.animation(minimumInterval: motion ? 1.0 / 24.0 : 10, paused: !motion)) { timeline in
             let t = motion ? timeline.date.timeIntervalSinceReferenceDate : 0
             let pulse = motion ? (0.5 + 0.5 * sin(t * (rank >= 4 ? 2.4 : 1.6))) : 0.35
             ZStack {
-                if rank >= 3 {
+                if rank >= 3 && !compact {
                     ForEach([-1.0, 1.0], id: \.self) { side in
                         Group {
                             if let character {
@@ -735,26 +736,27 @@ struct KozLevelBadge: View {
                     }
                     .frame(width: size * (character == nil ? 1.18 : 1.28), height: size * (character == nil ? 0.86 : 0.96))
                     .overlay {
-                        if let character {
+                        if let character, !compact {
                             SparkLevelMotif(character: character, rank: max(rank, 1), phase: t)
                                 .frame(width: size * 0.42, height: size * 0.42)
                                 .offset(x: size * 0.62, y: -size * 0.28)
                         }
                     }
                 Text("\(level)")
-                    .font(KozFont.display(size * (size <= 18 ? 0.62 : 0.52)))
-                    .foregroundStyle(Koz.paper)
+                    .font(.system(size: compact ? max(11, size * 0.78) : size * 0.52, weight: .heavy, design: .rounded))
+                    .foregroundStyle(Color.white)
+                    .shadow(color: Color.black.opacity(0.55), radius: 0.6, y: 0.4)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                    .frame(width: size * (character == nil ? 1.0 : 1.12))
-                if rank >= 4 {
+                    .minimumScaleFactor(0.7)
+                    .frame(width: size * (character == nil || compact ? 1.05 : 1.12))
+                if rank >= 4 && !compact {
                     Image(systemName: rank >= 5 ? "crown.fill" : "star.fill")
                         .font(.system(size: size * 0.28, weight: .bold))
                         .foregroundStyle(metal)
                         .offset(y: -size * 0.5)
                         .shadow(color: colors[0].opacity(character == nil ? 0 : 0.55 * pulse), radius: character == nil ? 0 : 4)
                 }
-                if let character, rank >= 5 {
+                if let character, rank >= 5, !compact {
                     SparkLevelMotif(character: character, rank: rank, phase: t + 0.8)
                         .frame(width: size * 0.22, height: size * 0.22)
                         .offset(x: size * 0.52, y: -size * 0.42)

@@ -736,6 +736,9 @@ struct AlanDetailView: View {
             .padding(.horizontal, 14)
             .padding(.vertical, KODESpace.listRow)
             .frame(minHeight: KODESpace.listMinRow)
+            .kozListRowFrame()
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
         }
         .buttonStyle(KODEPressButtonStyle())
         .contextMenu {
@@ -978,6 +981,9 @@ struct AlanMemberColumn: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
+        .kozListRowFrame()
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
     }
 
     private func canKick(_ member: GroupMember) -> Bool {

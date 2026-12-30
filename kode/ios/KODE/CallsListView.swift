@@ -129,11 +129,13 @@ struct CallsHistoryView: View {
     private func section(_ title: String, _ items: [CallRecord]) -> some View {
         if !items.isEmpty {
             KozLabel(text: title).padding(.horizontal, 20)
-            LazyVStack(spacing: 0) {
+            LazyVStack(spacing: 8) {
                 ForEach(items) { call in
                     callRow(call)
+                        .kozListRowFrame()
                 }
             }
+            .padding(.horizontal, 16)
         }
     }
 

@@ -343,14 +343,14 @@ struct KODEPersistentTopBar: View {
             }
             .frame(width: width <= 320 ? 30 : (compact ? 66 : 78))
             Button { openProfile() } label: {
-                ZStack(alignment: .bottomTrailing) {
+                ZStack(alignment: .topTrailing) {
                     KAvatar(name: model.ownFeedAuthorName(), personID: model.kodeID, size: headerAvatarSide, animated: true)
                         .allowsHitTesting(false)
-                    KozLevelBadge(level: model.questState.level, size: 16, character: model.activeSparkCharacter, animated: false)
-                        .offset(x: 4, y: 3)
+                    KozLevelBadge(level: model.questState.level, size: 18, character: nil, animated: false)
+                        .offset(x: 7, y: -5)
                         .allowsHitTesting(false)
                 }
-                .frame(width: headerAvatarSide + 8, height: headerAvatarSide + 6)
+                .frame(width: headerAvatarSide + 10, height: headerAvatarSide + 8)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

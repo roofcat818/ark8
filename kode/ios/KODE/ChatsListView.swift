@@ -175,7 +175,7 @@ struct ChatsListView: View {
                             sparkHelperRow
                         }
                         .buttonStyle(.plain)
-                        .background(chatRowFrame)
+                        .kozListRowFrame()
                         .listRowBackground(Color.clear)
                         .listRowInsets(EdgeInsets(top: KODESpace.sm, leading: 14, bottom: KODESpace.sm, trailing: 14))
                         .listRowSeparator(.hidden)
@@ -506,7 +506,7 @@ struct ChatsListView: View {
             selectedGroupID = group.id
         } label: { label }
             .buttonStyle(.plain)
-            .background(chatRowFrame)
+            .kozListRowFrame()
             .contextMenu {
                 Button(model.pinnedChatIDs.contains(thread) ? "Sabiti kaldır" : "Sabitle") {
                     model.togglePin(thread)
@@ -570,14 +570,6 @@ struct ChatsListView: View {
         return "\(group.members.count) üye"
     }
 
-    private var chatRowFrame: some View {
-        RoundedRectangle(cornerRadius: 18, style: .continuous)
-            .fill(Koz.surface)
-            .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(Koz.line, lineWidth: 1)
-            )
-    }
 
     private func chatRow(_ contact: Contact) -> some View {
         Button {
@@ -587,7 +579,7 @@ struct ChatsListView: View {
                 .padding(.leading, 60)
         }
         .buttonStyle(.plain)
-        .background(chatRowFrame)
+        .kozListRowFrame()
         .overlay(alignment: .leading) {
             KozAvatarLink(personID: contact.id, name: contact.shownName) {
                 ContactAvatarView(contact: contact, size: 48, isAnimated: false, showsOnlineDot: true)
