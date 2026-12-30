@@ -84,20 +84,32 @@ final class CallKitBridge: NSObject, CXProviderDelegate {
     }
 
     func provider(_ provider: CXProvider, perform action: CXStartCallAction) {
-        let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetoothHFP, .allowBluetoothA2DP])
-        action.fulfill()
-        provider.reportOutgoingCall(with: action.callUUID, startedConnectingAt: Date())
+        CallAudioController.sessionQueue.async {
+            let session = AVAudioSession.sharedInstance()
+            if session.category != .playAndRecord || session.mode != .voiceChat {
+                try? session.setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetoothHFP, .allowBluetoothA2DP])
+            }
+            DispatchQueue.main.async {
+                action.fulfill()
+                provider.reportOutgoingCall(with: action.callUUID, startedConnectingAt: Date())
+            }
+        }
     }
 
     func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {
-        let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetoothHFP, .allowBluetoothA2DP])
-        let fromInApp = answeredInApp.remove(action.callUUID) != nil
-        if !fromInApp {
-            onAnswer?(action.callUUID)
+        CallAudioController.sessionQueue.async {
+            let session = AVAudioSession.sharedInstance()
+            if session.category != .playAndRecord || session.mode != .voiceChat {
+                try? session.setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetoothHFP, .allowBluetoothA2DP])
+            }
+            DispatchQueue.main.async {
+                let fromInApp = self.answeredInApp.remove(action.callUUID) != nil
+                if !fromInApp {
+                    self.onAnswer?(action.callUUID)
+                }
+                action.fulfill()
+            }
         }
-        action.fulfill()
     }
 
     func provider(_ provider: CXProvider, didActivate audioSession: AVAudioSession) {

@@ -56,6 +56,10 @@ final class CallAudioController {
     private var userPickedOutput = false
     var userChoseOutput: Bool { userPickedOutput }
     private var observers: [NSObjectProtocol] = []
+    /// One serial queue for every blocking AVAudioSession / RTCAudioSession call.
+    nonisolated static let sessionQueue = DispatchQueue(label: "kode.call.audio.session")
+    private var appliedVideo: Bool?
+    private var appliedSpeakerOverride: Bool?
 
     init() {
         RTCAudioSession.sharedInstance().useManualAudio = true
@@ -69,10 +73,15 @@ final class CallAudioController {
     /// Updates video/shared routing state during an active call without clobbering CallKit ownership.
     func updateVideo(_ video: Bool, shared: Bool = false) {
         guard callActive else { return }
+        let nextOutput = userPickedOutput
+            ? output
+            : CallAudioRouteLogic.initialOutput(video: video, headsetAvailable: headsetAvailable, pad: UIDevice.current.userInterfaceIdiom == .pad, shared: shared)
+        if appliedVideo == video, nextOutput == output { return }
         self.video = video
+        appliedVideo = video
         configureSession(activate: CallAudioRouteLogic.shouldActivateSessionOurselves(callKitExpected: self.callKitExpected, callKitActivated: callKitActive))
         if !userPickedOutput {
-            output = CallAudioRouteLogic.initialOutput(video: video, headsetAvailable: headsetAvailable, pad: UIDevice.current.userInterfaceIdiom == .pad, shared: shared)
+            output = nextOutput
         }
         applyOverride()
         if CallAudioRouteLogic.shouldEnableWebRTCAudio(callKitExpected: self.callKitExpected, callKitActivated: callKitActive) {
@@ -174,7 +183,9 @@ final class CallAudioController {
             select(.headset)
             return
         }
-        try? session.setPreferredInput(input)
+        Self.sessionQueue.async {
+            try? AVAudioSession.sharedInstance().setPreferredInput(input)
+        }
         refreshRoute(followSystem: false)
         headsetAvailable = true
         select(.headset)
@@ -268,14 +279,19 @@ final class CallAudioController {
         userPickedOutput = false
         let rtc = RTCAudioSession.sharedInstance()
         rtc.isAudioEnabled = false
+        appliedVideo = nil
+        appliedSpeakerOverride = nil
         if shouldDeactivate {
-            rtc.lockForConfiguration()
-            if hadManualNotice {
-                rtc.audioSessionDidDeactivate(AVAudioSession.sharedInstance())
+            Self.sessionQueue.async {
+                let rtc = RTCAudioSession.sharedInstance()
+                rtc.lockForConfiguration()
+                if hadManualNotice {
+                    rtc.audioSessionDidDeactivate(AVAudioSession.sharedInstance())
+                }
+                try? rtc.setActive(false)
+                try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+                rtc.unlockForConfiguration()
             }
-            try? rtc.setActive(false)
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-            rtc.unlockForConfiguration()
         }
         rtc.useManualAudio = true
         observers.forEach { NotificationCenter.default.removeObserver($0) }
@@ -285,36 +301,45 @@ final class CallAudioController {
     }
 
     private func configureSession(activate: Bool) {
-        let rtc = RTCAudioSession.sharedInstance()
-        rtc.lockForConfiguration()
-        defer { rtc.unlockForConfiguration() }
         var options: AVAudioSession.CategoryOptions = [.allowBluetoothHFP, .allowBluetoothA2DP]
         if video { options.insert(.defaultToSpeaker) }
-        try? rtc.setCategory(.playAndRecord, with: options)
-        try? rtc.setMode(video ? .videoChat : .voiceChat)
-        if activate {
-            if !selfActivated {
-                try? rtc.setActive(true)
-                selfActivated = true
-            } else {
-                // Re-assert AVAudioSession activity without double-incrementing RTCAudioSession activationCount.
-                try? AVAudioSession.sharedInstance().setActive(true)
+        let mode: AVAudioSession.Mode = video ? .videoChat : .voiceChat
+        let session = AVAudioSession.sharedInstance()
+        let alreadyConfigured = session.category == .playAndRecord && session.mode == mode && session.categoryOptions == options
+        let needsActivate = activate && !selfActivated
+        let needsManualNotice = activate && !notifiedManualActivation
+        if alreadyConfigured && !needsActivate && !needsManualNotice {
+            return
+        }
+        if activate { selfActivated = true }
+        if needsManualNotice { notifiedManualActivation = true }
+        Self.sessionQueue.async {
+            let rtc = RTCAudioSession.sharedInstance()
+            rtc.lockForConfiguration()
+            defer { rtc.unlockForConfiguration() }
+            if !alreadyConfigured {
+                try? rtc.setCategory(.playAndRecord, with: options)
+                try? rtc.setMode(mode)
             }
-            if !notifiedManualActivation {
-                // The app activated the session itself (no CallKit activation).
-                // Notify WebRTC once so a missed interruption-end cannot leave the audio unit stopped.
+            if needsActivate {
+                try? rtc.setActive(true)
+            }
+            if needsManualNotice {
                 rtc.audioSessionDidActivate(AVAudioSession.sharedInstance())
-                notifiedManualActivation = true
             }
         }
     }
 
     private func applyOverride() {
-        let rtc = RTCAudioSession.sharedInstance()
-        rtc.lockForConfiguration()
-        defer { rtc.unlockForConfiguration() }
         let speaker = CallAudioRouteLogic.wantsSpeakerOverride(requested: output, headsetAvailable: headsetAvailable)
-        try? rtc.overrideOutputAudioPort(speaker ? .speaker : .none)
+        if appliedSpeakerOverride == speaker { return }
+        appliedSpeakerOverride = speaker
+        Self.sessionQueue.async {
+            let rtc = RTCAudioSession.sharedInstance()
+            rtc.lockForConfiguration()
+            defer { rtc.unlockForConfiguration() }
+            try? rtc.overrideOutputAudioPort(speaker ? .speaker : .none)
+        }
     }
 
     private func enableAudio() {
