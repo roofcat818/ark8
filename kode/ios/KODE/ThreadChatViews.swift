@@ -375,7 +375,7 @@ struct ThreadChatScreen: View {
                         }
                     }
                 }
-                if let reaction = message.reaction {
+                if let reaction = message.reaction, !ChatRenderRules.isLegacyNudge(kind: message.kind.rawValue, text: message.text) {
                     KODEEmojiReaction(reaction: reaction, id: message.id)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)

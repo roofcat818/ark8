@@ -307,15 +307,24 @@ struct KODEPersistentTopBar: View {
             VStack(alignment: .trailing, spacing: 1) {
                 if width > 320 {
                     Button { openProfile() } label: {
-                        Text(model.ownNickname)
-                            .font(KozFont.body(12.5, weight: .bold, relativeTo: .subheadline))
-                            .foregroundStyle(Koz.paper)
-                            .lineLimit(1)
-                            .frame(maxWidth: .infinity, alignment: .trailing)
-                            .contentShape(Rectangle())
+                        HStack(spacing: 4) {
+                            Text(model.ownNickname)
+                                .font(KozFont.body(12.5, weight: .bold, relativeTo: .subheadline))
+                                .foregroundStyle(Koz.paper)
+                                .lineLimit(1)
+                            KozLevelBadge(
+                                level: model.questState.level,
+                                size: 16,
+                                character: model.activeSparkCharacter,
+                                animated: false,
+                                themeIndependent: true
+                            )
+                        }
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Profil kartım")
+                    .accessibilityLabel("Profil kartım, seviye \(model.questState.level)")
                 }
                 Button {
                     KODEHaptics.tap()
@@ -342,16 +351,22 @@ struct KODEPersistentTopBar: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Durum: \(status.pillLabel), değiştir")
             }
-            .frame(width: width <= 320 ? 30 : (compact ? 66 : 78))
+            .frame(width: width <= 320 ? 36 : (compact ? 78 : 96))
             Button { openProfile() } label: {
-                ZStack(alignment: .topTrailing) {
+                HStack(spacing: 4) {
                     KAvatar(name: model.ownFeedAuthorName(), personID: model.kodeID, size: headerAvatarSide, animated: true)
                         .allowsHitTesting(false)
-                    KozLevelBadge(level: model.questState.level, size: 18, character: nil, animated: false)
-                        .offset(x: 7, y: -5)
-                        .allowsHitTesting(false)
+                    if width <= 320 {
+                        KozLevelBadge(
+                            level: model.questState.level,
+                            size: 16,
+                            character: model.activeSparkCharacter,
+                            animated: false,
+                            themeIndependent: true
+                        )
+                    }
                 }
-                .frame(width: headerAvatarSide + 10, height: headerAvatarSide + 8)
+                .frame(height: headerAvatarSide + 4)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

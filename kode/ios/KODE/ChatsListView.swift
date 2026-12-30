@@ -222,24 +222,12 @@ struct ChatsListView: View {
                         if !shownContacts.isEmpty {
                             Section {
                                 ForEach(shownContacts) { contact in
-                                    chatRow(contact)
-                                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                            Button("Arşivle") { model.setArchived(contact, true) }
-                                                .tint(model.palette.accent)
-                                        }
-                                        .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                                            Button("Aç") { selectedContactID = contact.id }
-                                                .tint(model.palette.accent)
-                                            Button(model.unreadCount(for: contact.id) > 0 ? "Okundu" : "Okunmadı") {
-                                                if model.unreadCount(for: contact.id) > 0 { model.markChatRead(contact.id) }
-                                                else { model.markChatUnread(contact.id) }
-                                            }
-                                            .tint(Color(hex: "38BDF8"))
-                                            Button(model.pinnedChatIDs.contains(contact.id) ? "Sabiti kaldır" : "Sabitle") {
-                                                model.togglePin(contact.id)
-                                            }
-                                            .tint(Color(hex: "F5B544"))
-                                        }
+                                    ChatListSwipeRow(
+                                        onOpen: { selectedContactID = contact.id },
+                                        onArchive: { model.setArchived(contact, true) }
+                                    ) {
+                                        chatRow(contact)
+                                    }
                                 }
                                 .listRowBackground(Color.clear)
                                 .listRowInsets(EdgeInsets(top: KODESpace.sm, leading: 4, bottom: KODESpace.sm, trailing: 8))
@@ -255,24 +243,12 @@ struct ChatsListView: View {
                             Section {
                                 ForEach(shownGroups) { group in
                                     let thread = "g:\(group.id)"
-                                    groupRow(group)
-                                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                            Button("Arşivle") { model.setGroupArchived(group, true) }
-                                                .tint(model.palette.accent)
-                                        }
-                                        .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                                            Button("Aç") { selectedGroupID = group.id }
-                                                .tint(model.palette.accent)
-                                            Button(model.unreadCount(for: thread) > 0 ? "Okundu" : "Okunmadı") {
-                                                if model.unreadCount(for: thread) > 0 { model.markChatRead(thread) }
-                                                else { model.markChatUnread(thread) }
-                                            }
-                                            .tint(Color(hex: "38BDF8"))
-                                            Button(model.pinnedChatIDs.contains(thread) ? "Sabiti kaldır" : "Sabitle") {
-                                                model.togglePin(thread)
-                                            }
-                                            .tint(Color(hex: "F5B544"))
-                                        }
+                                    ChatListSwipeRow(
+                                        onOpen: { selectedGroupID = group.id },
+                                        onArchive: { model.setGroupArchived(group, true) }
+                                    ) {
+                                        groupRow(group)
+                                    }
                                 }
                                 .listRowBackground(Color.clear)
                                 .listRowInsets(EdgeInsets(top: KODESpace.sm, leading: 4, bottom: KODESpace.sm, trailing: 8))
@@ -502,10 +478,8 @@ struct ChatsListView: View {
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
         .contentShape(Rectangle())
-        return Button {
-            selectedGroupID = group.id
-        } label: { label }
-            .buttonStyle(.plain)
+        return label
+            .onTapGesture { selectedGroupID = group.id }
             .kozListRowFrame()
             .contextMenu {
                 Button(model.pinnedChatIDs.contains(thread) ? "Sabiti kaldır" : "Sabitle") {
@@ -572,13 +546,10 @@ struct ChatsListView: View {
 
 
     private func chatRow(_ contact: Contact) -> some View {
-        Button {
-            selectedContactID = contact.id
-        } label: {
-            chatRowLabel(contact)
-                .padding(.leading, 60)
-        }
-        .buttonStyle(.plain)
+        chatRowLabel(contact)
+            .padding(.leading, 60)
+            .contentShape(Rectangle())
+            .onTapGesture { selectedContactID = contact.id }
         .kozListRowFrame()
         .overlay(alignment: .leading) {
             KozAvatarLink(personID: contact.id, name: contact.shownName) {
@@ -912,6 +883,72 @@ struct KozNewGroupGlyph: View {
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
+    }
+}
+
+/// Row follows the finger. List swipeActions never appeared because each row was a Button,
+/// which swallowed the drag and opened the chat on release.
+struct ChatListSwipeRow<Content: View>: View {
+    var onOpen: () -> Void
+    var onArchive: () -> Void
+    @ViewBuilder var content: () -> Content
+    @State private var offset: CGFloat = 0
+    @State private var horizontal = false
+
+    var body: some View {
+        ZStack {
+            HStack(spacing: 0) {
+                if offset > 6 {
+                    swipeLabel("Aç", tint: Color(hex: "38BDF8"))
+                        .frame(width: max(offset, 0))
+                    Spacer(minLength: 0)
+                } else if offset < -6 {
+                    Spacer(minLength: 0)
+                    Button(action: onArchive) {
+                        swipeLabel("Arşivle", tint: Color(hex: "FFB36B"))
+                    }
+                    .buttonStyle(.plain)
+                    .frame(width: max(-offset, 0))
+                }
+            }
+            content()
+                .offset(x: offset)
+        }
+        .clipped()
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 16, coordinateSpace: .local)
+                .onChanged { value in
+                    let dx = value.translation.width
+                    let dy = value.translation.height
+                    if !horizontal {
+                        guard abs(dx) > abs(dy) * 1.2, abs(dx) > 12 else { return }
+                        horizontal = true
+                    }
+                    offset = min(96, max(-108, dx))
+                }
+                .onEnded { value in
+                    let dx = value.translation.width
+                    let flung = value.predictedEndTranslation.width
+                    defer { horizontal = false }
+                    if horizontal, dx > 72 || flung > 140 {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) { offset = 0 }
+                        onOpen()
+                    } else if horizontal, dx < -72 || flung < -140 {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) { offset = 0 }
+                        onArchive()
+                    } else {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) { offset = 0 }
+                    }
+                }
+        )
+    }
+
+    private func swipeLabel(_ title: String, tint: Color) -> some View {
+        Text(title)
+            .font(.system(size: 13, weight: .bold))
+            .foregroundStyle(Color.white)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(tint)
     }
 }
 

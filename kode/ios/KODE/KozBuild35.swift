@@ -668,6 +668,8 @@ struct KozLevelBadge: View {
     /// Spark avatar açıkken amblem o karakterin paletini ve motifini alır. Yoksa mevcut amblem kalır.
     var character: SparkCharacterID? = nil
     var animated: Bool = true
+    /// Home-screen badges keep fixed colors. Theme tokens must not recolor them.
+    var themeIndependent: Bool = false
 
     private var tier: LevelBadgeTier { LevelBadgeTier.tier(for: level) }
 
@@ -685,11 +687,11 @@ struct KozLevelBadge: View {
         }
         switch tier {
         case .ember: return [Color(hex: "C9B8A6"), Color(hex: "8C7A6B")]
-        case .spark: return [Koz.apricot, Koz.ember]
+        case .spark: return themeIndependent ? [Color(hex: "FFB36B"), Color(hex: "FF7A6B")] : [Koz.apricot, Koz.ember]
         case .bronze: return [Color(hex: "F0B27A"), Color(hex: "A8622E")]
-        case .silver: return [Color(hex: "E8F4FF"), Koz.water]
-        case .gold: return [Color(hex: "FFE7A8"), Koz.spark, Color(hex: "D98A1F")]
-        case .legend: return [Color(hex: "FFE7A8"), Koz.ember, Color(hex: "9B8CFF"), Koz.teal]
+        case .silver: return themeIndependent ? [Color(hex: "E8F4FF"), Color(hex: "56B8EE")] : [Color(hex: "E8F4FF"), Koz.water]
+        case .gold: return themeIndependent ? [Color(hex: "FFE7A8"), Color(hex: "F5B544"), Color(hex: "D98A1F")] : [Color(hex: "FFE7A8"), Koz.spark, Color(hex: "D98A1F")]
+        case .legend: return themeIndependent ? [Color(hex: "FFE7A8"), Color(hex: "FF7A6B"), Color(hex: "9B8CFF"), Color(hex: "2DD4BF")] : [Color(hex: "FFE7A8"), Koz.ember, Color(hex: "9B8CFF"), Koz.teal]
         }
     }
 
@@ -720,7 +722,7 @@ struct KozLevelBadge: View {
                     }
                 }
                 shape
-                    .fill(Koz.ink)
+                    .fill(themeIndependent ? Color(hex: "12141C") : Koz.ink)
                     .overlay(shape.fill(colors[0].opacity(0.10 + Double(rank) * 0.03 + (character == nil ? 0 : 0.06 * pulse))))
                     .overlay(shape.stroke(metal, lineWidth: 2 + CGFloat(rank) * 0.35))
                     .overlay {

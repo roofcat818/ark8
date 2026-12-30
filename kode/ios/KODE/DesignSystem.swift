@@ -1694,6 +1694,9 @@ struct NudgeSystemLine: View {
             Text(nudgeCaption)
                 .font(KozFont.body(12, weight: .semibold, relativeTo: .caption))
                 .foregroundStyle(Koz.spark)
+            if let reaction = message.reaction, !reaction.isEmpty {
+                KODEEmojiReaction(reaction: reaction, id: message.id)
+            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)

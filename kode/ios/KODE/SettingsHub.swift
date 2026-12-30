@@ -378,7 +378,13 @@ struct SettingsHubView: View {
                 }
                 .overlay(alignment: .bottom) {
                     KozLevelBadge(level: model.questState.level, size: 40, character: sparkChar, animated: motionAllowed)
-                        .offset(y: 8)
+                        .background(
+                            Capsule()
+                                .fill(sparkChar.primaryColor.opacity(0.22))
+                                .overlay(Capsule().stroke(sparkChar.primaryColor.opacity(0.7), lineWidth: 1.2))
+                                .padding(-3)
+                        )
+                        .offset(y: 16)
                 }
                 .padding(.bottom, 6)
                 .padding(.top, activeCover != nil ? -72 : -58)
@@ -410,7 +416,13 @@ struct SettingsHubView: View {
                     }
                     .overlay(alignment: .bottom) {
                         KozLevelBadge(level: model.questState.level, size: 34, character: nil, animated: false)
-                            .offset(y: 18)
+                            .background(
+                                Capsule()
+                                    .fill(Color(hex: "12141C").opacity(0.92))
+                                    .overlay(Capsule().stroke(Color(hex: "FFB36B").opacity(0.55), lineWidth: 1))
+                                    .padding(-3)
+                            )
+                            .offset(y: 20)
                     }
                 }
                 .padding(.bottom, 10)

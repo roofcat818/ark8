@@ -760,7 +760,7 @@ struct ChatScreen: View {
                     .font(.caption2)
                     .foregroundStyle(Color(hex: "F5B544"))
                 }
-                if let reaction = message.reaction {
+                if let reaction = message.reaction, !ChatTimeline.isLightning(message) {
                     KODEEmojiReaction(reaction: reaction, id: message.id)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
