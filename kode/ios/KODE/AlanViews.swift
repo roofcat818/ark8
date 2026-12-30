@@ -1612,6 +1612,8 @@ struct AlanRoomChatScreen: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 7)
             .kozCard(radius: 20, folded: true, stroke: Koz.lineStrong)
+            .contentShape(Rectangle())
+            .onTapGesture { composerFocused = true }
             .padding(.horizontal, 12)
             if telsizSession.phase != .idle {
                 TelsizComposerPanel(threadID: threadID, replyTo: replyTo?.id, onSent: {
@@ -1777,6 +1779,8 @@ struct AlanSettingsView: View {
     @State private var detailDraft = ""
     @State private var iconJPEG: Data?
     @State private var coverJPEG: Data?
+    @State private var coverSourceJPEG: Data?
+    @State private var coverCropItem: AlanCoverCropItem?
     @State private var iconStyle: String?
     @State private var frameStyleRaw: String?
     @State private var inviteCardStyleRaw: String?
@@ -1842,6 +1846,12 @@ struct AlanSettingsView: View {
                         identityPreview(alan)
                         genelCard(alan)
                     }
+                    if !embedded {
+                        Text("Görünüm")
+                            .font(.headline)
+                            .padding(.horizontal, 16)
+                            .padding(.top, 8)
+                    }
                     identityEditor(alan)
                     if !embedded { roomsCard(alan) }
                     DisclosureGroup("Bildirimler") { notifyCard(alan) }
@@ -1901,7 +1911,14 @@ struct AlanSettingsView: View {
             .onChange(of: nameDraft) { _, _ in profileSaved = false }
             .onChange(of: detailDraft) { _, _ in profileSaved = false }
             .onChange(of: iconJPEG) { _, _ in profileSaved = false }
-            .onChange(of: iconStyle) { _, _ in profileSaved = false }
+            .onChange(of: iconStyle) { old, _ in
+                profileSaved = false
+                // A card that was only following the previous avatar must follow the new one.
+                if let previous = SparkCharacterID.from(presetRaw: old),
+                   inviteCardStyleRaw == previous.defaultInviteCardStyle.rawValue {
+                    inviteCardStyleRaw = nil
+                }
+            }
             .onChange(of: coverJPEG) { _, _ in profileSaved = false }
             .onChange(of: frameStyleRaw) { _, _ in profileSaved = false }
             .onChange(of: inviteCardStyleRaw) { _, _ in profileSaved = false }
@@ -1910,6 +1927,15 @@ struct AlanSettingsView: View {
             }
             .onChange(of: coverPickerItem) { _, item in
                 Task { await loadCover(item) }
+            }
+            .sheet(item: $coverCropItem) { item in
+                AlanCoverCropSheet(source: item.data) { cropped in
+                    coverSourceJPEG = cropped
+                    coverJPEG = MediaSanitizer.alanCoverPreviewJPEG(from: cropped) ?? cropped
+                    coverCropItem = nil
+                } onCancel: {
+                    coverCropItem = nil
+                }
             }
     }
 
@@ -2029,7 +2055,7 @@ extension AlanSettingsView {
         return VStack(spacing: 0) {
             ZStack(alignment: .bottom) {
                 Group {
-                    if let coverJPEG, let image = UIImage(data: coverJPEG) {
+                    if let coverJPEG = model.alanCoverHQ[alan.id] ?? coverJPEG, let image = UIImage(data: coverJPEG) {
                         Image(uiImage: image)
                             .resizable()
                             .scaledToFill()
@@ -2038,11 +2064,11 @@ extension AlanSettingsView {
                     }
                 }
                 .frame(maxWidth: .infinity)
-                .frame(height: 152)
+                .aspectRatio(2, contentMode: .fit)
                 .clipped()
                 LinearGradient(colors: [.clear, Koz.surface.opacity(0.7), Koz.ink], startPoint: .center, endPoint: .bottom)
             }
-            .frame(height: 152)
+            .aspectRatio(2, contentMode: .fit)
             AlanFramedAvatar(alan: preview, size: 84)
                 .offset(y: -28)
                 .padding(.bottom, -20)
@@ -2103,7 +2129,7 @@ extension AlanSettingsView {
         guard let alan else { return }
         let name = embedded ? alan.name : nameDraft
         let detail = embedded ? alan.detail : detailDraft
-        model.updateAlanProfile(alanID: alanID, name: name, detail: detail, iconJPEG: iconJPEG, iconStyle: iconStyle, coverJPEG: coverJPEG, iconFrameStyle: frameStyleRaw, inviteCardStyle: inviteCardStyleRaw)
+        model.updateAlanProfile(alanID: alanID, name: name, detail: detail, iconJPEG: iconJPEG, iconStyle: iconStyle, coverJPEG: coverSourceJPEG ?? coverJPEG, iconFrameStyle: frameStyleRaw, inviteCardStyle: inviteCardStyleRaw)
         profileSaved = true
     }
 
@@ -2213,57 +2239,62 @@ extension AlanSettingsView {
     }
 
     private func alanFrameCard(_ alan: KodeAlan) -> some View {
-        let character = SparkCharacterID.from(presetRaw: iconStyle)
-        let styles = character.map { SparkInviteCardStyle.styles(for: $0) } ?? []
-        let selected = SparkInviteCardStyle.resolved(inviteCardStyleRaw)
-        return KODEGroupedCard(title: "Alan davet kartı çerçevesi") {
+        let avatarCharacter = SparkCharacterID.from(presetRaw: iconStyle)
+        let ownedCharacters = SparkCharacterID.availableCases.filter { model.ownsSparkCharacter($0) }
+        let styles = [SparkInviteCardStyle.classic] + ownedCharacters.flatMap { SparkInviteCardStyle.styles(for: $0).filter(\.isPremium) }
+        let selected = SparkInviteCardStyle.resolvedForDisplay(
+            cardStyle: inviteCardStyleRaw,
+            alanCharacter: avatarCharacter
+        )
+        return KODEGroupedCard(title: "Alan davet kartı") {
             VStack(alignment: .leading, spacing: 10) {
-                if let character, !styles.isEmpty {
-                    InviteCard(
-                        title: nameDraft.isEmpty ? alan.name : nameDraft,
-                        detail: "Davet kartı önizlemesi",
-                        initial: String((nameDraft.isEmpty ? alan.name : nameDraft).prefix(1)).uppercased(),
-                        iconJPEG: iconJPEG,
-                        coverJPEG: coverJPEG,
-                        sparkAvatarCharacter: character,
-                        sparkFrameStyle: SparkFrameStyle.resolved(frameStyleRaw, for: character),
-                        sparkCardStyle: selected,
-                        showsActions: false
-                    )
-                    .frame(maxWidth: .infinity)
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 10) {
-                            ForEach(styles) { style in
-                                let owned = !style.isPremium || model.ownsSparkCharacter(style.ownerCharacter ?? character)
-                                Button {
-                                    if owned { inviteCardStyleRaw = style.rawValue } else { model.showSpark = true }
-                                } label: {
-                                    VStack(spacing: 6) {
-                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                            .fill(Koz.layer)
-                                            .frame(width: 72, height: 48)
-                                            .overlay(
-                                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                                    .stroke(style == selected ? model.palette.accent : Koz.line, lineWidth: style == selected ? 2 : 1)
-                                            )
-                                        Text(style.title)
-                                            .font(.caption2.weight(.semibold))
-                                            .foregroundStyle(model.palette.text)
-                                            .lineLimit(1)
-                                    }
-                                    .padding(8)
-                                    .background(style.rawValue == inviteCardStyleRaw || (inviteCardStyleRaw == nil && style == .classic) ? model.palette.accent.opacity(0.22) : model.palette.elevated)
-                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                    .opacity(owned ? 1 : 0.5)
-                                }
-                                .buttonStyle(KODEPressButtonStyle())
-                            }
-                        }
-                    }
-                } else {
-                    Text("Davet kartı çerçevesi için önce bir Spark Alan avatarı seç.")
+                InviteCard(
+                    title: nameDraft.isEmpty ? alan.name : nameDraft,
+                    detail: "Davet kartı önizlemesi",
+                    initial: String((nameDraft.isEmpty ? alan.name : nameDraft).prefix(1)).uppercased(),
+                    iconJPEG: iconJPEG,
+                    coverJPEG: coverJPEG,
+                    sparkAvatarCharacter: avatarCharacter,
+                    sparkFrameStyle: avatarCharacter.map { SparkFrameStyle.resolved(frameStyleRaw, for: $0) },
+                    sparkCardStyle: selected,
+                    showsActions: false
+                )
+                .frame(maxWidth: .infinity)
+                if ownedCharacters.isEmpty {
+                    Text("Sahip olduğun bir Spark karakterinin kartını seçebilirsin. Kart, Alan avatarından bağımsızdır.")
                         .font(KODEType.caption)
                         .foregroundStyle(model.palette.secondary)
+                } else {
+                    Text("Kart seçimi Alan avatarından bağımsızdır. Seçmezsen kart, güncel Alan avatarını izler.")
+                        .font(KODEType.caption)
+                        .foregroundStyle(model.palette.secondary)
+                }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
+                        ForEach(styles) { style in
+                            Button {
+                                inviteCardStyleRaw = style.isPremium ? style.rawValue : nil
+                            } label: {
+                                VStack(spacing: 6) {
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .fill(Koz.layer)
+                                        .frame(width: 72, height: 48)
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                                .stroke(style == selected ? model.palette.accent : Koz.line, lineWidth: style == selected ? 2 : 1)
+                                        )
+                                    Text(style.title)
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(model.palette.text)
+                                        .lineLimit(1)
+                                }
+                                .padding(8)
+                                .background(style == selected ? model.palette.accent.opacity(0.22) : model.palette.elevated)
+                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            }
+                            .buttonStyle(KODEPressButtonStyle())
+                        }
+                    }
                 }
             }
             .padding(14)
@@ -2325,7 +2356,7 @@ extension AlanSettingsView {
                     }
                 }
                 .frame(maxWidth: .infinity)
-                .frame(height: 120)
+                .aspectRatio(2, contentMode: .fit)
                 .clipped()
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 if isAdmin {
@@ -2348,8 +2379,9 @@ extension AlanSettingsView {
                                 ForEach(model.ownedProfileCoverStyles) { style in
                                     Button {
                                         if let image = UIImage(named: style.assetName),
-                                           let data = image.jpegData(compressionQuality: 0.82) {
-                                            coverJPEG = MediaSanitizer.alanCoverJPEG(from: data) ?? data
+                                           let data = image.jpegData(compressionQuality: 0.92) {
+                                            coverSourceJPEG = data
+                                            coverJPEG = MediaSanitizer.alanCoverPreviewJPEG(from: data) ?? data
                                         }
                                     } label: {
                                         Image(style.assetName)
@@ -2558,6 +2590,8 @@ extension AlanSettingsView {
         detailDraft = alan.detail
         iconJPEG = alan.iconJPEG
         coverJPEG = alan.coverJPEG
+        coverSourceJPEG = model.alanCoverHQ[alan.id] ?? alan.coverJPEG
+        Task { await model.refreshAlanCover(alan) }
         iconStyle = alan.iconStyle
         frameStyleRaw = alan.iconFrameStyle
         inviteCardStyleRaw = alan.inviteCardStyle
@@ -2575,9 +2609,93 @@ extension AlanSettingsView {
     }
 
     private func loadCover(_ item: PhotosPickerItem?) async {
-        guard let item, let data = try? await item.loadTransferable(type: Data.self),
-              let jpeg = MediaSanitizer.alanCoverJPEG(from: data) else { return }
-        await MainActor.run { coverJPEG = jpeg }
+        guard let item, let data = try? await item.loadTransferable(type: Data.self) else { return }
+        await MainActor.run { coverCropItem = AlanCoverCropItem(data: data) }
+    }
+}
+
+private struct AlanCoverCropItem: Identifiable {
+    let id = UUID()
+    let data: Data
+}
+
+private struct AlanCoverCropSheet: View {
+    let source: Data
+    var onCrop: (Data) -> Void
+    var onCancel: () -> Void
+    @State private var offset: CGSize = .zero
+    @State private var dragStart: CGSize = .zero
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 16) {
+                Text("Kapağı 2:1 oranında kırp")
+                    .font(.headline)
+                GeometryReader { geo in
+                    let width = geo.size.width
+                    let height = width / 2
+                    ZStack {
+                        if let image = UIImage(data: source) {
+                            Image(uiImage: image)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: width, height: height)
+                                .offset(offset)
+                                .gesture(
+                                    DragGesture()
+                                        .onChanged { value in
+                                            offset = CGSize(
+                                                width: dragStart.width + value.translation.width,
+                                                height: dragStart.height + value.translation.height
+                                            )
+                                        }
+                                        .onEnded { _ in dragStart = offset }
+                                )
+                        }
+                    }
+                    .frame(width: width, height: height)
+                    .clipped()
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+                .frame(height: 180)
+                Text("Fotoğrafı sürükleyerek kadrajı seç. Kayıtta kapak yaklaşık 1600×800 olarak sıkıştırılır.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                Spacer()
+            }
+            .padding(16)
+            .navigationTitle("Kapak kırp")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Vazgeç", action: onCancel)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Kullan") {
+                        if let cropped = croppedJPEG() { onCrop(cropped) }
+                    }
+                }
+            }
+        }
+    }
+
+    private func croppedJPEG() -> Data? {
+        guard let image = UIImage(data: source) else { return nil }
+        let target = CGSize(width: 1600, height: 800)
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        format.opaque = true
+        let rendered = UIGraphicsImageRenderer(size: target, format: format).image { _ in
+            let scale = max(target.width / max(image.size.width, 1), target.height / max(image.size.height, 1))
+            let draw = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+            let origin = CGPoint(
+                x: (target.width - draw.width) / 2 + offset.width * (target.width / 320),
+                y: (target.height - draw.height) / 2 + offset.height * (target.height / 160)
+            )
+            image.draw(in: CGRect(origin: origin, size: draw))
+        }
+        return rendered.jpegData(compressionQuality: 0.9)
     }
 }
 

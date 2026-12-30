@@ -30,6 +30,7 @@ struct ThreadChatScreen: View {
 
     @State private var draftBridge = ChatDraftBridge()
     @State private var composerEmpty = true
+    @FocusState private var composerFocused: Bool
     @State private var mentionDraft = ""
     @State private var draftSaveTask: Task<Void, Never>?
     @State private var replyTo: ChatMessage?
@@ -492,6 +493,7 @@ struct ThreadChatScreen: View {
                     placeholder: composerPlaceholder ?? "Mesaj yaz...",
                     seed: model.chatDrafts[threadID] ?? "",
                     bridge: draftBridge,
+                    focused: $composerFocused,
                     onChange: { value in
                         let empty = value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                         if empty != composerEmpty { composerEmpty = empty }
@@ -537,6 +539,8 @@ struct ThreadChatScreen: View {
             .padding(.vertical, 6)
             .background(Koz.fold(18, sharp: 6).fill(Koz.surface))
             .overlay(Koz.fold(18, sharp: 6).stroke(Koz.lineStrong, lineWidth: 1))
+            .contentShape(Rectangle())
+            .onTapGesture { composerFocused = true }
             .padding(.horizontal, 12)
             .padding(.top, 6)
             .padding(.bottom, 8)

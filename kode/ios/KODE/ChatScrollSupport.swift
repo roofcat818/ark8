@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import CryptoKit
 import KODECore
 
 struct ChatScrollOffsetKey: PreferenceKey {
@@ -316,10 +317,14 @@ struct ChatBottomPinModifier: ViewModifier {
             .background(ChatFollowProbe(follow: $follow, pendingNew: $pendingNew))
             .background(ChatTrueBottomPinner(follow: follow, tick: lastCount &+ keyboardTick &+ (lastID?.hashValue ?? 0)))
             .task(id: lastID ?? "chat-empty") {
-                if follow || !pinReady {
+                if !pinReady {
                     await ChatScroll.pinAfterLayout(proxy, lastID: lastID)
                     positionID = lastID ?? ChatScroll.bottomID
                     follow = true
+                    pendingNew = 0
+                } else if follow {
+                    await ChatScroll.pinAfterLayout(proxy, lastID: lastID)
+                    positionID = lastID ?? ChatScroll.bottomID
                     pendingNew = 0
                 }
                 pinReady = true
@@ -492,14 +497,11 @@ private struct ChatFollowProbe: UIViewRepresentable {
             let fits = scroll.contentSize.height <= scroll.bounds.height - inset.top - inset.bottom + 8
             let next = fits || distance <= 72
             let userScrolling = scroll.isDragging || scroll.isDecelerating || scroll.isTracking
-            if userScrolling {
-                if follow != next {
-                    follow = next
-                    DispatchQueue.main.async { self.onChange?(next) }
-                }
-            } else if next, !follow {
-                follow = true
-                DispatchQueue.main.async { self.onChange?(true) }
+            // Follow changes only while the person is scrolling. A layout jump
+            // must not turn follow back on while they are reading history.
+            if userScrolling, follow != next {
+                follow = next
+                DispatchQueue.main.async { self.onChange?(next) }
             }
         }
 
@@ -548,6 +550,11 @@ enum ChatDraftIO {
 
 enum KODEImageCache {
     private static let cache = NSCache<NSString, UIImage>()
+
+    static func contentKey(_ prefix: String, data: Data) -> String {
+        let digest = SHA256.hash(data: data)
+        return prefix + "-" + digest.map { String(format: "%02x", $0) }.joined()
+    }
 
     static func image(key: String, data: Data) -> UIImage? {
         let nsKey = key as NSString

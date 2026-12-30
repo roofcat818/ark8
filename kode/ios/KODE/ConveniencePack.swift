@@ -2,6 +2,7 @@ import SwiftUI
 import PhotosUI
 import LinkPresentation
 import UIKit
+import CryptoKit
 import KODECore
 
 enum LinkPreviewFetcher {
@@ -453,7 +454,7 @@ struct MediaBubble: View {
                 } else {
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
                         .fill(model.palette.elevated)
-                        .frame(width: 220, height: 140)
+                        .frame(width: 220, height: 220)
                         .overlay(ProgressView())
                 }
             }
@@ -587,17 +588,10 @@ struct InviteCard: View {
 
     private var cardBackground: some View {
         Group {
-            if let coverJPEG, let image = KODEImageCache.image(key: "cover-\(coverJPEG.count)-\(coverJPEG.prefix(12).hashValue)", data: coverJPEG) {
+            if let coverJPEG, let image = KODEImageCache.image(key: KODEImageCache.contentKey("cover", data: coverJPEG), data: coverJPEG) {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
-                    .overlay(Color.black.opacity(0.48))
-            } else if let character = effectiveAvatarCharacter {
-                let cover = SparkProfileCoverStyle.style(for: character)
-                Image(cover.assetName)
-                    .resizable()
-                    .scaledToFill()
-                    .sakalLife(cover.assetName)
                     .overlay(Color.black.opacity(0.48))
             } else {
                 styledCardBackground
@@ -629,8 +623,7 @@ struct InviteCard: View {
             case .peraPorcelain:
                 LinearGradient(colors: [Color(hex: "241922"), Color(hex: "171C28"), Color(hex: "122026")], startPoint: .topLeading, endPoint: .bottomTrailing)
             case .kaptanOrigami, .kaptanPiano, .kaptanTide:
-                OzelInviteCardBackground(style: effectiveCardStyle)
-                    .overlay(Color.black.opacity(0.42))
+                LinearGradient(colors: [Color(hex: "1A1810"), Color(hex: "142028"), Color(hex: "101820")], startPoint: .topLeading, endPoint: .bottomTrailing)
             case .yankiMirror, .yankiCat, .yankiPetals:
                 LinearGradient(colors: [Color(hex: "102033"), Color(hex: "152033"), Color(hex: "101826")], startPoint: .topLeading, endPoint: .bottomTrailing)
             case .lopLagoon:
@@ -832,7 +825,7 @@ struct InviteCard: View {
         let inner: CGFloat = rare ? 42 : 46
         return ZStack {
             Group {
-                if let coverJPEG, let image = KODEImageCache.image(key: "cover-avatar-\(coverJPEG.count)", data: coverJPEG) {
+                if let coverJPEG, let image = KODEImageCache.image(key: KODEImageCache.contentKey("cover-avatar", data: coverJPEG), data: coverJPEG) {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFill()

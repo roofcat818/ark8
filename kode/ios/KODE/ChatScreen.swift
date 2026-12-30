@@ -910,6 +910,8 @@ struct ChatScreen: View {
         .padding(.vertical, 6)
         .background(shape.fill(Koz.surface))
         .overlay(shape.stroke(Koz.lineStrong, lineWidth: 1))
+        .contentShape(shape)
+        .onTapGesture { composerFocused = true }
     }
 
     private var sendButton: some View {
@@ -1461,6 +1463,7 @@ struct GIFBubble: View {
     var body: some View {
         let key = GIFProxy.displayURL(url)
         AnimatedGIFView(url: key)
+            .frame(width: 180, height: 180)
             .clipShape(RoundedRectangle(cornerRadius: 14))
             .overlay(alignment: .bottomLeading) {
                 if let creator {

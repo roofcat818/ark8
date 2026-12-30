@@ -203,6 +203,71 @@ struct KozChatKeyboardDismiss: ViewModifier {
     func body(content: Content) -> some View {
         content
             .scrollDismissesKeyboard(.interactively)
+            .background(ChatKeyboardDismissTap())
+    }
+}
+
+/// Tapping empty chat space dismisses the keyboard. Buttons, links, and message
+/// gestures keep their own touches because the recognizer does not cancel them.
+private struct ChatKeyboardDismissTap: UIViewRepresentable {
+    func makeUIView(context: Context) -> ProbeView {
+        let view = ProbeView()
+        view.isUserInteractionEnabled = false
+        view.backgroundColor = .clear
+        return view
+    }
+
+    func updateUIView(_ uiView: ProbeView, context: Context) {
+        uiView.attach()
+    }
+
+    final class ProbeView: UIView, UIGestureRecognizerDelegate {
+        private weak var scrollView: UIScrollView?
+        private var tap: UITapGestureRecognizer?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            attach()
+        }
+
+        func attach() {
+            guard window != nil, let found = findScrollView() else { return }
+            if found !== scrollView {
+                if let tap, let scrollView {
+                    scrollView.removeGestureRecognizer(tap)
+                }
+                let recognizer = UITapGestureRecognizer(target: self, action: #selector(handleTap))
+                recognizer.cancelsTouchesInView = false
+                recognizer.delegate = self
+                found.addGestureRecognizer(recognizer)
+                tap = recognizer
+                scrollView = found
+            }
+        }
+
+        @objc private func handleTap(_ recognizer: UITapGestureRecognizer) {
+            guard let scrollView else { return }
+            let point = recognizer.location(in: scrollView)
+            var node = scrollView.hitTest(point, with: nil)
+            while let current = node {
+                if current is UIControl || current is UITextView || current is UITextField { return }
+                node = current.superview
+            }
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            true
+        }
+
+        private func findScrollView() -> UIScrollView? {
+            var node: UIView? = self
+            while let current = node {
+                if let scroll = current as? UIScrollView, scroll.bounds.height > 40 { return scroll }
+                node = current.superview
+            }
+            return nil
+        }
     }
 }
 
