@@ -90,13 +90,20 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
     /// Gök gürültüsü ayrı oynatıcıda çalar; karakterin kendi Lightning sesini kesmez.
     private var thunderPlayer: AVAudioPlayer?
 
-    func playThunder() {
+    func playThunder(underlay: Bool = false) {
         guard !CallAudioController.sessionHeld else { return }
         guard let url = Bundle.main.url(forResource: "fx-thunder", withExtension: "wav") else { return }
         prepareMixableToneSession()
         thunderPlayer = try? AVAudioPlayer(contentsOf: url)
-        thunderPlayer?.volume = 0.85
-        thunderPlayer?.play()
+        // Karakterin kendi Lightning sesi önde kalır; gök gürültüsü altta karışır.
+        thunderPlayer?.volume = underlay ? 0.34 : 0.72
+        if underlay {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) { [weak self] in
+                self?.thunderPlayer?.play()
+            }
+        } else {
+            thunderPlayer?.play()
+        }
     }
 
     /// Her çakmada ağır darbe, ardından kısa gümbürtü.

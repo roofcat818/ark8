@@ -16,7 +16,6 @@ struct SparkStoreSheet: View {
         case rare = "Nadir"
         case ozel = "Özel"
         case standard = "Karakterler"
-        case classic = "Klasik"
         var id: String { rawValue }
     }
 
@@ -295,17 +294,6 @@ struct SparkStoreSheet: View {
                 }
             }
 
-            if storeFilter == .all || storeFilter == .classic {
-                storeSectionHeader(
-                    title: "KLASİK SPARK",
-                    badge: "Başlangıç",
-                    titleColor: model.palette.secondary,
-                    badgeColor: model.palette.secondary
-                )
-                .padding(.top, storeFilter == .all ? 4 : 0)
-
-                classicSparkCard
-            }
         }
     }
 
@@ -777,7 +765,7 @@ Alan Arması: \(ch.alanEmblemTitle)
                             model.haptics.sparkCharacterNudgeBurst(ch)
                             model.haptics.playSparkCharacterNudgeSound(ch)
                         }
-                        model.haptics.playThunder()
+                        model.haptics.playThunder(underlay: true)
                         model.haptics.thunderStrikes()
                         model.nudgeBurst = NudgeBurstState(
                             contactID: model.kodeID,

@@ -45,6 +45,18 @@ extension AppModel {
     }
 
     /// Mavi Yankı stays owned, but while withdrawn the worn avatar moves to another owned character.
+    /// Gece avatarı kaldırıldı. Eski seçim profil fotoğrafına döner.
+    func retireGeceAvatar() {
+        if profile.avatarPreset == .classicTwo {
+            profile.avatarPreset = .classicOne
+            profile.avatarSymbol = AvatarPreset.classicOne.symbol
+            profile.frontFace = ProfileFace.photo.rawValue
+        }
+        for idx in contacts.indices where contacts[idx].avatarPreset == AvatarPreset.classicTwo.rawValue || contacts[idx].avatarPreset == "gece" {
+            contacts[idx].avatarPreset = AvatarPreset.classicOne.rawValue
+        }
+    }
+
     func retireWithdrawnSparkAvatar() {
         guard !SparkRelease.maviYankiEnabled else { return }
         let wearingYanki = profile.avatarPreset == .yanki

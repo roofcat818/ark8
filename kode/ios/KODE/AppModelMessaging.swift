@@ -968,7 +968,7 @@ extension AppModel {
         }
         let duration: TimeInterval = 2.55
         if !chatMuted {
-            haptics.playThunder()
+            haptics.playThunder(underlay: effectiveChar != nil)
             haptics.thunderStrikes()
         }
         let shownSender: String

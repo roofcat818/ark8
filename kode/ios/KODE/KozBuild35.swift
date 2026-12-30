@@ -568,7 +568,7 @@ struct SparkPackDetailSheet: View {
                                 KozButton(title: "Lightning'i önizle", icon: "bolt.fill", ghost: true, expand: true) {
                                     model.haptics.sparkCharacterNudgeBurst(character)
                                     model.haptics.playSparkCharacterNudgeSound(character)
-                                    model.haptics.playThunder()
+                                    model.haptics.playThunder(underlay: true)
                                     model.haptics.thunderStrikes()
                                     let next = NudgeBurstState(contactID: model.kodeID, name: model.ownFeedAuthorName(), trigger: (burst?.trigger ?? 0) + 1, spark: true, mistik: character == .mistik, sparkCharacter: character, received: false)
                                     burst = next

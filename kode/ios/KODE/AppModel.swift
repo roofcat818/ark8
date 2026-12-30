@@ -216,12 +216,6 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             detail: SparkCharacterID.sakal.bundleDetail,
             price: SparkStoreCatalog.sakalAvatarPrice
         ),
-        SparkStoreItem(
-            id: SparkStoreCatalog.sparkAvatarItemID,
-            title: "Spark avatar",
-            detail: "Animasyonlu profil ve kendi çerçevesi",
-            price: SparkStoreCatalog.sparkAvatarPrice
-        ),
     ]
     var memberAvatarFiles: [String: String] = UserDefaults.standard.dictionary(forKey: "kode.memberAvatarFiles") as? [String: String] ?? [:]
     var memberAvatarPreset: [String: String] = UserDefaults.standard.dictionary(forKey: "kode.memberAvatarPreset") as? [String: String] ?? [:]
@@ -586,6 +580,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         calls = snap.calls
         profile = snap.profile
         retireWithdrawnSparkAvatar()
+        retireGeceAvatar()
         settings = snap.settings
         settings.relayURL = Self.liveRelayURL
         settings.demoMode = false

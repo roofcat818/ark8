@@ -653,7 +653,7 @@ enum AvatarPreset: String, Codable, CaseIterable, Identifiable {
         default: return nil
         }
     }
-    var isFree: Bool { self == .classicOne || self == .classicTwo }
+    var isFree: Bool { self == .classicOne }
     var isSparkPremium: Bool { !isFree }
     var requiredStoreItemID: String? {
         switch self {
@@ -730,7 +730,7 @@ enum AvatarPreset: String, Codable, CaseIterable, Identifiable {
         case AvatarPreset.minder.rawValue: return .minder
         case AvatarPreset.sakal.rawValue: return .sakal
         case AvatarPreset.spark.rawValue, "spark": return .spark
-        case AvatarPreset.classicTwo.rawValue, "gece": return .classicTwo
+        case AvatarPreset.classicTwo.rawValue, "gece": return .classicOne
         default: return .classicOne
         }
     }

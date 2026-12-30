@@ -102,9 +102,6 @@ struct OnboardingView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12))
 
                 ProfileAvatarView(size: 88)
-                AvatarPresetPicker { preset in
-                    model.chooseAvatarPreset(preset)
-                }
                 HStack {
                     PhotosPicker(selection: $pickerItem, matching: .images) {
                         Text(model.t("profile.pick"))
@@ -179,9 +176,6 @@ struct AccountOnboardingView: View {
                         if mode == 1 {
                             authField("Takma ad", text: $nick)
                             ProfileAvatarView(size: 72)
-                            AvatarPresetPicker(includeSpark: false) { preset in
-                                model.chooseAvatarPreset(preset)
-                            }
                         }
                         authField("KODE ADI", text: $username)
                             .textInputAutocapitalization(.never)

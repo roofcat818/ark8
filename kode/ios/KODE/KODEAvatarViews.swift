@@ -86,13 +86,7 @@ struct KODEMascotAvatar: View {
                     .shadow(color: .white.opacity(style == .spark ? 0.55 : 0.2), radius: style == .spark && animated ? 6 : 1)
                     .scaleEffect(style == .spark && animated ? 0.96 + 0.06 * pulse : 1)
                 if style == .spark {
-                    ForEach(0..<3, id: \.self) { index in
-                        Image(systemName: "sparkle")
-                            .font(.system(size: size * 0.12, weight: .bold))
-                            .foregroundStyle(Color(hex: "FFF4C2"))
-                            .offset(y: -size * 0.34)
-                            .rotationEffect(.degrees(Double(index) * 120 + (animated ? t * 40 : 0)))
-                    }
+                    KlasikSparkSurroundings(size: size, time: animated ? t : 0, animated: animated)
                 }
             }
             .frame(width: size, height: size)
@@ -167,7 +161,8 @@ struct AvatarPresetPicker: View {
     var onPick: (AvatarPreset) -> Void
 
     private var shownPresets: [AvatarPreset] {
-        let base = includeSpark ? AvatarPreset.allCases : AvatarPreset.allCases.filter { $0.isFree }
+        let base = (includeSpark ? AvatarPreset.allCases : AvatarPreset.allCases.filter { $0.isFree })
+            .filter { $0 != .classicTwo }
         return base.sorted { lhs, rhs in
             let leftOwned = lhs.requiredStoreItemID.map { model.ownedSparkItems.contains($0) } ?? true
             let rightOwned = rhs.requiredStoreItemID.map { model.ownedSparkItems.contains($0) } ?? true

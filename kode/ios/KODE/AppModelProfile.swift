@@ -98,7 +98,7 @@ extension AppModel {
                    let member = memberAvatarPreset[resolved], ProfileFace.hasAvatar(preset: member) {
                     return member
                 }
-                return contact.avatarPreset
+                return AvatarPreset.parse(contact.avatarPreset).rawValue
             }
             if let preset = memberAvatarPreset[resolved] { return preset }
         }

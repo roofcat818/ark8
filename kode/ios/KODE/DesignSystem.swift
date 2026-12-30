@@ -1793,8 +1793,11 @@ struct LightningStormOverlay: View {
     @State private var started = Date()
     @State private var shake: CGFloat = 0
 
-    private var tint: Color {
-        burst.effectiveCharacter?.primaryColor ?? Color(hex: "D6E8FF")
+    private var boltColors: [Color] {
+        if let character = burst.effectiveCharacter {
+            return [character.primaryColor, character.secondaryColor, character.accentColors.first ?? character.primaryColor]
+        }
+        return [Color(hex: "FFE7A8"), Color(hex: "F5B544"), Color(hex: "C4B5FD")]
     }
 
     var body: some View {
@@ -1860,8 +1863,10 @@ struct LightningStormOverlay: View {
             var rng = BoltRNG(seed: UInt64(burst.trigger * 17 + index * 91 + 3))
             let start = CGPoint(x: size.width * (0.22 + CGFloat(index) * 0.26), y: -8)
             let path = boltPath(from: start, height: size.height * 0.78, rng: &rng)
-            canvas.stroke(path, with: .color(tint.opacity(0.35 * fade)), style: StrokeStyle(lineWidth: 10, lineCap: .round, lineJoin: .round))
-            canvas.stroke(path, with: .color(Color.white.opacity(0.95 * fade)), style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round))
+            let glow = boltColors[index % boltColors.count]
+            let core = boltColors[(index + 1) % boltColors.count]
+            canvas.stroke(path, with: .color(glow.opacity(0.42 * fade)), style: StrokeStyle(lineWidth: 10, lineCap: .round, lineJoin: .round))
+            canvas.stroke(path, with: .color(core.opacity(0.96 * fade)), style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round))
         }
     }
 

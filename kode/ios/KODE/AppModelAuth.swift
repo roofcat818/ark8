@@ -226,9 +226,8 @@ extension AppModel {
         profile.bio = ProfileNotes.shown(notes: profile.notes, selected: profile.selectedNoteIndex, bio: profile.bio)
         profile.presence = .online
         profile.statusText = profile.presence.turkishLabel
-        if let req = profile.avatarPreset.requiredStoreItemID, !ownedSparkItems.contains(req) {
-            profile.avatarPreset = .classicOne
-        }
+        profile.avatarPreset = .classicOne
+        profile.frontFace = ProfileFace.photo.rawValue
         profile.avatarSymbol = profile.avatarPreset.symbol
         profile.setupComplete = true
         onboarded = true
