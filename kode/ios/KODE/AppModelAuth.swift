@@ -150,6 +150,7 @@ extension AppModel {
             watchSocialMailboxes()
             persist()
             syncCirclesFromServer()
+            Task { await self.nowPlayingManager.refresh() }
             Task { await self.refreshSparkStore() }
             if upgradeToPasswordMode {
                 scheduleBackupSync(immediate: true)

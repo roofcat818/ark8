@@ -11,9 +11,56 @@ final class SpotifyAuth: NSObject, ASWebAuthenticationPresentationContextProvidi
     private var expectedState = ""
     /// Set only when Spotify rejects the refresh token itself (`invalid_grant`).
     private(set) var refreshRevoked = false
+    private var accountID = ""
+    var onTokensChanged: (() -> Void)?
 
     var isLinked: Bool {
-        KeychainStore.get("spotify.refresh") != nil || KeychainStore.get("spotify.access") != nil
+        guard !accountID.isEmpty else { return false }
+        return read("spotify.refresh") != nil || read("spotify.access") != nil
+    }
+
+    func bind(accountID: String) {
+        let next = accountID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !next.isEmpty else { return }
+        self.accountID = next
+        migrateLegacyTokens()
+    }
+
+    func exportedRefresh(accountID: String) -> String { string("spotify.refresh", accountID: accountID) }
+    func exportedAccess(accountID: String) -> String { string("spotify.access", accountID: accountID) }
+    func exportedExpiry(accountID: String) -> String { string("spotify.expiry", accountID: accountID) }
+    func exportedUpdatedAt(accountID: String) -> Double {
+        Double(string("spotify.updated", accountID: accountID)) ?? 0
+    }
+    func exportedDisconnected(accountID: String) -> Bool {
+        string("spotify.disconnected", accountID: accountID) == "1"
+    }
+
+    func restoreBackup(
+        accountID: String,
+        refresh: String,
+        access: String,
+        expiry: String,
+        updatedAt: Double,
+        disconnected: Bool,
+        expectedAccountID: String
+    ) {
+        guard !expectedAccountID.isEmpty else { return }
+        if !accountID.isEmpty && accountID != expectedAccountID { return }
+        bind(accountID: expectedAccountID)
+        let localUpdated = exportedUpdatedAt(accountID: expectedAccountID)
+        if updatedAt > 0, localUpdated > updatedAt { return }
+        if disconnected {
+            clearTokens(markDisconnected: true, updatedAt: updatedAt)
+            return
+        }
+        guard !refresh.isEmpty || !access.isEmpty else { return }
+        if !refresh.isEmpty { write(refresh, "spotify.refresh") }
+        if !access.isEmpty { write(access, "spotify.access") }
+        if !expiry.isEmpty { write(expiry, "spotify.expiry") }
+        write(String(updatedAt > 0 ? updatedAt : Date().timeIntervalSince1970), "spotify.updated")
+        KeychainStore.delete(scoped("spotify.disconnected"))
+        refreshRevoked = false
     }
 
     func connect() async throws {
@@ -44,13 +91,13 @@ final class SpotifyAuth: NSObject, ASWebAuthenticationPresentationContextProvidi
         }
         try await exchange(callback)
         refreshRevoked = false
+        onTokensChanged?()
     }
 
     func disconnect() {
-        KeychainStore.delete("spotify.access")
-        KeychainStore.delete("spotify.refresh")
-        KeychainStore.delete("spotify.expiry")
+        clearTokens(markDisconnected: true, updatedAt: Date().timeIntervalSince1970)
         refreshRevoked = false
+        onTokensChanged?()
     }
 
     func currentlyPlaying() async -> SpotifyPlaybackParse.Outcome {
@@ -79,14 +126,63 @@ final class SpotifyAuth: NSObject, ASWebAuthenticationPresentationContextProvidi
     }
 
     private var needsRefresh: Bool {
-        guard let raw = KeychainStore.get("spotify.expiry"),
-              let stamp = String(data: raw, encoding: .utf8),
+        guard let stamp = read("spotify.expiry").flatMap({ String(data: $0, encoding: .utf8) }),
               let expiry = TimeInterval(stamp) else { return true }
         return Date().timeIntervalSince1970 >= expiry - 60
     }
 
     private func accessToken() -> String? {
-        KeychainStore.get("spotify.access").flatMap { String(data: $0, encoding: .utf8) }
+        read("spotify.access").flatMap { String(data: $0, encoding: .utf8) }
+    }
+
+    private func scoped(_ base: String, accountID: String? = nil) -> String {
+        let id = accountID ?? self.accountID
+        return id.isEmpty ? base : "\(base).\(id)"
+    }
+
+    private func read(_ base: String) -> Data? {
+        guard !accountID.isEmpty else { return nil }
+        return KeychainStore.get(scoped(base))
+    }
+
+    private func write(_ value: String, _ base: String) {
+        guard !accountID.isEmpty else { return }
+        KeychainStore.set(Data(value.utf8), account: scoped(base))
+    }
+
+    private func string(_ base: String, accountID: String) -> String {
+        guard !accountID.isEmpty, let data = KeychainStore.get(scoped(base, accountID: accountID)) else { return "" }
+        return String(data: data, encoding: .utf8) ?? ""
+    }
+
+    private func clearTokens(markDisconnected: Bool, updatedAt: Double) {
+        guard !accountID.isEmpty else { return }
+        KeychainStore.delete(scoped("spotify.access"))
+        KeychainStore.delete(scoped("spotify.refresh"))
+        KeychainStore.delete(scoped("spotify.expiry"))
+        write(String(updatedAt), "spotify.updated")
+        if markDisconnected {
+            write("1", "spotify.disconnected")
+        }
+    }
+
+    /// Moves pre-account tokens into this account once, then deletes the shared keys.
+    private func migrateLegacyTokens() {
+        guard !accountID.isEmpty else { return }
+        if KeychainStore.get(scoped("spotify.refresh")) == nil,
+           let legacy = KeychainStore.get("spotify.refresh") {
+            KeychainStore.set(legacy, account: scoped("spotify.refresh"))
+            if let access = KeychainStore.get("spotify.access") {
+                KeychainStore.set(access, account: scoped("spotify.access"))
+            }
+            if let expiry = KeychainStore.get("spotify.expiry") {
+                KeychainStore.set(expiry, account: scoped("spotify.expiry"))
+            }
+            write(String(Date().timeIntervalSince1970), "spotify.updated")
+        }
+        KeychainStore.delete("spotify.access")
+        KeychainStore.delete("spotify.refresh")
+        KeychainStore.delete("spotify.expiry")
     }
 
     private func playback(token: String) async -> SpotifyPlaybackParse.Outcome {
@@ -123,7 +219,7 @@ final class SpotifyAuth: NSObject, ASWebAuthenticationPresentationContextProvidi
     @discardableResult
     private func refreshIfNeeded(force: Bool = false) async -> Bool {
         guard force || needsRefresh else { return accessToken() != nil }
-        guard let refresh = KeychainStore.get("spotify.refresh").flatMap({ String(data: $0, encoding: .utf8) }),
+        guard let refresh = read("spotify.refresh").flatMap({ String(data: $0, encoding: .utf8) }),
               !refresh.isEmpty else { return false }
         do {
             try await tokenRequest([
@@ -155,12 +251,20 @@ final class SpotifyAuth: NSObject, ASWebAuthenticationPresentationContextProvidi
             let code = (json?["error"] as? String) ?? ""
             throw SpotifyTokenError(revoked: code == "invalid_grant")
         }
-        KeychainStore.set(Data(access.utf8), account: "spotify.access")
+        write(access, "spotify.access")
+        var rotated = false
         if let refresh = json?["refresh_token"] as? String, !refresh.isEmpty {
-            KeychainStore.set(Data(refresh.utf8), account: "spotify.refresh")
+            let previous = read("spotify.refresh").flatMap { String(data: $0, encoding: .utf8) }
+            write(refresh, "spotify.refresh")
+            rotated = previous != refresh
         }
         let expires = (json?["expires_in"] as? Double) ?? 3600
-        KeychainStore.set(Data(String(Date().timeIntervalSince1970 + expires).utf8), account: "spotify.expiry")
+        write(String(Date().timeIntervalSince1970 + expires), "spotify.expiry")
+        write(String(Date().timeIntervalSince1970), "spotify.updated")
+        KeychainStore.delete(scoped("spotify.disconnected"))
+        if rotated || fields["grant_type"] == "authorization_code" {
+            onTokensChanged?()
+        }
     }
 
     /// Form encoding that escapes `+`, `/` and `=` so refresh tokens survive the POST.

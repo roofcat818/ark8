@@ -11,8 +11,21 @@ final class NowPlayingManager: NSObject {
     private var idleSpotifyPolls = 0
 
     func start() {
+        bindSpotifyAccount()
         schedule(after: 1)
         Task { await refresh() }
+    }
+
+    func prepareAppleMusicAfterRestore() {
+        requestAppleMusicAccessIfNeeded()
+    }
+
+    private func bindSpotifyAccount() {
+        guard let model else { return }
+        SpotifyAuth.shared.bind(accountID: model.kodeID)
+        SpotifyAuth.shared.onTokensChanged = { [weak model] in
+            model?.scheduleBackupSync(immediate: true)
+        }
     }
 
     func stop() {
@@ -22,6 +35,7 @@ final class NowPlayingManager: NSObject {
 
     func refresh() async {
         guard let model else { return }
+        bindSpotifyAccount()
         let source = model.settings.nowPlayingSource
         var track: NowPlayingTrack?
         switch source {
@@ -82,12 +96,20 @@ final class NowPlayingManager: NSObject {
             idleSpotifyPolls += 1
             return nil
         case .unauthorized:
-            // Only a revoked refresh token ends the link. Expiry, offline, and a
-            // temporary 401 keep the Keychain tokens and the chosen source.
-            if SpotifyAuth.shared.refreshRevoked {
-                SpotifyAuth.shared.disconnect()
-                model?.updateSettings { $0.nowPlayingSource = "off" }
-                model?.toast = "Spotify oturumu sona erdi"
+            // A rotated token on the other device looks revoked until this
+            // account's encrypted backup supplies the newer refresh token.
+            if SpotifyAuth.shared.refreshRevoked, let model {
+                switch await model.recoverSpotifyLinkFromBackup() {
+                case true:
+                    return await spotifyTrack()
+                case nil:
+                    // Backup unreachable. Keep the link and try again later.
+                    return model.profile.nowPlaying
+                case false:
+                    SpotifyAuth.shared.disconnect()
+                    model.updateSettings { $0.nowPlayingSource = "off" }
+                    model.toast = "Spotify oturumu sona erdi"
+                }
             }
             return model?.profile.nowPlaying
         case .notAllowlisted:

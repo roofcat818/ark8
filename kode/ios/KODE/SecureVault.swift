@@ -159,6 +159,13 @@ final class SecureVault {
         var chatDrafts: [String: String] = [:]
         var sparkWishlist: [String] = []
         var circleTombstones: [String] = []
+        /// Spotify link for this account only. Sealed with the rest of the backup.
+        var spotifyAccountID: String = ""
+        var spotifyRefresh: String = ""
+        var spotifyAccess: String = ""
+        var spotifyExpiry: String = ""
+        var spotifyUpdatedAt: Double = 0
+        var spotifyDisconnected: Bool = false
 
         enum CodingKeys: String, CodingKey {
             case schemaVersion, createdAt, username, contacts, messages, calls, profile, profilePhotoData
@@ -166,6 +173,7 @@ final class SecureVault {
             case pendingInvites, feedActivity, keptMessageIDs, seenStoryIDs, pinnedChatIDs
             case nudgeMutedChatIDs, mutedChats, chatLastRead, worldRulesAccepted, ownedSparkItems
             case pinnedMessageIDs, threadPolls, closeFriendIDs, pinnedAlanIDs, chatDrafts, sparkWishlist, circleTombstones
+            case spotifyAccountID, spotifyRefresh, spotifyAccess, spotifyExpiry, spotifyUpdatedAt, spotifyDisconnected
         }
 
         init(
@@ -200,7 +208,13 @@ final class SecureVault {
             pinnedAlanIDs: [String] = [],
             chatDrafts: [String: String] = [:],
             sparkWishlist: [String] = [],
-            circleTombstones: [String] = []
+            circleTombstones: [String] = [],
+            spotifyAccountID: String = "",
+            spotifyRefresh: String = "",
+            spotifyAccess: String = "",
+            spotifyExpiry: String = "",
+            spotifyUpdatedAt: Double = 0,
+            spotifyDisconnected: Bool = false
         ) {
             self.schemaVersion = schemaVersion
             self.createdAt = createdAt
@@ -234,6 +248,12 @@ final class SecureVault {
             self.chatDrafts = chatDrafts
             self.sparkWishlist = sparkWishlist
             self.circleTombstones = circleTombstones
+            self.spotifyAccountID = spotifyAccountID
+            self.spotifyRefresh = spotifyRefresh
+            self.spotifyAccess = spotifyAccess
+            self.spotifyExpiry = spotifyExpiry
+            self.spotifyUpdatedAt = spotifyUpdatedAt
+            self.spotifyDisconnected = spotifyDisconnected
         }
 
         init(from decoder: Decoder) throws {
@@ -270,6 +290,12 @@ final class SecureVault {
             chatDrafts = try c.decodeIfPresent([String: String].self, forKey: .chatDrafts) ?? [:]
             sparkWishlist = try c.decodeIfPresent([String].self, forKey: .sparkWishlist) ?? []
             circleTombstones = try c.decodeIfPresent([String].self, forKey: .circleTombstones) ?? []
+            spotifyAccountID = try c.decodeIfPresent(String.self, forKey: .spotifyAccountID) ?? ""
+            spotifyRefresh = try c.decodeIfPresent(String.self, forKey: .spotifyRefresh) ?? ""
+            spotifyAccess = try c.decodeIfPresent(String.self, forKey: .spotifyAccess) ?? ""
+            spotifyExpiry = try c.decodeIfPresent(String.self, forKey: .spotifyExpiry) ?? ""
+            spotifyUpdatedAt = try c.decodeIfPresent(Double.self, forKey: .spotifyUpdatedAt) ?? 0
+            spotifyDisconnected = try c.decodeIfPresent(Bool.self, forKey: .spotifyDisconnected) ?? false
         }
 
         func contentDigest() -> String {
@@ -431,6 +457,8 @@ final class SecureVault {
                 }
             }
 
+            let spotifyWinner = local.spotifyUpdatedAt >= server.spotifyUpdatedAt ? local : server
+
             var mergedProfile = local.profile
             if mergedProfile.displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 mergedProfile.displayName = server.profile.displayName
@@ -477,7 +505,13 @@ final class SecureVault {
                 pinnedAlanIDs: VaultBackupGuard.mergeOrderedIDs(local: local.pinnedAlanIDs, server: server.pinnedAlanIDs),
                 chatDrafts: server.chatDrafts.merging(local.chatDrafts) { _, localValue in localValue },
                 sparkWishlist: VaultBackupGuard.mergeOrderedIDs(local: local.sparkWishlist, server: server.sparkWishlist),
-                circleTombstones: Array(tombstones).sorted()
+                circleTombstones: Array(tombstones).sorted(),
+                spotifyAccountID: spotifyWinner.spotifyAccountID,
+                spotifyRefresh: spotifyWinner.spotifyRefresh,
+                spotifyAccess: spotifyWinner.spotifyAccess,
+                spotifyExpiry: spotifyWinner.spotifyExpiry,
+                spotifyUpdatedAt: spotifyWinner.spotifyUpdatedAt,
+                spotifyDisconnected: spotifyWinner.spotifyDisconnected
             )
         }
     }

@@ -63,6 +63,7 @@ extension AppModel {
     }
 
     func buildCloudBackupPayload(username: String) -> SecureVault.CloudBackupPayload {
+        SpotifyAuth.shared.bind(accountID: kodeID)
         let now = Date()
         let preservedMessages = messages.filter { msg in
             VaultBackupGuard.shouldPreserveMessage(
@@ -138,7 +139,13 @@ extension AppModel {
             pinnedAlanIDs: pinnedAlanIDs,
             chatDrafts: chatDrafts,
             sparkWishlist: sparkWishlist,
-            circleTombstones: Array(circleTombstones)
+            circleTombstones: Array(circleTombstones),
+            spotifyAccountID: kodeID,
+            spotifyRefresh: SpotifyAuth.shared.exportedRefresh(accountID: kodeID),
+            spotifyAccess: SpotifyAuth.shared.exportedAccess(accountID: kodeID),
+            spotifyExpiry: SpotifyAuth.shared.exportedExpiry(accountID: kodeID),
+            spotifyUpdatedAt: SpotifyAuth.shared.exportedUpdatedAt(accountID: kodeID),
+            spotifyDisconnected: SpotifyAuth.shared.exportedDisconnected(accountID: kodeID)
         )
     }
 
@@ -305,6 +312,19 @@ extension AppModel {
         settings = payload.settings
         settings.relayURL = Self.liveRelayURL
         settings.demoMode = false
+        SpotifyAuth.shared.bind(accountID: kodeID)
+        SpotifyAuth.shared.restoreBackup(
+            accountID: payload.spotifyAccountID,
+            refresh: payload.spotifyRefresh,
+            access: payload.spotifyAccess,
+            expiry: payload.spotifyExpiry,
+            updatedAt: payload.spotifyUpdatedAt,
+            disconnected: payload.spotifyDisconnected,
+            expectedAccountID: kodeID
+        )
+        if settings.nowPlayingSource == "appleMusic" {
+            nowPlayingManager.prepareAppleMusicAfterRestore()
+        }
         if KeychainStore.get("pin.unlock.hash") == nil {
             settings.pinLock = false
         }
@@ -384,6 +404,35 @@ extension AppModel {
             }
             self.backupRetryTask = nil
         }
+    }
+
+    /// Adopts a newer Spotify refresh token from this account's encrypted backup.
+    /// Used when the other device rotated the token and this device's copy was invalidated.
+    /// `nil` means the backup could not be checked. `false` means it was checked and has no newer token.
+    func recoverSpotifyLinkFromBackup() async -> Bool? {
+        guard onboarded, !vault.storeUnreadable else { return nil }
+        guard let username = UserDefaults.standard.string(forKey: "kode.username"),
+              let normalized = AccountUsername.normalize(username) else { return nil }
+        guard let fetched = await AccountClient.getBackup() else { return nil }
+        guard fetched.exists, let sealed = fetched.blob,
+              let opened = openCloudBackupBlob(sealed, username: normalized) else { return nil }
+        let payload = opened.payload
+        guard payload.spotifyAccountID.isEmpty || payload.spotifyAccountID == kodeID else { return false }
+        guard !payload.spotifyDisconnected, !payload.spotifyRefresh.isEmpty else { return false }
+        let local = SpotifyAuth.shared.exportedRefresh(accountID: kodeID)
+        let localUpdated = SpotifyAuth.shared.exportedUpdatedAt(accountID: kodeID)
+        guard payload.spotifyRefresh != local, payload.spotifyUpdatedAt >= localUpdated else { return false }
+        SpotifyAuth.shared.bind(accountID: kodeID)
+        SpotifyAuth.shared.restoreBackup(
+            accountID: payload.spotifyAccountID,
+            refresh: payload.spotifyRefresh,
+            access: payload.spotifyAccess,
+            expiry: payload.spotifyExpiry,
+            updatedAt: payload.spotifyUpdatedAt,
+            disconnected: false,
+            expectedAccountID: kodeID
+        )
+        return SpotifyAuth.shared.isLinked
     }
 
     @discardableResult
