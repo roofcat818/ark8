@@ -26,6 +26,7 @@ final class NowPlayingManager: NSObject {
         var track: NowPlayingTrack?
         switch source {
         case "appleMusic":
+            requestAppleMusicAccessIfNeeded()
             track = appleMusicTrack() ?? systemNowPlayingTrack()
         case "spotify":
             track = await spotifyTrack()
@@ -81,9 +82,14 @@ final class NowPlayingManager: NSObject {
             idleSpotifyPolls += 1
             return nil
         case .unauthorized:
-            SpotifyAuth.shared.disconnect()
-            model?.toast = "Spotify oturumu sona erdi"
-            return nil
+            // Only a revoked refresh token ends the link. Expiry, offline, and a
+            // temporary 401 keep the Keychain tokens and the chosen source.
+            if SpotifyAuth.shared.refreshRevoked {
+                SpotifyAuth.shared.disconnect()
+                model?.updateSettings { $0.nowPlayingSource = "off" }
+                model?.toast = "Spotify oturumu sona erdi"
+            }
+            return model?.profile.nowPlaying
         case .notAllowlisted:
             model?.toast = "Bu Spotify hesabı henüz KODE'ye ekli değil."
             return nil
@@ -95,8 +101,14 @@ final class NowPlayingManager: NSObject {
         }
     }
 
-    private func appleMusicTrack() -> NowPlayingTrack? {
+    private func requestAppleMusicAccessIfNeeded() {
+        let status = MPMediaLibrary.authorizationStatus()
+        guard status == .notDetermined else { return }
         MPMediaLibrary.requestAuthorization { _ in }
+    }
+
+    private func appleMusicTrack() -> NowPlayingTrack? {
+        guard MPMediaLibrary.authorizationStatus() == .authorized else { return nil }
         let player = MPMusicPlayerController.systemMusicPlayer
         guard player.playbackState == .playing, let item = player.nowPlayingItem else { return nil }
         let title = item.title ?? ""

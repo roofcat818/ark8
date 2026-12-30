@@ -9,6 +9,8 @@ final class SpotifyAuth: NSObject, ASWebAuthenticationPresentationContextProvidi
     private var session: ASWebAuthenticationSession?
     private var verifier = ""
     private var expectedState = ""
+    /// Set only when Spotify rejects the refresh token itself (`invalid_grant`).
+    private(set) var refreshRevoked = false
 
     var isLinked: Bool {
         KeychainStore.get("spotify.refresh") != nil || KeychainStore.get("spotify.access") != nil
@@ -41,33 +43,32 @@ final class SpotifyAuth: NSObject, ASWebAuthenticationPresentationContextProvidi
             session.start()
         }
         try await exchange(callback)
+        refreshRevoked = false
     }
 
     func disconnect() {
         KeychainStore.delete("spotify.access")
         KeychainStore.delete("spotify.refresh")
         KeychainStore.delete("spotify.expiry")
+        refreshRevoked = false
     }
 
     func currentlyPlaying() async -> SpotifyPlaybackParse.Outcome {
         guard KodeSpotifyConfig.isConfigured, isLinked else { return .idle }
-        if needsRefresh { await refreshIfNeeded() }
-        guard let token = accessToken() else { return .unauthorized }
-        var request = URLRequest(url: URL(string: "https://api.spotify.com/v1/me/player/currently-playing")!)
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.timeoutInterval = 12
-        guard let (data, response) = try? await KODEHTTP.session.data(for: request),
-              let http = response as? HTTPURLResponse else { return .failed }
-        let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-        let outcome = SpotifyPlaybackParse.parse(
-            status: http.statusCode,
-            retryAfter: http.value(forHTTPHeaderField: "Retry-After"),
-            json: json
-        )
-        if outcome == .unauthorized {
-            await refreshIfNeeded(force: true)
+        if needsRefresh { _ = await refreshIfNeeded() }
+        guard let token = accessToken() else {
+            // A missing access token is not a disconnect. Keep the refresh token and try again later.
+            return refreshRevoked ? .unauthorized : .failed
         }
-        return outcome
+        let outcome = await playback(token: token)
+        guard outcome == .unauthorized else { return outcome }
+        let refreshed = await refreshIfNeeded(force: true)
+        if refreshed, let fresh = accessToken() {
+            let retry = await playback(token: fresh)
+            if retry != .unauthorized { return retry }
+        }
+        // Network errors and a still-refreshable session stay linked.
+        return refreshRevoked ? .unauthorized : .failed
     }
 
     func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
@@ -88,6 +89,20 @@ final class SpotifyAuth: NSObject, ASWebAuthenticationPresentationContextProvidi
         KeychainStore.get("spotify.access").flatMap { String(data: $0, encoding: .utf8) }
     }
 
+    private func playback(token: String) async -> SpotifyPlaybackParse.Outcome {
+        var request = URLRequest(url: URL(string: "https://api.spotify.com/v1/me/player/currently-playing")!)
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.timeoutInterval = 12
+        guard let (data, response) = try? await KODEHTTP.session.data(for: request),
+              let http = response as? HTTPURLResponse else { return .failed }
+        let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        return SpotifyPlaybackParse.parse(
+            status: http.statusCode,
+            retryAfter: http.value(forHTTPHeaderField: "Retry-After"),
+            json: json
+        )
+    }
+
     private func exchange(_ url: URL) async throws {
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         let code = items.first(where: { $0.name == "code" })?.value ?? ""
@@ -104,36 +119,65 @@ final class SpotifyAuth: NSObject, ASWebAuthenticationPresentationContextProvidi
         ])
     }
 
-    private func refreshIfNeeded(force: Bool = false) async {
-        guard force || needsRefresh else { return }
-        guard let refresh = KeychainStore.get("spotify.refresh").flatMap({ String(data: $0, encoding: .utf8) }) else { return }
-        try? await tokenRequest([
-            "grant_type": "refresh_token",
-            "refresh_token": refresh,
-            "client_id": KodeSpotifyConfig.clientID,
-        ])
+    /// Returns true when a usable access token is in the Keychain afterwards.
+    @discardableResult
+    private func refreshIfNeeded(force: Bool = false) async -> Bool {
+        guard force || needsRefresh else { return accessToken() != nil }
+        guard let refresh = KeychainStore.get("spotify.refresh").flatMap({ String(data: $0, encoding: .utf8) }),
+              !refresh.isEmpty else { return false }
+        do {
+            try await tokenRequest([
+                "grant_type": "refresh_token",
+                "refresh_token": refresh,
+                "client_id": KodeSpotifyConfig.clientID,
+            ])
+            refreshRevoked = false
+            return accessToken() != nil
+        } catch let error as SpotifyTokenError where error.revoked {
+            refreshRevoked = true
+            return false
+        } catch {
+            // Offline, timeout, or a temporary Spotify error. Leave the stored tokens alone.
+            return false
+        }
     }
 
     private func tokenRequest(_ fields: [String: String]) async throws {
         var request = URLRequest(url: URL(string: "https://accounts.spotify.com/api/token")!)
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        request.httpBody = fields
-            .map { "\($0.key)=\($0.value.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? $0.value)" }
-            .joined(separator: "&")
-            .data(using: .utf8)
+        request.httpBody = Self.formBody(fields)
         let (data, response) = try await KODEHTTP.session.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         guard status == 200,
-              let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let access = json["access_token"] as? String else {
-            throw NSError(domain: "KODESpotify", code: 5, userInfo: [NSLocalizedDescriptionKey: "Spotify jetonu alınamadı"])
+              let access = json?["access_token"] as? String else {
+            let code = (json?["error"] as? String) ?? ""
+            throw SpotifyTokenError(revoked: code == "invalid_grant")
         }
         KeychainStore.set(Data(access.utf8), account: "spotify.access")
-        if let refresh = json["refresh_token"] as? String {
+        if let refresh = json?["refresh_token"] as? String, !refresh.isEmpty {
             KeychainStore.set(Data(refresh.utf8), account: "spotify.refresh")
         }
-        let expires = (json["expires_in"] as? Double) ?? 3600
+        let expires = (json?["expires_in"] as? Double) ?? 3600
         KeychainStore.set(Data(String(Date().timeIntervalSince1970 + expires).utf8), account: "spotify.expiry")
     }
+
+    /// Form encoding that escapes `+`, `/` and `=` so refresh tokens survive the POST.
+    private static func formBody(_ fields: [String: String]) -> Data? {
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~")
+        return fields
+            .map { key, value in
+                let encodedKey = key.addingPercentEncoding(withAllowedCharacters: allowed) ?? key
+                let encodedValue = value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value
+                return "\(encodedKey)=\(encodedValue)"
+            }
+            .joined(separator: "&")
+            .data(using: .utf8)
+    }
+}
+
+private struct SpotifyTokenError: Error {
+    var revoked: Bool
 }

@@ -260,6 +260,7 @@ struct NowPlayingTopButton: View {
     private func loadArtwork() {
         artwork = nil
         guard let track, track.source == "appleMusic" else { return }
+        guard MPMediaLibrary.authorizationStatus() == .authorized else { return }
         artwork = MPMusicPlayerController.systemMusicPlayer.nowPlayingItem?.artwork?.image(at: CGSize(width: 84, height: 84))
     }
 }
