@@ -455,6 +455,11 @@ struct ChatScreen: View {
         liveContact.displayedPresence == .offline && !model.settings.hideLastSeen && liveContact.lastSeenAt != nil && headerNote.hasPrefix("Son görülme")
     }
 
+    private var headerNowPlaying: NowPlayingTrack? {
+        guard !liveContact.aboutHidden, let track = liveContact.nowPlaying, track.isFresh else { return nil }
+        return track
+    }
+
     private var header: some View {
         HStack(spacing: 8) {
             Button(action: leaveChat) {
@@ -482,6 +487,20 @@ struct ChatScreen: View {
                                 .font(KozFont.body(12, relativeTo: .caption))
                                 .foregroundStyle(Koz.apricot)
                                 .lineLimit(1)
+                        } else if let track = headerNowPlaying {
+                            HStack(spacing: 4) {
+                                if SpotifyBrand.isSpotify(track) {
+                                    SpotifyIconMark(side: 12)
+                                } else {
+                                    Image(systemName: "music.note")
+                                        .font(.system(size: 10, weight: .semibold))
+                                        .foregroundStyle(Koz.muted)
+                                }
+                                Text(SpotifyBrand.isSpotify(track) ? SpotifyBrand.metadata(track) : track.line.replacingOccurrences(of: "🎵 ", with: ""))
+                                    .font(KozFont.body(12, relativeTo: .caption))
+                                    .foregroundStyle(Koz.muted)
+                                    .lineLimit(1)
+                            }
                         } else {
                             HStack(spacing: 5) {
                                 if headerShowsLastSeen {
@@ -766,7 +785,7 @@ struct ChatScreen: View {
                         .background(Koz.raised)
                         .clipShape(Capsule())
                         .overlay(Capsule().stroke(Koz.lineStrong, lineWidth: 1))
-                        .offset(y: -10)
+                        .padding(.top, 2)
                 }
             }
             .onTapGesture(count: 2) {

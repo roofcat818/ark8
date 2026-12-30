@@ -571,20 +571,34 @@ struct InviteCard: View {
         }
     }
 
+    /// Classic cards follow the theme. Premium cards, covers, and character art stay dark,
+    /// so their text must stay light even when the app theme is light.
+    private var cardUsesThemeSurface: Bool {
+        effectiveCardStyle == .classic && coverJPEG == nil && effectiveAvatarCharacter == nil
+    }
+
+    private var cardTitleColor: Color {
+        cardUsesThemeSurface ? model.palette.text : Color.white.opacity(0.96)
+    }
+
+    private var cardDetailColor: Color {
+        cardUsesThemeSurface ? model.palette.secondary : Color.white.opacity(0.74)
+    }
+
     private var cardBackground: some View {
         Group {
             if let coverJPEG, let image = KODEImageCache.image(key: "cover-\(coverJPEG.count)-\(coverJPEG.prefix(12).hashValue)", data: coverJPEG) {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
-                    .overlay(Koz.ink.opacity(0.42))
+                    .overlay(Color.black.opacity(0.48))
             } else if let character = effectiveAvatarCharacter {
                 let cover = SparkProfileCoverStyle.style(for: character)
                 Image(cover.assetName)
                     .resizable()
                     .scaledToFill()
                     .sakalLife(cover.assetName)
-                    .overlay(Koz.ink.opacity(0.42))
+                    .overlay(Color.black.opacity(0.48))
             } else {
                 styledCardBackground
             }
@@ -616,6 +630,7 @@ struct InviteCard: View {
                 LinearGradient(colors: [Color(hex: "241922"), Color(hex: "171C28"), Color(hex: "122026")], startPoint: .topLeading, endPoint: .bottomTrailing)
             case .kaptanOrigami, .kaptanPiano, .kaptanTide:
                 OzelInviteCardBackground(style: effectiveCardStyle)
+                    .overlay(Color.black.opacity(0.42))
             case .yankiMirror, .yankiCat, .yankiPetals:
                 LinearGradient(colors: [Color(hex: "102033"), Color(hex: "152033"), Color(hex: "101826")], startPoint: .topLeading, endPoint: .bottomTrailing)
             case .lopLagoon:
@@ -696,15 +711,15 @@ struct InviteCard: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(title)
                             .font(KODEType.headline)
-                            .foregroundStyle(model.palette.text)
+                            .foregroundStyle(cardTitleColor)
                             .lineLimit(1)
                         Text(detail)
                             .font(KODEType.caption)
-                            .foregroundStyle(model.palette.secondary)
+                            .foregroundStyle(cardDetailColor)
                             .lineLimit(2)
                     }
                 }
-                Divider().overlay(cardStyle.isPremium ? (accentColors.first ?? model.palette.hairline).opacity(0.28) : model.palette.hairline)
+                Divider().overlay(cardUsesThemeSurface ? model.palette.hairline : (accentColors.first ?? Color.white).opacity(0.28))
                 if showsActions {
                     HStack(spacing: 10) {
                         Button(joinTitle, action: onJoin)
@@ -720,15 +735,15 @@ struct InviteCard: View {
                             .clipShape(Capsule())
                         Button("Reddet", action: onDecline)
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(model.palette.text)
+                            .foregroundStyle(cardTitleColor)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 10)
-                            .overlay(Capsule().stroke(model.palette.hairline))
+                            .overlay(Capsule().stroke(cardUsesThemeSurface ? model.palette.hairline : Color.white.opacity(0.35)))
                     }
                 } else if let statusText {
                     Text(statusText)
                         .font(KODEType.caption)
-                        .foregroundStyle(statusIsError ? Color(hex: "F87171") : model.palette.secondary)
+                        .foregroundStyle(statusIsError ? Color(hex: "F87171") : cardDetailColor)
                 }
             }
             .padding(16)
