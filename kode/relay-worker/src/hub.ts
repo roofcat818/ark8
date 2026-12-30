@@ -62,6 +62,9 @@ interface CircleRecord {
   kodi?: boolean;
   kodiWelcome?: string;
   kodiJoinSeq?: Record<string, number>;
+  kodiBans?: string[];
+  kodiMutes?: Record<string, number>;
+  kodiBoxes?: string[];
 }
 
 interface KodiNotice {
@@ -152,6 +155,7 @@ export class RelayHubV3 extends DurableObject<Env> {
   private readonly alanInvites = new Map<string, { blob: Uint8Array; expiresAt: number }>();
   private readonly handshakeWaiters = new Map<string, Set<() => void>>();
   private readonly circles = new Map<string, CircleRecord>();
+  private readonly alanMailboxes = new Map<string, string>();
   private readonly wsMsgWindow = new SlidingWindow(WS_MSG_PER_SEC, 1000);
   private readonly wsSubWindow = new SlidingWindow(WS_SUB_PER_10S, 10_000);
   private readonly callFrameWindow = new SlidingWindow(CALL_FRAMES_PER_SEC, 1000);
@@ -183,6 +187,8 @@ export class RelayHubV3 extends DurableObject<Env> {
     }
     const circles = await this.ctx.storage.list<CircleRecord>({ prefix: "cir:" });
     for (const [key, rec] of circles) this.circles.set(key.slice(4), rec);
+    const boxes = await this.ctx.storage.list<string>({ prefix: "kbox:" });
+    for (const [key, alan] of boxes) this.alanMailboxes.set(key.slice(5), alan);
     this.lastOrphanSweepAt = (await this.ctx.storage.get<number>("meta:lastOrphanSweep")) ?? 0;
     const pairInvites = await this.ctx.storage.list<{ slot: string; blob: Uint8Array; storedAt: number; expiresAt: number }>({
       prefix: "inv:",
@@ -384,7 +390,9 @@ export class RelayHubV3 extends DurableObject<Env> {
       const body = await readJson(request);
       const items = normalizeSend(body);
       if (!items) return json(400, { ok: false, c: "bad_envelope" });
+      const sender = (request.headers.get("x-kode-identity") ?? "").toLowerCase();
       for (const item of items) {
+        if (this.alanSendBlocked(sender, item.mailbox)) return json(403, { ok: false, c: "alan_muted" });
         if (item.ephemeral) {
           if (!this.hasLiveRecipient(item.mailbox)) continue;
           this.holdEphemeral(item.mailbox, item.id, item.blob);
@@ -614,6 +622,11 @@ export class RelayHubV3 extends DurableObject<Env> {
     const blob = decodeEnvelopeBlob(b64);
     if (!blob) {
       this.send(ws, { t: "err", c: "bad_bucket", id });
+      return;
+    }
+    const sender = this.readAttach(ws)?.identity ?? "";
+    if (this.alanSendBlocked(sender, mailbox)) {
+      this.send(ws, { t: "err", c: "alan_muted", id });
       return;
     }
     if (ephemeral) {
@@ -1149,7 +1162,11 @@ export class RelayHubV3 extends DurableObject<Env> {
     if (existing && existing.owner !== identity && !existing.members.includes(identity)) {
       return json(403, { ok: false, c: "forbidden" });
     }
-    const nextMembers = [...new Set(members)];
+    const banned = new Set(existing?.kodiBans ?? []);
+    const nextMembers = [...new Set(members)].filter((member) => !banned.has(member));
+    if (existing && nextMembers.length !== new Set(members).size) {
+      return json(403, { ok: false, c: "banned" });
+    }
     const roles = existing ? { ...(existing.roles ?? {}) } : {};
     const incomingRoles = body?.roles && typeof body.roles === "object" && !Array.isArray(body.roles)
       ? body.roles as Record<string, unknown>
@@ -1200,6 +1217,9 @@ export class RelayHubV3 extends DurableObject<Env> {
       kodi: existing?.kodi === true,
       kodiWelcome: existing?.kodiWelcome,
       kodiJoinSeq: { ...(existing?.kodiJoinSeq ?? {}) },
+      kodiBans: existing?.kodiBans,
+      kodiMutes: existing?.kodiMutes,
+      kodiBoxes: existing?.kodiBoxes,
     };
     this.circles.set(id, record);
     await this.ctx.storage.put(`cir:${id}`, record);
@@ -1234,6 +1254,21 @@ export class RelayHubV3 extends DurableObject<Env> {
       await this.ctx.storage.put(`cir:${id}`, circle);
       this.pushCircle(circle.members, { t: "circle", event: "kodi", id: circle.id, kind: circle.kind });
       return json(200, { ok: true, on: circle.kodi === true, welcome: circle.kodiWelcome || KODI_WELCOME_DEFAULT });
+    }
+    if (action === "mailboxes") {
+      const boxes = Array.isArray(body?.mailboxes) ? body.mailboxes.filter((item): item is string => typeof item === "string").map((item) => item.toLowerCase()) : [];
+      const kept = boxes.filter((box) => /^[0-9a-f]{64}$/.test(box)).slice(0, 24);
+      circle.kodiBoxes = [...new Set([...(circle.kodiBoxes ?? []), ...kept])].slice(-24);
+      for (const box of kept) {
+        this.alanMailboxes.set(box, circle.id);
+        await this.ctx.storage.put(`kbox:${box}`, circle.id);
+      }
+      this.circles.set(id, circle);
+      await this.ctx.storage.put(`cir:${id}`, circle);
+      return json(200, { ok: true });
+    }
+    if (action === "mute" || action === "ban" || action === "unban") {
+      return this.moderateAlanKodi(circle, identity, role, action, body);
     }
     if (action === "welcome") {
       if (role !== "admin" || circle.kodi !== true) return json(403, { ok: false, c: "forbidden" });
@@ -1356,7 +1391,60 @@ export class RelayHubV3 extends DurableObject<Env> {
       }
     }
     const kodiNotices = await this.kodiNoticesFor(identity, mine);
-    return json(200, { ok: true, circles: mine.map((circle) => ({ id: circle.id, kind: circle.kind, owner: circle.owner })), circleMembers, gone: goneRaw ?? [], kodi, kodiNotices });
+    const kodiBans: Record<string, string[]> = {};
+    const kodiMutes: Record<string, Record<string, number>> = {};
+    const now = Date.now();
+    for (const circle of mine) {
+      if (circle.kind !== "alan") continue;
+      kodiBans[circle.id] = circle.kodiBans ?? [];
+      const live: Record<string, number> = {};
+      for (const [member, until] of Object.entries(circle.kodiMutes ?? {})) {
+        if (until > now) live[member] = until;
+      }
+      kodiMutes[circle.id] = live;
+    }
+    return json(200, { ok: true, circles: mine.map((circle) => ({ id: circle.id, kind: circle.kind, owner: circle.owner })), circleMembers, gone: goneRaw ?? [], kodi, kodiNotices, kodiBans, kodiMutes });
+  }
+
+  private alanSendBlocked(identity: string, mailbox: string): boolean {
+    const alan = this.alanMailboxes.get(mailbox);
+    if (!alan || !identity) return false;
+    const circle = this.circles.get(alan);
+    if (!circle) return false;
+    if ((circle.kodiBans ?? []).includes(identity)) return true;
+    const until = circle.kodiMutes?.[identity] ?? 0;
+    return until > Date.now();
+  }
+
+  private async moderateAlanKodi(circle: CircleRecord, identity: string, role: CircleRole, action: string, body: Record<string, unknown> | null): Promise<Response> {
+    if (role !== "admin" && role !== "moderator") return json(403, { ok: false, c: "forbidden" });
+    if (circle.kodi !== true) return json(403, { ok: false, c: "kodi_off" });
+    const target = typeof body?.target === "string" ? body.target.toLowerCase() : "";
+    if (!/^[0-9a-f]{64}$/.test(target) || target === identity || target === circle.owner) return json(403, { ok: false, c: "forbidden" });
+    if (action === "unban") {
+      circle.kodiBans = (circle.kodiBans ?? []).filter((member) => member !== target);
+      this.circles.set(circle.id, circle);
+      await this.ctx.storage.put(`cir:${circle.id}`, circle);
+      return json(200, { ok: true });
+    }
+    if (!circle.members.includes(target)) return json(403, { ok: false, c: "forbidden" });
+    const targetRole = circleRole(circle, target);
+    if (targetRole === "admin") return json(403, { ok: false, c: "forbidden" });
+    if (role === "moderator" && targetRole !== "member") return json(403, { ok: false, c: "forbidden" });
+    if (action === "mute") {
+      const seconds = typeof body?.seconds === "number" ? body.seconds : 600;
+      const clamped = Math.max(60, Math.min(seconds, 24 * 3600));
+      circle.kodiMutes = { ...(circle.kodiMutes ?? {}), [target]: Date.now() + clamped * 1000 };
+    } else {
+      circle.kodiBans = [...new Set([...(circle.kodiBans ?? []), target])].slice(-80);
+      circle.members = circle.members.filter((member) => member !== target);
+      if (circle.roles) delete circle.roles[target];
+      if (circle.kodiMutes) delete circle.kodiMutes[target];
+      this.pushCircle(circle.members, { t: "circle", event: "member_removed", id: circle.id, kind: circle.kind, member: target });
+    }
+    this.circles.set(circle.id, circle);
+    await this.ctx.storage.put(`cir:${circle.id}`, circle);
+    return json(200, { ok: true });
   }
 
   private async cascadeIdentity(identity: string): Promise<void> {
@@ -1399,6 +1487,10 @@ export class RelayHubV3 extends DurableObject<Env> {
     this.circles.delete(circle.id);
     await this.ctx.storage.delete(`cir:${circle.id}`);
     await this.ctx.storage.delete(`kodi:${circle.id}`);
+    for (const box of circle.kodiBoxes ?? []) {
+      this.alanMailboxes.delete(box);
+      await this.ctx.storage.delete(`kbox:${box}`);
+    }
     for (const slot of circle.slots) {
       this.alanInvites.delete(slot);
       await this.ctx.storage.delete(`alan:${slot}`);

@@ -377,6 +377,8 @@ export default {
           gone?: Array<{ id: string; kind: string }>;
           kodi?: Record<string, { on: boolean; welcome: string }>;
           kodiNotices?: Array<{ id: string; alan: string; member: string; at: number; welcome: string }>;
+          kodiBans?: Record<string, string[]>;
+          kodiMutes?: Record<string, Record<string, number>>;
         };
         const coMembers = new Set<string>();
         for (const members of Object.values(data.circleMembers ?? {})) {
@@ -408,6 +410,8 @@ export default {
           memberProfiles,
           kodi: data.kodi ?? {},
           kodiNotices: data.kodiNotices ?? [],
+          kodiBans: data.kodiBans ?? {},
+          kodiMutes: data.kodiMutes ?? {},
         });
       } catch {
         return hubResponse;

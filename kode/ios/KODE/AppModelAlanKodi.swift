@@ -15,6 +15,12 @@ struct AlanKodiLine: Identifiable, Codable, Equatable {
     var reply: String
 }
 
+struct AlanKodiSavedItem: Identifiable, Codable, Equatable {
+    var id: String
+    var text: String
+    var savedAt: Date
+}
+
 extension AppModel {
     func alanKodiEnabled(_ alanID: String) -> Bool {
         alanKodiOn[alanID] == true
@@ -69,6 +75,15 @@ extension AppModel {
                 if let welcome = row["welcome"] as? String { alanKodiWelcomes[id] = welcome }
             }
         }
+        if let bans = json["kodiBans"] as? [String: [String]] {
+            alanKodiBans = bans
+        }
+        if let mutes = json["kodiMutes"] as? [String: [String: Double]] {
+            alanKodiMutes = mutes
+        } else if let mutes = json["kodiMutes"] as? [String: [String: Int]] {
+            alanKodiMutes = mutes.mapValues { row in row.mapValues(Double.init) }
+        }
+        registerAlanKodiMailboxes()
         let raw = json["kodiNotices"] as? [[String: Any]] ?? []
         let notices = raw.compactMap { row -> AlanKodiNotice? in
             guard let id = row["id"] as? String,
@@ -147,6 +162,22 @@ extension AppModel {
             reply = kickWithAlanKodi(name, alan: alan)
         case .mute(let name):
             reply = await muteWithAlanKodi(name, alan: alan)
+        case .warn(let name):
+            reply = warnWithAlanKodi(name, alan: alan)
+        case .ban(let name):
+            reply = await moderateAlanKodi(name, alan: alan, action: "ban")
+        case .unban(let token):
+            reply = await unbanWithAlanKodi(token, alan: alan)
+        case .bans:
+            reply = banListReply(alan)
+        case .poll(let raw):
+            reply = pollWithAlanKodi(raw, alan: alan)
+        case .save(let text):
+            reply = saveAlanKodiItem(text, alanID: alan.id)
+        case .saved:
+            reply = savedAlanKodiReply(alan.id)
+        case .deleteSaved(let token):
+            reply = deleteAlanKodiItem(token, alanID: alan.id)
         case .unknown:
             reply = "Bu komutu bilmiyorum. /yardim yaz."
         }
@@ -226,17 +257,154 @@ extension AppModel {
         return "\(member.displayName) Alan'dan çıkarıldı."
     }
 
-    private func muteWithAlanKodi(_ name: String, alan: KodeAlan) async -> String {
+    private func muteWithAlanKodi(_ raw: String, alan: KodeAlan) async -> String {
+        let split = AlanKodi.splitMute(raw)
+        guard let member = matchAlanMember(split.name, alan: alan) else { return "Bu adda bir üye yok." }
+        guard let denied = moderationDenied(member, alan: alan) else {
+            guard let target = relayIdentity(for: member.signingPub) else { return "Üyenin kimliği yok." }
+            let ok = await alanKodiAction(alan.id, action: "mute", target: target, seconds: split.seconds)
+            guard ok else { return "Susturma uygulanamadı." }
+            for room in alan.rooms where room.isVoice {
+                if let summary = await refreshRoomSummary(alanID: alan.id, roomID: room.id),
+                   summary.identities.contains(target) {
+                    moderateAlanVoice(alan: alan, roomID: room.id, target: target, action: "mute")
+                }
+            }
+            let minutes = Int(split.seconds / 60)
+            return "\(member.displayName) \(minutes) dakika susturuldu."
+        }
+        return denied
+    }
+
+    private func warnWithAlanKodi(_ raw: String, alan: KodeAlan) -> String {
+        let name = raw.split(separator: " ").first.map(String.init) ?? raw
+        guard let member = matchAlanMember(raw, alan: alan) ?? matchAlanMember(name, alan: alan) else { return "Bu adda bir üye yok." }
+        let reason = raw.lowercased().hasPrefix(member.displayName.lowercased())
+            ? String(raw.dropFirst(member.displayName.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+            : ""
+        guard let denied = moderationDenied(member, alan: alan) else {
+            let text = reason.isEmpty ? "@\(member.displayName) uyarıldı." : "@\(member.displayName) uyarıldı: \(reason)"
+            guard let room = alan.chatRooms.first ?? alan.rooms.first else { return "Ana sohbet bulunamadı." }
+            sendAlanKodiAnnouncement(text, alan: alan, room: room)
+            return "Uyarı ana sohbete yazıldı."
+        }
+        return denied
+    }
+
+    private func moderateAlanKodi(_ name: String, alan: KodeAlan, action: String) async -> String {
         guard let member = matchAlanMember(name, alan: alan) else { return "Bu adda bir üye yok." }
+        if let denied = moderationDenied(member, alan: alan) { return denied }
         guard let target = relayIdentity(for: member.signingPub) else { return "Üyenin kimliği yok." }
-        for room in alan.rooms where room.isVoice {
-            if let summary = await refreshRoomSummary(alanID: alan.id, roomID: room.id),
-               summary.identities.contains(target) {
-                moderateAlanVoice(alan: alan, roomID: room.id, target: target, action: "mute")
-                return "\(member.displayName) susturuldu."
+        let ok = await alanKodiAction(alan.id, action: action, target: target, seconds: nil)
+        guard ok else { return "İşlem uygulanamadı." }
+        if action == "ban" { kickAlanMember(member.id, alan: alan) }
+        return "\(member.displayName) yasaklandı."
+    }
+
+    private func unbanWithAlanKodi(_ token: String, alan: KodeAlan) async -> String {
+        let needle = token.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let bans = alanKodiBans[alan.id] ?? []
+        let target = bans.first(where: { $0 == needle || $0.hasPrefix(needle) })
+            ?? alan.members.first(where: { $0.displayName.compare(token, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }).flatMap { relayIdentity(for: $0.signingPub) }
+        guard let target else { return "Bu yasak bulunamadı. /yasaklar ile kimliğe bak." }
+        let ok = await alanKodiAction(alan.id, action: "unban", target: target, seconds: nil)
+        return ok ? "Yasak kaldırıldı." : "Yasak kaldırılamadı."
+    }
+
+    private func banListReply(_ alan: KodeAlan) -> String {
+        let bans = alanKodiBans[alan.id] ?? []
+        if bans.isEmpty { return "Yasaklı kimse yok." }
+        return bans.map { id in
+            let name = alan.members.first(where: { relayIdentity(for: $0.signingPub) == id })?.displayName
+            return name.map { "\($0) · \(id.prefix(8))" } ?? String(id.prefix(12))
+        }.joined(separator: "\n")
+    }
+
+    private func pollWithAlanKodi(_ raw: String, alan: KodeAlan) -> String {
+        guard let parts = AlanKodi.pollParts(raw) else { return "Kullanım: /anket Soru | seçenek | seçenek" }
+        guard let room = alan.chatRooms.first ?? alan.rooms.first else { return "Ana sohbet bulunamadı." }
+        let thread = CallChrome.alanRoomContactID(alanID: alan.id, roomID: room.id)
+        sendThreadPoll(question: parts.question, optionTexts: parts.options, allowsMultiple: false, threadID: thread)
+        return "Anket ana sohbete yazıldı."
+    }
+
+    private func moderationDenied(_ member: GroupMember, alan: KodeAlan) -> String? {
+        if member.id == kodeID { return "Kendine işlem yapamazsın." }
+        let role = alan.role(of: member.id)
+        if role == .admin { return "Yöneticiye işlem yapılamaz." }
+        if !alan.canAdminister(kodeID), role != .member { return "Moderatör yalnızca üyeye işlem yapabilir." }
+        return nil
+    }
+
+    func alanSendBlocked(_ alanID: String) -> Bool {
+        let me = ownRelayIdentity
+        if (alanKodiBans[alanID] ?? []).contains(me) {
+            toast = "Bu Alan'dan yasaklandın"
+            return true
+        }
+        if let until = alanKodiMutes[alanID]?[me], until > Date().timeIntervalSince1970 * 1000 {
+            toast = "Bu Alan'da susturuldun"
+            return true
+        }
+        return false
+    }
+
+    private func alanKodiAction(_ alanID: String, action: String, target: String, seconds: TimeInterval?) async -> Bool {
+        await withCheckedContinuation { continuation in
+            relay.alanKodiModerate(id: alanID, action: action, target: target, seconds: seconds) { ok in
+                continuation.resume(returning: ok)
             }
         }
-        return "\(member.displayName) şu an bir masada değil."
+    }
+
+    private func registerAlanKodiMailboxes() {
+        for alan in alanlar where alan.members.contains(where: { $0.id == kodeID }) {
+            let boxes = alan.rooms.map { alanRoomMailbox(alan: alan, roomID: $0.id) }
+            relay.alanKodiMailboxes(id: alan.id, mailboxes: boxes)
+        }
+    }
+
+    private func saveAlanKodiItem(_ text: String, alanID: String) -> String {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return "Kaydedilecek metin yaz." }
+        var items = alanKodiSaved[alanID] ?? []
+        items.append(AlanKodiSavedItem(id: UUID().uuidString, text: String(clean.prefix(500)), savedAt: Date()))
+        alanKodiSaved[alanID] = items
+        persistAlanKodiSaved()
+        return "Kaydedildi. 24 saat temizliğinden sonra da bu panelde durur."
+    }
+
+    private func savedAlanKodiReply(_ alanID: String) -> String {
+        let items = alanKodiSaved[alanID] ?? []
+        if items.isEmpty { return "Kayıt yok." }
+        return items.enumerated().map { "\($0.offset + 1). \($0.element.text)" }.joined(separator: "\n")
+    }
+
+    private func deleteAlanKodiItem(_ token: String, alanID: String) -> String {
+        guard let index = Int(token.trimmingCharacters(in: .whitespacesAndNewlines)), index >= 1 else { return "Silinecek numarayı yaz." }
+        var items = alanKodiSaved[alanID] ?? []
+        guard items.indices.contains(index - 1) else { return "Bu numarada kayıt yok." }
+        items.remove(at: index - 1)
+        alanKodiSaved[alanID] = items
+        persistAlanKodiSaved()
+        return "Kayıt silindi."
+    }
+
+    func deleteAlanKodiSaved(id: String, alanID: String) {
+        alanKodiSaved[alanID]?.removeAll { $0.id == id }
+        persistAlanKodiSaved()
+    }
+
+    private func persistAlanKodiSaved() {
+        if let data = try? JSONEncoder().encode(alanKodiSaved) {
+            UserDefaults.standard.set(data, forKey: "kode.alanKodi.saved.\(kodeID)")
+        }
+    }
+
+    func loadAlanKodiSaved() {
+        guard let data = UserDefaults.standard.data(forKey: "kode.alanKodi.saved.\(kodeID)"),
+              let saved = try? JSONDecoder().decode([String: [AlanKodiSavedItem]].self, from: data) else { return }
+        alanKodiSaved = saved
     }
 
     private func matchAlanMember(_ name: String, alan: KodeAlan) -> GroupMember? {

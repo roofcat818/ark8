@@ -44,6 +44,13 @@ struct AlanKodiChatView: View {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 12) {
                             kodiBubble("Bu panel yalnızca sana açık. Komutların diğer üyelere görünmez. /yardim yaz.")
+                            ForEach(model.alanKodiSaved[alan.id] ?? []) { item in
+                                HStack(alignment: .top, spacing: 8) {
+                                    kodiBubble(item.text)
+                                    Button("Sil") { model.deleteAlanKodiSaved(id: item.id, alanID: alan.id) }
+                                        .font(.caption.weight(.semibold))
+                                }
+                            }
                             ForEach(model.alanKodiLines(for: alan.id)) { line in
                                 staffBubble(line.command)
                                 kodiBubble(line.reply)
@@ -73,7 +80,10 @@ struct AlanKodiChatView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { KCloseButton() }
             }
-            .onAppear { model.loadAlanKodiLogs() }
+            .onAppear {
+                model.loadAlanKodiLogs()
+                model.loadAlanKodiSaved()
+            }
         }
     }
 

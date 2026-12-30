@@ -22,7 +22,11 @@ final class AlanKodiTests: XCTestCase {
 
     func testRegistryAndRemovalStayClosed() {
         XCTAssertFalse(AlanKodi.removalEnabled)
-        XCTAssertEqual(AlanKodi.registry.map(\.names.first), ["yardim", "hosgeldin", "uyeler", "cevrimici", "davet", "duyuru", "at", "sustur"])
+        XCTAssertEqual(AlanKodi.registry.map(\.names.first), ["yardim", "hosgeldin", "uyeler", "cevrimici", "davet", "duyuru", "at", "sustur", "uyar", "yasakla", "yasak-kaldir", "yasaklar", "anket", "sakla", "saklananlar", "sil"])
+        XCTAssertEqual(AlanKodi.parse("/uyar Ece"), .warn("Ece"))
+        XCTAssertEqual(AlanKodi.parse("/anket Renk | mavi | yeşil"), .poll("Renk | mavi | yeşil"))
+        XCTAssertEqual(AlanKodi.splitMute("Ayşe 10dk").seconds, 600)
+        XCTAssertEqual(AlanKodi.pollParts("Renk | mavi | yeşil")?.options, ["mavi", "yeşil"])
         XCTAssertEqual(AlanKodi.parse("hosgeldin"), .welcomeShow)
         XCTAssertTrue(AlanKodi.helpText(isAdmin: false).contains("/duyuru"))
         XCTAssertFalse(AlanKodi.helpText(isAdmin: false).contains("/davet"))

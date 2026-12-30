@@ -176,7 +176,7 @@ extension AppModel {
             sendThreadPayload(
                 threadID: threadID,
                 mailbox: alanRoomMailbox(alan: alan, roomID: room.id),
-                key: alan.key,
+                key: GroupCrypto.alanRoomKey(alanKey: alan.key, roomID: room.id),
                 retention: room.retention,
                 text: poll.fallbackText(),
                 replyTo: nil,

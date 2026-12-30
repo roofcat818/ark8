@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SELF } from "cloudflare:test";
-import { makeIdentity, signedJson } from "./helpers";
+import { b64, envelopeId, makeIdentity, paddedBlob, signedJson } from "./helpers";
 
 async function identityOf(identity: { publicKey: Uint8Array }): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", identity.publicKey);
@@ -92,5 +92,23 @@ describe("alan kodi", () => {
     const after = await syncAfter.json() as { kodi?: Record<string, { on: boolean }>; circleMembers?: Record<string, string[]> };
     expect(after.kodi?.[alanID]?.on).toBe(true);
     expect(after.circleMembers?.[alanID]).toHaveLength(3);
+
+    const box = "d".repeat(64);
+    expect((await signedJson(owner, "/v1/alan/kodi", { id: alanID, action: "mailboxes", mailboxes: [box] })).status).toBe(200);
+    expect((await signedJson(mod, "/v1/alan/kodi", { id: alanID, action: "mute", target: memberId, seconds: 600 })).status).toBe(200);
+    const mutedSend = await signedJson(member, "/v1/send", { mailbox: box, id: envelopeId(), b: b64(paddedBlob(4096)) });
+    expect(mutedSend.status).toBe(403);
+    expect((await signedJson(mod, "/v1/alan/kodi", { id: alanID, action: "ban", target: ownerId })).status).toBe(403);
+    expect((await signedJson(owner, "/v1/alan/kodi", { id: alanID, action: "ban", target: memberId })).status).toBe(200);
+    const rejoin = await signedJson(owner, "/v1/circle/put", {
+      id: alanID,
+      kind: "alan",
+      owner: ownerId,
+      members: [ownerId, modId, memberId],
+      slots: [],
+      roles: { [ownerId]: "admin", [modId]: "moderator", [memberId]: "member" },
+    });
+    expect(rejoin.status).toBe(403);
+    expect((await signedJson(owner, "/v1/alan/kodi", { id: alanID, action: "unban", target: memberId })).status).toBe(200);
   });
 });

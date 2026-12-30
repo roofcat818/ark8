@@ -323,6 +323,7 @@ extension AppModel {
         notify: Bool = true,
         alanKodi: Bool = false
     ) {
+        if let alanID, alanSendBlocked(alanID) { return }
         let now = Date()
         let messageID = customMessageID ?? UUID().uuidString
         let senderName = alanKodi ? AlanKodi.botName : (profile.displayName.isEmpty ? kodeID : profile.displayName)

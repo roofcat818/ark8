@@ -22,6 +22,14 @@ public enum AlanKodi {
         case announce(String)
         case kick(String)
         case mute(String)
+        case warn(String)
+        case ban(String)
+        case unban(String)
+        case bans
+        case poll(String)
+        case save(String)
+        case saved
+        case deleteSaved(String)
         case unknown
     }
 
@@ -48,7 +56,15 @@ public enum AlanKodi {
         Spec(names: ["davet", "davet-kodu", "invite"], usage: "/davet", summary: "davet kodu", adminOnly: true, argument: .none),
         Spec(names: ["duyuru", "announce"], usage: "/duyuru <metin>", summary: "ana sohbete duyuru", adminOnly: false, argument: .required),
         Spec(names: ["at", "cikar", "kick"], usage: "/at <ad>", summary: "üyeyi çıkar", adminOnly: false, argument: .required),
-        Spec(names: ["sustur", "mute"], usage: "/sustur <ad>", summary: "masadaki kişiyi sustur", adminOnly: false, argument: .required),
+        Spec(names: ["sustur", "mute"], usage: "/sustur <ad> <süre>", summary: "süreli sustur, örn. 10dk", adminOnly: false, argument: .required),
+        Spec(names: ["uyar", "warn"], usage: "/uyar <ad>", summary: "üyeyi uyar", adminOnly: false, argument: .required),
+        Spec(names: ["yasakla", "ban"], usage: "/yasakla <ad>", summary: "üyeyi yasakla", adminOnly: false, argument: .required),
+        Spec(names: ["yasak-kaldir", "unban"], usage: "/yasak-kaldir <ad veya kimlik>", summary: "yasağı kaldır", adminOnly: false, argument: .required),
+        Spec(names: ["yasaklar", "bans"], usage: "/yasaklar", summary: "yasak listesi", adminOnly: false, argument: .none),
+        Spec(names: ["anket", "poll"], usage: "/anket Soru | seçenek | seçenek", summary: "ana sohbete anket", adminOnly: false, argument: .required),
+        Spec(names: ["sakla", "save"], usage: "/sakla <metin>", summary: "özel panele kaydet", adminOnly: false, argument: .required),
+        Spec(names: ["saklananlar", "saved"], usage: "/saklananlar", summary: "kaydedilenler", adminOnly: false, argument: .none),
+        Spec(names: ["sil", "delete"], usage: "/sil <no>", summary: "kaydı sil", adminOnly: false, argument: .required),
     ]
 
     public static var commands: [(cmd: String, label: String)] {
@@ -73,8 +89,43 @@ public enum AlanKodi {
         case "duyuru": return .announce(rest)
         case "at": return .kick(rest)
         case "sustur": return .mute(rest)
+        case "uyar": return .warn(rest)
+        case "yasakla": return .ban(rest)
+        case "yasak-kaldir": return .unban(rest)
+        case "yasaklar": return .bans
+        case "anket": return .poll(rest)
+        case "sakla": return .save(rest)
+        case "saklananlar": return .saved
+        case "sil": return .deleteSaved(rest)
         default: return .unknown
         }
+    }
+
+    /// Splits `Ayşe 10dk` into a name and a mute length. Default is 10 minutes.
+    public static func splitMute(_ raw: String) -> (name: String, seconds: TimeInterval) {
+        let parts = raw.split(separator: " ").map(String.init)
+        guard let last = parts.last, let seconds = muteSeconds(last), parts.count >= 2 else {
+            return (raw.trimmingCharacters(in: .whitespacesAndNewlines), 10 * 60)
+        }
+        return (parts.dropLast().joined(separator: " "), seconds)
+    }
+
+    public static func muteSeconds(_ token: String) -> TimeInterval? {
+        let folded = fold(token)
+        let digits = folded.prefix(while: { $0.isNumber })
+        guard let value = Double(digits), value > 0 else { return nil }
+        let unit = String(folded.dropFirst(digits.count))
+        switch unit {
+        case "dk", "dakika", "m", "min": return min(value, 24 * 60) * 60
+        case "s", "sa", "saat", "h": return min(value, 24) * 3600
+        default: return nil
+        }
+    }
+
+    public static func pollParts(_ raw: String) -> (question: String, options: [String])? {
+        let parts = raw.split(separator: "|").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        guard parts.count >= 3 else { return nil }
+        return (parts[0], Array(parts.dropFirst().prefix(6)))
     }
 
     public static func helpText(isAdmin: Bool) -> String {
