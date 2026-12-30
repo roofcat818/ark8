@@ -726,9 +726,6 @@ struct CanliMasaOrtaCard: View {
                 }
                 masaSeats(now: context.date)
                 MasaLiveControls(style: .expanded)
-                if KODEFeatureFlags.screenSharingEnabled {
-                    sahneSlot
-                }
             }
             .padding(10)
             .background(Koz.fold(18, sharp: 6).fill(Koz.layer.opacity(0.85)))
@@ -779,34 +776,6 @@ struct CanliMasaOrtaCard: View {
         .padding(.vertical, 8)
     }
 
-    private var sahneSlot: some View {
-        Button {
-            if model.remoteScreenShare {
-                model.alanScreenTabOpen = true
-            } else {
-                model.toggleCallScreenShare()
-            }
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: model.callScreenOn || model.remoteScreenShare ? "rectangle.on.rectangle.fill" : "rectangle.on.rectangle")
-                Text(sahneSlotTitle)
-            }
-            .font(.caption2.weight(.semibold))
-            .foregroundStyle(model.remoteScreenShare ? Color.black : AlanSahneTheme.text)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 8)
-            .background(model.remoteScreenShare ? AlanSahneTheme.accent : AlanSahneTheme.elevated)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(sahneSlotTitle)
-    }
-
-    private var sahneSlotTitle: String {
-        if model.callScreenOn { return "Ekran paylaşılıyor · Durdur" }
-        if model.remoteScreenShare { return "\(model.remoteScreenSharerName) ekranını paylaşıyor" }
-        return "Ekran paylaş"
-    }
 }
 
 struct CanliMasaExpandedView: View {
@@ -979,6 +948,15 @@ struct MasaPersonCard: View {
                         .clipShape(Capsule())
                         .offset(y: 6)
                 }
+                if model.isParticipantMuted(identity) {
+                    Image(systemName: "mic.slash.fill")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(Color.white)
+                        .padding(4)
+                        .background(Color.red)
+                        .clipShape(Circle())
+                        .offset(x: 16, y: 8)
+                }
             }
             Text(name)
                 .font((dense ? Font.caption2 : Font.caption).weight(.semibold))
@@ -1110,7 +1088,8 @@ struct MasaLiveControls: View {
                 labeledButton(
                     title: model.callMuted ? "Mikrofon kapalı" : "Mikrofon açık",
                     icon: model.callMuted ? .micOff : .mic,
-                    active: !model.callMuted
+                    active: !model.callMuted,
+                    muted: model.callMuted
                 ) { model.setCallMuted(!model.callMuted) }
                 CallAudioRouteButton(masaLabeled: true)
                 labeledButton(
@@ -1140,7 +1119,7 @@ struct MasaLiveControls: View {
 
     private var expandedRow: some View {
         HStack(spacing: 8) {
-            compactButton(icon: model.callMuted ? .micOff : .mic, label: "Mikrofon") {
+            compactButton(icon: model.callMuted ? .micOff : .mic, label: "Mikrofon", muted: model.callMuted) {
                 model.setCallMuted(!model.callMuted)
             }
             CallAudioRouteButton(masaCompact: true)
@@ -1169,7 +1148,7 @@ struct MasaLiveControls: View {
 
     private var compactRow: some View {
         HStack(spacing: 6) {
-            compactButton(icon: model.callMuted ? .micOff : .mic, label: "Mikrofon") {
+            compactButton(icon: model.callMuted ? .micOff : .mic, label: "Mikrofon", muted: model.callMuted) {
                 model.setCallMuted(!model.callMuted)
             }
             CallAudioRouteButton(masaCompact: true)
@@ -1251,7 +1230,7 @@ struct MasaLiveControls: View {
         }
     }
 
-    private func labeledButton(title: String, icon: KODEIconKind, active: Bool, destructive: Bool = false, action: @escaping () -> Void) -> some View {
+    private func labeledButton(title: String, icon: KODEIconKind, active: Bool, destructive: Bool = false, muted: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 6) {
                 KODEIcon(kind: icon, size: 16)
@@ -1260,9 +1239,9 @@ struct MasaLiveControls: View {
                     .minimumScaleFactor(0.8)
             }
             .font(.caption.weight(.semibold))
-            .foregroundStyle(destructive ? Color.white : (active ? Color.black : AlanSahneTheme.text))
+            .foregroundStyle(destructive || muted ? Color.white : (active ? Color.black : AlanSahneTheme.text))
             .frame(maxWidth: .infinity, minHeight: 40)
-            .background(destructive ? AlanSahneTheme.danger : (active ? AlanSahneTheme.accent : AlanSahneTheme.elevated))
+            .background(destructive || muted ? Color.red : (active ? AlanSahneTheme.accent : AlanSahneTheme.elevated))
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -1273,20 +1252,20 @@ struct MasaLiveControls: View {
         .accessibilityLabel(title)
     }
 
-    private func compactButton(icon: KODEIconKind, label: String, destructive: Bool = false, action: @escaping () -> Void) -> some View {
-        compactButton(label: label, destructive: destructive, action: action) {
+    private func compactButton(icon: KODEIconKind, label: String, destructive: Bool = false, muted: Bool = false, action: @escaping () -> Void) -> some View {
+        compactButton(label: label, destructive: destructive, muted: muted, action: action) {
             KODEIcon(kind: icon, size: 16)
         }
     }
 
-    private func compactButton(icon: String, label: String, destructive: Bool = false, action: @escaping () -> Void) -> some View {
-        compactButton(label: label, destructive: destructive, action: action) {
+    private func compactButton(icon: String, label: String, destructive: Bool = false, muted: Bool = false, action: @escaping () -> Void) -> some View {
+        compactButton(label: label, destructive: destructive, muted: muted, action: action) {
             Image(systemName: icon)
                 .font(.system(size: 13, weight: .semibold))
         }
     }
 
-    private func compactButton<Icon: View>(label: String, destructive: Bool = false, action: @escaping () -> Void, @ViewBuilder icon: () -> Icon) -> some View {
+    private func compactButton<Icon: View>(label: String, destructive: Bool = false, muted: Bool = false, action: @escaping () -> Void, @ViewBuilder icon: () -> Icon) -> some View {
         Button(action: action) {
             VStack(spacing: 2) {
                 icon()
@@ -1295,7 +1274,7 @@ struct MasaLiveControls: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
-            .foregroundStyle(destructive ? AlanSahneTheme.danger : AlanSahneTheme.text)
+            .foregroundStyle(muted ? Color.red : (destructive ? AlanSahneTheme.danger : AlanSahneTheme.text))
             .frame(maxWidth: .infinity, minHeight: 40)
         }
         .buttonStyle(.plain)

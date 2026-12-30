@@ -72,7 +72,7 @@ struct RootView: View {
                 IncomingCallView(call: incoming)
             }
 
-            if KODEFeatureFlags.screenSharingEnabled && model.callScreenOn {
+            if KODEFeatureFlags.screenSharingEnabled && model.callScreenOn && !model.isAlanHangout {
                 VStack {
                     HStack {
                         Spacer()
