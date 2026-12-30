@@ -1267,7 +1267,7 @@ export class RelayHubV3 extends DurableObject<Env> {
     }
     const actor = circleRole(circle, identity);
     if (action === "role") {
-      if (actor !== "admin" || target === circle.owner) return json(403, { ok: false, c: "forbidden" });
+      if (actor !== "admin" || target === circle.owner || !circle.members.includes(target)) return json(403, { ok: false, c: "forbidden" });
       const role = body?.role === "admin" || body?.role === "moderator" ? body.role : "member";
       circle.roles = { ...(circle.roles ?? {}), [target]: role };
       this.circles.set(id, circle);
@@ -1275,7 +1275,7 @@ export class RelayHubV3 extends DurableObject<Env> {
       return json(200, { ok: true, role });
     }
     if (action === "kick") {
-      if (!canModerateCircle(circle, identity) || target === identity || target === circle.owner) {
+      if (!canModerateCircle(circle, identity) || target === identity || target === circle.owner || !circle.members.includes(target)) {
         return json(403, { ok: false, c: "forbidden" });
       }
       const targetRole = circleRole(circle, target);

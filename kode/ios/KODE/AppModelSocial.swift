@@ -2857,8 +2857,12 @@ extension AppModel {
         guard alan.canModerate(kodeID), target != localCallIdentity, target != kodeID else { return }
         let seed = "alan-\(alan.id)-\(roomID)"
         let room = String(SHA256.hash(data: Data(seed.utf8)).map { String(format: "%02x", $0) }.joined().prefix(32))
-        relay.moderateSFU(room: room, alanID: alan.id, target: target, action: action)
-        toast = action == "mute" ? "Kişi susturuldu" : "Kişi masadan çıkarıldı"
+        relay.moderateSFU(room: room, alanID: alan.id, alanRoom: roomID, target: target, action: action) { [weak self] ok in
+            guard let self else { return }
+            self.toast = ok
+                ? (action == "mute" ? "Kişi susturuldu" : "Kişi masadan çıkarıldı")
+                : "Masa işlemi uygulanamadı"
+        }
     }
 
     func kickAlanMember(_ memberID: String, alan: KodeAlan) {

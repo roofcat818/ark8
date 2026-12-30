@@ -488,9 +488,12 @@ async function handleSfu(
 
   if (path === "/v1/sfu/moderate") {
     const alanID = typeof body.alan === "string" ? body.alan : "";
+    const alanRoom = typeof body.alanRoom === "string" ? body.alanRoom : "";
     const target = typeof body.target === "string" ? body.target.toLowerCase() : "";
     const action = body.action === "mute" || body.action === "kick" ? body.action : "";
-    if (!alanID || !/^[0-9a-f]{64}$/.test(target) || !action) return json(400, { ok: false, c: "bad_moderate" });
+    if (!alanID || !alanRoom || !/^[0-9a-f]{64}$/.test(target) || !action) return json(400, { ok: false, c: "bad_moderate" });
+    const expectedRoom = await alanVoiceRoom(alanID, alanRoom);
+    if (expectedRoom !== room) return json(403, { ok: false, c: "room_mismatch" });
     const hub = env.RELAY_HUB.get(env.RELAY_HUB.idFromName("hub"));
     const roleResponse = await hub.fetch("https://hub/v1/circle/role", {
       method: "POST",
@@ -501,7 +504,21 @@ async function handleSfu(
     const roleBody = (await roleResponse.json()) as { role?: string };
     if (roleBody.role !== "admin" && roleBody.role !== "moderator") return json(403, { ok: false, c: "forbidden" });
     if (target === identity) return json(403, { ok: false, c: "forbidden" });
-    return rosterFetch(env, room, identity, "/moderate", { room, target, action });
+    const moderated = await rosterFetch(env, room, identity, "/moderate", { room, target, action });
+    if (moderated.status === 200 && sfuConfigured(env)) {
+      const payload = (await moderated.clone().json()) as { sessionId?: string; tracks?: Array<{ trackName?: string; kind?: string }> };
+      const sessionId = typeof payload.sessionId === "string" ? payload.sessionId : "";
+      if (sessionId) {
+        const tracks = action === "kick"
+          ? []
+          : (payload.tracks ?? []).filter((track) => track.kind === "audio" && typeof track.trackName === "string").map((track) => ({ trackName: track.trackName }));
+        await sfuRequest(env, "PUT", `/sessions/${encodeURIComponent(sessionId)}/tracks/close`, {
+          tracks,
+          force: action === "kick",
+        });
+      }
+    }
+    return moderated;
   }
 
   if (path === "/v1/sfu/camera") {
@@ -596,6 +613,12 @@ async function rosterFetch(
     },
     body: JSON.stringify(payload),
   });
+}
+
+async function alanVoiceRoom(alanID: string, roomID: string): Promise<string> {
+  const bytes = new TextEncoder().encode(`alan-${alanID}-${roomID}`);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("").slice(0, 32);
 }
 
 function jsonBytes(value: Record<string, unknown>): ArrayBuffer {

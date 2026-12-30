@@ -156,6 +156,9 @@ extension AppModel {
     }
 
     func setCallMuted(_ muted: Bool) {
+        if !muted, sfuRoster?.muted.contains(where: { $0 == localCallIdentity || $0 == kodeID }) == true {
+            return
+        }
         callMuted = muted
         callEngine.muted = muted
         webrtc.muted = muted
@@ -790,7 +793,14 @@ extension AppModel {
             Task { @MainActor in
                 guard let self else { return }
                 let previous = self.sfuRoster?.participants.count ?? 0
+                let wasPresent = self.sfuRoster?.participants.contains(where: { $0.identity == self.localCallIdentity }) == true
                 self.sfuRoster = snapshot
+                if snapshot.muted.contains(where: { $0 == self.localCallIdentity || $0 == self.kodeID }) {
+                    self.setCallMuted(true)
+                }
+                if wasPresent, !snapshot.participants.contains(where: { $0.identity == self.localCallIdentity || $0.identity == self.kodeID }) {
+                    self.endCall(localOnly: true, missed: false)
+                }
                 let remoteSharing = KODEFeatureFlags.screenSharingEnabled && snapshot.participants.contains {
                     $0.screenShare && $0.identity != self.localCallIdentity && $0.identity != self.kodeID
                 }

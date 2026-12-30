@@ -279,8 +279,16 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         postJSON(path: "/v1/circle/moderate", body: body) { _, _ in }
     }
 
-    func moderateSFU(room: String, alanID: String, target: String, action: String) {
-        postJSON(path: "/v1/sfu/moderate", body: ["room": room, "alan": alanID, "target": target, "action": action]) { _, _ in }
+    func moderateSFU(room: String, alanID: String, alanRoom: String, target: String, action: String, completion: @escaping (Bool) -> Void) {
+        postJSON(path: "/v1/sfu/moderate", body: [
+            "room": room,
+            "alan": alanID,
+            "alanRoom": alanRoom,
+            "target": target,
+            "action": action,
+        ]) { ok, json in
+            completion(ok && (json?["ok"] as? Bool ?? false))
+        }
     }
 
     func syncCircles(completion: @escaping ([String: Any]?) -> Void) {

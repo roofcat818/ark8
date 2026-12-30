@@ -227,6 +227,9 @@ export class CallRosterV3 extends DurableObject<Env> {
       if (!/^[0-9a-f]{64}$/.test(target) || !action || target === identity) {
         return json(400, { ok: false, c: "bad_moderate" });
       }
+      const before = roster.participants.get(target);
+      const sessionId = before?.sessionId ?? "";
+      const tracks = before?.tracks.map((track) => ({ ...track })) ?? [];
       if (action === "kick") roster.leave(target);
       else {
         const participant = roster.touch(target);
@@ -238,7 +241,7 @@ export class CallRosterV3 extends DurableObject<Env> {
         }
       }
       await this.persist(roster);
-      return json(200, { ok: true, roster: roster.snapshot() });
+      return json(200, { ok: true, roster: roster.snapshot(), sessionId, tracks });
     }
     if (path.endsWith("/roster")) {
       roster.touch(identity);
