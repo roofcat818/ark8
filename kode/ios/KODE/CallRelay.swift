@@ -159,6 +159,7 @@ final class CallRelay: NSObject {
         ]
         if wsLive && wsSubscribed {
             sendWS(["t": "call.signal", "room": room, "seq": Int(seq), "b": blob.base64EncodedString()])
+            return
         }
         guard let url = components?.url else { return }
         var request = URLRequest(url: url)
