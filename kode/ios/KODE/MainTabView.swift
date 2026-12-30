@@ -191,7 +191,6 @@ struct MainTabView: View {
                 if model.showWorldViewer {
                     model.showWorldViewer = false
                 } else if index == 3 {
-                    model.showsExpandedAlanMasa = false
                     model.showsAlanList = true
                 } else {
                     model.scrollToTopTick += 1

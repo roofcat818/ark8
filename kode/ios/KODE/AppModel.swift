@@ -10,8 +10,22 @@ import CryptoKit
 import KODECore
 import WebRTC
 
+/// Navigation and chrome state kept beside AppModel so open-chat, tab, and
+/// conversation chrome have one owner. AppModel forwards these properties.
+@MainActor
+final class AppNavigationState: ObservableObject {
+    @Published var selectedTab = 0
+    @Published var chatsHubSection: ChatsHubSection = .messages
+    @Published var pendingOpenChatID: String?
+    @Published var pendingOpenGroupID: String?
+    @Published var pendingOpenAlanID: String?
+    @Published var conversationChromeIDs: Set<String> = []
+    @Published var showsAlanList = true
+}
+
 @MainActor
 final class AppModel: ObservableObject, RelayClientDelegate {
+    let navigation = AppNavigationState()
     @Published var onboarded = false
     @Published var locked = false
     @Published var switcherShield = false
@@ -27,20 +41,29 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
     var messageQueryCache: [String: [ChatMessage]] = [:]
     @Published var calls: [CallRecord] = []
-    @Published var selectedTab = 0 {
-        didSet {
-            // Eski "Kişiler" sekmesi (1) artık Sohbetler içindeki Kişiler bölümüdür.
-            if selectedTab == 1 {
-                chatsHubSection = .people
-                selectedTab = 0
+    var selectedTab: Int {
+        get { navigation.selectedTab }
+        set {
+            objectWillChange.send()
+            if newValue == 1 {
+                navigation.chatsHubSection = .people
+                navigation.selectedTab = 0
+            } else {
+                navigation.selectedTab = newValue
             }
         }
     }
-    @Published var chatsHubSection: ChatsHubSection = .messages
+    var chatsHubSection: ChatsHubSection {
+        get { navigation.chatsHubSection }
+        set { objectWillChange.send(); navigation.chatsHubSection = newValue }
+    }
     @Published var chatsHubQuery = ""
     @Published var worldHubSection: WorldHubSection = .feed
     @Published var showOwnProfileCard = false
-    @Published var showsAlanList = true
+    var showsAlanList: Bool {
+        get { navigation.showsAlanList }
+        set { objectWillChange.send(); navigation.showsAlanList = newValue }
+    }
     @Published var alanCreateRequest = 0
     @Published var viewingAlanID: String?
     @Published var viewingAlanDetail = false
@@ -123,8 +146,13 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var callConnectedAt: Date?
     @Published var showGIFDrawer = false
     @Published var activeChatID: String?
-    @Published var pendingOpenChatID: String? {
-        didSet { if pendingOpenChatID != nil { chatsHubSection = .messages } }
+    var pendingOpenChatID: String? {
+        get { navigation.pendingOpenChatID }
+        set {
+            objectWillChange.send()
+            navigation.pendingOpenChatID = newValue
+            if newValue != nil { navigation.chatsHubSection = .messages }
+        }
     }
     @Published var pendingFeedQuote: FeedQuoteWire?
     @Published var sparkCount = 0
@@ -202,11 +230,21 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     var outboxRetryAfter: [String: Date] = [:]
     var failedOutbox: [String: OutboxItem] = [:]
     @Published var sparkCollectTick = 0
-    @Published var pendingOpenGroupID: String? {
-        didSet { if pendingOpenGroupID != nil { chatsHubSection = .messages } }
+    var pendingOpenGroupID: String? {
+        get { navigation.pendingOpenGroupID }
+        set {
+            objectWillChange.send()
+            navigation.pendingOpenGroupID = newValue
+            if newValue != nil { navigation.chatsHubSection = .messages }
+        }
     }
-    @Published var pendingOpenAlanID: String? {
-        didSet { if pendingOpenAlanID != nil { showsAlanList = false } }
+    var pendingOpenAlanID: String? {
+        get { navigation.pendingOpenAlanID }
+        set {
+            objectWillChange.send()
+            navigation.pendingOpenAlanID = newValue
+            if newValue != nil { navigation.showsAlanList = false }
+        }
     }
     @Published var pendingOpenRoomID: String?
     @Published var callMinimized = false
@@ -233,7 +271,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     var reportTargetID: String?
     @Published var showProblemReport = false
     @Published var activeCall: CallRecord?
-    @Published var conversationChromeIDs: Set<String> = []
+    var conversationChromeIDs: Set<String> {
+        get { navigation.conversationChromeIDs }
+        set { objectWillChange.send(); navigation.conversationChromeIDs = newValue }
+    }
     var hidesTabBar: Bool {
         KODEChromePolicy.hidesTabBar(
             selectedTab: selectedTab,
@@ -363,6 +404,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         L10n.t(key, language: language)
     }
 
+    private var navigationSink: AnyCancellable?
+
     init() {
         Hardening.applyProcessWide()
         InstallBootstrap.run()
@@ -370,6 +413,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         identity = IdentityStore()
         RelayAuth.configure(privateKey: identity.identity.signingPrivate)
         vault = SecureVault()
+        navigationSink = navigation.objectWillChange.sink { [weak self] _ in
+            self?.objectWillChange.send()
+        }
         nowPlayingManager.model = self
         relay.delegate = self
         callsBridge.onAudioActivate = { session in

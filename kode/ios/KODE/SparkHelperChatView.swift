@@ -320,7 +320,7 @@ struct SparkHelperChatView: View {
                 KozPersonCard(personID: contact.id, name: contact.shownName)
                     .environmentObject(model)
             }
-            .onReceive(model.$pendingOpenChatID) { newID in
+            .onChange(of: model.pendingOpenChatID) { _, newID in
                 // The profile card asks the root list to open a chat; route it here instead.
                 guard profileOpen, let newID else { return }
                 pendingProfileChatID = newID
