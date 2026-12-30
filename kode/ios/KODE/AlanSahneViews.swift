@@ -422,11 +422,11 @@ struct AlanCanliSahneView: View {
             }
             .buttonStyle(KODEPressButtonStyle())
             .accessibilityLabel("\(alan.name), odalar ve üyeler")
-            Button { showOverview = true } label: {
+            Button { showMembers = true } label: {
                 KozIconTile(icon: "person.2", side: 34)
             }
             .buttonStyle(KODEPressButtonStyle())
-            .accessibilityLabel("Odalar ve üyeler")
+            .accessibilityLabel("Üyeler")
             if isAdmin(alan) {
                 Button { showInvite = true } label: {
                     Text("Davet et")
@@ -440,25 +440,11 @@ struct AlanCanliSahneView: View {
                 .buttonStyle(KODEPressButtonStyle())
                 .fixedSize()
             }
-            Menu {
-                Button("Odalar ve üyeler") { showOverview = true }
-                Button("Üyeler") { showMembers = true }
-                if alan.canModerate(model.kodeID), alan.rooms.count < KodeLimits.roomsPerAlanMax {
-                    Button("Oda Ekle") { showAddRoom = true }
-                }
-                Button("Alan Ayarları") { showSettings = true }
-                Button(model.isAlanMuted(alan) ? "Sesi Aç" : "Sessize Al") {
-                    model.muteAlan(alan, muted: !model.isAlanMuted(alan))
-                }
-                if model.isAlanPinned(alan.id) {
-                    Button("Sabitlemeyi kaldır") { model.unpinAlan(alan.id) }
-                } else {
-                    Button("Başa sabitle") { model.pinAlanToFront(alan.id) }
-                }
-            } label: {
+            Button { showSettings = true } label: {
                 KozIconTile(icon: "ellipsis", side: 34)
             }
-            .accessibilityLabel("Alan menüsü")
+            .buttonStyle(KODEPressButtonStyle())
+            .accessibilityLabel("Oda ayarları")
         }
     }
 
@@ -1223,12 +1209,18 @@ struct AlanSahneMembersSheet: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
     let alan: KodeAlan
+    @State private var pendingKick: GroupMember?
+    @State private var roleTarget: GroupMember?
+
+    private var liveAlan: KodeAlan {
+        model.alanlar.first(where: { $0.id == alan.id }) ?? alan
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    ForEach(alan.members) { member in
+                    ForEach(liveAlan.members) { member in
                         HStack(spacing: 10) {
                             KozAvatarLink(personID: member.id, name: member.displayName) {
                                 KAvatar(name: member.displayName, personID: member.id, size: 40)
@@ -1242,6 +1234,19 @@ struct AlanSahneMembersSheet: View {
                                     .foregroundStyle(AlanSahneTheme.secondary)
                             }
                             Spacer()
+                            if liveAlan.canAdminister(model.kodeID), member.id != model.kodeID, member.role != .admin {
+                                Button("Rol ver") { roleTarget = member }
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(Koz.apricot)
+                            }
+                            if canKick(member) {
+                                Button { pendingKick = member } label: {
+                                    Image(systemName: "person.fill.xmark")
+                                        .foregroundStyle(Koz.danger)
+                                        .frame(width: 36, height: 36)
+                                }
+                                .accessibilityLabel("\(member.displayName) kişisini çıkar")
+                            }
                         }
                         .padding(.horizontal, 16)
                         .padding(.vertical, 12)
@@ -1252,8 +1257,29 @@ struct AlanSahneMembersSheet: View {
             .navigationTitle("Üyeler")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton { dismiss() } } }
+            .confirmationDialog("Rol ver", isPresented: Binding(get: { roleTarget != nil }, set: { if !$0 { roleTarget = nil } }), titleVisibility: .visible) {
+                if let member = roleTarget {
+                    Button("Yönetici") { model.setAlanMemberRole(member.id, alanID: liveAlan.id, role: .admin); roleTarget = nil }
+                    Button("Moderatör") { model.setAlanMemberRole(member.id, alanID: liveAlan.id, role: .moderator); roleTarget = nil }
+                    Button("Üye") { model.setAlanMemberRole(member.id, alanID: liveAlan.id, role: .member); roleTarget = nil }
+                }
+                Button("Vazgeç", role: .cancel) { roleTarget = nil }
+            }
+            .confirmationDialog("Üyeyi çıkar", isPresented: Binding(get: { pendingKick != nil }, set: { if !$0 { pendingKick = nil } }), titleVisibility: .visible) {
+                Button("Çıkar", role: .destructive) {
+                    if let member = pendingKick { model.kickAlanMember(member.id, alan: liveAlan) }
+                    pendingKick = nil
+                }
+                Button("Vazgeç", role: .cancel) { pendingKick = nil }
+            }
         }
         .presentationDetents([.medium, .large])
+    }
+
+    private func canKick(_ member: GroupMember) -> Bool {
+        guard liveAlan.canModerate(model.kodeID), member.id != model.kodeID, member.role != .admin else { return false }
+        if liveAlan.canAdminister(model.kodeID) { return true }
+        return member.role == .member
     }
 }
 

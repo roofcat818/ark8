@@ -907,16 +907,22 @@ struct FriendInvitePicker: View {
 struct AlanMemberColumn: View {
     @EnvironmentObject var model: AppModel
     let alan: KodeAlan
+    @State private var pendingKick: GroupMember?
+    @State private var roleTarget: GroupMember?
+
+    private var liveAlan: KodeAlan {
+        model.alanlar.first(where: { $0.id == alan.id }) ?? alan
+    }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 KODEGroupedCard(title: "Yönetici") {
-                    ForEach(alan.members.filter { $0.role == .admin }) { member in
+                    ForEach(liveAlan.members.filter { $0.role == .admin }) { member in
                         memberLine(member)
                     }
                 }
-                let onlineMembers = alan.members.filter { $0.role != .admin }
+                let onlineMembers = liveAlan.members.filter { $0.role != .admin }
                 if !onlineMembers.isEmpty {
                     KODEGroupedCard(title: "Çevrimiçi") {
                         ForEach(onlineMembers) { member in
@@ -928,6 +934,21 @@ struct AlanMemberColumn: View {
             .padding(.vertical, 12)
         }
         .background(KozBackdrop())
+        .confirmationDialog("Rol ver", isPresented: Binding(get: { roleTarget != nil }, set: { if !$0 { roleTarget = nil } }), titleVisibility: .visible) {
+            if let member = roleTarget {
+                Button("Yönetici") { model.setAlanMemberRole(member.id, alanID: liveAlan.id, role: .admin); roleTarget = nil }
+                Button("Moderatör") { model.setAlanMemberRole(member.id, alanID: liveAlan.id, role: .moderator); roleTarget = nil }
+                Button("Üye") { model.setAlanMemberRole(member.id, alanID: liveAlan.id, role: .member); roleTarget = nil }
+            }
+            Button("Vazgeç", role: .cancel) { roleTarget = nil }
+        }
+        .confirmationDialog("Üyeyi çıkar", isPresented: Binding(get: { pendingKick != nil }, set: { if !$0 { pendingKick = nil } }), titleVisibility: .visible) {
+            Button("Çıkar", role: .destructive) {
+                if let member = pendingKick { model.kickAlanMember(member.id, alan: liveAlan) }
+                pendingKick = nil
+            }
+            Button("Vazgeç", role: .cancel) { pendingKick = nil }
+        }
     }
 
     private func memberLine(_ member: GroupMember) -> some View {
@@ -942,9 +963,27 @@ struct AlanMemberColumn: View {
                     .foregroundStyle(model.palette.secondary)
             }
             Spacer()
+            if liveAlan.canAdminister(model.kodeID), member.id != model.kodeID, member.role != .admin {
+                Button("Rol ver") { roleTarget = member }
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(Koz.apricot)
+            }
+            if canKick(member) {
+                Button { pendingKick = member } label: {
+                    Image(systemName: "person.fill.xmark")
+                        .foregroundStyle(Koz.danger)
+                }
+                .accessibilityLabel("\(member.displayName) kişisini çıkar")
+            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
+    }
+
+    private func canKick(_ member: GroupMember) -> Bool {
+        guard liveAlan.canModerate(model.kodeID), member.id != model.kodeID, member.role != .admin else { return false }
+        if liveAlan.canAdminister(model.kodeID) { return true }
+        return member.role == .member
     }
 }
 
@@ -1690,7 +1729,6 @@ struct AlanSettingsView: View {
                         genelCard(alan)
                         identityEditor(alan)
                         roomsCard(alan)
-                        membersCard(alan)
                         notifyCard(alan)
                         dangerCard(alan)
                         alanAIHelperPlaceholder
@@ -1813,9 +1851,6 @@ struct AlanSettingsView: View {
                     .foregroundStyle(Koz.muted)
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
-                Text("\(alan.members.count)/\(KodeLimits.alanMembersMax) üye · \(alan.rooms.count)/\(KodeLimits.roomsPerAlanMax) oda")
-                    .font(KozFont.body(12, weight: .semibold, relativeTo: .caption))
-                    .foregroundStyle(Koz.apricot)
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 8)
@@ -2156,42 +2191,6 @@ struct AlanSettingsView: View {
                     .font(KODEType.caption.weight(.semibold))
                     .foregroundStyle(model.palette.accent)
                     .padding(14)
-                }
-                if canModerate {
-                    Text("Sırayı oklarla değiştir.")
-                        .font(KODEType.caption)
-                        .foregroundStyle(model.palette.secondary)
-                        .padding(.horizontal, 14)
-                        .padding(.bottom, 12)
-                }
-            }
-        }
-    }
-
-    private func membersCard(_ alan: KodeAlan) -> some View {
-        KODEGroupedCard(title: "Üyeler") {
-            VStack(spacing: 0) {
-                ForEach(alan.members) { member in
-                    Button { selectedMember = member } label: {
-                        HStack(spacing: 10) {
-                            KAvatar(name: member.displayName, personID: member.id, size: 34)
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack(spacing: 6) {
-                                    Text(member.displayName).foregroundStyle(model.palette.text)
-                                    AlanRoleBadge(role: member.role)
-                                }
-                                Text(member.role.turkishLabel)
-                                    .font(.caption)
-                                    .foregroundStyle(model.palette.secondary)
-                            }
-                            Spacer()
-                        }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, KODESpace.listRow)
-                        .frame(minHeight: KODESpace.listMinRow)
-                    }
-                    .buttonStyle(KODEPressButtonStyle())
-                    KODEHairline()
                 }
             }
         }
