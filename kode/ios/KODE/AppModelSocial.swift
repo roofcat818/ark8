@@ -353,7 +353,9 @@ extension AppModel {
         poll: KodePollWire? = nil,
         pollVote: KodePollVoteWire? = nil,
         notify: Bool = true,
-        alanKodi: Bool = false
+        alanKodi: Bool = false,
+        lightningTo: [String]? = nil,
+        lightningSig: Data? = nil
     ) {
         if let alanID, alanSendBlocked(alanID) { return }
         if let alanID, alanOutgoingBlocked(alanID, text: text, kind: kind) { return }
@@ -372,7 +374,7 @@ extension AppModel {
         )
         let signature = (try? RoomHistoryAuth.sign(RoomHistoryAuth.messageCanonical(item), privateKey: identity.identity.signingPrivate)) ?? Data()
         if storeLocal {
-            let meta = GroupSenderMeta(senderID: kodeID, senderName: senderName, alanKodi: alanKodi ? true : nil)
+            let meta = GroupSenderMeta(senderID: kodeID, senderName: senderName, alanKodi: alanKodi ? true : nil, alanLightning: kind == "alanLightning" ? true : nil)
             messages.append(hydrateMediaMessage(ChatMessage(
                 id: messageID,
                 contactID: threadID,
@@ -397,7 +399,7 @@ extension AppModel {
             let wire = GroupWireMessage(groupID: groupID, messageID: messageID, text: text, senderName: senderName, senderID: kodeID, kind: kind, replyTo: replyTo, targetID: targetID, createdAt: now.timeIntervalSince1970, signature: signature, poll: poll, pollVote: pollVote)
             blobPlain = try? JSONEncoder().encode(wire)
         } else {
-            let wire = AlanRoomWireMessage(alanID: alanID ?? "", roomID: roomID ?? "", messageID: messageID, text: text, senderName: senderName, senderID: kodeID, kind: kind, replyTo: replyTo, targetID: targetID, createdAt: now.timeIntervalSince1970, signature: signature, poll: poll, pollVote: pollVote, alanKodi: alanKodi ? true : nil)
+            let wire = AlanRoomWireMessage(alanID: alanID ?? "", roomID: roomID ?? "", messageID: messageID, text: text, senderName: senderName, senderID: kodeID, kind: kind, replyTo: replyTo, targetID: targetID, createdAt: now.timeIntervalSince1970, signature: signature, poll: poll, pollVote: pollVote, alanKodi: alanKodi ? true : nil, lightningTo: lightningTo, lightningSig: lightningSig)
             blobPlain = try? JSONEncoder().encode(wire)
         }
         guard let blobPlain, let sealed = try? GroupCrypto.seal(blobPlain, groupKey: key) else {
@@ -2281,7 +2283,9 @@ extension AppModel {
                     signature: wire.signature,
                     poll: wire.poll,
                     pollVote: wire.pollVote,
-                    claimedKodi: wire.alanKodi == true
+                    claimedKodi: wire.alanKodi == true,
+                    lightningTo: wire.lightningTo,
+                    lightningSig: wire.lightningSig
                 )
                 return true
             }
@@ -2340,7 +2344,9 @@ extension AppModel {
         poll: KodePollWire? = nil,
         pollVote: KodePollVoteWire? = nil,
         notify: Bool = true,
-        claimedKodi: Bool = false
+        claimedKodi: Bool = false,
+        lightningTo: [String]? = nil,
+        lightningSig: Data? = nil
     ) {
         if kind == "pin" || kind == "unpin" {
             if let targetID {
@@ -2382,6 +2388,22 @@ extension AppModel {
             return
         }
         if messages.contains(where: { $0.id == messageID }) { return }
+        if kind == "alanLightning" {
+            guard acceptAlanTableLightning(
+                threadID: threadID,
+                members: members,
+                messageID: messageID,
+                text: text,
+                senderName: senderName,
+                senderID: senderID,
+                createdAt: createdAt,
+                signature: signature,
+                replyTo: replyTo,
+                targets: lightningTo,
+                lightningSig: lightningSig,
+                live: notify
+            ) else { return }
+        }
         if kind == "avatar", let data = text.data(using: .utf8), let wire = try? JSONDecoder().decode(MemberAvatarWire.self, from: data) {
             applyMemberAvatar(wire)
             return
@@ -2407,7 +2429,7 @@ extension AppModel {
         if let alanID = CallChrome.alanRoomIDs(from: threadID)?.alanID {
             maybeAlanAutoReply(text: text, messageID: messageID, alanID: alanID, senderID: senderID)
         }
-        let meta = GroupSenderMeta(senderID: senderID ?? "", senderName: resolved.kodi ? AlanKodi.botName : resolvedName, alanKodi: resolved.kodi ? true : nil)
+        let meta = GroupSenderMeta(senderID: senderID ?? "", senderName: resolved.kodi ? AlanKodi.botName : resolvedName, alanKodi: resolved.kodi ? true : nil, alanLightning: kind == "alanLightning" ? true : nil)
         messages.append(hydrateMediaMessage(ChatMessage(
             id: messageID,
             contactID: threadID,

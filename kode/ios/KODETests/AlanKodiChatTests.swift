@@ -231,6 +231,83 @@ final class AlanKodiChatTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testAlanLightningAddressingFreshnessAndGuards() throws {
+        let model = AppModel()
+        let senderKey = Curve25519.Signing.PrivateKey()
+        let room = KodeAlanRoom(id: "room-genel", name: "Sohbet", kind: "text")
+        let alan = KodeAlan(
+            id: "alan-lightning",
+            name: "Kıyı",
+            key: Data(repeating: 4, count: 32),
+            inviteCode: "kiyi",
+            members: [
+                GroupMember(id: model.kodeID, role: .admin, displayName: "Kaan", signingPub: model.identity.publicIdentity.signing),
+                GroupMember(id: "uye-deniz", role: .member, displayName: "Deniz", signingPub: senderKey.publicKey.rawRepresentation),
+            ],
+            rooms: [room],
+            createdAt: Date()
+        )
+        model.alanlar = [alan]
+        model.settings.nudgeEnabled = true
+        UserDefaults.standard.removeObject(forKey: "kode.alanLightning.played")
+        let me = model.localCallIdentity
+        let senderIdentity = model.relayIdentity(for: senderKey.publicKey.rawRepresentation) ?? "deniz"
+        model.demoRoomOccupancy[model.alanRoomKey(alanID: alan.id, roomID: room.id)] = RosterSummary(room: room.id, count: 2, cameras: 0, identities: [me, senderIdentity])
+        let mailbox = model.alanRoomMailbox(alan: alan, roomID: room.id)
+        let now = Date().timeIntervalSince1970
+
+        func ingest(id: String, targets: [String], created: Double, signature: Data?, lightningSig: Data?, senderID: String = "uye-deniz", senderName: String = "Deniz") throws {
+            let text = "Deniz masaya Lightning gönderdi"
+            let item = SignedHistoryItem(messageID: id, senderID: senderID, senderName: senderName, text: text, createdAt: created, replyTo: nil, kind: "alanLightning", signature: Data())
+            let sig: Data
+            if let signature { sig = signature } else { sig = try RoomHistoryAuth.sign(RoomHistoryAuth.messageCanonical(item), privateKey: senderKey) }
+            let targetSig: Data
+            if let lightningSig { targetSig = lightningSig } else { targetSig = try RoomHistoryAuth.sign(AppModel.alanLightningCanonical(messageID: id, targets: targets), privateKey: senderKey) }
+            let wire = AlanRoomWireMessage(alanID: alan.id, roomID: room.id, messageID: id, text: text, senderName: senderName, senderID: senderID, kind: "alanLightning", createdAt: created, signature: sig, lightningTo: targets, lightningSig: targetSig)
+            let blob = try GroupCrypto.seal(try JSONEncoder().encode(wire), groupKey: GroupCrypto.alanRoomKey(alanKey: alan.key, roomID: room.id))
+            XCTAssertTrue(model.ingestAlanRoomBlob(mailbox: mailbox, blob: blob))
+        }
+
+        try ingest(id: "hit", targets: [me], created: now, signature: nil, lightningSig: nil)
+        XCTAssertEqual(model.messages.filter { $0.id == "hit" }.count, 1)
+        XCTAssertNotNil(model.nudgeBurst)
+
+        model.nudgeBurst = nil
+        try ingest(id: "miss", targets: ["someone-else"], created: now, signature: nil, lightningSig: nil)
+        XCTAssertEqual(model.messages.filter { $0.id == "miss" }.count, 1)
+        XCTAssertNil(model.nudgeBurst)
+
+        try ingest(id: "stale", targets: [me], created: now - 120, signature: nil, lightningSig: nil)
+        XCTAssertEqual(model.messages.filter { $0.id == "stale" }.count, 1)
+        XCTAssertNil(model.nudgeBurst)
+
+        try ingest(id: "hit", targets: [me], created: now, signature: nil, lightningSig: nil)
+        XCTAssertEqual(model.messages.filter { $0.id == "hit" }.count, 1)
+        XCTAssertNil(model.nudgeBurst)
+
+        try ingest(id: "stranger", targets: [me], created: now, signature: Data(repeating: 1, count: 64), lightningSig: Data(repeating: 2, count: 64), senderID: "yabanci")
+        XCTAssertFalse(model.messages.contains(where: { $0.id == "stranger" }))
+
+        try ingest(id: "badsig", targets: [me], created: now, signature: Data(repeating: 9, count: 64), lightningSig: nil)
+        XCTAssertFalse(model.messages.contains(where: { $0.id == "badsig" }))
+
+        let tampered = try RoomHistoryAuth.sign(AppModel.alanLightningCanonical(messageID: "tamper", targets: [me]), privateKey: senderKey)
+        try ingest(id: "tamper", targets: ["someone-else"], created: now, signature: nil, lightningSig: tampered)
+        XCTAssertFalse(model.messages.contains(where: { $0.id == "tamper" }))
+
+        model.settings.nudgeEnabled = false
+        try ingest(id: "perm", targets: [me], created: now, signature: nil, lightningSig: nil)
+        XCTAssertEqual(model.messages.filter { $0.id == "perm" }.count, 1)
+        XCTAssertNil(model.nudgeBurst)
+
+        model.settings.nudgeEnabled = true
+        model.nudgeSentAt["alan-lightning-in:uye-deniz"] = [Date()]
+        try ingest(id: "cool", targets: [me], created: Date().timeIntervalSince1970, signature: nil, lightningSig: nil)
+        XCTAssertEqual(model.messages.filter { $0.id == "cool" }.count, 1)
+        XCTAssertNil(model.nudgeBurst)
+    }
+
     private func signAlanWire(messageID: String, senderID: String, senderName: String, text: String, kind: String, key: Curve25519.Signing.PrivateKey) throws -> Data {
         let item = SignedHistoryItem(messageID: messageID, senderID: senderID, senderName: senderName, text: text, createdAt: 1_700_000_000, replyTo: nil, kind: kind, signature: Data())
         return try RoomHistoryAuth.sign(RoomHistoryAuth.messageCanonical(item), privateKey: key)

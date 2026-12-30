@@ -383,6 +383,9 @@ struct AlanRoomWireMessage: Codable {
     var poll: KodePollWire? = nil
     var pollVote: KodePollVoteWire? = nil
     var alanKodi: Bool? = nil
+    /// Seated relay identities. Covered by `lightningSig`, not by the legacy room signature.
+    var lightningTo: [String]? = nil
+    var lightningSig: Data? = nil
 }
 
 struct HistoryRequestWire: Codable {
@@ -408,6 +411,7 @@ struct GroupSenderMeta: Codable {
     var senderName: String
     var alanKodi: Bool? = nil
     var kodiScope: String? = nil
+    var alanLightning: Bool? = nil
 }
 
 struct FeedNotice: Codable {

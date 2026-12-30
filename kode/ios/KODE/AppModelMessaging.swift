@@ -1003,7 +1003,7 @@ extension AppModel {
         }
     }
 
-    private func playNudgeBurst(from contact: Contact) {
+    func playNudgeBurst(from contact: Contact) {
         let ch = sparkCharacterAvatar(contact: contact)
         playClassicNudge(spark: usesSparkAvatar(contact: contact), mistik: ch == .mistik, character: ch, from: contact, received: true)
     }

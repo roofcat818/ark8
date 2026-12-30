@@ -729,3 +729,131 @@ extension AppModel {
         )
     }
 }
+
+extension AppModel {
+    static let alanLightningFreshness: TimeInterval = 45
+
+    func alanTableIdentities(_ alan: KodeAlan) -> [String] {
+        if isSeatedAtMasa(alanID: alan.id), let ids = sfuRoster?.participants.map(\.identity), !ids.isEmpty {
+            return ids
+        }
+        guard let room = masaRoom(for: alan) else { return [] }
+        let key = alanRoomKey(alanID: alan.id, roomID: room.id)
+        if let demo = demoRoomOccupancy[key]?.identities, !demo.isEmpty { return demo }
+        return rosterSummaries[key]?.0.identities ?? []
+    }
+
+    func alanLightningTargets(_ alan: KodeAlan) -> [String] {
+        let mine = Set([kodeID, localCallIdentity, ownRelayIdentity])
+        return alanTableIdentities(alan).filter { !mine.contains($0) && canonicalPersonID($0) != kodeID }
+    }
+
+    func alanLightningLine(senderName: String) -> String {
+        "\(senderName) masaya Lightning gönderdi"
+    }
+
+    static func alanLightningCanonical(messageID: String, targets: [String]) -> Data {
+        Data("lightning|\(messageID)|\(targets.sorted().joined(separator: ","))".utf8)
+    }
+
+    func sendAlanTableLightning(alan: KodeAlan, room: KodeAlanRoom) {
+        let targets = alanLightningTargets(alan)
+        guard !targets.isEmpty else {
+            toast = "Masada kimse yok"
+            return
+        }
+        let decision = nudgeDecision(for: "alan-lightning:\(alan.id)")
+        guard decision.allowed else {
+            toast = "Lightning \(NudgePolicy.countdownLabel(decision.retryAfter)) sn sonra"
+            return
+        }
+        let now = Date()
+        nudgeSentAt["alan-lightning:\(alan.id)", default: []].append(now)
+        let name = profile.displayName.isEmpty ? "Bir üye" : profile.displayName
+        let text = alanLightningLine(senderName: name)
+        let messageID = UUID().uuidString
+        let signature = (try? RoomHistoryAuth.sign(Self.alanLightningCanonical(messageID: messageID, targets: targets), privateKey: identity.identity.signingPrivate)) ?? Data()
+        sendThreadPayload(
+            threadID: CallChrome.alanRoomContactID(alanID: alan.id, roomID: room.id),
+            mailbox: alanRoomMailbox(alan: alan, roomID: room.id),
+            key: GroupCrypto.alanRoomKey(alanKey: alan.key, roomID: room.id),
+            retention: room.retention,
+            text: text,
+            replyTo: nil,
+            kind: "alanLightning",
+            alanID: alan.id,
+            roomID: room.id,
+            customMessageID: messageID,
+            lightningTo: targets,
+            lightningSig: signature
+        )
+    }
+
+    /// Stores the quiet line when the sender and target signature are valid. Plays only for a seated, addressed receiver.
+    @discardableResult
+    func acceptAlanTableLightning(
+        threadID: String,
+        members: [GroupMember],
+        messageID: String,
+        text: String,
+        senderName: String,
+        senderID: String?,
+        createdAt: Double?,
+        signature: Data?,
+        replyTo: String?,
+        targets: [String]?,
+        lightningSig: Data?,
+        live: Bool,
+        now: Date = Date()
+    ) -> Bool {
+        guard let ids = CallChrome.alanRoomIDs(from: threadID),
+              let alan = alanlar.first(where: { $0.id == ids.alanID }) else { return false }
+        guard alanKodiWireAllowed(senderID: senderID, signature: signature, members: members, messageID: messageID, senderName: senderName, text: text, createdAt: createdAt ?? now.timeIntervalSince1970, replyTo: replyTo, kind: "alanLightning") else { return false }
+        guard let senderID, let targets, !targets.isEmpty, let lightningSig, !lightningSig.isEmpty,
+              let pub = members.first(where: { $0.id == senderID })?.signingPub,
+              RoomHistoryAuth.verify(Self.alanLightningCanonical(messageID: messageID, targets: targets), signature: lightningSig, publicKey: pub) else { return false }
+        guard live, settings.nudgeEnabled else { return true }
+        let stamp = createdAt ?? 0
+        guard now.timeIntervalSince1970 - stamp <= Self.alanLightningFreshness, stamp <= now.timeIntervalSince1970 + 5 else { return true }
+        guard alanLightningAddressed(targets) else { return true }
+        let seated = alanTableIdentities(alan)
+        let selfIDs = Set([kodeID, localCallIdentity, ownRelayIdentity])
+        guard seated.contains(where: { selfIDs.contains($0) || canonicalPersonID($0) == kodeID }) else { return true }
+        let playedKey = "kode.alanLightning.played"
+        var played = Set(UserDefaults.standard.stringArray(forKey: playedKey) ?? [])
+        guard !played.contains(messageID) else { return true }
+        let coolKey = "alan-lightning-in:\(senderID)"
+        let decision = NudgePolicy.evaluate(sentAt: nudgeSentAt[coolKey] ?? [], now: now)
+        guard decision.allowed else { return true }
+        nudgeSentAt[coolKey, default: []].append(now)
+        played.insert(messageID)
+        UserDefaults.standard.set(Array(played.suffix(200)), forKey: playedKey)
+        playAlanTableLightning(senderID: senderID, senderName: senderName, alan: alan)
+        return true
+    }
+
+    private func alanLightningAddressed(_ targets: [String]) -> Bool {
+        let selfIDs = Set([kodeID, localCallIdentity, ownRelayIdentity])
+        return targets.contains { selfIDs.contains($0) || canonicalPersonID($0) == kodeID }
+    }
+
+    private func playAlanTableLightning(senderID: String, senderName: String, alan: KodeAlan) {
+        let member = alan.members.first(where: { $0.id == senderID })
+        let contact = contacts.first(where: { $0.id == senderID }) ?? Contact(
+            id: senderID,
+            displayName: member?.displayName ?? senderName,
+            statusText: "",
+            agreementPub: Data(),
+            signingPub: member?.signingPub ?? Data(),
+            verified: false,
+            blockedUnknown: false,
+            isDemo: false,
+            avatarPreset: "classic_1"
+        )
+        if NSClassFromString("XCTestCase") != nil {
+            nudgeBurst = NudgeBurstState(contactID: contact.id, name: contact.shownName, trigger: (nudgeBurst?.trigger ?? 0) + 1, spark: false, mistik: false, sparkCharacter: nil, received: true)
+            return
+        }
+        playNudgeBurst(from: contact)
+    }
+}
