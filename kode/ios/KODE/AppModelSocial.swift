@@ -2328,6 +2328,53 @@ extension AppModel {
         persist()
     }
 
+    /// İmza, yükteki kimliği üye anahtarıyla doğrular. Doğrulanamayan denetim uygulanmaz.
+    private func verifiedSharedSender(
+        members: [GroupMember],
+        messageID: String,
+        senderName: String,
+        senderID: String?,
+        text: String,
+        createdAt: Double?,
+        replyTo: String?,
+        kind: String?,
+        signature: Data?
+    ) -> String? {
+        guard let senderID, !senderID.isEmpty,
+              let signature, !signature.isEmpty,
+              let createdAt,
+              let member = members.first(where: { $0.id == senderID }),
+              let signingPub = member.signingPub,
+              !signingPub.isEmpty else { return nil }
+        let item = SignedHistoryItem(
+            messageID: messageID,
+            senderID: senderID,
+            senderName: senderName,
+            text: text,
+            createdAt: createdAt,
+            replyTo: replyTo,
+            kind: kind ?? "text",
+            signature: signature
+        )
+        guard RoomHistoryAuth.verifyMessage(item, senderPublicKey: signingPub) else { return nil }
+        return senderID
+    }
+
+    private func sharedMessageAuthor(_ message: ChatMessage) -> String? {
+        if message.outgoing { return kodeID }
+        guard let data = message.payloadJSON?.data(using: .utf8),
+              let meta = try? JSONDecoder().decode(GroupSenderMeta.self, from: data),
+              !meta.senderID.isEmpty else { return nil }
+        return meta.senderID
+    }
+
+    private func canApplySharedPin(threadID: String, senderID: String) -> Bool {
+        if let alan = alan(forThread: threadID) {
+            return alan.canModerate(senderID)
+        }
+        return groups.contains { "g:\($0.id)" == threadID && $0.members.contains(where: { $0.id == senderID }) }
+    }
+
     private func ingestSharedWire(
         threadID: String,
         retention: ConversationRetention,
@@ -2349,6 +2396,8 @@ extension AppModel {
         lightningSig: Data? = nil
     ) {
         if kind == "pin" || kind == "unpin" {
+            guard let sender = verifiedSharedSender(members: members, messageID: messageID, senderName: senderName, senderID: senderID, text: text, createdAt: createdAt, replyTo: replyTo, kind: kind, signature: signature),
+                  canApplySharedPin(threadID: threadID, senderID: sender) else { return }
             if let targetID {
                 applyIncomingPin(conversationID: threadID, messageID: targetID, pinned: kind == "pin")
             }
@@ -2359,7 +2408,9 @@ extension AppModel {
             return
         }
         if kind == "edit", let targetID = targetID ?? Optional(messageID) {
+            guard let sender = verifiedSharedSender(members: members, messageID: messageID, senderName: senderName, senderID: senderID, text: text, createdAt: createdAt, replyTo: replyTo, kind: kind, signature: signature) else { return }
             if let idx = messages.firstIndex(where: { $0.id == (targetID) }) {
+                guard sharedMessageAuthor(messages[idx]) == sender else { return }
                 if let alanID = CallChrome.alanRoomIDs(from: threadID)?.alanID,
                    let alan = alanlar.first(where: { $0.id == alanID }),
                    showsAlanKodiCard(messages[idx], alan: alan) {
@@ -2367,16 +2418,22 @@ extension AppModel {
                     guard alanKodiWireAllowed(senderID: senderID, signature: signature, members: members, messageID: messageID, senderName: senderName, text: text, createdAt: stamp, replyTo: replyTo, kind: kind, staffOnly: true) else { return }
                 }
                 messages[idx].text = text
-                messages[idx].payloadJSON = "{\"edited\":true}"
                 persist()
             }
             return
         }
         if kind == "delete" {
-            tombstone(text.isEmpty ? messageID : text, contactID: threadID)
+            guard let sender = verifiedSharedSender(members: members, messageID: messageID, senderName: senderName, senderID: senderID, text: text, createdAt: createdAt, replyTo: replyTo, kind: kind, signature: signature) else { return }
+            let target = text.isEmpty ? messageID : text
+            let author = messages.first(where: { $0.id == target && $0.contactID == threadID }).flatMap(sharedMessageAuthor)
+            let moderator = alan(forThread: threadID)?.canModerate(sender) == true
+            guard sender == author || moderator else { return }
+            tombstone(target, contactID: threadID)
             return
         }
         if kind == "reaction", let targetID {
+            guard let sender = verifiedSharedSender(members: members, messageID: messageID, senderName: senderName, senderID: senderID, text: text, createdAt: createdAt, replyTo: replyTo, kind: kind, signature: signature),
+                  members.contains(where: { $0.id == sender }) else { return }
             if let idx = messages.firstIndex(where: { $0.id == targetID }) {
                 messages[idx].reaction = text
                 persist()

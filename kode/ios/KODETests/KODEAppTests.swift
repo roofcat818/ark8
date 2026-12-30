@@ -1,6 +1,7 @@
 import XCTest
 import SwiftUI
 import UIKit
+import CryptoKit
 @testable import KODE
 import KODECore
 
@@ -621,5 +622,99 @@ final class KODEAppTests: XCTestCase {
             ),
             .unlock
         )
+    }
+
+    @MainActor
+    func testSharedDeleteEditPinAndReactionRequireVerifiedSender() throws {
+        let model = AppModel()
+        let authorKey = Curve25519.Signing.PrivateKey()
+        let otherKey = Curve25519.Signing.PrivateKey()
+        let group = KodeGroup(
+            id: "grup-guvenlik",
+            name: "Sahil",
+            key: Data(repeating: 4, count: 32),
+            members: [
+                GroupMember(id: model.kodeID, role: .admin, displayName: "Ben", signingPub: model.identity.publicIdentity.signing),
+                GroupMember(id: "uye-yazar", role: .member, displayName: "Deniz", signingPub: authorKey.publicKey.rawRepresentation),
+                GroupMember(id: "uye-diger", role: .member, displayName: "Ece", signingPub: otherKey.publicKey.rawRepresentation),
+            ],
+            createdAt: Date()
+        )
+        model.groups = [group]
+        let thread = "g:\(group.id)"
+        try ingestGroup(model: model, group: group, messageID: "m1", senderID: "uye-yazar", senderName: "Deniz", text: "merhaba", kind: "text", key: authorKey)
+
+        try ingestGroup(model: model, group: group, messageID: "edit-bad", senderID: "uye-diger", senderName: "Ece", text: "degisti", kind: "edit", targetID: "m1", key: otherKey)
+        XCTAssertEqual(model.messages.first(where: { $0.id == "m1" })?.text, "merhaba")
+
+        try ingestGroup(model: model, group: group, messageID: "edit-ok", senderID: "uye-yazar", senderName: "Deniz", text: "selam", kind: "edit", targetID: "m1", key: authorKey)
+        XCTAssertEqual(model.messages.first(where: { $0.id == "m1" })?.text, "selam")
+
+        try ingestGroup(model: model, group: group, messageID: "react-bad", senderID: "yabanci", senderName: "Yok", text: "👍", kind: "reaction", targetID: "m1", key: otherKey)
+        XCTAssertNil(model.messages.first(where: { $0.id == "m1" })?.reaction)
+
+        try ingestGroup(model: model, group: group, messageID: "react-ok", senderID: "uye-diger", senderName: "Ece", text: "👍", kind: "reaction", targetID: "m1", key: otherKey)
+        XCTAssertEqual(model.messages.first(where: { $0.id == "m1" })?.reaction, "👍")
+
+        try ingestGroup(model: model, group: group, messageID: "pin-bad", senderID: "uye-diger", senderName: "Ece", text: "", kind: "pin", targetID: "m1", key: authorKey)
+        XCTAssertNil(model.pinnedMessageIDs[thread])
+
+        try ingestGroup(model: model, group: group, messageID: "pin-ok", senderID: "uye-diger", senderName: "Ece", text: "", kind: "pin", targetID: "m1", key: otherKey)
+        XCTAssertEqual(model.pinnedMessageIDs[thread], "m1")
+
+        try ingestGroup(model: model, group: group, messageID: "del-bad", senderID: "uye-diger", senderName: "Ece", text: "m1", kind: "delete", key: otherKey)
+        XCTAssertEqual(model.messages.first(where: { $0.id == "m1" })?.text, "selam")
+
+        try ingestGroup(model: model, group: group, messageID: "del-ok", senderID: "uye-yazar", senderName: "Deniz", text: "m1", kind: "delete", key: authorKey)
+        XCTAssertEqual(model.messages.first(where: { $0.id == "m1" })?.text, "Bu mesaj silindi")
+    }
+
+    @MainActor
+    func testAlanModeratorCanDeleteSomeoneElsesMessage() throws {
+        let model = AppModel()
+        let authorKey = Curve25519.Signing.PrivateKey()
+        let modKey = Curve25519.Signing.PrivateKey()
+        let room = KodeAlanRoom(id: "room-1", name: "Genel", kind: "text")
+        let alan = KodeAlan(
+            id: "alan-guvenlik",
+            name: "Kıyı",
+            key: Data(repeating: 6, count: 32),
+            inviteCode: "kiyi",
+            members: [
+                GroupMember(id: model.kodeID, role: .admin, displayName: "Ben", signingPub: model.identity.publicIdentity.signing),
+                GroupMember(id: "uye-yazar", role: .member, displayName: "Deniz", signingPub: authorKey.publicKey.rawRepresentation),
+                GroupMember(id: "uye-mod", role: .moderator, displayName: "Mod", signingPub: modKey.publicKey.rawRepresentation),
+            ],
+            rooms: [room],
+            createdAt: Date()
+        )
+        model.alanlar = [alan]
+        let thread = CallChrome.alanRoomContactID(alanID: alan.id, roomID: room.id)
+        try ingestAlan(model: model, alan: alan, room: room, messageID: "a1", senderID: "uye-yazar", senderName: "Deniz", text: "kalacak", kind: "text", key: authorKey)
+        try ingestAlan(model: model, alan: alan, room: room, messageID: "a-del-uye", senderID: "uye-yazar", senderName: "Deniz", text: "a1", kind: "delete", key: authorKey)
+        XCTAssertEqual(model.messages.first(where: { $0.id == "a1" })?.text, "Bu mesaj silindi")
+
+        try ingestAlan(model: model, alan: alan, room: room, messageID: "a2", senderID: "uye-yazar", senderName: "Deniz", text: "ikinci", kind: "text", key: authorKey)
+        try ingestAlan(model: model, alan: alan, room: room, messageID: "a-del-mod", senderID: "uye-mod", senderName: "Mod", text: "a2", kind: "delete", key: modKey)
+        XCTAssertEqual(model.messages.first(where: { $0.id == "a2" })?.text, "Bu mesaj silindi")
+        XCTAssertEqual(thread, CallChrome.alanRoomContactID(alanID: alan.id, roomID: room.id))
+    }
+
+    @MainActor
+    private func ingestGroup(model: AppModel, group: KodeGroup, messageID: String, senderID: String, senderName: String, text: String, kind: String, targetID: String? = nil, key: Curve25519.Signing.PrivateKey) throws {
+        let item = SignedHistoryItem(messageID: messageID, senderID: senderID, senderName: senderName, text: text, createdAt: 1_700_000_000, replyTo: nil, kind: kind, signature: Data())
+        let signature = try RoomHistoryAuth.sign(RoomHistoryAuth.messageCanonical(item), privateKey: key)
+        let wire = GroupWireMessage(groupID: group.id, messageID: messageID, text: text, senderName: senderName, senderID: senderID, kind: kind, replyTo: nil, targetID: targetID, createdAt: 1_700_000_000, signature: signature)
+        let blob = try GroupCrypto.seal(try JSONEncoder().encode(wire), groupKey: group.key)
+        XCTAssertTrue(model.ingestGroupBlob(mailbox: group.mailbox, blob: blob))
+    }
+
+    @MainActor
+    private func ingestAlan(model: AppModel, alan: KodeAlan, room: KodeAlanRoom, messageID: String, senderID: String, senderName: String, text: String, kind: String, key: Curve25519.Signing.PrivateKey) throws {
+        let item = SignedHistoryItem(messageID: messageID, senderID: senderID, senderName: senderName, text: text, createdAt: 1_700_000_000, replyTo: nil, kind: kind, signature: Data())
+        let signature = try RoomHistoryAuth.sign(RoomHistoryAuth.messageCanonical(item), privateKey: key)
+        let wire = AlanRoomWireMessage(alanID: alan.id, roomID: room.id, messageID: messageID, text: text, senderName: senderName, senderID: senderID, kind: kind, replyTo: nil, targetID: nil, createdAt: 1_700_000_000, signature: signature)
+        let blob = try GroupCrypto.seal(try JSONEncoder().encode(wire), groupKey: GroupCrypto.alanRoomKey(alanKey: alan.key, roomID: room.id))
+        XCTAssertTrue(model.ingestAlanRoomBlob(mailbox: model.alanRoomMailbox(alan: alan, roomID: room.id), blob: blob))
     }
 }
