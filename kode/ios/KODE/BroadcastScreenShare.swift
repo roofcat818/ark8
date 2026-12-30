@@ -66,13 +66,19 @@ final class BroadcastScreenShareReceiver {
             }
             return
         }
-        guard header.seq != lastSeq, header.jpegLen > 0, header.jpegLen <= ScreenShareIPC.maxJPEGBytes else { return }
-        let jpeg = Data(bytes: mapped.advanced(by: ScreenShareIPC.headerSize), count: Int(header.jpegLen))
+        guard header.seq != lastSeq, header.seq % 2 == 0 else { return }
+        guard header.format == ScreenShareIPC.pixelFormatNV12 else { return }
+        guard header.payloadLen > 0, header.payloadLen <= ScreenShareIPC.maxPayloadBytes else { return }
+        guard header.width >= 2, header.height >= 2 else { return }
+        guard let pixel = Self.pixelBuffer(
+            fromNV12: mapped.advanced(by: ScreenShareIPC.headerSize),
+            width: Int(header.width),
+            height: Int(header.height),
+            length: Int(header.payloadLen)
+        ) else { return }
         let verify = ScreenShareFrameHeader.read(from: mapped)
         guard verify.seq == header.seq else { return }
         lastSeq = header.seq
-        guard let image = UIImage(data: jpeg), let cg = image.cgImage else { return }
-        guard let pixel = Self.pixelBuffer(from: cg) else { return }
         let buffer = RTCCVPixelBuffer(pixelBuffer: pixel)
         let frame = RTCVideoFrame(buffer: buffer, rotation: ._0, timeStampNs: Int64(header.timestampNs))
         DispatchQueue.main.async { [weak self] in
@@ -128,28 +134,34 @@ final class BroadcastScreenShareReceiver {
         CFNotificationCenterRemoveEveryObserver(CFNotificationCenterGetDarwinNotifyCenter(), Unmanaged.passUnretained(self).toOpaque())
     }
 
-    private static func pixelBuffer(from image: CGImage) -> CVPixelBuffer? {
-        let width = image.width
-        let height = image.height
+    private static func pixelBuffer(fromNV12 source: UnsafeRawPointer, width: Int, height: Int, length: Int) -> CVPixelBuffer? {
+        let expected = width * height * 3 / 2
+        guard length >= expected else { return nil }
         var buffer: CVPixelBuffer?
-        let attrs: [CFString: Any] = [
-            kCVPixelBufferCGImageCompatibilityKey: true,
-            kCVPixelBufferCGBitmapContextCompatibilityKey: true,
-        ]
-        CVPixelBufferCreate(kCFAllocatorDefault, width, height, kCVPixelFormatType_32BGRA, attrs as CFDictionary, &buffer)
+        CVPixelBufferCreate(
+            kCFAllocatorDefault,
+            width,
+            height,
+            kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
+            [kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary] as CFDictionary,
+            &buffer
+        )
         guard let buffer else { return nil }
         CVPixelBufferLockBaseAddress(buffer, [])
         defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
-        guard let ctx = CGContext(
-            data: CVPixelBufferGetBaseAddress(buffer),
-            width: width,
-            height: height,
-            bitsPerComponent: 8,
-            bytesPerRow: CVPixelBufferGetBytesPerRow(buffer),
-            space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
-        ) else { return nil }
-        ctx.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        guard let yBase = CVPixelBufferGetBaseAddressOfPlane(buffer, 0),
+              let uvBase = CVPixelBufferGetBaseAddressOfPlane(buffer, 1) else { return nil }
+        let yStride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
+        let uvStride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 1)
+        var offset = 0
+        for row in 0..<height {
+            memcpy(yBase.advanced(by: row * yStride), source.advanced(by: offset), width)
+            offset += width
+        }
+        for row in 0..<(height / 2) {
+            memcpy(uvBase.advanced(by: row * uvStride), source.advanced(by: offset), width)
+            offset += width
+        }
         return buffer
     }
 }

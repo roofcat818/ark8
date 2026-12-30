@@ -326,6 +326,16 @@ struct KozActiveCallCard: View {
                 .frame(maxWidth: .infinity)
             KODECallControlButton(title: "Kamera", icon: "video") { model.toggleCallCamera() }
                 .frame(maxWidth: .infinity)
+            if KODEFeatureFlags.screenSharingEnabled {
+                KODECallControlButton(
+                    title: "Ekran",
+                    icon: model.callScreenOn ? "rectangle.on.rectangle.fill" : "rectangle.on.rectangle",
+                    active: model.callScreenOn
+                ) {
+                    model.toggleCallScreenShare()
+                }
+                .frame(maxWidth: .infinity)
+            }
             KozCallAction(title: "Bitir", icon: "phone.down.fill") { model.endCall() }
                 .accessibilityIdentifier("call.hangup")
                 .frame(maxWidth: .infinity)

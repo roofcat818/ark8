@@ -338,11 +338,12 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
     private func applyScreenShareEncoding(trackId: String) {
         guard let sender = peer?.senders.first(where: { $0.track?.trackId == trackId }) else { return }
         let params = sender.parameters
-        params.degradationPreference = NSNumber(value: RTCDegradationPreference.maintainResolution.rawValue)
+        params.degradationPreference = NSNumber(value: RTCDegradationPreference.balanced.rawValue)
         if params.encodings.isEmpty {
             let encoding = RTCRtpEncodingParameters()
             encoding.isActive = true
             encoding.maxFramerate = NSNumber(value: ScreenShareIPC.targetFPS)
+            encoding.minBitrateBps = NSNumber(value: ScreenShareIPC.screenShareMinBitrateBps)
             encoding.maxBitrateBps = NSNumber(value: ScreenShareIPC.screenShareMaxBitrateBps)
             encoding.scaleResolutionDownBy = NSNumber(value: 1.0)
             params.encodings = [encoding]
@@ -350,6 +351,7 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
             for encoding in params.encodings {
                 encoding.isActive = true
                 encoding.maxFramerate = NSNumber(value: ScreenShareIPC.targetFPS)
+                encoding.minBitrateBps = NSNumber(value: ScreenShareIPC.screenShareMinBitrateBps)
                 encoding.maxBitrateBps = NSNumber(value: ScreenShareIPC.screenShareMaxBitrateBps)
                 encoding.scaleResolutionDownBy = NSNumber(value: 1.0)
             }

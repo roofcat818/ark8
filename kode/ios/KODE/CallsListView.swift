@@ -690,6 +690,18 @@ struct VoiceCallView: View {
                         if model.callCameraOn {
                             toggle("Çevir", false, "camera.rotate") { model.flipCallCamera() }
                         }
+                        if KODEFeatureFlags.screenSharingEnabled {
+                            ZStack {
+                                toggle("Ekran", model.callScreenOn, model.callScreenOn ? "rectangle.on.rectangle.fill" : "rectangle.on.rectangle") {
+                                    model.toggleCallScreenShare()
+                                }
+                                if model.callScreenOn {
+                                    BroadcastPickerButton()
+                                        .frame(width: 52, height: 52)
+                                        .opacity(0.02)
+                                }
+                            }
+                        }
                     }
                 }
                 KODECallHangupButton(title: call.contactID.hasPrefix("g:") || call.contactID.hasPrefix("a:") ? model.t("call.hangup") : "Bitir") {

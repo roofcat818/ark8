@@ -171,6 +171,5 @@ public enum AutoDestructEngine {
 }
 
 public enum KODEFeatureFlags {
-    /// Screen sharing is temporarily disabled across all call types until rebuilt.
-    public static let screenSharingEnabled = false
+    public static let screenSharingEnabled = true
 }

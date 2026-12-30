@@ -8,16 +8,17 @@ enum ScreenShareIPC {
     static let frameFileName = "screenshare.frame"
     static let magic: UInt32 = 0x4B4F_4445
     static let headerSize = 64
-    static let maxJPEGBytes = 1_536 * 1024
-    static let fileSize = headerSize + maxJPEGBytes
+    /// NV12 at the portrait cap: 900 × 1600 × 3/2.
+    static let maxPayloadBytes = 900 * 1600 * 3 / 2
+    static let fileSize = headerSize + maxPayloadBytes
     static let maxLongEdge = 1600
     static let maxShortEdge = 900
     static let maxWidth = maxLongEdge
     static let maxHeight = maxShortEdge
-    static let targetFPS = 15
-    static let jpegQuality: Double = 0.82
-    static let jpegFallbackQuality: Double = 0.68
-    static let screenShareMaxBitrateBps = 1_800_000
+    static let targetFPS = 24
+    static let screenShareMinBitrateBps = 400_000
+    static let screenShareMaxBitrateBps = 3_500_000
+    static let pixelFormatNV12: UInt32 = 1
     static let flagRunning: UInt32 = 1
     static let flagStopped: UInt32 = 2
     static let darwinFrame = "app.kode.messenger.screenshare.frame" as CFString
@@ -70,9 +71,10 @@ struct ScreenShareFrameHeader {
     var seq: UInt32
     var width: UInt32
     var height: UInt32
-    var jpegLen: UInt32
+    var payloadLen: UInt32
     var flags: UInt32
     var timestampNs: UInt64
+    var format: UInt32
 
     static func read(from ptr: UnsafeRawPointer) -> ScreenShareFrameHeader {
         ScreenShareFrameHeader(
@@ -80,9 +82,10 @@ struct ScreenShareFrameHeader {
             seq: ptr.load(fromByteOffset: 4, as: UInt32.self),
             width: ptr.load(fromByteOffset: 8, as: UInt32.self),
             height: ptr.load(fromByteOffset: 12, as: UInt32.self),
-            jpegLen: ptr.load(fromByteOffset: 16, as: UInt32.self),
+            payloadLen: ptr.load(fromByteOffset: 16, as: UInt32.self),
             flags: ptr.load(fromByteOffset: 20, as: UInt32.self),
-            timestampNs: ptr.load(fromByteOffset: 24, as: UInt64.self)
+            timestampNs: ptr.load(fromByteOffset: 24, as: UInt64.self),
+            format: ptr.load(fromByteOffset: 32, as: UInt32.self)
         )
     }
 
@@ -90,9 +93,11 @@ struct ScreenShareFrameHeader {
         ptr.storeBytes(of: magic, toByteOffset: 0, as: UInt32.self)
         ptr.storeBytes(of: width, toByteOffset: 8, as: UInt32.self)
         ptr.storeBytes(of: height, toByteOffset: 12, as: UInt32.self)
-        ptr.storeBytes(of: jpegLen, toByteOffset: 16, as: UInt32.self)
+        ptr.storeBytes(of: payloadLen, toByteOffset: 16, as: UInt32.self)
         ptr.storeBytes(of: flags, toByteOffset: 20, as: UInt32.self)
         ptr.storeBytes(of: timestampNs, toByteOffset: 24, as: UInt64.self)
+        ptr.storeBytes(of: format, toByteOffset: 32, as: UInt32.self)
+        OSMemoryBarrier()
         ptr.storeBytes(of: seq, toByteOffset: 4, as: UInt32.self)
     }
 }
