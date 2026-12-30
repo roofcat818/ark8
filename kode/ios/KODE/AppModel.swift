@@ -259,6 +259,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var invite: InviteTicket?
     @Published var relayConnected = false
     @Published var relayGaveUp = false
+    @Published var showsRelayBanner = false
+    var relayBannerTask: Task<Void, Never>?
     @Published var nudgeShake = false
     @Published var nudgeShakeTrigger = 0
     @Published var toast: String?
@@ -293,7 +295,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var signingOut = false
     @Published var backupPendingRestore: Bool = UserDefaults.standard.bool(forKey: "kode.backup.pendingRestore")
     var backupDebounceTask: Task<Void, Never>?
+    var backupRetryTask: Task<Void, Never>?
     var activeBackupTask: Task<Bool, Never>?
+    var circleTombstones: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "kode.circleTombstones") ?? [])
     var backupSyncNeedsFollowUp = false
     var lastBackupUploadAt: Date = .distantPast
     var circleRecoveryNotified = false
@@ -669,7 +673,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             feedItemKeys: feedItemKeys
         )
         persistWork?.cancel()
-        let names = Dictionary(uniqueKeysWithValues: contacts.map { ($0.id, $0.username) })
+        let names = KodeDictionary.fromPairs(contacts.map { ($0.id, $0.username) })
         let hidden = contacts.filter(\.hideUsername).map(\.id)
         let work = DispatchWorkItem { [vault] in
             vault.save(snapshot)
@@ -859,6 +863,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 self.backgroundedAt = Date()
                 self.refreshPresenceLifecycle()
                 self.flushPersist()
+                if self.callScreenOn { ScreenShareIPC.beatHeartbeat() }
                 self.syncBackupInBackground()
                 if self.settings.hideAppSwitcher { self.switcherShield = true }
             }
@@ -873,6 +878,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 self.purgeExpired()
                 self.relay.ensureConnected()
                 self.relay.keepWarm()
+                Task { @MainActor in
+                    _ = await self.pullNewerCloudBackup()
+                    self.syncCirclesFromServer()
+                }
                 self.watchSocialMailboxes()
                 self.flushOutbox()
                 self.retryFailedSends()

@@ -60,6 +60,10 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
     private var remoteIdentityByTrack: [String: String] = [:]
     private var remoteIdentityByMid: [String: String] = [:]
     private var levelTask: Task<Void, Never>?
+    private let negotiationLock = NSLock()
+    private var negotiationTail: Task<Void, Never>?
+    private let screenCapturer = RTCVideoCapturer()
+    private var screenPublishReady = false
 
     func isSpeaking(_ identity: String) -> Bool {
         speakingLock.lock()
@@ -233,22 +237,37 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
     func setScreenShareEnabled(_ enabled: Bool) async -> Bool {
         if enabled {
             if cameraEnabled { _ = await setCameraEnabled(false) }
-            guard await SFUClient.setCamera(room: room, on: false, screenShare: true) else { return false }
+            screenPublishReady = false
             startScreenTrack()
-            startScreenCapture()
             screenEnabled = true
             do {
                 try await publishLocalTracks()
             } catch {
                 stopScreenCapture()
                 screenEnabled = false
+                screenPublishReady = false
                 videoTrack?.isEnabled = false
                 _ = await SFUClient.setCamera(room: room, on: false, screenShare: false)
                 return false
             }
             attachSenderCryptors()
-            return e2eeReady
+            guard e2eeReady else {
+                screenEnabled = false
+                return false
+            }
+            // Advertise the share only after the screen track is published, so the
+            // viewer does not open a loading screen and renegotiate against a missing track.
+            guard await SFUClient.setCamera(room: room, on: false, screenShare: true) else {
+                screenEnabled = false
+                screenPublishReady = false
+                _ = await SFUClient.setCamera(room: room, on: false, screenShare: false)
+                return false
+            }
+            screenPublishReady = true
+            startScreenCapture()
+            return true
         }
+        screenPublishReady = false
         stopScreenCapture()
         screenEnabled = false
         if !cameraEnabled {
@@ -295,6 +314,7 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
         audioTrack = nil
         cameraEnabled = false
         screenEnabled = false
+        screenPublishReady = false
         e2eeReady = false
         pulled.removeAll()
         pushedTrackCount = 0
@@ -313,7 +333,28 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
         }
     }
 
+    private func withNegotiation(_ work: @escaping () async -> Void) async {
+        negotiationLock.lock()
+        let previous = negotiationTail
+        let task = Task {
+            await previous?.value
+            await work()
+        }
+        negotiationTail = task
+        negotiationLock.unlock()
+        await task.value
+    }
+
     private func publishLocalTracks() async throws {
+        var thrown: Error?
+        await withNegotiation {
+            do { try await self.publishLocalTracksLocked() }
+            catch { thrown = error }
+        }
+        if let thrown { throw thrown }
+    }
+
+    private func publishLocalTracksLocked() async throws {
         guard let peer else { return }
         let offer = try await createOffer(peer)
         try await setLocal(peer, offer)
@@ -363,6 +404,12 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
     }
 
     private func pullMissing(_ snapshot: SFURosterSnapshot) async {
+        await withNegotiation {
+            await self.pullMissingLocked(snapshot)
+        }
+    }
+
+    private func pullMissingLocked(_ snapshot: SFURosterSnapshot) async {
         latestRoster = snapshot
         guard let peer, !sessionId.isEmpty else { return }
         if mutating {
@@ -521,9 +568,13 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
         if videoTrack == nil || videoTrack?.trackId != "kode-screen" {
             let source = videoSource ?? Self.factory.videoSource()
             let track = Self.factory.videoTrack(with: source, trackId: "kode-screen")
-            let videoInit = RTCRtpTransceiverInit()
-            videoInit.direction = .sendOnly
-            _ = peer.addTransceiver(with: track, init: videoInit)
+            if let existing = peer.transceivers.first(where: { $0.mediaType == .video }) {
+                existing.sender.track = track
+            } else {
+                let videoInit = RTCRtpTransceiverInit()
+                videoInit.direction = .sendOnly
+                _ = peer.addTransceiver(with: track, init: videoInit)
+            }
             videoSource = source
             videoTrack = track
         }
@@ -533,8 +584,9 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
         videoTrack?.isEnabled = true
         onLocalVideo?(nil)
         let emit: (RTCVideoFrame) -> Void = { [weak self] frame in
-            guard let source = self?.videoSource else { return }
-            source.capturer(RTCVideoCapturer(), didCapture: frame)
+            guard let self, self.screenPublishReady, let source = self.videoSource else { return }
+            guard frame.width >= 2, frame.height >= 2 else { return }
+            source.capturer(self.screenCapturer, didCapture: frame)
         }
         screenShare.onFrame = emit
         broadcastShare.onFrame = emit

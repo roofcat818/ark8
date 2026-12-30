@@ -1176,6 +1176,21 @@ export class RelayHubV3 extends DurableObject<Env> {
       return json(400, { ok: false, c: "bad_circle" });
     }
     const actor = circleRole(circle, identity);
+    if (action === "leave") {
+      if (target !== identity) return json(403, { ok: false, c: "forbidden" });
+      if (circle.owner === identity) return json(409, { ok: false, c: "owner_must_transfer_or_delete" });
+      circle.members = circle.members.filter((member) => member !== identity);
+      if (circle.roles) delete circle.roles[identity];
+      this.circles.set(id, circle);
+      await this.ctx.storage.put(`cir:${id}`, circle);
+      this.pushCircle(circle.members, { t: "circle", event: "member_removed", id: circle.id, kind: circle.kind, member: identity });
+      return json(200, { ok: true });
+    }
+    if (action === "delete") {
+      if (circle.owner !== identity) return json(403, { ok: false, c: "forbidden" });
+      await this.deleteCircle(circle, circle.kind === "alan" ? "alan_deleted" : "group_deleted");
+      return json(200, { ok: true });
+    }
     if (action === "role") {
       if (actor !== "admin" || target === circle.owner || !circle.members.includes(target)) return json(403, { ok: false, c: "forbidden" });
       const role = body?.role === "admin" || body?.role === "moderator" ? body.role : "member";

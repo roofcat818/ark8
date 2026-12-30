@@ -2,6 +2,15 @@ import Foundation
 import CryptoKit
 import KODECore
 
+enum KodeDictionary {
+    static func fromPairs<Key: Hashable, Value>(_ pairs: [(Key, Value)]) -> [Key: Value] {
+        var out: [Key: Value] = [:]
+        out.reserveCapacity(pairs.count)
+        for (key, value) in pairs { out[key] = value }
+        return out
+    }
+}
+
 final class SecureVault {
     private let fileURL: URL
     private var key: SymmetricKey
@@ -143,12 +152,20 @@ final class SecureVault {
         var chatLastRead: [String: Double] = [:]
         var worldRulesAccepted: Bool = false
         var ownedSparkItems: [String] = []
+        var pinnedMessageIDs: [String: String] = [:]
+        var threadPolls: [String: KodePollState] = [:]
+        var closeFriendIDs: [String] = []
+        var pinnedAlanIDs: [String] = []
+        var chatDrafts: [String: String] = [:]
+        var sparkWishlist: [String] = []
+        var circleTombstones: [String] = []
 
         enum CodingKeys: String, CodingKey {
             case schemaVersion, createdAt, username, contacts, messages, calls, profile, profilePhotoData
             case settings, sessions, groups, alanlar, feedItems, feedKeys, ownFeedKey
             case pendingInvites, feedActivity, keptMessageIDs, seenStoryIDs, pinnedChatIDs
             case nudgeMutedChatIDs, mutedChats, chatLastRead, worldRulesAccepted, ownedSparkItems
+            case pinnedMessageIDs, threadPolls, closeFriendIDs, pinnedAlanIDs, chatDrafts, sparkWishlist, circleTombstones
         }
 
         init(
@@ -176,7 +193,14 @@ final class SecureVault {
             mutedChats: [String: Double] = [:],
             chatLastRead: [String: Double] = [:],
             worldRulesAccepted: Bool = false,
-            ownedSparkItems: [String] = []
+            ownedSparkItems: [String] = [],
+            pinnedMessageIDs: [String: String] = [:],
+            threadPolls: [String: KodePollState] = [:],
+            closeFriendIDs: [String] = [],
+            pinnedAlanIDs: [String] = [],
+            chatDrafts: [String: String] = [:],
+            sparkWishlist: [String] = [],
+            circleTombstones: [String] = []
         ) {
             self.schemaVersion = schemaVersion
             self.createdAt = createdAt
@@ -203,6 +227,13 @@ final class SecureVault {
             self.chatLastRead = chatLastRead
             self.worldRulesAccepted = worldRulesAccepted
             self.ownedSparkItems = ownedSparkItems
+            self.pinnedMessageIDs = pinnedMessageIDs
+            self.threadPolls = threadPolls
+            self.closeFriendIDs = closeFriendIDs
+            self.pinnedAlanIDs = pinnedAlanIDs
+            self.chatDrafts = chatDrafts
+            self.sparkWishlist = sparkWishlist
+            self.circleTombstones = circleTombstones
         }
 
         init(from decoder: Decoder) throws {
@@ -232,6 +263,13 @@ final class SecureVault {
             chatLastRead = try c.decodeIfPresent([String: Double].self, forKey: .chatLastRead) ?? [:]
             worldRulesAccepted = try c.decodeIfPresent(Bool.self, forKey: .worldRulesAccepted) ?? false
             ownedSparkItems = try c.decodeIfPresent([String].self, forKey: .ownedSparkItems) ?? []
+            pinnedMessageIDs = try c.decodeIfPresent([String: String].self, forKey: .pinnedMessageIDs) ?? [:]
+            threadPolls = try c.decodeIfPresent([String: KodePollState].self, forKey: .threadPolls) ?? [:]
+            closeFriendIDs = try c.decodeIfPresent([String].self, forKey: .closeFriendIDs) ?? []
+            pinnedAlanIDs = try c.decodeIfPresent([String].self, forKey: .pinnedAlanIDs) ?? []
+            chatDrafts = try c.decodeIfPresent([String: String].self, forKey: .chatDrafts) ?? [:]
+            sparkWishlist = try c.decodeIfPresent([String].self, forKey: .sparkWishlist) ?? []
+            circleTombstones = try c.decodeIfPresent([String].self, forKey: .circleTombstones) ?? []
         }
 
         func contentDigest() -> String {
@@ -244,7 +282,7 @@ final class SecureVault {
         }
 
         static func merged(local: CloudBackupPayload, server: CloudBackupPayload) -> CloudBackupPayload {
-            var mergedContactsByID: [String: Contact] = Dictionary(uniqueKeysWithValues: server.contacts.map { ($0.id, $0) })
+            var mergedContactsByID: [String: Contact] = KodeDictionary.fromPairs(server.contacts.map { ($0.id, $0) })
             for contact in local.contacts {
                 if var existing = mergedContactsByID[contact.id] {
                     var combined = contact
@@ -264,11 +302,11 @@ final class SecureVault {
             )
             let mergedContacts = contactOrder.compactMap { mergedContactsByID[$0] }
 
-            var mergedGroupsByID: [String: KodeGroup] = Dictionary(uniqueKeysWithValues: server.groups.map { ($0.id, $0) })
+            var mergedGroupsByID: [String: KodeGroup] = KodeDictionary.fromPairs(server.groups.map { ($0.id, $0) })
             for group in local.groups {
                 if let existing = mergedGroupsByID[group.id] {
                     var combined = group.configEpoch >= existing.configEpoch ? group : existing
-                    var memberByID = Dictionary(uniqueKeysWithValues: existing.members.map { ($0.id, $0) })
+                    var memberByID = KodeDictionary.fromPairs(existing.members.map { ($0.id, $0) })
                     for member in group.members { memberByID[member.id] = member }
                     let memberOrder = VaultBackupGuard.mergeOrderedIDs(
                         local: group.members.map(\.id),
@@ -284,20 +322,21 @@ final class SecureVault {
                 local: local.groups.map(\.id),
                 server: server.groups.map(\.id)
             )
-            let mergedGroups = groupOrder.compactMap { mergedGroupsByID[$0] }
+            let tombstones = Set(local.circleTombstones).union(server.circleTombstones)
+            let mergedGroups = groupOrder.compactMap { mergedGroupsByID[$0] }.filter { !tombstones.contains($0.id) }
 
-            var mergedAlanByID: [String: KodeAlan] = Dictionary(uniqueKeysWithValues: server.alanlar.map { ($0.id, $0) })
+            var mergedAlanByID: [String: KodeAlan] = KodeDictionary.fromPairs(server.alanlar.map { ($0.id, $0) })
             for alan in local.alanlar {
                 if let existing = mergedAlanByID[alan.id] {
                     var combined = alan
-                    var memberByID = Dictionary(uniqueKeysWithValues: existing.members.map { ($0.id, $0) })
+                    var memberByID = KodeDictionary.fromPairs(existing.members.map { ($0.id, $0) })
                     for member in alan.members { memberByID[member.id] = member }
                     let memberOrder = VaultBackupGuard.mergeOrderedIDs(
                         local: alan.members.map(\.id),
                         server: existing.members.map(\.id)
                     )
                     combined.members = memberOrder.compactMap { memberByID[$0] }
-                    var roomByID = Dictionary(uniqueKeysWithValues: existing.rooms.map { ($0.id, $0) })
+                    var roomByID = KodeDictionary.fromPairs(existing.rooms.map { ($0.id, $0) })
                     for room in alan.rooms { roomByID[room.id] = room }
                     let roomOrder = VaultBackupGuard.mergeOrderedIDs(
                         local: alan.rooms.map(\.id),
@@ -323,9 +362,9 @@ final class SecureVault {
                 local: local.alanlar.map(\.id),
                 server: server.alanlar.map(\.id)
             )
-            let mergedAlanlar = alanOrder.compactMap { mergedAlanByID[$0] }
+            let mergedAlanlar = alanOrder.compactMap { mergedAlanByID[$0] }.filter { !tombstones.contains($0.id) }
 
-            var msgByID: [String: ChatMessage] = Dictionary(uniqueKeysWithValues: server.messages.map { ($0.id, $0) })
+            var msgByID: [String: ChatMessage] = KodeDictionary.fromPairs(server.messages.map { ($0.id, $0) })
             for msg in local.messages {
                 msgByID[msg.id] = msg
             }
@@ -333,11 +372,11 @@ final class SecureVault {
             let validMsgIDs = Set(mergedMessages.map(\.id))
             let mergedKept = Array(Set(local.keptMessageIDs).union(server.keptMessageIDs).intersection(validMsgIDs)).sorted()
 
-            var callByID: [String: CallRecord] = Dictionary(uniqueKeysWithValues: server.calls.map { ($0.id, $0) })
+            var callByID: [String: CallRecord] = KodeDictionary.fromPairs(server.calls.map { ($0.id, $0) })
             for call in local.calls { callByID[call.id] = call }
             let mergedCalls = callByID.values.sorted { $0.startedAt > $1.startedAt }
 
-            var feedByID: [String: KodeFeedItem] = Dictionary(uniqueKeysWithValues: server.feedItems.map { ($0.id, $0) })
+            var feedByID: [String: KodeFeedItem] = KodeDictionary.fromPairs(server.feedItems.map { ($0.id, $0) })
             for item in local.feedItems {
                 if let existing = feedByID[item.id] {
                     var combined = item
@@ -348,7 +387,7 @@ final class SecureVault {
                     } else {
                         combined.likeCount = item.likeCount ?? existing.likeCount
                     }
-                    var commentByID = Dictionary(uniqueKeysWithValues: existing.comments.map { ($0.id, $0) })
+                    var commentByID = KodeDictionary.fromPairs(existing.comments.map { ($0.id, $0) })
                     for c in item.comments { commentByID[c.id] = c }
                     combined.comments = commentByID.values.sorted { $0.createdAt < $1.createdAt }
                     feedByID[item.id] = combined
@@ -365,11 +404,11 @@ final class SecureVault {
             let mergedOwnFeedKey = (local.ownFeedKey?.count == 32 ? local.ownFeedKey : nil)
                 ?? (server.ownFeedKey?.count == 32 ? server.ownFeedKey : nil)
 
-            var inviteByID: [String: PendingInvite] = Dictionary(uniqueKeysWithValues: server.pendingInvites.map { ($0.id, $0) })
+            var inviteByID: [String: PendingInvite] = KodeDictionary.fromPairs(server.pendingInvites.map { ($0.id, $0) })
             for inv in local.pendingInvites { inviteByID[inv.id] = inv }
             let mergedInvites = inviteByID.values.sorted { $0.createdAt > $1.createdAt }
 
-            var activityByID: [String: FeedActivityItem] = Dictionary(uniqueKeysWithValues: server.feedActivity.map { ($0.id, $0) })
+            var activityByID: [String: FeedActivityItem] = KodeDictionary.fromPairs(server.feedActivity.map { ($0.id, $0) })
             for act in local.feedActivity {
                 if let existing = activityByID[act.id] {
                     var combined = act
@@ -383,7 +422,13 @@ final class SecureVault {
 
             var mergedSessions = server.sessions
             for (peer, state) in local.sessions {
-                mergedSessions[peer] = state
+                if let existing = mergedSessions[peer] {
+                    let localScore = state.sendCount &+ state.recvCount
+                    let serverScore = existing.sendCount &+ existing.recvCount
+                    mergedSessions[peer] = localScore >= serverScore ? state : existing
+                } else {
+                    mergedSessions[peer] = state
+                }
             }
 
             var mergedProfile = local.profile
@@ -425,7 +470,14 @@ final class SecureVault {
                 mutedChats: VaultBackupGuard.mergeTimestamps(local: local.mutedChats, server: server.mutedChats),
                 chatLastRead: VaultBackupGuard.mergeTimestamps(local: local.chatLastRead, server: server.chatLastRead),
                 worldRulesAccepted: local.worldRulesAccepted || server.worldRulesAccepted,
-                ownedSparkItems: Array(Set(local.ownedSparkItems).union(server.ownedSparkItems)).sorted()
+                ownedSparkItems: Array(Set(local.ownedSparkItems).union(server.ownedSparkItems)).sorted(),
+                pinnedMessageIDs: local.pinnedMessageIDs.merging(server.pinnedMessageIDs) { localValue, _ in localValue },
+                threadPolls: server.threadPolls.merging(local.threadPolls) { _, localValue in localValue },
+                closeFriendIDs: Array(Set(local.closeFriendIDs).union(server.closeFriendIDs)).sorted(),
+                pinnedAlanIDs: VaultBackupGuard.mergeOrderedIDs(local: local.pinnedAlanIDs, server: server.pinnedAlanIDs),
+                chatDrafts: server.chatDrafts.merging(local.chatDrafts) { _, localValue in localValue },
+                sparkWishlist: VaultBackupGuard.mergeOrderedIDs(local: local.sparkWishlist, server: server.sparkWishlist),
+                circleTombstones: Array(tombstones).sorted()
             )
         }
     }

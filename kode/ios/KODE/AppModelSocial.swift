@@ -136,6 +136,7 @@ extension AppModel {
         publishCircle(created)
         watchSocialMailboxes()
         pendingOpenGroupID = created.id
+        scheduleBackupSync(immediate: true)
     }
 
     static func freshInviteCode() -> String {
@@ -468,6 +469,7 @@ extension AppModel {
         publishAlanInvite(alan)
         publishCircle(alan)
         watchSocialMailboxes()
+        scheduleBackupSync(immediate: true)
     }
 
     func sparkHelperContext() -> SparkHelperContext {
@@ -932,6 +934,7 @@ extension AppModel {
         publishCircle(alan)
         broadcastAlanMembership(alan)
         pendingOpenAlanID = alan.id
+        scheduleBackupSync(immediate: true)
         if announce { toast = "Alana katıldınız" }
     }
 
@@ -1924,7 +1927,7 @@ extension AppModel {
                 }
                 if let id = obj["destroy"] ?? obj["kick"] {
                     if let alan = alanlar.first(where: { $0.id == id }) {
-                        leaveAlan(alan)
+                        leaveAlan(alan, force: true)
                     }
                     toast = obj["destroy"] != nil ? "Alan silindi" : "Alandan çıkarıldınız"
                     return true
@@ -2515,16 +2518,17 @@ extension AppModel {
             let localAlanIDs = Set(self.alanlar.map(\.id))
             let missingGroups = serverCircles.filter { ($0["kind"] as? String) == "group" && !localGroupIDs.contains(($0["id"] as? String) ?? "") }
             let missingAlanlar = serverCircles.filter { ($0["kind"] as? String) == "alan" && !localAlanIDs.contains(($0["id"] as? String) ?? "") }
-            if (!missingGroups.isEmpty || !missingAlanlar.isEmpty) && !self.circleRecoveryNotified {
+            let missingGroupsLive = missingGroups.filter { !self.circleTombstones.contains(($0["id"] as? String) ?? "") }
+            let missingAlanlarLive = missingAlanlar.filter { !self.circleTombstones.contains(($0["id"] as? String) ?? "") }
+            if (!missingGroupsLive.isEmpty || !missingAlanlarLive.isEmpty) && !self.circleRecoveryNotified {
                 self.circleRecoveryNotified = true
-                let profiles = json["memberProfiles"] as? [[String: Any]] ?? []
-                let handles = profiles.compactMap { $0["username"] as? String }.prefix(3).map { "@\($0)" }
-                let countText = [
-                    missingGroups.isEmpty ? nil : "\(missingGroups.count) grup",
-                    missingAlanlar.isEmpty ? nil : "\(missingAlanlar.count) Alan",
-                ].compactMap { $0 }.joined(separator: " ve ")
-                let who = handles.isEmpty ? "" : " (\(handles.joined(separator: ", ")))"
-                self.toast = "Sunucuda \(countText) üyeliğin bulundu\(who). Şifreli anahtarlar cihazda kaldığı için yeniden davet gerekiyor."
+                Task { @MainActor in
+                    let recovered = await self.pullNewerCloudBackup()
+                    let stillMissing = self.groups.isEmpty && self.alanlar.isEmpty && !recovered
+                    if stillMissing && self.backupPendingRestore {
+                        self.toast = "Alanlar ve gruplar bu cihaza yüklenemedi. Bağlantını kontrol edip Ayarlar'dan yedeği yeniden dene."
+                    }
+                }
             }
             for group in self.groups { self.publishCircle(group) }
             for alan in self.alanlar { self.publishCircle(alan) }
@@ -2777,10 +2781,17 @@ extension AppModel {
         persist()
     }
 
-    func leaveGroup(_ group: KodeGroup) {
+    func leaveGroup(_ group: KodeGroup, force: Bool = false) {
+        if !force, group.role(of: kodeID) == .admin, group.members.count > 1 {
+            toast = "Yönetici gruptan ayrılamaz. Önce yöneticiliği devret veya grubu sil."
+            return
+        }
+        rememberCircleTombstone(group.id)
+        relay.moderateCircle(id: group.id, action: "leave", target: ownRelayIdentity, role: nil)
         groups.removeAll { $0.id == group.id }
         clearThread("g:\(group.id)")
         watchSocialMailboxes()
+        scheduleBackupSync(immediate: true)
     }
 
     func destroyGroup(_ group: KodeGroup) {
@@ -2791,7 +2802,8 @@ extension AppModel {
                 transmit(kind: .group, body: data, to: contact, replyTo: nil, messageID: nil)
             }
         }
-        leaveGroup(group)
+        relay.moderateCircle(id: group.id, action: "delete", target: ownRelayIdentity, role: nil)
+        leaveGroup(group, force: true)
     }
 
     func setGroupAdmin(_ memberID: String, admin: Bool, in group: KodeGroup) {
@@ -2820,7 +2832,13 @@ extension AppModel {
         }
     }
 
-    func leaveAlan(_ alan: KodeAlan) {
+    func leaveAlan(_ alan: KodeAlan, force: Bool = false) {
+        if !force, alan.members.first(where: { $0.id == kodeID })?.role == .admin, alan.members.count > 1 {
+            toast = "Yönetici Alan'dan ayrılamaz. Önce yöneticiliği devret veya Alan'ı sil."
+            return
+        }
+        rememberCircleTombstone(alan.id)
+        relay.moderateCircle(id: alan.id, action: "leave", target: ownRelayIdentity, role: nil)
         alanlar.removeAll { $0.id == alan.id }
         for room in alan.rooms {
             clearThread(CallChrome.alanRoomContactID(alanID: alan.id, roomID: room.id))
@@ -2832,6 +2850,12 @@ extension AppModel {
         showsAlanList = true
         alanListResetTick += 1
         watchSocialMailboxes()
+        scheduleBackupSync(immediate: true)
+    }
+
+    func rememberCircleTombstone(_ id: String) {
+        circleTombstones.insert(id)
+        UserDefaults.standard.set(Array(circleTombstones), forKey: "kode.circleTombstones")
     }
 
     func destroyAlan(_ alan: KodeAlan) {
@@ -2850,7 +2874,8 @@ extension AppModel {
                 transmit(kind: .alan, body: data, to: contact, replyTo: nil, messageID: nil)
             }
         }
-        leaveAlan(alan)
+        relay.moderateCircle(id: alan.id, action: "delete", target: ownRelayIdentity, role: nil)
+        leaveAlan(alan, force: true)
     }
 
     func alan(forThread threadID: String) -> KodeAlan? {
@@ -3160,7 +3185,7 @@ extension AppModel {
         guard let plain = try? GroupCrypto.open(blob, groupKey: alan.key) else { return false }
         if let obj = try? JSONSerialization.jsonObject(with: plain) as? [String: String],
            obj["destroy"] == alan.id {
-            leaveAlan(alan)
+            leaveAlan(alan, force: true)
             toast = "Alan silindi"
             return true
         }

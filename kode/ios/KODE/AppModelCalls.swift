@@ -441,9 +441,11 @@ extension AppModel {
 
     private func startScreenShareWatch() {
         screenShareWatch?.invalidate()
+        ScreenShareIPC.beatHeartbeat()
         screenShareWatch = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self, self.callScreenOn else { return }
+                ScreenShareIPC.beatHeartbeat()
                 if ScreenShareIPC.defaults()?.bool(forKey: ScreenShareIPC.defaultsStopKey) == true {
                     self.toggleCallScreenShare()
                 }
@@ -817,8 +819,9 @@ extension AppModel {
                 let shareStarted = remoteSharing && !self.remoteScreenShare
                 self.remoteScreenShare = remoteSharing
                 if shareStarted, self.isAlanHangout {
+                    // Open the in-room screen tab. Do not also force a full-screen cover:
+                    // presenting both while the SFU renegotiates crashed both devices.
                     self.alanScreenTabOpen = true
-                    self.showAlanScreenViewer = true
                 }
                 if !remoteSharing {
                     self.showAlanScreenViewer = false

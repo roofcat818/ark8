@@ -18,7 +18,7 @@ enum ScreenShareOrientation {
         } else {
             orientations = .portrait
         }
-        scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientations))
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientations)) { _ in }
         scene.windows.first?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
     }
 }
@@ -38,6 +38,8 @@ struct ScreenShareViewer: View {
     @State private var lastOffset: CGSize = .zero
     @State private var fill = false
     @State private var landscape = false
+    @State private var waitStarted = Date()
+    @State private var waitExpired = false
 
     var body: some View {
         ZStack {
@@ -212,11 +214,26 @@ struct ScreenShareViewer: View {
                 .ignoresSafeArea()
         } else {
             VStack(spacing: 10) {
-                ProgressView()
-                    .tint(.white)
-                Text("Paylaşılan ekran bağlanıyor")
-                    .font(KODEType.micro.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.8))
+                if waitExpired || !model.remoteScreenShare {
+                    Text(model.remoteScreenShare ? "Paylaşılan ekran alınamadı" : "Ekran paylaşımı sona erdi")
+                        .font(KODEType.micro.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.9))
+                        .multilineTextAlignment(.center)
+                } else {
+                    ProgressView()
+                        .tint(.white)
+                    Text("Paylaşılan ekran bağlanıyor")
+                        .font(KODEType.micro.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.8))
+                }
+            }
+            .task {
+                waitStarted = Date()
+                waitExpired = false
+                try? await Task.sleep(nanoseconds: 12_000_000_000)
+                if model.remoteScreenTrack == nil {
+                    waitExpired = true
+                }
             }
         }
     }

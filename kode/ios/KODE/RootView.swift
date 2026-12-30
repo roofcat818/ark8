@@ -84,7 +84,7 @@ struct RootView: View {
                 }
             }
 
-            if model.onboarded, !model.relayConnected, !model.settings.demoMode {
+            if model.onboarded, model.showsRelayBanner, !model.relayConnected, !model.settings.demoMode {
                 VStack {
                     Button {
                         model.relay.ensureConnected()

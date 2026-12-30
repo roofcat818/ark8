@@ -26,6 +26,25 @@ enum ScreenShareIPC {
     static let darwinStop = "app.kode.messenger.screenshare.stop" as CFString
     static let defaultsActiveKey = "kode.screenshare.active"
     static let defaultsStopKey = "kode.screenshare.stop"
+    /// Host app writes this while a share is alive, including in the background during a call.
+    static let defaultsHeartbeatKey = "kode.screenshare.heartbeat"
+    /// Broadcast may start before the host writes the first heartbeat.
+    static let heartbeatStartupGrace: TimeInterval = 25
+    /// Longer than a brief stall. A backgrounded call keeps the host alive via the audio mode, so heartbeats continue.
+    static let heartbeatStaleAfter: TimeInterval = 20
+
+    static func beatHeartbeat() {
+        defaults()?.set(Date().timeIntervalSince1970, forKey: defaultsHeartbeatKey)
+    }
+
+    static func clearHeartbeat() {
+        defaults()?.removeObject(forKey: defaultsHeartbeatKey)
+    }
+
+    static func heartbeatAge() -> TimeInterval? {
+        guard let stamp = defaults()?.object(forKey: defaultsHeartbeatKey) as? Double, stamp > 0 else { return nil }
+        return Date().timeIntervalSince1970 - stamp
+    }
 
     static func containerURL() -> URL? {
         if let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup) {
@@ -99,5 +118,11 @@ struct ScreenShareFrameHeader {
         ptr.storeBytes(of: format, toByteOffset: 32, as: UInt32.self)
         OSMemoryBarrier()
         ptr.storeBytes(of: seq, toByteOffset: 4, as: UInt32.self)
+    }
+
+    /// Marks the slot as being written so a reader can drop a torn frame.
+    static func beginWrite(on ptr: UnsafeMutableRawPointer, nextSeq: UInt32) {
+        ptr.storeBytes(of: nextSeq | 1, toByteOffset: 4, as: UInt32.self)
+        OSMemoryBarrier()
     }
 }

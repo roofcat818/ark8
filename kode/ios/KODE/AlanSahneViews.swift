@@ -777,7 +777,6 @@ struct CanliMasaOrtaCard: View {
         Button {
             if model.remoteScreenShare {
                 model.alanScreenTabOpen = true
-                model.showAlanScreenViewer = true
             } else {
                 model.toggleCallScreenShare()
             }

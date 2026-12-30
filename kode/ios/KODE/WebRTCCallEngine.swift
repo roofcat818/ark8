@@ -198,6 +198,8 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
 
     private let screenShare = CallScreenShare()
     private let broadcastShare = BroadcastScreenShareReceiver()
+    private let screenCapturer = RTCVideoCapturer()
+    private var screenPublishReady = false
     var onBroadcastStopped: (() -> Void)?
 
     func setScreenShareEnabled(_ enabled: Bool) {
@@ -208,16 +210,22 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
             broadcastShare.onStarted = nil
             broadcastShare.onStopped = nil
             broadcastShare.stop(requestExtensionStop: true)
+            screenPublishReady = false
             videoTrack?.isEnabled = false
             onLocalVideo?(nil)
             return
         }
         setCameraEnabled(false)
         guard let peer else { return }
-        if videoTrack == nil {
-            let source = Self.factory.videoSource()
+        screenPublishReady = false
+        if videoTrack == nil || videoTrack?.trackId != "kode-screen" {
+            let source = videoSource ?? Self.factory.videoSource()
             let track = Self.factory.videoTrack(with: source, trackId: "kode-screen")
-            peer.add(track, streamIds: ["kode"])
+            if let sender = peer.senders.first(where: { $0.track?.kind == kRTCMediaStreamTrackKindVideo }) {
+                sender.track = track
+            } else {
+                peer.add(track, streamIds: ["kode"])
+            }
             videoSource = source
             videoTrack = track
         }
@@ -226,22 +234,28 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
         }
         videoTrack?.isEnabled = true
         let emit: (RTCVideoFrame) -> Void = { [weak self] frame in
-            self?.videoSource?.capturer(RTCVideoCapturer(), didCapture: frame)
+            guard let self, self.screenPublishReady, frame.width >= 2, frame.height >= 2 else { return }
+            self.videoSource?.capturer(self.screenCapturer, didCapture: frame)
         }
-        #if targetEnvironment(simulator)
-        screenShare.onFrame = emit
-        screenShare.start()
-        #else
-        broadcastShare.onFrame = emit
-        broadcastShare.onStopped = { [weak self] in
-            self?.onBroadcastStopped?()
-        }
-        broadcastShare.prepare()
-        BroadcastPicker.present(from: nil)
-        #endif
         onLocalVideo?(nil)
         if peer.signalingState == .stable {
             createOffer()
+        }
+        // Give the offer a moment to leave the stable state before frames arrive.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+            guard let self, self.videoTrack?.trackId == "kode-screen" else { return }
+            self.screenPublishReady = true
+            #if targetEnvironment(simulator)
+            self.screenShare.onFrame = emit
+            self.screenShare.start()
+            #else
+            self.broadcastShare.onFrame = emit
+            self.broadcastShare.onStopped = { [weak self] in
+                self?.onBroadcastStopped?()
+            }
+            self.broadcastShare.prepare()
+            BroadcastPicker.present(from: nil)
+            #endif
         }
     }
 
@@ -273,6 +287,7 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
         screenShare.onFrame = nil
         broadcastShare.stop(requestExtensionStop: true)
         broadcastShare.onFrame = nil
+        screenPublishReady = false
         capturer?.stopCapture()
         capturer = nil
         videoTrack = nil
@@ -440,11 +455,19 @@ final class WebRTCVideoRenderer: UIView {
     required init?(coder: NSCoder) { nil }
 
     func attach(_ track: RTCVideoTrack?) {
-        if self.track === track { return }
-        if let current = self.track { current.remove(videoView) }
-        self.track = track
-        guard let track, track.isEnabled else { return }
-        track.add(videoView)
+        let apply = { [weak self] in
+            guard let self else { return }
+            if self.track === track { return }
+            if let current = self.track { current.remove(self.videoView) }
+            self.track = track
+            guard let track, track.isEnabled else { return }
+            track.add(self.videoView)
+        }
+        if Thread.isMainThread {
+            apply()
+        } else {
+            DispatchQueue.main.async(execute: apply)
+        }
     }
 
     func setFill(_ fill: Bool) {

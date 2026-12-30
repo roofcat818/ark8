@@ -130,7 +130,7 @@ struct KodeFeedView: View {
     /// Groups friend stories by person into a single bubble (like Instagram), with each person's
     /// stories ordered chronologically (oldest -> newest) and unseen friends surfaced first.
     private var friendStoryGroups: [FriendStoryGroup] {
-        let byID = Dictionary(uniqueKeysWithValues: friendStories.map { ($0.id, $0) })
+        let byID = KodeDictionary.fromPairs(friendStories.map { ($0.id, $0) })
         let slots = WorldStories.groupByAuthor(
             friendStories.map { (id: $0.id, authorID: $0.authorID, createdAt: $0.createdAt) }
         )
@@ -1921,7 +1921,7 @@ struct StoryViewer: View {
                 .sorted { $0.createdAt < $1.createdAt }
         }
         let friendsOnly = active.filter { $0.authorID != model.kodeID }
-        let byID = Dictionary(uniqueKeysWithValues: friendsOnly.map { ($0.id, $0) })
+        let byID = KodeDictionary.fromPairs(friendsOnly.map { ($0.id, $0) })
         let slots = WorldStories.groupByAuthor(
             friendsOnly.map { (id: $0.id, authorID: $0.authorID, createdAt: $0.createdAt) }
         )

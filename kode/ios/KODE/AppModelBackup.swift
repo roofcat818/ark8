@@ -82,10 +82,10 @@ extension AppModel {
         let validCalls = settings.callLogRule == .twentyFourHours
             ? calls.filter { now < $0.expiresAt }
             : calls
-        let activeMutes = Dictionary(uniqueKeysWithValues: mutedUntil.compactMap { id, until -> (String, Double)? in
+        let activeMutes = KodeDictionary.fromPairs(mutedUntil.compactMap { id, until -> (String, Double)? in
             until > now ? (id, until.timeIntervalSince1970) : nil
         })
-        let reads = Dictionary(uniqueKeysWithValues: chatLastRead.map { ($0.key, $0.value.timeIntervalSince1970) })
+        let reads = KodeDictionary.fromPairs(chatLastRead.map { ($0.key, $0.value.timeIntervalSince1970) })
 
         var cleanProfile = profile
         var photoData: Data? = nil
@@ -131,7 +131,14 @@ extension AppModel {
             mutedChats: activeMutes,
             chatLastRead: reads,
             worldRulesAccepted: worldRulesAccepted,
-            ownedSparkItems: Array(ownedSparkItems)
+            ownedSparkItems: Array(ownedSparkItems),
+            pinnedMessageIDs: pinnedMessageIDs,
+            threadPolls: threadPolls,
+            closeFriendIDs: Array(closeFriendIDs),
+            pinnedAlanIDs: pinnedAlanIDs,
+            chatDrafts: chatDrafts,
+            sparkWishlist: sparkWishlist,
+            circleTombstones: Array(circleTombstones)
         )
     }
 
@@ -243,9 +250,11 @@ extension AppModel {
 
     func applyCloudBackup(_ payload: SecureVault.CloudBackupPayload, serverRev: Int) {
         let now = Date()
+        circleTombstones.formUnion(payload.circleTombstones)
+        UserDefaults.standard.set(Array(circleTombstones), forKey: "kode.circleTombstones")
         contacts = payload.contacts
-        groups = payload.groups
-        alanlar = payload.alanlar
+        groups = payload.groups.filter { !circleTombstones.contains($0.id) }
+        alanlar = payload.alanlar.filter { !circleTombstones.contains($0.id) }
         sessions = payload.sessions
         keptMessageIDs = Set(payload.keptMessageIDs)
         messages = payload.messages.compactMap { message -> ChatMessage? in
@@ -305,13 +314,22 @@ extension AppModel {
         seenStoryIDs = Set(payload.seenStoryIDs)
         pinnedChatIDs = payload.pinnedChatIDs
         nudgeMutedChatIDs = Set(payload.nudgeMutedChatIDs)
-        mutedUntil = Dictionary(uniqueKeysWithValues: payload.mutedChats.compactMap { id, ts -> (String, Date)? in
+        mutedUntil = KodeDictionary.fromPairs(payload.mutedChats.compactMap { id, ts -> (String, Date)? in
             let date = Date(timeIntervalSince1970: ts)
             return date > now ? (id, date) : nil
         })
-        chatLastRead = Dictionary(uniqueKeysWithValues: payload.chatLastRead.map { ($0.key, Date(timeIntervalSince1970: $0.value)) })
+        chatLastRead = KodeDictionary.fromPairs(payload.chatLastRead.map { ($0.key, Date(timeIntervalSince1970: $0.value)) })
         worldRulesAccepted = payload.worldRulesAccepted
         ownedSparkItems = Set(payload.ownedSparkItems)
+        pinnedMessageIDs = payload.pinnedMessageIDs
+        threadPolls = payload.threadPolls
+        closeFriendIDs = Set(payload.closeFriendIDs)
+        pinnedAlanIDs = payload.pinnedAlanIDs
+        chatDrafts = payload.chatDrafts
+        sparkWishlist = payload.sparkWishlist
+        UserDefaults.standard.set(pinnedAlanIDs, forKey: "kode.pinnedAlanIDs")
+        UserDefaults.standard.set(chatDrafts, forKey: "kode.drafts")
+        UserDefaults.standard.set(sparkWishlist, forKey: "kode.sparkWishlist")
 
         UserDefaults.standard.set(Array(keptMessageIDs), forKey: "kode.keptMessages")
         UserDefaults.standard.set(Array(seenStoryIDs), forKey: "kode.seenStories")
@@ -326,17 +344,62 @@ extension AppModel {
 
     func scheduleBackupSync(immediate: Bool) {
         guard onboarded, !vault.storeUnreadable, backupRestoreCompleted else { return }
-        backupDebounceTask?.cancel()
+        if immediate {
+            backupDebounceTask?.cancel()
+            backupDebounceTask = nil
+            backupRetryTask?.cancel()
+            backupRetryTask = Task { @MainActor [weak self] in
+                guard let self else { return }
+                let ok = await self.syncBackupToServer(isSignOut: false)
+                if !ok { self.scheduleBackupRetry() }
+            }
+            return
+        }
+        // Do not restart the delay on every persist. Frequent saves used to starve the upload.
+        guard backupDebounceTask == nil else { return }
         backupDebounceTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            if !immediate {
-                let sinceLast = Date().timeIntervalSince(self.lastBackupUploadAt)
-                let delaySeconds = max(20.0, 30.0 - sinceLast)
-                try? await Task.sleep(nanoseconds: UInt64(delaySeconds * 1_000_000_000))
-                guard !Task.isCancelled else { return }
-            }
-            _ = await self.syncBackupToServer(isSignOut: false)
+            let sinceLast = Date().timeIntervalSince(self.lastBackupUploadAt)
+            let delaySeconds = max(8.0, 16.0 - sinceLast)
+            try? await Task.sleep(nanoseconds: UInt64(delaySeconds * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            self.backupDebounceTask = nil
+            let ok = await self.syncBackupToServer(isSignOut: false)
+            if !ok { self.scheduleBackupRetry() }
         }
+    }
+
+    private func scheduleBackupRetry() {
+        guard backupRetryTask == nil else { return }
+        backupRetryTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            for attempt in 1...4 {
+                let delay = min(30.0, pow(2.0, Double(attempt)))
+                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                guard !Task.isCancelled else { return }
+                if await self.syncBackupToServer(isSignOut: false) {
+                    self.backupRetryTask = nil
+                    return
+                }
+            }
+            self.backupRetryTask = nil
+        }
+    }
+
+    @discardableResult
+    func pullNewerCloudBackup() async -> Bool {
+        guard onboarded, !vault.storeUnreadable, backupRestoreCompleted else { return false }
+        guard let username = UserDefaults.standard.string(forKey: "kode.username"),
+              let normalized = AccountUsername.normalize(username) else { return false }
+        guard let fetched = await AccountClient.getBackup(), fetched.exists, fetched.rev > backupRev,
+              let sealed = fetched.blob,
+              let opened = openCloudBackupBlob(sealed, username: normalized) else { return false }
+        let localPayload = buildCloudBackupPayload(username: normalized)
+        let merged = SecureVault.CloudBackupPayload.merged(local: localPayload, server: opened.payload)
+        applyCloudBackup(merged, serverRev: fetched.rev)
+        persist()
+        watchSocialMailboxes()
+        return true
     }
 
     func syncBackupInBackground() {

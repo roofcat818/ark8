@@ -263,10 +263,8 @@ enum ChatScroll {
     }
 
     static func pin(_ proxy: ScrollViewProxy, lastID: String?, animated: Bool) {
+        _ = lastID
         let apply = {
-            if let lastID {
-                proxy.scrollTo(lastID, anchor: .bottom)
-            }
             proxy.scrollTo(bottomID, anchor: .bottom)
         }
         if animated {
@@ -309,9 +307,9 @@ struct ChatBottomPinModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .scrollPosition(id: $positionID, anchor: .bottom)
             .defaultScrollAnchor(.bottom)
             .background(ChatFollowProbe(follow: $follow, pendingNew: $pendingNew))
+            .background(ChatTrueBottomPinner(follow: follow, tick: lastCount &+ keyboardTick &+ (lastID?.hashValue ?? 0)))
             .task(id: lastID ?? "chat-empty") {
                 if follow || !pinReady {
                     await ChatScroll.pinAfterLayout(proxy, lastID: lastID)
@@ -326,8 +324,8 @@ struct ChatBottomPinModifier: ViewModifier {
             }
             .onChange(of: keyboardTick) { _, _ in
                 guard follow else { return }
-                positionID = lastID ?? ChatScroll.bottomID
-                ChatScroll.pin(proxy, lastID: lastID, animated: false)
+            positionID = ChatScroll.bottomID
+            ChatScroll.pin(proxy, lastID: nil, animated: false)
             }
     }
 
@@ -336,10 +334,84 @@ struct ChatBottomPinModifier: ViewModifier {
         if lastOutgoing || follow {
             follow = true
             pendingNew = 0
-            positionID = newID
-            ChatScroll.pin(proxy, lastID: newID, animated: true)
+            positionID = ChatScroll.bottomID
+            ChatScroll.pin(proxy, lastID: nil, animated: true)
         } else {
             pendingNew += 1
+        }
+    }
+}
+
+/// Pins the underlying scroll view to its true content bottom while the user is following.
+/// Scrolling to a row id stops short when the row, composer inset, or late layout grows.
+private struct ChatTrueBottomPinner: UIViewRepresentable {
+    var follow: Bool
+    var tick: Int
+
+    func makeUIView(context: Context) -> ProbeView {
+        let view = ProbeView()
+        view.isUserInteractionEnabled = false
+        view.backgroundColor = .clear
+        return view
+    }
+
+    func updateUIView(_ uiView: ProbeView, context: Context) {
+        uiView.follow = follow
+        uiView.attach()
+        if follow { uiView.pinIfFollowing() }
+    }
+
+    final class ProbeView: UIView {
+        var follow = true
+        private weak var scrollView: UIScrollView?
+        private var observations: [NSKeyValueObservation] = []
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            attach()
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            attach()
+            pinIfFollowing()
+        }
+
+        func attach() {
+            guard window != nil, let found = findScrollView() else { return }
+            if found !== scrollView {
+                scrollView = found
+                observations = [
+                    found.observe(\.contentSize, options: [.new]) { [weak self] _, _ in
+                        self?.pinIfFollowing()
+                    },
+                    found.observe(\.bounds, options: [.new]) { [weak self] _, _ in
+                        self?.pinIfFollowing()
+                    },
+                    found.observe(\.contentInset, options: [.new]) { [weak self] _, _ in
+                        self?.pinIfFollowing()
+                    },
+                ]
+            }
+        }
+
+        func pinIfFollowing() {
+            guard follow, let scroll = scrollView else { return }
+            guard !scroll.isDragging, !scroll.isTracking, !scroll.isDecelerating else { return }
+            scroll.layoutIfNeeded()
+            let inset = scroll.adjustedContentInset
+            let y = max(-inset.top, scroll.contentSize.height - scroll.bounds.height + inset.bottom)
+            guard abs(scroll.contentOffset.y - y) > 0.5 else { return }
+            scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: y), animated: false)
+        }
+
+        private func findScrollView() -> UIScrollView? {
+            var node: UIView? = self
+            while let current = node {
+                if let scroll = current as? UIScrollView, scroll.bounds.height > 40 { return scroll }
+                node = current.superview
+            }
+            return nil
         }
     }
 }

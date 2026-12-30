@@ -474,11 +474,11 @@ extension AppModel {
         let ownedGroups = groups.filter { $0.role(of: contact.id) == .admin }.map(\.id)
         let ownedAlans = alanlar.filter { $0.members.first(where: { $0.id == contact.id })?.role == .admin }.map(\.id)
         for id in ownedGroups {
-            if let group = groups.first(where: { $0.id == id }) { leaveGroup(group) }
+            if let group = groups.first(where: { $0.id == id }) { leaveGroup(group, force: true) }
             toast = "Bu grup silindi"
         }
         for id in ownedAlans {
-            if let alan = alanlar.first(where: { $0.id == id }) { leaveAlan(alan) }
+            if let alan = alanlar.first(where: { $0.id == id }) { leaveAlan(alan, force: true) }
             toast = "Bu Alan silindi"
         }
         for idx in groups.indices {

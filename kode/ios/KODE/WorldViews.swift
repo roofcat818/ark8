@@ -88,7 +88,7 @@ struct WorldStoryViewer: View {
     }
 
     private var storiesByID: [String: WorldStory] {
-        Dictionary(uniqueKeysWithValues: model.worldStories.map { ($0.id, $0) })
+        KodeDictionary.fromPairs(model.worldStories.map { ($0.id, $0) })
     }
 
     private var currentSlot: WorldStories.AuthorSlot? {

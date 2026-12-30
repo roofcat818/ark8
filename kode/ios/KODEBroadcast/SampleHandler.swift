@@ -18,15 +18,19 @@ final class SampleHandler: RPBroadcastSampleHandler {
     private var scaled: CVPixelBuffer?
     private var scaledWidth = 0
     private var scaledHeight = 0
+    private var watchdog: DispatchSourceTimer?
+    private var broadcastStartedAt = Date()
     override func broadcastStarted(withSetupInfo setupInfo: [String: NSObject]?) {
         stopped = false
         stopRequested = false
+        broadcastStartedAt = Date()
         ScreenShareIPC.defaults()?.set(false, forKey: ScreenShareIPC.defaultsStopKey)
         ScreenShareIPC.defaults()?.set(true, forKey: ScreenShareIPC.defaultsActiveKey)
         openMap()
         prepareTransferSession()
         writeFrame(ScreenShareIPC.flagRunning, pixel: nil, timestampNs: 0)
         post(ScreenShareIPC.darwinState)
+        startWatchdog()
         let observer = Unmanaged.passUnretained(self).toOpaque()
         CFNotificationCenterAddObserver(
             CFNotificationCenterGetDarwinNotifyCenter(),
@@ -47,6 +51,8 @@ final class SampleHandler: RPBroadcastSampleHandler {
 
     override func broadcastFinished() {
         stopped = true
+        watchdog?.cancel()
+        watchdog = nil
         CFNotificationCenterRemoveEveryObserver(
             CFNotificationCenterGetDarwinNotifyCenter(),
             Unmanaged.passUnretained(self).toOpaque()
@@ -63,7 +69,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
 
     override func processSampleBuffer(_ sampleBuffer: CMSampleBuffer, with sampleBufferType: RPSampleBufferType) {
         guard !stopped, sampleBufferType == .video else { return }
-        if ScreenShareIPC.defaults()?.bool(forKey: ScreenShareIPC.defaultsStopKey) == true || stopRequested {
+        if shouldEndBroadcast() {
             finishBroadcastWithError(NSError(domain: "KODEBroadcast", code: 1, userInfo: [NSLocalizedDescriptionKey: "stopped"]))
             return
         }
@@ -158,7 +164,10 @@ final class SampleHandler: RPBroadcastSampleHandler {
             CVPixelBufferUnlockBaseAddress(pixel, .readOnly)
             guard payloadLen > 0, payloadLen <= ScreenShareIPC.maxPayloadBytes else { return }
         }
-        seq &+= 2
+        // Payload is already in the slot. Mark the sequence odd until the header is complete.
+        let next = (seq &+ 2) & ~1
+        ScreenShareFrameHeader.beginWrite(on: mapped, nextSeq: next)
+        seq = next
         let header = ScreenShareFrameHeader(
             magic: ScreenShareIPC.magic,
             seq: seq,
@@ -194,5 +203,31 @@ final class SampleHandler: RPBroadcastSampleHandler {
 
     private func post(_ name: CFString) {
         CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName(name), nil, nil, true)
+    }
+
+    private func startWatchdog() {
+        watchdog?.cancel()
+        let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))
+        timer.schedule(deadline: .now() + 2, repeating: 2)
+        timer.setEventHandler { [weak self] in
+            guard let self, !self.stopped else { return }
+            if self.shouldEndBroadcast() {
+                self.finishBroadcastWithError(NSError(domain: "KODEBroadcast", code: 2, userInfo: [NSLocalizedDescriptionKey: "host ended"]))
+            }
+        }
+        timer.resume()
+        watchdog = timer
+    }
+
+    /// Ends the broadcast when the host asked to stop, or when the host heartbeat died.
+    /// A healthy share keeps beating while the app is backgrounded because the call holds the audio session.
+    private func shouldEndBroadcast() -> Bool {
+        if stopRequested { return true }
+        if ScreenShareIPC.defaults()?.bool(forKey: ScreenShareIPC.defaultsStopKey) == true { return true }
+        let age = ScreenShareIPC.heartbeatAge()
+        if age == nil {
+            return Date().timeIntervalSince(broadcastStartedAt) > ScreenShareIPC.heartbeatStartupGrace
+        }
+        return (age ?? 0) > ScreenShareIPC.heartbeatStaleAfter
     }
 }

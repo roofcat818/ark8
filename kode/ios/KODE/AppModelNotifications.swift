@@ -265,7 +265,7 @@ extension AppModel {
         stored[digest] = now
         if stored.count > localNotifDedupCap {
             let trimmed = stored.sorted { $0.value > $1.value }.prefix(localNotifDedupCap)
-            stored = Dictionary(uniqueKeysWithValues: trimmed.map { ($0.key, $0.value) })
+            stored = KodeDictionary.fromPairs(trimmed.map { ($0.key, $0.value) })
         }
         defaults.set(stored, forKey: localNotifDedupKey)
         return true

@@ -152,7 +152,20 @@ extension AppModel {
     func relayDidChange(connected: Bool) {
         let was = relayConnected
         relayConnected = connected
-        relayGaveUp = !connected
+        if connected {
+            relayGaveUp = false
+            relayBannerTask?.cancel()
+            relayBannerTask = nil
+            showsRelayBanner = false
+        } else {
+            relayBannerTask?.cancel()
+            relayBannerTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 2_500_000_000)
+                guard let self, !Task.isCancelled, !self.relayConnected else { return }
+                self.relayGaveUp = true
+                self.showsRelayBanner = true
+            }
+        }
         if connected && !was {
             watchOwnInbox()
             flushOutbox()
@@ -167,11 +180,11 @@ extension AppModel {
     func relayDidCircle(event: String, id: String, kind: String, member: String?) {
         if event == "group_deleted" || (event == "alan_deleted" && kind == "alan") || event == "alan_deleted" {
             if kind == "group", let group = groups.first(where: { $0.id == id }) {
-                leaveGroup(group)
+                leaveGroup(group, force: true)
                 toast = "Bu grup silindi"
             }
             if kind == "alan", let alan = alanlar.first(where: { $0.id == id }) {
-                leaveAlan(alan)
+                leaveAlan(alan, force: true)
                 toast = "Bu Alan silindi"
             }
             return
