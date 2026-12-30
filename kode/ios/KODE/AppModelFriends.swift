@@ -526,7 +526,7 @@ extension AppModel {
         }
         if activeChatID == contact.id {
             activeChatID = nil
-            toast = "Karşı taraf hesabını imha etti"
+            toast = "Karşı taraf hesabını sildi"
         }
         persist()
         watchSocialMailboxes()

@@ -531,8 +531,8 @@ extension AppModel {
         telsizPlaybackEndedAt[messageID] = Date()
         telsizReplayAt[messageID] = nil
         if !message.outgoing {
+            markVoiceListened(message)
             notifyTelsizListened(message)
-            scheduleTelsizDestruct(messageID)
         }
     }
 
@@ -572,12 +572,7 @@ extension AppModel {
     func markSenderTelsizListened(_ messageID: String) {
         guard let idx = messages.firstIndex(where: { $0.id == messageID && $0.outgoing }) else { return }
         messages[idx].listened = true
-        messages[idx].text = TelsizLifecycle.listenedCopy
         persist()
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: UInt64(TelsizLifecycle.replayWindow * 1_000_000_000))
-            self.removeTelsizCopy(messageID)
-        }
     }
 
     private func destructTelsiz(_ messageID: String) {

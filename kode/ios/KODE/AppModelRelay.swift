@@ -692,7 +692,7 @@ extension AppModel {
         incomingBanner = IncomingBanner(
             contactID: contact.id,
             name: contact.shownName,
-            preview: settings.hideNotificationPreview ? "Yeni şifreli mesaj" : preview
+            preview: settings.hideNotificationPreview ? "Yeni mesaj" : preview
         )
         haptics.softTick()
         haptics.playEffectSound("fx-notify")

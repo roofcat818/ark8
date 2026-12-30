@@ -15,15 +15,15 @@ struct HowKODEWorksView: View {
     private var cards: [(String, String)] {
         if english {
             return [
-                ("Zero signup, full privacy", "No phone number or email. Your keys stay only on this device. Every message expires within 24 hours and chats clear automatically — your contacts list stays intact."),
-                ("Add a friend", "Add someone by KODENAME, invite link, or QR."),
-                ("Radio, view-once & destroy", "Push-to-talk radio, photos and videos that vanish after opening, screenshot alerts, and one-tap Destroy Account."),
+                ("Chats", "Message friends, send photos, and share Ses İzi."),
+                ("Alanlar", "Meet in text and voice rooms, and talk at the table."),
+                ("Calls", "Start a voice call from a chat."),
             ]
         }
         return [
-            ("KODE ADI ve parola", "Telefon veya e-posta yok. Parola cihazından çıkmaz. Mesajlar en fazla 24 saat durur."),
-            ("Arkadaş ekle", "KODE ADI, bağlantı veya QR ile ekle."),
-            ("Sohbet, hikâye ve arama", "Şifreli sohbet, hikâye, grup ve Alan. İstediğin an hesabını silebilirsin."),
+            ("Sohbetler", "Arkadaşlarınla yazış, fotoğraf ve Ses İzi gönder."),
+            ("Alanlar", "Metin ve ses odalarında toplan, masada konuş."),
+            ("Aramalar", "Sohbetten sesli arama başlat."),
         ]
     }
 

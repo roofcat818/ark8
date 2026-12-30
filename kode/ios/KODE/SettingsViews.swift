@@ -241,8 +241,6 @@ struct LanguageSettings: View {
 struct PrivacySettings: View {
     @EnvironmentObject var model: AppModel
     @State private var pin = ""
-    @State private var duress = ""
-    @State private var confirmPanic = false
 
     var body: some View {
         ScrollView {
@@ -260,13 +258,9 @@ struct PrivacySettings: View {
                     }
                     .padding(14)
                     SecureField("Yeni PIN", text: $pin).padding(.horizontal, 14)
-                    Button("PIN kaydet") { if pin.count >= 4 { model.setPIN(pin, duress: false); pin = "" } }
-                        .padding(14)
-                    SecureField("Tuzak PIN", text: $duress).padding(.horizontal, 14)
-                    Button("Tuzak PIN kaydet") { if duress.count >= 4 { model.setPIN(duress, duress: true); duress = "" } }
+                    Button("PIN kaydet") { if pin.count >= 4 { model.setPIN(pin); pin = "" } }
                         .padding(14)
                 }
-                settingsFooter("Tuzak PIN girilirse anahtarlar, sohbetler ve arama kaydı sessizce silinir.")
                 KODEGroupedCard(title: "Görünürlük") {
                     Toggle("App Switcher gizleme", isOn: bind(\.hideAppSwitcher)).padding(14)
                     KODEHairline()
@@ -287,12 +281,6 @@ struct PrivacySettings: View {
                     Toggle("Bilinmeyen davetleri engelle", isOn: bind(\.blockUnknownInvites)).padding(14)
                 }
                 settingsFooter("Kapattığın bilgi arkadaşlarına gitmez. Engel listesi ayrı satırdadır.")
-                KODEGroupedCard(title: "Acil") {
-                    Button(model.t("privacy.panic"), role: .destructive) { confirmPanic = true }
-                        .padding(14)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                settingsFooter("Acil sıfırlama bu cihazdaki anahtarları ve sohbetleri siler.")
             }
             .padding(.vertical, 12)
             .tint(model.palette.accent)
@@ -301,10 +289,6 @@ struct PrivacySettings: View {
         .background(KozBackdrop())
         .navigationTitle("Gizlilik")
         .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog("Tüm anahtarlar, mesajlar ve arama kaydı silinsin mi?", isPresented: $confirmPanic, titleVisibility: .visible) {
-            Button("Acil sıfırla", role: .destructive) { model.panicWipe() }
-            Button("Vazgeç", role: .cancel) {}
-        }
     }
 
     private func bind<T>(_ keyPath: WritableKeyPath<KODESettings, T>) -> Binding<T> {
@@ -329,11 +313,6 @@ struct DestructSettings: View {
                 settingsFooter("Doğrudan sohbetlerde üst sınır 24 saattir.")
                 KODEGroupedCard(title: "Kurallar") {
                     Toggle("Doğrulanmamış davetleri alma", isOn: bind(\.blockUnknownInvites)).padding(14)
-                    KODEHairline()
-                    Picker("Sesli mesaj", selection: bind(\.voiceRule)) {
-                        ForEach(VoiceDestructRule.allCases, id: \.self) { Text($0.turkishLabel).tag($0) }
-                    }
-                    .padding(14)
                     KODEHairline()
                     Picker("Arama geçmişi", selection: bind(\.callLogRule)) {
                         ForEach(CallLogDestructRule.allCases, id: \.self) { Text($0.turkishLabel).tag($0) }
@@ -496,7 +475,7 @@ struct NotificationSettings: View {
                     KODEHairline()
                     Toggle("Sessiz saatler", isOn: bind(\.quietHours)).padding(14)
                 }
-                settingsFooter("Önizleme kapalıyken bildirimde yalnızca “Yeni şifreli mesaj” yazar.")
+                settingsFooter("Önizleme açıkken bildirim göndereni ve mesajı gösterir. Kapalıyken yalnızca “Yeni mesaj” yazar.")
                 KODEGroupedCard(title: "Arama ve akış") {
                     Toggle("Arama bildirimleri", isOn: bind(\.callNotifications)).padding(14)
                     KODEHairline()

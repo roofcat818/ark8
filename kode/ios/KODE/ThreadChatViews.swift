@@ -582,9 +582,9 @@ struct ThreadChatScreen: View {
                 .environmentObject(model)
         }
         .sheet(isPresented: $showMediaPreview) {
-            MediaSendPreview(items: $pendingMedia, preparing: preparingMedia) { prepared in
-                Task { await sendPendingPhoto(prepared) }
-            }
+            MediaSendPreview(items: $pendingMedia, preparing: preparingMedia, allowsViewOnce: true, startsViewOnce: model.settings.viewOnceDefault, onSend: { _ in }, onSendChoice: { prepared, viewOnce in
+                Task { await sendPendingPhoto(prepared, viewOnce: viewOnce) }
+            })
         }
     }
 
@@ -601,9 +601,13 @@ struct ThreadChatScreen: View {
         pickerItems = []
     }
 
-    private func sendPendingPhoto(_ prepared: Data?) async {
+    private func sendPendingPhoto(_ prepared: Data?, viewOnce: Bool) async {
         guard let data = prepared ?? pendingMedia.first?.data else { return }
-        await model.sendThreadViewOnce(imageData: data, threadID: threadID)
+        if viewOnce {
+            await model.sendThreadViewOnce(imageData: data, threadID: threadID)
+        } else {
+            await model.sendEncryptedMedia(data: data, name: "photo.jpg", video: false, contact: nil, threadID: threadID)
+        }
         pendingMedia = []
         preparingMedia = false
     }

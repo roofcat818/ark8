@@ -125,8 +125,11 @@ struct MediaSendPreview: View {
     @Environment(\.dismiss) private var dismiss
     @Binding var items: [PendingMedia]
     var preparing: Bool
-    var ghost: Bool = true
+    var ghost: Bool = false
+    var allowsViewOnce: Bool = false
+    var startsViewOnce: Bool = false
     var onSend: (Data?) -> Void
+    var onSendChoice: ((Data?, Bool) -> Void)? = nil
 
     @State private var scale: CGFloat = 1
     @State private var offset: CGSize = .zero
@@ -140,13 +143,14 @@ struct MediaSendPreview: View {
     @State private var colorIndex = 0
     @State private var viewport: CGSize = CGSize(width: 320, height: 420)
     @State private var sending = false
+    @State private var viewOnce = false
 
     private let colors: [Color] = [.white, Color(hex: "6EE7A8"), .black, Color(hex: "F9A8D4"), Color(hex: "67E8F9")]
 
     var body: some View {
         NavigationStack {
             VStack(spacing: KODESpace.md) {
-                if ghost { ghostBadge }
+                if viewOnce { ghostBadge }
                 if preparing || items.isEmpty {
                     processing
                 } else if let item = items.first, item.video {
@@ -155,15 +159,23 @@ struct MediaSendPreview: View {
                 } else if let item = items.first, let image = UIImage(data: item.data) {
                     editor(image)
                     colorRow
+                    if allowsViewOnce { viewOnceToggle }
                     sendButton(data: burned(item.data))
                 }
             }
             .padding(.bottom, KODESpace.md)
             .background(KozBackdrop())
-            .navigationTitle(ghost ? "Tek seferlik fotoğraf" : "Fotoğraf")
+            .navigationTitle(viewOnce ? "Tek seferlik fotoğraf" : "Fotoğraf")
+            .onAppear { viewOnce = allowsViewOnce && (startsViewOnce || ghost) }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton() } }
         }
+    }
+
+    private var viewOnceToggle: some View {
+        Toggle("Tek seferlik gönder", isOn: $viewOnce)
+            .padding(.horizontal, KODESpace.md)
+            .accessibilityLabel("Tek seferlik gönder")
     }
 
     private var ghostBadge: some View {
@@ -272,7 +284,11 @@ struct MediaSendPreview: View {
     private func sendButton(data: Data?) -> some View {
         Button(sending ? "Gönderiliyor" : "Gönder") {
             sending = true
-            onSend(data)
+            if let onSendChoice {
+                onSendChoice(data, viewOnce)
+            } else {
+                onSend(data)
+            }
             dismiss()
         }
         .buttonStyle(KODEPrimaryButtonStyle())
@@ -1065,16 +1081,7 @@ struct TelsizComposerPanel: View {
             .accessibilityLabel("Ses İzi")
             if let contact {
                 NudgeComposerButton(contact: contact)
-                HStack(spacing: 3) {
-                    Image(systemName: "lock.fill").font(.system(size: 8, weight: .semibold))
-                    Text(model.t("chat.e2ee"))
-                        .font(KozFont.body(9.5, weight: .medium, relativeTo: .caption2))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                }
-                .foregroundStyle(Koz.dim)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .accessibilityElement(children: .combine)
+                Spacer(minLength: 0)
             } else {
                 Spacer(minLength: 0)
             }

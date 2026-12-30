@@ -86,13 +86,13 @@ struct SettingsHubView: View {
                     hubFooter("Aramalar sohbet başlığından başlar. Geçmiş her sohbetin içinde ve cevapsız aramalar Bildirimler’dedir.")
 
                     settingsCard("Bildirimler", keys: "sesler lightning arama ses izi") {
-                        hubLink("Bildirimler", "bell", value: model.settings.hideNotificationPreview ? "Gizli önizleme" : "Açık", tone: "F5B544") { NotificationSettings() }
+                        hubLink("Bildirimler", "bell", value: model.settings.hideNotificationPreview ? "Gizli önizleme" : "Önizleme açık", tone: "F5B544") { NotificationSettings() }
                         KODEHairline()
                         hubLink("Sesler ve Lightning", "bolt.fill", value: model.settings.hapticPattern ? "Açık" : "Kapalı", tone: "F5B544") { HapticSettings() }
                         KODEHairline()
                         hubLink("Arama ve Ses İzi", "dot.radiowaves.left.and.right", value: model.settings.preferSpeaker ? "Hoparlör" : "Ahize", tone: "F5B544") { CallRadioSettings() }
                     }
-                    hubFooter("Önizleme kapalıyken kilit ekranında yalnızca yeni şifreli mesaj yazar.")
+                    hubFooter("Önizleme açıkken kilit ekranında gönderen ve mesaj görünür.")
 
                     settingsCard("Görünüm", keys: "tema yazı köz") {
                         hubLink("Görünüm", "paintbrush", value: "\(model.settings.theme.turkishName) · \(Int(model.settings.fontSize)) pt", tone: "A78BFA") { AppearanceSettings() }
@@ -116,7 +116,7 @@ struct SettingsHubView: View {
                         destroyAccountSection
                     }
 
-                    Text("KODE · uçtan uca şifreli")
+                    Text("KODE")
                         .font(KODEType.caption.weight(.semibold))
                         .foregroundStyle(model.palette.secondary)
                         .frame(maxWidth: .infinity)
@@ -634,7 +634,7 @@ struct SettingsHubView: View {
                         .frame(width: 30, height: 30)
                         .background(model.palette.danger.opacity(0.16))
                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    Text("Hesabı imha et")
+                    Text("Hesabı sil")
                         .font(KODEType.headline)
                         .foregroundStyle(model.palette.danger)
                     Spacer()
@@ -650,8 +650,8 @@ struct SettingsHubView: View {
                 )
             }
             .buttonStyle(KODEPressButtonStyle())
-            .accessibilityLabel("Hesabı imha et")
-            Text("İmha geri alınamaz.")
+            .accessibilityLabel("Hesabı sil")
+            Text("Silme geri alınamaz.")
                 .font(KODEType.caption)
                 .foregroundStyle(model.palette.danger.opacity(0.85))
                 .padding(.horizontal, 4)
@@ -706,7 +706,7 @@ struct DestroyAccountSheet: View {
                             .font(KODEType.caption)
                             .foregroundStyle(model.palette.danger)
                     }
-                    Button(busy ? "Doğrulanıyor" : "Hesabı imha et") {
+                    Button(busy ? "Doğrulanıyor" : "Hesabı sil") {
                         Task { await confirm() }
                     }
                     .buttonStyle(KODEDestructiveButtonStyle())
@@ -717,7 +717,7 @@ struct DestroyAccountSheet: View {
             }
             .background(KozBackdrop())
             .foregroundStyle(model.palette.text)
-            .navigationTitle("Hesabı imha et")
+            .navigationTitle("Hesabı sil")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -1009,7 +1009,7 @@ struct SettingsHelpView: View {
                     KODEHairline()
                     helpRow("Arkadaş ekle", "Karşı tarafı KODE ADI, davet bağlantısı veya Kimliğim QR ile eklersin.")
                     KODEHairline()
-                    helpRow("Sohbet", "Mesajlar uçtan uca şifrelenir ve en fazla 24 saat durur.")
+                    helpRow("Sohbet", "Arkadaşlarınla yazış. Doğrudan sohbetler 24 saat sonra bu cihazdan kalkar.")
                 }
                 settingsFooter("Kişiler listesi sohbet silinse de kalır. Arkadaşlıktan çıkmak ayrı bir işlemdir.")
                 KODEGroupedCard(title: "Alan ve arama") {
@@ -1067,8 +1067,7 @@ struct AboutSettingsView: View {
                 settingsFooter("Günlük en fazla 200 satır tutar ve sunucuya gönderilmez.")
                 KodeLegalSettingsCard()
                 OSSLicensesCard()
-                settingsFooter("Mesajlar uçtan uca şifrelenir. Sunucu düz metin görmez.")
-                Text("KODE · uçtan uca şifreli")
+                Text("KODE")
                     .font(KODEType.caption.weight(.semibold))
                     .foregroundStyle(model.palette.secondary)
                     .frame(maxWidth: .infinity)

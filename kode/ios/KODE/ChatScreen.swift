@@ -143,9 +143,9 @@ struct ChatScreen: View {
             Task { await loadPicked(items) }
         }
         .sheet(isPresented: $showMediaPreview) {
-            MediaSendPreview(items: $pendingMedia, preparing: preparingMedia) { prepared in
-                Task { await sendPendingMedia(prepared: prepared) }
-            }
+            MediaSendPreview(items: $pendingMedia, preparing: preparingMedia, allowsViewOnce: true, startsViewOnce: model.settings.viewOnceDefault, onSend: { _ in }, onSendChoice: { prepared, viewOnce in
+                Task { await sendPendingMedia(prepared: prepared, viewOnce: viewOnce) }
+            })
         }
         .sheet(item: $forwardMessage) { message in
             ForwardPicker(message: message)
@@ -372,12 +372,14 @@ struct ChatScreen: View {
         return nil
     }
 
-    private func sendPendingMedia(prepared: Data?) async {
+    private func sendPendingMedia(prepared: Data?, viewOnce: Bool) async {
         for item in pendingMedia {
             if item.video {
                 await model.sendEncryptedMedia(data: item.data, name: item.name, video: true, contact: contact, threadID: nil)
-            } else {
+            } else if viewOnce {
                 _ = await model.sendViewOnce(imageData: prepared ?? item.data, caption: "", to: contact)
+            } else {
+                await model.sendEncryptedMedia(data: prepared ?? item.data, name: "photo.jpg", video: false, contact: contact, threadID: nil)
             }
         }
         pendingMedia = []

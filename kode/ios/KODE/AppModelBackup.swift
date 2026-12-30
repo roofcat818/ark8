@@ -325,6 +325,8 @@ extension AppModel {
         settings = payload.settings
         settings.relayURL = Self.liveRelayURL
         settings.demoMode = false
+        migrateDiscordLikeDefaults()
+        retireDecoyPIN()
         SpotifyAuth.shared.bind(accountID: kodeID)
         SpotifyAuth.shared.restoreBackup(
             accountID: payload.spotifyAccountID,

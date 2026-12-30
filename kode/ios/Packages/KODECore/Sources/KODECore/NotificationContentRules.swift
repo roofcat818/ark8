@@ -118,7 +118,7 @@ public enum NotificationContentRules {
             return DecryptedContent(
                 title: "KODE",
                 subtitle: nil,
-                body: "Yeni şifreli mesaj",
+                body: "Yeni mesaj",
                 threadIdentifier: threadIdentifier,
                 categoryIdentifier: messageCategoryID
             )

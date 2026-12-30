@@ -49,7 +49,7 @@ struct KozTransitionBackdrop: View {
     }
 }
 
-/// Yeni KODE simgesi, Köz yazı tipiyle KODE ve "Uçtan uca şifreli".
+/// Yeni KODE simgesi ve Köz yazı tipiyle KODE.
 struct KozBrandLockup: View {
     var quiet: Bool = false
     var logoSize: CGFloat = 96
@@ -83,18 +83,6 @@ struct KozBrandLockup: View {
                         .font(KozFont.display(30))
                         .tracking(6)
                         .foregroundStyle(Koz.paper)
-                    HStack(spacing: 6) {
-                        Image(systemName: "lock.fill")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(Koz.apricot)
-                        Text("Uçtan uca şifreli")
-                            .font(KozFont.body(12.5, weight: .medium, relativeTo: .caption))
-                            .foregroundStyle(Koz.muted)
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(Capsule().fill(Koz.surface.opacity(0.85)))
-                    .overlay(Capsule().stroke(Koz.line, lineWidth: 1))
                     if let caption {
                         Text(caption)
                             .font(KozFont.body(12, relativeTo: .caption))

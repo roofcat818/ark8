@@ -236,10 +236,6 @@ extension AppModel {
         broadcastProfile()
     }
 
-    func panicWipe() {
-        destroyAccount()
-    }
-
     func authenticateForDestroy() async -> Bool {
         let ctx = LAContext()
         var error: NSError?
@@ -247,7 +243,7 @@ extension AppModel {
             return false
         }
         return await withCheckedContinuation { continuation in
-            ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Hesabı imha etmek için doğrulayın") { ok, _ in
+            ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Hesabı silmek için doğrulayın") { ok, _ in
                 continuation.resume(returning: ok)
             }
         }
@@ -406,32 +402,30 @@ extension AppModel {
         watchOwnInbox()
     }
 
-    func setPIN(_ pin: String, duress: Bool) {
+    func setPIN(_ pin: String, duress: Bool = false) {
+        _ = duress
         let salt = PINHasher.randomSalt()
         let hash = PINHasher.hash(pin: pin, salt: salt)
-        KeychainStore.set(salt, account: duress ? "pin.duress.salt" : "pin.unlock.salt")
-        KeychainStore.set(hash, account: duress ? "pin.duress.hash" : "pin.unlock.hash")
-        if !duress { settings.pinLock = true }
+        KeychainStore.set(salt, account: "pin.unlock.salt")
+        KeychainStore.set(hash, account: "pin.unlock.hash")
+        settings.pinLock = true
         persist()
     }
 
     func evaluatePIN(_ pin: String) {
-        let decision = DuressPIN.evaluate(
-            entered: pin,
-            unlockHash: KeychainStore.get("pin.unlock.hash"),
-            unlockSalt: KeychainStore.get("pin.unlock.salt"),
-            duressHash: KeychainStore.get("pin.duress.hash"),
-            duressSalt: KeychainStore.get("pin.duress.salt")
-        )
-        switch decision {
-        case .unlock:
+        retireDecoyPIN()
+        guard let unlockHash = KeychainStore.get("pin.unlock.hash"),
+              let unlockSalt = KeychainStore.get("pin.unlock.salt") else {
+            pinEntry = ""
+            toast = "PIN hatalı"
+            return
+        }
+        let candidate = PINHasher.hash(pin: pin, salt: unlockSalt)
+        if ConstantTime.equal(candidate, unlockHash) {
             locked = false
             pinEntry = ""
             recentlyUnlockedUntil = Date().addingTimeInterval(2)
-        case .silentWipe:
-            pinEntry = ""
-            silentWipe(reinitialize: true)
-        case .reject:
+        } else {
             pinEntry = ""
             toast = "PIN hatalı"
         }
@@ -501,6 +495,25 @@ extension AppModel {
 
     func togglePowerSaving() {
         setPowerSaving(!powerSavingToggleOn)
+    }
+
+    /// One-time move of testers onto the Discord-like defaults. Later choices stay.
+    func migrateDiscordLikeDefaults() {
+        let key = "kode.settings.discordDefaults.v1"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        settings.hideAppSwitcher = false
+        settings.screenshotAlerts = false
+        settings.hideNotificationPreview = false
+        settings.viewOnceDefault = false
+        settings.voiceRule = .standardTTL
+        UserDefaults.standard.set(true, forKey: key)
+        if onboarded { persist() }
+    }
+
+    /// Old decoy PIN material must never wipe or lock the account after this update.
+    func retireDecoyPIN() {
+        KeychainStore.delete("pin.duress.salt")
+        KeychainStore.delete("pin.duress.hash")
     }
 
     func migratePowerSavingPreference() {

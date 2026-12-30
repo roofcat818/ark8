@@ -924,8 +924,8 @@ struct KODESettings: Codable, Equatable {
     var biometricLock: Bool = false
     var pinLock: Bool = false
     var lockTimeout: LockTimeout = .immediately
-    var hideAppSwitcher: Bool = true
-    var screenshotAlerts: Bool = true
+    var hideAppSwitcher: Bool = false
+    var screenshotAlerts: Bool = false
     var readReceipts: Bool = true
     var hideLastSeen: Bool = false
     var hideUsername: Bool = false
@@ -948,7 +948,7 @@ struct KODESettings: Codable, Equatable {
     var feedChannels: [String] = []
     var blockUnknownInvites: Bool = false
     var defaultDestruct: DestructInterval = .twentyFourHours
-    var voiceRule: VoiceDestructRule = .afterListenThenReply
+    var voiceRule: VoiceDestructRule = .standardTTL
     var callLogRule: CallLogDestructRule = .twentyFourHours
     var forceTURN: Bool = true
     var lowData: Bool = false
@@ -967,9 +967,9 @@ struct KODESettings: Codable, Equatable {
     var bubbleStyle: BubbleStyle = .rounded
     var fontSize: Double = 16
     var enterToSend: Bool = false
-    var viewOnceDefault: Bool = true
+    var viewOnceDefault: Bool = false
     var stripEXIF: Bool = true
-    var hideNotificationPreview: Bool = true
+    var hideNotificationPreview: Bool = false
     var quietHours: Bool = false
     var callNotifications: Bool = true
     var disablePredictiveKeyboard: Bool = true
@@ -1007,8 +1007,8 @@ struct KODESettings: Codable, Equatable {
         biometricLock = try c.decodeIfPresent(Bool.self, forKey: .biometricLock) ?? false
         pinLock = try c.decodeIfPresent(Bool.self, forKey: .pinLock) ?? false
         lockTimeout = try c.decodeIfPresent(LockTimeout.self, forKey: .lockTimeout) ?? .immediately
-        hideAppSwitcher = try c.decodeIfPresent(Bool.self, forKey: .hideAppSwitcher) ?? true
-        screenshotAlerts = try c.decodeIfPresent(Bool.self, forKey: .screenshotAlerts) ?? true
+        hideAppSwitcher = try c.decodeIfPresent(Bool.self, forKey: .hideAppSwitcher) ?? false
+        screenshotAlerts = try c.decodeIfPresent(Bool.self, forKey: .screenshotAlerts) ?? false
         readReceipts = try c.decodeIfPresent(Bool.self, forKey: .readReceipts) ?? true
         hideLastSeen = try c.decodeIfPresent(Bool.self, forKey: .hideLastSeen) ?? false
         linkPreviews = try c.decodeIfPresent(Bool.self, forKey: .linkPreviews) ?? true
@@ -1029,7 +1029,7 @@ struct KODESettings: Codable, Equatable {
         feedChannels = try c.decodeIfPresent([String].self, forKey: .feedChannels) ?? []
         blockUnknownInvites = try c.decodeIfPresent(Bool.self, forKey: .blockUnknownInvites) ?? false
         defaultDestruct = try c.decodeIfPresent(DestructInterval.self, forKey: .defaultDestruct) ?? .twentyFourHours
-        voiceRule = try c.decodeIfPresent(VoiceDestructRule.self, forKey: .voiceRule) ?? .afterListenThenReply
+        voiceRule = try c.decodeIfPresent(VoiceDestructRule.self, forKey: .voiceRule) ?? .standardTTL
         callLogRule = try c.decodeIfPresent(CallLogDestructRule.self, forKey: .callLogRule) ?? .twentyFourHours
         forceTURN = try c.decodeIfPresent(Bool.self, forKey: .forceTURN) ?? true
         lowData = try c.decodeIfPresent(Bool.self, forKey: .lowData) ?? false
@@ -1048,9 +1048,9 @@ struct KODESettings: Codable, Equatable {
         bubbleStyle = try c.decodeIfPresent(BubbleStyle.self, forKey: .bubbleStyle) ?? .rounded
         fontSize = try c.decodeIfPresent(Double.self, forKey: .fontSize) ?? 16
         enterToSend = try c.decodeIfPresent(Bool.self, forKey: .enterToSend) ?? false
-        viewOnceDefault = try c.decodeIfPresent(Bool.self, forKey: .viewOnceDefault) ?? true
+        viewOnceDefault = try c.decodeIfPresent(Bool.self, forKey: .viewOnceDefault) ?? false
         stripEXIF = try c.decodeIfPresent(Bool.self, forKey: .stripEXIF) ?? true
-        hideNotificationPreview = try c.decodeIfPresent(Bool.self, forKey: .hideNotificationPreview) ?? true
+        hideNotificationPreview = try c.decodeIfPresent(Bool.self, forKey: .hideNotificationPreview) ?? false
         quietHours = try c.decodeIfPresent(Bool.self, forKey: .quietHours) ?? false
         callNotifications = try c.decodeIfPresent(Bool.self, forKey: .callNotifications) ?? true
         disablePredictiveKeyboard = try c.decodeIfPresent(Bool.self, forKey: .disablePredictiveKeyboard) ?? true

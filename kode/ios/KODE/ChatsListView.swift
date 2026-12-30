@@ -227,8 +227,8 @@ struct ChatsListView: View {
                             icon: groupsOnly ? "person.3" : (unreadOnly ? "checkmark.bubble" : "bubble.left.and.bubble.right"),
                             title: groupsOnly ? "Henüz grup yok" : (unreadOnly ? "Okunmamış mesaj yok" : "Henüz sohbet yok"),
                             detail: groupsOnly
-                                ? "Yeni bir şifreli grup kurduğunda burada görünür."
-                                : (unreadOnly ? "Tüm mesajlarını okudun." : "Şifreli sohbetlerin burada listelenir.")
+                                ? "Yeni bir grup kurduğunda burada görünür."
+                                : (unreadOnly ? "Tüm mesajlarını okudun." : "Sohbetlerin burada listelenir.")
                         )
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)

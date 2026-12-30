@@ -107,7 +107,7 @@ public enum SparkHelper {
         ("/yonetici-yap", "Yönetici Yap"),
     ]
 
-    public static let privacyLine = "Masa özeti olmaz. Biz özet tutmuyoruz."
+    public static let privacyLine = "Sohbet içeriğini okuyamam."
 
     public static func normalize(_ raw: String) -> String {
         raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -195,11 +195,11 @@ public enum SparkHelper {
 
     private static func privacyReply(_ voice: SparkHelperVoice) -> String {
         switch voice {
-        case .mistik: return "Pırıl pırıl kural: \(privacyLine)"
-        case .kaptan: return "Kaptan kaydı tutmaz. \(privacyLine)"
-        case .lop: return "Löp bu konuda susar. \(privacyLine)"
-        case .minder: return "Çorapzade sır saklar. \(privacyLine)"
-        case .sakal: return "Sakal dedikodu yapmaz. \(privacyLine)"
+        case .mistik: return privacyLine
+        case .kaptan: return privacyLine
+        case .lop: return privacyLine
+        case .minder: return privacyLine
+        case .sakal: return privacyLine
         default: return privacyLine
         }
     }

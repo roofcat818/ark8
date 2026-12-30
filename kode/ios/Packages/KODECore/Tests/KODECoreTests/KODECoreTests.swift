@@ -138,7 +138,7 @@ final class KODECoreTests: XCTestCase {
     }
 
     func testVoiceDestructRule() {
-        XCTAssertTrue(
+        XCTAssertFalse(
             VoiceNoteLifecycle.shouldDestruct(
                 rule: .afterListenThenReply,
                 isInbound: true,
@@ -147,14 +147,6 @@ final class KODECoreTests: XCTestCase {
             )
         )
         XCTAssertFalse(
-            VoiceNoteLifecycle.shouldDestruct(
-                rule: .afterListenThenReply,
-                isInbound: true,
-                listened: true,
-                userStartedReply: false
-            )
-        )
-        XCTAssertTrue(
             VoiceNoteLifecycle.shouldDestruct(
                 rule: .immediatelyAfterListen,
                 isInbound: true,
@@ -172,41 +164,11 @@ final class KODECoreTests: XCTestCase {
         )
     }
 
-    func testDuressPINSilentWipeDecision() {
-        let unlockSalt = PINHasher.randomSalt()
-        let duressSalt = PINHasher.randomSalt()
-        let unlock = PINHasher.hash(pin: "1234", salt: unlockSalt)
-        let duress = PINHasher.hash(pin: "9999", salt: duressSalt)
-        XCTAssertEqual(
-            DuressPIN.evaluate(
-                entered: "1234",
-                unlockHash: unlock,
-                unlockSalt: unlockSalt,
-                duressHash: duress,
-                duressSalt: duressSalt
-            ),
-            .unlock
-        )
-        XCTAssertEqual(
-            DuressPIN.evaluate(
-                entered: "9999",
-                unlockHash: unlock,
-                unlockSalt: unlockSalt,
-                duressHash: duress,
-                duressSalt: duressSalt
-            ),
-            .silentWipe
-        )
-        XCTAssertEqual(
-            DuressPIN.evaluate(
-                entered: "0000",
-                unlockHash: unlock,
-                unlockSalt: unlockSalt,
-                duressHash: duress,
-                duressSalt: duressSalt
-            ),
-            .reject
-        )
+    func testUnlockPINHashMatchesOnlyTheSavedPIN() {
+        let salt = PINHasher.randomSalt()
+        let hash = PINHasher.hash(pin: "1234", salt: salt)
+        XCTAssertTrue(ConstantTime.equal(PINHasher.hash(pin: "1234", salt: salt), hash))
+        XCTAssertFalse(ConstantTime.equal(PINHasher.hash(pin: "9999", salt: salt), hash))
     }
 
     func testHybridPQSlotIsPresentButDisabled() {
@@ -271,22 +233,13 @@ final class KODECoreTests: XCTestCase {
         )
     }
 
-    func testDuressPINTakesPrecedenceOverUnlockPIN() {
-        let saltA = PINHasher.randomSalt()
-        let saltB = PINHasher.randomSalt()
-        // Distinct salts; same digits must still be evaluated as duress first.
-        let unlock = PINHasher.hash(pin: "4242", salt: saltA)
-        let duress = PINHasher.hash(pin: "4242", salt: saltB)
-        XCTAssertEqual(
-            DuressPIN.evaluate(
-                entered: "4242",
-                unlockHash: unlock,
-                unlockSalt: saltA,
-                duressHash: duress,
-                duressSalt: saltB
-            ),
-            .silentWipe
-        )
+    func testOldDecoyPINDigitsDoNotMatchUnlockHash() {
+        let unlockSalt = PINHasher.randomSalt()
+        let decoySalt = PINHasher.randomSalt()
+        let unlock = PINHasher.hash(pin: "4242", salt: unlockSalt)
+        let decoy = PINHasher.hash(pin: "9999", salt: decoySalt)
+        XCTAssertFalse(ConstantTime.equal(PINHasher.hash(pin: "9999", salt: unlockSalt), unlock))
+        XCTAssertTrue(ConstantTime.equal(decoy, PINHasher.hash(pin: "9999", salt: decoySalt)))
     }
 
     func testCoverTrafficDelayIncludesJitter() {
@@ -1285,7 +1238,7 @@ final class KODECoreTests: XCTestCase {
         XCTAssertFalse(TelsizLifecycle.shouldAutoStop(duration: 12))
         let ended = Date(timeIntervalSince1970: 2_000)
         XCTAssertFalse(TelsizLifecycle.shouldDestructAfterPlayback(playbackEndedAt: ended, lastReplayAt: nil, now: ended.addingTimeInterval(4)))
-        XCTAssertTrue(TelsizLifecycle.shouldDestructAfterPlayback(playbackEndedAt: ended, lastReplayAt: nil, now: ended.addingTimeInterval(5)))
+        XCTAssertFalse(TelsizLifecycle.shouldDestructAfterPlayback(playbackEndedAt: ended, lastReplayAt: nil, now: ended.addingTimeInterval(5)))
         XCTAssertFalse(TelsizLifecycle.shouldDestructAfterPlayback(playbackEndedAt: ended, lastReplayAt: ended.addingTimeInterval(1), now: ended.addingTimeInterval(6)))
         XCTAssertEqual(TelsizLifecycle.destroyedCopy, "Ses İzi mesajı imha edildi")
         XCTAssertEqual(TelsizLifecycle.listenedCopy, "Dinlendi")
@@ -2428,7 +2381,7 @@ final class KODECoreTests: XCTestCase {
             policy: .init(hidePreview: true, now: day)
         )
         XCTAssertEqual(hidden?.title, "KODE")
-        XCTAssertEqual(hidden?.body, "Yeni şifreli mesaj")
+        XCTAssertEqual(hidden?.body, "Yeni mesaj")
         XCTAssertEqual(hidden?.categoryIdentifier, NotificationContentRules.messageCategoryID)
 
         // Blocked, muted, quiet hours suppress notifications; @mention overrides mute when notifyMentions=true

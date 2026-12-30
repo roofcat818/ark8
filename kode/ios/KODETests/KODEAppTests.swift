@@ -74,8 +74,8 @@ final class KODEAppTests: XCTestCase {
         XCTAssertTrue(AppLanguage.ar.isRTL)
         XCTAssertFalse(AppLanguage.tr.isRTL)
         XCTAssertEqual(AppLanguage.allCases.count, 11)
-        XCTAssertEqual(L10n.t("settings.destroy", language: .tr), "Hesabı İmha Et")
-        XCTAssertEqual(L10n.t("settings.destroy", language: .en), "Destroy Account")
+        XCTAssertEqual(L10n.t("settings.destroy", language: .tr), "Hesabı sil")
+        XCTAssertEqual(L10n.t("settings.destroy", language: .en), "Delete Account")
     }
 
     func testDestructEngineAndVoiceRuleStayWired() {
@@ -96,7 +96,7 @@ final class KODEAppTests: XCTestCase {
         XCTAssertFalse(ChatTimeline.showsDeliveryTicks(in: thread, at: 0))
         XCTAssertTrue(ChatTimeline.showsDeliveryTicks(in: thread, at: 1))
         XCTAssertFalse(ChatTimeline.showsDeliveryTicks(in: thread, at: 2))
-        XCTAssertTrue(
+        XCTAssertFalse(
             VoiceNoteLifecycle.shouldDestruct(
                 rule: .afterListenThenReply,
                 isInbound: true,
@@ -610,19 +610,105 @@ final class KODEAppTests: XCTestCase {
         func getAlanCover(id: String) async -> Data? { nil }
     }
 
-    func testDuressDecision() {
+    func testNewInstallDefaultsPreferOpenChatBehavior() {
+        let settings = KODESettings()
+        XCTAssertFalse(settings.viewOnceDefault)
+        XCTAssertFalse(settings.hideNotificationPreview)
+        XCTAssertFalse(settings.hideAppSwitcher)
+        XCTAssertFalse(settings.screenshotAlerts)
+        XCTAssertEqual(settings.voiceRule, .standardTTL)
+    }
+
+    @MainActor
+    func testDiscordDefaultsMigrateOnceAndKeepLaterChoices() throws {
+        UserDefaults.standard.removeObject(forKey: "kode.settings.discordDefaults.v1")
+        let legacy = #"{"hideAppSwitcher":true,"screenshotAlerts":true,"hideNotificationPreview":true,"viewOnceDefault":true,"voiceRule":"afterListenThenReply"}"#.data(using: .utf8)!
+        var decoded = try JSONDecoder().decode(KODESettings.self, from: legacy)
+        XCTAssertTrue(decoded.hideAppSwitcher)
+        XCTAssertTrue(decoded.screenshotAlerts)
+        XCTAssertTrue(decoded.hideNotificationPreview)
+        XCTAssertTrue(decoded.viewOnceDefault)
+
+        let model = AppModel()
+        UserDefaults.standard.removeObject(forKey: "kode.settings.discordDefaults.v1")
+        model.settings = decoded
+        model.migrateDiscordLikeDefaults()
+        XCTAssertFalse(model.settings.hideAppSwitcher)
+        XCTAssertFalse(model.settings.screenshotAlerts)
+        XCTAssertFalse(model.settings.hideNotificationPreview)
+        XCTAssertFalse(model.settings.viewOnceDefault)
+        XCTAssertEqual(model.settings.voiceRule, .standardTTL)
+
+        model.settings.hideNotificationPreview = true
+        model.settings.viewOnceDefault = true
+        model.migrateDiscordLikeDefaults()
+        XCTAssertTrue(model.settings.hideNotificationPreview)
+        XCTAssertTrue(model.settings.viewOnceDefault)
+        decoded.language = "tr"
+        let roundTrip = try JSONDecoder().decode(KODESettings.self, from: try JSONEncoder().encode(decoded))
+        XCTAssertEqual(roundTrip.language, "tr")
+        XCTAssertTrue(roundTrip.hideAppSwitcher)
+    }
+
+    @MainActor
+    func testOldDecoyPINDoesNotWipeOrUnlock() {
+        let model = AppModel()
+        model.setPIN("1357")
+        let decoySalt = PINHasher.randomSalt()
+        KeychainStore.set(decoySalt, account: "pin.duress.salt")
+        KeychainStore.set(PINHasher.hash(pin: "9999", salt: decoySalt), account: "pin.duress.hash")
+        model.locked = true
+        model.onboarded = true
+        model.evaluatePIN("9999")
+        XCTAssertTrue(model.locked)
+        XCTAssertTrue(model.onboarded)
+        XCTAssertNil(KeychainStore.get("pin.duress.hash"))
+        model.evaluatePIN("1357")
+        XCTAssertFalse(model.locked)
+        KeychainStore.delete("pin.unlock.salt")
+        KeychainStore.delete("pin.unlock.hash")
+    }
+
+    @MainActor
+    func testSesIziStaysAfterListening() {
+        let model = AppModel()
+        let created = Date()
+        let message = ChatMessage(
+            id: "ses-izi-1",
+            contactID: "friend-1",
+            kind: .voice,
+            text: "kode-media:abc:key:voice.m4a",
+            audioFile: "voice-ses-izi-1.m4a",
+            mediaFile: nil,
+            outgoing: false,
+            createdAt: created,
+            expiresAt: created.addingTimeInterval(24 * 3600),
+            status: .delivered,
+            replyTo: nil,
+            reaction: nil,
+            listened: false,
+            collapsed: false
+        )
+        model.messages = [message]
+        model.noteTelsizPlaybackEnded(message.id)
+        XCTAssertEqual(model.messages.count, 1)
+        XCTAssertEqual(model.messages[0].kind, .voice)
+        XCTAssertEqual(model.messages[0].audioFile, "voice-ses-izi-1.m4a")
+        XCTAssertNotEqual(model.messages[0].text, TelsizLifecycle.destroyedCopy)
+        model.noteTelsizPlaybackEnded(message.id)
+        XCTAssertEqual(model.messages[0].kind, .voice)
+        XCTAssertFalse(model.messages[0].collapsed)
+    }
+
+    func testGalleryPhotoDefaultIsNormalPhoto() {
+        XCTAssertFalse(KODESettings().viewOnceDefault)
+    }
+
+    func testUnlockPINStillMatches() {
         let salt = PINHasher.randomSalt()
         let hash = PINHasher.hash(pin: "1357", salt: salt)
-        XCTAssertEqual(
-            DuressPIN.evaluate(
-                entered: "1357",
-                unlockHash: hash,
-                unlockSalt: salt,
-                duressHash: nil,
-                duressSalt: nil
-            ),
-            .unlock
-        )
+        XCTAssertTrue(ConstantTime.equal(PINHasher.hash(pin: "1357", salt: salt), hash))
+        XCTAssertFalse(ConstantTime.equal(PINHasher.hash(pin: "0000", salt: salt), hash))
     }
 
     @MainActor

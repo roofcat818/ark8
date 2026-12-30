@@ -80,14 +80,16 @@ public enum TelsizLifecycle {
         duration >= maxDuration
     }
 
-    /// Receiver copy vanishes when playback has ended and the replay window passed without another play.
+    /// Ses İzi stays replayable. Playback never schedules a destroy.
     public static func shouldDestructAfterPlayback(
         playbackEndedAt: Date,
         lastReplayAt: Date?,
         now: Date
     ) -> Bool {
-        if let lastReplayAt, lastReplayAt >= playbackEndedAt { return false }
-        return now.timeIntervalSince(playbackEndedAt) >= replayWindow
+        _ = playbackEndedAt
+        _ = lastReplayAt
+        _ = now
+        return false
     }
 }
 

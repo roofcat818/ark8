@@ -534,6 +534,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
         restore()
         migratePowerSavingPreference()
+        migrateDiscordLikeDefaults()
+        retireDecoyPIN()
         NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.refreshLowPowerMode() }
         }
@@ -643,6 +645,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         settings.demoMode = false
         KODETheme.shared.apply(settings.theme)
         migratePowerSavingPreference()
+        migrateDiscordLikeDefaults()
+        retireDecoyPIN()
         sessions = snap.sessions
         outbox = snap.outbox
         onboarded = snap.onboarded

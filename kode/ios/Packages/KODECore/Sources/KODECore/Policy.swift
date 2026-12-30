@@ -53,19 +53,18 @@ public enum CallLogDestructRule: String, Codable, CaseIterable, Sendable {
 }
 
 public enum VoiceNoteLifecycle {
-    /// Returns true when a listened inbound voice note must vanish now.
+    /// Ses İzi stays until the chat retention expires. Listening never destroys it.
     public static func shouldDestruct(
         rule: VoiceDestructRule,
         isInbound: Bool,
         listened: Bool,
         userStartedReply: Bool
     ) -> Bool {
-        guard isInbound, listened else { return false }
-        switch rule {
-        case .afterListenThenReply: return userStartedReply
-        case .immediatelyAfterListen: return true
-        case .standardTTL: return false
-        }
+        _ = rule
+        _ = isInbound
+        _ = listened
+        _ = userStartedReply
+        return false
     }
 }
 
@@ -77,36 +76,6 @@ public enum PINHasher {
 
     public static func randomSalt() -> Data {
         Data((0..<16).map { _ in UInt8.random(in: 0...255) })
-    }
-}
-
-public enum DuressDecision: Equatable, Sendable {
-    case unlock
-    case silentWipe
-    case reject
-}
-
-public enum DuressPIN {
-    public static func evaluate(
-        entered: String,
-        unlockHash: Data?,
-        unlockSalt: Data?,
-        duressHash: Data?,
-        duressSalt: Data?
-    ) -> DuressDecision {
-        if let duressHash, let duressSalt {
-            let candidate = PINHasher.hash(pin: entered, salt: duressSalt)
-            if ConstantTime.equal(candidate, duressHash) {
-                return .silentWipe
-            }
-        }
-        if let unlockHash, let unlockSalt {
-            let candidate = PINHasher.hash(pin: entered, salt: unlockSalt)
-            if ConstantTime.equal(candidate, unlockHash) {
-                return .unlock
-            }
-        }
-        return .reject
     }
 }
 
