@@ -266,7 +266,7 @@
 		A11CE00B5C8EE0015A8E000B = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = KODEBroadcast.entitlements; sourceTree = "<group>"; };
 		A11CE00C5C8EE0015A8E000C = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = KODEBroadcast.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		A11CE0195C8EE0015A8E0019 = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = TestFlight.xcconfig; path = Config/TestFlight.xcconfig; sourceTree = "<group>"; };
-		3E3F79C3136256D57E81D7BC = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = GIPHY.xcconfig; path = Config/GIPHY.xcconfig; sourceTree = "<group>"; };
+		3E3F79C3136256D57E81D7BC = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = KLIPY.xcconfig; path = Config/KLIPY.xcconfig; sourceTree = "<group>"; };
 
 
 		A11CE0025C8EE0015A8E0002 = {isa = PBXBuildFile; fileRef = A11CE0015C8EE0015A8E0001; };

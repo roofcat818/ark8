@@ -1350,7 +1350,7 @@ struct GIFDrawer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            TextField("GIF ara", text: $query)
+            TextField("Search KLIPY", text: $query)
                 .textInputAutocapitalization(.never)
                 .submitLabel(.search)
                 .onSubmit {
@@ -1363,7 +1363,7 @@ struct GIFDrawer: View {
                         if loading {
                             ProgressView()
                         } else {
-                            Text(GiphyClient.shared.isConfigured ? "GIF bulunamadı" : "GIF şu an kullanılamıyor")
+                            Text(KlipyClient.shared.isConfigured ? "GIF bulunamadı" : "GIF şu an kullanılamıyor")
                                 .font(.footnote)
                                 .foregroundStyle(model.palette.secondary)
                         }
@@ -1379,7 +1379,7 @@ struct GIFDrawer: View {
                 }
             }
             .frame(maxHeight: 220)
-            GiphyAttributionMark()
+            KlipyAttributionMark()
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(12)
@@ -1463,9 +1463,6 @@ struct GIFBubble: View {
             }
             .task(id: key) {
                 creator = nil
-                guard let ref = GIFProxy.ref(in: key) else { return }
-                _ = await GiphyClient.shared.mediaURL(for: ref)
-                creator = GiphyClient.shared.creator(for: ref.id)
             }
     }
 }
@@ -1563,7 +1560,7 @@ struct AnimatedGIFView: View {
         }
         if retryable {
             Button {
-                if let ref = GIFProxy.ref(in: url) { GiphyClient.shared.forget(ref.id) }
+                if let ref = GIFProxy.pendingRef(in: url) { KlipyClient.shared.forget(ref.slug) }
                 failed = false
                 attempt += 1
             } label: {

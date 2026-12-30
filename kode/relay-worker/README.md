@@ -20,14 +20,14 @@ New routes:
 - `GET /v1/ws` — hibernatable WebSocket for instant envelopes, presence, call signals, and call media
 - `POST /v1/turn-credentials` — short-lived Cloudflare Realtime TURN ICE servers
 - `POST /v1/sfu/status|join|push|pull|renegotiate|close|leave|roster|camera` — signed SFU proxy; Durable Object roster per room
-- `GET /v1/gifs`, `GET /v1/gif`, `GET /v1/gif/giphy/*` — retired (410). The app talks to GIPHY directly.
+- `GET /v1/gifs`, `GET /v1/gif`, `GET /v1/gif/giphy/*` — retired (410). The app talks to KLIPY directly.
 - `POST /v1/world/report` — content reports. Optional `scope`: `world` (default), `feed` (friends feed post/story id) or `user` (identity hex)
 - `POST /v1/feed/put|get|list` — signed R2 ciphertext store for KODE Feed (Worker never sees plaintext)
 - `POST /v1/alan/put|take` — RAM-only Alan invite cards, 24 h TTL
 
 `ALLOWED_COUNTRIES` defaults to `TR`. Empty means allow all. Non-matching `request.cf.country` gets HTTP 451 `region_not_allowed`, except `/health`. Create R2 bucket `kode-feed` and bind it as `FEED_BUCKET` before deploy.
 
-SFU secrets: `SFU_APP_ID`, `SFU_APP_TOKEN`. Missing secrets return `sfu_unavailable` and clients keep the P2P path. No GIPHY key lives on the Worker; the app reads `GIPHY_API_KEY` from `kode/ios/Config/GIPHY.xcconfig`.
+SFU secrets: `SFU_APP_ID`, `SFU_APP_TOKEN`. Missing secrets return `sfu_unavailable` and clients keep the P2P path. No KLIPY key lives on the Worker; the app reads `KLIPY_API_KEY` from `kode/ios/Config/KLIPY.xcconfig`.
 
 Mutating routes and `/v1/ws` require the client's Ed25519 identity signature:
 

@@ -1,0 +1,10 @@
+// KLIPY client API key used by the iOS app for direct search, trending and GIF lookup.
+// Info.plist exposes it as KLIPYAPIKey = $(KLIPY_API_KEY).
+//
+// Set the key in the untracked file Config/KLIPY.local.xcconfig (see KLIPY.local.xcconfig.example):
+//   KLIPY_API_KEY = <your key>
+// or pass KLIPY_API_KEY=<your key> on the xcodebuild command line.
+// Do not commit the real key. Leave empty to disable the GIF picker.
+KLIPY_API_KEY =
+
+#include? "KLIPY.local.xcconfig"

@@ -1,5 +1,5 @@
 /**
- * GIPHY is called directly by the iOS app (developers.giphy.com/docs/api, "Prohibited Integration Practices").
+ * KLIPY is called directly by the iOS app. Legacy GIPHY proxy routes stay retired.
  * The relay no longer searches, proxies or caches GIF media. The legacy routes answer 410 Gone.
  */
 export const GIPHY_ROUTE_PREFIX = "/v1/gif/giphy/";

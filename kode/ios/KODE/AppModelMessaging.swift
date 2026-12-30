@@ -97,7 +97,7 @@ extension AppModel {
     }
 
     func fetchGIFs(query: String) async -> [GIFItem] {
-        await GiphyClient.shared.search(query).map(GIFItem.init)
+        await KlipyClient.shared.search(query, customerID: kodeID).map(GIFItem.init)
     }
 
     func attachLinkPreview(url: String, text: String, contact: Contact, replyTo: String?) async {

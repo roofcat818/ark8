@@ -426,7 +426,7 @@ final class GIFLoader {
         let task = Task<GIFAnimation?, Never> {
             var target = url
             if let ref {
-                guard let media = await GiphyClient.shared.mediaURL(for: ref), let direct = URL(string: media) else { return nil }
+                guard let media = await KlipyClient.shared.mediaURL(for: ref), let direct = URL(string: media) else { return nil }
                 target = direct
             }
             guard let (data, response) = try? await session.data(from: target),

@@ -70,7 +70,7 @@ export const LEGAL_DOCS: Record<string, LegalDoc> = {
         [
           "Cloudflare: Sunucu, depolama ve arama altyapımız Cloudflare üzerinde çalışır. Cloudflare bağlantı sırasında IP adresini işler.",
           "Apple: Bildirimler ve uygulama dağıtımı Apple üzerinden yapılır.",
-          "GIPHY: GIF aradığında veya bir GIF görüntülediğinde cihazın doğrudan GIPHY'ye bağlanır. Bu sırada IP adresin, arama terimin ve görüntülenen GIF GIPHY'ye iletilir. GIPHY'nin kendi gizlilik politikası geçerlidir.",
+          "KLIPY: GIF aradığında veya bir GIF görüntülediğinde cihazın doğrudan KLIPY'ye bağlanır. Bu sırada IP adresin, arama terimin ve görüntülenen GIF KLIPY'ye iletilir. KLIPY'nin kendi gizlilik politikası geçerlidir.",
           "Spotify: Spotify'ı bağlarsan uygulama yalnızca o an çalan parçayı okur. Spotify erişim anahtarları cihazının anahtar zincirinde tutulur. Parça bilgisi seçtiğin kişilere uçtan uca şifreli gönderilir. Albüm kapağı için Spotify'a doğrudan istek yapılır. Bağlantıyı Müzik ayarlarından istediğin zaman kesebilirsin.",
           "Apple Music: Seçersen cihazında çalan parça okunur ve aynı şekilde şifreli paylaşılır.",
           "Müzik bağlantısı paylaşırsan bağlantı, başlık bilgisini almak için sunucumuz üzerinden ilgili hizmete (Spotify, YouTube veya Apple Music) iletilir.",
@@ -153,7 +153,7 @@ export const LEGAL_DOCS: Record<string, LegalDoc> = {
         "Aktarım",
         [
           "Veriler, hizmetin sunulması için altyapı sağlayıcımız Cloudflare'e ve bildirimler için Apple'a aktarılır. Bu sağlayıcıların sunucuları yurt dışında bulunabilir. Aktarımlar KVKK m. 9'a uygun olarak yapılır.",
-          "GIPHY ve Spotify gibi isteğe bağlı özellikleri kullandığında cihazın bu hizmetlere doğrudan bağlanır. Ayrıntılar Gizlilik Politikası'ndadır.",
+          "KLIPY ve Spotify gibi isteğe bağlı özellikleri kullandığında cihazın bu hizmetlere doğrudan bağlanır. Ayrıntılar Gizlilik Politikası'ndadır.",
           "Yetkili kamu kurum ve kuruluşlarına yalnızca hukuken zorunlu olduğunda bilgi verilir. Uçtan uca şifreli içerikleri çözemeyiz."
         ]
       ],
@@ -226,7 +226,7 @@ export const LEGAL_DOCS: Record<string, LegalDoc> = {
       [
         "Üçüncü taraf hizmetler",
         [
-          "GIPHY ve Spotify gibi hizmetler kendi koşullarına tabidir. KODE bu hizmetlerin resmi uygulaması değildir."
+          "KLIPY ve Spotify gibi hizmetler kendi koşullarına tabidir. KODE bu hizmetlerin resmi uygulaması değildir."
         ]
       ],
       [
@@ -317,7 +317,7 @@ export const LEGAL_DOCS: Record<string, LegalDoc> = {
         [
           "Cloudflare: our servers, storage and call infrastructure run on Cloudflare. Cloudflare processes your IP address when you connect.",
           "Apple: notifications and app distribution are handled by Apple.",
-          "GIPHY: when you search for or view a GIF, your device connects directly to GIPHY. Your IP address, search term and the GIF viewed are sent to GIPHY. GIPHY's own privacy policy applies.",
+          "KLIPY: when you search for or view a GIF, your device connects directly to KLIPY. Your IP address, search term and the GIF viewed are sent to KLIPY. KLIPY's own privacy policy applies.",
           "Spotify: if you connect Spotify, the app only reads the currently playing track. Spotify access tokens stay in your device's keychain. Track info is sent end-to-end encrypted to the people you choose. Album artwork is requested directly from Spotify. You can disconnect at any time in Music settings.",
           "Apple Music: if selected, the track playing on your device is read and shared encrypted in the same way.",
           "If you share a music link, our server passes that link to the relevant service (Spotify, YouTube or Apple Music) to fetch its title.",
@@ -400,7 +400,7 @@ export const LEGAL_DOCS: Record<string, LegalDoc> = {
         "Transfers",
         [
           "Data is transferred to our infrastructure provider Cloudflare and, for notifications, to Apple. Their servers may be outside Türkiye. Transfers are made in line with KVKK Art. 9.",
-          "When you use optional features such as GIPHY and Spotify, your device connects to those services directly. Details are in the Privacy Policy.",
+          "When you use optional features such as KLIPY and Spotify, your device connects to those services directly. Details are in the Privacy Policy.",
           "Information is given to competent public authorities only when legally required. We cannot decrypt end-to-end encrypted content."
         ]
       ],
@@ -473,7 +473,7 @@ export const LEGAL_DOCS: Record<string, LegalDoc> = {
       [
         "Third-party services",
         [
-          "Services such as GIPHY and Spotify are subject to their own terms. KODE is not an official app of those services."
+          "Services such as KLIPY and Spotify are subject to their own terms. KODE is not an official app of those services."
         ]
       ],
       [

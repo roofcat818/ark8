@@ -1,11 +1,12 @@
 # Lisans ve uyum notları (Build 34)
 
-## GIPHY
-- Uygulama GIPHY API'sine doğrudan bağlanır. Mesajlarda yalnızca GIF kimliği ve rendition adı taşınır; medya adresi gösterim anında GIPHY'den alınır ve değiştirilmeden yüklenir.
-- Anahtar: `ios/Config/GIPHY.local.xcconfig.example` dosyasını `ios/Config/GIPHY.local.xcconfig` olarak kopyalayıp `GIPHY_API_KEY` değerini girin. Bu dosya git'e girmez. Alternatif: `xcodebuild ... GIPHY_API_KEY=<anahtar>`.
-- Info.plist anahtarı: `GIPHYAPIKey = $(GIPHY_API_KEY)`.
-- Eski repoda açıkta kalan GIPHY anahtarı GIPHY geliştirici panelinden iptal edilmelidir.
-- Atıf logosu: `Assets.xcassets/PoweredByGiphy.imageset`, kaynak https://media.giphy.com/giphy-attribution-marks.zip (`Poweredby_640px-Black_HorizLogo.png`).
+## KLIPY
+- Uygulama KLIPY API'sine doğrudan bağlanır. Mesajlarda yalnızca GIF slug ve rendition adı taşınır; medya adresi gösterim anında KLIPY'den alınır ve değiştirilmeden yüklenir.
+- Arama ve trend istekleri `content_filter=high` kullanır. Reklam nesneleri (`type=ad`) gösterilmez.
+- Anahtar: `ios/Config/KLIPY.local.xcconfig.example` dosyasını `ios/Config/KLIPY.local.xcconfig` olarak kopyalayıp `KLIPY_API_KEY` değerini girin. Bu dosya git'e girmez. Alternatif: `xcodebuild ... KLIPY_API_KEY=<anahtar>`.
+- Info.plist anahtarı: `KLIPYAPIKey = $(KLIPY_API_KEY)`.
+- Zorunlu atıf: GIF arama alanı yer tutucusu `Search KLIPY`. `Powered by KLIPY` işareti GIF çekmecesinde görünür.
+- Eski GIPHY mesajları doğrudan GIPHY medya adresinden oynatılmaya çalışılır; adres yoksa balon yeniden denenebilir şekilde boş kalır.
 - Relay'deki eski GIF rotaları 410 döner.
 
 ## Spotify

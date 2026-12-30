@@ -1,0 +1,2 @@
+// Copy to KLIPY.local.xcconfig (git-ignored) and fill in the KLIPY API key.
+KLIPY_API_KEY =

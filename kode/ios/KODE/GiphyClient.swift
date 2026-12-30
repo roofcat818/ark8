@@ -2,24 +2,24 @@ import Foundation
 import SwiftUI
 import KODECore
 
-/// Talks to GIPHY directly from the device. Nothing is written to disk.
+/// Talks to KLIPY directly from the device. Nothing is written to disk.
 @MainActor
-final class GiphyClient {
-    static let shared = GiphyClient()
+final class KlipyClient {
+    static let shared = KlipyClient()
 
     private let apiKey: String?
     private let session: URLSession
-    private var resolved: [String: (gif: GiphyGIF, at: Date)] = [:]
-    private var waiting: [String: [CheckedContinuation<GiphyGIF?, Never>]] = [:]
+    private var resolved: [String: (gif: KlipyGIF, at: Date)] = [:]
+    private var waiting: [String: [CheckedContinuation<KlipyGIF?, Never>]] = [:]
     private var flushScheduled = false
     private let memoryLifetime: TimeInterval = 10 * 60
 
     var isConfigured: Bool { apiKey != nil }
 
     private init() {
-        let raw = (Bundle.main.object(forInfoDictionaryKey: "GIPHYAPIKey") as? String)?
+        let raw = (Bundle.main.object(forInfoDictionaryKey: "KLIPYAPIKey") as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        apiKey = GiphyAPI.isUsableKey(raw) ? raw : nil
+        apiKey = KlipyAPI.isUsableKey(raw) ? raw : nil
         let config = URLSessionConfiguration.ephemeral
         config.urlCache = nil
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
@@ -27,30 +27,25 @@ final class GiphyClient {
         session = URLSession(configuration: config)
     }
 
-    func search(_ query: String) async -> [GiphyGIF] {
-        guard let apiKey, let url = GiphyAPI.searchURL(apiKey: apiKey, query: query) else { return [] }
+    func search(_ query: String, customerID: String?) async -> [KlipyGIF] {
+        guard let apiKey, let url = KlipyAPI.searchURL(apiKey: apiKey, query: query, customerID: customerID) else { return [] }
         let gifs = await fetch(url)
         remember(gifs)
         return gifs
     }
 
-    func creator(for id: String) -> String? {
-        guard let hit = resolved[id], !hit.gif.creator.isEmpty else { return nil }
-        return hit.gif.creator
+    /// Resolves a reference to the unmodified media URL KLIPY currently returns.
+    func mediaURL(for ref: KlipyRef) async -> String? {
+        await gif(slug: ref.slug)?.mediaURL(ref.rendition)
     }
 
-    /// Resolves a reference to the unmodified media URL GIPHY currently returns.
-    func mediaURL(for ref: GiphyRef) async -> String? {
-        await gif(id: ref.id)?.mediaURL(ref.rendition)
-    }
+    func forget(_ slug: String) { resolved[slug] = nil }
 
-    func forget(_ id: String) { resolved[id] = nil }
-
-    private func gif(id: String) async -> GiphyGIF? {
+    private func gif(slug: String) async -> KlipyGIF? {
         guard apiKey != nil else { return nil }
-        if let hit = resolved[id], Date().timeIntervalSince(hit.at) < memoryLifetime { return hit.gif }
+        if let hit = resolved[slug], Date().timeIntervalSince(hit.at) < memoryLifetime { return hit.gif }
         return await withCheckedContinuation { continuation in
-            waiting[id, default: []].append(continuation)
+            waiting[slug, default: []].append(continuation)
             guard !flushScheduled else { return }
             flushScheduled = true
             Task { @MainActor in
@@ -60,48 +55,46 @@ final class GiphyClient {
         }
     }
 
-    /// Batches lookups that arrive together into one Get GIFs by ID call.
     private func flush() async {
         flushScheduled = false
         let batch = waiting
         waiting = [:]
         guard let apiKey, !batch.isEmpty else { return }
-        let ids = Array(batch.keys)
-        var found: [String: GiphyGIF] = [:]
+        let slugs = Array(batch.keys)
+        var found: [String: KlipyGIF] = [:]
         var start = 0
-        while start < ids.count {
-            let chunk = Array(ids[start..<min(start + 100, ids.count)])
-            start += 100
-            guard let url = GiphyAPI.byIDsURL(apiKey: apiKey, ids: chunk) else { continue }
+        while start < slugs.count {
+            let chunk = Array(slugs[start..<min(start + 50, slugs.count)])
+            start += 50
+            guard let url = KlipyAPI.itemsURL(apiKey: apiKey, slugs: chunk) else { continue }
             let gifs = await fetch(url)
             remember(gifs)
-            for gif in gifs { found[gif.id] = gif }
+            for gif in gifs { found[gif.slug] = gif }
         }
-        for (id, continuations) in batch {
-            for continuation in continuations { continuation.resume(returning: found[id]) }
+        for (slug, continuations) in batch {
+            for continuation in continuations { continuation.resume(returning: found[slug]) }
         }
     }
 
-    private func remember(_ gifs: [GiphyGIF]) {
+    private func remember(_ gifs: [KlipyGIF]) {
         let now = Date()
         if resolved.count > 300 { resolved = resolved.filter { now.timeIntervalSince($0.value.at) < memoryLifetime } }
-        for gif in gifs { resolved[gif.id] = (gif, now) }
+        for gif in gifs { resolved[gif.slug] = (gif, now) }
     }
 
-    private func fetch(_ url: URL) async -> [GiphyGIF] {
+    private func fetch(_ url: URL) async -> [KlipyGIF] {
         guard let (data, response) = try? await session.data(from: url),
               let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return [] }
-        return GiphyAPI.parse(data)
+        return KlipyAPI.parse(data)
     }
 }
 
-/// Official GIPHY attribution mark from https://media.giphy.com/giphy-attribution-marks.zip.
-struct GiphyAttributionMark: View {
+/// KLIPY attribution shown wherever GIF results appear.
+struct KlipyAttributionMark: View {
     var body: some View {
-        Image("PoweredByGiphy")
-            .resizable()
-            .scaledToFit()
-            .frame(width: 150)
-            .accessibilityLabel("Powered by GIPHY")
+        Text("Powered by KLIPY")
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .accessibilityLabel("Powered by KLIPY")
     }
 }

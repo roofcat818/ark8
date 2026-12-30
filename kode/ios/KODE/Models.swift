@@ -501,17 +501,17 @@ struct GIFItem: Identifiable, Equatable {
     var title: String
     var creator: String = ""
 
-    init(_ gif: GiphyGIF) {
-        id = gif.id
-        previewUrl = gif.mediaURL(GiphyRef.defaultRendition) ?? ""
-        thumbUrl = gif.mediaURL("fixed_height_small") ?? ""
+    init(_ gif: KlipyGIF) {
+        id = gif.slug
+        previewUrl = gif.mediaURL(KlipyRef.defaultRendition) ?? ""
+        thumbUrl = gif.thumbURL ?? ""
         title = gif.title
-        creator = gif.creator
+        creator = ""
     }
 
-    /// Stored in the message: only the GIPHY id and rendition name.
+    /// Stored in the message: only the KLIPY slug and rendition name.
     var sendURL: String {
-        previewUrl.isEmpty ? "" : GiphyRef(id: id).messageText
+        previewUrl.isEmpty ? "" : KlipyRef(slug: id).messageText
     }
 
     var thumbURL: String { thumbUrl.isEmpty ? previewUrl : thumbUrl }

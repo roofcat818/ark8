@@ -39,5 +39,6 @@ Thumbs.db
 *.log
 npm-debug.log*
 
-# Local GIPHY key
+# Local GIF API keys
 kode/ios/Config/GIPHY.local.xcconfig
+kode/ios/Config/KLIPY.local.xcconfig

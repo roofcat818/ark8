@@ -4,4 +4,4 @@ KODE_APP_BUNDLE_ID = app.kode.messenger.R2LHCCP78B
 KODE_BROADCAST_BUNDLE_ID = app.kode.messenger.R2LHCCP78B.broadcast
 KODE_APP_GROUP = group.app.kode.messenger.R2LHCCP78B
 KODE_LINK_HOST = k.kode-relay.workers.dev
-#include "GIPHY.xcconfig"
+#include "KLIPY.xcconfig"

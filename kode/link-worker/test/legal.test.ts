@@ -24,10 +24,11 @@ describe("legal pages", () => {
     expect(await head.text()).toBe("");
   });
 
-  it("states zero tolerance and the GIPHY disclosure", async () => {
+  it("states zero tolerance and the KLIPY disclosure", async () => {
     const terms = await (await worker.fetch(new Request("https://k.test/en/terms"), {})).text();
     expect(terms).toContain("zero tolerance for objectionable content and abusive users");
     const privacy = await (await worker.fetch(new Request("https://k.test/gizlilik"), {})).text();
-    expect(privacy).toContain("GIPHY");
+    expect(privacy).toContain("KLIPY");
+    expect(privacy).not.toContain("GIPHY");
   });
 });
