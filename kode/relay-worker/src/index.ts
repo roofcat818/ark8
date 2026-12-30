@@ -214,6 +214,7 @@ export default {
 
     const isWs = request.headers.get("Upgrade")?.toLowerCase() === "websocket" && path === "/v1/ws";
     const isTurn = request.method === "POST" && path === "/v1/turn-credentials";
+    const isKlipyKey = request.method === "POST" && path === "/v1/klipy/key";
     const isSfu = request.method === "POST" && SFU_PATHS.has(path);
     const isFeed = request.method === "POST" && FEED_PATHS.has(path);
     const isWorld = request.method === "POST" && WORLD_PATHS.has(path);
@@ -221,7 +222,7 @@ export default {
     const isAccount = request.method === "POST" && (path === "/v1/account/lookup" || path === "/v1/account/password" || path === "/v1/account/delete" || path === "/v1/account/privacy" || path === "/v1/account/backup/put" || path === "/v1/account/backup/get" || path === "/v1/account/backup/delete");
     const isVoip = request.method === "POST" && (path === "/v1/voip/register" || path === "/v1/voip/wake");
     const isPush = request.method === "POST" && PUSH_PATHS.has(path);
-    if (!isHub && !isTurn && !isSfu && !isFeed && !isWorld && !isAccount && !isVoip && !isPush) {
+    if (!isHub && !isTurn && !isKlipyKey && !isSfu && !isFeed && !isWorld && !isAccount && !isVoip && !isPush) {
       return new Response(null, { status: 404, headers: { "cache-control": "no-store" } });
     }
 
@@ -241,6 +242,13 @@ export default {
       if (!(await allowTurn(env, auth.identity, ipKey))) return json(429, { ok: false, c: "rate_limited" });
       const minted = await mintTurnCredentials(env);
       return jsonBody(200, { ok: true, iceServers: minted.iceServers, turn: minted.turn, ttl: 3600 });
+    }
+
+    if (isKlipyKey) {
+      if (!(await allowIdentity(env, auth.identity))) return json(429, { ok: false, c: "rate_limited" });
+      const key = env.KLIPY_API_KEY?.trim() ?? "";
+      if (!key) return json(503, { ok: false, c: "klipy_unavailable" });
+      return jsonBody(200, { ok: true, key, ttl: 43_200 });
     }
 
     if (isSfu) {

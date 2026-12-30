@@ -1363,7 +1363,7 @@ struct GIFDrawer: View {
                         if loading {
                             ProgressView()
                         } else {
-                            Text(KlipyClient.shared.isConfigured ? "GIF bulunamadı" : "GIF şu an kullanılamıyor")
+                            Text(items.isEmpty && !KlipyClient.shared.isConfigured ? "GIF şu an kullanılamıyor" : "GIF bulunamadı")
                                 .font(.footnote)
                                 .foregroundStyle(model.palette.secondary)
                         }
@@ -1431,7 +1431,8 @@ struct GIFDrawer: View {
         searchSeq += 1
         let seq = searchSeq
         loading = true
-        let result = await model.fetchGIFs(query: q)
+        let ready = await KlipyClient.shared.prepare()
+        let result = ready ? await model.fetchGIFs(query: q) : []
         guard seq == searchSeq else { return }
         loading = false
         guard !Task.isCancelled else { return }

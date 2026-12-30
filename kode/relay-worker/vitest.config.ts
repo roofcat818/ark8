@@ -10,6 +10,7 @@ export default defineConfig({
           ALLOW_DEBUG_STATS: "1",
           TEST_NO_KEEPALIVE: "1",
           ALLOWED_COUNTRIES: "TR",
+          KLIPY_API_KEY: "test-klipy-key",
         },
       },
     }),

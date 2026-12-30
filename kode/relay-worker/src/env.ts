@@ -13,6 +13,7 @@ export interface Env {
   TURN_KEY_API_TOKEN?: string;
   SFU_APP_ID?: string;
   SFU_APP_TOKEN?: string;
+  KLIPY_API_KEY?: string;
   KODE_PUBLIC_BASE?: string;
   ALLOW_DEBUG_STATS?: string;
   TEST_NO_KEEPALIVE?: string;

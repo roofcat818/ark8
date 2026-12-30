@@ -19,6 +19,7 @@ if [[ ! -f "$APP_STORE_CONNECT_KEY_PATH" ]]; then
   exit 1
 fi
 
+# An empty KLIPY_API_KEY is valid. The app fetches the key from the relay at runtime.
 ./scripts/bump-build-number.sh
 
 # Automatic signing + ASC API key lets Xcode create the App IDs,
