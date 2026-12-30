@@ -373,6 +373,43 @@ final class KODEAppTests: XCTestCase {
     }
 
     @MainActor
+    func testAlanCoverFillUsesRealWidthAtPhoneAndPadSizes() {
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 80, height: 20)).image { ctx in
+            UIColor.white.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 80, height: 20))
+        }
+        for width in [375, 393, 430, 768] as [CGFloat] {
+            let host = UIHostingController(rootView: AlanCoverFill(image: image).frame(width: width))
+            let size = host.sizeThatFits(in: CGSize(width: width, height: 4000))
+            XCTAssertEqual(size.width, width, accuracy: 1, "Kapak \(width) genişliğini doldurmalı")
+            XCTAssertEqual(size.height, width / 2, accuracy: 1, "Kapak yüksekliği genişliğin yarısı olmalı")
+        }
+    }
+
+    @MainActor
+    func testAlanDisplayNameKeepsItsFullLineHeight() {
+        let font = UIFont(name: "BricolageGrotesque-Bold", size: 20)
+        XCTAssertNotNil(font)
+        guard let font else { return }
+        let text = "NemoyuArıyoruz" as NSString
+        let bounds = text.boundingRect(
+            with: CGSize(width: 320, height: 80),
+            options: [.usesLineFragmentOrigin, .usesFontLeading],
+            attributes: [.font: font],
+            context: nil
+        )
+        XCTAssertGreaterThanOrEqual(bounds.height, font.ascender - font.descender - 1)
+        let host = UIHostingController(
+            rootView: Text("NemoyuArıyoruz")
+                .font(KozFont.display(20))
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 4)
+        )
+        let size = host.sizeThatFits(in: CGSize(width: 320, height: 200))
+        XCTAssertGreaterThanOrEqual(size.height, bounds.height + 3)
+    }
+
+    @MainActor
     func testAlanRoomKeepsTabBarVisible() {
         let model = AppModel()
         model.selectedTab = 3

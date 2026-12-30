@@ -3,6 +3,37 @@ import UIKit
 import PhotosUI
 import KODECore
 
+/// Kapak genişliği yerleşimi belirler. Görüntü 2:1 kutuyu doldurur ve kırpılır.
+struct AlanCoverFill<Placeholder: View>: View {
+    var image: UIImage?
+    @ViewBuilder var placeholder: () -> Placeholder
+
+    var body: some View {
+        Color.clear
+            .aspectRatio(2, contentMode: .fit)
+            .frame(maxWidth: .infinity)
+            .overlay {
+                if let image {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    placeholder()
+                }
+            }
+            .clipped()
+    }
+}
+
+extension AlanCoverFill where Placeholder == LinearGradient {
+    init(image: UIImage?) {
+        self.image = image
+        self.placeholder = {
+            LinearGradient(colors: [Koz.raised, Koz.surface, Koz.ink], startPoint: .topLeading, endPoint: .bottomTrailing)
+        }
+    }
+}
+
 struct AlanlarView: View {
     var body: some View {
         AlanCanliSahneView()
@@ -795,12 +826,7 @@ struct AlanDetailView: View {
     private func alanHeaderBanner(_ alan: KodeAlan) -> some View {
         VStack(spacing: 0) {
             if let image = model.displayedAlanCoverImage(alan) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(maxWidth: .infinity)
-                    .aspectRatio(2, contentMode: .fit)
-                    .clipped()
+                AlanCoverFill(image: image)
                     .overlay(alignment: .bottom) {
                         LinearGradient(colors: [.clear, model.palette.surface], startPoint: .top, endPoint: .bottom)
                             .frame(height: 48)
@@ -2067,21 +2093,9 @@ extension AlanSettingsView {
         let preview = previewAlan(alan)
         return VStack(spacing: 0) {
             ZStack(alignment: .bottom) {
-                Group {
-                    if let coverJPEG = pendingCoverPreview(alan), let image = UIImage(data: coverJPEG) {
-                        Image(uiImage: image)
-                            .resizable()
-                            .scaledToFill()
-                    } else {
-                        LinearGradient(colors: [Koz.raised, Koz.surface, Koz.ink], startPoint: .topLeading, endPoint: .bottomTrailing)
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                .aspectRatio(2, contentMode: .fit)
-                .clipped()
+                AlanCoverFill(image: pendingCoverPreview(alan).flatMap { UIImage(data: $0) })
                 LinearGradient(colors: [.clear, Koz.surface.opacity(0.7), Koz.ink], startPoint: .center, endPoint: .bottom)
             }
-            .aspectRatio(2, contentMode: .fit)
             AlanFramedAvatar(alan: preview, size: 84)
                 .offset(y: -28)
                 .padding(.bottom, -20)
@@ -2357,23 +2371,14 @@ extension AlanSettingsView {
     private func alanCoverCard(_ alan: KodeAlan) -> some View {
         KODEGroupedCard(title: "Kapak fotoğrafı") {
             VStack(spacing: 12) {
-                Group {
-                    if let coverJPEG, let image = UIImage(data: coverJPEG) {
-                        Image(uiImage: image)
-                            .resizable()
-                            .scaledToFill()
-                    } else {
-                        ZStack {
-                            Koz.raised
-                            Text("Kapak yok")
-                                .font(KODEType.caption)
-                                .foregroundStyle(model.palette.secondary)
-                        }
+                AlanCoverFill(image: coverJPEG.flatMap { UIImage(data: $0) }) {
+                    ZStack {
+                        Koz.raised
+                        Text("Kapak yok")
+                            .font(KODEType.caption)
+                            .foregroundStyle(model.palette.secondary)
                     }
                 }
-                .frame(maxWidth: .infinity)
-                .aspectRatio(2, contentMode: .fit)
-                .clipped()
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 if isAdmin {
                     PhotosPicker(selection: $coverPickerItem, matching: .images) {

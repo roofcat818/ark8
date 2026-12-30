@@ -1505,6 +1505,7 @@ struct AlanGenelBakisSheet: View {
                     .padding(.horizontal, 16)
                     .offset(y: -22)
                     .padding(.bottom, -10)
+                    .zIndex(1)
                 VStack(alignment: .leading, spacing: 18) {
                     roomsSection
                     membersSection
@@ -1557,18 +1558,13 @@ struct AlanGenelBakisSheet: View {
     }
 
     private var coverBanner: some View {
-        let height: CGFloat = 152
-        return ZStack(alignment: .topTrailing) {
-            if let image = model.displayedAlanCoverImage(liveAlan) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(maxWidth: .infinity)
-                    .aspectRatio(2, contentMode: .fit)
-                    .clipped()
-            } else {
-                LinearGradient(colors: [Koz.raised, Koz.surface, Koz.ink], startPoint: .topLeading, endPoint: .bottomTrailing)
-            }
+        ZStack(alignment: .topTrailing) {
+            AlanCoverFill(image: model.displayedAlanCoverImage(liveAlan))
+            LinearGradient(
+                colors: [.black.opacity(0.28), .clear],
+                startPoint: .top,
+                endPoint: .center
+            )
             LinearGradient(
                 colors: [.clear, Koz.surface.opacity(0.55), Koz.surface],
                 startPoint: .center,
@@ -1579,7 +1575,6 @@ struct AlanGenelBakisSheet: View {
                 .padding(.trailing, 12)
                 .shadow(color: .black.opacity(0.45), radius: 6, y: 1)
         }
-        .frame(height: height)
         .clipShape(
             UnevenRoundedRectangle(
                 topLeadingRadius: 20,
@@ -1614,6 +1609,8 @@ struct AlanGenelBakisSheet: View {
                         .font(KozFont.display(20))
                         .foregroundStyle(Koz.paper)
                         .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 4)
                     Text(liveAlan.detail.isEmpty ? "\(liveAlan.chatRooms.count) oda · \(liveAlan.members.count) üye · \(seatedTotal) kişi masada" : liveAlan.detail)
                         .font(KozFont.body(12, relativeTo: .caption))
                         .foregroundStyle(Koz.muted)
