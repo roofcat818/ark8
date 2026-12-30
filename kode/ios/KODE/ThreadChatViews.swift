@@ -134,7 +134,6 @@ struct ThreadChatScreen: View {
                 if showDrawer {
                     EmojiStickerDrawer(onEmoji: { emoji in
                         draftBridge.append(emoji)
-                        showDrawer = false
                     })
                 }
                 if showStickerDrawer {
@@ -382,6 +381,10 @@ struct ThreadChatScreen: View {
                         .background(model.palette.elevated)
                         .clipShape(Capsule())
                 }
+            }
+            .onTapGesture(count: 2) {
+                model.reactThread(message, emoji: "❤️")
+                KODEHaptics.soft()
             }
             .onLongPressGesture {
                 KODEHaptics.soft()

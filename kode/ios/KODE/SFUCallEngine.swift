@@ -237,6 +237,11 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
     func setScreenShareEnabled(_ enabled: Bool) async -> Bool {
         if enabled {
             if cameraEnabled { _ = await setCameraEnabled(false) }
+            // Claim the single screen slot before publishing. A second sharer is
+            // refused here, before any renegotiation, so two devices cannot share at once.
+            guard await SFUClient.setCamera(room: room, on: false, screenShare: true) else {
+                return false
+            }
             screenPublishReady = false
             startScreenTrack()
             screenEnabled = true
@@ -253,18 +258,12 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
             attachSenderCryptors()
             guard e2eeReady else {
                 screenEnabled = false
-                return false
-            }
-            // Advertise the share only after the screen track is published, so the
-            // viewer does not open a loading screen and renegotiate against a missing track.
-            guard await SFUClient.setCamera(room: room, on: false, screenShare: true) else {
-                screenEnabled = false
-                screenPublishReady = false
                 _ = await SFUClient.setCamera(room: room, on: false, screenShare: false)
                 return false
             }
             screenPublishReady = true
             startScreenCapture()
+            audioTrack?.isEnabled = !muted
             return true
         }
         screenPublishReady = false

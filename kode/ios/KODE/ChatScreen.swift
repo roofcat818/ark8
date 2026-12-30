@@ -393,7 +393,6 @@ struct ChatScreen: View {
         VStack(spacing: 0) {
             if showDrawer { EmojiStickerDrawer(onEmoji: { emoji in
                 draftBridge.append(emoji)
-                showDrawer = false
             }) }
             if showStickerDrawer {
                 SparkStickerPickerDrawer(onSparkSticker: { sticker in

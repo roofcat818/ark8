@@ -396,6 +396,8 @@ extension AppModel {
                 self.callScreenOn = false
                 self.noteScreenShareSession()
                 self.webrtcLocalTrack = nil
+                self.sfu.muted = self.callMuted
+                self.webrtc.muted = self.callMuted
                 if !self.usingSFU {
                     self.sendWebRTCSignal(type: "screen", cameraOn: false)
                 }
@@ -423,7 +425,12 @@ extension AppModel {
                     self.callCameraOn = false
                     self.webrtcLocalTrack = nil
                     self.noteScreenShareSession()
+                    self.sfu.muted = self.callMuted
                     self.noteCallVideoChanged()
+                } else if self.sfuRoster?.participants.contains(where: {
+                    $0.screenShare && $0.identity != self.localCallIdentity && $0.identity != self.kodeID
+                }) == true {
+                    self.toast = "Şu anda başka biri ekran paylaşıyor"
                 } else {
                     self.toast = "Ekran paylaşımı başlatılamadı"
                 }

@@ -1093,7 +1093,6 @@ struct AlanRoomChatScreen: View {
                     if showDrawer {
                         EmojiStickerDrawer(onEmoji: { emoji in
                             draftBridge.append(emoji)
-                            showDrawer = false
                         })
                     }
                     if showStickerDrawer {
@@ -1445,10 +1444,21 @@ struct AlanRoomChatScreen: View {
                 if message.outgoing && message.status == .failed {
                     KozRetryButton { model.retryFailed(message) }
                 }
+                if let reaction = message.reaction, !ChatTimeline.isLightning(message) {
+                    KODEEmojiReaction(reaction: reaction, id: message.id)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Koz.raised)
+                        .clipShape(Capsule())
+                }
             }
             Spacer(minLength: 12)
         }
         .padding(.vertical, collapsed ? 2 : 8)
+        .onTapGesture(count: 2) {
+            model.reactThread(message, emoji: "❤️")
+            KODEHaptics.soft()
+        }
         .contextMenu {
             Button("Yanıtla") { replyTo = message }
             if model.canPinThread(threadID) {
