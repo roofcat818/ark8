@@ -174,6 +174,52 @@ final class KODEAppTests: XCTestCase {
         XCTAssertEqual(collapsed[0].text, "Ekran görüntüsü alındı ×4")
     }
 
+    @MainActor
+    func testStoryInviteCardRendersWithAppModelEnvironment() {
+        let model = AppModel()
+        let card = KozStoryInviteCard(
+            name: "Deneme Alan",
+            members: 3,
+            rooms: 2,
+            icon: nil,
+            character: .minder,
+            cardStyle: .minderCushion,
+            frameStyle: .minderLips,
+            note: "Hikâye daveti",
+            tileAsset: nil
+        )
+        let jpeg = KozStoryInviteRenderer.jpeg(card: card, model: model)
+        XCTAssertNotNil(jpeg)
+        XCTAssertGreaterThan(jpeg?.count ?? 0, 8_000)
+        XCTAssertEqual(jpeg?.prefix(2), Data([0xFF, 0xD8]))
+    }
+
+    func testFailedRosterResponseIsNotTreatedAsEmptyRoom() {
+        XCTAssertNil(SFUClient.decodeRosterResponse(nil, room: "oda"))
+        XCTAssertNil(SFUClient.decodeRosterResponse(["ok": false, "c": "rate_limited"], room: "oda"))
+        XCTAssertNil(SFUClient.decodeRosterResponse(["ok": true], room: "oda"))
+        XCTAssertNil(SFUClient.decodeRosterResponse(["ok": true, "roster": "bozuk"], room: "oda"))
+        let good: [String: Any] = [
+            "ok": true,
+            "roster": [
+                "room": "oda",
+                "participants": [[
+                    "identity": "abc",
+                    "sessionId": "sess",
+                    "cameraOn": false,
+                    "screenShare": true,
+                    "tracks": [],
+                ]],
+                "cameras": 0,
+                "epoch": 2,
+            ],
+        ]
+        let decoded = SFUClient.decodeRosterResponse(good, room: "oda")
+        XCTAssertEqual(decoded?.participants.count, 1)
+        XCTAssertEqual(decoded?.participants.first?.screenShare, true)
+        XCTAssertEqual(decoded?.epoch, 2)
+    }
+
     func testDuressDecision() {
         let salt = PINHasher.randomSalt()
         let hash = PINHasher.hash(pin: "1357", salt: salt)

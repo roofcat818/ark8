@@ -508,19 +508,12 @@ struct KozAlanStoryInviteView: View {
         let canvas = CGSize(width: 360, height: 640)
         let ratio = canvas.width / max(1, stageSize.width)
         let shift = clampedShift(ratio: ratio, canvas: canvas)
-        let content = ZStack {
-            KozStoryInviteBackdrop(character: card.character)
-            card
-                .rotationEffect(.degrees(-3))
-                .offset(x: shift.width, y: shift.height)
-        }
-        .frame(width: canvas.width, height: canvas.height)
-        .clipped()
-        .environment(\.sakalReduceMotion, true)
-        let renderer = ImageRenderer(content: content)
-        renderer.scale = 3
-        renderer.isOpaque = true
-        return renderer.uiImage?.jpegData(compressionQuality: 0.85)
+        return KozStoryInviteRenderer.jpeg(
+            card: card,
+            model: model,
+            canvas: canvas,
+            shift: shift
+        )
     }
 
     private func clampedShift(ratio: CGFloat, canvas: CGSize) -> CGSize {
@@ -594,6 +587,31 @@ struct KozStoryInviteBackdrop: View {
             RadialGradient(colors: [Koz.ember.opacity(0.28), .clear], center: UnitPoint(x: 0.7, y: 0.1), startRadius: 0, endRadius: 360)
             LinearGradient(colors: [Koz.ink.opacity(0.2), Koz.ink.opacity(0.95)], startPoint: .center, endPoint: .bottom)
         }
+    }
+}
+
+enum KozStoryInviteRenderer {
+    @MainActor
+    static func jpeg(
+        card: KozStoryInviteCard,
+        model: AppModel,
+        canvas: CGSize = CGSize(width: 360, height: 640),
+        shift: CGSize = .zero
+    ) -> Data? {
+        let content = ZStack {
+            KozStoryInviteBackdrop(character: card.character)
+            card
+                .rotationEffect(.degrees(-3))
+                .offset(x: shift.width, y: shift.height)
+        }
+        .frame(width: canvas.width, height: canvas.height)
+        .clipped()
+        .environment(\.sakalReduceMotion, true)
+        .environmentObject(model)
+        let renderer = ImageRenderer(content: content)
+        renderer.scale = 3
+        renderer.isOpaque = true
+        return renderer.uiImage?.jpegData(compressionQuality: 0.85)
     }
 }
 
