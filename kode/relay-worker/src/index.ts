@@ -63,6 +63,7 @@ import { mintTurnCredentials } from "./turn";
 import { appleAppSiteAssociation, landingPage } from "./landing";
 import { normalizeUsername } from "./accounts";
 import { decodeBackupBlob, deleteVaultBackup, getVaultBackup, putVaultBackup } from "./vaultbackup";
+import { ensureWipeExceptCael } from "./wipe";
 
 export class RelayHubV4 extends RelayHubV3 {}
 export class CallRosterV4 extends CallRosterV3 {}
@@ -129,6 +130,11 @@ const HUB_PATHS = new Set([
 
 export default {
   async fetch(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
+    try {
+      await ensureWipeExceptCael(env);
+    } catch {
+      /* retry on the next request; the marker is written only after a finished wipe */
+    }
     const url = new URL(request.url);
     const path = url.pathname === "" ? "/" : url.pathname;
     const ipKey = ipBucketKey(request);
@@ -231,6 +237,9 @@ export default {
 
     const auth = await verifyRequestAuth(request, body);
     if (!auth.ok) return json(auth.status, { ok: false, c: auth.code });
+    if ((await wipeExceptCaelDone(env)) && !(await identityRegistered(env, auth.identity))) {
+      return json(401, { ok: false, c: "account_gone" });
+    }
 
     const nonce = request.headers.get("x-kode-nonce") ?? "";
     if (!nonces.remember(`${auth.identity}:${nonce}`, 5 * 60 * 1000)) {
@@ -880,6 +889,36 @@ async function dispatchAlertPush(
     }
   }
   return { sent, skipped };
+}
+
+let wipeDoneCache = false;
+
+async function wipeExceptCaelDone(env: Env): Promise<boolean> {
+  if (wipeDoneCache) return true;
+  const stub = env.ACCOUNTS.get(env.ACCOUNTS.idFromName("accounts"));
+  try {
+    const response = await stub.fetch("https://accounts/wipe-done", { method: "POST", body: "{}" });
+    const body = (await response.json()) as { done?: boolean };
+    wipeDoneCache = body.done === true;
+    return wipeDoneCache;
+  } catch {
+    return false;
+  }
+}
+
+async function identityRegistered(env: Env, identity: string): Promise<boolean> {
+  const stub = env.ACCOUNTS.get(env.ACCOUNTS.idFromName("accounts"));
+  try {
+    const response = await stub.fetch("https://accounts/exists", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-kode-identity": identity },
+      body: "{}",
+    });
+    const body = (await response.json()) as { exists?: boolean };
+    return body.exists === true;
+  } catch {
+    return true;
+  }
 }
 
 async function accountFetch(env: Env, request: Request, suffix: string, body: ArrayBuffer, identity: string): Promise<Response> {

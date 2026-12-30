@@ -169,6 +169,9 @@ enum AccountClient {
         let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         lastError = json?["c"] as? String
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if status == 401, lastError == "account_gone" {
+            NotificationCenter.default.post(name: Notification.Name("kode.accountGone"), object: nil)
+        }
         return (status, json)
     }
 }

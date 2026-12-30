@@ -10,8 +10,9 @@ struct ChatsListView: View {
     @State private var editingNickname = false
     @State private var showContacts = false
     @State private var showAddFriend = false
-    @State private var selectedContact: Contact?
+    @State private var selectedContactID: String?
     @State private var selectedGroupID: String?
+    @State private var showKodiChat = false
     var inHub = false
     @State private var localChatQuery = ""
     private var chatQuery: String { inHub ? model.chatsHubQuery : localChatQuery }
@@ -168,14 +169,12 @@ struct ChatsListView: View {
                 }
                 List {
                     if showsSparkHelperChat {
-                        NavigationLink {
-                            SparkHelperChatView()
+                        Button {
+                            showKodiChat = true
                         } label: {
                             sparkHelperRow
                         }
-                        .simultaneousGesture(TapGesture().onEnded {
-                            model.enterConversationChrome("bot")
-                        })
+                        .buttonStyle(.plain)
                         .listRowBackground(Color.clear)
                         .listRowInsets(EdgeInsets(top: KODESpace.sm, leading: 14, bottom: KODESpace.sm, trailing: 14))
                         .listRowSeparator(.hidden)
@@ -381,6 +380,26 @@ struct ChatsListView: View {
                     GroupChatScreen(groupID: id)
                 }
             }
+            .navigationDestination(isPresented: $showKodiChat) {
+                SparkHelperChatView()
+            }
+            .navigationDestination(isPresented: Binding(
+                get: { selectedContactID != nil && model.contacts.contains(where: { $0.id == selectedContactID }) },
+                set: { if !$0 { selectedContactID = nil } }
+            )) {
+                if let id = selectedContactID, let contact = model.contacts.first(where: { $0.id == id }) {
+                    ChatScreen(contact: contact, onLeave: { selectedContactID = nil })
+                        .id(contact.id)
+                }
+            }
+            .navigationDestination(isPresented: Binding(
+                get: { selectedGroupID != nil && model.groups.contains(where: { $0.id == selectedGroupID }) },
+                set: { if !$0 { selectedGroupID = nil } }
+            )) {
+                if let id = selectedGroupID {
+                    GroupChatScreen(groupID: id)
+                }
+            }
     }
 
     private func chatChip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
@@ -476,10 +495,9 @@ struct ChatsListView: View {
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
         .contentShape(Rectangle())
-        return NavigationLink { GroupChatScreen(groupID: group.id) } label: { label }
-            .simultaneousGesture(TapGesture().onEnded {
-                model.enterConversationChrome("thread:g:\(group.id)")
-            })
+        return Button {
+            selectedGroupID = group.id
+        } label: { label }
             .buttonStyle(.plain)
             .contextMenu {
                 Button(model.pinnedChatIDs.contains(thread) ? "Sabiti kaldır" : "Sabitle") {
@@ -545,15 +563,12 @@ struct ChatsListView: View {
     }
 
     private func chatRow(_ contact: Contact) -> some View {
-        NavigationLink {
-            ChatScreen(contact: contact)
+        Button {
+            selectedContactID = contact.id
         } label: {
             chatRowLabel(contact)
                 .padding(.leading, 60)
         }
-        .simultaneousGesture(TapGesture().onEnded {
-            model.enterConversationChrome("chat:\(contact.id)")
-        })
         .buttonStyle(.plain)
         .overlay(alignment: .leading) {
             KozAvatarLink(personID: contact.id, name: contact.shownName) {

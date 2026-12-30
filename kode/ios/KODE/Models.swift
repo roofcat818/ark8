@@ -482,7 +482,7 @@ enum AppThemeKind: String, Codable, CaseIterable {
     var turkishName: String {
         switch self {
         case .oled: return "Saf Siyah (OLED)"
-        case .graphite: return "Grafit Koyu"
+        case .graphite: return "Köz"
         case .slate: return "Gece Taşı (Slate)"
         case .paper: return "Kağıt Açık"
         case .surprise: return "Sürpriz"

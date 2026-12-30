@@ -252,6 +252,19 @@ extension AppModel {
         }
     }
 
+    /// Clears the local session only when the server says this account is gone.
+    /// A network failure leaves the session in place.
+    func confirmAccountStillExists() async {
+        guard onboarded else { return }
+        _ = await AccountClient.getBackup()
+        if AccountClient.lastError == "account_gone" { signOutIfAccountGone() }
+    }
+
+    func signOutIfAccountGone() {
+        guard onboarded, !signingOut else { return }
+        silentWipe(reinitialize: true)
+    }
+
     func signOut(allowSkipWhenRestorePending: Bool = false) async -> Bool {
         guard !signingOut else { return false }
         signingOut = true

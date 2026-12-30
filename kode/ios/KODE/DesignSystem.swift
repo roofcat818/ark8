@@ -503,7 +503,7 @@ struct KODECallControlVisual: View {
             ZStack(alignment: .topTrailing) {
                 Image(systemName: icon)
                     .font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(active ? Koz.onEmber : model.palette.text)
+                    .foregroundStyle(active ? Koz.onPaper : model.palette.text)
                     .frame(width: 52, height: 52)
                     .background(
                         active
@@ -981,11 +981,14 @@ struct KODESwipeBack: UIViewControllerRepresentable {
             guard let nav = gestureRecognizer.view?.next as? UINavigationController
                     ?? navigationController
                     ?? Self.visibleNavigationController(from: view.window)
-            else { return true }
+            else { return false }
             guard nav.transitionCoordinator == nil else { return false }
-            if nav.viewControllers.count > 1 { return true }
-            // A hidden bar still leaves a pushed SwiftUI destination on screen.
-            return navigationController != nil && nav.topViewController !== nav.viewControllers.first
+            let pushed = nav.viewControllers.count > 1
+                || (navigationController != nil && nav.topViewController !== nav.viewControllers.first)
+            guard pushed else { return false }
+            // Only the leading edge may start a pop. A full-width begin steals the composer tap and the keyboard never opens.
+            let x = gestureRecognizer.location(in: nav.view).x
+            return x <= 36
         }
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
@@ -993,7 +996,7 @@ struct KODESwipeBack: UIViewControllerRepresentable {
         }
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
-            gestureRecognizer is UIScreenEdgePanGestureRecognizer || gestureRecognizer === (gestureRecognizer.view?.next as? UINavigationController)?.interactivePopGestureRecognizer
+            false
         }
 
         private func installEdgeFallback(on nav: UINavigationController) {

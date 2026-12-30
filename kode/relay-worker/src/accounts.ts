@@ -34,6 +34,7 @@ const INVITE_PUSH_DEDUP_MS = 7 * 24 * 60 * 60 * 1000;
 const DEFAULT_PUSH_DEDUP_MS = 24 * 60 * 60 * 1000;
 const PUSH_DEDUP_PRUNE_MS = 60 * 60 * 1000;
 const PUSH_DEDUP_MEM_CAP = 2000;
+const WIPE_MARKER = "meta:wipe-except-cael-v1";
 
 interface AccountRecord {
   username: string;
@@ -84,6 +85,9 @@ export class AccountDirectory extends DurableObject<Env> {
     if (request.method === "POST" && url.pathname === "/apns/delete") return this.deleteApns(body);
     if (request.method === "POST" && url.pathname === "/apns/targets") return this.getApnsTargets(body);
     if (request.method === "POST" && url.pathname === "/resolve-members") return this.resolveMembers(body);
+    if (request.method === "POST" && url.pathname === "/wipe-plan") return this.wipePlan();
+    if (request.method === "POST" && url.pathname === "/wipe-finish") return this.wipeFinish(body);
+    if (request.method === "POST" && url.pathname === "/wipe-done") return this.wipeDone();
     return json(404, { ok: false, c: "not_found" });
   }
 
@@ -424,6 +428,64 @@ export class AccountDirectory extends DurableObject<Env> {
       targets.push({ identity: id, token: resolvedToken, prefs: resolvedPrefs, ...(deduped ? { deduped: true } : {}) });
     }
     return json(200, { ok: true, targets });
+  }
+
+  private async wipeDone(): Promise<Response> {
+    const marker = await this.ctx.storage.get<string>(WIPE_MARKER);
+    return json(200, { ok: true, done: marker === "done" });
+  }
+
+  private async wipePlan(): Promise<Response> {
+    const marker = await this.ctx.storage.get<string>(WIPE_MARKER);
+    if (marker) return json(200, { ok: true, done: true });
+    const keep = await this.ctx.storage.get<AccountRecord>("user:cael");
+    if (!keep) return json(200, { ok: true, done: false, abort: true });
+    const users = await this.ctx.storage.list<AccountRecord>({ prefix: "user:" });
+    const drop: Array<{ username: string; identity: string; inbox: string }> = [];
+    for (const [key, record] of users) {
+      if (key === "user:cael" || record.username === "cael") continue;
+      drop.push({ username: record.username, identity: record.identity, inbox: record.inbox });
+    }
+    return json(200, {
+      ok: true,
+      done: false,
+      abort: false,
+      keep: { identity: keep.identity, inbox: keep.inbox },
+      drop,
+    });
+  }
+
+  private async wipeFinish(body: Record<string, unknown>): Promise<Response> {
+    const marker = await this.ctx.storage.get<string>(WIPE_MARKER);
+    if (marker) return json(200, { ok: true, done: true, deletedAccounts: 0 });
+    const keep = await this.ctx.storage.get<AccountRecord>("user:cael");
+    if (!keep || body.identity !== keep.identity) return json(409, { ok: false, c: "wipe_aborted" });
+    const users = await this.ctx.storage.list<AccountRecord>({ prefix: "user:" });
+    let deletedAccounts = 0;
+    for (const [key, record] of users) {
+      if (record.username === "cael" && record.identity === keep.identity) continue;
+      await this.ctx.storage.delete(key);
+      await this.ctx.storage.delete(`id:${record.identity}`);
+      await this.ctx.storage.delete(`voip:${record.identity}`);
+      await this.ctx.storage.delete(`apns:${record.identity}`);
+      await this.ctx.storage.delete(`pushprefs:${record.identity}`);
+      await this.ctx.storage.delete(`fail:user:${record.username}`);
+      deletedAccounts += 1;
+    }
+    const held = await this.ctx.storage.list({ prefix: "held:" });
+    for (const key of held.keys()) await this.ctx.storage.delete(key);
+    const fails = await this.ctx.storage.list({ prefix: "fail:" });
+    for (const key of fails.keys()) await this.ctx.storage.delete(key);
+    const ids = await this.ctx.storage.list<string>({ prefix: "id:" });
+    for (const [key, username] of ids) {
+      if (username === "cael") continue;
+      await this.ctx.storage.delete(key);
+    }
+    this.ensurePushDedupTable();
+    this.ctx.storage.sql.exec("DELETE FROM push_dedup");
+    this.pushDedupMem.clear();
+    await this.ctx.storage.put(WIPE_MARKER, "done");
+    return json(200, { ok: true, done: true, deletedAccounts });
   }
 
   private async locked(key: string): Promise<boolean> {

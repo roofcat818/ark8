@@ -232,6 +232,15 @@ export class RamStore {
     return queue.length;
   }
 
+  mailboxIds(): string[] {
+    return [...this.queues.keys()];
+  }
+
+  clearPairing(): void {
+    this.invites.clear();
+    this.handshakes.clear();
+  }
+
   handshakeCount(): number {
     this.sweep();
     return this.handshakes.size;

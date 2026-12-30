@@ -279,6 +279,9 @@ export class RelayHubV3 extends DurableObject<Env> {
 
   private async handleHttp(request: Request, url: URL): Promise<Response> {
     const path = url.pathname;
+    if (request.method === "POST" && path === "/internal/wipe-except") {
+      return this.wipeExcept(request);
+    }
     if (request.method === "GET" && path === "/v1/debug/stats" && this.env.ALLOW_DEBUG_STATS === "1") {
       return jsonBody(200, {
         ...this.store.stats(),
@@ -1314,6 +1317,55 @@ export class RelayHubV3 extends DurableObject<Env> {
     const circleMembers: Record<string, string[]> = {};
     for (const circle of mine) circleMembers[circle.id] = circle.members;
     return json(200, { ok: true, circles: mine.map((circle) => ({ id: circle.id, kind: circle.kind, owner: circle.owner })), circleMembers, gone: goneRaw ?? [] });
+  }
+
+  private async wipeExcept(request: Request): Promise<Response> {
+    await this.restoreDurable();
+    const body = await readJson(request);
+    const keepIdentity = typeof body?.identity === "string" ? body.identity.toLowerCase() : "";
+    const keepInbox = typeof body?.inbox === "string" ? body.inbox.toLowerCase() : "";
+    if (!/^[0-9a-f]{64}$/.test(keepIdentity) || !/^[0-9a-f]{64}$/.test(keepInbox)) {
+      return json(400, { ok: false, c: "bad_wipe" });
+    }
+    let deletedCircles = 0;
+    let trimmedCircles = 0;
+    for (const circle of [...this.circles.values()]) {
+      if (circle.owner === keepIdentity) {
+        const before = circle.members.length;
+        circle.members = circle.members.filter((member) => member === keepIdentity);
+        if (circle.roles) {
+          for (const member of Object.keys(circle.roles)) {
+            if (member !== keepIdentity) delete circle.roles[member];
+          }
+        }
+        this.circles.set(circle.id, circle);
+        await this.ctx.storage.put(`cir:${circle.id}`, circle);
+        if (circle.members.length !== before) trimmedCircles += 1;
+        continue;
+      }
+      await this.deleteCircle(circle, circle.kind === "alan" ? "alan_deleted" : "group_deleted");
+      deletedCircles += 1;
+    }
+    let deletedMailboxes = 0;
+    for (const mailbox of this.store.mailboxIds()) {
+      if (mailbox === keepInbox) continue;
+      this.store.purgeInbox(mailbox);
+      deletedMailboxes += 1;
+    }
+    const deletedEnvelopes = await this.durable.removeExcept(keepInbox);
+    this.store.clearPairing();
+    this.alanInvites.clear();
+    for (const prefix of ["alan:", "inv:", "hs:", "gone:"]) {
+      const listed = await this.ctx.storage.list({ prefix });
+      for (const key of listed.keys()) await this.ctx.storage.delete(key);
+    }
+    for (const socket of this.ctx.getWebSockets()) {
+      const identity = this.readAttach(socket)?.identity;
+      if (identity && identity !== keepIdentity) {
+        try { socket.close(1008, "account_gone"); } catch { /* already closed */ }
+      }
+    }
+    return json(200, { ok: true, deletedCircles, trimmedCircles, deletedMailboxes, deletedEnvelopes });
   }
 
   private async cascadeIdentity(identity: string): Promise<void> {

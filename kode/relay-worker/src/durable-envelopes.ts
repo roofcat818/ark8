@@ -42,6 +42,17 @@ export class DurableEnvelopeStore {
     await this.disk.delete(envelopeKey(mailbox, id));
   }
 
+  async removeExcept(keepMailbox: string): Promise<number> {
+    const rows = await this.disk.list(PREFIX);
+    let removed = 0;
+    for (const [key, row] of rows) {
+      if (row?.mailbox === keepMailbox) continue;
+      await this.disk.delete(key);
+      removed += 1;
+    }
+    return removed;
+  }
+
   async load(now = Date.now()): Promise<StoredEnvelope[]> {
     const rows = await this.disk.list(PREFIX);
     const kept: StoredEnvelope[] = [];

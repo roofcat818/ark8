@@ -499,6 +499,12 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         loadFailedEnvelopeIDs()
         if onboarded { noteUserActivity() }
         ensureProfileIdentity()
+        NotificationCenter.default.addObserver(forName: Notification.Name("kode.accountGone"), object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.signOutIfAccountGone() }
+        }
+        if onboarded {
+            Task { @MainActor [weak self] in await self?.confirmAccountStillExists() }
+        }
         if onboarded && !vault.storeUnreadable {
             if backupPendingRestore {
                 Task { @MainActor [weak self] in

@@ -105,7 +105,7 @@ enum L10n {
         "contacts.add": "Arkadaş ekle", "contacts.scan": "QR tara",
         "identity.invite": "10 dakikalık davet kodu üret", "identity.once": "Tek kullanımlık · 10 dakika",
         "appearance.surface": "Yüzey teması", "appearance.accent": "Vurgu rengi", "appearance.preview": "Canlı önizleme",
-        "theme.oled": "Saf Siyah (OLED)", "theme.graphite": "Grafit Koyu",
+        "theme.oled": "Saf Siyah (OLED)", "theme.graphite": "Köz",
         "theme.slate": "Gece Taşı (Slate)", "theme.paper": "Kağıt Açık",
         "accent.crimson": "KODE Kızıl", "accent.amber": "Kehribar", "accent.titanium": "Titanyum Gümüş",
         "accent.amethyst": "Ametist Mor", "accent.champagne": "Şampanya",
