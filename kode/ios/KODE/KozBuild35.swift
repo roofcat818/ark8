@@ -743,21 +743,12 @@ struct KozLevelBadge: View {
                                 .offset(x: size * 0.62, y: -size * 0.28)
                         }
                     }
-                HStack(spacing: 2) {
-                    if let character {
-                        SparkLevelMotif(character: character, rank: rank, phase: t)
-                            .frame(width: size * 0.28, height: size * 0.28)
-                    }
-                    Text("SV")
-                        .font(KozFont.mono(size * 0.22, weight: .semibold))
-                        .foregroundStyle(colors[0])
-                    Text("\(level)")
-                        .font(KozFont.display(size * 0.46))
-                        .foregroundStyle(Koz.paper)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                }
-                .frame(width: size * (character == nil ? 1.0 : 1.12))
+                Text("\(level)")
+                    .font(KozFont.display(size * (size <= 18 ? 0.62 : 0.52)))
+                    .foregroundStyle(Koz.paper)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .frame(width: size * (character == nil ? 1.0 : 1.12))
                 if rank >= 4 {
                     Image(systemName: rank >= 5 ? "crown.fill" : "star.fill")
                         .font(.system(size: size * 0.28, weight: .bold))
