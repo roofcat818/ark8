@@ -23,8 +23,10 @@ enum SFUClient {
               let sessionId = json["sessionId"] as? String
         else { return nil }
         let roster = decodeRoster(json["roster"], room: room)
-            ?? SFURosterSnapshot(room: room, participants: [], cameras: 0, epoch: 1)
-        return (sessionId, roster)
+        if roster == nil {
+            CallDiagnosticLog.shared.record("roster-undecodable", detail: "path=join")
+        }
+        return (sessionId, roster ?? SFURosterSnapshot(room: room, participants: [], cameras: 0, epoch: 1))
     }
 
     static func push(room: String, sessionId: String, sdp: String, type: String, tracks: [[String: String]]) async -> [String: Any]? {
@@ -82,20 +84,36 @@ enum SFUClient {
     }
 
     static func roster(room: String) async -> SFURosterSnapshot? {
-        guard let json = await post(path: "/v1/sfu/roster", body: ["room": room]) else { return nil }
-        return decodeRosterResponse(json, room: room)
+        guard let json = await post(path: "/v1/sfu/roster", body: ["room": room]) else {
+            CallDiagnosticLog.shared.record("roster-failed", detail: "path=roster")
+            return nil
+        }
+        return decodeRosterResponse(json, room: room, path: "roster")
     }
 
     static func setSelfMuted(room: String, muted: Bool) async -> SFURosterSnapshot? {
-        guard let json = await post(path: "/v1/sfu/self-mute", body: ["room": room, "muted": muted]) else { return nil }
-        return decodeRosterResponse(json, room: room)
+        guard let json = await post(path: "/v1/sfu/self-mute", body: ["room": room, "muted": muted]) else {
+            CallDiagnosticLog.shared.record("roster-failed", detail: "path=self-mute")
+            return nil
+        }
+        return decodeRosterResponse(json, room: room, path: "self-mute")
     }
 
     /// A failed, rate-limited, or undecodable roster must not look like an empty room.
-    static func decodeRosterResponse(_ json: [String: Any]?, room: String) -> SFURosterSnapshot? {
-        guard let json else { return nil }
-        if json["ok"] as? Bool == false { return nil }
-        return decodeRoster(json["roster"], room: room)
+    static func decodeRosterResponse(_ json: [String: Any]?, room: String, path: String = "decode") -> SFURosterSnapshot? {
+        guard let json else {
+            CallDiagnosticLog.shared.record("roster-failed", detail: "path=\(path)")
+            return nil
+        }
+        if json["ok"] as? Bool == false {
+            CallDiagnosticLog.shared.record("roster-failed", detail: "path=\(path)")
+            return nil
+        }
+        guard let decoded = decodeRoster(json["roster"], room: room) else {
+            CallDiagnosticLog.shared.record("roster-undecodable", detail: "path=\(path)")
+            return nil
+        }
+        return decoded
     }
 
     static func decodeRoster(_ raw: Any?, room: String) -> SFURosterSnapshot? {
@@ -112,8 +130,17 @@ enum SFUClient {
             "room": room,
             "on": on,
             "screenShare": screenShare,
-        ]) else { return false }
-        return json["ok"] as? Bool == true
+        ]) else {
+            if screenShare {
+                CallDiagnosticLog.shared.record("share-slot-refused", detail: "reason=request-failed")
+            }
+            return false
+        }
+        let ok = json["ok"] as? Bool == true
+        if screenShare {
+            CallDiagnosticLog.shared.record(ok ? "share-slot-claimed" : "share-slot-refused", detail: ok ? "ok" : "reason=server")
+        }
+        return ok
     }
 
     private static func post(path: String, body: [String: Any]) async -> [String: Any]? {

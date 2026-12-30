@@ -385,10 +385,18 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
         ), let desc = response["sessionDescription"] as? [String: Any],
            let sdp = desc["sdp"] as? String
         else {
+            if screenEnabled {
+                CallDiagnosticLog.shared.record("screen-track-publish", detail: "result=failed")
+                CallDiagnosticLog.shared.record("renegotiation", detail: "result=failed path=publish")
+            }
             throw NSError(domain: "KODECall", code: 25, userInfo: [NSLocalizedDescriptionKey: "SFU yayın yanıtı alınamadı"])
         }
         try await setRemote(peer, RTCSessionDescription(type: .answer, sdp: sdp))
         pushedTrackCount = tracks.count
+        if screenEnabled {
+            CallDiagnosticLog.shared.record("screen-track-publish", detail: "result=ok")
+            CallDiagnosticLog.shared.record("renegotiation", detail: "result=ok path=publish")
+        }
     }
 
     private func startRosterLoop() {
@@ -473,7 +481,11 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
             await waitForIceGathering(peer)
             guard let local = peer.localDescription else { return }
             guard let negotiated = await SFUClient.renegotiate(room: room, sessionId: sessionId, sdp: local.sdp),
-                  negotiated["ok"] as? Bool != false else { return }
+                  negotiated["ok"] as? Bool != false else {
+                CallDiagnosticLog.shared.record("renegotiation", detail: "result=failed path=pull")
+                return
+            }
+            CallDiagnosticLog.shared.record("renegotiation", detail: "result=ok path=pull")
             for ref in wanted where !failedKeys.contains(ref.key) {
                 pulled.insert(ref.key)
             }
@@ -510,6 +522,9 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
             attached += 1
         }
         e2eeReady = attached > 0
+        if screenEnabled {
+            CallDiagnosticLog.shared.record(e2eeReady ? "frame-encrypt-ready" : "frame-encrypt-failed", detail: "side=sender")
+        }
     }
 
     private func attachReceiverCryptors() {
@@ -528,10 +543,18 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
                 participantId: pid,
                 algorithm: .aesGcm,
                 keyProvider: keyProvider
-            ) else { continue }
+            ) else {
+                if receiver.track is RTCVideoTrack {
+                    CallDiagnosticLog.shared.record("decrypt-failed", detail: "side=receiver")
+                }
+                continue
+            }
             cryptor.keyIndex = currentKeyIndex
             cryptor.enabled = true
             cryptors.append(cryptor)
+            if receiver.track is RTCVideoTrack {
+                CallDiagnosticLog.shared.record("decrypt-ready", detail: "side=receiver")
+            }
         }
     }
 
@@ -593,6 +616,7 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
         screenShare.onFrame = emit
         broadcastShare.onFrame = emit
         broadcastShare.onStopped = { [weak self] in
+            CallDiagnosticLog.shared.record("broadcast-stopped", detail: "by=extension path=flagStopped")
             self?.onBroadcastStopped?()
         }
     }
@@ -603,6 +627,7 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
         #else
         broadcastShare.prepare()
         BroadcastPicker.present(from: nil)
+        CallDiagnosticLog.shared.record("broadcast-picker-shown", detail: "path=sfu")
         #endif
     }
 
@@ -707,6 +732,7 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
     func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceConnectionState) {
         DispatchQueue.main.async {
             guard !self.stopped else { return }
+            CallDiagnosticLog.shared.record("ice-state", detail: Self.iceName(newState))
             switch newState {
             case .connected, .completed:
                 self.onConnected?()
@@ -718,6 +744,11 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
         }
     }
 
+    func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCPeerConnectionState) {
+        DispatchQueue.main.async {
+            CallDiagnosticLog.shared.record("peer-state", detail: Self.peerName(newState))
+        }
+    }
     func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceGatheringState) {}
     func peerConnection(_ peerConnection: RTCPeerConnection, didGenerate candidate: RTCIceCandidate) {}
     func peerConnection(_ peerConnection: RTCPeerConnection, didRemove candidates: [RTCIceCandidate]) {}
@@ -730,9 +761,38 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
                 if !self.remoteVideoTracks.contains(where: { $0.trackId == track.trackId }) {
                     self.remoteVideoTracks.append(track)
                 }
+                if track.trackId.contains("screen") || self.latestRoster?.participants.contains(where: \.screenShare) == true {
+                    CallDiagnosticLog.shared.record("remote-screen-track", detail: "path=sfu-receiver")
+                }
                 self.onRemoteVideo?(track)
                 self.onRemoteVideos?(self.remoteVideoTracks)
             }
+        }
+    }
+
+    private static func iceName(_ state: RTCIceConnectionState) -> String {
+        switch state {
+        case .new: return "new"
+        case .checking: return "checking"
+        case .connected: return "connected"
+        case .completed: return "completed"
+        case .failed: return "failed"
+        case .disconnected: return "disconnected"
+        case .closed: return "closed"
+        case .count: return "count"
+        @unknown default: return "unknown"
+        }
+    }
+
+    private static func peerName(_ state: RTCPeerConnectionState) -> String {
+        switch state {
+        case .new: return "new"
+        case .connecting: return "connecting"
+        case .connected: return "connected"
+        case .disconnected: return "disconnected"
+        case .failed: return "failed"
+        case .closed: return "closed"
+        @unknown default: return "unknown"
         }
     }
 }

@@ -350,10 +350,14 @@ final class CallAudioController {
     private func observe() {
         guard observers.isEmpty else { return }
         let center = NotificationCenter.default
-        observers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] _ in
+        observers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
+            let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt ?? 0
+            CallDiagnosticLog.shared.record("audio-route", detail: "reason=\(raw)")
             Task { @MainActor in self?.refreshRoute(followSystem: true) }
         })
         observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+            let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt ?? 0
+            CallDiagnosticLog.shared.record("audio-interruption", detail: "type=\(raw)")
             Task { @MainActor in self?.handleInterruption(note) }
         })
     }

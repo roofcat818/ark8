@@ -24,7 +24,9 @@ struct ChatsHubView: View {
         return content()
             .opacity(on ? 1 : 0)
             .allowsHitTesting(on)
+            .background(KODEPageInteraction(enabled: on))
             .accessibilityHidden(!on)
+            .zIndex(on ? 1 : 0)
     }
 }
 

@@ -82,13 +82,14 @@ struct ChatScreen: View {
         .background(KODESwipeBack())
         .overlay(alignment: .leading) {
             VStack(spacing: 0) {
-                Color.clear.frame(height: 56).allowsHitTesting(false)
+                Color.clear.frame(width: 28, height: 56).allowsHitTesting(false)
                 KODEEdgeSwipeBackStrip(action: leaveChat) { value in
                     withAnimation(value == 0 ? .spring(response: 0.28, dampingFraction: 0.86) : nil) {
                         swipeBackOffset = value
                     }
                 }
             }
+            .frame(width: 28)
         }
         .animation(KODEMotion.snap, value: model.composerMode)
         .animation(KODEMotion.fade, value: model.typingContactID)
@@ -114,6 +115,7 @@ struct ChatScreen: View {
             }
         }
         .onAppear {
+            KODESignpost.event("chat-first-frame")
             model.enterConversationChrome("chat:\(contact.id)")
             model.activeChatID = contact.id
             model.composerMode = .keyboard
@@ -318,7 +320,6 @@ struct ChatScreen: View {
                 )
                 .padding(.top, ChatTimeline.isGrouped(in: thread, at: index) ? 0 : 6)
                 .id(message.id)
-                .snappyAppear()
                 .kodeSwipeToReply {
                 replyTo = message
             }

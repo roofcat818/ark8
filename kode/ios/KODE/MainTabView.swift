@@ -3,6 +3,15 @@ import UIKit
 
 struct MainTabView: View {
     @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        MainTabChrome(navigation: model.navigation)
+    }
+}
+
+private struct MainTabChrome: View {
+    @EnvironmentObject var model: AppModel
+    @ObservedObject var navigation: AppNavigationState
     @ObservedObject private var keyboard = KODEKeyboardGate.shared
     @State private var statusMenuOpen = false
     @State private var showStatusSheet = false
@@ -14,64 +23,70 @@ struct MainTabView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            if showsChrome {
-                KODEPersistentTopBar(statusMenuOpen: $statusMenuOpen)
-            }
-            if model.showsMiniMasaBar {
-                MiniMasaBar()
-            } else if model.callMinimized, let call = model.activeCall, !model.isAlanHangout {
-                CallMinimizedBar(call: call)
-            }
-            ZStack {
-                tabPage(0) { ChatsHubView() }
-                tabPage(2) {
-                    ZStack {
-                        WorldHubView()
-                            .opacity(model.showWorldViewer ? 0 : 1)
-                            .allowsHitTesting(!model.showWorldViewer)
-                        if model.showWorldViewer {
-                            WorldStoryViewer(onClose: {
-                                withAnimation(.easeInOut(duration: 0.22)) {
-                                    model.showWorldViewer = false
-                                }
-                            })
-                            .transition(.opacity)
+        ZStack(alignment: .top) {
+            VStack(spacing: 0) {
+                if model.showsMiniMasaBar {
+                    MiniMasaBar()
+                } else if model.callMinimized, let call = model.activeCall, !model.isAlanHangout {
+                    CallMinimizedBar(call: call)
+                }
+                ZStack {
+                    tabPage(0) { ChatsHubView() }
+                    tabPage(2) {
+                        ZStack {
+                            WorldHubView()
+                                .opacity(model.showWorldViewer ? 0 : 1)
+                                .allowsHitTesting(!model.showWorldViewer)
+                            if model.showWorldViewer {
+                                WorldStoryViewer(onClose: {
+                                    withAnimation(.easeInOut(duration: 0.22)) {
+                                        model.showWorldViewer = false
+                                    }
+                                })
+                                .transition(.opacity)
+                            }
                         }
+                        .animation(.easeInOut(duration: 0.22), value: model.showWorldViewer)
                     }
-                    .animation(.easeInOut(duration: 0.22), value: model.showWorldViewer)
+                    tabPage(3) { AlanlarView() }
+                    tabPage(4) { SettingsHubView(embedded: true) }
+                    if model.showFeedActivity, !model.hidesTabBar {
+                        FeedActivityView()
+                            .transition(.move(edge: .trailing).combined(with: .opacity))
+                            .zIndex(5)
+                    }
                 }
-                tabPage(3) { AlanlarView() }
-                tabPage(4) { SettingsHubView(embedded: true) }
-                if model.showFeedActivity, !model.hidesTabBar {
-                    FeedActivityView()
-                        .transition(.move(edge: .trailing).combined(with: .opacity))
-                        .zIndex(5)
-                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .clipped()
-            if showsChrome && !keyboardOpen {
-                ZStack(alignment: .top) {
-                    HStack(spacing: 4) {
-                        tabButton(0, "Sohbetler", "bubble.left.and.text.bubble.right", badge: model.chatsUnreadTotal)
-                        tabButton(2, "Spark", "sparkles", badge: model.questState.claimableCount)
-                        Color.clear.frame(width: 58, height: 50)
-                        tabButton(3, "Alanlar", "hexagon", badge: model.alanUnreadTotal)
-                        tabButton(4, "Ayarlar", "gearshape")
-                    }
-                    .padding(6)
-                    .background(Koz.fold(KozLayout.radiusBar, sharp: 8).fill(Koz.surface.opacity(0.82)))
-                    .overlay(Koz.fold(KozLayout.radiusBar, sharp: 8).stroke(Koz.line, lineWidth: 1))
-                    .padding(.horizontal, 12)
-                    .padding(.top, 18)
-                    .padding(.bottom, 4)
 
-                    FeedCreateCenterButton()
-                        .offset(y: -6)
+            if showsChrome {
+                VStack(spacing: 0) {
+                    KODEPersistentTopBar(statusMenuOpen: $statusMenuOpen)
+                    Spacer(minLength: 0)
+                        .allowsHitTesting(false)
+                    if !keyboardOpen {
+                        ZStack(alignment: .top) {
+                            HStack(spacing: 4) {
+                                tabButton(0, "Sohbetler", "bubble.left.and.text.bubble.right", badge: model.chatsUnreadTotal)
+                                tabButton(2, "Spark", "sparkles", badge: model.questState.claimableCount)
+                                Color.clear.frame(width: 58, height: 50)
+                                tabButton(3, "Alanlar", "hexagon", badge: model.alanUnreadTotal)
+                                tabButton(4, "Ayarlar", "gearshape")
+                            }
+                            .padding(6)
+                            .background(Koz.fold(KozLayout.radiusBar, sharp: 8).fill(Koz.surface.opacity(0.82)))
+                            .overlay(Koz.fold(KozLayout.radiusBar, sharp: 8).stroke(Koz.line, lineWidth: 1))
+                            .padding(.horizontal, 12)
+                            .padding(.top, 18)
+                            .padding(.bottom, 4)
+
+                            FeedCreateCenterButton()
+                                .offset(y: -6)
+                        }
+                        .kozChrome(.bottom)
+                    }
                 }
-                .kozChrome(.bottom)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .background(KODESwipeBack())
@@ -176,11 +191,14 @@ struct MainTabView: View {
     }
 
     private func tabPage<Content: View>(_ index: Int, @ViewBuilder content: () -> Content) -> some View {
-        content()
-            .opacity(model.selectedTab == index ? 1 : 0)
-            .allowsHitTesting(model.selectedTab == index)
-            .accessibilityHidden(model.selectedTab != index)
-            .environment(\.kodePauseMotion, keyboardOpen || model.selectedTab != index)
+        let on = model.selectedTab == index
+        return content()
+            .opacity(on ? 1 : 0)
+            .allowsHitTesting(on)
+            .background(KODEPageInteraction(enabled: on))
+            .accessibilityHidden(!on)
+            .zIndex(on ? 1 : 0)
+            .environment(\.kodePauseMotion, keyboardOpen || !on)
     }
 
     private func tabButton(_ index: Int, _ title: String, _ icon: String, badge: Int = 0) -> some View {
@@ -648,6 +666,24 @@ struct TabReselectHook: UIViewRepresentable {
             }
             walk(window)
             return found
+        }
+    }
+}
+
+/// Hidden tab and hub pages stay mounted, but their UIKit hosts must not keep the edge swipe.
+struct KODEPageInteraction: UIViewRepresentable {
+    var enabled: Bool
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView(frame: .zero)
+        view.isUserInteractionEnabled = false
+        view.backgroundColor = .clear
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        DispatchQueue.main.async {
+            uiView.superview?.isUserInteractionEnabled = enabled
         }
     }
 }

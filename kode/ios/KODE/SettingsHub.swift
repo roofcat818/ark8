@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import KODECore
 
 struct AccountAvatarButton: View {
@@ -1049,6 +1050,21 @@ struct AboutSettingsView: View {
                     aboutRow("Yapı", Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1")
                 }
                 settingsFooter("Bu yapı TestFlight için hazırlanır. Yükleme ayrıca onay ister.")
+                KODEGroupedCard(title: "Cihaz günlüğü") {
+                    Text("Zamanlama ve ekran paylaşımı olayları yalnızca bu telefonda durur. Ad, ileti, anahtar ve oda kimliği yazılmaz.")
+                        .font(KODEType.caption)
+                        .foregroundStyle(model.palette.secondary)
+                        .padding(14)
+                    KODEHairline()
+                    Button("Günlüğü kopyala") {
+                        UIPasteboard.general.string = CallDiagnosticLog.shared.copyText()
+                        model.toast = "Kopyalandı"
+                    }
+                    .foregroundStyle(model.palette.accent)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(14)
+                }
+                settingsFooter("Günlük en fazla 200 satır tutar ve sunucuya gönderilmez.")
                 KodeLegalSettingsCard()
                 OSSLicensesCard()
                 settingsFooter("Mesajlar uçtan uca şifrelenir. Sunucu düz metin görmez.")

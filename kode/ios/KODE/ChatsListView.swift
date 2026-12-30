@@ -183,6 +183,7 @@ struct ChatsListView: View {
                 List {
                     if showsSparkHelperChat {
                         Button {
+                            model.enterConversationChrome("bot")
                             showKodiChat = true
                         } label: {
                             sparkHelperRow
@@ -190,7 +191,7 @@ struct ChatsListView: View {
                         .buttonStyle(.plain)
                         .kozListRowFrame()
                         .listRowBackground(Color.clear)
-                        .listRowInsets(EdgeInsets(top: KODESpace.sm, leading: 14, bottom: KODESpace.sm, trailing: 14))
+                        .listRowInsets(EdgeInsets(top: KODESpace.sm, leading: 4, bottom: KODESpace.sm, trailing: 8))
                         .listRowSeparator(.hidden)
                     }
                     if model.totalArchivedChatsCount > 0 {
@@ -236,7 +237,10 @@ struct ChatsListView: View {
                             Section {
                                 ForEach(shownContacts) { contact in
                                     ChatListSwipeRow(
-                                        onOpen: { selectedContactID = contact.id },
+                                        onOpen: {
+                                            model.enterConversationChrome("chat:\(contact.id)")
+                                            selectedContactID = contact.id
+                                        },
                                         onArchive: { model.setArchived(contact, true) }
                                     ) {
                                         chatRow(contact)
@@ -257,7 +261,10 @@ struct ChatsListView: View {
                                 ForEach(shownGroups) { group in
                                     let thread = "g:\(group.id)"
                                     ChatListSwipeRow(
-                                        onOpen: { selectedGroupID = group.id },
+                                        onOpen: {
+                                            model.enterConversationChrome("thread:g:\(group.id)")
+                                            selectedGroupID = group.id
+                                        },
                                         onArchive: { model.setGroupArchived(group, true) }
                                     ) {
                                         groupRow(group)
@@ -344,10 +351,16 @@ struct ChatsListView: View {
                 Button("Vazgeç", role: .cancel) {}
             }
             .onChange(of: model.pendingOpenChatID) { _, newID in
-                if newID != nil {
+                if let newID {
                     showContacts = false
                     model.chatsHubSection = .messages
                     model.selectedTab = 0
+                    model.enterConversationChrome("chat:\(newID)")
+                }
+            }
+            .onChange(of: model.pendingOpenGroupID) { _, newID in
+                if let newID {
+                    model.enterConversationChrome("thread:g:\(newID)")
                 }
             }
             .navigationDestination(isPresented: Binding(
@@ -355,7 +368,11 @@ struct ChatsListView: View {
                     guard let id = model.pendingOpenChatID else { return false }
                     return model.contacts.contains(where: { $0.id == id })
                 },
-                set: { if !$0 { model.pendingOpenChatID = nil; model.activeChatID = nil } }
+                set: { if !$0 {
+                    if let id = model.pendingOpenChatID { model.leaveConversationChrome("chat:\(id)") }
+                    model.pendingOpenChatID = nil
+                    model.activeChatID = nil
+                } }
             )) {
                 if let id = model.pendingOpenChatID, let contact = model.contacts.first(where: { $0.id == id }) {
                     ChatScreen(contact: contact, onLeave: {
@@ -370,7 +387,10 @@ struct ChatsListView: View {
                     guard let id = model.pendingOpenGroupID else { return false }
                     return model.groups.contains(where: { $0.id == id })
                 },
-                set: { if !$0 { model.pendingOpenGroupID = nil } }
+                set: { if !$0 {
+                    if let id = model.pendingOpenGroupID { model.leaveConversationChrome("thread:g:\(id)") }
+                    model.pendingOpenGroupID = nil
+                } }
             )) {
                 if let id = model.pendingOpenGroupID {
                     GroupChatScreen(groupID: id)
@@ -379,9 +399,19 @@ struct ChatsListView: View {
             .navigationDestination(isPresented: $showKodiChat) {
                 SparkHelperChatView()
             }
+            .onChange(of: showKodiChat) { _, open in
+                if open {
+                    model.enterConversationChrome("bot")
+                } else {
+                    model.leaveConversationChrome("bot")
+                }
+            }
             .navigationDestination(isPresented: Binding(
                 get: { selectedContactID != nil && model.contacts.contains(where: { $0.id == selectedContactID }) },
-                set: { if !$0 { selectedContactID = nil } }
+                set: { if !$0 {
+                    if let id = selectedContactID { model.leaveConversationChrome("chat:\(id)") }
+                    selectedContactID = nil
+                } }
             )) {
                 if let id = selectedContactID, let contact = model.contacts.first(where: { $0.id == id }) {
                     ChatScreen(contact: contact, onLeave: { selectedContactID = nil })
@@ -390,7 +420,10 @@ struct ChatsListView: View {
             }
             .navigationDestination(isPresented: Binding(
                 get: { selectedGroupID != nil && model.groups.contains(where: { $0.id == selectedGroupID }) },
-                set: { if !$0 { selectedGroupID = nil } }
+                set: { if !$0 {
+                    if let id = selectedGroupID { model.leaveConversationChrome("thread:g:\(id)") }
+                    selectedGroupID = nil
+                } }
             )) {
                 if let id = selectedGroupID {
                     GroupChatScreen(groupID: id)

@@ -1483,6 +1483,7 @@ final class KODECoreTests: XCTestCase {
         ))
         XCTAssertTrue(KODEChromePolicy.hidesTabBar(selectedTab: 0, conversationIDs: ["chat:1"], expandedMasa: false))
         XCTAssertFalse(KODEChromePolicy.hidesTabBar(selectedTab: 3, conversationIDs: ["chat:1"], expandedMasa: false))
+        XCTAssertFalse(KODEChromePolicy.hidesTabBar(selectedTab: 3, conversationIDs: ["alan:a:1:room"], expandedMasa: false))
         XCTAssertTrue(KODEChromePolicy.hidesTabBar(selectedTab: 3, conversationIDs: [], expandedMasa: true))
         XCTAssertFalse(KODEChromePolicy.hidesTabBar(selectedTab: 3, conversationIDs: [], expandedMasa: false))
         XCTAssertTrue(CallChrome.showsCompactCallCard(
@@ -2609,5 +2610,23 @@ final class KODECoreTests: XCTestCase {
                 now: now
             )
         )
+    }
+
+    func testCallDiagnosticLogCapsAndRedacts() {
+        let log = CallDiagnosticLog()
+        for index in 0..<230 {
+            log.record("share-tapped", detail: "n=\(index)")
+        }
+        XCTAssertEqual(log.snapshot().count, CallDiagnosticLog.capacity)
+        XCTAssertEqual(log.snapshot().first?.detail, "n=30")
+        log.record("roster-failed", detail: "room=kizil-482-kurt identity=aabbccddeeff00112233445566778899")
+        let text = log.copyText()
+        XCTAssertFalse(text.contains("kizil-482-kurt"))
+        XCTAssertFalse(text.contains("aabbccddeeff00112233445566778899"))
+        XCTAssertTrue(text.contains("roster-failed"))
+        XCTAssertTrue(text.contains("[redacted]"))
+        log.record("call-end", detail: "reason=user-hangup path=endCall")
+        XCTAssertTrue(log.copyText().contains("call-end"))
+        XCTAssertFalse(log.copyText().contains("callKey"))
     }
 }

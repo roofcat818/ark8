@@ -695,6 +695,9 @@ struct CanliMasaIdleCard: View {
         if let speaker {
             return "\(seats) · \(KozMasaFaces.name(speaker, alan: alan, model: model)) konuşuyor"
         }
+        if model.masaConnectingAlanID == alan.id {
+            return "Bağlanıyor"
+        }
         return seatedCount > 0 ? seats : "Masa boş · ilk sen otur"
     }
 }
@@ -1556,7 +1559,7 @@ struct AlanGenelBakisSheet: View {
     private var coverBanner: some View {
         let height: CGFloat = 152
         return ZStack(alignment: .topTrailing) {
-            if let data = model.displayedAlanCover(liveAlan), let image = UIImage(data: data) {
+            if let image = model.displayedAlanCoverImage(liveAlan) {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()

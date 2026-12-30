@@ -75,7 +75,7 @@ extension AppModel {
             try? await Task.sleep(nanoseconds: 30_000_000_000)
             guard let self, !Task.isCancelled, self.callPhase == "ringing", self.activeCall?.id == record.id else { return }
             self.toast = "Yanıt yok"
-            self.endCall(localOnly: true, missed: true)
+            self.endCall(localOnly: true, missed: true, reason: "ring-timeout", path: "beginOutgoingCall")
         }
     }
 
@@ -152,7 +152,17 @@ extension AppModel {
     }
 
     func endCall() {
-        endCall(localOnly: false, missed: false)
+        endCall(localOnly: false, missed: false, reason: "user-hangup", path: "endCall")
+    }
+
+    func callDiagnosticKind() -> String {
+        if isAlanHangout || callContactID?.hasPrefix("a:") == true || activeCall?.contactID.hasPrefix("a:") == true {
+            return "alan"
+        }
+        if callContactID?.hasPrefix("g:") == true || activeCall?.contactID.hasPrefix("g:") == true {
+            return "group"
+        }
+        return "one-to-one"
     }
 
     func setCallMuted(_ muted: Bool) {
@@ -377,6 +387,10 @@ extension AppModel {
     }
 
     func toggleCallScreenShare() {
+        CallDiagnosticLog.shared.record(
+            "share-tapped",
+            detail: "kind=\(callDiagnosticKind()) on=\(callScreenOn) path=\(usingSFU ? "sfu" : "p2p")"
+        )
         guard KODEFeatureFlags.screenSharingEnabled else {
             callScreenOn = false
             remoteScreenShare = false
@@ -387,6 +401,7 @@ extension AppModel {
             return
         }
         if callScreenOn {
+            CallDiagnosticLog.shared.record("broadcast-stopped", detail: "by=local path=toggleCallScreenShare")
             Task { @MainActor in
                 if self.usingSFU {
                     _ = await self.sfu.setScreenShareEnabled(false)
@@ -484,6 +499,7 @@ extension AppModel {
                 guard let self, self.callScreenOn else { return }
                 ScreenShareIPC.beatHeartbeat()
                 if ScreenShareIPC.defaults()?.bool(forKey: ScreenShareIPC.defaultsStopKey) == true {
+                    CallDiagnosticLog.shared.record("broadcast-stopped", detail: "by=extension path=stopFlag")
                     self.toggleCallScreenShare()
                 }
             }
@@ -499,6 +515,7 @@ extension AppModel {
                 let model = Unmanaged<AppModel>.fromOpaque(observer).takeUnretainedValue()
                 Task { @MainActor in
                     guard model.callScreenOn else { return }
+                    CallDiagnosticLog.shared.record("broadcast-stopped", detail: "by=extension path=darwinStop")
                     model.toggleCallScreenShare()
                 }
             },
@@ -588,7 +605,11 @@ extension AppModel {
         }
     }
 
-    func endCall(localOnly: Bool, missed: Bool) {
+    func endCall(localOnly: Bool, missed: Bool, reason: String = "unspecified", path: String = "endCall") {
+        CallDiagnosticLog.shared.record(
+            "call-end",
+            detail: "reason=\(reason) path=\(path) localOnly=\(localOnly) kind=\(callDiagnosticKind())"
+        )
         guard var record = activeCall else { return }
         ringTimeout?.cancel()
         ringTimeout = nil
@@ -620,6 +641,9 @@ extension AppModel {
         if record.contactID.hasPrefix("a:") {
             alanMasaPresentation = .orta
             previewAlanMasaID = nil
+            if masaConnectingAlanID != nil {
+                finishMasaConnect(success: false)
+            }
         }
         restoreVisibleChrome()
         persist()
@@ -766,7 +790,7 @@ extension AppModel {
             Task { @MainActor in
                 guard let self else { return }
                 if kind == "decline" || kind == "hangup" {
-                    self.endCall(localOnly: true, missed: kind == "decline")
+                    self.endCall(localOnly: true, missed: kind == "decline", reason: kind, path: "callRelay.onControl")
                 } else if kind == "video_off" {
                     self.remoteCallJPEG = nil
                 }
@@ -856,7 +880,8 @@ extension AppModel {
                     self.setCallMuted(true)
                 }
                 if wasPresent, !self.rosterContainsSelf(snapshot) {
-                    self.endCall(localOnly: true, missed: false)
+                    CallDiagnosticLog.shared.record("roster-omitted-self", detail: "path=sfu.onRoster")
+                    self.endCall(localOnly: true, missed: false, reason: "roster-omitted-self", path: "sfu.onRoster")
                 }
                 let remoteSharing = KODEFeatureFlags.screenSharingEnabled && snapshot.participants.contains {
                     $0.screenShare && $0.identity != self.localCallIdentity && $0.identity != self.kodeID
@@ -916,6 +941,7 @@ extension AppModel {
         defer { sfuRecovering = false }
         sfuRecoverAttempts += 1
         if sfuRecoverAttempts > 3 {
+            CallDiagnosticLog.shared.record("call-end", detail: "reason=sfu-recover-exhausted path=recoverSFUConnection")
             toast = "Ses odası bağlantısı koptu"
             callPhase = "failed"
             return
@@ -1146,6 +1172,9 @@ extension AppModel {
     }
 
     private func applyRemoteVideoTrack(_ track: RTCVideoTrack?) {
+        if track != nil, remoteScreenShare {
+            CallDiagnosticLog.shared.record("remote-screen-track", detail: "path=applyRemoteVideoTrack")
+        }
         webrtcRemoteTrack = track
         remoteWebRTCVideo = CallChrome.remoteVideoIsLive(
             trackPresent: track != nil,
@@ -1229,7 +1258,7 @@ extension AppModel {
             case "mute":
                 remotePeerMuted = message.cameraOn == true
             case "hangup":
-                endCall(localOnly: true, missed: callPhase != "active")
+                endCall(localOnly: true, missed: callPhase != "active", reason: "peer-hangup", path: "applyCallDecisions")
             default:
                 break
             }
@@ -1253,6 +1282,10 @@ extension AppModel {
     func markCallMediaConnected() {
         if callPhase != "active" {
             callPhase = "active"
+        }
+        if isAlanHangout {
+            KODESignpost.event("alan-ice")
+            finishMasaConnect(success: true)
         }
         if !usingSFU, !isAlanHangout, callMuted {
             sendWebRTCSignal(type: "mute", cameraOn: true)

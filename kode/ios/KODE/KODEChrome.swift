@@ -46,13 +46,50 @@ extension View {
     /// Root tab pages share the persistent top bar. Hide the navigation bar so
     /// content does not jump when switching tabs or when lists load.
     func kodeTabRoot() -> some View {
-        self
+        modifier(KODETabRootChrome())
+    }
+}
+
+/// Tab roots sit under the overlaid top and bottom bars. The navigation stack
+/// itself stays full height, so opening a chat does not resize the pushed page.
+private struct KODETabRootChrome: ViewModifier {
+    @EnvironmentObject var model: AppModel
+
+    func body(content: Content) -> some View {
+        KODETabRootChromeBody(navigation: model.navigation) {
+            content
+        }
+    }
+}
+
+private struct KODETabRootChromeBody<Content: View>: View {
+    @EnvironmentObject var model: AppModel
+    @ObservedObject var navigation: AppNavigationState
+    @ObservedObject private var keyboard = KODEKeyboardGate.shared
+    @ViewBuilder var content: () -> Content
+
+    private var topInset: CGFloat {
+        UIDevice.current.userInterfaceIdiom == .pad ? 68 : (UIScreen.main.bounds.width <= 375 ? 58 : 62)
+    }
+
+    var body: some View {
+        content()
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .navigationBar)
             .toolbarBackground(.hidden, for: .navigationBar)
             .navigationBarHidden(true)
             .background(KODESwipeBack())
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if !model.hidesTabBar {
+                    Color.clear.frame(height: topInset)
+                }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if !model.hidesTabBar && !keyboard.isOpen {
+                    Color.clear.frame(height: 84)
+                }
+            }
     }
 }
 

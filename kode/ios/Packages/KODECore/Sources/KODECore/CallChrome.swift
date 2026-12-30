@@ -114,7 +114,8 @@ public enum KODEChromePolicy {
             return conversationIDs.contains { $0.hasPrefix("chat:") || $0.hasPrefix("thread:") || $0 == "bot" }
         }
         if selectedTab == 3 {
-            return conversationIDs.contains { $0.hasPrefix("alan:") }
+            // Alan rooms keep the tab bar. There is no swipe back; Alanlar returns to the list.
+            return false
         }
         return false
     }

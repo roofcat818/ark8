@@ -110,7 +110,7 @@ extension AppModel {
     }
 
     func isSeatedAtMasa(alanID: String) -> Bool {
-        hangoutAlanID == alanID
+        hangoutAlanID == alanID || masaConnectingAlanID == alanID
     }
 
     func sitAtMasa(alan: KodeAlan, seat: Int? = nil) {
@@ -124,13 +124,40 @@ extension AppModel {
             masaPreferredSeat = firstOpenMasaSeat(identities: masaPreviewIdentities(for: alan))
         }
         let keepExpanded = alanMasaPresentation == .buyuk || previewAlanMasaID == alan.id
-        startAlanRoomCall(alan: alan, room: room)
+        masaConnectingAlanID = alan.id
+        masaConnectStatus = "Bağlanıyor"
+        KODESignpost.event("alan-sit")
         alanMasaPresentation = keepExpanded ? .buyuk : .orta
         previewAlanMasaID = nil
         selectedTab = 3
         pendingOpenAlanID = alan.id
         if !callSpeaker { setCallSpeaker(true) }
         restoreVisibleChrome()
+        Task { @MainActor in
+            async let history: Void = self.prefetchAlanRoom(alan: alan, room: room)
+            self.startAlanRoomCall(alan: alan, room: room)
+            await history
+        }
+    }
+
+    func finishMasaConnect(success: Bool) {
+        guard masaConnectingAlanID != nil else { return }
+        if success {
+            masaConnectingAlanID = nil
+            masaConnectStatus = nil
+            KODESignpost.event("alan-seated")
+        } else {
+            masaConnectingAlanID = nil
+            masaConnectStatus = nil
+            masaPreferredSeat = nil
+            toast = "Masaya bağlanılamadı. Yeniden deneyin."
+        }
+    }
+
+    private func prefetchAlanRoom(alan: KodeAlan, room: KodeAlanRoom) async {
+        let thread = CallChrome.alanRoomContactID(alanID: alan.id, roomID: room.id)
+        requestHistoryIfNeeded(threadID: thread, mailbox: alanRoomMailbox(alan: alan, roomID: room.id), key: GroupCrypto.alanRoomKey(alanKey: alan.key, roomID: room.id))
+        _ = await refreshRoomSummary(alanID: alan.id, roomID: room.id)
     }
 
     /// Alanlar sekmesine her dokunuş, açık Alan veya oda ne olursa olsun listeye döner.

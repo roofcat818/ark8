@@ -72,6 +72,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var groups: [KodeGroup] = []
     @Published var alanlar: [KodeAlan] = []
     @Published var alanCoverHQ: [String: Data] = [:]
+    @Published var alanCoverImages: [String: UIImage] = [:]
     var alanCoverSaveGeneration: [String: Int] = [:]
     @Published var feedItems: [KodeFeedItem] = []
     @Published var regionBlocked = false
@@ -79,6 +80,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var alanMasaPresentation: AlanMasaPresentation = .orta
     @Published var masaSeatJoinedAt: [String: Date] = [:]
     @Published var masaPreferredSeat: Int?
+    @Published var masaConnectingAlanID: String?
+    @Published var masaConnectStatus: String?
     @Published var previewAlanMasaID: String?
     @Published var pinnedAlanIDs: [String] = UserDefaults.standard.stringArray(forKey: "kode.pinnedAlanIDs") ?? []
     /// En son oluşturulan veya katılınan Alan.
@@ -290,7 +293,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var activeCall: CallRecord?
     var conversationChromeIDs: Set<String> {
         get { navigation.conversationChromeIDs }
-        set { objectWillChange.send(); navigation.conversationChromeIDs = newValue }
+        set { navigation.conversationChromeIDs = newValue }
     }
     var hidesTabBar: Bool {
         KODEChromePolicy.hidesTabBar(
@@ -414,6 +417,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     private var persistWork: DispatchWorkItem?
     private var draftPersistTask: Task<Void, Never>?
     var persistScheduleCount = 0
+    private var persistEpoch = 0
+    private var lastWrittenEpoch = 0
+    /// Test hook: epochs actually written, oldest first.
+    var persistWriteEpochs: [Int] = []
     private var presenceTimer: Timer?
     private var heartbeatTimer: Timer?
     private var lastUserActivity = Date()
@@ -458,7 +465,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 if self.incomingCall != nil {
                     self.declineIncomingCall()
                 } else if self.activeCall != nil {
-                    self.endCall()
+                    self.endCall(localOnly: false, missed: false, reason: "callkit-end", path: "callsBridge.onEnd")
                 }
                 self.applyingCallKitEnd = false
             }
@@ -569,6 +576,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         loadChatPrefs()
         loadFailedEnvelopeIDs()
         if onboarded { noteUserActivity() }
+        installUITestSeedIfNeeded()
         ensureProfileIdentity()
         NotificationCenter.default.addObserver(forName: Notification.Name("kode.accountGone"), object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.signOutIfAccountGone() }
@@ -752,15 +760,15 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             guard !Task.isCancelled, let self else { return }
             self.draftPersistTask = nil
             self.persist()
-            self.flushPersist()
+            self.flushPersist(sync: false)
         }
     }
 
-    func flushDraftPersist() {
+    func flushDraftPersist(sync: Bool = false) {
         draftPersistTask?.cancel()
         draftPersistTask = nil
         persist()
-        flushPersist()
+        flushPersist(sync: sync)
     }
 
     func persist() {
@@ -793,12 +801,12 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             plaintextSecretsMigrated: plaintextSecretsMigrated
         )
         persistWork?.cancel()
+        persistEpoch += 1
+        let epoch = persistEpoch
         let names = KodeDictionary.fromPairs(contacts.map { ($0.id, $0.username) })
         let hidden = contacts.filter(\.hideUsername).map(\.id)
-        let work = DispatchWorkItem { [vault] in
-            vault.save(snapshot)
-            UserDefaults.standard.set(names, forKey: "kode.contactUsernames")
-            UserDefaults.standard.set(hidden, forKey: "kode.hiddenUsernames")
+        let work = DispatchWorkItem { [weak self, vault] in
+            self?.writeSnapshot(snapshot, epoch: epoch, names: names, hidden: hidden)
         }
         persistWork = work
         persistQueue.asyncAfter(deadline: .now() + 0.28, execute: work)
@@ -807,10 +815,12 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
     }
 
-    func flushPersist() {
+    func flushPersist(sync: Bool = true) {
         persistWork?.cancel()
         persistWork = nil
         guard !vault.storeUnreadable else { return }
+        persistEpoch += 1
+        let epoch = persistEpoch
         let snapshot = SecureVault.Snapshot(
             contacts: contacts,
             messages: messages,
@@ -837,7 +847,26 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             alanKodiSavedDeletedIDs: alanKodiSavedDeletedIDs,
             plaintextSecretsMigrated: plaintextSecretsMigrated
         )
-        persistQueue.sync { vault.save(snapshot) }
+        let names = KodeDictionary.fromPairs(contacts.map { ($0.id, $0.username) })
+        let hidden = contacts.filter(\.hideUsername).map(\.id)
+        let write = { [weak self, vault] in
+            guard let self else { return }
+            self.writeSnapshot(snapshot, epoch: epoch, names: names, hidden: hidden)
+        }
+        if sync {
+            persistQueue.sync(execute: write)
+        } else {
+            persistQueue.async(execute: write)
+        }
+    }
+
+    private func writeSnapshot(_ snapshot: SecureVault.Snapshot, epoch: Int, names: [String: String], hidden: [String]) {
+        guard epoch >= lastWrittenEpoch else { return }
+        vault.save(snapshot)
+        lastWrittenEpoch = epoch
+        persistWriteEpochs.append(epoch)
+        UserDefaults.standard.set(names, forKey: "kode.contactUsernames")
+        UserDefaults.standard.set(hidden, forKey: "kode.hiddenUsernames")
     }
 
     var lastProfileBroadcast = Date.distantPast
@@ -987,12 +1016,13 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in
                 guard let self else { return }
+                CallDiagnosticLog.shared.record("app-background", detail: self.activeCall == nil ? "idle" : "in-call")
                 self.enteredBackground = true
                 self.appIsActive = false
                 self.heartbeatTimer?.invalidate()
                 self.backgroundedAt = Date()
                 self.refreshPresenceLifecycle()
-                self.flushDraftPersist()
+                self.flushDraftPersist(sync: true)
                 if self.callScreenOn { ScreenShareIPC.beatHeartbeat() }
                 self.syncBackupInBackground()
                 self.nowPlayingManager.flushBeforeSuspend()
@@ -1002,6 +1032,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in
                 guard let self else { return }
+                CallDiagnosticLog.shared.record("app-foreground", detail: self.activeCall == nil ? "idle" : "in-call")
                 self.switcherShield = false
                 self.appIsActive = true
                 self.startHeartbeat()
@@ -1030,5 +1061,94 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 }
             }
         }
+    }
+
+    /// Local fixture for the chat transition UI test. DEBUG only, launch argument only.
+    func installUITestSeedIfNeeded() {
+        #if DEBUG
+        guard ProcessInfo.processInfo.arguments.contains("-KODEUITestSeed") else { return }
+        onboarded = true
+        locked = false
+        profile.displayName = "Denetim"
+        profile.setupComplete = true
+        let now = Date()
+        let expiry = now.addingTimeInterval(60 * 60 * 20)
+        var seededContacts: [Contact] = []
+        var seededMessages: [ChatMessage] = []
+        for index in 0..<8 {
+            let id = String(format: "KODE-UI-%04d", index)
+            var contact = Contact(
+                id: id,
+                displayName: "Kişi \(index)",
+                statusText: "",
+                agreementPub: Data(repeating: UInt8(index + 1), count: 32),
+                signingPub: Data(repeating: UInt8(index + 2), count: 32),
+                verified: true,
+                blockedUnknown: false,
+                isDemo: true
+            )
+            contact.friendship = "friends"
+            seededContacts.append(contact)
+            let count = index == 0 ? 80 : 8
+            for messageIndex in 0..<count {
+                seededMessages.append(ChatMessage(
+                    id: "\(id)-\(messageIndex)",
+                    contactID: id,
+                    kind: .text,
+                    text: "Denetim iletisi \(messageIndex)",
+                    audioFile: nil,
+                    mediaFile: nil,
+                    outgoing: messageIndex % 2 == 0,
+                    createdAt: now.addingTimeInterval(Double(messageIndex - count)),
+                    expiresAt: expiry,
+                    status: .read,
+                    replyTo: nil,
+                    reaction: nil,
+                    listened: true,
+                    collapsed: false
+                ))
+            }
+        }
+        contacts = seededContacts
+        let group = KodeGroup(
+            id: "group-ui-0",
+            name: "Grup 0",
+            key: Data(repeating: 9, count: 32),
+            members: [GroupMember(id: kodeID, role: .admin, displayName: "Ben")],
+            createdAt: now
+        )
+        groups = [group]
+        for messageIndex in 0..<12 {
+            seededMessages.append(ChatMessage(
+                id: "group-ui-0-\(messageIndex)",
+                contactID: "g:group-ui-0",
+                kind: .text,
+                text: "Grup iletisi \(messageIndex)",
+                audioFile: nil,
+                mediaFile: nil,
+                outgoing: messageIndex % 2 == 0,
+                createdAt: now.addingTimeInterval(Double(messageIndex - 12)),
+                expiresAt: expiry,
+                status: .read,
+                replyTo: nil,
+                reaction: nil,
+                listened: true,
+                collapsed: false
+            ))
+        }
+        let alan = KodeAlan(
+            id: "alan-ui-0",
+            name: "Alan 0",
+            key: Data(repeating: 7, count: 32),
+            inviteCode: "UITEST",
+            members: [GroupMember(id: kodeID, role: .admin, displayName: "Ben")],
+            rooms: [KodeAlanRoom(id: "room-0", name: "Sohbet"), KodeAlanRoom(id: "voice-0", name: "Masa", kind: "voice")],
+            createdAt: now
+        )
+        alanlar = [alan]
+        messages = seededMessages
+        persist()
+        flushPersist()
+        #endif
     }
 }

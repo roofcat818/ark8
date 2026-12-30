@@ -243,7 +243,9 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
         onLocalVideo?(nil)
         if peer.signalingState == .stable {
             createOffer()
+            CallDiagnosticLog.shared.record("renegotiation", detail: "result=started path=p2p-share")
         }
+        CallDiagnosticLog.shared.record("screen-track-publish", detail: "path=p2p")
         // Give the offer a moment to leave the stable state before frames arrive.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
             guard let self, self.videoTrack?.trackId == "kode-screen" else { return }
@@ -264,6 +266,7 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
             }
             self.broadcastShare.prepare()
             BroadcastPicker.present(from: nil)
+            CallDiagnosticLog.shared.record("broadcast-picker-shown", detail: "path=p2p")
             #endif
         }
     }
@@ -413,6 +416,7 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
 
     func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceConnectionState) {
         DispatchQueue.main.async {
+            CallDiagnosticLog.shared.record("ice-state", detail: Self.iceName(newState))
             switch newState {
             case .connected, .completed:
                 self.onConnected?()
@@ -421,6 +425,12 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
             default:
                 break
             }
+        }
+    }
+
+    func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCPeerConnectionState) {
+        DispatchQueue.main.async {
+            CallDiagnosticLog.shared.record("peer-state", detail: Self.peerName(newState))
         }
     }
 
@@ -439,19 +449,51 @@ final class WebRTCCallEngine: NSObject, RTCPeerConnectionDelegate {
             audio.isEnabled = true
         }
         if let track = rtpReceiver.track as? RTCVideoTrack {
-            DispatchQueue.main.async { self.onRemoteVideo?(track) }
+            DispatchQueue.main.async {
+                CallDiagnosticLog.shared.record("remote-screen-track", detail: "path=p2p-receiver")
+                self.onRemoteVideo?(track)
+            }
+        }
+    }
+
+    private static func iceName(_ state: RTCIceConnectionState) -> String {
+        switch state {
+        case .new: return "new"
+        case .checking: return "checking"
+        case .connected: return "connected"
+        case .completed: return "completed"
+        case .failed: return "failed"
+        case .disconnected: return "disconnected"
+        case .closed: return "closed"
+        case .count: return "count"
+        @unknown default: return "unknown"
+        }
+    }
+
+    private static func peerName(_ state: RTCPeerConnectionState) -> String {
+        switch state {
+        case .new: return "new"
+        case .connecting: return "connecting"
+        case .connected: return "connected"
+        case .disconnected: return "disconnected"
+        case .failed: return "failed"
+        case .closed: return "closed"
+        @unknown default: return "unknown"
         }
     }
 }
 
-final class WebRTCVideoRenderer: UIView {
+final class WebRTCVideoRenderer: UIView, RTCVideoViewDelegate {
     private let videoView = RTCMTLVideoView(frame: .zero)
     private weak var track: RTCVideoTrack?
+    var logsScreenShareDraw = false
+    private var loggedFirstFrame = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         videoView.videoContentMode = .scaleAspectFill
         videoView.translatesAutoresizingMaskIntoConstraints = false
+        videoView.delegate = self
         addSubview(videoView)
         NSLayoutConstraint.activate([
             videoView.leadingAnchor.constraint(equalTo: leadingAnchor),
@@ -469,6 +511,7 @@ final class WebRTCVideoRenderer: UIView {
             if self.track === track { return }
             if let current = self.track { current.remove(self.videoView) }
             self.track = track
+            self.loggedFirstFrame = false
             guard let track, track.isEnabled else { return }
             track.add(self.videoView)
         }
@@ -481,5 +524,11 @@ final class WebRTCVideoRenderer: UIView {
 
     func setFill(_ fill: Bool) {
         videoView.videoContentMode = fill ? .scaleAspectFill : .scaleAspectFit
+    }
+
+    func videoView(_ videoView: RTCVideoRenderer, didChangeVideoSize size: CGSize) {
+        guard logsScreenShareDraw, !loggedFirstFrame, size.width >= 2, size.height >= 2 else { return }
+        loggedFirstFrame = true
+        CallDiagnosticLog.shared.record("screen-first-frame-drawn", detail: "side=watcher")
     }
 }

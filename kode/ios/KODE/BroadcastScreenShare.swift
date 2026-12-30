@@ -5,6 +5,7 @@ import Foundation
 import ReplayKit
 import UIKit
 import WebRTC
+import KODECore
 
 /// Receives system-wide broadcast frames from the upload extension and feeds WebRTC.
 final class BroadcastScreenShareReceiver {
@@ -74,6 +75,7 @@ final class BroadcastScreenShareReceiver {
         if header.flags & ScreenShareIPC.flagStopped != 0 {
             guard !stoppingNotified else { return }
             stoppingNotified = true
+            CallDiagnosticLog.shared.record("broadcast-stopped", detail: "by=extension path=flagStopped")
             DispatchQueue.main.async { [weak self] in
                 self?.onStopped?()
             }
@@ -104,6 +106,7 @@ final class BroadcastScreenShareReceiver {
             guard let self, self.running else { return }
             if !self.startedNotified {
                 self.startedNotified = true
+                CallDiagnosticLog.shared.record("broadcast-first-frame", detail: "path=receiver")
                 self.onStarted?()
             }
             self.onFrame?(frame)
@@ -207,6 +210,7 @@ enum BroadcastPicker {
             if let button = picker.subviews.compactMap({ $0 as? UIButton }).first {
                 button.sendActions(for: .touchUpInside)
             }
+            CallDiagnosticLog.shared.record("broadcast-picker-shown", detail: "path=picker")
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
                 picker.removeFromSuperview()
             }

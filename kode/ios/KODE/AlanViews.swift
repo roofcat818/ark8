@@ -794,7 +794,7 @@ struct AlanDetailView: View {
 
     private func alanHeaderBanner(_ alan: KodeAlan) -> some View {
         VStack(spacing: 0) {
-            if let data = model.displayedAlanCover(alan), let image = UIImage(data: data) {
+            if let image = model.displayedAlanCoverImage(alan) {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
@@ -1007,19 +1007,6 @@ struct AlanMemberColumn: View {
     }
 }
 
-private struct AlanRoomSwipeBack: ViewModifier {
-    var enabled: Bool
-    var action: () -> Void
-
-    func body(content: Content) -> some View {
-        if enabled {
-            content.kodeInteractiveSwipeBack(action: action)
-        } else {
-            content
-        }
-    }
-}
-
 struct AlanRoomChatScreen: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
@@ -1123,9 +1110,7 @@ struct AlanRoomChatScreen: View {
             }
             .navigationBarBackButtonHidden(true)
             .toolbar(.hidden, for: .navigationBar)
-            .background(KODESwipeBack())
-            .modifier(AlanRoomSwipeBack(enabled: !embedded, action: { dismiss() }))
-            .toolbar(embedded ? .visible : .hidden, for: .tabBar)
+            .toolbar(.visible, for: .tabBar)
             .onAppear {
                 if !embedded { model.enterConversationChrome("alan:\(threadID)") }
                 model.viewingAlanID = alanID

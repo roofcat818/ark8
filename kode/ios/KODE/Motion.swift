@@ -1,4 +1,15 @@
 import SwiftUI
+import os
+import KODECore
+
+enum KODESignpost {
+    private static let log = OSLog(subsystem: "app.kode.messenger", category: "timing")
+
+    static func event(_ name: StaticString) {
+        os_signpost(.event, log: log, name: name)
+        CallDiagnosticLog.shared.record("timing", detail: "\(name)")
+    }
+}
 
 enum KODEMotion {
     /// Tight, low-bounce springs. Every transition stays in the 150–250 ms band.

@@ -562,6 +562,7 @@ extension AppModel {
             guard let windowScene = scene as? UIWindowScene else { continue }
             for window in windowScene.windows {
                 window.overrideUserInterfaceStyle = style
+                window.backgroundColor = UIColor(Koz.ink)
             }
         }
     }

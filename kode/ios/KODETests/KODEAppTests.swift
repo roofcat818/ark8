@@ -242,8 +242,16 @@ final class KODEAppTests: XCTestCase {
         model.saveDraft("hemen yazıldı", threadID: thread)
         XCTAssertEqual(model.persistScheduleCount, afterPause)
         model.flushDraftPersist()
+        let written = Date().addingTimeInterval(2)
+        while Date() < written, model.vault.load()?.chatDrafts[thread] != "hemen yazıldı" {
+            try? await Task.sleep(nanoseconds: 40_000_000)
+        }
         XCTAssertEqual(model.vault.load()?.chatDrafts[thread], "hemen yazıldı")
         model.saveDraft("", threadID: thread)
+        let cleared = Date().addingTimeInterval(2)
+        while Date() < cleared, model.vault.load()?.chatDrafts[thread] != nil {
+            try? await Task.sleep(nanoseconds: 40_000_000)
+        }
         XCTAssertNil(model.vault.load()?.chatDrafts[thread])
     }
 
@@ -339,6 +347,53 @@ final class KODEAppTests: XCTestCase {
         }
         XCTAssertEqual(model.alanlar[0].coverJPEG, MediaSanitizer.alanCoverPreviewJPEG(from: second))
         XCTAssertNotEqual(model.alanlar[0].coverObjectID, objectID)
+    }
+
+    @MainActor
+    func testUnchangedSaveDuringCoverUploadKeepsNewCover() async {
+        let model = AppModel()
+        let fake = FakeAlanCoverTransport()
+        fake.putDelayNs = 180_000_000
+        model.coverTransport = fake
+        let preview = Data([1, 2, 3])
+        let objectID = "oldcoverobjectid000000000000000000000000000001"
+        let alan = makeAlan(model: model, preview: preview, objectID: objectID)
+        model.alanlar = [alan]
+        let jpeg = Self.tinyJPEG(seed: 90)
+        model.updateAlanProfile(alanID: alan.id, name: "Yeni ad", detail: "", iconJPEG: nil, coverEdit: .replace(jpeg))
+        model.updateAlanProfile(alanID: alan.id, name: "Sadece ad", detail: "", iconJPEG: nil, coverEdit: .unchanged)
+        let deadline = Date().addingTimeInterval(3)
+        while Date() < deadline, model.alanlar[0].coverJPEG != MediaSanitizer.alanCoverPreviewJPEG(from: jpeg) {
+            try? await Task.sleep(nanoseconds: 40_000_000)
+        }
+        XCTAssertEqual(model.alanlar[0].name, "Sadece ad")
+        XCTAssertEqual(model.alanlar[0].coverJPEG, MediaSanitizer.alanCoverPreviewJPEG(from: jpeg))
+        XCTAssertNotEqual(model.alanlar[0].coverObjectID, objectID)
+        XCTAssertNil(model.toast)
+    }
+
+    @MainActor
+    func testAlanRoomKeepsTabBarVisible() {
+        let model = AppModel()
+        model.selectedTab = 3
+        model.enterConversationChrome("alan:a:alan-ui-0:room-0")
+        XCTAssertFalse(model.hidesTabBar)
+        model.previewAlanMasaID = "alan-ui-0"
+        model.alanMasaPresentation = .buyuk
+        XCTAssertTrue(model.hidesTabBar)
+    }
+
+    @MainActor
+    func testPersistWritesStayInOrder() async {
+        let model = AppModel()
+        model.persistWriteEpochs.removeAll()
+        model.saveDraft("eski", threadID: "order-thread")
+        model.flushDraftPersist(sync: false)
+        model.saveDraft("yeni", threadID: "order-thread")
+        model.flushPersist(sync: true)
+        try? await Task.sleep(nanoseconds: 80_000_000)
+        XCTAssertEqual(model.persistWriteEpochs, model.persistWriteEpochs.sorted())
+        XCTAssertEqual(model.vault.load()?.chatDrafts["order-thread"], "yeni")
     }
 
     @MainActor

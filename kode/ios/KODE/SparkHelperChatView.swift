@@ -75,7 +75,7 @@ struct SparkHelperChatView: View {
         } composer: {
             EmptyView()
         }
-        .background(KozBackdrop())
+        .background(KozBackdrop().ignoresSafeArea())
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)

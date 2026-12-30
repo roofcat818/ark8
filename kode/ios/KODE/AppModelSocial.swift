@@ -593,7 +593,9 @@ extension AppModel {
         publishAlanInvite(alanlar[idx])
         syncAlanCard(alanlar[idx])
         let saved = alanlar[idx]
-        alanCoverSaveGeneration[alanID, default: 0] += 1
+        if coverEdit != .unchanged {
+            alanCoverSaveGeneration[alanID, default: 0] += 1
+        }
         let generation = alanCoverSaveGeneration[alanID] ?? 0
         Task { await self.syncAlanCoverObject(saved, previousID: previousCoverID, previousPreview: previousPreview, edit: coverEdit, generation: generation) }
     }
@@ -664,11 +666,34 @@ extension AppModel {
         return alan.coverJPEG
     }
 
+    func displayedAlanCoverImage(_ alan: KodeAlan) -> UIImage? {
+        let key = alan.coverObjectID ?? "preview:\(alan.id)"
+        if let image = alanCoverImages[key] { return image }
+        guard let data = displayedAlanCover(alan) else { return nil }
+        decodeAlanCover(key: key, data: data)
+        return alanCoverImages[key]
+    }
+
+    private func decodeAlanCover(key: String, data: Data) {
+        Task.detached(priority: .userInitiated) {
+            let image = UIImage(data: data)
+            await MainActor.run {
+                guard let image else { return }
+                self.alanCoverImages[key] = image
+                if self.alanCoverImages.count > 8, let oldest = self.alanCoverImages.keys.first(where: { $0 != key }) {
+                    self.alanCoverImages.removeValue(forKey: oldest)
+                }
+            }
+        }
+    }
+
     private func rememberAlanCover(_ objectID: String, data: Data) {
         alanCoverHQ[objectID] = data
         if alanCoverHQ.count > 8, let oldest = alanCoverHQ.keys.first(where: { $0 != objectID }) {
             alanCoverHQ.removeValue(forKey: oldest)
+            alanCoverImages.removeValue(forKey: oldest)
         }
+        decodeAlanCover(key: objectID, data: data)
     }
 
     static func freshAlanCoverObjectID() -> String {
@@ -705,7 +730,7 @@ extension AppModel {
             toast = "Genel oda silinemez"
             return
         }
-        if hangoutAlanID == alanID, hangoutRoomID == roomID { endCall() }
+        if hangoutAlanID == alanID, hangoutRoomID == roomID { endCall(localOnly: false, missed: false, reason: "alan-room-deleted", path: "deleteAlanRoom") }
         alanlar[idx].rooms.removeAll { $0.id == roomID }
         alanlar[idx].deletedRoomIDs = AlanRoomRules.mergeTombstones(alanlar[idx].deletedRoomIDs, [roomID])
         alanlar[idx].profileUpdatedAt = Date()
@@ -891,7 +916,7 @@ extension AppModel {
         merged = normalizedAlan(merged)
         let kept = Set(merged.rooms.map(\.id))
         for room in existingSafe.rooms where !kept.contains(room.id) && merged.deletedRoomIDs.contains(room.id) {
-            if hangoutAlanID == merged.id, hangoutRoomID == room.id { endCall() }
+            if hangoutAlanID == merged.id, hangoutRoomID == room.id { endCall(localOnly: false, missed: false, reason: "alan-room-removed", path: "mergeAlan") }
             clearThread(CallChrome.alanRoomContactID(alanID: merged.id, roomID: room.id))
         }
         return merged
@@ -3006,7 +3031,7 @@ extension AppModel {
         for room in alan.rooms {
             clearThread(CallChrome.alanRoomContactID(alanID: alan.id, roomID: room.id))
         }
-        if hangoutAlanID == alan.id { endCall() }
+        if hangoutAlanID == alan.id { endCall(localOnly: false, missed: false, reason: "left-alan", path: "leaveAlan") }
         if viewingAlanID == alan.id { viewingAlanID = nil }
         pendingOpenAlanID = nil
         pendingOpenRoomID = nil
@@ -3224,9 +3249,11 @@ extension AppModel {
         AVAudioSession.sharedInstance().requestRecordPermission { [weak self] granted in
             Task { @MainActor in
                 guard let self else { return }
+                KODESignpost.event("alan-microphone")
                 guard granted else {
                     self.micDenied = true
                     self.toast = "KODE şifreli arama için mikrofon izni gerekli"
+                    if contactID.hasPrefix("a:") { self.finishMasaConnect(success: false) }
                     return
                 }
                 self.beginSharedVoice(title: title, roomSeed: roomSeed, contactID: contactID, announce: announce, callID: callID)
@@ -3282,12 +3309,15 @@ extension AppModel {
     private func startFrameGroupVoice() async {
         guard let joined = await SFUClient.join(room: callRoom) else {
             toast = "Ses odasına katılınamadı"
-            endCall()
+            if isAlanHangout { finishMasaConnect(success: false) }
+            endCall(localOnly: true, missed: false, reason: "frame-voice-join-failed", path: "startFrameGroupVoice")
             return
         }
+        KODESignpost.event("alan-join")
         usingFrameVoice = true
         frameVoiceSession = joined.sessionId
         sfuRoster = joined.roster
+        KODESignpost.event("alan-roster")
         rosterSummaries[callRoom] = (
             RosterSummary(
                 room: callRoom,
@@ -3310,6 +3340,9 @@ extension AppModel {
         frameVoiceRosterTask = Task { @MainActor [weak self] in
             while let self, !Task.isCancelled, self.usingFrameVoice, self.activeCall != nil {
                 if let snapshot = await SFUClient.roster(room: self.callRoom) {
+                    if !snapshot.participants.contains(where: { $0.identity == self.localCallIdentity || $0.identity == self.kodeID }) {
+                        CallDiagnosticLog.shared.record("roster-omitted-self", detail: "path=frame-voice")
+                    }
                     self.sfuRoster = snapshot
                     self.rosterSummaries[self.callRoom] = (
                         RosterSummary(

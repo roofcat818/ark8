@@ -260,12 +260,14 @@ private struct ScreenShareVideoView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> WebRTCVideoRenderer {
         let view = WebRTCVideoRenderer()
+        view.logsScreenShareDraw = true
         view.attach(track)
         view.setFill(fill)
         return view
     }
 
     func updateUIView(_ uiView: WebRTCVideoRenderer, context: Context) {
+        uiView.logsScreenShareDraw = true
         uiView.attach(track)
         uiView.setFill(fill)
     }

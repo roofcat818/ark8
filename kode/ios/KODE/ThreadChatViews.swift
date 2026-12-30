@@ -172,7 +172,7 @@ struct ThreadChatScreen: View {
             }
             .kozChrome(.bottom)
         }
-        .background(KozBackdrop())
+        .background(KozBackdrop().ignoresSafeArea())
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .navigationBar)
         .background(KODESwipeBack())
