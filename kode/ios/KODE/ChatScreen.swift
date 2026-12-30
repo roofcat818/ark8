@@ -1905,7 +1905,7 @@ struct ContactDetailSheet: View {
             }
             .background(
                 LinearGradient(
-                    colors: [Color(hex: "0C0F1B"), Color(hex: "151A2C"), Color(hex: "0C0F1B")],
+                    colors: [Koz.ink, Koz.surface, Koz.ink],
                     startPoint: .top,
                     endPoint: .bottom
                 )

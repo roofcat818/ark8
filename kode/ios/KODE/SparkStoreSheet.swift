@@ -371,7 +371,7 @@ struct SparkStoreSheet: View {
                         if let rarity = character.rarityLabel {
                             Text(rarity)
                                 .font(.system(size: 9, weight: .heavy))
-                                .foregroundStyle(Color(hex: "0C0F1B"))
+                                .foregroundStyle(Koz.ink)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
                                 .background(Capsule().fill(character.isOzel ? Color(hex: "2DD4BF") : Color(hex: "F5B544")))
@@ -379,7 +379,7 @@ struct SparkStoreSheet: View {
                         if owned {
                             Text(using ? "Aktif" : "Sahipsin")
                                 .font(.caption2.weight(.bold))
-                                .foregroundStyle(Color(hex: "1E1420"))
+                                .foregroundStyle(Koz.onEmber)
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 2)
                                 .background(using ? model.palette.accent : borderCol)
@@ -529,7 +529,7 @@ struct SparkStoreSheet: View {
                 } label: {
                     Text(using ? "Kullanılıyor" : "Kullan")
                         .font(.caption.weight(.bold))
-                        .foregroundStyle(using ? model.palette.accent : Color(hex: "1E1420"))
+                        .foregroundStyle(using ? model.palette.accent : Koz.onEmber)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
                         .background(using ? model.palette.accent.opacity(0.16) : Color(hex: "F5B544"))
@@ -862,7 +862,7 @@ Alan Arması: \(ch.alanEmblemTitle)
                                         .resizable()
                                         .scaledToFill()
                                         .sakalLife(activeCallTheme.assetName)
-                                    Color(hex: "0C0F1B").opacity(0.28)
+                                    Koz.ink.opacity(0.28)
                                     VStack(spacing: 4) {
                                         SparkCharacterBadge(character: activeCallTheme.character, size: 42, animated: false, interactive: false)
                                         Text("00:42")
@@ -917,7 +917,7 @@ Alan Arması: \(ch.alanEmblemTitle)
                                                     Image(systemName: "checkmark.circle.fill")
                                                         .font(.system(size: 13, weight: .bold))
                                                         .foregroundStyle(model.palette.accent)
-                                                        .background(Circle().fill(Color(hex: "0C0F1B")))
+                                                        .background(Circle().fill(Koz.ink))
                                                         .padding(4)
                                                 }
                                             }

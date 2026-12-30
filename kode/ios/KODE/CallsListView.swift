@@ -251,7 +251,7 @@ struct CallContactPickerSheet: View {
             } label: {
                 Image(systemName: "phone.fill")
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(offline ? model.palette.secondary : Color(hex: "1E1420"))
+                    .foregroundStyle(offline ? model.palette.secondary : Koz.onEmber)
                     .frame(width: 38, height: 38)
                     .background(
                         Group {
@@ -422,7 +422,7 @@ struct VoiceCallView: View {
         let localSpeaking = model.speakingIDs.contains(model.localCallIdentity) || model.speakingIDs.contains(model.kodeID)
         let usesMediaBackdrop = callTheme != nil || videoActive
         let primaryTextColor: Color = usesMediaBackdrop ? .white : model.palette.text
-        let pillBg: Color = usesMediaBackdrop ? Color(hex: "0C0F1B").opacity(0.68) : model.palette.surface.opacity(0.85)
+        let pillBg: Color = usesMediaBackdrop ? Koz.ink.opacity(0.68) : model.palette.surface.opacity(0.85)
         let pillStroke: Color = usesMediaBackdrop ? Color.white.opacity(0.16) : model.palette.hairline
 
         ZStack {
@@ -705,7 +705,7 @@ struct VoiceCallView: View {
                     .fill(.ultraThinMaterial)
                     .overlay(
                         RoundedRectangle(cornerRadius: 28, style: .continuous)
-                            .fill(Color(hex: "0C0F1B").opacity(0.62))
+                            .fill(Koz.ink.opacity(0.62))
                     )
                     .overlay(
                         RoundedRectangle(cornerRadius: 28, style: .continuous)
@@ -957,7 +957,7 @@ private struct FloatingScreenShareCard: View {
                         Text("Büyüt")
                             .font(.system(size: 11, weight: .semibold))
                     }
-                    .foregroundStyle(Color(hex: "1E1420"))
+                    .foregroundStyle(Koz.onEmber)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
                     .background(

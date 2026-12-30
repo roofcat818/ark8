@@ -245,7 +245,7 @@ struct AccountOnboardingView: View {
                             }
                         }
                         .font(.headline)
-                        .foregroundStyle(Color(hex: "0C0F1B"))
+                        .foregroundStyle(Koz.ink)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
                         .background(
@@ -340,7 +340,7 @@ struct KODEPrimaryButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(KODEType.headline)
-            .foregroundStyle(Color(hex: "1E1420"))
+            .foregroundStyle(Koz.onEmber)
             .frame(maxWidth: .infinity, minHeight: 50)
             .padding(.horizontal, 18)
             .background(

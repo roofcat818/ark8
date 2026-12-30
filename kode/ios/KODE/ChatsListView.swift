@@ -892,7 +892,7 @@ struct KozNewGroupGlyph: View {
     var body: some View {
         Canvas { context, canvas in
             let s = min(canvas.width, canvas.height)
-            let ink = Color(hex: "1E1420")
+            let ink = Koz.onEmber
             func person(cx: CGFloat, cy: CGFloat, scale: CGFloat) {
                 let head = CGRect(x: cx - s * 0.11 * scale, y: cy - s * 0.28 * scale, width: s * 0.22 * scale, height: s * 0.22 * scale)
                 context.fill(Path(ellipseIn: head), with: .color(ink))

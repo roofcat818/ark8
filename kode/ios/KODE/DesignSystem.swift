@@ -339,7 +339,7 @@ struct KODEPillButtonStyle: ButtonStyle {
 
     private var foreground: Color {
         switch role {
-        case .primary: return Color(hex: "1E1420")
+        case .primary: return Koz.onEmber
         case .secondary: return model.palette.text
         case .accentTint: return Koz.emberSoft
         case .destructive: return model.palette.danger
@@ -390,7 +390,7 @@ struct KODEPrimaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(KODEType.headline)
-            .foregroundStyle(Color(hex: "1E1420"))
+            .foregroundStyle(Koz.onEmber)
             .frame(maxWidth: .infinity, minHeight: 50)
             .padding(.horizontal, 18)
             .background(
@@ -520,7 +520,7 @@ struct KODECallControlVisual: View {
                 if badgeCount > 0 {
                     Text(badgeCount > 99 ? "99+" : "\(badgeCount)")
                         .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(Color(hex: "1E1420"))
+                        .foregroundStyle(Koz.onEmber)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 2)
                         .background(model.palette.accent)
@@ -667,7 +667,7 @@ struct KButton: View {
 
     private var foreground: Color {
         switch kind {
-        case .primary: return Color(hex: "1E1420")
+        case .primary: return Koz.onEmber
         case .secondary: return model.palette.text
         case .destructive: return model.palette.danger
         }
@@ -1200,7 +1200,7 @@ struct KODESparkPillButtonStyle: ButtonStyle {
                     Capsule().fill(KODESparkPalette.gradient)
                 } else {
                     ZStack {
-                        Capsule().fill(Color(hex: "151A2C").opacity(0.88))
+                        Capsule().fill(Koz.surface.opacity(0.88))
                         Capsule().fill(KODESparkPalette.softTintGradient)
                     }
                 }
@@ -1449,7 +1449,7 @@ struct SparkTopButton: View {
                         .foregroundStyle(.white)
                         .padding(.horizontal, 3.5)
                         .padding(.vertical, 1)
-                        .background(Color(hex: "0C0F1B").opacity(0.94))
+                        .background(Koz.ink.opacity(0.94))
                         .clipShape(Capsule())
                         .overlay(Capsule().stroke(KODESparkPalette.borderGradient, lineWidth: 0.85))
                         .padding(1)

@@ -790,10 +790,10 @@ struct NewPostView: View {
                 if reframe {
                     Label("Konumu ayarlamak için sürükle", systemImage: "hand.draw")
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Color(hex: "F5EDE1"))
+                        .foregroundStyle(Koz.paper)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
-                        .background(Color(hex: "0C0F1B").opacity(0.72))
+                        .background(Koz.ink.opacity(0.72))
                         .clipShape(Capsule())
                         .padding(.bottom, 10)
                         .allowsHitTesting(false)
@@ -1037,7 +1037,7 @@ struct StoryCreatorView: View {
                     }
                     .font(.custom(fontName, size: textSize * textScale))
                     .multilineTextAlignment(.center)
-                    .foregroundStyle(textBackdrop == 2 ? Color(hex: "0C0F1B") : textColor)
+                    .foregroundStyle(textBackdrop == 2 ? Koz.ink : textColor)
                     .padding(.horizontal, textBackdrop == 0 ? 16 : 16)
                     .padding(.vertical, textBackdrop == 0 ? 6 : 8)
                     .background(
@@ -1104,7 +1104,7 @@ struct StoryCreatorView: View {
                         PhotosPicker(selection: $pickerItem, matching: .images) {
                             Label("Galeri", systemImage: "photo.on.rectangle")
                                 .font(KODEType.caption.weight(.semibold))
-                                .foregroundStyle(Color(hex: "1E1420"))
+                                .foregroundStyle(Koz.onEmber)
                                 .padding(.horizontal, 18)
                                 .padding(.vertical, 10)
                                 .frame(minHeight: 40)
@@ -1215,12 +1215,12 @@ struct StoryCreatorView: View {
                         Button(action: shareStory) {
                             HStack(spacing: 6) {
                                 if publishing {
-                                    ProgressView().tint(Color(hex: "0C0F1B"))
+                                    ProgressView().tint(Koz.ink)
                                 }
                                 Text(publishing ? "Yükleniyor…" : (model.storyAudienceWorld ? "World’de paylaş" : (model.storyAudienceCloseFriends ? "Yakın Arkadaşlarla paylaş" : "Hikâyende paylaş")))
                                     .font(.subheadline.weight(.bold))
                             }
-                            .foregroundStyle(Color(hex: "0C0F1B"))
+                            .foregroundStyle(Koz.ink)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
                             .background(
@@ -1376,7 +1376,7 @@ struct StoryCreatorView: View {
                         .lineLimit(1)
                 }
                 .font(.caption.weight(.bold))
-                .foregroundStyle(publishAlanInvite ? Color(hex: "1E1420") : .white)
+                .foregroundStyle(publishAlanInvite ? Koz.onEmber : .white)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
                 .background(publishAlanInvite ? Color(hex: "FFB36B") : Color(hex: "1D2338").opacity(0.92))
@@ -1538,7 +1538,7 @@ struct StoryCreatorView: View {
                     } label: {
                         Text(filter.turkishLabel)
                             .font(.caption.weight(.bold))
-                            .foregroundStyle(selectedFilter == filter ? Color(hex: "0C0F1B") : .white)
+                            .foregroundStyle(selectedFilter == filter ? Koz.ink : .white)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 7)
                             .background(selectedFilter == filter ? Color(hex: "FFB36B") : Color.black.opacity(0.55))
@@ -2053,7 +2053,7 @@ struct StoryViewer: View {
                     } label: {
                         Text("Zıpla")
                             .font(.subheadline.weight(.bold))
-                            .foregroundStyle(Color(hex: "0C0F1B"))
+                            .foregroundStyle(Koz.ink)
                             .padding(.horizontal, 22)
                             .padding(.vertical, 10)
                             .background(Color(hex: "FFB36B"))
@@ -2225,7 +2225,7 @@ struct StoryViewer: View {
                     Image(systemName: "plus.circle.fill")
                         .font(.system(size: 28, weight: .bold))
                         .foregroundStyle(Color(hex: "FF7A6B"))
-                        .background(Circle().fill(Color(hex: "0C0F1B")).padding(3))
+                        .background(Circle().fill(Koz.ink).padding(3))
                         .offset(x: 4, y: 4)
                 }
                 VStack(spacing: 6) {
@@ -2261,7 +2261,7 @@ struct StoryViewer: View {
             .frame(maxWidth: 340)
             .background(
                 RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .fill(Color(hex: "151A2C"))
+                    .fill(Koz.surface)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 28, style: .continuous)

@@ -16,7 +16,6 @@ struct KODEPalette {
     var onAccent: Color
 
     static func make(theme: AppThemeKind, accentHex: String) -> KODEPalette {
-        KozThemeStore.apply(theme)
         let tokens = KozTokens.make(theme)
         _ = accentHex
         return KODEPalette(

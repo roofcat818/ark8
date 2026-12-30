@@ -1906,7 +1906,7 @@ struct AlanSettingsView: View {
                                 systemImage: "photo.badge.plus"
                             )
                             .font(KODEType.caption.weight(.semibold))
-                            .foregroundStyle(Color(hex: "1E1420"))
+                            .foregroundStyle(Koz.onEmber)
                             .frame(maxWidth: .infinity, minHeight: 38)
                             .padding(.horizontal, 14)
                             .background(

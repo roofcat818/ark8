@@ -205,7 +205,7 @@ struct WorldStoryViewer: View {
                 } else {
                     ZStack {
                         LinearGradient(
-                            colors: [Color(hex: "0C0F1B"), Color(hex: "151A2C")],
+                            colors: [Koz.ink, Koz.surface],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )
@@ -431,7 +431,7 @@ struct WorldStoryViewer: View {
                 } label: {
                     Text("Zıpla")
                         .font(.subheadline.weight(.bold))
-                        .foregroundStyle(Color(hex: "0C0F1B"))
+                        .foregroundStyle(Koz.ink)
                         .padding(.horizontal, 22)
                         .padding(.vertical, 10)
                         .background(Color(hex: "FFB36B"))
