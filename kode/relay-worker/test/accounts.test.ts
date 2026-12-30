@@ -174,8 +174,8 @@ describe("username accounts", () => {
     const del = await signedJson(alice, "/v1/account/delete", { mailbox: "c".repeat(64) });
     expect(del.status).toBe(200);
     const afterDel = await signedJson(alice, "/v1/account/backup/get", {});
-    expect(afterDel.status).toBe(200);
-    expect(await afterDel.json()).toEqual({ ok: true, exists: false, rev: 0 });
+    expect(afterDel.status).toBe(401);
+    expect(await afterDel.json()).toEqual({ ok: false, c: "account_gone" });
   });
 
   it("enriches circle sync with discoverable co-member profiles for recovery", async () => {

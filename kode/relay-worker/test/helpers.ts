@@ -71,11 +71,41 @@ export async function signHeaders(
   };
 }
 
+const registered = new WeakSet<TestIdentity>();
+
+export async function ensureRegistered(identity: TestIdentity): Promise<void> {
+  if (registered.has(identity)) return;
+  const digest = await crypto.subtle.digest("SHA-256", identity.publicKey);
+  const id = bytesToHex(new Uint8Array(digest));
+  const username = `t${id.slice(0, 12)}`;
+  await SELF.fetch("https://kode-relay.test/v1/account/register", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "cf-ipcountry": "TR",
+      "cf-connecting-ip": identity.ip,
+      "x-kode-client": "3",
+    },
+    body: JSON.stringify({
+      username,
+      auth: "a".repeat(64),
+      blob: "b".repeat(80),
+      identity: id,
+      agreementPub: "YWdyZWVtZW50",
+      signingPub: "c2lnbmluZw",
+      displayName: "Test",
+      inbox: id,
+    }),
+  });
+  registered.add(identity);
+}
+
 export async function signedFetch(
   identity: TestIdentity,
   path: string,
   init: { method?: string; body?: BodyInit | null; headers?: Record<string, string> } = {},
 ): Promise<Response> {
+  await ensureRegistered(identity);
   const method = init.method ?? "GET";
   let bodyBuf = new ArrayBuffer(0);
   if (init.body != null && method !== "GET" && method !== "HEAD") {
@@ -121,6 +151,7 @@ export async function signedJson(
 }
 
 export async function openWs(identity: TestIdentity): Promise<WebSocket> {
+  await ensureRegistered(identity);
   const path = "/v1/ws";
   const headers = {
     ...(await signHeaders(identity, "GET", path, new ArrayBuffer(0))),

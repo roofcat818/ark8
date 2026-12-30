@@ -179,6 +179,8 @@ describe("SFU push/pull two-peer call flow", () => {
     const room = "kodeTwoPeerCall_16xx";
 
     async function callWorker(idn: Awaited<ReturnType<typeof makeIdentity>>, path: string, body: unknown) {
+      const { ensureRegistered } = await import("./helpers");
+      await ensureRegistered(idn);
       const encoded = new TextEncoder().encode(JSON.stringify(body));
       const buf = encoded.buffer.slice(encoded.byteOffset, encoded.byteOffset + encoded.byteLength) as ArrayBuffer;
       const headers = await signHeaders(idn, "POST", path, buf);
