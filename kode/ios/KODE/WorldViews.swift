@@ -261,14 +261,35 @@ struct WorldStoryViewer: View {
                     holdPaused = pressing
                 }, perform: {})
 
-                if let code = model.storyInviteCode(in: story.caption),
-                   let hotspot = StoryInviteHotspot.parse(storyID: story.id),
-                   let data = story.imageJPEG, let image = UIImage(data: data) {
-                    StoryInviteHotspotButton(hotspot: hotspot, imageSize: image.size, fill: true) {
-                        model.jumpToAlanInvite(code: code)
-                        closeViewer()
+                if let code = model.storyInviteCode(in: story.caption) {
+                    AlanLinkInviteCard(
+                        message: ChatMessage(
+                            id: story.id,
+                            contactID: story.authorID,
+                            kind: .text,
+                            text: "Alan daveti",
+                            audioFile: nil,
+                            mediaFile: nil,
+                            outgoing: false,
+                            createdAt: story.createdAt,
+                            expiresAt: story.expiresAt,
+                            status: .delivered,
+                            replyTo: nil,
+                            reaction: nil,
+                            listened: true,
+                            collapsed: false
+                        ),
+                        code: code,
+                        persistStatus: false
+                    )
+                    if let hotspot = StoryInviteHotspot.parse(storyID: story.id),
+                       let data = story.imageJPEG, let image = UIImage(data: data) {
+                        StoryInviteHotspotButton(hotspot: hotspot, imageSize: image.size, fill: true) {
+                            model.jumpToAlanInvite(code: code)
+                            closeViewer()
+                        }
+                        .frame(width: geo.size.width, height: geo.size.height)
                     }
-                    .frame(width: geo.size.width, height: geo.size.height)
                 }
 
                 // Top progress bars + author header

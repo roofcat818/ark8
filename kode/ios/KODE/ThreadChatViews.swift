@@ -107,6 +107,7 @@ struct ThreadChatScreen: View {
                 .kozChatKeyboardDismiss()
                 .chatBottomPin(
                     lastID: visibleMessages.last?.id,
+                    lastCount: visibleMessages.count,
                     lastOutgoing: visibleMessages.last?.outgoing == true,
                     keyboardTick: keyboardScrollTick,
                     proxy: proxy,
@@ -175,6 +176,7 @@ struct ThreadChatScreen: View {
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .navigationBar)
         .background(KODESwipeBack())
+        .kodeInteractiveSwipeBack { dismiss() }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             if scroll.follow { keyboardScrollTick += 1 }
         }

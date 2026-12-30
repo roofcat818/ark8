@@ -573,7 +573,7 @@ struct InviteCard: View {
 
     private var cardBackground: some View {
         Group {
-            if let coverJPEG, let image = UIImage(data: coverJPEG) {
+            if let coverJPEG, let image = KODEImageCache.image(key: "cover-\(coverJPEG.count)-\(coverJPEG.prefix(12).hashValue)", data: coverJPEG) {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
@@ -817,7 +817,7 @@ struct InviteCard: View {
         let inner: CGFloat = rare ? 42 : 46
         return ZStack {
             Group {
-                if let coverJPEG, let image = UIImage(data: coverJPEG) {
+                if let coverJPEG, let image = KODEImageCache.image(key: "cover-avatar-\(coverJPEG.count)", data: coverJPEG) {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFill()

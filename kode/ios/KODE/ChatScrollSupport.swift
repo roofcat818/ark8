@@ -298,6 +298,7 @@ enum ChatScroll {
 /// iOS 17 bottom pin: defaultScrollAnchor + scrollPosition, no opening jump.
 struct ChatBottomPinModifier: ViewModifier {
     var lastID: String?
+    var lastCount: Int = 0
     var lastOutgoing: Bool
     var keyboardTick: Int
     var proxy: ScrollViewProxy
@@ -321,21 +322,25 @@ struct ChatBottomPinModifier: ViewModifier {
                 pinReady = true
             }
             .onChange(of: lastID) { _, newID in
-                guard pinReady, let newID else { return }
-                if lastOutgoing || follow {
-                    follow = true
-                    pendingNew = 0
-                    positionID = newID
-                    ChatScroll.pin(proxy, lastID: newID, animated: true)
-                } else {
-                    pendingNew += 1
-                }
+                pinForNewMessage(proxy: proxy, newID: newID)
             }
             .onChange(of: keyboardTick) { _, _ in
                 guard follow else { return }
                 positionID = lastID ?? ChatScroll.bottomID
                 ChatScroll.pin(proxy, lastID: lastID, animated: false)
             }
+    }
+
+    private func pinForNewMessage(proxy: ScrollViewProxy, newID: String?) {
+        guard pinReady, let newID else { return }
+        if lastOutgoing || follow {
+            follow = true
+            pendingNew = 0
+            positionID = newID
+            ChatScroll.pin(proxy, lastID: newID, animated: true)
+        } else {
+            pendingNew += 1
+        }
     }
 }
 
@@ -561,6 +566,7 @@ struct IsolatedChatTextField: View {
 extension View {
     func chatBottomPin(
         lastID: String?,
+        lastCount: Int = 0,
         lastOutgoing: Bool,
         keyboardTick: Int,
         proxy: ScrollViewProxy,
@@ -570,6 +576,7 @@ extension View {
     ) -> some View {
         modifier(ChatBottomPinModifier(
             lastID: lastID,
+            lastCount: lastCount,
             lastOutgoing: lastOutgoing,
             keyboardTick: keyboardTick,
             proxy: proxy,

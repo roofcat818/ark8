@@ -83,6 +83,7 @@ struct SparkHelperChatView: View {
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
         .background(KODESwipeBack())
+        .kodeInteractiveSwipeBack { dismiss() }
         .onAppear { model.enterConversationChrome("bot") }
         .onDisappear { model.leaveConversationChrome("bot") }
         .confirmationDialog("Hangi Alan için?", isPresented: $showAlanPick, titleVisibility: .visible) {

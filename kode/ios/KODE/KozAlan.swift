@@ -11,7 +11,7 @@ struct KozAlanTile: View {
         Group {
             if alan.sparkAvatarCharacter != nil {
                 AlanIconView(alan: alan, size: size)
-            } else if let data = alan.iconJPEG, let image = UIImage(data: data) {
+            } else if let data = alan.iconJPEG, let image = KODEImageCache.image(key: "alan-icon-\(alan.id)-\(data.count)", data: data) {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()

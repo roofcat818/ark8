@@ -56,6 +56,7 @@ struct ChatScreen: View {
                 .kozChatKeyboardDismiss()
                 .chatBottomPin(
                     lastID: visibleThread.last?.id,
+                    lastCount: visibleThread.count,
                     lastOutgoing: visibleThread.last?.outgoing == true,
                     keyboardTick: keyboardScrollTick,
                     proxy: proxy,

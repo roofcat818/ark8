@@ -974,7 +974,11 @@ struct KODESwipeBack: UIViewControllerRepresentable {
             if nav.isNavigationBarHidden {
                 nav.additionalSafeAreaInsets = .zero
             }
-            installEdgeFallback(on: nav)
+            // SwiftUI pushed screens own the interactive edge strip. A second UIKit
+            // edge pan on the same touch pops twice and steals the composer.
+            if let existing = nav.view.gestureRecognizers?.first(where: { $0.name == Self.edgeName }) {
+                nav.view.removeGestureRecognizer(existing)
+            }
         }
 
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
@@ -1086,6 +1090,29 @@ struct KODEEdgeSwipeBackStrip: View {
                     }
             )
             .accessibilityHidden(true)
+    }
+}
+
+private struct KODEInteractiveSwipeBackModifier: ViewModifier {
+    var action: () -> Void
+    @State private var offset: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .offset(x: offset)
+            .overlay(alignment: .leading) {
+                KODEEdgeSwipeBackStrip(action: action) { value in
+                    withAnimation(value == 0 ? .spring(response: 0.28, dampingFraction: 0.86) : nil) {
+                        offset = value
+                    }
+                }
+            }
+    }
+}
+
+extension View {
+    func kodeInteractiveSwipeBack(action: @escaping () -> Void) -> some View {
+        modifier(KODEInteractiveSwipeBackModifier(action: action))
     }
 }
 

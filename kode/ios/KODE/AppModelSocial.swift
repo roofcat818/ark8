@@ -2836,6 +2836,14 @@ extension AppModel {
 
     func destroyAlan(_ alan: KodeAlan) {
         guard alan.members.first(where: { $0.id == kodeID })?.role == .admin else { return }
+        if let data = try? JSONEncoder().encode(["destroy": alan.id]),
+           let sealed = try? GroupCrypto.seal(data, groupKey: alan.key) {
+            relay.put(
+                mailbox: alanMembershipMailbox(alan),
+                id: Hex.encode(Data((0..<16).map { _ in UInt8.random(in: 0...255) })),
+                blob: sealed
+            )
+        }
         for member in alan.members where member.id != kodeID {
             if let contact = contacts.first(where: { $0.id == member.id }),
                let data = try? JSONEncoder().encode(["destroy": alan.id]) {
@@ -3149,8 +3157,14 @@ extension AppModel {
 
     func ingestAlanMembership(mailbox: String, blob: Data) -> Bool {
         guard let alan = alanlar.first(where: { alanMembershipMailbox($0).lowercased() == mailbox.lowercased() }) else { return false }
-        guard let plain = try? GroupCrypto.open(blob, groupKey: alan.key),
-              let card = try? JSONDecoder().decode(AlanInviteCard.self, from: plain),
+        guard let plain = try? GroupCrypto.open(blob, groupKey: alan.key) else { return false }
+        if let obj = try? JSONSerialization.jsonObject(with: plain) as? [String: String],
+           obj["destroy"] == alan.id {
+            leaveAlan(alan)
+            toast = "Alan silindi"
+            return true
+        }
+        guard let card = try? JSONDecoder().decode(AlanInviteCard.self, from: plain),
               card.alan.id == alan.id else { return false }
         if let idx = alanlar.firstIndex(where: { $0.id == alan.id }) {
             alanlar[idx] = mergeIncomingAlan(card.alan, into: alanlar[idx])
