@@ -1,60 +1,74 @@
 import Foundation
 
-/// ÖZEL seviye Spark karakterlerinin seçilebilir profil pozları.
-public struct OzelSparkPose: Identifiable, Equatable, Hashable, Sendable {
+/// Selectable animated profile poses. Asset names live here so a later drawing swap is data-only.
+public struct SparkProfilePose: Identifiable, Equatable, Hashable, Sendable {
     public let character: SparkCharacterID
     public let index: Int
     public let key: String
     public let title: String
     public let avatarAsset: String
     public let fullAsset: String
+    public let isTemporary: Bool
 
     public var id: String { "\(character.rawValue):\(key)" }
 
-    public static func all(for character: SparkCharacterID) -> [OzelSparkPose] {
+    public static func all(for character: SparkCharacterID) -> [SparkProfilePose] {
         switch character {
-        case .lop: return lopPoses
-        case .minder: return minderPoses
-        case .sakal: return sakalPoses
-        case .mistik, .duman, .pera, .kaptan, .yanki: return []
+        case .mistik:
+            return [
+                SparkProfilePose(character: .mistik, index: 0, key: "idle", title: "Kıvılcım", avatarAsset: "MistikAvatar_static", fullAsset: "MistikAvatar_0", isTemporary: true),
+            ]
+        case .duman:
+            return [
+                SparkProfilePose(character: .duman, index: 0, key: "match", title: "Kibrit", avatarAsset: "DumanAvatar_static", fullAsset: "DumanFull_0", isTemporary: true),
+            ]
+        case .pera:
+            return [
+                SparkProfilePose(character: .pera, index: 0, key: "swing", title: "Salıncak", avatarAsset: "PeraFull_swing", fullAsset: "PeraFull_swing", isTemporary: true),
+                SparkProfilePose(character: .pera, index: 1, key: "handstand", title: "Tersyüz", avatarAsset: "PeraFull_handstand", fullAsset: "PeraFull_handstand", isTemporary: true),
+            ]
+        case .kaptan:
+            return [
+                SparkProfilePose(character: .kaptan, index: 0, key: "boat", title: "Kayık", avatarAsset: "KaptanFull_boat", fullAsset: "KaptanFull_boat", isTemporary: false),
+                SparkProfilePose(character: .kaptan, index: 1, key: "piano", title: "Piyano", avatarAsset: "KaptanFull_piano", fullAsset: "KaptanFull_piano", isTemporary: false),
+            ]
+        case .lop:
+            return [
+                SparkProfilePose(character: .lop, index: 0, key: "dil", title: "Dil Çıkar", avatarAsset: "LopAvatar_dil", fullAsset: "LopFull_dil", isTemporary: true),
+                SparkProfilePose(character: .lop, index: 1, key: "kahkaha", title: "Kahkaha", avatarAsset: "LopAvatar_kahkaha", fullAsset: "LopFull_kahkaha", isTemporary: true),
+            ]
+        case .minder:
+            return [
+                SparkProfilePose(character: .minder, index: 0, key: "otur", title: "Keyif", avatarAsset: "MinderAvatar_otur", fullAsset: "MinderFull_otur", isTemporary: true),
+                SparkProfilePose(character: .minder, index: 1, key: "selam", title: "Zıpla", avatarAsset: "MinderAvatar_selam", fullAsset: "MinderFull_selam", isTemporary: true),
+            ]
+        case .sakal:
+            return [
+                SparkProfilePose(character: .sakal, index: 0, key: "kahve", title: "Sakal Örgüsü", avatarAsset: "SakalAvatar_kahve", fullAsset: "SakalFull_kahve", isTemporary: true),
+                SparkProfilePose(character: .sakal, index: 1, key: "super", title: "Serinlik", avatarAsset: "SakalAvatar_super", fullAsset: "SakalFull_super", isTemporary: true),
+            ]
         }
     }
 
-    /// Geçersiz veya eksik indeks ilk poza düşer.
-    public static func resolved(_ index: Int?, for character: SparkCharacterID) -> OzelSparkPose? {
+    /// Invalid or missing index falls back to the first remaining pose.
+    public static func resolved(_ index: Int?, for character: SparkCharacterID) -> SparkProfilePose? {
         let poses = all(for: character)
         guard !poses.isEmpty else { return nil }
         guard let index, poses.indices.contains(index) else { return poses[0] }
         return poses[index]
     }
-
-    private static let lopPoses: [OzelSparkPose] = [
-        OzelSparkPose(character: .lop, index: 0, key: "dil", title: "Dil Çıkar", avatarAsset: "LopAvatar_dil", fullAsset: "LopFull_dil"),
-        OzelSparkPose(character: .lop, index: 1, key: "selam", title: "Selam", avatarAsset: "LopAvatar_selam", fullAsset: "LopFull_selam"),
-        OzelSparkPose(character: .lop, index: 2, key: "kahkaha", title: "Kahkaha", avatarAsset: "LopAvatar_kahkaha", fullAsset: "LopFull_kahkaha"),
-    ]
-
-    private static let minderPoses: [OzelSparkPose] = [
-        OzelSparkPose(character: .minder, index: 0, key: "otur", title: "Keyif", avatarAsset: "MinderAvatar_otur", fullAsset: "MinderFull_otur"),
-        OzelSparkPose(character: .minder, index: 1, key: "selam", title: "Zıpla", avatarAsset: "MinderAvatar_selam", fullAsset: "MinderFull_selam"),
-        OzelSparkPose(character: .minder, index: 2, key: "gozkirp", title: "Sürüklen", avatarAsset: "MinderAvatar_gozkirp", fullAsset: "MinderFull_gozkirp"),
-    ]
-
-    private static let sakalPoses: [OzelSparkPose] = [
-        OzelSparkPose(character: .sakal, index: 0, key: "kahve", title: "Sakal Örgüsü", avatarAsset: "SakalAvatar_kahve", fullAsset: "SakalFull_kahve"),
-        OzelSparkPose(character: .sakal, index: 1, key: "mandalina", title: "Sandalye Keyfi", avatarAsset: "SakalAvatar_mandalina", fullAsset: "SakalFull_mandalina"),
-        OzelSparkPose(character: .sakal, index: 2, key: "super", title: "Serinlik", avatarAsset: "SakalAvatar_super", fullAsset: "SakalFull_super"),
-    ]
 }
 
+/// Kept so existing ÖZEL call sites compile while the catalog moves to SparkProfilePose.
+public typealias OzelSparkPose = SparkProfilePose
+
 public extension SparkCharacterID {
-    /// ÖZEL karakterlerin görsel ad öneki.
     var ozelAssetPrefix: String? {
         switch self {
         case .lop: return "Lop"
         case .minder: return "Minder"
         case .sakal: return "Sakal"
-        case .mistik, .duman, .pera, .kaptan, .yanki: return nil
+        case .mistik, .duman, .pera, .kaptan: return nil
         }
     }
 
@@ -63,31 +77,7 @@ public extension SparkCharacterID {
         case .lop: return "Dokununca dil uzar, kabarcıklar fışkırır"
         case .minder: return "Dokununca zıplar, küçük kalpler saçılır"
         case .sakal: return "Dokununca mandalina havaya fırlar, kahve buharı yükselir"
-        case .mistik, .duman, .pera, .kaptan, .yanki: return nil
-        }
-    }
-}
-
-public extension SparkInviteCardStyle {
-    /// ÖZEL davet kartlarının arka plan görseli.
-    var ozelBackgroundAsset: String? {
-        switch self {
-        case .lopLagoon: return "LopInviteCard_0"
-        case .lopTongue: return "LopInviteCard_1"
-        case .lopZigzag: return "LopInviteCard_2"
-        case .minderCushion: return "MinderInviteCard_0"
-        case .minderLips: return "MinderInviteCard_1"
-        case .minderDusk: return "MinderInviteCard_2"
-        case .sakalGrove: return "SakalInviteCard_0"
-        case .sakalCoffee: return "SakalInviteCard_1"
-        case .sakalPurple: return "SakalInviteCard_2"
-        case .kaptanOrigami: return "KaptanInviteCard_0"
-        case .kaptanPiano: return "KaptanInviteCard_1"
-        case .kaptanTide: return "KaptanInviteCard_2"
-        case .yankiMirror: return "YankiInviteCard_0"
-        case .yankiCat: return "YankiInviteCard_1"
-        case .yankiPetals: return "YankiInviteCard_2"
-        default: return nil
+        case .mistik, .duman, .pera, .kaptan: return nil
         }
     }
 }

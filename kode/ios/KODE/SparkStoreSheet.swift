@@ -31,7 +31,6 @@ struct SparkStoreSheet: View {
     @State private var busyID: String?
     @State private var celebratingCharacter: SparkCharacterID?
     @State private var detailCharacter: SparkCharacterID?
-    @State private var previewingRingtone: SparkCharacterID?
     @State private var showSparkHistory = false
     @State private var studioPreviewAnimated = true
 
@@ -103,7 +102,6 @@ struct SparkStoreSheet: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     KCloseButton {
-                        stopRingtonePreview()
                         dismiss()
                     }
                 }
@@ -126,12 +124,10 @@ struct SparkStoreSheet: View {
                         }
                 }
             }
-            .sheet(item: $detailCharacter, onDismiss: stopRingtonePreview) { character in
+            .sheet(item: $detailCharacter) { character in
                 SparkPackDetailSheet(
                     character: character,
                     busy: busyID != nil,
-                    playingRingtone: previewingRingtone == character,
-                    onRingtone: { toggleRingtonePreview(character) },
                     onBuy: {
                         detailCharacter = nil
                         buyCharacter(character)
@@ -143,9 +139,6 @@ struct SparkStoreSheet: View {
                     }
                 )
                 .environmentObject(model)
-            }
-            .onDisappear {
-                stopRingtonePreview()
             }
         }
     }
@@ -193,7 +186,7 @@ struct SparkStoreSheet: View {
                 }
                 Spacer(minLength: 0)
             }
-            Text("Paylaşımlarına gelen her beğeni 1 Spark, KODE World hikâyelerine gelen her Spark +0,2 Spark kazandırır. Satın aldığın tüm Spark karakterlerini, profil kapaklarını, çerçevelerini ve Alan davet kartı çerçevelerini Stüdyom sekmesinden anında yönetebilirsin.")
+            Text("Paylaşımlarına gelen her beğeni 1 Spark, KODE World hikâyelerine gelen her Spark +0,2 Spark kazandırır. Satın aldığın tüm Spark karakterlerini, profil kapaklarını ve çerçevelerini Stüdyom sekmesinden anında yönetebilirsin.")
                 .font(KODEType.caption)
                 .foregroundStyle(model.palette.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -316,7 +309,6 @@ struct SparkStoreSheet: View {
         let using = owned && model.profile.avatarPreset.sparkCharacter == character
         let catalogPrice = model.sparkCatalog.first(where: { $0.id == itemID })?.price ?? character.price
         let canAfford = model.sparkCount >= catalogPrice
-        let isPlaying = previewingRingtone == character
         let borderCol = borderColor(for: character)
         let frames = SparkFrameStyle.styles(for: character)
         let stickers = SparkSticker.all(for: character)
@@ -326,25 +318,14 @@ struct SparkStoreSheet: View {
             // Header: avatar + title/badges/price + tagline
             HStack(alignment: .top, spacing: 12) {
                 VStack(spacing: 5) {
-                    if character == .yanki {
-                        RareHeroProfileScene(
-                            character: character,
-                            frameStyle: owned ? model.profile.frameStyle(for: character) : character.defaultFrameStyle,
-                            size: 68,
-                            animated: !model.pausesAmbientMotion,
-                            interactive: true,
-                            showcase: true
-                        )
-                        .padding(.bottom, 6)
-                    } else {
-                        SparkCharacterBadge(
-                            character: character,
-                            size: 68,
-                            animated: !model.pausesAmbientMotion,
-                            interactive: true,
-                            frameStyle: owned ? model.profile.frameStyle(for: character) : character.defaultFrameStyle
-                        )
-                    }
+                    SparkCharacterBadge(
+                        character: character,
+                        size: 68,
+                        animated: !model.pausesAmbientMotion,
+                        interactive: true,
+                        frameStyle: owned ? model.profile.frameStyle(for: character) : character.defaultFrameStyle,
+                        ozelPose: model.profile.profilePose(for: character)
+                    )
                     Text("Dokun ✨")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(borderCol.opacity(0.9))
@@ -400,16 +381,7 @@ struct SparkStoreSheet: View {
                 }
             }
 
-            // Compact summary + preview utility row
             HStack(spacing: 8) {
-                Button {
-                    toggleRingtonePreview(character)
-                } label: {
-                    Label(isPlaying ? "Durdur" : "Zil Sesi", systemImage: isPlaying ? "stop.fill" : "speaker.wave.2.fill")
-                        .lineLimit(1)
-                }
-                .buttonStyle(KODEPillButtonStyle(role: isPlaying ? .accentTint : .secondary))
-
                 Button {
                     detailCharacter = character
                 } label: {
@@ -563,10 +535,7 @@ struct SparkStoreSheet: View {
         let ch = studioCharacter
         let owned = model.ownsSparkCharacter(ch)
         let selectedFrame = model.profile.frameStyle(for: ch)
-        let selectedCard = owned ? model.profile.inviteCardStyle(for: ch) : .classic
         let isUsingChar = owned && model.profile.avatarPreset.sparkCharacter == ch
-        let isPlaying = previewingRingtone == ch
-        let accent = accentGradient(for: ch)
         let borderCol = borderColor(for: ch)
 
         return VStack(alignment: .leading, spacing: 16) {
@@ -674,7 +643,7 @@ struct SparkStoreSheet: View {
                 }
             }
 
-            // 2. Selected Character Hero Card (Profile + Exclusive Alan Emblem + Sound/Haptic Test)
+            // 2. Selected Character Hero Card
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 14) {
                     VStack(spacing: 4) {
@@ -701,28 +670,13 @@ struct SparkStoreSheet: View {
                             .foregroundStyle(model.palette.secondary)
                     }
 
-                    VStack(spacing: 4) {
-                        SparkAlanEmblemBadge(
-                            character: ch,
-                            size: 68,
-                            animated: studioPreviewAnimated
-                        )
-                        Text("Alan Arması")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(Color(hex: "F5B544"))
-                    }
-
                     VStack(alignment: .leading, spacing: 4) {
                         Text(ch.displayName)
                             .font(.headline.weight(.bold))
                             .foregroundStyle(model.palette.text)
                         Text(owned
-                             ? """
-Çerçeve: \(selectedFrame.title)
-Davet kartı çerçevesi: \(selectedCard.title)
-Alan Arması: \(ch.alanEmblemTitle)
-"""
-                             : "Bu karakterin çerçeve, kart, özel Alan arması ve çıkartmalarını açmak için Mağaza’dan satın al.")
+                             ? "Çerçeve: \(selectedFrame.title)"
+                             : "Bu karakterin çerçeve, kapak, poz ve çıkartmalarını açmak için Mağaza’dan satın al.")
                             .font(.caption)
                             .foregroundStyle(model.palette.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -730,7 +684,7 @@ Alan Arması: \(ch.alanEmblemTitle)
                     Spacer(minLength: 0)
                 }
 
-                // Quick actions: Equip / Test Ringtone / Test Vibration
+                // Quick actions: Equip / Lightning
                 HStack(spacing: 8) {
                     if owned && !isUsingChar {
                         Button {
@@ -751,20 +705,8 @@ Alan Arması: \(ch.alanEmblemTitle)
                     }
 
                     Button {
-                        toggleRingtonePreview(ch)
-                    } label: {
-                        Label(isPlaying ? "Durdur" : "Zil Sesi", systemImage: isPlaying ? "stop.fill" : "music.note")
-                            .lineLimit(1)
-                    }
-                    .buttonStyle(KODEPillButtonStyle(role: isPlaying ? .accentTint : .secondary))
-
-                    Button {
-                        if ch == .mistik {
-                            model.haptics.playMistikNudgeBurst()
-                        } else {
-                            model.haptics.sparkCharacterNudgeBurst(ch)
-                            model.haptics.playSparkCharacterNudgeSound(ch)
-                        }
+                        model.haptics.nudgeBurst()
+                        model.haptics.playNudgeSound()
                         model.haptics.playThunder(underlay: true)
                         model.haptics.thunderStrikes()
                         model.nudgeBurst = NudgeBurstState(
@@ -792,154 +734,11 @@ Alan Arması: \(ch.alanEmblemTitle)
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(borderCol.opacity(0.38), lineWidth: 1))
 
-            if ch.isOzel {
+            if !SparkProfilePose.all(for: ch).isEmpty {
                 OzelPosePicker(character: ch)
             }
 
-            // 2b. Call Screen Animation + Fixed Answered Wallpaper Picker (selectable across owned characters!)
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("ARAMA EKRANI VE DUVAR KÂĞIDI")
-                        .font(KODEType.micro.weight(.bold))
-                        .foregroundStyle(model.palette.secondary)
-                        .tracking(0.8)
-                    Spacer()
-                    Toggle(
-                        "",
-                        isOn: Binding(
-                            get: { model.profile.callWallpaperEnabled },
-                            set: { model.setCallWallpaperEnabled($0) }
-                        )
-                    )
-                    .labelsHidden()
-                    .tint(model.palette.accent)
-                }
-
-                if model.profile.callWallpaperEnabled {
-                    let activeCallTheme = model.activeCallWallpaper ?? ch.defaultCallWallpaperStyle
-                    HStack(spacing: 10) {
-                        Color.clear
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 118)
-                            .overlay {
-                                ZStack {
-                                    SparkCallBackdrop(character: activeCallTheme.character, wallpaperStyle: activeCallTheme, quiet: !studioPreviewAnimated, settled: false)
-                                    SparkCallStageView(character: activeCallTheme.character, size: 68, quiet: !studioPreviewAnimated, ringing: true, settled: false, ozelPose: model.profile.ozelPose(for: activeCallTheme.character), ozelFrame: model.profile.frameStyle(for: activeCallTheme.character))
-                                    VStack {
-                                        Spacer()
-                                        Text("Çalarken")
-                                            .font(.system(size: 10, weight: .bold))
-                                            .foregroundStyle(.white)
-                                            .padding(.horizontal, 8)
-                                            .padding(.vertical, 3)
-                                            .background(Color.black.opacity(0.55))
-                                            .clipShape(Capsule())
-                                            .padding(.bottom, 6)
-                                    }
-                                }
-                            }
-                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(model.palette.hairline, lineWidth: 1))
-
-                        Color.clear
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 118)
-                            .overlay {
-                                ZStack {
-                                    Image(activeCallTheme.assetName)
-                                        .resizable()
-                                        .scaledToFill()
-                                        .sakalLife(activeCallTheme.assetName)
-                                    Koz.ink.opacity(0.28)
-                                    VStack(spacing: 4) {
-                                        SparkCharacterBadge(character: activeCallTheme.character, size: 42, animated: false, interactive: false)
-                                        Text("00:42")
-                                            .font(.system(size: 10, weight: .semibold).monospacedDigit())
-                                            .foregroundStyle(.white.opacity(0.9))
-                                    }
-                                    VStack {
-                                        Spacer()
-                                        Text("Açılınca (Duvar Kâğıdı)")
-                                            .font(.system(size: 10, weight: .bold))
-                                            .foregroundStyle(.white)
-                                            .padding(.horizontal, 8)
-                                            .padding(.vertical, 3)
-                                            .background(Color.black.opacity(0.55))
-                                            .clipShape(Capsule())
-                                            .padding(.bottom, 6)
-                                    }
-                                }
-                            }
-                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(model.palette.hairline, lineWidth: 1))
-                    }
-
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 10) {
-                            ForEach(SparkCallWallpaperStyle.allCases.sorted { model.ownsSparkCharacter($0.character) && !model.ownsSparkCharacter($1.character) }) { style in
-                                let styleOwned = model.ownsSparkCharacter(style.character)
-                                let selected = model.activeCallWallpaper == style
-                                Button {
-                                    model.setCallWallpaperStyle(style)
-                                } label: {
-                                    VStack(spacing: 6) {
-                                        Color.clear
-                                            .frame(width: 92, height: 54)
-                                            .overlay {
-                                                Image(style.assetName)
-                                                    .resizable()
-                                                    .scaledToFill()
-                                                    .sakalLife(style.assetName)
-                                            }
-                                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                            .overlay(alignment: .topTrailing) {
-                                                if !styleOwned {
-                                                    Image(systemName: "lock.fill")
-                                                        .font(.system(size: 10, weight: .bold))
-                                                        .foregroundStyle(Color(hex: "F5B544"))
-                                                        .padding(4)
-                                                        .background(Color.black.opacity(0.65))
-                                                        .clipShape(Circle())
-                                                        .padding(4)
-                                                } else if selected {
-                                                    Image(systemName: "checkmark.circle.fill")
-                                                        .font(.system(size: 13, weight: .bold))
-                                                        .foregroundStyle(model.palette.accent)
-                                                        .background(Circle().fill(Koz.ink))
-                                                        .padding(4)
-                                                }
-                                            }
-                                        Text(style.title)
-                                            .font(.caption2.weight(.semibold))
-                                            .foregroundStyle(model.palette.text)
-                                            .lineLimit(1)
-                                        Text(style.character.displayName)
-                                            .font(.system(size: 9))
-                                            .foregroundStyle(selected ? model.palette.accent : model.palette.secondary)
-                                            .lineLimit(1)
-                                    }
-                                    .frame(width: 92)
-                                    .padding(7)
-                                    .background(model.palette.surface)
-                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                            .stroke(selected ? model.palette.accent : model.palette.hairline, lineWidth: selected ? 1.6 : 1)
-                                    )
-                                    .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                }
-                                .buttonStyle(KODEPressButtonStyle())
-                            }
-                        }
-                    }
-
-                    Text("Aramalarda karşı tarafın gördüğü hareketli arama sahnesi ve arama açılınca sabitlenen duvar kâğıdı.")
-                        .font(.caption2)
-                        .foregroundStyle(model.palette.secondary)
-                }
-            }
-
-            // 3. Avatar Frame Picker (6 custom frames per character — 100% reliably tappable!)
+            // 3. Avatar Frame Picker (3 frames per character)
             VStack(alignment: .leading, spacing: 10) {
                 Text("AVATAR ÇERÇEVESİ")
                     .font(KODEType.micro.weight(.bold))
@@ -971,73 +770,6 @@ Alan Arması: \(ch.alanEmblemTitle)
                                 }
                                 Spacer(minLength: 0)
                                 if !owned {
-                                    Image(systemName: "lock.fill")
-                                        .font(.caption2)
-                                        .foregroundStyle(Color(hex: "F5B544"))
-                                } else if active {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .font(.subheadline)
-                                        .foregroundStyle(model.palette.accent)
-                                }
-                            }
-                            .padding(10)
-                            .background(model.palette.surface)
-                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .stroke(active ? model.palette.accent : model.palette.hairline, lineWidth: active ? 1.6 : 1)
-                            )
-                            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        }
-                        .buttonStyle(KODEPressButtonStyle())
-                    }
-                }
-            }
-
-            // 4. Live Alan Invite Card Preview + Style Picker
-            VStack(alignment: .leading, spacing: 10) {
-                Text("ALAN DAVET KARTI ÇERÇEVESİ")
-                    .font(KODEType.micro.weight(.bold))
-                    .foregroundStyle(model.palette.secondary)
-                    .tracking(0.8)
-
-                InviteCard(
-                    title: "KODE Alanı",
-                    detail: "12/\(KodeLimits.alanMembersMax) üye",
-                    initial: "K",
-                    mistikAvatar: ch == .mistik,
-                    mistikFrameStyle: MistikFrameStyle.resolved(selectedFrame.rawValue),
-                    cardStyle: MistikInviteCardStyle.resolved(selectedCard.rawValue),
-                    sparkAvatarCharacter: ch,
-                    sparkFrameStyle: selectedFrame,
-                    sparkCardStyle: selectedCard,
-                    statusText: "Yanıt bekleniyor",
-                    showsActions: false
-                )
-
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                    ForEach(SparkInviteCardStyle.styles(for: ch)) { style in
-                        let locked = style.isPremium && !owned
-                        let active = selectedCard == style
-                        Button {
-                            model.setSparkInviteCardStyle(style, for: ch)
-                        } label: {
-                            HStack(spacing: 8) {
-                                Circle()
-                                    .fill(swatch(for: style))
-                                    .frame(width: 18, height: 18)
-                                    .overlay(Circle().stroke(Color.white.opacity(0.25), lineWidth: 0.8))
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(style.title)
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(model.palette.text)
-                                        .lineLimit(1)
-                                    Text(locked ? "Kilitli" : (active ? "Seçili" : "Kullan"))
-                                        .font(.caption2)
-                                        .foregroundStyle(active ? model.palette.accent : model.palette.secondary)
-                                }
-                                Spacer(minLength: 0)
-                                if locked {
                                     Image(systemName: "lock.fill")
                                         .font(.caption2)
                                         .foregroundStyle(Color(hex: "F5B544"))
@@ -1102,75 +834,14 @@ Alan Arması: \(ch.alanEmblemTitle)
             .clipShape(Capsule())
     }
 
-    private func accentGradient(for character: SparkCharacterID) -> LinearGradient {
-        switch character {
-        case .mistik:
-            return LinearGradient(colors: [MistikPalette.turquoise, MistikPalette.gold], startPoint: .leading, endPoint: .trailing)
-        case .duman:
-            return LinearGradient(colors: [DumanPalette.flame, DumanPalette.lime], startPoint: .leading, endPoint: .trailing)
-        case .pera:
-            return LinearGradient(colors: [PeraPalette.pink, PeraPalette.roseGold], startPoint: .leading, endPoint: .trailing)
-        case .kaptan:
-            return LinearGradient(colors: [KaptanPalette.paperGold, KaptanPalette.turquoise], startPoint: .leading, endPoint: .trailing)
-        case .yanki:
-            return LinearGradient(colors: [YankiPalette.cobalt, YankiPalette.roseHair], startPoint: .leading, endPoint: .trailing)
-        case .lop, .minder, .sakal:
-            return LinearGradient(colors: [OzelPalette.of(character).primary, OzelPalette.of(character).secondary], startPoint: .leading, endPoint: .trailing)
-        }
-    }
-
     private func borderColor(for character: SparkCharacterID) -> Color {
         switch character {
         case .mistik: return MistikPalette.turquoise
         case .duman: return DumanPalette.flame
         case .pera: return PeraPalette.pink
         case .kaptan: return KaptanPalette.paperGold
-        case .yanki: return YankiPalette.cobalt
         case .lop, .minder, .sakal: return OzelPalette.of(character).primary
         }
-    }
-
-    private func swatch(for style: SparkInviteCardStyle) -> LinearGradient {
-        switch style {
-        case .classic: return LinearGradient(colors: [Color(hex: "334155"), Color(hex: "1E293B")], startPoint: .topLeading, endPoint: .bottomTrailing)
-        case .mistikPrism: return LinearGradient(colors: [MistikPalette.turquoise, MistikPalette.hotPink], startPoint: .topLeading, endPoint: .bottomTrailing)
-        case .mistikAurora: return LinearGradient(colors: [Color(hex: "2DD4BF"), Color(hex: "38BDF8")], startPoint: .topLeading, endPoint: .bottomTrailing)
-        case .mistikStardust: return LinearGradient(colors: [MistikPalette.gold, MistikPalette.orange], startPoint: .topLeading, endPoint: .bottomTrailing)
-        case .dumanEmber: return LinearGradient(colors: [DumanPalette.flame, DumanPalette.burgundy], startPoint: .topLeading, endPoint: .bottomTrailing)
-        case .dumanVelvet: return LinearGradient(colors: [DumanPalette.lime, DumanPalette.violet], startPoint: .topLeading, endPoint: .bottomTrailing)
-        case .dumanCabaret: return LinearGradient(colors: [DumanPalette.burgundy, Color(hex: "F59E0B")], startPoint: .topLeading, endPoint: .bottomTrailing)
-        case .peraRibbon: return LinearGradient(colors: [PeraPalette.crimson, PeraPalette.pink], startPoint: .topLeading, endPoint: .bottomTrailing)
-        case .peraMirror: return LinearGradient(colors: [PeraPalette.sky, PeraPalette.pink], startPoint: .topLeading, endPoint: .bottomTrailing)
-        case .peraPorcelain: return LinearGradient(colors: [PeraPalette.roseGold, Color(hex: "A855F7")], startPoint: .topLeading, endPoint: .bottomTrailing)
-        case .kaptanOrigami: return LinearGradient(colors: [KaptanPalette.paperGold, KaptanPalette.turquoise], startPoint: .topLeading, endPoint: .bottomTrailing)
-        case .kaptanPiano: return LinearGradient(colors: [KaptanPalette.sunYellow, KaptanPalette.crimsonTie], startPoint: .topLeading, endPoint: .bottomTrailing)
-        case .kaptanTide: return LinearGradient(colors: [KaptanPalette.turquoise, KaptanPalette.emeraldBrow], startPoint: .topLeading, endPoint: .bottomTrailing)
-        case .yankiMirror: return LinearGradient(colors: [YankiPalette.cobalt, YankiPalette.waterGlow], startPoint: .topLeading, endPoint: .bottomTrailing)
-        case .yankiCat: return LinearGradient(colors: [Color(hex: "1E293B"), YankiPalette.catGold], startPoint: .topLeading, endPoint: .bottomTrailing)
-        case .yankiPetals: return LinearGradient(colors: [YankiPalette.crimsonPetal, YankiPalette.roseHair], startPoint: .topLeading, endPoint: .bottomTrailing)
-        case .lopLagoon, .lopTongue, .lopZigzag, .minderCushion, .minderLips, .minderDusk, .sakalGrove, .sakalCoffee, .sakalPurple:
-            return LinearGradient(colors: OzelPalette.cardColors(style), startPoint: .topLeading, endPoint: .bottomTrailing)
-        }
-    }
-
-    private func toggleRingtonePreview(_ character: SparkCharacterID) {
-        if previewingRingtone == character {
-            stopRingtonePreview()
-            return
-        }
-        stopRingtonePreview()
-        previewingRingtone = character
-        model.haptics.playSparkCharacterRingtonePreview(character)
-        let duration = model.haptics.lastToneDuration
-        DispatchQueue.main.asyncAfter(deadline: .now() + max(0.4, duration)) {
-            if previewingRingtone == character { previewingRingtone = nil }
-        }
-    }
-
-    private func stopRingtonePreview() {
-        guard previewingRingtone != nil else { return }
-        previewingRingtone = nil
-        model.haptics.stopPlayback()
     }
 
     private func buyCharacter(_ character: SparkCharacterID) {

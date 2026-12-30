@@ -39,7 +39,6 @@ extension SparkCharacterID {
         case .duman: return [DumanPalette.amber, DumanPalette.flame, DumanPalette.violet]
         case .pera: return [PeraPalette.pink, PeraPalette.crimson, PeraPalette.sky]
         case .kaptan: return [KaptanPalette.paperGold, KaptanPalette.turquoise, KaptanPalette.emeraldBrow]
-        case .yanki: return [YankiPalette.cobalt, YankiPalette.roseHair, YankiPalette.crimsonPetal]
         case .lop, .minder, .sakal: return OzelPalette.of(self).accents
         }
     }
@@ -50,7 +49,6 @@ extension SparkCharacterID {
         case .duman: return DumanPalette.amber
         case .pera: return PeraPalette.pink
         case .kaptan: return KaptanPalette.paperGold
-        case .yanki: return YankiPalette.cobalt
         case .lop, .minder, .sakal: return OzelPalette.of(self).primary
         }
     }
@@ -61,7 +59,6 @@ extension SparkCharacterID {
         case .duman: return DumanPalette.violet
         case .pera: return PeraPalette.sky
         case .kaptan: return KaptanPalette.turquoise
-        case .yanki: return YankiPalette.roseHair
         case .lop, .minder, .sakal: return OzelPalette.of(self).secondary
         }
     }
@@ -79,9 +76,11 @@ struct SparkCharacterBadge: View {
     var frameStyle: SparkFrameStyle? = nil
     var showsSavedScene: Bool = false
     var ozelPose: Int? = nil
+    var level: Int? = nil
 
     var body: some View {
         let resolved = frameStyle ?? character.defaultFrameStyle
+        ZStack(alignment: .bottom) {
         switch character {
         case .mistik:
             MistikProfileBadge(
@@ -102,7 +101,8 @@ struct SparkCharacterBadge: View {
                 size: size,
                 animated: animated,
                 interactive: interactive,
-                frameStyle: resolved
+                frameStyle: resolved,
+                pose: ozelPose
             )
         case .kaptan:
             KaptanProfileBadge(
@@ -112,16 +112,15 @@ struct SparkCharacterBadge: View {
                 frameStyle: resolved,
                 showsSavedScene: showsSavedScene
             )
-        case .yanki:
-            YankiProfileBadge(
-                size: size,
-                animated: animated,
-                interactive: interactive,
-                frameStyle: resolved
-            )
         case .lop, .minder, .sakal:
             OzelProfileBadge(character: character, size: size, animated: animated, interactive: interactive, frameStyle: resolved, pose: ozelPose)
         }
+            if let level {
+                KozLevelBadge(level: level, size: max(12, size * 0.28), character: character, animated: false)
+                    .offset(y: size * 0.08)
+            }
+        }
+        .frame(width: size, height: size)
     }
 }
 
@@ -270,102 +269,6 @@ struct DumanFrameRing: View {
                                 .shadow(color: DumanPalette.teal.opacity(0.85), radius: 3)
                                 .offset(y: -(size - ringWidth) * 0.5)
                                 .rotationEffect(.degrees(Double(i) * 120 - angle * 0.85))
-                        }
-                    }
-
-                case .dumanLime:
-                    Circle()
-                        .stroke(
-                            AngularGradient(
-                                colors: [DumanPalette.lime, DumanPalette.burgundy, DumanPalette.amber, DumanPalette.teal, DumanPalette.lime],
-                                center: .center,
-                                angle: .degrees(angle * 1.15)
-                            ),
-                            lineWidth: ringWidth * 1.45
-                        )
-                        .blur(radius: max(1, size * 0.03))
-                        .opacity(0.48 * pulse)
-                    Circle()
-                        .stroke(
-                            AngularGradient(
-                                colors: [DumanPalette.lime, DumanPalette.burgundy, DumanPalette.amber, DumanPalette.lime],
-                                center: .center,
-                                angle: .degrees(angle * 1.15)
-                            ),
-                            lineWidth: ringWidth
-                        )
-                    Circle()
-                        .stroke(DumanPalette.lime.opacity(0.7), style: StrokeStyle(lineWidth: max(1, ringWidth * 0.34), lineCap: .round, dash: [max(3, size * 0.06), max(2.5, size * 0.05)]))
-                        .frame(width: innerDiameter, height: innerDiameter)
-                        .rotationEffect(.degrees(-angle * 0.75))
-                    if size >= 30 {
-                        ForEach(0..<4, id: \.self) { i in
-                            Image(systemName: "sparkle")
-                                .font(.system(size: max(4, size * 0.12), weight: .black))
-                                .foregroundStyle(i % 2 == 0 ? DumanPalette.lime : DumanPalette.amber)
-                                .offset(y: -(size - ringWidth) * 0.5)
-                                .rotationEffect(.degrees(Double(i) * 90 + angle * 0.9))
-                        }
-                    }
-
-                case .dumanVelvet:
-                    Circle()
-                        .stroke(
-                            AngularGradient(
-                                colors: [DumanPalette.burgundy, DumanPalette.amber, Color(hex: "FDE68A"), DumanPalette.burgundy],
-                                center: .center,
-                                angle: .degrees(angle * 0.65)
-                            ),
-                            lineWidth: ringWidth * 1.15
-                        )
-                        .shadow(color: DumanPalette.amber.opacity(0.48 * pulse), radius: max(3, size * 0.07))
-                    Circle()
-                        .stroke(Color(hex: "FDE68A").opacity(0.6), lineWidth: max(0.7, ringWidth * 0.22))
-                        .frame(width: innerDiameter, height: innerDiameter)
-                    if size >= 30 {
-                        ForEach(0..<6, id: \.self) { i in
-                            Circle()
-                                .fill(i % 2 == 0 ? Color(hex: "FDE68A") : DumanPalette.amber)
-                                .frame(width: max(2.8, size * 0.078), height: max(2.8, size * 0.078))
-                                .shadow(color: DumanPalette.amber.opacity(0.8), radius: 2.5)
-                                .offset(y: -(size - ringWidth) * 0.5)
-                                .rotationEffect(.degrees(Double(i) * 60 + angle * 0.45))
-                        }
-                    }
-
-                case .dumanInferno:
-                    Circle()
-                        .stroke(
-                            AngularGradient(
-                                colors: [Color(hex: "FEF08A"), DumanPalette.flame, Color(hex: "DC2626"), DumanPalette.amber, Color(hex: "FEF08A")],
-                                center: .center,
-                                angle: .degrees(angle * 1.35)
-                            ),
-                            lineWidth: ringWidth * 1.65
-                        )
-                        .blur(radius: max(1.5, size * 0.04))
-                        .opacity(0.6 * pulse)
-                    Circle()
-                        .stroke(
-                            AngularGradient(
-                                colors: [Color(hex: "FEF08A"), DumanPalette.flame, Color(hex: "B91C1C"), DumanPalette.amber, Color(hex: "FEF08A")],
-                                center: .center,
-                                angle: .degrees(angle * 1.35)
-                            ),
-                            lineWidth: ringWidth * 1.05
-                        )
-                    Circle()
-                        .stroke(DumanPalette.amber.opacity(0.75), style: StrokeStyle(lineWidth: max(0.9, ringWidth * 0.3), dash: [max(2.5, size * 0.05), max(3, size * 0.06)]))
-                        .frame(width: innerDiameter, height: innerDiameter)
-                        .rotationEffect(.degrees(-angle * 1.1))
-                    if size >= 30 {
-                        ForEach(0..<4, id: \.self) { i in
-                            Image(systemName: "flame.fill")
-                                .font(.system(size: max(4.5, size * 0.125), weight: .bold))
-                                .foregroundStyle(i % 2 == 0 ? Color(hex: "FEF08A") : DumanPalette.flame)
-                                .shadow(color: DumanPalette.flame.opacity(0.9), radius: 3)
-                                .offset(y: -(size - ringWidth) * 0.5)
-                                .rotationEffect(.degrees(Double(i) * 90 + angle * 1.1))
                         }
                     }
 
@@ -524,14 +427,24 @@ struct PeraProfileBadge: View {
     var animated: Bool = true
     var interactive: Bool = false
     var frameStyle: SparkFrameStyle = .peraRibbon
+    var pose: Int? = nil
 
     var body: some View {
         let inset = max(3.0, size * 0.085)
+        let asset = SparkProfilePose.resolved(pose, for: .pera)?.avatarAsset ?? "PeraFull_swing"
         ZStack {
-            PeraCharacterAvatar(size: max(12, size - inset * 2), animated: animated, interactive: interactive)
+            TimelineView(.animation(minimumInterval: animated ? 1.0 / 24.0 : 12, paused: !animated)) { context in
+                let t = animated ? context.date.timeIntervalSinceReferenceDate : 0
+                Image(asset)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: max(12, size - inset * 2), height: max(12, size - inset * 2))
+                    .offset(y: animated ? CGFloat(sin(t * 2.2)) * size * 0.015 : 0)
+            }
             PeraFrameRing(style: frameStyle, size: size, animated: animated)
         }
         .frame(width: size, height: size)
+        .allowsHitTesting(interactive)
     }
 }
 
@@ -615,107 +528,6 @@ struct PeraFrameRing: View {
                         }
                     }
 
-                case .peraPrism:
-                    Circle()
-                        .stroke(
-                            AngularGradient(
-                                colors: [PeraPalette.pink, PeraPalette.teal, PeraPalette.amber, PeraPalette.crimson, PeraPalette.pink],
-                                center: .center,
-                                angle: .degrees(angle * 1.1)
-                            ),
-                            lineWidth: ringWidth * 1.45
-                        )
-                        .blur(radius: max(1.2, size * 0.032))
-                        .opacity(0.48 * pulse)
-                    Circle()
-                        .stroke(
-                            AngularGradient(
-                                colors: [PeraPalette.pink, PeraPalette.teal, PeraPalette.amber, PeraPalette.crimson, PeraPalette.pink],
-                                center: .center,
-                                angle: .degrees(angle * 1.1)
-                            ),
-                            lineWidth: ringWidth
-                        )
-                    Circle()
-                        .stroke(PeraPalette.pastelPink.opacity(0.65), style: StrokeStyle(lineWidth: max(1, ringWidth * 0.32), lineCap: .round, dash: [max(3, size * 0.06), max(3.5, size * 0.07)]))
-                        .frame(width: innerDiameter, height: innerDiameter)
-                        .rotationEffect(.degrees(-angle * 0.7))
-                    if size >= 30 {
-                        ForEach(0..<4, id: \.self) { i in
-                            Image(systemName: "sparkle")
-                                .font(.system(size: max(4, size * 0.12), weight: .black))
-                                .foregroundStyle(i % 2 == 0 ? PeraPalette.teal : PeraPalette.pastelPink)
-                                .offset(y: -(size - ringWidth) * 0.5)
-                                .rotationEffect(.degrees(Double(i) * 90 + angle * 0.8))
-                        }
-                    }
-
-                case .peraTwinEclipse:
-                    Circle()
-                        .stroke(
-                            AngularGradient(
-                                colors: [Color(hex: "312E81"), PeraPalette.sky, PeraPalette.porcelain, PeraPalette.crimson, Color(hex: "312E81")],
-                                center: .center,
-                                angle: .degrees(angle * 0.85)
-                            ),
-                            lineWidth: ringWidth * 1.5
-                        )
-                        .blur(radius: max(1.2, size * 0.035))
-                        .opacity(0.55 * pulse)
-                    Circle()
-                        .stroke(
-                            AngularGradient(
-                                colors: [Color(hex: "1E1B4B"), PeraPalette.sky, PeraPalette.porcelain, PeraPalette.pink, PeraPalette.crimson, Color(hex: "1E1B4B")],
-                                center: .center,
-                                angle: .degrees(angle * 0.85)
-                            ),
-                            lineWidth: ringWidth * 1.05
-                        )
-                    Circle()
-                        .stroke(PeraPalette.sky.opacity(0.55), style: StrokeStyle(lineWidth: max(0.8, ringWidth * 0.28), dash: [max(4, size * 0.08), max(3, size * 0.06)]))
-                        .frame(width: innerDiameter, height: innerDiameter)
-                        .rotationEffect(.degrees(-angle * 0.5))
-                    if size >= 30 {
-                        Image(systemName: "moon.stars.fill")
-                            .font(.system(size: max(4.5, size * 0.125), weight: .bold))
-                            .foregroundStyle(PeraPalette.sky)
-                            .shadow(color: PeraPalette.sky, radius: 3)
-                            .offset(y: -(size - ringWidth) * 0.5)
-                            .rotationEffect(.degrees(angle * 0.7))
-                        Image(systemName: "sun.max.fill")
-                            .font(.system(size: max(4.5, size * 0.125), weight: .bold))
-                            .foregroundStyle(PeraPalette.amber)
-                            .shadow(color: PeraPalette.amber, radius: 3)
-                            .offset(y: (size - ringWidth) * 0.5)
-                            .rotationEffect(.degrees(angle * 0.7))
-                    }
-
-                case .peraMusicBox:
-                    Circle()
-                        .stroke(
-                            AngularGradient(
-                                colors: [Color(hex: "FDE68A"), PeraPalette.pastelPink, PeraPalette.crimson, PeraPalette.porcelain, Color(hex: "FDE68A")],
-                                center: .center,
-                                angle: .degrees(-angle * 0.65)
-                            ),
-                            lineWidth: ringWidth * 1.1
-                        )
-                        .shadow(color: PeraPalette.amber.opacity(0.5 * pulse), radius: max(3, size * 0.07))
-                    Circle()
-                        .stroke(Color(hex: "FDE68A").opacity(0.7), style: StrokeStyle(lineWidth: max(1, ringWidth * 0.34), dash: [max(2, size * 0.04), max(3, size * 0.06)]))
-                        .frame(width: innerDiameter, height: innerDiameter)
-                        .rotationEffect(.degrees(angle * 0.4))
-                    if size >= 30 {
-                        ForEach(0..<4, id: \.self) { i in
-                            Image(systemName: i % 2 == 0 ? "star.fill" : "music.note")
-                                .font(.system(size: max(4, size * 0.115), weight: .bold))
-                                .foregroundStyle(i % 2 == 0 ? PeraPalette.porcelain : PeraPalette.crimson)
-                                .shadow(color: PeraPalette.pink.opacity(0.85), radius: 2.5)
-                                .offset(y: -(size - ringWidth) * 0.5)
-                                .rotationEffect(.degrees(Double(i) * 90 + sway))
-                        }
-                    }
-
                 default: // .peraRibbon
                     Circle()
                         .stroke(
@@ -781,8 +593,6 @@ struct SparkUnlockCelebrationOverlay: View {
             peraCelebration
         case .kaptan:
             rareCelebration(.kaptan)
-        case .yanki:
-            rareCelebration(.yanki)
         case .lop, .minder, .sakal:
             OzelUnlockCelebration(character: character, reduceMotionSetting: reduceMotionSetting, onDismiss: onDismiss)
         }
@@ -807,7 +617,7 @@ struct SparkUnlockCelebrationOverlay: View {
                 .background(
                     Capsule().fill(
                         LinearGradient(
-                            colors: isKaptan ? [KaptanPalette.sunYellow, KaptanPalette.paperGold] : [YankiPalette.waterGlow, YankiPalette.roseHair],
+                            colors: [KaptanPalette.sunYellow, KaptanPalette.paperGold],
                             startPoint: .leading,
                             endPoint: .trailing
                         )
@@ -899,7 +709,7 @@ struct SparkUnlockCelebrationOverlay: View {
                             .font(.title.weight(.bold))
                             .foregroundStyle(Color(hex: "E6EDF7"))
 
-                        Text("Hareketli avatar, \(SparkFrameStyle.styles(for: .duman).count) çerçeve, 10 çıkartma, kabare davet kartı çerçeveleri, arama sahnesi, caz zil sesi ve alevli Lightning hazır!")
+                        Text("Hareketli avatar, \(SparkFrameStyle.styles(for: .duman).count) çerçeve, 10 çıkartma ve alevli Lightning hazır!")
                             .font(.caption)
                             .foregroundStyle(Color(hex: "8A97AD"))
                             .multilineTextAlignment(.center)
@@ -985,7 +795,7 @@ struct SparkUnlockCelebrationOverlay: View {
                             .font(.title.weight(.bold))
                             .foregroundStyle(Color(hex: "E6EDF7"))
 
-                        Text("Çift yüzlü animasyonlu avatar, \(SparkFrameStyle.styles(for: .pera).count) çerçeve, 3 pozlu 10 çıkartma, kurdele davet kartı çerçeveleri, salıncak arama sahnesi ve müzik kutusu zil sesi hazır!")
+                        Text("Animasyonlu avatar, \(SparkFrameStyle.styles(for: .pera).count) çerçeve, 10 çıkartma ve Lightning hazır!")
                             .font(.caption)
                             .foregroundStyle(Color(hex: "8A97AD"))
                             .multilineTextAlignment(.center)
@@ -1023,22 +833,22 @@ struct SparkUnlockCelebrationOverlay: View {
 
 struct SparkCallBackdrop: View {
     var character: SparkCharacterID
-    var wallpaperStyle: SparkCallWallpaperStyle? = nil
+    var wallpaperStyle: String? = nil
     var quiet: Bool
     var settled: Bool = false
 
-    private var resolvedWallpaper: SparkCallWallpaperStyle {
-        wallpaperStyle ?? character.defaultCallWallpaperStyle
+    private var resolvedWallpaperAsset: String {
+        character.defaultProfileCoverStyle.assetName
     }
 
     var body: some View {
         ZStack {
             if settled {
-                Image(resolvedWallpaper.assetName)
+                Image(resolvedWallpaperAsset)
                     .resizable()
                     .interpolation(.high)
                     .scaledToFill()
-                    .sakalLife(resolvedWallpaper.assetName)
+                    .sakalLife(resolvedWallpaperAsset)
                     .ignoresSafeArea()
                     .overlay(
                         RadialGradient(
@@ -1132,9 +942,9 @@ struct SparkCallBackdrop: View {
                 }
             }
         case .kaptan:
-            RareCallBackdrop(character: .kaptan, quiet: quiet)
-        case .yanki:
-            RareCallBackdrop(character: .yanki, quiet: quiet)
+            Image("KaptanProfileCover")
+                .resizable()
+                .scaledToFill()
         case .lop, .minder, .sakal:
             OzelCallBackdrop(character: character, quiet: quiet)
         }
@@ -1156,21 +966,7 @@ struct SparkCallStageView: View {
     var body: some View {
         ZStack {
             stageBody
-            if speaking && character == .yanki {
-                let archH = size * 1.22
-                let archW = archH * 0.68
-                UnevenRoundedRectangle(
-                    topLeadingRadius: archW / 2 + 5,
-                    bottomLeadingRadius: archW * 0.15 + 5,
-                    bottomTrailingRadius: archW * 0.15 + 5,
-                    topTrailingRadius: archW / 2 + 5,
-                    style: .continuous
-                )
-                .stroke(Color(hex: "6EE7A8"), lineWidth: 4)
-                .frame(width: archW + 10, height: archH + 10)
-                .shadow(color: Color(hex: "2DD4BF").opacity(0.9), radius: 14)
-                .transition(.opacity)
-            } else if speaking {
+            if speaking {
                 Circle()
                     .stroke(
                         LinearGradient(
@@ -1230,7 +1026,7 @@ struct SparkCallStageView: View {
                         .rotationEffect(.degrees(sway))
                         .offset(y: bob)
 
-                    DumanFrameRing(style: .dumanInferno, size: size, animated: animate)
+                    DumanFrameRing(style: .dumanEmber, size: size, animated: animate)
                 }
                 .frame(width: size * 1.15, height: size * 1.15)
             }
@@ -1275,9 +1071,7 @@ struct SparkCallStageView: View {
                 .frame(width: size * 1.15, height: size * 1.15)
             }
         case .kaptan:
-            RareCallStageView(character: .kaptan, size: size, quiet: quiet, ringing: ringing, settled: settled)
-        case .yanki:
-            RareCallStageView(character: .yanki, size: size, quiet: quiet, ringing: ringing, settled: settled)
+            KaptanProfileBadge(size: size, animated: !quiet, interactive: false, frameStyle: .kaptanPaperGold, showsSavedScene: true)
         case .lop, .minder, .sakal:
             OzelCallStageView(character: character, size: size, quiet: quiet, ringing: ringing, settled: settled, pose: ozelPose, frameStyle: ozelFrame)
         }
@@ -1375,8 +1169,6 @@ struct SparkNudgeFloodOverlay: View {
             )
         case .kaptan:
             KaptanNudgeShowOverlay(burst: burst, reduceMotionSetting: reduceMotionSetting)
-        case .yanki:
-            YankiNudgeShowOverlay(burst: burst, reduceMotionSetting: reduceMotionSetting)
         case .lop:
             LopNudgeShowOverlay(burst: burst)
         case .minder:
@@ -1606,30 +1398,6 @@ struct SparkVibrationIcon: View {
                     .shadow(color: KaptanPalette.paperGold.opacity(0.8), radius: 3)
             }
             .frame(width: side, height: side)
-        case .yanki:
-            // Cobalt water drop & rose reflection vibration icon
-            ZStack {
-                Circle()
-                    .fill(
-                        LinearGradient(
-                            colors: [YankiPalette.deepInk, YankiPalette.stageBg],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                Circle()
-                    .stroke(
-                        LinearGradient(colors: [YankiPalette.cobalt, YankiPalette.roseHair, YankiPalette.crimsonPetal], startPoint: .topLeading, endPoint: .bottomTrailing),
-                        lineWidth: max(1.4, side * 0.08)
-                    )
-                Image(systemName: "drop.fill")
-                    .font(.system(size: side * 0.46, weight: .bold))
-                    .foregroundStyle(
-                        LinearGradient(colors: [YankiPalette.waterGlow, YankiPalette.cobalt], startPoint: .top, endPoint: .bottom)
-                    )
-                    .shadow(color: YankiPalette.cobalt.opacity(0.8), radius: 3)
-            }
-            .frame(width: side, height: side)
         case .lop, .minder, .sakal:
             OzelVibrationIcon(character: character, side: side)
         }
@@ -1761,7 +1529,6 @@ struct SparkAlanEmblemBadge: View {
         case .duman: return (0..<4).map { "DumanAlanAvatar_\($0)" }
         case .pera: return (0..<4).map { "PeraAlanAvatar_\($0)" }
         case .kaptan: return (0..<4).map { "KaptanAlanAvatar_\($0)" }
-        case .yanki: return (0..<4).map { "YankiAlanAvatar_\($0)" }
         case .lop: return (0..<4).map { "LopAlanAvatar_\($0)" }
         case .minder: return (0..<4).map { "MinderAlanAvatar_\($0)" }
         case .sakal: return (0..<4).map { "SakalAlanAvatar_\($0)" }
@@ -1774,7 +1541,6 @@ struct SparkAlanEmblemBadge: View {
         case .duman: return "DumanAlanAvatar_static"
         case .pera: return "PeraAlanAvatar_static"
         case .kaptan: return "KaptanAlanAvatar_static"
-        case .yanki: return "YankiAlanAvatar_static"
         case .lop: return "LopAlanAvatar_static"
         case .minder: return "MinderAlanAvatar_static"
         case .sakal: return "SakalAlanAvatar_static"
@@ -1787,7 +1553,6 @@ struct SparkAlanEmblemBadge: View {
         case .duman: return [DumanPalette.flame, DumanPalette.lime, DumanPalette.violet, DumanPalette.flame]
         case .pera: return [PeraPalette.crimson, PeraPalette.roseGold, PeraPalette.sky, PeraPalette.crimson]
         case .kaptan: return [KaptanPalette.paperGold, KaptanPalette.turquoise, KaptanPalette.sunYellow, KaptanPalette.paperGold]
-        case .yanki: return [YankiPalette.cobalt, YankiPalette.roseHair, YankiPalette.crimsonPetal, YankiPalette.cobalt]
         case .lop, .minder, .sakal: return OzelPalette.of(character).accents + [OzelPalette.of(character).primary]
         }
     }
@@ -1837,7 +1602,6 @@ struct SparkAlanInviteFrame: View {
         case .duman: return [DumanPalette.flame, DumanPalette.amber, DumanPalette.violet, DumanPalette.flame]
         case .pera: return [PeraPalette.pink, PeraPalette.sky, PeraPalette.crimson, PeraPalette.pink]
         case .kaptan: return [KaptanPalette.paperGold, KaptanPalette.turquoise, KaptanPalette.sunYellow, KaptanPalette.paperGold]
-        case .yanki: return [YankiPalette.cobalt, YankiPalette.waterGlow, YankiPalette.roseHair, YankiPalette.cobalt]
         case .lop, .minder, .sakal:
             let p = OzelPalette.of(character)
             return [p.primary, p.accent, p.secondary, p.primary]
@@ -1846,11 +1610,10 @@ struct SparkAlanInviteFrame: View {
 
     private var ornament: String {
         switch frameStyle ?? character?.defaultFrameStyle {
-        case .mistikPrismatic, .mistikAurora, .mistikStarlight, .mistikNeonRose, .mistikNebula, .mistikSolarFlare: return "sparkle"
-        case .dumanEmber, .dumanSmoke, .dumanLime, .dumanVelvet, .dumanInferno, .dumanCabaretGold: return "flame.fill"
-        case .peraRibbon, .peraMirror, .peraPorcelain, .peraPrism, .peraTwinEclipse, .peraMusicBox: return "seal.fill"
-        case .kaptanPaperGold, .kaptanPianoKeys, .kaptanFloatingHands, .kaptanTurquoiseTide, .kaptanOrigamiCrown, .kaptanMaestro: return "music.note"
-        case .yankiWaterMirror, .yankiBrushStroke, .yankiBlackCat, .yankiCrimsonPetals, .yankiSpiralTide, .yankiMidnightInk: return "drop.fill"
+        case .mistikPrismatic, .mistikAurora, .mistikSolarFlare: return "sparkle"
+        case .dumanEmber, .dumanSmoke, .dumanCabaretGold: return "flame.fill"
+        case .peraRibbon, .peraMirror, .peraPorcelain: return "seal.fill"
+        case .kaptanPaperGold, .kaptanPianoKeys, .kaptanMaestro: return "music.note"
         case .lopTentacle, .lopBubble, .lopZigzag: return "circle.fill"
         case .minderLips, .minderKnit, .minderInk: return "heart.fill"
         case .sakalMandarin, .sakalCoffee, .sakalBeard: return "leaf.fill"
@@ -1916,8 +1679,6 @@ struct SparkProfileCoverView: View {
         switch style {
         case .kaptanHarbor:
             KaptanAnimatedProfileCoverView(height: height, animated: animated, fadeToColor: fadeToColor)
-        case .yankiMirror:
-            YankiAnimatedProfileCoverView(height: height, animated: animated, fadeToColor: fadeToColor, fit: fit)
         case .lopLagoon, .minderDusk, .sakalGrove:
             OzelAnimatedProfileCoverView(style: style, height: height, animated: animated, fadeToColor: fadeToColor, fit: fit)
         default:
@@ -2142,7 +1903,7 @@ struct SparkProfileCoverPickerStrip: View {
         let activeCover = model.activeProfileCover
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
-                ForEach(SparkProfileCoverStyle.allCases.sorted { model.ownsSparkCharacter($0.character) && !model.ownsSparkCharacter($1.character) }) { style in
+                ForEach(SparkProfileCoverStyle.allCases.filter { !SparkProfileCoverStyle.covers(for: $0.character).isEmpty }.sorted { model.ownsSparkCharacter($0.character) && !model.ownsSparkCharacter($1.character) }) { style in
                     let owned = model.ownsSparkCharacter(style.character)
                     let selected = activeCover == style
                     Button {
@@ -2185,7 +1946,7 @@ struct SparkProfileCoverPickerStrip: View {
                                 .font(.caption.weight(.bold))
                                 .foregroundStyle(model.palette.text)
                                 .lineLimit(1)
-                            Text(owned ? style.character.displayName : "Mağaza · \(style.character.displayName)")
+                            Text(owned ? (style.isTemporaryArt ? "\(style.character.displayName) · geçici" : style.character.displayName) : "Mağaza · \(style.character.displayName)")
                                 .font(.system(size: 10, weight: .medium))
                                 .foregroundStyle(selected ? style.character.primaryColor : model.palette.secondary)
                                 .lineLimit(1)

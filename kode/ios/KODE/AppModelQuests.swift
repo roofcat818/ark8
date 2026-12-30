@@ -248,7 +248,7 @@ extension AppModel {
         if let store = result.store {
             sparkCount = store.balance
             sparkBalanceFifths = store.balanceFifths ?? store.balance * SparkPoints.fifthsPerPoint
-            ownedSparkItems = Set(store.owned)
+            ownedSparkItems = SparkStoreCatalog.sanitizedOwnedItems(store.owned)
             UserDefaults.standard.set(Array(ownedSparkItems), forKey: "kode.ownedSparkItems")
             sparkWishlist = store.wishlist
             UserDefaults.standard.set(sparkWishlist, forKey: Self.wishlistDefaultsKey)

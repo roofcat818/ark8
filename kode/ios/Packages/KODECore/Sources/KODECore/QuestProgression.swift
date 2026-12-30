@@ -409,35 +409,6 @@ public struct SparkCharacterUpgrade: Identifiable, Codable, Equatable, Hashable,
             symbolName: "safari.fill"
         ),
 
-        // Mavi Yankı
-        SparkCharacterUpgrade(
-            id: "yanki_crimson_pin",
-            character: .yanki,
-            requiredLevel: 2,
-            kind: .accessory,
-            title: "Kızıl Yaprak Tokası",
-            detail: "Su damlası parıltılı kızıl yaprak saç tokası aksesuarı.",
-            symbolName: "leaf.fill"
-        ),
-        SparkCharacterUpgrade(
-            id: "yanki_water_glide",
-            character: .yanki,
-            requiredLevel: 4,
-            kind: .movement,
-            title: "Su Aynası Süzülüşü",
-            detail: "Yumuşak su dalgası süzülüşü ve kobalt fırça izi hareketi.",
-            symbolName: "drop.fill"
-        ),
-        SparkCharacterUpgrade(
-            id: "yanki_night_cat",
-            character: .yanki,
-            requiredLevel: 6,
-            kind: .accessory,
-            title: "Gece Kedisi Silüeti",
-            detail: "Parıltılı siyah kedi yoldaşı silüeti ve ay ışığı halesi.",
-            symbolName: "moon.stars.fill"
-        ),
-
         // Dilbaz Löp
         SparkCharacterUpgrade(
             id: "lop_coral_crown",

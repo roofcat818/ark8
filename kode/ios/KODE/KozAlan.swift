@@ -9,9 +9,7 @@ struct KozAlanTile: View {
     var body: some View {
         let shape = Koz.fold(size * 0.32, sharp: size * 0.12)
         Group {
-            if alan.sparkAvatarCharacter != nil {
-                AlanIconView(alan: alan, size: size)
-            } else if let data = alan.iconJPEG, let image = KODEImageCache.image(key: "alan-icon-\(alan.id)-\(data.count)", data: data) {
+            if let data = alan.iconJPEG, let image = KODEImageCache.image(key: "alan-icon-\(alan.id)-\(data.count)", data: data) {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
@@ -363,9 +361,9 @@ struct KozAlanStoryInviteView: View {
             coverImage: styled.coverJPEG.flatMap { UIImage(data: $0) },
             coverJPEG: model.displayedAlanCover(styled) ?? styled.coverJPEG,
             iconJPEG: styled.iconJPEG,
-            character: styled.sparkAvatarCharacter,
-            cardStyle: SparkInviteCardStyle.resolvedForDisplay(cardStyle: styled.inviteCardStyle, alanCharacter: styled.sparkAvatarCharacter),
-            frameStyle: styled.sparkAvatarCharacter.map { SparkFrameStyle.resolved(styled.iconFrameStyle, for: $0) },
+            character: nil,
+            cardStyle: .classic,
+            frameStyle: nil,
             note: note,
             tileAsset: nil
         )

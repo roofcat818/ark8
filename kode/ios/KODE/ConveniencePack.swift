@@ -521,13 +521,9 @@ struct InviteCard: View {
     var sparkFrameStyle: SparkFrameStyle? = nil
     var sparkCardStyle: SparkInviteCardStyle? = nil
 
-    private var effectiveAvatarCharacter: SparkCharacterID? {
-        sparkAvatarCharacter ?? (mistikAvatar ? .mistik : nil)
-    }
+    private var effectiveAvatarCharacter: SparkCharacterID? { nil }
 
-    private var effectiveCardStyle: SparkInviteCardStyle {
-        sparkCardStyle ?? SparkInviteCardStyle.resolved(cardStyle.rawValue)
-    }
+    private var effectiveCardStyle: SparkInviteCardStyle { .classic }
     var statusText: String? = nil
     var statusIsError: Bool = false
     var showsActions: Bool = false
@@ -536,42 +532,7 @@ struct InviteCard: View {
     var onDecline: () -> Void = {}
 
     private var accentColors: [Color] {
-        switch effectiveCardStyle {
-        case .classic:
-            return [model.palette.accent, model.palette.accent]
-        case .mistikPrism:
-            return [MistikPalette.turquoise, MistikPalette.hotPink, MistikPalette.gold]
-        case .mistikAurora:
-            return [Color(hex: "2DD4BF"), Color(hex: "6EE7A8"), Color(hex: "38BDF8")]
-        case .mistikStardust:
-            return [Color(hex: "F5B544"), Color(hex: "FDE68A"), Color(hex: "FB923C")]
-        case .dumanEmber:
-            return [DumanPalette.amber, DumanPalette.flame, DumanPalette.violet]
-        case .dumanCabaret:
-            return [DumanPalette.burgundy, DumanPalette.amber, DumanPalette.lime]
-        case .dumanVelvet:
-            return [DumanPalette.violet, DumanPalette.teal, DumanPalette.amber]
-        case .peraRibbon:
-            return [PeraPalette.pink, PeraPalette.crimson, PeraPalette.pastelPink]
-        case .peraMirror:
-            return [PeraPalette.sky, PeraPalette.amber, PeraPalette.pink]
-        case .peraPorcelain:
-            return [PeraPalette.porcelain, PeraPalette.pink, PeraPalette.teal]
-        case .kaptanOrigami:
-            return [KaptanPalette.paperGold, KaptanPalette.turquoise, KaptanPalette.tealVest]
-        case .kaptanPiano:
-            return [KaptanPalette.sunYellow, KaptanPalette.paperGold, KaptanPalette.crimsonTie]
-        case .kaptanTide:
-            return [KaptanPalette.turquoise, KaptanPalette.emeraldBrow, KaptanPalette.paperGold]
-        case .yankiMirror:
-            return [YankiPalette.cobalt, YankiPalette.waterGlow, YankiPalette.roseHair]
-        case .yankiCat:
-            return [YankiPalette.catGold, YankiPalette.cobalt, YankiPalette.roseHair]
-        case .yankiPetals:
-            return [YankiPalette.crimsonPetal, YankiPalette.roseHair, YankiPalette.cobalt]
-        case .lopLagoon, .lopTongue, .lopZigzag, .minderCushion, .minderLips, .minderDusk, .sakalGrove, .sakalCoffee, .sakalPurple:
-            return OzelPalette.cardColors(effectiveCardStyle)
-        }
+        [model.palette.accent, model.palette.accent]
     }
 
     /// Classic cards follow the theme. Premium cards, covers, and character art stay dark,
@@ -607,52 +568,7 @@ struct InviteCard: View {
     }
 
     private var styledCardBackground: some View {
-        Group {
-            switch effectiveCardStyle {
-            case .classic:
-                model.palette.surface
-            case .mistikPrism:
-                LinearGradient(colors: [Color(hex: "141D30"), Color(hex: "1E1733"), Koz.surface], startPoint: .topLeading, endPoint: .bottomTrailing)
-            case .mistikAurora:
-                LinearGradient(colors: [Color(hex: "0E1F21"), Koz.surface, Color(hex: "122536")], startPoint: .topLeading, endPoint: .bottomTrailing)
-            case .mistikStardust:
-                LinearGradient(colors: [Color(hex: "221B12"), Color(hex: "171D2B"), Koz.surface], startPoint: .topLeading, endPoint: .bottomTrailing)
-            case .dumanEmber:
-                LinearGradient(colors: [Color(hex: "241418"), Color(hex: "191124"), Color(hex: "120F1C")], startPoint: .topLeading, endPoint: .bottomTrailing)
-            case .dumanCabaret:
-                LinearGradient(colors: [Color(hex: "25111B"), Color(hex: "1A161F"), Color(hex: "11181F")], startPoint: .topLeading, endPoint: .bottomTrailing)
-            case .dumanVelvet:
-                LinearGradient(colors: [Color(hex: "1B122A"), Color(hex: "131E29"), Color(hex: "111320")], startPoint: .topLeading, endPoint: .bottomTrailing)
-            case .peraRibbon:
-                LinearGradient(colors: [Color(hex: "26111F"), Color(hex: "1A1324"), Color(hex: "131726")], startPoint: .topLeading, endPoint: .bottomTrailing)
-            case .peraMirror:
-                LinearGradient(colors: [Color(hex: "111E2D"), Color(hex: "1E1528"), Color(hex: "231A14")], startPoint: .topLeading, endPoint: .bottomTrailing)
-            case .peraPorcelain:
-                LinearGradient(colors: [Color(hex: "241922"), Color(hex: "171C28"), Color(hex: "122026")], startPoint: .topLeading, endPoint: .bottomTrailing)
-            case .kaptanOrigami, .kaptanPiano, .kaptanTide:
-                LinearGradient(colors: [Color(hex: "1A1810"), Color(hex: "142028"), Color(hex: "101820")], startPoint: .topLeading, endPoint: .bottomTrailing)
-            case .yankiMirror, .yankiCat, .yankiPetals:
-                LinearGradient(colors: [Color(hex: "102033"), Color(hex: "152033"), Color(hex: "101826")], startPoint: .topLeading, endPoint: .bottomTrailing)
-            case .lopLagoon:
-                LinearGradient(colors: [Color(hex: "102428"), Color(hex: "14202C"), Color(hex: "101820")], startPoint: .topLeading, endPoint: .bottomTrailing)
-            case .lopTongue:
-                LinearGradient(colors: [Color(hex: "241428"), Color(hex: "1A1830"), Color(hex: "121826")], startPoint: .topLeading, endPoint: .bottomTrailing)
-            case .lopZigzag:
-                LinearGradient(colors: [Color(hex: "1A1830"), Color(hex: "142433"), Color(hex: "101820")], startPoint: .topLeading, endPoint: .bottomTrailing)
-            case .minderCushion:
-                LinearGradient(colors: [Color(hex: "261820"), Color(hex: "1C1828"), Color(hex: "141820")], startPoint: .topLeading, endPoint: .bottomTrailing)
-            case .minderLips:
-                LinearGradient(colors: [Color(hex: "2A1420"), Color(hex: "1C1424"), Color(hex: "141820")], startPoint: .topLeading, endPoint: .bottomTrailing)
-            case .minderDusk:
-                LinearGradient(colors: [Color(hex: "1C1830"), Color(hex: "181828"), Color(hex: "121820")], startPoint: .topLeading, endPoint: .bottomTrailing)
-            case .sakalGrove:
-                LinearGradient(colors: [Color(hex: "1A2414"), Color(hex: "162018"), Color(hex: "121820")], startPoint: .topLeading, endPoint: .bottomTrailing)
-            case .sakalCoffee:
-                LinearGradient(colors: [Color(hex: "241C12"), Color(hex: "1C1814"), Color(hex: "141820")], startPoint: .topLeading, endPoint: .bottomTrailing)
-            case .sakalPurple:
-                LinearGradient(colors: [Color(hex: "221830"), Color(hex: "1A1828"), Color(hex: "121820")], startPoint: .topLeading, endPoint: .bottomTrailing)
-            }
-        }
+        model.palette.surface
     }
 
     private var borderStroke: AnyShapeStyle {
@@ -774,29 +690,10 @@ struct InviteCard: View {
         }
     }
 
-    private var outerDash: [CGFloat] {
-        switch effectiveCardStyle {
-        case .dumanEmber, .dumanCabaret, .dumanVelvet: return [5, 3]
-        case .peraRibbon, .peraMirror, .peraPorcelain: return [2, 3]
-        case .lopLagoon, .lopTongue, .lopZigzag: return [7, 2, 2, 2]
-        case .minderCushion, .minderLips, .minderDusk: return [1, 3]
-        case .sakalGrove, .sakalCoffee, .sakalPurple: return [4, 2]
-        default: return [3, 3]
-        }
-    }
+    private var outerDash: [CGFloat] { [3, 3] }
 
     private var inviteCornerOrnaments: some View {
-        let symbol: String = {
-            switch effectiveCardStyle {
-            case .mistikPrism, .mistikAurora, .mistikStardust: return "sparkle"
-            case .dumanEmber, .dumanCabaret, .dumanVelvet: return "flame.fill"
-            case .peraRibbon, .peraMirror, .peraPorcelain: return "seal.fill"
-            case .lopLagoon, .lopTongue, .lopZigzag: return "drop.fill"
-            case .minderCushion, .minderLips, .minderDusk: return "heart.fill"
-            case .sakalGrove, .sakalCoffee, .sakalPurple: return "leaf.fill"
-            default: return "sparkle"
-            }
-        }()
+        let symbol = "sparkle"
         return GeometryReader { geo in
             let spots: [CGPoint] = [
                 CGPoint(x: 12, y: 12),
@@ -813,50 +710,33 @@ struct InviteCard: View {
         }
     }
 
-    /// Alan avatar stays plain. Ornament belongs on the card edge, not around the picture.
-    /// Kaptan Tuş keeps the rare framed avatar.
+    /// Alan avatar stays plain. Spark packs no longer frame invite cards.
     private var inviteAvatar: some View {
-        let rare = effectiveAvatarCharacter == .kaptan
-        let side: CGFloat = rare ? 58 : 46
-        let inner: CGFloat = rare ? 42 : 46
-        return ZStack {
-            Group {
-                if let coverJPEG, let image = KODEImageCache.image(key: KODEImageCache.contentKey("cover-avatar", data: coverJPEG), data: coverJPEG) {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: inner, height: inner, alignment: .top)
-                } else if let ch = effectiveAvatarCharacter, SparkRelease.isEnabled(ch) {
-                    SparkAlanEmblemBadge(character: ch, size: inner, animated: !model.pausesAmbientMotion)
-                } else if let iconJPEG, let image = UIImage(data: iconJPEG) {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: inner, height: inner)
-                } else {
-                    Text(initial)
-                        .font(.system(size: 18, weight: .black, design: .rounded))
-                        .foregroundStyle(cardStyle.isPremium ? (accentColors.first ?? model.palette.accent) : model.palette.accent)
-                        .frame(width: inner, height: inner)
-                        .background(model.palette.elevated)
-                }
-            }
-            .frame(width: inner, height: inner)
-            .clipShape(Circle())
-            .overlay(
-                Circle().stroke(Color.white.opacity(rare ? 0 : 0.18), lineWidth: 1)
-            )
-
-            if rare {
-                SparkAlanInviteFrame(
-                    character: .kaptan,
-                    frameStyle: sparkFrameStyle ?? .kaptanPaperGold,
-                    size: side,
-                    animated: !model.pausesAmbientMotion
-                )
+        let side: CGFloat = 46
+        return Group {
+            if let coverJPEG, let image = KODEImageCache.image(key: KODEImageCache.contentKey("cover-avatar", data: coverJPEG), data: coverJPEG) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: side, height: side, alignment: .top)
+            } else if let iconJPEG, let image = UIImage(data: iconJPEG) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: side, height: side)
+            } else {
+                Text(initial)
+                    .font(.system(size: 18, weight: .black, design: .rounded))
+                    .foregroundStyle(model.palette.accent)
+                    .frame(width: side, height: side)
+                    .background(model.palette.elevated)
             }
         }
         .frame(width: side, height: side)
+        .clipShape(Circle())
+        .overlay(
+            Circle().stroke(Color.white.opacity(0.18), lineWidth: 1)
+        )
     }
 }
 
@@ -943,15 +823,12 @@ struct AlanLinkInviteCard: View {
         initial = String(alan.name.prefix(1)).uppercased()
         iconJPEG = alan.iconJPEG
         coverJPEG = alan.coverJPEG
-        mistikAvatar = alan.usesMistikAvatar
-        mistikFrameStyle = MistikFrameStyle.resolved(alan.iconFrameStyle)
-        cardStyle = MistikInviteCardStyle.resolved(alan.inviteCardStyle)
-        sparkAvatarCharacter = alan.sparkAvatarCharacter
-        sparkFrameStyle = alan.sparkAvatarCharacter.map { SparkFrameStyle.resolved(alan.iconFrameStyle, for: $0) }
-        sparkCardStyle = SparkInviteCardStyle.resolvedForDisplay(
-            cardStyle: alan.inviteCardStyle,
-            alanCharacter: alan.sparkAvatarCharacter
-        )
+        mistikAvatar = false
+        mistikFrameStyle = .prismatic
+        cardStyle = .classic
+        sparkAvatarCharacter = nil
+        sparkFrameStyle = nil
+        sparkCardStyle = .classic
         alanID = alan.id
         detail = "\(alan.members.count)/\(KodeLimits.alanMembersMax) üye"
     }
@@ -1362,10 +1239,9 @@ extension AppModel {
         switch character {
         case .mistik: return "MistikAvatar_static"
         case .duman: return "DumanAvatar_static"
-        case .pera: return "PeraAvatar_static"
+        case .pera: return SparkProfilePose.resolved(ozelPose, for: .pera)?.fullAsset ?? "PeraFull_swing"
         case .kaptan: return kaptanPiano ? "KaptanFull_piano" : "KaptanFull_boat"
-        case .yanki: return "YankiAvatar_cat"
-        case .lop, .minder, .sakal: return OzelSparkPose.resolved(ozelPose, for: character)?.fullAsset ?? ""
+        case .lop, .minder, .sakal: return SparkProfilePose.resolved(ozelPose, for: character)?.fullAsset ?? ""
         }
     }
 }
@@ -1480,7 +1356,6 @@ struct SparkInviteOrnateFrame: View {
         case .lop: return "drop.fill"
         case .minder: return "heart.fill"
         case .sakal: return "leaf.fill"
-        case .yanki: return "sparkle"
         }
     }
 

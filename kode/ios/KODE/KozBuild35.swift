@@ -480,8 +480,6 @@ struct SparkPackDetailSheet: View {
     @Environment(\.dismiss) private var dismiss
     let character: SparkCharacterID
     let busy: Bool
-    let playingRingtone: Bool
-    var onRingtone: () -> Void
     var onBuy: () -> Void
     var onStudio: () -> Void
     @State private var burst: NudgeBurstState?
@@ -491,11 +489,10 @@ struct SparkPackDetailSheet: View {
 
     var body: some View {
         let frames = SparkFrameStyle.styles(for: character)
-        let cards = SparkInviteCardStyle.styles(for: character)
         let stickers = SparkSticker.all(for: character)
-        let poses = OzelSparkPose.all(for: character)
+        let poses = SparkProfilePose.all(for: character)
+        let covers = SparkProfileCoverStyle.covers(for: character)
         let cover = character.defaultProfileCoverStyle
-        let wallpaper = character.defaultCallWallpaperStyle
         ZStack {
             KozBackdrop()
             VStack(spacing: 0) {
@@ -534,10 +531,14 @@ struct SparkPackDetailSheet: View {
                                 }
                             }
                         }
-                        section("Profil kapağı · \(cover.title)", icon: "photo.fill") {
-                            SparkProfileCoverView(style: cover, height: coverPreviewHeight(cover), animated: motion, fadeToColor: Koz.surface, fit: true)
-                                .clipShape(Koz.fold(14, sharp: 5))
-                            Text(cover.subtitle).font(KozFont.body(12, relativeTo: .caption)).foregroundStyle(Koz.muted)
+                        section(covers.count == 1 ? "Profil kapağı · \(cover.title)" : "\(covers.count)× profil kapağı", icon: "photo.fill") {
+                            ForEach(covers) { item in
+                                SparkProfileCoverView(style: item, height: coverPreviewHeight(item), animated: motion, fadeToColor: Koz.surface, fit: true)
+                                    .clipShape(Koz.fold(14, sharp: 5))
+                                Text(item.isTemporaryArt ? "\(item.title) · geçici" : item.title)
+                                    .font(KozFont.body(12, relativeTo: .caption))
+                                    .foregroundStyle(Koz.muted)
+                            }
                         }
                         section("\(frames.count)× çerçeve", icon: "circle.dashed") {
                             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 10) {
@@ -577,63 +578,12 @@ struct SparkPackDetailSheet: View {
                                 }
                             }
                         }
-                        section("\(cards.count)× davet kartı çerçevesi", icon: "rectangle.stack.fill") {
-                            ForEach(cards) { style in
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text(style.title)
-                                        .font(KozFont.body(12, weight: .semibold, relativeTo: .caption))
-                                        .foregroundStyle(Koz.muted)
-                                    InviteCard(
-                                        title: "KODE Alanı",
-                                        detail: "12/\(KodeLimits.alanMembersMax) üye",
-                                        initial: "K",
-                                        mistikAvatar: character == .mistik,
-                                        mistikFrameStyle: MistikFrameStyle.resolved(character.defaultFrameStyle.rawValue),
-                                        cardStyle: MistikInviteCardStyle.resolved(style.rawValue),
-                                        sparkAvatarCharacter: character,
-                                        sparkFrameStyle: character.defaultFrameStyle,
-                                        sparkCardStyle: style,
-                                        statusText: "Yanıt bekleniyor",
-                                        showsActions: false
-                                    )
-                                }
-                            }
-                        }
-                        section("Alan arması", icon: "shield.lefthalf.filled") {
-                            HStack(spacing: 12) {
-                                SparkAlanEmblemBadge(character: character, size: 64, animated: motion)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(character.alanEmblemTitle)
-                                        .font(KozFont.body(14, weight: .bold))
-                                        .foregroundStyle(Koz.paper)
-                                    Text("Alanların için hareketli arma.")
-                                        .font(KozFont.body(12, relativeTo: .caption))
-                                        .foregroundStyle(Koz.muted)
-                                }
-                                Spacer(minLength: 0)
-                            }
-                        }
-                        section("Arama sahnesi ve duvar kâğıdı", icon: "phone.fill") {
-                            Image(wallpaper.assetName)
-                                .resizable()
-                                .scaledToFit()
-                                .sakalLife(wallpaper.assetName)
-                                .aspectRatio(9.0 / 16.0, contentMode: .fit)
-                                .frame(maxHeight: 360)
-                                .frame(maxWidth: .infinity)
-                                .background(Koz.ink)
-                                .clipShape(Koz.fold(14, sharp: 5))
-                            Text(wallpaper.title).font(KozFont.body(12, relativeTo: .caption)).foregroundStyle(Koz.muted)
-                        }
-                        section("Zil sesi", icon: "music.note") {
-                            KozButton(title: playingRingtone ? "Durdur" : "Zil sesini dinle", icon: playingRingtone ? "stop.fill" : "play.fill", ghost: true, expand: true, action: onRingtone)
-                        }
-                        section("Lightning şovu ⚡", icon: "bolt.fill") {
+                        section("Lightning şovu", icon: "bolt.fill") {
                             HStack(spacing: 12) {
                                 SparkVibrationIcon(character: character, side: 44)
                                 KozButton(title: "Lightning'i önizle", icon: "bolt.fill", ghost: true, expand: true) {
-                                    model.haptics.sparkCharacterNudgeBurst(character)
-                                    model.haptics.playSparkCharacterNudgeSound(character)
+                                    model.haptics.nudgeBurst()
+                                    model.haptics.playNudgeSound()
                                     model.haptics.playThunder(underlay: true)
                                     model.haptics.thunderStrikes()
                                     let next = NudgeBurstState(contactID: model.kodeID, name: model.ownFeedAuthorName(), trigger: (burst?.trigger ?? 0) + 1, spark: true, mistik: character == .mistik, sparkCharacter: character, received: false)
@@ -665,7 +615,7 @@ struct SparkPackDetailSheet: View {
     }
 
     private func coverPreviewHeight(_ cover: SparkProfileCoverStyle) -> CGFloat {
-        cover == .yankiMirror ? 190 * (1080.0 / 1179.0) : 190
+        190
     }
 
     private func header(_ cover: SparkProfileCoverStyle) -> some View {
@@ -867,8 +817,6 @@ private struct CharacterLevelBadgeShape: InsettableShape {
             path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY - rect.height * 0.18))
             path.closeSubpath()
             return path
-        case .yanki:
-            return Path(ellipseIn: rect)
         case .lop:
             var path = Path()
             path.move(to: CGPoint(x: rect.midX, y: rect.minY))
@@ -937,8 +885,6 @@ private struct SparkLevelMotif: View {
             switch character {
             case .kaptan:
                 drawKaptan(context: &context, rect: rect, primary: primary, secondary: secondary)
-            case .yanki:
-                drawYanki(context: &context, rect: rect, primary: primary, secondary: secondary)
             case .lop:
                 drawLop(context: &context, rect: rect, primary: primary, secondary: secondary)
             case .minder:
@@ -978,16 +924,6 @@ private struct SparkLevelMotif: View {
                 let key = CGRect(x: w * 0.16 + CGFloat(i) * keyW * 1.15, y: h * 0.40, width: keyW, height: h * 0.16)
                 context.fill(Path(roundedRect: key, cornerRadius: 1), with: .color(i == 1 ? secondary : Color.white.opacity(0.9)))
             }
-        }
-    }
-
-    private func drawYanki(context: inout GraphicsContext, rect: CGRect, primary: Color, secondary: Color) {
-        let rings = rank >= 4 ? 3 : (rank >= 2 ? 2 : 1)
-        let drift = CGFloat(sin(phase * 1.8)) * rect.width * 0.03
-        for i in 0..<rings {
-            let inset = rect.width * (0.12 + CGFloat(i) * 0.16)
-            let ring = rect.insetBy(dx: inset, dy: inset).offsetBy(dx: drift, dy: 0)
-            context.stroke(Path(ellipseIn: ring), with: .color((i == 1 ? secondary : primary).opacity(0.95 - Double(i) * 0.18)), lineWidth: max(1, rect.width * 0.07))
         }
     }
 

@@ -180,12 +180,6 @@ struct MistikOrbitFrame: View {
             return [MistikPalette.turquoise, MistikPalette.orange, MistikPalette.hotPink, MistikPalette.gold, MistikPalette.turquoise]
         case .aurora:
             return [Color(hex: "2DD4BF"), Color(hex: "6EE7A8"), Color(hex: "38BDF8"), Color(hex: "2DD4BF")]
-        case .starlight:
-            return [Color(hex: "F5B544"), Color(hex: "FDE68A"), Color(hex: "FB923C"), Color(hex: "F5B544")]
-        case .neonRose:
-            return [Color(hex: "F43F5E"), Color(hex: "F87171"), Color(hex: "C084FC"), Color(hex: "F43F5E")]
-        case .nebula:
-            return [Color(hex: "22D3EE"), Color(hex: "818CF8"), Color(hex: "E879F9"), Color(hex: "22D3EE")]
         case .solarFlare:
             return [Color(hex: "FDE047"), Color(hex: "FB923C"), Color(hex: "F43F5E"), Color(hex: "FDE047")]
         }
@@ -197,12 +191,6 @@ struct MistikOrbitFrame: View {
             return [MistikPalette.turquoise, MistikPalette.skyBlue, MistikPalette.orange, MistikPalette.hotPink, MistikPalette.gold, MistikPalette.turquoise]
         case .aurora:
             return [Color(hex: "2DD4BF"), Color(hex: "6EE7A8"), Color(hex: "14B8A6"), Color(hex: "38BDF8"), Color(hex: "6EE7A8"), Color(hex: "2DD4BF")]
-        case .starlight:
-            return [Color(hex: "F5B544"), Color(hex: "FEF3C7"), Color(hex: "F59E0B"), Color(hex: "FB923C"), Color(hex: "FDE68A"), Color(hex: "F5B544")]
-        case .neonRose:
-            return [Color(hex: "FB7185"), Color(hex: "F43F5E"), Color(hex: "E879F9"), Color(hex: "A855F7"), Color(hex: "F87171"), Color(hex: "FB7185")]
-        case .nebula:
-            return [Color(hex: "06B6D4"), Color(hex: "6366F1"), Color(hex: "D946EF"), Color(hex: "38BDF8"), Color(hex: "A78BFA"), Color(hex: "06B6D4")]
         case .solarFlare:
             return [Color(hex: "FEF08A"), Color(hex: "F59E0B"), Color(hex: "F97316"), Color(hex: "FB7185"), Color(hex: "FACC15"), Color(hex: "FEF08A")]
         }
@@ -214,12 +202,6 @@ struct MistikOrbitFrame: View {
             return [MistikPalette.cream, MistikPalette.turquoise, MistikPalette.hotPink, MistikPalette.orange, MistikPalette.cream]
         case .aurora:
             return [Color(hex: "E6EDF7"), Color(hex: "6EE7A8"), Color(hex: "2DD4BF"), Color(hex: "38BDF8"), Color(hex: "E6EDF7")]
-        case .starlight:
-            return [Color(hex: "FFFBEB"), Color(hex: "FDE68A"), Color(hex: "F5B544"), Color(hex: "FBBF24"), Color(hex: "FFFBEB")]
-        case .neonRose:
-            return [Color(hex: "FCE7F3"), Color(hex: "F87171"), Color(hex: "E879F9"), Color(hex: "F43F5E"), Color(hex: "FCE7F3")]
-        case .nebula:
-            return [Color(hex: "CFFAFE"), Color(hex: "38BDF8"), Color(hex: "E879F9"), Color(hex: "818CF8"), Color(hex: "CFFAFE")]
         case .solarFlare:
             return [Color(hex: "FEF9C3"), Color(hex: "FDE047"), Color(hex: "FB923C"), Color(hex: "F43F5E"), Color(hex: "FEF9C3")]
         }
@@ -228,12 +210,12 @@ struct MistikOrbitFrame: View {
     var body: some View {
         TimelineView(.animation(minimumInterval: animated ? 1.0 / 24.0 : 10, paused: !animated)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
-            let speed: Double = frameStyle == .starlight ? 42 : (frameStyle == .neonRose ? 68 : 56)
+            let speed: Double = 56
             let angle = animated ? t * speed : 24
             let pulse = animated ? 0.5 + 0.5 * sin(t * 3.2) : 0.65
             let ringDiameter = size - ringWidth
             let sparkleSide = max(3.5, size * 0.13)
-            let sparkleCount = frameStyle == .starlight ? (size >= 30 ? 6 : 4) : (size >= 30 ? 4 : 3)
+            let sparkleCount = size >= 30 ? 4 : 3
 
             ZStack {
                 Circle()
@@ -261,7 +243,7 @@ struct MistikOrbitFrame: View {
                     .frame(width: ringDiameter, height: ringDiameter)
 
                 Circle()
-                    .stroke(Color.white.opacity(frameStyle == .starlight ? 0.7 : 0.55), lineWidth: max(0.5, ringWidth * 0.22))
+                    .stroke(Color.white.opacity(0.55), lineWidth: max(0.5, ringWidth * 0.22))
                     .frame(width: ringDiameter - ringWidth * 0.7, height: ringDiameter - ringWidth * 0.7)
 
                 Circle()
@@ -463,7 +445,7 @@ struct MistikUnlockCelebrationOverlay: View {
                         .font(.title.weight(.bold))
                         .foregroundStyle(.white)
                         .shadow(color: MistikPalette.turquoise.opacity(0.65), radius: 10)
-                    Text("Hareketli Sparkle Mıstık avatarı, seçilebilir çerçeveler, özel hareketli Alan avatarı, özel Alan davet kartı çerçeveleri, özel Lightning simgesi, 10 çıkartma, arama animasyonu, zil sesi ve ekranı basan Sparkle Lightning hazır! Çerçeve ve davet kartı çerçevesi tasarımlarını Profil > Sparkle Mıstık ayarlarından seçebilirsin.")
+                    Text("Hareketli Sparkle Mıstık avatarı, seçilebilir çerçeveler, 10 çıkartma ve ekranı basan Sparkle Lightning hazır! Çerçeve tasarımlarını Profil > Sparkle Mıstık ayarlarından seçebilirsin.")
                         .font(.subheadline)
                         .foregroundStyle(Color(hex: "E6EDF7").opacity(0.92))
                         .multilineTextAlignment(.center)

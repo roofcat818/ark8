@@ -4,7 +4,6 @@ public enum SparkHelperVoice: String, Sendable, Equatable {
     case klasik
     case mistik
     case kaptan
-    case yanki
     case duman
     case pera
     case lop
@@ -15,7 +14,6 @@ public enum SparkHelperVoice: String, Sendable, Equatable {
         switch character {
         case .mistik: return .mistik
         case .kaptan: return .kaptan
-        case .yanki: return .yanki
         case .duman: return .duman
         case .pera: return .pera
         case .lop: return .lop
@@ -199,7 +197,6 @@ public enum SparkHelper {
         switch voice {
         case .mistik: return "Pırıl pırıl kural: \(privacyLine)"
         case .kaptan: return "Kaptan kaydı tutmaz. \(privacyLine)"
-        case .yanki: return "Yankı özet taşımaz. \(privacyLine)"
         case .lop: return "Löp bu konuda susar. \(privacyLine)"
         case .minder: return "Çorapzade sır saklar. \(privacyLine)"
         case .sakal: return "Sakal dedikodu yapmaz. \(privacyLine)"
@@ -294,7 +291,6 @@ public enum SparkHelper {
         switch voice {
         case .mistik: return mistik
         case .kaptan: return "Kaptan notu: \(other)"
-        case .yanki: return "Yankı: \(other)"
         case .duman: return "Duman: \(other)"
         case .pera: return "Pera: \(other)"
         case .lop: return "Löp: \(other)"

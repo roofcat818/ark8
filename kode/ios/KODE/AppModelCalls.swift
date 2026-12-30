@@ -64,7 +64,7 @@ extension AppModel {
         let ringExtra: [String: String] = [
             "room": callRoom,
             "callKey": callKey.base64EncodedString(),
-            "callWallpaper": activeCallWallpaper?.rawValue ?? "none",
+            "callWallpaper": "none",
         ]
         sendCallSignal(type: "ring", callID: record.id, to: contact, extra: ringExtra)
         retryMailboxSignal(type: "ring", callID: record.id, to: contact, extra: ringExtra)
@@ -109,7 +109,7 @@ extension AppModel {
         let answerExtra: [String: String] = [
             "room": callRoom,
             "callKey": callKey.base64EncodedString(),
-            "callWallpaper": activeCallWallpaper?.rawValue ?? "none",
+            "callWallpaper": "none",
         ]
         sendCallSignal(type: "answer", callID: call.id, to: contact, extra: answerExtra)
         retryMailboxSignal(type: "answer", callID: call.id, to: contact, extra: answerExtra)
@@ -1503,8 +1503,7 @@ extension AppModel {
             callPhase = "incoming"
             relay.setPollWait(200)
             if PresenceRules.shouldRingIncomingCall(local: profile.presence.kind) {
-                let ringtone = callSparkCharacter(contactID: contact.id)?.ringtoneFilename.replacingOccurrences(of: ".caf", with: "") ?? "kode-ringtone"
-                haptics.playCallTone(ringtone, loop: true)
+                haptics.playCallTone("kode-ringtone", loop: true)
                 haptics.nudgeBurst()
                 reportIncomingCallIfNeeded(callID: callID, name: contact.shownName)
             } else if let missed = incomingCall {

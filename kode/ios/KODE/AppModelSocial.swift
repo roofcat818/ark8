@@ -556,37 +556,20 @@ extension AppModel {
         }
         alanlar[idx].name = trimmed
         alanlar[idx].detail = String(detail.trimmingCharacters(in: .whitespacesAndNewlines).prefix(140))
-        if let ch = SparkCharacterID.from(presetRaw: iconStyle), ownsSparkCharacter(ch) {
-            // Each Spark character pack includes its own exclusive animated Alan avatar;
-            // automatically remove any previously uploaded Alan photo so all devices sync cleanly.
-            alanlar[idx].iconStyle = ch.alanIconStyle
-            alanlar[idx].iconJPEG = nil
-        } else {
-            alanlar[idx].iconStyle = nil
-            alanlar[idx].iconJPEG = normalizedAlanIcon(iconJPEG)
-        }
+        alanlar[idx].iconStyle = nil
+        alanlar[idx].iconJPEG = normalizedAlanIcon(iconJPEG)
+        _ = iconStyle
         let previousCoverID = alanlar[idx].coverObjectID
         let previousPreview = alanlar[idx].coverJPEG
         if case .remove = coverEdit {
             alanlar[idx].coverJPEG = nil
             alanlar[idx].coverObjectID = nil
         }
-        if let iconFrameStyle, let style = SparkFrameStyle(rawValue: iconFrameStyle), ownsSparkCharacter(style.character) {
-            alanlar[idx].iconFrameStyle = style.rawValue
-        } else if iconFrameStyle == nil {
-            alanlar[idx].iconFrameStyle = nil
-        }
+        alanlar[idx].iconFrameStyle = nil
+        _ = iconFrameStyle
         let previousCard = alanlar[idx].inviteCardStyle
-        if let inviteCardStyle, inviteCardStyle != previousCard {
-            if inviteCardStyle == SparkInviteCardStyle.classic.rawValue {
-                alanlar[idx].inviteCardStyle = SparkInviteCardStyle.classic.rawValue
-            } else if let style = SparkInviteCardStyle(rawValue: inviteCardStyle),
-                      style.isPremium,
-                      let owner = style.ownerCharacter,
-                      ownsSparkCharacter(owner) {
-                alanlar[idx].inviteCardStyle = style.rawValue
-            }
-        } else if inviteCardStyle == nil, previousCard == nil {
+        alanlar[idx].inviteCardStyle = SparkInviteCardStyle.classic.rawValue
+        if inviteCardStyle == nil, previousCard == nil {
             alanlar[idx].inviteCardStyle = nil
         }
         alanlar[idx].profileUpdatedAt = Date()
@@ -803,38 +786,16 @@ extension AppModel {
     func normalizedAlan(_ alan: KodeAlan) -> KodeAlan {
         var copy = alan
         copy.dropDeletedRooms()
-        if copy.sparkAvatarCharacter != nil {
-            copy.iconJPEG = nil
-        } else {
-            copy.iconJPEG = normalizedAlanIcon(alan.iconJPEG)
-        }
+        copy.iconJPEG = normalizedAlanIcon(alan.iconJPEG)
+        copy.iconStyle = nil
+        copy.iconFrameStyle = nil
+        copy.inviteCardStyle = nil
         copy.coverJPEG = normalizedAlanCover(alan.coverJPEG)
         return copy
     }
 
     func styledAlanForOutgoing(_ alan: KodeAlan) -> KodeAlan {
-        var copy = normalizedAlan(alan)
-        let isAdmin = copy.members.contains(where: { $0.id == kodeID && $0.role == .admin })
-        guard isAdmin else { return copy }
-        // An owned Spark card can be chosen even when the Alan avatar is a different character or a photo.
-        if let raw = copy.inviteCardStyle, raw == SparkInviteCardStyle.classic.rawValue {
-            copy.inviteCardStyle = raw
-        } else if let raw = copy.inviteCardStyle,
-                  let style = SparkInviteCardStyle(rawValue: raw),
-                  style.isPremium,
-                  let owner = style.ownerCharacter,
-                  SparkRelease.isEnabled(owner) {
-            copy.inviteCardStyle = style.rawValue
-        } else {
-            copy.inviteCardStyle = nil
-        }
-        if let ch = copy.sparkAvatarCharacter, ownsSparkCharacter(ch),
-           let raw = copy.iconFrameStyle, let style = SparkFrameStyle(rawValue: raw), ownsSparkCharacter(style.character) {
-            copy.iconFrameStyle = style.rawValue
-        } else if copy.sparkAvatarCharacter == nil {
-            copy.iconFrameStyle = nil
-        }
-        return copy
+        normalizedAlan(alan)
     }
 
     func refreshAdminAlanMistikStyles() {
@@ -859,10 +820,13 @@ extension AppModel {
     func normalizeStoredAlanIcons() -> Bool {
         var changed = false
         for idx in alanlar.indices {
-            if alanlar[idx].sparkAvatarCharacter != nil, alanlar[idx].iconJPEG != nil {
-                alanlar[idx].iconJPEG = nil
+            if alanlar[idx].iconStyle != nil || alanlar[idx].iconFrameStyle != nil || alanlar[idx].inviteCardStyle != nil {
+                alanlar[idx].iconStyle = nil
+                alanlar[idx].iconFrameStyle = nil
+                alanlar[idx].inviteCardStyle = nil
                 changed = true
-            } else if let data = alanlar[idx].iconJPEG, data.count > InviteCardDisplay.maxAlanIconBytes {
+            }
+            if let data = alanlar[idx].iconJPEG, data.count > InviteCardDisplay.maxAlanIconBytes {
                 alanlar[idx].iconJPEG = MediaSanitizer.alanIconJPEG(from: data)
                 changed = true
             }
@@ -1784,7 +1748,7 @@ extension AppModel {
         if let inventory = await relay.fetchStoreInventory() {
             sparkCount = FeedScore.sparkCount(from: inventory.balance)
             sparkBalanceFifths = inventory.balanceFifths ?? sparkCount * SparkPoints.fifthsPerPoint
-            ownedSparkItems = Set(inventory.owned)
+            ownedSparkItems = SparkStoreCatalog.sanitizedOwnedItems(inventory.owned)
             UserDefaults.standard.set(Array(ownedSparkItems), forKey: "kode.ownedSparkItems")
             syncWishlistFromServer(inventory.wishlist)
             if !inventory.catalog.isEmpty {
@@ -1804,8 +1768,8 @@ extension AppModel {
                         price: entry.price
                     )
                 }
-                let order = [SparkStoreCatalog.kaptanAvatarItemID, SparkStoreCatalog.yankiAvatarItemID, SparkStoreCatalog.lopAvatarItemID, SparkStoreCatalog.minderAvatarItemID, SparkStoreCatalog.sakalAvatarItemID, SparkStoreCatalog.mistikAvatarItemID, SparkStoreCatalog.dumanAvatarItemID, SparkStoreCatalog.peraAvatarItemID, SparkStoreCatalog.sparkAvatarItemID]
-                sparkCatalog = mapped.sorted { (order.firstIndex(of: $0.id) ?? 99) < (order.firstIndex(of: $1.id) ?? 99) }
+                let order = [SparkStoreCatalog.kaptanAvatarItemID, SparkStoreCatalog.lopAvatarItemID, SparkStoreCatalog.minderAvatarItemID, SparkStoreCatalog.sakalAvatarItemID, SparkStoreCatalog.mistikAvatarItemID, SparkStoreCatalog.dumanAvatarItemID, SparkStoreCatalog.peraAvatarItemID, SparkStoreCatalog.sparkAvatarItemID]
+                sparkCatalog = mapped.filter { SparkStoreCatalog.isLiveItem($0.id) }.sorted { (order.firstIndex(of: $0.id) ?? 99) < (order.firstIndex(of: $1.id) ?? 99) }
             }
             if let req = profile.avatarPreset.requiredStoreItemID, !ownedSparkItems.contains(req) {
                 profile.avatarPreset = .classicOne
@@ -1840,7 +1804,7 @@ extension AppModel {
         }
         sparkCount = FeedScore.sparkCount(from: result.balance)
         sparkBalanceFifths = result.balanceFifths ?? sparkCount * SparkPoints.fifthsPerPoint
-        ownedSparkItems = Set(result.owned)
+        ownedSparkItems = SparkStoreCatalog.sanitizedOwnedItems(result.owned)
         UserDefaults.standard.set(Array(ownedSparkItems), forKey: "kode.ownedSparkItems")
         syncWishlistFromServer(result.wishlist)
         if let ch = SparkStoreCatalog.character(forItemID: itemID) {

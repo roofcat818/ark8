@@ -145,7 +145,7 @@ struct IdentityProfileSettings: View {
                 settingsFooter("Fotoğraf yerine avatar kullanmak istersen buradan seçebilirsin.")
 
                 SparkleMistikProfileSection()
-                settingsFooter("Satın aldığın Spark karakterlerini, çerçevelerini, ek özel Alan avatarlarını ve Alan davet kartı çerçevesi tasarımlarını üst çubuktaki Spark menüsünden (Stüdyom) yönetebilirsin.")
+                settingsFooter("Satın aldığın Spark karakterlerini, çerçevelerini ve profil kapaklarını üst çubuktaki Spark menüsünden (Stüdyom) yönetebilirsin.")
 
                 KODEGroupedCard(title: "Kimlik") {
                     VStack(alignment: .leading, spacing: 10) {
@@ -905,7 +905,7 @@ struct SparkleMistikProfileSection: View {
                             .foregroundStyle(model.palette.text)
                         Text(
                             activeChar != nil
-                                ? "Büyük profil avatarı, özel profil kapağı, 6 çerçeve, ek özel Alan arması, Alan davet kartı çerçevesi, arama duvar kâğıdı, zil sesi ve 10 çıkartma ayarları Spark menüsünde."
+                                ? "Büyük profil avatarı, özel profil kapağı, 3 çerçeve, 10 çıkartma ve Lightning ayarları Spark menüsünde."
                                 : "Nadir Kaptan Tuş dahil Spark karakter paketleriyle etkileşimli profil avatarları, kapaklar ve tüm özellikleri keşfet."
                         )
                         .font(KODEType.caption)

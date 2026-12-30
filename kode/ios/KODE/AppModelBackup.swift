@@ -353,7 +353,7 @@ extension AppModel {
         })
         chatLastRead = KodeDictionary.fromPairs(payload.chatLastRead.map { ($0.key, Date(timeIntervalSince1970: $0.value)) })
         worldRulesAccepted = payload.worldRulesAccepted
-        ownedSparkItems = Set(payload.ownedSparkItems)
+        ownedSparkItems = SparkStoreCatalog.sanitizedOwnedItems(payload.ownedSparkItems)
         pinnedMessageIDs = payload.pinnedMessageIDs
         threadPolls = payload.threadPolls
         closeFriendIDs = Set(payload.closeFriendIDs)

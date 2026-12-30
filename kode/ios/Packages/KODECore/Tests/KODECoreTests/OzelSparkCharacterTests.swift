@@ -17,35 +17,35 @@ final class OzelSparkCharacterTests: XCTestCase {
             XCTAssertEqual(SparkCharacterID.from(itemID: ch.storeItemID), ch)
             XCTAssertEqual(SparkFrameStyle.styles(for: ch).count, 3)
             XCTAssertEqual(ch.defaultFrameStyle.character, ch)
-            XCTAssertEqual(ch.defaultInviteCardStyle.ownerCharacter, ch)
             XCTAssertEqual(ch.defaultProfileCoverStyle.character, ch)
-            XCTAssertEqual(ch.defaultCallWallpaperStyle.character, ch)
             XCTAssertEqual(SparkSticker.all(for: ch).count, 10)
-            let cards = SparkInviteCardStyle.styles(for: ch).filter(\.isPremium)
-            XCTAssertEqual(cards.count, 3)
-            XCTAssertTrue(cards.allSatisfy { $0.ozelBackgroundAsset != nil })
+            XCTAssertEqual(SparkProfilePose.all(for: ch).count, 2)
+            XCTAssertEqual(SparkProfileCoverStyle.covers(for: ch).count, 1)
+            XCTAssertEqual(SparkPackArt.missingCoverCount(for: ch), 1)
         }
         XCTAssertEqual(SparkCharacterID.sakal.defaultProfileCoverStyle.title, "Mandalina Bahçesi")
     }
 
     func testOzelPoses() {
         for ch in SparkCharacterID.ozelCases {
-            let poses = OzelSparkPose.all(for: ch)
-            XCTAssertEqual(poses.map(\.index), [0, 1, 2])
-            XCTAssertEqual(Set(poses.map(\.avatarAsset)).count, 3)
-            XCTAssertEqual(OzelSparkPose.resolved(2, for: ch)?.index, 2)
-            XCTAssertEqual(OzelSparkPose.resolved(9, for: ch)?.index, 0)
-            XCTAssertEqual(OzelSparkPose.resolved(nil, for: ch)?.index, 0)
+            let poses = SparkProfilePose.all(for: ch)
+            XCTAssertEqual(poses.map(\.index), [0, 1])
+            XCTAssertEqual(Set(poses.map(\.avatarAsset)).count, 2)
+            XCTAssertEqual(SparkProfilePose.resolved(1, for: ch)?.index, 1)
+            XCTAssertEqual(SparkProfilePose.resolved(9, for: ch)?.index, 0)
+            XCTAssertEqual(SparkProfilePose.resolved(nil, for: ch)?.index, 0)
+            XCTAssertTrue(poses.allSatisfy(\.isTemporary))
         }
-        XCTAssertEqual(OzelSparkPose.all(for: .sakal).map(\.title), ["Sakal Örgüsü", "Sandalye Keyfi", "Serinlik"])
-        XCTAssertNil(OzelSparkPose.resolved(0, for: .kaptan))
+        XCTAssertEqual(SparkProfilePose.all(for: .sakal).map(\.title), ["Sakal Örgüsü", "Serinlik"])
+        XCTAssertEqual(SparkProfilePose.all(for: .kaptan).map(\.title), ["Kayık", "Piyano"])
+        XCTAssertTrue(SparkProfilePose.all(for: .kaptan).allSatisfy { !$0.isTemporary })
     }
 
     func testSharedProfilePoseRoundTrip() throws {
         var shared = SharedProfile(displayName: "A", avatarStyle: "lop", avatarFrame: SparkFrameStyle.lopBubble.rawValue)
-        shared.avatarPose = 2
+        shared.avatarPose = 1
         let decoded = try JSONDecoder().decode(SharedProfile.self, from: JSONEncoder().encode(shared))
-        XCTAssertEqual(decoded.avatarPose, 2)
+        XCTAssertEqual(decoded.avatarPose, 1)
         let legacy = try JSONDecoder().decode(SharedProfile.self, from: JSONEncoder().encode(SharedProfile(displayName: "B")))
         XCTAssertNil(legacy.avatarPose)
     }

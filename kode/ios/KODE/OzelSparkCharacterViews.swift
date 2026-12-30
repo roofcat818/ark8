@@ -22,18 +22,8 @@ struct OzelPalette {
     }
 
     static func cardColors(_ style: SparkInviteCardStyle) -> [Color] {
-        switch style {
-        case .lopLagoon: return [Color(hex: "2DD4BF"), Color(hex: "67E8F9"), Color(hex: "D946EF")]
-        case .lopTongue: return [Color(hex: "E879F9"), Color(hex: "D946EF"), Color(hex: "2DD4BF")]
-        case .lopZigzag: return [Color(hex: "FDE68A"), Color(hex: "C4B5FD"), Color(hex: "67E8F9")]
-        case .minderCushion: return [Color(hex: "F5B544"), Color(hex: "FDE68A"), Color(hex: "E5484D")]
-        case .minderLips: return [Color(hex: "F87171"), Color(hex: "E5484D"), Color(hex: "F5B544")]
-        case .minderDusk: return [Color(hex: "FB923C"), Color(hex: "F5B544"), Color(hex: "C084FC")]
-        case .sakalGrove: return [Color(hex: "FB923C"), Color(hex: "A3E635"), Color(hex: "FDE68A")]
-        case .sakalCoffee: return [Color(hex: "FDE68A"), Color(hex: "D6A77A"), Color(hex: "FB923C")]
-        case .sakalPurple: return [Color(hex: "C084FC"), Color(hex: "FB923C"), Color(hex: "A3E635")]
-        default: return [Color(hex: "2DD4BF"), Color(hex: "F5B544")]
-        }
+        _ = style
+        return [Color(hex: "2DD4BF"), Color(hex: "F5B544")]
     }
 
     static func symbol(_ character: SparkCharacterID) -> String {
@@ -666,10 +656,10 @@ struct OzelCallBackdrop: View {
         let zoom: CGFloat = quiet ? 1.04 : 1.06 + CGFloat(sin(t * 0.6)) * 0.02
         return GeometryReader { geo in
             ZStack {
-                Image(character.defaultCallWallpaperStyle.assetName)
+                Image(character.defaultProfileCoverStyle.assetName)
                     .resizable()
                     .scaledToFill()
-                    .sakalLife(character.defaultCallWallpaperStyle.assetName)
+                    .sakalLife(character.defaultProfileCoverStyle.assetName)
                     .frame(width: geo.size.width, height: geo.size.height)
                     .scaleEffect(zoom)
                     .blur(radius: 6)
@@ -783,14 +773,8 @@ struct OzelInviteCardBackground: View {
     var style: SparkInviteCardStyle
 
     var body: some View {
-        GeometryReader { geo in
-            Image(style.ozelBackgroundAsset ?? "")
-                .resizable()
-                .scaledToFill()
-                .sakalLife(style.ozelBackgroundAsset ?? "")
-                .frame(width: geo.size.width, height: geo.size.height)
-                .clipped()
-        }
+        Color.clear
+            .accessibilityHidden(style == .classic)
     }
 }
 
@@ -869,7 +853,7 @@ struct OzelPosePicker: View {
             model.setOzelPose(pose)
         } label: {
             VStack(spacing: 5) {
-                OzelProfileBadge(character: character, size: 56, animated: false, frameStyle: frame, pose: pose.index)
+                SparkCharacterBadge(character: character, size: 56, animated: false, interactive: false, frameStyle: frame, ozelPose: pose.index)
                     .allowsHitTesting(false)
                 Text(pose.title)
                     .font(.caption2.weight(.semibold))

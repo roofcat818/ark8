@@ -417,8 +417,8 @@ struct VoiceCallView: View {
         let remoteCameraActive = (model.remoteWebRTCVideo && !remoteScreenActive) || model.remoteCallJPEG != nil
         let videoActive = remoteCameraActive
         let groupCall = call.contactID.hasPrefix("g:")
-        let callTheme = (!groupCall && !remoteCameraActive) ? model.resolvedPeerCallTheme(contactID: call.contactID) : nil
-        let sparkCallChar = callTheme?.character
+        let callTheme: String? = nil
+        let sparkCallChar: SparkCharacterID? = nil
         let settled = model.callPhase != "ringing"
         let remoteSpeaking = model.speakingIDs.contains(call.contactID) || model.speakingIDs.contains("remote")
         let localSpeaking = model.speakingIDs.contains(model.localCallIdentity) || model.speakingIDs.contains(model.kodeID)
@@ -495,27 +495,13 @@ struct VoiceCallView: View {
                     groupCallGrid
                 } else {
                     if !groupCall, !videoActive {
-                        if let sparkCallChar {
-                            SparkCallStageView(
-                                character: sparkCallChar,
-                                size: 54,
-                                quiet: model.pausesAmbientMotion,
-                                ringing: !settled,
-                                settled: settled,
-                                speaking: remoteSpeaking,
-                                ozelPose: contact?.avatarPose ?? 0,
-                                ozelFrame: SparkFrameStyle.resolved(contact?.avatarFrame, for: sparkCallChar)
-                            )
-                            .frame(width: 62, height: 62)
-                        } else {
-                            KAvatar(
-                                name: contact?.shownName ?? call.contactName,
-                                personID: call.contactID,
-                                size: 52,
-                                speaking: remoteSpeaking,
-                                animated: !model.pausesAmbientMotion
-                            )
-                        }
+                        KAvatar(
+                            name: contact?.shownName ?? call.contactName,
+                            personID: call.contactID,
+                            size: 52,
+                            speaking: remoteSpeaking,
+                            animated: !model.pausesAmbientMotion
+                        )
                     }
                     if !groupCall, model.remotePeerMuted {
                         Image(systemName: "mic.slash.fill")
@@ -646,17 +632,7 @@ struct VoiceCallView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {
-            if let callTheme {
-                SparkCallBackdrop(
-                    character: callTheme.character,
-                    wallpaperStyle: callTheme,
-                    quiet: model.pausesAmbientMotion,
-                    settled: settled
-                )
-                .ignoresSafeArea()
-            } else {
-                model.palette.background.ignoresSafeArea()
-            }
+            model.palette.background.ignoresSafeArea()
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 14) {

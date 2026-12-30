@@ -77,7 +77,7 @@ final class SparkHelperIntentTests: XCTestCase {
         let items = [
             SparkHelperStoreItem(id: "a", title: "Klasik", price: 5),
             SparkHelperStoreItem(id: "b", title: "Kaptan Tuş", price: 20),
-            SparkHelperStoreItem(id: "c", title: "Mavi Yankı", price: 30),
+            SparkHelperStoreItem(id: "c", title: "Lop", price: 30),
         ]
         let balance = 6 * SparkPoints.fifthsPerPoint + 2
         let auto = SparkHelperStore.summary(items: items, balanceFifths: balance, wishlist: [])

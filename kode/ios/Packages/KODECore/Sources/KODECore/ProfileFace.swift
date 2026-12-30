@@ -96,6 +96,7 @@ public enum SparkPackSummary {
         if poses > 0 { parts.append("\(poses)× poz") }
         if frames > 0 { parts.append("\(frames)× çerçeve") }
         if stickers > 0 { parts.append("\(stickers)× çıkartma") }
+        parts.append("Lightning")
         return parts.joined(separator: " · ")
     }
 }

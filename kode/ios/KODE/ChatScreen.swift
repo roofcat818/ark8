@@ -246,14 +246,6 @@ struct ChatScreen: View {
             hasInvite: invite != nil,
             alreadyMember: already
         )
-        let alanSparkChar = alan?.sparkAvatarCharacter
-        let resolvedSparkCard = SparkInviteCardStyle.resolvedForDisplay(
-            cardStyle: alan?.inviteCardStyle,
-            alanCharacter: alanSparkChar
-        )
-        let resolvedSparkFrame = alanSparkChar.map { SparkFrameStyle.resolved(alan?.iconFrameStyle, for: $0) }
-        let resolvedCardStyle = MistikInviteCardStyle.resolved(alan?.inviteCardStyle)
-        let resolvedFrameStyle = MistikFrameStyle.resolved(alan?.iconFrameStyle)
         return InviteCard(
             title: title,
             detail: detail,
@@ -262,12 +254,12 @@ struct ChatScreen: View {
             coverJPEG: alan.flatMap { model.displayedAlanCover($0) } ?? alan?.coverJPEG,
             coverObjectID: alan?.coverObjectID,
             alanID: alan?.id,
-            mistikAvatar: alan?.usesMistikAvatar ?? false,
-            mistikFrameStyle: resolvedFrameStyle,
-            cardStyle: resolvedCardStyle,
-            sparkAvatarCharacter: alanSparkChar,
-            sparkFrameStyle: resolvedSparkFrame,
-            sparkCardStyle: resolvedSparkCard,
+            mistikAvatar: false,
+            mistikFrameStyle: .prismatic,
+            cardStyle: .classic,
+            sparkAvatarCharacter: nil,
+            sparkFrameStyle: nil,
+            sparkCardStyle: .classic,
             statusText: status,
             statusIsError: message.outgoing && message.status == .failed,
             showsActions: showsActions,
@@ -1712,8 +1704,6 @@ struct SparkStickerPickerDrawer: View {
     var onMistikSticker: ((MistikSticker) -> Void)? = nil
     @State private var detailCharacter: SparkCharacterID?
     @State private var buying = false
-    @State private var previewingRingtone: SparkCharacterID?
-
     private var ownedPacks: [SparkCharacterID] {
         SparkCharacterID.availableCases.filter { model.ownsSparkCharacter($0) }
     }
@@ -1749,20 +1739,6 @@ struct SparkStickerPickerDrawer: View {
             SparkPackDetailSheet(
                 character: character,
                 busy: buying,
-                playingRingtone: previewingRingtone == character,
-                onRingtone: {
-                    if previewingRingtone == character {
-                        previewingRingtone = nil
-                        model.haptics.stopPlayback()
-                    } else {
-                        previewingRingtone = character
-                        model.haptics.playSparkCharacterRingtonePreview(character)
-                        let duration = model.haptics.lastToneDuration
-                        DispatchQueue.main.asyncAfter(deadline: .now() + max(0.4, duration)) {
-                            if previewingRingtone == character { previewingRingtone = nil }
-                        }
-                    }
-                },
                 onBuy: {
                     buying = true
                     Task {

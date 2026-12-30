@@ -44,7 +44,6 @@ extension AppModel {
         return ch
     }
 
-    /// Mavi Yankı stays owned, but while withdrawn the worn avatar moves to another owned character.
     /// Gece avatarı kaldırıldı. Eski seçim profil fotoğrafına döner.
     func retireGeceAvatar() {
         if profile.avatarPreset == .classicTwo {
@@ -58,24 +57,26 @@ extension AppModel {
     }
 
     func retireWithdrawnSparkAvatar() {
-        guard !SparkRelease.maviYankiEnabled else { return }
-        let wearingYanki = profile.avatarPreset == .yanki
-            || profile.profileCoverStyle?.contains("yanki") == true
-            || profile.callWallpaperStyle?.contains("yanki") == true
-        guard wearingYanki else { return }
-        let replacement = SparkCharacterID.availableCases.first(where: { ownsSparkCharacter($0) })
-        if let replacement, let preset = AvatarPreset(rawValue: replacement.rawValue) {
-            profile.avatarPreset = preset
-        } else {
+        ownedSparkItems = SparkStoreCatalog.sanitizedOwnedItems(ownedSparkItems)
+        if AvatarPreset.parse(profile.avatarPreset.rawValue) != profile.avatarPreset {
             profile.avatarPreset = .classicOne
         }
-        if profile.profileCoverStyle?.localizedCaseInsensitiveContains("yanki") == true {
-            profile.profileCoverStyle = nil
-            profile.profileCoverEnabled = false
+        if let required = profile.avatarPreset.requiredStoreItemID, !ownedSparkItems.contains(required) {
+            profile.avatarPreset = .classicOne
         }
-        if profile.callWallpaperStyle?.localizedCaseInsensitiveContains("yanki") == true {
-            profile.callWallpaperStyle = nil
-            profile.callWallpaperEnabled = false
+        if profile.profileCoverStyle.flatMap(SparkProfileCoverStyle.resolved) == nil {
+            profile.profileCoverStyle = nil
+        }
+        profile.callWallpaperStyle = nil
+        profile.callWallpaperEnabled = false
+        for idx in contacts.indices {
+            contacts[idx].avatarPreset = AvatarPreset.parse(contacts[idx].avatarPreset).rawValue
+            if let cover = contacts[idx].profileCoverStyle, SparkProfileCoverStyle.resolved(cover) == nil {
+                contacts[idx].profileCoverStyle = nil
+                contacts[idx].profileCoverEnabled = false
+            }
+            contacts[idx].callWallpaperStyle = nil
+            contacts[idx].callWallpaperEnabled = false
         }
     }
 
@@ -91,7 +92,6 @@ extension AppModel {
             case .duman: $0.dumanFrameStyle = style.rawValue
             case .pera: $0.peraFrameStyle = style.rawValue
             case .kaptan: $0.kaptanFrameStyle = style.rawValue
-            case .yanki: $0.yankiFrameStyle = style.rawValue
             case .lop, .minder, .sakal: $0.ozelFrameStyles[character.rawValue] = style.rawValue
             }
         }
@@ -100,41 +100,35 @@ extension AppModel {
     }
 
     func setSparkInviteCardStyle(_ style: SparkInviteCardStyle, for character: SparkCharacterID) {
-        if style.isPremium && !ownsSparkCharacter(character) {
-            toast = "Özel davet kartı çerçeveleri \(character.displayName) paketiyle açılır"
-            showSpark = true
-            return
-        }
-        updateProfile {
-            switch character {
-            case .mistik: $0.mistikInviteCardStyle = style.rawValue
-            case .duman: $0.dumanInviteCardStyle = style.rawValue
-            case .pera: $0.peraInviteCardStyle = style.rawValue
-            case .kaptan: $0.kaptanInviteCardStyle = style.rawValue
-            case .yanki: $0.yankiInviteCardStyle = style.rawValue
-            case .lop, .minder, .sakal: $0.ozelInviteCardStyles[character.rawValue] = style.rawValue
-            }
-        }
-        refreshAdminAlanMistikStyles()
-        toast = "Davet kartı çerçevesi: \(style.title)"
+        _ = style
+        _ = character
     }
 
-    /// ÖZEL karakterin profil pozu. Dokununca anında kaydedilir.
-    func setOzelPose(_ pose: OzelSparkPose) {
+    /// Profil pozu. Dokununca anında kaydedilir.
+    func setOzelPose(_ pose: SparkProfilePose) {
+        setProfilePose(pose)
+    }
+
+    func setProfilePose(_ pose: SparkProfilePose) {
         let character = pose.character
         guard ownsSparkCharacter(character) else {
             toast = "Bu poz \(character.displayName) paketiyle açılır"
             return
         }
-        updateProfile { $0.ozelPoses[character.rawValue] = pose.index }
+        guard SparkProfilePose.all(for: character).contains(where: { $0.index == pose.index }) else { return }
+        updateProfile {
+            $0.ozelPoses[character.rawValue] = pose.index
+            if character == .kaptan {
+                $0.kaptanPianoScene = pose.index == 1
+            }
+        }
         toast = "Poz kaydedildi: \(pose.title)"
     }
 
-    /// Kaptan Tuş'un ikinci profil fotoğrafı (piyano sahnesi). Dokununca anında kaydedilir.
+    /// Kaptan Tuş'un ikinci profil fotoğrafı (piyano sahnesi).
     func setKaptanPianoScene(_ piano: Bool) {
-        guard profile.kaptanPianoScene != piano else { return }
-        updateProfile { $0.kaptanPianoScene = piano }
-        toast = piano ? "Kaptan Tuş piyano sahnesi kaydedildi" : "Kaptan Tuş kayık sahnesi kaydedildi"
+        guard let pose = SparkProfilePose.resolved(piano ? 1 : 0, for: .kaptan) else { return }
+        setProfilePose(pose)
     }
 
     func setAvatarAnimated(_ animated: Bool) {
@@ -148,31 +142,6 @@ extension AppModel {
 
     var ownedProfileCoverStyles: [SparkProfileCoverStyle] {
         SparkProfileCoverStyle.allCases.filter { ownsSparkCharacter($0.character) }
-    }
-
-    struct AlanCoverChoice: Identifiable {
-        var character: SparkCharacterID
-        var id: String { character.rawValue }
-        var title: String { character.displayName }
-        var assetName: String {
-            switch character {
-            case .mistik: return "MistikAlanCover"
-            case .duman: return "DumanAlanCover"
-            case .pera: return "PeraAlanCover"
-            case .kaptan: return "KaptanAlanCover"
-            case .yanki: return "YankiProfileCover"
-            case .lop: return "LopAlanCover"
-            case .minder: return "MinderAlanCover"
-            case .sakal: return "SakalAlanCover"
-            }
-        }
-    }
-
-    var ownedAlanCoverChoices: [AlanCoverChoice] {
-        SparkCharacterID.availableCases.compactMap { character in
-            guard ownsSparkCharacter(character) else { return nil }
-            return AlanCoverChoice(character: character)
-        }
     }
 
     func setProfileCoverEnabled(_ enabled: Bool) {
@@ -201,36 +170,6 @@ extension AppModel {
         toast = "Profil kapağı: \(style.title)"
     }
 
-    var activeCallWallpaper: SparkCallWallpaperStyle? {
-        profile.effectiveCallWallpaper(ownedItems: ownedSparkItems)
-    }
-
-    var ownedCallWallpaperStyles: [SparkCallWallpaperStyle] {
-        SparkCallWallpaperStyle.allCases.filter { ownsSparkCharacter($0.character) }
-    }
-
-    func setCallWallpaperEnabled(_ enabled: Bool) {
-        guard ownsAnySparkCharacter else {
-            toast = "Özel arama ekranı Spark karakter paketleriyle açılır"
-            return
-        }
-        updateProfile { $0.callWallpaperEnabled = enabled }
-        toast = enabled ? "Özel arama ekranı açıldı" : "Özel arama ekranı kapatıldı"
-    }
-
-    func setCallWallpaperStyle(_ style: SparkCallWallpaperStyle) {
-        guard ownsSparkCharacter(style.character) else {
-            toast = "Bu arama ekranı \(style.character.displayName) paketiyle açılır"
-            showSpark = true
-            return
-        }
-        updateProfile {
-            $0.callWallpaperStyle = style.rawValue
-            $0.callWallpaperEnabled = true
-        }
-        toast = "Arama ekranı: \(style.title)"
-    }
-
     func setMistikFrameStyle(_ style: MistikFrameStyle) {
         guard ownsSparkleMistik else {
             toast = "Bu çerçeve Sparkle Mıstık paketiyle açılır"
@@ -243,14 +182,7 @@ extension AppModel {
     }
 
     func setMistikInviteCardStyle(_ style: MistikInviteCardStyle) {
-        if style.isPremium && !ownsSparkleMistik {
-            toast = "Özel davet kartı çerçeveleri Sparkle Mıstık paketiyle açılır"
-            showSpark = true
-            return
-        }
-        updateProfile { $0.mistikInviteCardStyle = style.rawValue }
-        refreshAdminAlanMistikStyles()
-        toast = "Davet kartı çerçevesi: \(style.title)"
+        _ = style
     }
 
     func usesSparkAvatar(personID: String? = nil, contact: Contact? = nil) -> Bool {
@@ -290,21 +222,18 @@ extension AppModel {
         return SparkStoreCatalog.character(forPreset: avatarPreset(personID: personID))
     }
 
-    /// Returns the call screen theme/wallpaper selected by the remote participant in their Stüdyom
-    /// (defaults to their active Spark character if they didn't pick a different one).
-    /// Both caller and callee always see the OTHER participant's chosen call screen.
-    func resolvedPeerCallTheme(contactID: String) -> SparkCallWallpaperStyle? {
-        if contactID.hasPrefix("g:") || contactID.hasPrefix("a:") { return nil }
-        return contacts.first(where: { $0.id == contactID })?.effectiveCallWallpaper
+    func resolvedPeerCallTheme(contactID: String) -> String? {
+        _ = contactID
+        return nil
     }
 
-    /// Returns the Spark character to animate for a 1:1 call based on the remote participant's call theme.
     func callSparkCharacter(contactID: String) -> SparkCharacterID? {
-        resolvedPeerCallTheme(contactID: contactID)?.character
+        _ = contactID
+        return nil
     }
 
-    /// True for normal 1:1 calls when either caller or local user equips Sparkle Mıstık.
     func callUsesMistikAnimation(contactID: String) -> Bool {
-        callSparkCharacter(contactID: contactID) == .mistik
+        _ = contactID
+        return false
     }
 }

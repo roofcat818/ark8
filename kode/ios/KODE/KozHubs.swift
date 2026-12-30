@@ -198,7 +198,7 @@ private struct SparkBalanceExplainSheet: View {
                 Spacer(minLength: 0)
                 KCloseButton { dismiss() }
             }
-            Text("Paylaşımlarına gelen her beğeni 1 Spark, KODE World hikâyelerine gelen her Spark +0,2 Spark kazandırır. Satın aldığın tüm Spark karakterlerini, profil kapaklarını, çerçevelerini ve Alan davet kartı çerçevelerini Stüdyom sekmesinden anında yönetebilirsin.")
+            Text("Paylaşımlarına gelen her beğeni 1 Spark, KODE World hikâyelerine gelen her Spark +0,2 Spark kazandırır. Satın aldığın tüm Spark karakterlerini, profil kapaklarını ve çerçevelerini Stüdyom sekmesinden anında yönetebilirsin.")
                 .font(KODEType.caption)
                 .foregroundStyle(model.palette.secondary)
                 .fixedSize(horizontal: false, vertical: true)

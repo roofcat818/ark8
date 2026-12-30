@@ -950,7 +950,7 @@ extension AppModel {
                 if settings.hapticPattern || settings.nudgeEnabled {
                     haptics.playMistikNudgeBurst(playSound: allowSound)
                 } else if allowSound {
-                    haptics.playEffectSound("fx-mistik-nudge")
+                    haptics.playEffectSound("fx-nudge")
                 }
             } else {
                 if settings.hapticPattern || settings.nudgeEnabled {

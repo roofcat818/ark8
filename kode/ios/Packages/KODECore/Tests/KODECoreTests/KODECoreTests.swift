@@ -1900,15 +1900,15 @@ final class KODECoreTests: XCTestCase {
         )
         XCTAssertEqual(
             MistikInviteCardStyle.effectiveForSender(selected: "mistik_stardust", ownsMistik: true, alanUsesMistikAvatar: false),
-            .stardust
+            .classic
         )
         XCTAssertEqual(
             MistikInviteCardStyle.resolvedForDisplay(cardStyle: "mistik_aurora", alanUsesMistikAvatar: false),
-            .aurora
+            .classic
         )
         XCTAssertEqual(
             MistikInviteCardStyle.resolvedForDisplay(cardStyle: nil, alanUsesMistikAvatar: true),
-            .prism
+            .classic
         )
 
         // Normalized Alan icon (<= maxAlanIconBytes) seals cleanly through double-base64 SealedSender
@@ -2015,49 +2015,23 @@ final class KODECoreTests: XCTestCase {
             }
         }
 
-        // 4 unique frames per character + 3 premium invite cards per character
         for ch in SparkCharacterID.allCases {
-            XCTAssertEqual(SparkFrameStyle.styles(for: ch).count, ch.isOzel ? 3 : 6)
-            XCTAssertEqual(SparkInviteCardStyle.styles(for: ch).filter(\.isPremium).count, 3)
-            // Frame fallback stays within the character's own set
+            XCTAssertEqual(SparkFrameStyle.styles(for: ch).count, 3)
+            XCTAssertEqual(SparkInviteCardStyle.styles(for: ch), [.classic])
             XCTAssertEqual(SparkFrameStyle.resolved("invalid_frame", for: ch), ch.defaultFrameStyle)
+            XCTAssertEqual(SparkFrameStyle.resolved("duman_inferno", for: .duman), .dumanEmber)
         }
 
-        // Invite card ownership isolation
         XCTAssertEqual(
             SparkInviteCardStyle.effectiveForSender(
-                selected: SparkInviteCardStyle.dumanEmber.rawValue,
-                ownedItems: [SparkStoreCatalog.peraAvatarItemID],
-                alanCharacter: nil
+                selected: "duman_ember",
+                ownedItems: [SparkStoreCatalog.dumanAvatarItemID],
+                alanCharacter: .duman
             ),
             .classic
         )
         XCTAssertEqual(
-            SparkInviteCardStyle.effectiveForSender(
-                selected: SparkInviteCardStyle.dumanEmber.rawValue,
-                ownedItems: [SparkStoreCatalog.dumanAvatarItemID],
-                alanCharacter: nil
-            ),
-            .dumanEmber
-        )
-        XCTAssertEqual(
-            SparkInviteCardStyle.resolvedForDisplay(cardStyle: nil, alanCharacter: .pera),
-            .peraRibbon
-        )
-        XCTAssertEqual(
             SparkInviteCardStyle.resolvedForDisplay(cardStyle: "duman_ember", alanCharacter: .pera),
-            .dumanEmber
-        )
-        XCTAssertEqual(
-            SparkInviteCardStyle.resolvedForDisplay(cardStyle: nil, alanCharacter: .minder),
-            .minderCushion
-        )
-        XCTAssertEqual(
-            SparkInviteCardStyle.resolvedForDisplay(cardStyle: "minder_lips", alanCharacter: nil),
-            .minderLips
-        )
-        XCTAssertEqual(
-            SparkInviteCardStyle.resolvedForDisplay(cardStyle: "classic", alanCharacter: .minder),
             .classic
         )
     }
@@ -2168,65 +2142,42 @@ final class KODECoreTests: XCTestCase {
     }
 
 
-    func testSparkFrameCatalogHasSixFramesPerCharacter() {
-        XCTAssertEqual(SparkFrameStyle.allCases.count, 39)
-        XCTAssertEqual(SparkCharacterID.allCases.count, 8)
+    func testSparkPackCatalogIsSlimAndFallsBackSafely() {
+        XCTAssertEqual(SparkFrameStyle.allCases.count, 21)
+        XCTAssertEqual(SparkCharacterID.allCases.count, 7)
         XCTAssertEqual(SparkCharacterID.rareCases, [.kaptan])
-        XCTAssertFalse(SparkRelease.maviYankiEnabled)
+        XCTAssertTrue(SparkRelease.isRemovedItem("spark_avatar_yanki"))
         XCTAssertNil(SparkStoreCatalog.character(forPreset: "yanki"))
+        XCTAssertFalse(SparkStoreCatalog.isLiveItem("spark_avatar_yanki"))
+        XCTAssertEqual(SparkStoreCatalog.sanitizedOwnedItems(["spark_avatar_yanki", "spark_avatar_mistik", "nope"]), ["spark_avatar_mistik"])
         XCTAssertEqual(SparkCharacterID.standardCases, [.mistik, .duman, .pera])
-        for rare in SparkCharacterID.rareCases {
-            XCTAssertTrue(rare.isRare)
-            XCTAssertEqual(rare.rarityLabel, "NADİR")
-            XCTAssertEqual(rare.price, 3)
-            XCTAssertEqual(SparkSticker.all(for: rare).count, 10)
-            XCTAssertEqual(SparkFrameStyle.styles(for: rare).count, 6)
-            XCTAssertEqual(SparkInviteCardStyle.styles(for: rare).filter(\.isPremium).count, 3)
-        }
-        for ch in SparkCharacterID.allCases {
-            XCTAssertEqual(SparkFrameStyle.styles(for: ch).count, ch.isOzel ? 3 : 6)
-        }
-        XCTAssertEqual(MistikFrameStyle.allCases.count, 6)
-        XCTAssertEqual(SparkFrameStyle.mistikNebula.asMistikStyle, .nebula)
+        XCTAssertEqual(MistikFrameStyle.allCases.count, 3)
         XCTAssertEqual(SparkFrameStyle.mistikSolarFlare.asMistikStyle, .solarFlare)
+        XCTAssertEqual(SparkFrameStyle.resolved("mistik_nebula", for: .mistik), .mistikPrismatic)
+
+        for ch in SparkCharacterID.allCases {
+            XCTAssertEqual(SparkSticker.all(for: ch).count, 10)
+            XCTAssertEqual(SparkFrameStyle.styles(for: ch).count, 3)
+            XCTAssertEqual(SparkProfileCoverStyle.covers(for: ch).count, 1)
+            if ch == .kaptan {
+                XCTAssertEqual(SparkProfilePose.all(for: ch).count, 2)
+                XCTAssertFalse(SparkPackArt.posesAreTemporary(for: ch))
+                XCTAssertFalse(SparkPackArt.coverIsTemporary(for: ch))
+                XCTAssertEqual(SparkPackArt.missingCoverCount(for: ch), 0)
+            } else {
+                XCTAssertTrue(SparkPackArt.coverIsTemporary(for: ch))
+                XCTAssertEqual(SparkPackArt.coverSlotCount(for: ch), 2)
+                XCTAssertEqual(SparkPackArt.missingCoverCount(for: ch), 1)
+            }
+        }
+        XCTAssertEqual(SparkPackArt.missingPoseCount(for: .mistik), 1)
+        XCTAssertEqual(SparkPackArt.missingPoseCount(for: .duman), 1)
+        XCTAssertEqual(SparkProfilePose.all(for: .pera).map(\.title), ["Salıncak", "Tersyüz"])
+        XCTAssertNil(SparkProfileCoverStyle.resolved("yanki_mirror"))
+        XCTAssertNil(KODEStickerWire.parseAny("[[kode:sticker:yanki:selam]]"))
     }
 
-    func testSparkCallWallpaperSelectionAndPeerResolution() {
-        let ownsAll: Set<String> = [
-            SparkStoreCatalog.mistikAvatarItemID,
-            SparkStoreCatalog.dumanAvatarItemID,
-            SparkStoreCatalog.peraAvatarItemID,
-        ]
-        // User wearing Mıstık can select Duman's call screen wallpaper in Stüdyom
-        let chosen = SparkCallWallpaperStyle.effectiveForOwner(
-            selected: SparkCallWallpaperStyle.dumanCabaret.rawValue,
-            enabled: true,
-            activeCharacter: .mistik,
-            ownedItems: ownsAll
-        )
-        XCTAssertEqual(chosen, .dumanCabaret)
-        // Disabled returns nil
-        XCTAssertNil(SparkCallWallpaperStyle.effectiveForOwner(
-            selected: SparkCallWallpaperStyle.dumanCabaret.rawValue,
-            enabled: false,
-            activeCharacter: .mistik,
-            ownedItems: ownsAll
-        ))
-        // Peer resolution prefers peer's explicit selection, else peer's Spark character default
-        XCTAssertEqual(
-            SparkCallWallpaperStyle.resolvedForPeer(selected: SparkCallWallpaperStyle.peraMirror.rawValue, enabled: true, peerCharacter: .duman),
-            .peraMirror
-        )
-        XCTAssertEqual(
-            SparkCallWallpaperStyle.resolvedForPeer(selected: nil, enabled: true, peerCharacter: .duman),
-            .dumanCabaret
-        )
-        XCTAssertNil(
-            SparkCallWallpaperStyle.resolvedForPeer(selected: SparkCallWallpaperStyle.peraMirror.rawValue, enabled: false, peerCharacter: .duman)
-        )
-    }
-
-    func testSharedProfileCallWallpaperRoundTrip() throws {
+    func testSharedProfileIgnoresRemovedCallWallpaperOnDecode() throws {
         let outgoing = ProfilePrivacy.outgoing(
             displayName: "Kaan",
             bio: "Merhaba",
@@ -2236,7 +2187,7 @@ final class KODECoreTests: XCTestCase {
             avatarAnimated: true,
             profileCoverStyle: SparkProfileCoverStyle.dumanCabaret.rawValue,
             profileCoverEnabled: true,
-            callWallpaperStyle: SparkCallWallpaperStyle.peraMirror.rawValue,
+            callWallpaperStyle: "pera_call_mirror",
             callWallpaperEnabled: true,
             photoJPEG: nil,
             shareAvatar: true,
@@ -2244,22 +2195,9 @@ final class KODECoreTests: XCTestCase {
         )
         let data = try JSONEncoder().encode(outgoing)
         let decoded = try JSONDecoder().decode(SharedProfile.self, from: data)
-        XCTAssertEqual(decoded.callWallpaperStyle, SparkCallWallpaperStyle.peraMirror.rawValue)
-        XCTAssertEqual(decoded.callWallpaperEnabled, true)
-
-        let hidden = ProfilePrivacy.outgoing(
-            displayName: "Kaan",
-            bio: "",
-            presence: "online",
-            avatarStyle: "duman",
-            callWallpaperStyle: SparkCallWallpaperStyle.peraMirror.rawValue,
-            callWallpaperEnabled: true,
-            photoJPEG: nil,
-            shareAvatar: false,
-            shareAbout: true
-        )
-        XCTAssertNil(hidden.callWallpaperStyle)
-        XCTAssertNil(hidden.callWallpaperEnabled)
+        XCTAssertEqual(decoded.callWallpaperStyle, "pera_call_mirror")
+        XCTAssertEqual(SparkProfileCoverStyle.resolved(decoded.profileCoverStyle), .dumanCabaret)
+        XCTAssertEqual(SparkFrameStyle.resolved(decoded.avatarFrame, for: .duman), .dumanEmber)
     }
 
     func testFriendStoryGroupingStacksMultipleStoriesPerPerson() {

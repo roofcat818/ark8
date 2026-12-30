@@ -178,7 +178,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var sparkCount = 0
     /// Exact Spark balance in fifths of a point (KODE World Sparks add 1 fifth = 0,2 each).
     @Published var sparkBalanceFifths = 0
-    @Published var ownedSparkItems: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "kode.ownedSparkItems") ?? [])
+    @Published var ownedSparkItems: Set<String> = SparkStoreCatalog.sanitizedOwnedItems(UserDefaults.standard.stringArray(forKey: "kode.ownedSparkItems") ?? [])
     @Published var questState: QuestStateSnapshot = .empty
     @Published var sparkHistory: [SparkHistoryEntry] = []
     @Published var sparkWishlist: [String] = UserDefaults.standard.stringArray(forKey: "kode.sparkWishlist") ?? []
@@ -209,12 +209,6 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             title: SparkCharacterID.kaptan.displayName,
             detail: SparkCharacterID.kaptan.bundleDetail,
             price: SparkStoreCatalog.kaptanAvatarPrice
-        ),
-        SparkStoreItem(
-            id: SparkStoreCatalog.yankiAvatarItemID,
-            title: SparkCharacterID.yanki.displayName,
-            detail: SparkCharacterID.yanki.bundleDetail,
-            price: SparkStoreCatalog.yankiAvatarPrice
         ),
         SparkStoreItem(
             id: SparkStoreCatalog.lopAvatarItemID,

@@ -128,7 +128,7 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
     func playMistikNudgeBurst(playSound: Bool = true) {
         nudgeBurst()
         if playSound && !CallAudioController.sessionHeld {
-            playEffectSound("fx-mistik-nudge")
+            playEffectSound("fx-nudge")
         }
     }
 
@@ -400,16 +400,13 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
     }
 
     func playSparkCharacterNudgeSound(_ character: SparkCharacterID) {
-        if character == .mistik {
-            playMistikNudgeBurst()
-            return
-        }
-        playBundledSound(named: character.nudgeSoundResource, ext: "wav", volume: 0.85)
+        _ = character
+        playNudgeSound()
     }
 
     func playSparkCharacterRingtonePreview(_ character: SparkCharacterID) {
-        let baseName = character.ringtoneFilename.replacingOccurrences(of: ".caf", with: "")
-        playBundledSound(named: baseName, ext: "caf", volume: 0.78)
+        _ = character
+        playBundledSound(named: "kode-ringtone", ext: "caf", volume: 0.78)
     }
 
     func sparkCharacterNudgeBurst(_ character: SparkCharacterID) {
@@ -465,18 +462,6 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
                 }
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.02) { med.impactOccurred(intensity: 1.0) }
-        case .yanki:
-            // Rare multi-stage haptic: brush glide -> water drop ripples -> resonant petal wave
-            guard KODEHaptics.enabled else { return }
-            let soft = UIImpactFeedbackGenerator(style: .soft)
-            let light = UIImpactFeedbackGenerator(style: .light)
-            let med = UIImpactFeedbackGenerator(style: .medium)
-            soft.prepare(); light.prepare(); med.prepare()
-            soft.impactOccurred(intensity: 0.75)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) { light.impactOccurred(intensity: 0.9) }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.44) { light.impactOccurred(intensity: 0.75) }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.70) { med.impactOccurred(intensity: 0.85) }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.00) { soft.impactOccurred(intensity: 0.65) }
         case .lop, .minder, .sakal:
             guard KODEHaptics.enabled else { return }
             let light = UIImpactFeedbackGenerator(style: .light)

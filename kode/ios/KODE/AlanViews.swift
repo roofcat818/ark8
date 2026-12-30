@@ -1804,35 +1804,13 @@ struct RoomVoiceBubble: View {
     }
 }
 
-/// Alan avatar inside the empty-center ornate invite frame.
+/// Alan avatar stays a plain photo or initial. Spark packs no longer frame it.
 struct AlanFramedAvatar: View {
-    @EnvironmentObject var model: AppModel
     let alan: KodeAlan
     var size: CGFloat = 72
 
-    private var character: SparkCharacterID? {
-        alan.sparkAvatarCharacter ?? alan.iconFrameStyle.flatMap { SparkFrameStyle(rawValue: $0)?.character }
-    }
-
-    private var frameStyle: SparkFrameStyle? {
-        guard let character else { return nil }
-        return SparkFrameStyle.resolved(alan.iconFrameStyle, for: character)
-    }
-
     var body: some View {
-        let inner = size * 0.72
-        ZStack {
-            AlanIconView(alan: alan, size: inner)
-            if character != nil || frameStyle != nil {
-                SparkAlanInviteFrame(
-                    character: character,
-                    frameStyle: frameStyle,
-                    size: size,
-                    animated: !model.pausesAmbientMotion
-                )
-            }
-        }
-        .frame(width: size, height: size)
+        AlanIconView(alan: alan, size: size)
     }
 }
 
@@ -1843,13 +1821,7 @@ struct AlanIconView: View {
 
     var body: some View {
         Group {
-            if let ch = alan.sparkAvatarCharacter {
-                SparkAlanEmblemBadge(
-                    character: ch,
-                    size: size,
-                    animated: !model.pausesAmbientMotion
-                )
-            } else if let data = alan.iconJPEG, let image = UIImage(data: data) {
+            if let data = alan.iconJPEG, let image = UIImage(data: data) {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
                 Text(String(alan.name.prefix(1)).uppercased())
@@ -2005,13 +1977,8 @@ struct AlanSettingsView: View {
             .onChange(of: nameDraft) { _, _ in profileSaved = false }
             .onChange(of: detailDraft) { _, _ in profileSaved = false }
             .onChange(of: iconJPEG) { _, _ in profileSaved = false }
-            .onChange(of: iconStyle) { old, _ in
+            .onChange(of: iconStyle) { _, _ in
                 profileSaved = false
-                // A card that was only following the previous avatar must follow the new one.
-                if let previous = SparkCharacterID.from(presetRaw: old),
-                   inviteCardStyleRaw == previous.defaultInviteCardStyle.rawValue {
-                    inviteCardStyleRaw = nil
-                }
             }
             .onChange(of: coverJPEG) { _, _ in profileSaved = false }
             .onChange(of: frameStyleRaw) { _, _ in profileSaved = false }
@@ -2207,11 +2174,8 @@ extension AlanSettingsView {
             if embedded {
                 DisclosureGroup("Kapak") { alanCoverCard(alan) }
                     .padding(.horizontal, 16)
-                DisclosureGroup("Davet kartı çerçevesi") { alanFrameCard(alan) }
-                    .padding(.horizontal, 16)
             } else {
                 alanCoverCard(alan)
-                alanFrameCard(alan)
             }
         }
     }
@@ -2228,11 +2192,10 @@ extension AlanSettingsView {
     /// Alan photo + animated Alan avatar. Visible to every member; only admins can change it.
     private func alanPhotoCard(_ alan: KodeAlan) -> some View {
         let preview = previewAlan(alan)
-        let selectedSparkChar = SparkCharacterID.from(presetRaw: iconStyle)
-        return KODEGroupedCard(title: "Alan fotoğrafı ve avatar") {
+        return KODEGroupedCard(title: "Alan fotoğrafı") {
             VStack(spacing: 14) {
                 AlanIconView(alan: preview, size: 96)
-                Text(selectedSparkChar != nil ? "Hareketli \(selectedSparkChar!.displayName) avatarı kullanılıyor" : (iconJPEG != nil ? "Alan fotoğrafı kullanılıyor" : "Alan fotoğrafı yok"))
+                Text(iconJPEG != nil ? "Alan fotoğrafı kullanılıyor" : "Alan fotoğrafı yok")
                     .font(KODEType.caption)
                     .foregroundStyle(model.palette.secondary)
                 if isAdmin {
@@ -2266,170 +2229,11 @@ extension AlanSettingsView {
                         }
                         .buttonStyle(KODEPillButtonStyle(role: .destructive))
                     }
-                    KODEHairline()
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 10) {
-                            alanAvatarChoice(
-                                title: "Fotoğraf / harf",
-                                selected: selectedSparkChar == nil,
-                                locked: false
-                            ) {
-                                iconStyle = nil
-                            } icon: {
-                                Group {
-                                    if let data = iconJPEG, let image = UIImage(data: data) {
-                                        Image(uiImage: image).resizable().scaledToFill()
-                                    } else {
-                                        Text(String((nameDraft.isEmpty ? alan.name : nameDraft).prefix(1)).uppercased())
-                                            .font(.title3.weight(.bold))
-                                            .foregroundStyle(model.palette.onAccent)
-                                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                            .background(model.palette.accent)
-                                    }
-                                }
-                                .frame(width: 54, height: 54)
-                                .clipShape(Circle())
-                            }
-                            .frame(width: 104)
-
-                            ForEach(SparkCharacterID.availableCases.sorted { model.ownsSparkCharacter($0) && !model.ownsSparkCharacter($1) }) { ch in
-                                let ownsChar = model.ownsSparkCharacter(ch)
-                                alanAvatarChoice(
-                                    title: ch.displayName,
-                                    selected: selectedSparkChar == ch,
-                                    locked: !ownsChar
-                                ) {
-                                    if ownsChar {
-                                        iconStyle = ch.alanIconStyle
-                                        iconJPEG = nil
-                                    } else {
-                                        model.showSpark = true
-                                    }
-                                } icon: {
-                                    SparkAlanEmblemBadge(
-                                        character: ch,
-                                        size: 54,
-                                        animated: !model.pausesAmbientMotion
-                                    )
-                                }
-                                .frame(width: 112)
-                            }
-                        }
-                        .padding(.vertical, 2)
-                    }
-                    Text(model.ownsAnySparkCharacter
-                         ? "Her Spark karakter paketi kendi ek özel hareketli Alan avatarıyla gelir. Seçimini kaydetmek için Kaydet'e dokun."
-                         : "Ek özel hareketli Alan avatarları Spark Mağazası'ndaki karakter paketleriyle açılır.")
-                        .font(KODEType.caption)
-                        .foregroundStyle(model.palette.secondary)
-                        .multilineTextAlignment(.center)
                 }
             }
             .padding(14)
             .frame(maxWidth: .infinity)
         }
-    }
-
-    private func alanFrameCard(_ alan: KodeAlan) -> some View {
-        let avatarCharacter = SparkCharacterID.from(presetRaw: iconStyle)
-        let ownedCharacters = SparkCharacterID.availableCases.filter { model.ownsSparkCharacter($0) }
-        let styles = [SparkInviteCardStyle.classic] + ownedCharacters.flatMap { SparkInviteCardStyle.styles(for: $0).filter(\.isPremium) }
-        let selected = SparkInviteCardStyle.resolvedForDisplay(
-            cardStyle: inviteCardStyleRaw,
-            alanCharacter: avatarCharacter
-        )
-        return KODEGroupedCard(title: "Alan davet kartı") {
-            VStack(alignment: .leading, spacing: 10) {
-                InviteCard(
-                    title: nameDraft.isEmpty ? alan.name : nameDraft,
-                    detail: "Davet kartı önizlemesi",
-                    initial: String((nameDraft.isEmpty ? alan.name : nameDraft).prefix(1)).uppercased(),
-                    iconJPEG: iconJPEG,
-                        coverJPEG: pendingCoverPreview(alan),
-                        coverObjectID: coverEdit == .unchanged ? alan.coverObjectID : nil,
-                        alanID: coverEdit == .unchanged ? alan.id : nil,
-                    sparkAvatarCharacter: avatarCharacter,
-                    sparkFrameStyle: avatarCharacter.map { SparkFrameStyle.resolved(frameStyleRaw, for: $0) },
-                    sparkCardStyle: selected,
-                    showsActions: false
-                )
-                .frame(maxWidth: .infinity)
-                if ownedCharacters.isEmpty {
-                    Text("Sahip olduğun bir Spark karakterinin kartını seçebilirsin. Kart, Alan avatarından bağımsızdır.")
-                        .font(KODEType.caption)
-                        .foregroundStyle(model.palette.secondary)
-                } else {
-                    Text("Kart seçimi Alan avatarından bağımsızdır. Seçmezsen kart, güncel Alan avatarını izler.")
-                        .font(KODEType.caption)
-                        .foregroundStyle(model.palette.secondary)
-                }
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
-                        ForEach(styles) { style in
-                            Button {
-                                inviteCardStyleRaw = style.rawValue
-                            } label: {
-                                VStack(spacing: 6) {
-                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                        .fill(Koz.layer)
-                                        .frame(width: 72, height: 48)
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                                .stroke(style == selected ? model.palette.accent : Koz.line, lineWidth: style == selected ? 2 : 1)
-                                        )
-                                    Text(style.title)
-                                        .font(.caption2.weight(.semibold))
-                                        .foregroundStyle(model.palette.text)
-                                        .lineLimit(1)
-                                }
-                                .padding(8)
-                                .background(style == selected ? model.palette.accent.opacity(0.22) : model.palette.elevated)
-                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            }
-                            .buttonStyle(KODEPressButtonStyle())
-                        }
-                    }
-                }
-            }
-            .padding(14)
-        }
-    }
-
-    private func alanAvatarChoice<Icon: View>(
-        title: String,
-        selected: Bool,
-        locked: Bool,
-        action: @escaping () -> Void,
-        @ViewBuilder icon: () -> Icon
-    ) -> some View {
-        Button(action: action) {
-            VStack(spacing: 6) {
-                ZStack {
-                    icon()
-                    if locked {
-                        Circle().fill(Color.black.opacity(0.45)).frame(width: 54, height: 54)
-                        Image(systemName: "lock.fill")
-                            .foregroundStyle(Color(hex: "F5B544"))
-                            .shadow(color: Color(hex: "F5B544").opacity(0.8), radius: 6)
-                    }
-                }
-                Text(title)
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(model.palette.text)
-                    .lineLimit(1)
-                if locked {
-                    Text("Mağaza")
-                        .font(.caption2)
-                        .foregroundStyle(model.palette.secondary)
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .padding(8)
-            .background(selected ? model.palette.accent.opacity(0.22) : model.palette.elevated)
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        }
-        .buttonStyle(KODEPressButtonStyle())
     }
 
     private func alanCoverCard(_ alan: KodeAlan) -> some View {
@@ -2457,30 +2261,6 @@ extension AlanSettingsView {
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(KODEPillButtonStyle(role: .destructive))
-                    }
-                    if !model.ownedProfileCoverStyles.isEmpty {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) {
-                                ForEach(model.ownedAlanCoverChoices) { choice in
-                                    Button {
-                                        if let image = UIImage(named: choice.assetName),
-                                           let data = image.jpegData(compressionQuality: 0.92) {
-                                            coverSourceJPEG = data
-                                            coverJPEG = MediaSanitizer.alanCoverPreviewJPEG(from: data) ?? data
-                                            coverEdit = .replace(data)
-                                        }
-                                    } label: {
-                                        Image(choice.assetName)
-                                            .resizable()
-                                            .scaledToFill()
-                                            .frame(width: 92, height: 54)
-                                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                    }
-                                    .buttonStyle(KODEPressButtonStyle())
-                                    .accessibilityLabel(choice.title)
-                                }
-                            }
-                        }
                     }
                 }
             }

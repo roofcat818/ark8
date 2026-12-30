@@ -7,10 +7,8 @@ import {
   SPARK_AVATAR_MISTIK_PRICE,
   SPARK_AVATAR_PERA_ITEM,
   SPARK_AVATAR_KAPTAN_ITEM,
-  SPARK_AVATAR_YANKI_ITEM,
   SPARK_AVATAR_PERA_PRICE,
   SPARK_AVATAR_KAPTAN_PRICE,
-  SPARK_AVATAR_YANKI_PRICE,
   SPARK_AVATAR_OZEL_PRICE_FINAL,
   SPARK_AVATAR_LOP_ITEM,
   SPARK_AVATAR_LOP_PRICE,
@@ -66,7 +64,6 @@ describe("Spark store purchases", () => {
       { id: SPARK_AVATAR_DUMAN_ITEM, price: SPARK_AVATAR_DUMAN_PRICE },
       { id: SPARK_AVATAR_PERA_ITEM, price: SPARK_AVATAR_PERA_PRICE },
       { id: SPARK_AVATAR_KAPTAN_ITEM, price: SPARK_AVATAR_KAPTAN_PRICE },
-      { id: SPARK_AVATAR_YANKI_ITEM, price: SPARK_AVATAR_YANKI_PRICE },
       { id: SPARK_AVATAR_LOP_ITEM, price: SPARK_AVATAR_LOP_PRICE },
       { id: SPARK_AVATAR_MINDER_ITEM, price: SPARK_AVATAR_MINDER_PRICE },
       { id: SPARK_AVATAR_SAKAL_ITEM, price: SPARK_AVATAR_SAKAL_PRICE },
@@ -170,23 +167,38 @@ describe("Spark store purchases", () => {
     expect(peraRes.owned).toEqual([SPARK_AVATAR_DUMAN_ITEM, SPARK_AVATAR_PERA_ITEM]);
     expect(peraRes.balance).toBe(0);
 
-    // Earn 6 more Sparks and buy both rare characters independently (3 Spark each)
+    // Earn 3 more Sparks and buy Kaptan. Unknown catalog ids stay unsellable.
     await grantSpark(author, actor, "storeparentkaptan01");
-    await grantSpark(author, actor, "storeparentyanki01");
     const buyKaptan = await signedJson(author, "/v1/store/purchase", {
       item: SPARK_AVATAR_KAPTAN_ITEM,
       requestId: "req-kaptan-0001",
     });
     expect(buyKaptan.status).toBe(200);
-    const buyYanki = await signedJson(author, "/v1/store/purchase", {
-      item: SPARK_AVATAR_YANKI_ITEM,
-      requestId: "req-yanki-0001",
+    const kaptanRes = (await buyKaptan.json()) as { owned: string[]; balance: number };
+    expect(kaptanRes.owned).toContain(SPARK_AVATAR_KAPTAN_ITEM);
+    const buyUnknown = await signedJson(author, "/v1/store/purchase", {
+      item: "spark_avatar_unknown",
+      requestId: "req-unknown-0001",
     });
-    expect(buyYanki.status).toBe(200);
-    const yankiRes = (await buyYanki.json()) as { owned: string[]; balance: number };
-    expect(yankiRes.owned).toContain(SPARK_AVATAR_KAPTAN_ITEM);
-    expect(yankiRes.owned).toContain(SPARK_AVATAR_YANKI_ITEM);
-    expect(yankiRes.balance).toBe(0);
+    expect(buyUnknown.status).toBe(400);
+  });
+
+  it("ignores unknown owned items already stored for an account", async () => {
+    const { env } = await import("cloudflare:test");
+    const bucket = env.FEED_BUCKET;
+    if (!bucket) return;
+    const author = await makeIdentity();
+    const authorHex = await identityHex(author.publicKey);
+    const inventory = await signedJson(author, "/v1/store/inventory", {});
+    if (inventory.status === 503) return;
+    expect(inventory.status).toBe(200);
+    await bucket.put(`store/own/${authorHex}/spark_avatar_yanki`, "1");
+    await bucket.put(`store/own/${authorHex}/${SPARK_AVATAR_MISTIK_ITEM}`, "1");
+    const after = await signedJson(author, "/v1/store/inventory", {});
+    expect(after.status).toBe(200);
+    const body = (await after.json()) as { owned: string[] };
+    expect(body.owned).toEqual([SPARK_AVATAR_MISTIK_ITEM]);
+    expect(body.owned).not.toContain("spark_avatar_yanki");
   });
 
   it("sells the three ÖZEL characters independently at the test price", async () => {

@@ -688,8 +688,6 @@ struct SparkCharacterUpgradeOverlay: View {
                         peraUpgrades(t: t)
                     case .kaptan:
                         kaptanUpgrades(t: t)
-                    case .yanki:
-                        yankiUpgrades(t: t)
                     case .lop, .minder, .sakal:
                         OzelUpgradeOverlay(character: character, activeUpgradeIDs: activeUpgradeIDs, size: size, t: t)
                     }
@@ -829,29 +827,6 @@ struct SparkCharacterUpgradeOverlay: View {
                 .foregroundStyle(Color(hex: "F5B544"))
                 .rotationEffect(.degrees(t * 36))
                 .offset(x: size * 0.44, y: size * 0.36)
-        }
-    }
-
-    @ViewBuilder
-    private func yankiUpgrades(t: TimeInterval) -> some View {
-        if activeUpgradeIDs.contains("yanki_crimson_pin") {
-            Image(systemName: "leaf.fill")
-                .font(.system(size: max(11, size * 0.17)))
-                .foregroundStyle(Color(hex: "F87171"))
-                .rotationEffect(.degrees(22 + sin(t * 2.1) * 7))
-                .offset(x: -size * 0.42, y: -size * 0.44)
-        }
-        if activeUpgradeIDs.contains("yanki_water_glide") {
-            Circle()
-                .stroke(Color(hex: "38BDF8").opacity(0.55), lineWidth: 1.8)
-                .frame(width: size * (1.06 + CGFloat(sin(t * 2.2) * 0.05)), height: size * (1.06 + CGFloat(sin(t * 2.2) * 0.05)))
-        }
-        if activeUpgradeIDs.contains("yanki_night_cat") {
-            Image(systemName: "moon.stars.fill")
-                .font(.system(size: max(12, size * 0.18)))
-                .foregroundStyle(Koz.paper)
-                .shadow(color: Color(hex: "38BDF8").opacity(0.8), radius: 5)
-                .offset(x: size * 0.44, y: -size * 0.40)
         }
     }
 }

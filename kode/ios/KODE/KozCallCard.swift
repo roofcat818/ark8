@@ -9,7 +9,7 @@ struct KozCallCardShell<Content: View>: View {
     var settled: Bool
     @ViewBuilder var content: () -> Content
 
-    private var theme: SparkCallWallpaperStyle? { model.resolvedPeerCallTheme(contactID: call.contactID) }
+    private var theme: String? { nil }
     private var contact: Contact? { model.contacts.first(where: { $0.id == call.contactID }) }
 
     var body: some View {
@@ -27,7 +27,7 @@ struct KozCallCardShell<Content: View>: View {
                 .frame(maxWidth: 420)
                 .background { backdrop }
                 .clipShape(shape)
-                .overlay(shape.stroke((theme?.character.primaryColor ?? Koz.lineStrong).opacity(0.6), lineWidth: 1.2))
+                .overlay(shape.stroke(Koz.lineStrong.opacity(0.6), lineWidth: 1.2))
                 .shadow(color: .black.opacity(0.5), radius: 24, y: 12)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 24)
@@ -38,13 +38,7 @@ struct KozCallCardShell<Content: View>: View {
     private var backdrop: some View {
         ZStack {
             Koz.surface
-            if let theme {
-                GeometryReader { geo in
-                    SparkCallBackdrop(character: theme.character, wallpaperStyle: theme, quiet: model.pausesAmbientMotion, settled: settled)
-                        .frame(width: geo.size.width, height: geo.size.height)
-                        .clipped()
-                }
-            } else if let cover = contact?.effectiveProfileCover {
+            if let cover = contact?.effectiveProfileCover {
                 GeometryReader { geo in
                     Image(cover.assetName)
                         .resizable()
@@ -95,30 +89,16 @@ struct KozCallStage: View {
 
     var body: some View {
         let quiet = model.pausesAmbientMotion
-        let theme = model.resolvedPeerCallTheme(contactID: call.contactID)
         let contact = model.contacts.first(where: { $0.id == call.contactID })
         Group {
-            if let theme {
-                SparkCallStageView(
-                    character: theme.character,
-                    size: height * 0.78,
-                    quiet: quiet,
-                    ringing: ringing,
-                    settled: !ringing,
-                    speaking: speaking,
-                    ozelPose: contact?.avatarPose ?? 0,
-                    ozelFrame: SparkFrameStyle.resolved(contact?.avatarFrame, for: theme.character)
-                )
-            } else {
-                KAvatar(
-                    name: contact?.shownName ?? call.contactName,
-                    personID: call.contactID,
-                    size: min(140, height * 0.62),
-                    speaking: speaking,
-                    animated: !quiet
-                )
-                .shadow(color: Koz.ember.opacity(0.45), radius: 20)
-            }
+            KAvatar(
+                name: contact?.shownName ?? call.contactName,
+                personID: call.contactID,
+                size: min(140, height * 0.62),
+                speaking: speaking,
+                animated: !quiet
+            )
+            .shadow(color: Koz.ember.opacity(0.45), radius: 20)
         }
         .frame(maxWidth: .infinity)
         .frame(height: height)
@@ -133,30 +113,15 @@ struct KozCallIdentity: View {
     var body: some View {
         let contact = model.contacts.first(where: { $0.id == call.contactID })
         let name = contact?.shownName ?? call.contactName
-        let theme = model.resolvedPeerCallTheme(contactID: call.contactID)
         HStack(spacing: 10) {
-            if let theme {
-                SparkCallStageView(
-                    character: theme.character,
-                    size: 46,
-                    quiet: true,
-                    ringing: false,
-                    settled: true,
-                    speaking: false,
-                    ozelPose: contact?.avatarPose ?? 0,
-                    ozelFrame: SparkFrameStyle.resolved(contact?.avatarFrame, for: theme.character)
-                )
-                .frame(width: 52, height: 52)
-            } else {
-                KAvatar(name: name, personID: call.contactID, size: 42, staticRender: true)
-            }
+            KAvatar(name: name, personID: call.contactID, size: 42, staticRender: true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(name)
                     .font(KozFont.display(22))
                     .foregroundStyle(Koz.paper)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
-                Text(theme.map { "\(status) · \($0.character.displayName)" } ?? status)
+                Text(status)
                     .font(KozFont.mono(12))
                     .foregroundStyle(Koz.muted)
                     .lineLimit(1)

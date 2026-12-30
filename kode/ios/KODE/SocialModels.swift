@@ -159,12 +159,10 @@ struct KodeAlan: Identifiable, Codable, Equatable {
     /// Silinen odaların kimlikleri; eski kartlardan geri gelmelerini önler.
     var deletedRoomIDs: [String] = []
 
-    var sparkAvatarCharacter: SparkCharacterID? {
-        guard let character = SparkCharacterID.from(presetRaw: iconStyle), SparkRelease.isEnabled(character) else { return nil }
-        return character
-    }
-    var usesMistikAvatar: Bool { iconStyle == "mistik" }
-    var usesSparkCharacterAvatar: Bool { sparkAvatarCharacter != nil }
+    /// Spark packs no longer style Alan avatars. Historic icon styles are ignored.
+    var sparkAvatarCharacter: SparkCharacterID? { nil }
+    var usesMistikAvatar: Bool { false }
+    var usesSparkCharacterAvatar: Bool { false }
 
     func role(of kodeID: String) -> GroupRole {
         members.first(where: { $0.id == kodeID })?.role ?? .member

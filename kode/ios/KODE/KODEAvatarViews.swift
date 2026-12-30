@@ -9,7 +9,6 @@ enum KODEAvatarStyle {
     case duman
     case pera
     case kaptan
-    case yanki
     case lop
     case minder
     case sakal
@@ -19,7 +18,6 @@ enum KODEAvatarStyle {
         case .duman: return .duman
         case .pera: return .pera
         case .kaptan: return .kaptan
-        case .yanki: return .yanki
         case .lop: return .lop
         case .minder: return .minder
         case .sakal: return .sakal
@@ -50,8 +48,6 @@ struct KODEMascotAvatar: View {
             SparkCharacterBadge(character: .pera, size: size, animated: animated)
         } else if style == .kaptan {
             SparkCharacterBadge(character: .kaptan, size: size, animated: animated)
-        } else if style == .yanki {
-            SparkCharacterBadge(character: .yanki, size: size, animated: animated)
         } else if style == .lop {
             SparkCharacterBadge(character: .lop, size: size, animated: animated)
         } else if style == .minder {
@@ -116,8 +112,6 @@ struct KODEMascotAvatar: View {
             return [PeraPalette.pink, PeraPalette.crimson, PeraPalette.deepBg]
         case .kaptan:
             return [KaptanPalette.paperGold, KaptanPalette.turquoise, KaptanPalette.deepBg]
-        case .yanki:
-            return [YankiPalette.cobalt, YankiPalette.roseHair, YankiPalette.deepBg]
         case .lop: return OzelPalette.of(.lop).background
         case .minder: return OzelPalette.of(.minder).background
         case .sakal: return OzelPalette.of(.sakal).background
@@ -132,7 +126,6 @@ struct KODEMascotAvatar: View {
         case .duman: return "flame.fill"
         case .pera: return "eyes"
         case .kaptan: return "pianokeys"
-        case .yanki: return "drop.fill"
         case .lop: return "bubbles.and.sparkles.fill"
         case .minder: return "heart.circle.fill"
         case .sakal: return "cup.and.saucer.fill"

@@ -31,7 +31,7 @@ struct Contact: Identifiable, Codable, Equatable {
     var callWallpaperStyle: String? = nil
     var callWallpaperEnabled: Bool = true
     var mistikFrameStyle: String = MistikFrameStyle.prismatic.rawValue
-    var mistikInviteCardStyle: String = MistikInviteCardStyle.prism.rawValue
+    var mistikInviteCardStyle: String = MistikInviteCardStyle.classic.rawValue
     var isInitiator: Bool = true
     var inboxToken: String = ""
     var bio: String = ""
@@ -137,7 +137,7 @@ struct Contact: Identifiable, Codable, Equatable {
         callWallpaperStyle = try c.decodeIfPresent(String.self, forKey: .callWallpaperStyle)
         callWallpaperEnabled = try c.decodeIfPresent(Bool.self, forKey: .callWallpaperEnabled) ?? true
         mistikFrameStyle = try c.decodeIfPresent(String.self, forKey: .mistikFrameStyle) ?? MistikFrameStyle.prismatic.rawValue
-        mistikInviteCardStyle = try c.decodeIfPresent(String.self, forKey: .mistikInviteCardStyle) ?? MistikInviteCardStyle.prism.rawValue
+        mistikInviteCardStyle = try c.decodeIfPresent(String.self, forKey: .mistikInviteCardStyle) ?? MistikInviteCardStyle.classic.rawValue
         isInitiator = try c.decodeIfPresent(Bool.self, forKey: .isInitiator) ?? true
         let storedInbox = try c.decodeIfPresent(String.self, forKey: .inboxToken) ?? ""
         inboxToken = storedInbox.isEmpty ? BlindMailbox.inboxTokenHex(agreementPublic: agreementPub) : storedInbox
@@ -185,13 +185,7 @@ struct Contact: Identifiable, Codable, Equatable {
         )
     }
 
-    var effectiveCallWallpaper: SparkCallWallpaperStyle? {
-        SparkCallWallpaperStyle.resolvedForPeer(
-            selected: callWallpaperStyle,
-            enabled: callWallpaperEnabled,
-            peerCharacter: effectiveSparkCharacter
-        )
-    }
+    var effectiveCallWallpaper: String? { nil }
 }
 
 struct ChatMessage: Identifiable, Codable, Equatable {
@@ -632,7 +626,6 @@ enum AvatarPreset: String, Codable, CaseIterable, Identifiable {
     case duman = "duman"
     case pera = "pera"
     case kaptan = "kaptan"
-    case yanki = "yanki"
     case lop = "lop"
     case minder = "minder"
     case sakal = "sakal"
@@ -646,7 +639,6 @@ enum AvatarPreset: String, Codable, CaseIterable, Identifiable {
         case .duman: return .duman
         case .pera: return .pera
         case .kaptan: return .kaptan
-        case .yanki: return SparkRelease.isEnabled(.yanki) ? .yanki : nil
         case .lop: return .lop
         case .minder: return .minder
         case .sakal: return .sakal
@@ -662,7 +654,6 @@ enum AvatarPreset: String, Codable, CaseIterable, Identifiable {
         case .duman: return SparkStoreCatalog.dumanAvatarItemID
         case .pera: return SparkStoreCatalog.peraAvatarItemID
         case .kaptan: return SparkStoreCatalog.kaptanAvatarItemID
-        case .yanki: return SparkStoreCatalog.yankiAvatarItemID
         case .lop: return SparkStoreCatalog.lopAvatarItemID
         case .minder: return SparkStoreCatalog.minderAvatarItemID
         case .sakal: return SparkStoreCatalog.sakalAvatarItemID
@@ -678,7 +669,6 @@ enum AvatarPreset: String, Codable, CaseIterable, Identifiable {
         case .duman: return SparkStoreCatalog.dumanCharacterName
         case .pera: return SparkStoreCatalog.peraCharacterName
         case .kaptan: return SparkStoreCatalog.kaptanCharacterName
-        case .yanki: return SparkStoreCatalog.yankiCharacterName
         case .lop: return SparkStoreCatalog.lopCharacterName
         case .minder: return SparkStoreCatalog.minderCharacterName
         case .sakal: return SparkStoreCatalog.sakalCharacterName
@@ -693,7 +683,6 @@ enum AvatarPreset: String, Codable, CaseIterable, Identifiable {
         case .duman: return "flame.fill"
         case .pera: return "eyes"
         case .kaptan: return "pianokeys"
-        case .yanki: return "drop.fill"
         case .lop: return "bubbles.and.sparkles.fill"
         case .minder: return "heart.circle.fill"
         case .sakal: return "cup.and.saucer.fill"
@@ -706,7 +695,6 @@ enum AvatarPreset: String, Codable, CaseIterable, Identifiable {
         case .duman: return SparkFrameStyle.dumanEmber.rawValue
         case .pera: return SparkFrameStyle.peraRibbon.rawValue
         case .kaptan: return SparkFrameStyle.kaptanPaperGold.rawValue
-        case .yanki: return SparkFrameStyle.yankiWaterMirror.rawValue
         case .lop: return SparkFrameStyle.lopTentacle.rawValue
         case .minder: return SparkFrameStyle.minderLips.rawValue
         case .sakal: return SparkFrameStyle.sakalMandarin.rawValue
@@ -725,7 +713,6 @@ enum AvatarPreset: String, Codable, CaseIterable, Identifiable {
         case AvatarPreset.duman.rawValue, "duman": return .duman
         case AvatarPreset.pera.rawValue, "pera": return .pera
         case AvatarPreset.kaptan.rawValue, "kaptan": return .kaptan
-        case AvatarPreset.yanki.rawValue, "yanki": return .yanki
         case AvatarPreset.lop.rawValue: return .lop
         case AvatarPreset.minder.rawValue: return .minder
         case AvatarPreset.sakal.rawValue: return .sakal
@@ -762,19 +749,21 @@ struct ProfileState: Codable, Equatable {
     var callWallpaperEnabled: Bool = true
     var callWallpaperStyle: String? = nil
     var mistikFrameStyle: String = MistikFrameStyle.prismatic.rawValue
-    var mistikInviteCardStyle: String = MistikInviteCardStyle.prism.rawValue
+    var mistikInviteCardStyle: String = MistikInviteCardStyle.classic.rawValue
     var dumanFrameStyle: String = SparkFrameStyle.dumanEmber.rawValue
-    var dumanInviteCardStyle: String = SparkInviteCardStyle.dumanEmber.rawValue
+    var dumanInviteCardStyle: String = SparkInviteCardStyle.classic.rawValue
     var peraFrameStyle: String = SparkFrameStyle.peraRibbon.rawValue
-    var peraInviteCardStyle: String = SparkInviteCardStyle.peraRibbon.rawValue
+    var peraInviteCardStyle: String = SparkInviteCardStyle.classic.rawValue
     var kaptanFrameStyle: String = SparkFrameStyle.kaptanPaperGold.rawValue
-    var kaptanInviteCardStyle: String = SparkInviteCardStyle.kaptanOrigami.rawValue
-    var yankiFrameStyle: String = SparkFrameStyle.yankiWaterMirror.rawValue
-    var yankiInviteCardStyle: String = SparkInviteCardStyle.yankiMirror.rawValue
-    /// Kaptan Tuş büyük profil avatarı: false = kayık sahnesi, true = piyano sahnesi (dokununca değişir ve kaydedilir).
+    var kaptanInviteCardStyle: String = SparkInviteCardStyle.classic.rawValue
+    /// Kaptan Tuş büyük profil avatarı: false = kayık sahnesi, true = piyano sahnesi.
     var kaptanPianoScene: Bool = false
-    /// ÖZEL karakter başına seçili poz indeksi (anahtar: SparkCharacterID.rawValue).
+    /// Karakter başına seçili profil pozu (anahtar: SparkCharacterID.rawValue).
     var ozelPoses: [String: Int] = [:]
+    var profilePoses: [String: Int] {
+        get { ozelPoses }
+        set { ozelPoses = newValue }
+    }
     /// ÖZEL karakter başına seçili çerçeve.
     var ozelFrameStyles: [String: String] = [:]
     /// ÖZEL karakter başına seçili davet kartı.
@@ -789,29 +778,25 @@ struct ProfileState: Codable, Equatable {
         case .duman: return SparkFrameStyle.resolved(dumanFrameStyle, for: .duman)
         case .pera: return SparkFrameStyle.resolved(peraFrameStyle, for: .pera)
         case .kaptan: return SparkFrameStyle.resolved(kaptanFrameStyle, for: .kaptan)
-        case .yanki: return SparkFrameStyle.resolved(yankiFrameStyle, for: .yanki)
         case .lop, .minder, .sakal: return SparkFrameStyle.resolved(ozelFrameStyles[character.rawValue], for: character)
         }
     }
 
     func inviteCardStyle(for character: SparkCharacterID) -> SparkInviteCardStyle {
-        switch character {
-        case .mistik: return SparkInviteCardStyle.resolved(mistikInviteCardStyle)
-        case .duman: return SparkInviteCardStyle.resolved(dumanInviteCardStyle)
-        case .pera: return SparkInviteCardStyle.resolved(peraInviteCardStyle)
-        case .kaptan: return SparkInviteCardStyle.resolved(kaptanInviteCardStyle)
-        case .yanki: return SparkInviteCardStyle.resolved(yankiInviteCardStyle)
-        case .lop, .minder, .sakal:
-            return SparkInviteCardStyle.resolved(ozelInviteCardStyles[character.rawValue] ?? character.defaultInviteCardStyle.rawValue)
-        }
+        _ = character
+        return .classic
     }
 
     func ozelPose(for character: SparkCharacterID) -> Int {
-        OzelSparkPose.resolved(ozelPoses[character.rawValue], for: character)?.index ?? 0
+        SparkProfilePose.resolved(ozelPoses[character.rawValue], for: character)?.index ?? 0
+    }
+
+    func profilePose(for character: SparkCharacterID) -> Int {
+        ozelPose(for: character)
     }
 
     var effectiveAvatarPose: Int? {
-        guard let ch = avatarPreset.sparkCharacter, ch.isOzel else { return nil }
+        guard let ch = avatarPreset.sparkCharacter else { return nil }
         return ozelPose(for: ch)
     }
 
@@ -832,13 +817,9 @@ struct ProfileState: Codable, Equatable {
         )
     }
 
-    func effectiveCallWallpaper(ownedItems: Set<String>) -> SparkCallWallpaperStyle? {
-        SparkCallWallpaperStyle.effectiveForOwner(
-            selected: callWallpaperStyle,
-            enabled: callWallpaperEnabled,
-            activeCharacter: avatarPreset.sparkCharacter,
-            ownedItems: ownedItems
-        )
+    func effectiveCallWallpaper(ownedItems: Set<String>) -> String? {
+        _ = ownedItems
+        return nil
     }
     var nowPlaying: NowPlayingTrack? = nil
     var lastSeenAt: Date? = nil
@@ -846,7 +827,7 @@ struct ProfileState: Codable, Equatable {
     enum CodingKeys: String, CodingKey {
         case displayName, statusText, bio, avatarSymbol, photoFile, presence, avatarPreset, avatarAnimated, setupComplete, nowPlaying, lastSeenAt
         case presenceNote, presenceManual, presenceExpiresAt, notes, selectedNoteIndex
-        case mistikFrameStyle, mistikInviteCardStyle, dumanFrameStyle, dumanInviteCardStyle, peraFrameStyle, peraInviteCardStyle, kaptanFrameStyle, kaptanInviteCardStyle, yankiFrameStyle, yankiInviteCardStyle
+        case mistikFrameStyle, mistikInviteCardStyle, dumanFrameStyle, dumanInviteCardStyle, peraFrameStyle, peraInviteCardStyle, kaptanFrameStyle, kaptanInviteCardStyle
         case profileCoverEnabled, profileCoverStyle, callWallpaperEnabled, callWallpaperStyle
         case kaptanPianoScene
         case ozelPoses, ozelFrameStyles, ozelInviteCardStyles
@@ -876,17 +857,22 @@ struct ProfileState: Codable, Equatable {
         callWallpaperEnabled = try c.decodeIfPresent(Bool.self, forKey: .callWallpaperEnabled) ?? true
         callWallpaperStyle = try c.decodeIfPresent(String.self, forKey: .callWallpaperStyle)
         mistikFrameStyle = try c.decodeIfPresent(String.self, forKey: .mistikFrameStyle) ?? MistikFrameStyle.prismatic.rawValue
-        mistikInviteCardStyle = try c.decodeIfPresent(String.self, forKey: .mistikInviteCardStyle) ?? MistikInviteCardStyle.prism.rawValue
+        mistikInviteCardStyle = try c.decodeIfPresent(String.self, forKey: .mistikInviteCardStyle) ?? MistikInviteCardStyle.classic.rawValue
         dumanFrameStyle = try c.decodeIfPresent(String.self, forKey: .dumanFrameStyle) ?? SparkFrameStyle.dumanEmber.rawValue
-        dumanInviteCardStyle = try c.decodeIfPresent(String.self, forKey: .dumanInviteCardStyle) ?? SparkInviteCardStyle.dumanEmber.rawValue
+        dumanInviteCardStyle = SparkInviteCardStyle.classic.rawValue
         peraFrameStyle = try c.decodeIfPresent(String.self, forKey: .peraFrameStyle) ?? SparkFrameStyle.peraRibbon.rawValue
-        peraInviteCardStyle = try c.decodeIfPresent(String.self, forKey: .peraInviteCardStyle) ?? SparkInviteCardStyle.peraRibbon.rawValue
+        peraInviteCardStyle = SparkInviteCardStyle.classic.rawValue
         kaptanFrameStyle = try c.decodeIfPresent(String.self, forKey: .kaptanFrameStyle) ?? SparkFrameStyle.kaptanPaperGold.rawValue
-        kaptanInviteCardStyle = try c.decodeIfPresent(String.self, forKey: .kaptanInviteCardStyle) ?? SparkInviteCardStyle.kaptanOrigami.rawValue
-        yankiFrameStyle = try c.decodeIfPresent(String.self, forKey: .yankiFrameStyle) ?? SparkFrameStyle.yankiWaterMirror.rawValue
-        yankiInviteCardStyle = try c.decodeIfPresent(String.self, forKey: .yankiInviteCardStyle) ?? SparkInviteCardStyle.yankiMirror.rawValue
+        kaptanInviteCardStyle = SparkInviteCardStyle.classic.rawValue
         kaptanPianoScene = try c.decodeIfPresent(Bool.self, forKey: .kaptanPianoScene) ?? false
         ozelPoses = try c.decodeIfPresent([String: Int].self, forKey: .ozelPoses) ?? [:]
+        if ozelPoses["kaptan"] == nil, kaptanPianoScene {
+            ozelPoses["kaptan"] = 1
+        }
+        if let cover = profileCoverStyle, SparkProfileCoverStyle.resolved(cover) == nil {
+            profileCoverStyle = nil
+            profileCoverEnabled = false
+        }
         ozelFrameStyles = try c.decodeIfPresent([String: String].self, forKey: .ozelFrameStyles) ?? [:]
         ozelInviteCardStyles = try c.decodeIfPresent([String: String].self, forKey: .ozelInviteCardStyles) ?? [:]
         setupComplete = try c.decodeIfPresent(Bool.self, forKey: .setupComplete) ?? false
@@ -904,19 +890,18 @@ struct ProfileState: Codable, Equatable {
         ownedSparkItems: Set<String> = []
     ) -> SharedProfile {
         let activeCover = effectiveProfileCover(ownedItems: ownedSparkItems)
-        let activeCallTheme = effectiveCallWallpaper(ownedItems: ownedSparkItems)
         let isSparkChar = avatarPreset.sparkCharacter != nil
         var shared = ProfilePrivacy.outgoing(
             displayName: displayName,
             bio: ProfileNotes.shown(notes: notes, selected: selectedNoteIndex, bio: bio),
             presence: PresenceRules.visibleToOthers(presence.kind).rawValue,
-            avatarStyle: avatarPreset.rawValue,
+            avatarStyle: AvatarPreset.parse(avatarPreset.rawValue).rawValue,
             avatarFrame: effectiveAvatarFrame,
             avatarAnimated: avatarAnimated,
             profileCoverStyle: activeCover?.rawValue,
             profileCoverEnabled: isSparkChar ? (activeCover != nil) : false,
-            callWallpaperStyle: activeCallTheme?.rawValue,
-            callWallpaperEnabled: activeCallTheme != nil,
+            callWallpaperStyle: nil,
+            callWallpaperEnabled: false,
             photoJPEG: photoJPEG,
             shareAvatar: shareAvatar,
             shareAbout: shareAbout,
