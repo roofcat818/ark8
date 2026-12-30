@@ -522,8 +522,11 @@ struct ChatScreen: View {
         if model.pendingOpenChatID == contact.id { model.pendingOpenChatID = nil }
         if model.activeChatID == contact.id { model.activeChatID = nil }
         model.leaveConversationChrome("chat:\(contact.id)")
-        if let onLeave { onLeave() }
-        dismiss()
+        if let onLeave {
+            onLeave()
+        } else {
+            dismiss()
+        }
     }
 
     private func chatCallButton(icon: String, label: String, action: @escaping () -> Void) -> some View {

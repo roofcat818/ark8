@@ -94,7 +94,7 @@ struct SettingsHubView: View {
                     hubFooter("Önizleme kapalıyken kilit ekranında yalnızca yeni şifreli mesaj yazar.")
 
                     settingsCard("Görünüm", keys: "tema yazı köz") {
-                        hubLink("Görünüm", "paintbrush", value: "Köz · \(Int(model.settings.fontSize)) pt", tone: "A78BFA") { AppearanceSettings() }
+                        hubLink("Görünüm", "paintbrush", value: "\(model.settings.theme.turkishName) · \(Int(model.settings.fontSize)) pt", tone: "A78BFA") { AppearanceSettings() }
                     }
 
                     settingsCard("Depolama", keys: "önbellek") {
