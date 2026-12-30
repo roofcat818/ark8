@@ -226,7 +226,9 @@ struct ChatsListView: View {
                                             Button("Arşivle") { model.setArchived(contact, true) }
                                                 .tint(model.palette.accent)
                                         }
-                                        .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                                        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                                            Button("Aç") { selectedContactID = contact.id }
+                                                .tint(model.palette.accent)
                                             Button(model.unreadCount(for: contact.id) > 0 ? "Okundu" : "Okunmadı") {
                                                 if model.unreadCount(for: contact.id) > 0 { model.markChatRead(contact.id) }
                                                 else { model.markChatUnread(contact.id) }
@@ -257,7 +259,9 @@ struct ChatsListView: View {
                                             Button("Arşivle") { model.setGroupArchived(group, true) }
                                                 .tint(model.palette.accent)
                                         }
-                                        .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                                        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                                            Button("Aç") { selectedGroupID = group.id }
+                                                .tint(model.palette.accent)
                                             Button(model.unreadCount(for: thread) > 0 ? "Okundu" : "Okunmadı") {
                                                 if model.unreadCount(for: thread) > 0 { model.markChatRead(thread) }
                                                 else { model.markChatUnread(thread) }
