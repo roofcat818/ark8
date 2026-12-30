@@ -7,8 +7,7 @@
 - İsteğe bağlı derleme anahtarı: `ios/Config/KLIPY.local.xcconfig.example` dosyasını `ios/Config/KLIPY.local.xcconfig` olarak kopyalayıp `KLIPY_API_KEY` değerini girin. Bu dosya git'e girmez. Boş bırakmak yayın betiklerini durdurmaz.
 - Info.plist anahtarı: `KLIPYAPIKey = $(KLIPY_API_KEY)`.
 - Zorunlu atıf: GIF arama alanı yer tutucusu `Search KLIPY`. `Powered by KLIPY` işareti GIF çekmecesinde görünür.
-- Eski GIPHY mesajları doğrudan GIPHY medya adresinden oynatılmaya çalışılır; adres yoksa balon yeniden denenebilir şekilde boş kalır.
-- Relay'deki eski GIF rotaları 410 döner.
+- Eski sağlayıcı GIF mesajları oynatılmaz. Balon çökmeden “GIF kullanılamıyor” gösterir.
 
 ## Spotify
 - `Assets.xcassets/SpotifyLogo.imageset` ve `SpotifyIcon.imageset`: https://developer.spotify.com/documentation/design adresindeki 2024 logo paketleri (beyaz sürümler).

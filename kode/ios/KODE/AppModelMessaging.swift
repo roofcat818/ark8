@@ -201,7 +201,7 @@ extension AppModel {
             return
         }
         sendTextPlain(text, to: contact, replyTo: replyTo)
-        if settings.linkPreviews, GIFProxy.ref(in: text) == nil, let url = LinkPreviewDraft.firstURL(in: text), !text.contains("\n\n") {
+        if settings.linkPreviews, !GIFProxy.isUnavailableLegacyGIF(text), let url = LinkPreviewDraft.firstURL(in: text), !text.contains("\n\n") {
             Task { await self.attachLinkPreview(url: url, text: text, contact: contact, replyTo: replyTo) }
         }
     }

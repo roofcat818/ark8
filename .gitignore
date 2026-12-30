@@ -1,15 +1,9 @@
 # Dependencies
 node_modules/
-.dart_tool/
-.packages
-.pub-cache/
-.pub/
 
 # Build
 dist/
 build/
-*.apk
-*.aab
 *.ipa
 *.dSYM.zip
 *.dSYM
@@ -40,5 +34,4 @@ Thumbs.db
 npm-debug.log*
 
 # Local GIF API keys
-kode/ios/Config/GIPHY.local.xcconfig
 kode/ios/Config/KLIPY.local.xcconfig

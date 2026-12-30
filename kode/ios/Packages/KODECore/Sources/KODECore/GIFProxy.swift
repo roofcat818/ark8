@@ -20,58 +20,8 @@ public struct KlipyRef: Equatable, Hashable, Sendable {
     }
 }
 
-/// A legacy GIPHY reference. New messages no longer create these.
-public struct GiphyRef: Equatable, Hashable, Sendable {
-    public static let defaultRendition = "fixed_height"
-    public static let renditions: Set<String> = [
-        "fixed_height", "fixed_width", "fixed_height_small", "fixed_width_small",
-        "downsized", "downsized_medium", "downsized_large", "original",
-    ]
-
-    public var id: String
-    public var rendition: String
-
-    public init(id: String, rendition: String = GiphyRef.defaultRendition) {
-        self.id = id
-        self.rendition = GiphyRef.renditions.contains(rendition) ? rendition : GiphyRef.defaultRendition
-    }
-
-    public var messageText: String {
-        "https://giphy.com/gifs/\(id)#kode-rendition=\(rendition)"
-    }
-
-    /// Best-effort public CDN URL so an old id-only message can still play without the GIPHY API.
-    public var fallbackMediaURL: String {
-        "https://media.giphy.com/media/\(id)/giphy.gif"
-    }
-}
-
 public enum GIFProxy {
-    public static let stablePrefix = "/v1/gif/giphy/"
-    public static let stableRenditions: Set<String> = [
-        "200.gif", "200.webp", "200.mp4", "200w.gif", "200w.webp", "100.gif", "100.webp",
-    ]
     static let refMarker = "kode-rendition="
-
-    public static func isWorkerProxy(_ raw: String) -> Bool {
-        guard let url = URL(string: raw) else { return false }
-        return url.path == "/v1/gif" || stableRoute(of: url) != nil
-    }
-
-    public static func isDirectProviderURL(_ raw: String) -> Bool {
-        guard let host = URL(string: raw)?.host?.lowercased() else { return false }
-        if host == "giphy.com" || host.hasSuffix(".giphy.com") { return true }
-        if host == "klipy.com" || host.hasSuffix(".klipy.com") { return true }
-        return false
-    }
-
-    public static func isGiphyID(_ id: String) -> Bool {
-        let bytes = id.utf8
-        guard !bytes.isEmpty, bytes.count <= 64 else { return false }
-        return bytes.allSatisfy { b in
-            (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122)
-        }
-    }
 
     public static func isKlipySlug(_ slug: String) -> Bool {
         let bytes = slug.utf8
@@ -96,85 +46,23 @@ public enum GIFProxy {
         return KlipyRef(slug: parts[1], rendition: String(fragment.dropFirst(refMarker.count)))
     }
 
-    /// Maps a legacy GIPHY reference, stable route, signed proxy URL, or CDN URL.
-    public static func ref(in raw: String) -> GiphyRef? {
+    /// Old provider GIF links are no longer played. Recognition must not throw.
+    public static func isUnavailableLegacyGIF(_ raw: String) -> Bool {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.contains(" "), let url = URL(string: trimmed) else { return nil }
-        if url.scheme?.lowercased() == "https", url.host?.lowercased() == "giphy.com",
-           let fragment = url.fragment, fragment.hasPrefix(refMarker) {
-            let parts = url.pathComponents.filter { $0 != "/" }
-            guard parts.count == 2, parts[0] == "gifs", isGiphyID(parts[1]) else { return nil }
-            return GiphyRef(id: parts[1], rendition: String(fragment.dropFirst(refMarker.count)))
+        guard !trimmed.isEmpty, !trimmed.contains(" "), let url = URL(string: trimmed) else { return false }
+        if let host = url.host?.lowercased(), host == "giphy.com" || host.hasSuffix(".giphy.com") {
+            return true
         }
-        if let route = stableRoute(of: url) {
-            return GiphyRef(id: route.id, rendition: rendition(forFile: route.file))
-        }
-        if url.path == "/v1/gif" {
-            guard let source = legacySource(of: url), let id = cdnID(of: source) else { return nil }
-            return GiphyRef(id: id, rendition: rendition(forFile: source.lastPathComponent))
-        }
-        guard let id = cdnID(of: url) else { return nil }
-        return GiphyRef(id: id, rendition: rendition(forFile: url.lastPathComponent))
+        let path = url.path.lowercased()
+        if path == "/v1/gif" || path.hasPrefix("/v1/gif/") { return true }
+        return false
     }
-
-    public static func giphyID(in raw: String) -> String? { ref(in: raw)?.id }
 
     /// Canonical display key. KLIPY stays an id-only reference. Older GIF links stay as stored text.
     public static func displayURL(_ raw: String) -> String {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if let klipy = klipyRef(in: trimmed) { return klipy.messageText }
         return trimmed
-    }
-
-    static func rendition(forFile file: String) -> String {
-        switch file.split(separator: ".").first.map(String.init) ?? "" {
-        case "200w": return "fixed_width"
-        case "100": return "fixed_height_small"
-        case "100w": return "fixed_width_small"
-        case "giphy-downsized": return "downsized"
-        case "giphy-downsized-medium": return "downsized_medium"
-        case "giphy-downsized-large": return "downsized_large"
-        default: return GiphyRef.defaultRendition
-        }
-    }
-
-    private static func isDirectGiphyMedia(_ url: URL) -> Bool {
-        guard url.scheme?.lowercased() == "https", let host = url.host?.lowercased() else { return false }
-        return host.hasSuffix(".giphy.com") && cdnID(of: url) != nil
-    }
-
-    private static func legacySource(of url: URL) -> URL? {
-        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        guard let src = items.first(where: { $0.name == "src" })?.value else { return nil }
-        return URL(string: src)
-    }
-
-    private static func stableRoute(of url: URL) -> (id: String, file: String)? {
-        let path = url.path
-        guard path.hasPrefix(stablePrefix) else { return nil }
-        let parts = path.dropFirst(stablePrefix.count).split(separator: "/", omittingEmptySubsequences: false).map(String.init)
-        guard parts.count == 2, isGiphyID(parts[0]), stableRenditions.contains(parts[1]) else { return nil }
-        return (parts[0], parts[1])
-    }
-
-    private static func cdnID(of url: URL) -> String? {
-        guard url.scheme?.lowercased() == "https", let host = url.host?.lowercased(),
-              host.hasSuffix(".giphy.com") else { return nil }
-        let sub = String(host.dropLast(".giphy.com".count))
-        let parts = url.pathComponents.filter { $0 != "/" }
-        if sub == "i" {
-            if parts.first == "media", parts.count >= 3 {
-                let id = parts[parts.count - 2]
-                return isGiphyID(id) ? id : nil
-            }
-            guard parts.count == 1, let file = parts.first, file.contains(".") else { return nil }
-            let id = String(file.split(separator: ".").first ?? "")
-            return isGiphyID(id) ? id : nil
-        }
-        guard sub.hasPrefix("media"), sub.dropFirst(5).allSatisfy({ $0.isNumber }) else { return nil }
-        guard parts.first == "media", parts.count == 3 || parts.count == 4 else { return nil }
-        let id = parts[parts.count - 2]
-        return isGiphyID(id) ? id : nil
     }
 }
 

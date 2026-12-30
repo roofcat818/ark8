@@ -1465,25 +1465,46 @@ struct GIFBubble: View {
 
     var body: some View {
         let key = GIFProxy.displayURL(url)
-        AnimatedGIFView(url: key)
-            .frame(width: 180, height: 180)
-            .clipShape(RoundedRectangle(cornerRadius: 14))
-            .overlay(alignment: .bottomLeading) {
-                if let creator {
-                    Text(creator)
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 2)
-                        .background(Color.black.opacity(0.55), in: Capsule())
-                        .padding(6)
-                        .allowsHitTesting(false)
+        if GIFProxy.isUnavailableLegacyGIF(key) {
+            unavailableLegacyGIF
+        } else {
+            AnimatedGIFView(url: key)
+                .frame(width: 180, height: 180)
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+                .overlay(alignment: .bottomLeading) {
+                    if let creator {
+                        Text(creator)
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(Color.black.opacity(0.55), in: Capsule())
+                            .padding(6)
+                            .allowsHitTesting(false)
+                    }
                 }
+                .task(id: key) {
+                    creator = nil
+                }
+        }
+    }
+
+    private var unavailableLegacyGIF: some View {
+        ZStack {
+            Color.gray.opacity(0.15)
+            VStack(spacing: 4) {
+                Image(systemName: "photo")
+                    .font(.system(size: 18, weight: .medium))
+                Text("GIF kullanılamıyor")
+                    .font(.caption2.weight(.semibold))
             }
-            .task(id: key) {
-                creator = nil
-            }
+            .foregroundStyle(.secondary)
+            .padding(6)
+        }
+        .frame(width: 180, height: 180)
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .accessibilityLabel("GIF kullanılamıyor")
     }
 }
 

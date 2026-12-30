@@ -43,7 +43,7 @@ public enum ChatKodeLink {
     /// GIF / short video bubbles require an explicit remote URL, never a bare word.
     public static func isRemoteMediaMessage(_ text: String) -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if GIFProxy.isWorkerProxy(trimmed) { return true }
+        if GIFProxy.isUnavailableLegacyGIF(trimmed) { return true }
         let lower = trimmed.lowercased()
         guard lower.contains("://") else { return false }
         return lower.contains("klipy.com")

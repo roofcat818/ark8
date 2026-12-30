@@ -453,6 +453,7 @@ final class GIFLoader {
         if let running = inflight[k] { return await running.value }
         guard let url = URL(string: raw), let scheme = url.scheme?.lowercased(),
               scheme == "https" || scheme == "http" else { return nil }
+        if GIFProxy.isUnavailableLegacyGIF(raw) { return nil }
         let session = self.session
         let ref = GIFProxy.pendingRef(in: raw)
         let task = Task<GIFAnimation?, Never> {

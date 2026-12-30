@@ -23,7 +23,7 @@
 		76B647707B661A90A511C1DB = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OSSLicenses.swift; sourceTree = "<group>"; };
 		601CF7E0689C5E38CEC38301 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentSafety.swift; sourceTree = "<group>"; };
 		03532BC02E861AA4E1B0E796 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KodeLegal.swift; sourceTree = "<group>"; };
-		AE3DF192C357B9C1C39F44B4 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GiphyClient.swift; sourceTree = "<group>"; };
+		AE3DF192C357B9C1C39F44B4 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KlipyClient.swift; sourceTree = "<group>"; };
 		A8D237810757E5E18F733938 = {isa = PBXFileReference; lastKnownFileType = folder; path = KODEEmoji; sourceTree = "<group>"; };
 		45D1968D97CB4D14F393B9D7 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KODEEmojiAnimationViews.swift; sourceTree = "<group>"; };
 		A4F9F0B0A4D5BF2524B8D1DD = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KODEEmojiRenderer.swift; sourceTree = "<group>"; };

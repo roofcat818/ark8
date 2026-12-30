@@ -13,8 +13,8 @@ describe("Turkey-only access", () => {
 
   it("allows TR and rejects other countries", () => {
     const env = { ALLOWED_COUNTRIES: "TR" } as Env;
-    const tr = new Request("https://kode-relay.test/v1/gifs", { headers: { "cf-ipcountry": "TR" } });
-    const us = new Request("https://kode-relay.test/v1/gifs", { headers: { "cf-ipcountry": "US" } });
+    const tr = new Request("https://kode-relay.test/v1/poll", { headers: { "cf-ipcountry": "TR" } });
+    const us = new Request("https://kode-relay.test/v1/poll", { headers: { "cf-ipcountry": "US" } });
     expect(regionAllowed(tr, env)).toBe(true);
     expect(regionAllowed(us, env)).toBe(false);
   });
@@ -23,9 +23,9 @@ describe("Turkey-only access", () => {
     const health = await SELF.fetch("https://kode-relay.test/health", { headers: { "cf-ipcountry": "US" } });
     expect(health.status).toBe(200);
 
-    const gif = await SELF.fetch("https://kode-relay.test/v1/gifs", { headers: { "cf-ipcountry": "US" } });
-    expect(gif.status).toBe(451);
-    expect(((await gif.json()) as { c: string }).c).toBe("region_not_allowed");
+    const blocked = await SELF.fetch("https://kode-relay.test/v1/poll", { headers: { "cf-ipcountry": "US" } });
+    expect(blocked.status).toBe(451);
+    expect(((await blocked.json()) as { c: string }).c).toBe("region_not_allowed");
 
     const idn = await makeIdentity();
     const ws = await SELF.fetch("https://kode-relay.test/v1/ws", {

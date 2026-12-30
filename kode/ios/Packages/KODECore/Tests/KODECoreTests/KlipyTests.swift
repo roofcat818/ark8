@@ -1,8 +1,7 @@
 import XCTest
 @testable import KODECore
 
-final class GiphyTests: XCTestCase {
-    let id = "uIzXd0KQoF0LVbbhci"
+final class KlipyTests: XCTestCase {
     let slug = "hello-8126"
 
     func testKlipyReferenceRoundTrip() {
@@ -13,13 +12,19 @@ final class GiphyTests: XCTestCase {
         XCTAssertTrue(ChatKodeLink.isRemoteMediaMessage(ref.messageText))
         XCTAssertEqual(KlipyRef(slug: slug, rendition: "bogus").rendition, "md")
         XCTAssertNil(GIFProxy.klipyRef(in: "https://klipy.com/gifs/\(slug)"))
+        XCTAssertFalse(GIFProxy.isUnavailableLegacyGIF(ref.messageText))
     }
 
-    func testLegacyGiphyMessagesStayAsStoredText() {
-        let ref = GiphyRef(id: id, rendition: "downsized_medium")
-        XCTAssertEqual(GIFProxy.displayURL(ref.messageText), ref.messageText)
-        let stable = "https://kode-relay.kode-relay.workers.dev/v1/gif/giphy/\(id)/200.gif"
+    func testLegacyProviderGIFsAreUnavailableAndStayStoredText() {
+        let stored = "https://giphy.com/gifs/uIzXd0KQoF0LVbbhci#kode-rendition=downsized_medium"
+        XCTAssertTrue(GIFProxy.isUnavailableLegacyGIF(stored))
+        XCTAssertTrue(ChatKodeLink.isRemoteMediaMessage(stored))
+        XCTAssertEqual(GIFProxy.displayURL(stored), stored)
+        let stable = "https://kode-relay.kode-relay.workers.dev/v1/gif/giphy/uIzXd0KQoF0LVbbhci/200.gif"
+        XCTAssertTrue(GIFProxy.isUnavailableLegacyGIF(stable))
         XCTAssertEqual(GIFProxy.displayURL(stable), stable)
+        XCTAssertFalse(GIFProxy.isUnavailableLegacyGIF("https://static.klipy.com/ii/\(slug)/md.gif"))
+        XCTAssertFalse(GIFProxy.isUnavailableLegacyGIF("naber"))
     }
 
     func testAPIRequestsUseSafeFilterAndSkipEmptyKeys() {
