@@ -10,7 +10,7 @@ final class KODEAppTests: XCTestCase {
         XCTAssertEqual(settings.accentHex, "2DD4BF")
         XCTAssertEqual(AccentChoice.crimson.rawValue, "C81E32")
         XCTAssertEqual(AccentChoice.crimson.pressedHex, "A81628")
-        XCTAssertEqual(AppThemeKind.allCases.count, 4)
+        XCTAssertEqual(AppThemeKind.allCases.count, 5)
         XCTAssertEqual(AccentChoice.allCases.count, 5)
         XCTAssertEqual(settings.language, "system")
         XCTAssertEqual(settings.relayURL, RelayConfig.baseURL)
