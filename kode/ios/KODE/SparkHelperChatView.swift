@@ -27,6 +27,7 @@ private struct SparkHelperStoryTarget: Identifiable {
 
 struct SparkHelperChatView: View {
     @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
     @State private var draftBridge = ChatDraftBridge()
     @State private var composerEmpty = true
     @State private var suggestionDraft = ""
@@ -68,7 +69,7 @@ struct SparkHelperChatView: View {
 
     var body: some View {
         KozConversationScaffold {
-            EmptyView()
+            helperHeader
         } content: {
             transcript
         } composer: {
@@ -78,18 +79,12 @@ struct SparkHelperChatView: View {
             }
         }
         .background(KozBackdrop())
-        .navigationTitle(SparkHelper.botName)
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                HStack(spacing: 8) {
-                    KodeBotAvatar(size: 28)
-                    Text(SparkHelper.botName).font(KozFont.heading(16)).foregroundStyle(Koz.paper)
-                }
-            }
-        }
+        .navigationBarBackButtonHidden(true)
+        .toolbar(.hidden, for: .navigationBar)
+        .toolbar(.hidden, for: .tabBar)
+        .background(KODESwipeBack())
         .onAppear { model.enterConversationChrome("bot") }
         .onDisappear { model.leaveConversationChrome("bot") }
-        .navigationBarTitleDisplayMode(.inline)
         .confirmationDialog("Hangi Alan için?", isPresented: $showAlanPick, titleVisibility: .visible) {
             ForEach(model.adminAlanlar()) { alan in
                 Button(alan.name) {
@@ -125,6 +120,27 @@ struct SparkHelperChatView: View {
     }
 
     // MARK: Layout
+
+    private var helperHeader: some View {
+        HStack(spacing: 8) {
+            Button { dismiss() } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Koz.paper)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Sohbetler")
+            KodeBotAvatar(size: 28)
+            Text(SparkHelper.botName)
+                .font(KozFont.heading(16))
+                .foregroundStyle(Koz.paper)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+    }
 
     private var transcript: some View {
         ScrollViewReader { proxy in

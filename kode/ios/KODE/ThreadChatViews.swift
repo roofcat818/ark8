@@ -14,6 +14,7 @@ enum MemberChrome {
 
 struct ThreadChatScreen: View {
     @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
     let threadID: String
     let title: String
     let subtitle: String
@@ -64,8 +65,9 @@ struct ThreadChatScreen: View {
     var body: some View {
         VStack(spacing: 0) {
             let pinned = model.pinnedMessage(for: threadID)
-            if headerAccessory != nil || pinned != nil {
+            if !hidesChrome || headerAccessory != nil || pinned != nil {
                 VStack(spacing: 0) {
+                    if !hidesChrome { threadHeader }
                     if let headerAccessory { headerAccessory }
                     if let pinned {
                         PinnedMessageBanner(
@@ -170,19 +172,8 @@ struct ThreadChatScreen: View {
             .kozChrome(.bottom)
         }
         .background(KozBackdrop())
-        .navigationTitle(hidesChrome ? "" : title)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(hidesChrome ? .hidden : .automatic, for: .navigationBar)
-        .toolbar {
-            if !hidesChrome {
-                ToolbarItem(placement: .principal) {
-                    VStack(spacing: 1) {
-                        Text(title).font(.headline).foregroundStyle(model.palette.text)
-                        Text(subtitle).font(.caption2).foregroundStyle(model.palette.secondary)
-                    }
-                }
-            }
-        }
+        .navigationBarBackButtonHidden(true)
+        .toolbar(.hidden, for: .navigationBar)
         .background(KODESwipeBack())
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             if scroll.follow { keyboardScrollTick += 1 }
@@ -207,13 +198,6 @@ struct ThreadChatScreen: View {
             if model.activeChatID == threadID { model.activeChatID = nil }
         }
         .toolbar(.hidden, for: .tabBar)
-        .toolbar {
-            if !hidesChrome {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { showSearch.toggle() } label: { Image(systemName: "magnifyingglass") }
-                }
-            }
-        }
         .onChange(of: searchTick) { _, _ in
             showSearch.toggle()
         }
@@ -423,6 +407,33 @@ struct ThreadChatScreen: View {
             }
             if !message.outgoing { Spacer(minLength: 36) }
         }
+    }
+
+    private var threadHeader: some View {
+        HStack(spacing: 8) {
+            Button { dismiss() } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Koz.paper)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Sohbetler")
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.headline).foregroundStyle(model.palette.text)
+                Text(subtitle).font(.caption2).foregroundStyle(model.palette.secondary)
+            }
+            Spacer(minLength: 0)
+            Button { showSearch.toggle() } label: {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(Koz.paper)
+                    .frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("Sohbette ara")
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
     }
 
     private var composer: some View {

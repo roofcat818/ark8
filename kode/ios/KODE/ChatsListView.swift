@@ -79,7 +79,7 @@ struct ChatsListView: View {
         }
         .background(KODESwipeBack())
         .background(KozBackdrop().ignoresSafeArea())
-        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbar(.hidden, for: .navigationBar)
     }
 
     @ViewBuilder
@@ -173,6 +173,9 @@ struct ChatsListView: View {
                         } label: {
                             sparkHelperRow
                         }
+                        .simultaneousGesture(TapGesture().onEnded {
+                            model.enterConversationChrome("bot")
+                        })
                         .listRowBackground(Color.clear)
                         .listRowInsets(EdgeInsets(top: KODESpace.sm, leading: 14, bottom: KODESpace.sm, trailing: 14))
                         .listRowSeparator(.hidden)
@@ -286,6 +289,7 @@ struct ChatsListView: View {
             .modifier(ChatsHubHeaderInset(enabled: inHub, accessory: filterStrip))
             .background(KozBackdrop())
             .kodeTabRoot()
+            .onAppear { model.leaveConversationChrome("bot") }
             .task {
                 while !Task.isCancelled {
                     for group in model.groups { await model.refreshGroupVoice(group) }
@@ -473,6 +477,9 @@ struct ChatsListView: View {
         .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
         .contentShape(Rectangle())
         return NavigationLink { GroupChatScreen(groupID: group.id) } label: { label }
+            .simultaneousGesture(TapGesture().onEnded {
+                model.enterConversationChrome("thread:g:\(group.id)")
+            })
             .buttonStyle(.plain)
             .contextMenu {
                 Button(model.pinnedChatIDs.contains(thread) ? "Sabiti kaldır" : "Sabitle") {
@@ -544,6 +551,9 @@ struct ChatsListView: View {
             chatRowLabel(contact)
                 .padding(.leading, 60)
         }
+        .simultaneousGesture(TapGesture().onEnded {
+            model.enterConversationChrome("chat:\(contact.id)")
+        })
         .buttonStyle(.plain)
         .overlay(alignment: .leading) {
             KozAvatarLink(personID: contact.id, name: contact.shownName) {
@@ -633,10 +643,38 @@ struct ChatsListView: View {
 
 struct ArchivedChatsList: View {
     @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
     @State private var pendingDelete: Contact?
     @State private var confirmDelete = false
 
     var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Button { dismiss() } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(Koz.paper)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Sohbetler")
+                Text("Arşiv")
+                    .font(KozFont.heading(16))
+                    .foregroundStyle(Koz.paper)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .kozChrome(.top)
+            archiveList
+        }
+        .background(KozBackdrop())
+        .navigationBarBackButtonHidden(true)
+        .toolbar(.hidden, for: .navigationBar)
+        .background(KODESwipeBack())
+    }
+
+    private var archiveList: some View {
         List {
             if model.archivedContacts.isEmpty && model.archivedGroups.isEmpty {
                 KODEEmptyState(
@@ -765,7 +803,6 @@ struct ArchivedChatsList: View {
         .environment(\.defaultMinListRowHeight, KODESpace.listMinRow)
         .scrollContentBackground(.hidden)
         .background(KozBackdrop())
-        .navigationTitle("Arşiv")
         .kodeScrollChrome()
         .confirmationDialog("Sohbeti sil", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Sohbeti sil", role: .destructive) {

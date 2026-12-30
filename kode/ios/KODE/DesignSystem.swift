@@ -943,7 +943,6 @@ struct KODEReadableWidth: ViewModifier {
 }
 
 /// Re-enables the system edge swipe after a screen hides the navigation bar.
-/// Kodi keeps the bar, so its swipe works. The one-to-one chat hides the bar, which turns the gesture off.
 struct KODESwipeBack: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIViewController { Controller() }
     func updateUIViewController(_ uiViewController: UIViewController, context: Context) {
@@ -972,6 +971,9 @@ struct KODESwipeBack: UIViewControllerRepresentable {
             guard let nav = navigationController ?? parent?.navigationController ?? Self.visibleNavigationController(from: view.window) else { return }
             nav.interactivePopGestureRecognizer?.isEnabled = true
             nav.interactivePopGestureRecognizer?.delegate = self
+            if nav.isNavigationBarHidden {
+                nav.additionalSafeAreaInsets = .zero
+            }
             installEdgeFallback(on: nav)
         }
 

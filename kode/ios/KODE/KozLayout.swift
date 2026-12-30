@@ -78,6 +78,7 @@ struct KozConversationScaffold<Header: View, Content: View, Composer: View>: Vie
                 .clipped()
             composer().kozChrome(.bottom)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -97,14 +98,11 @@ struct KozStickyHeader<Header: View>: ViewModifier {
                 header(tracker.scrolled)
                     .frame(maxWidth: .infinity)
                     .background {
-                        ZStack {
-                            KozBackdrop()
-                            Rectangle()
-                                .fill(.ultraThinMaterial)
-                                .overlay(Koz.ink.opacity(0.55))
-                                .overlay(alignment: .bottom) { Rectangle().fill(Koz.line.opacity(0.5)).frame(height: 0.5) }
-                                .opacity(tracker.scrolled ? 1 : 0)
-                        }
+                        Rectangle()
+                            .fill(.ultraThinMaterial)
+                            .overlay(Koz.ink.opacity(0.55))
+                            .overlay(alignment: .bottom) { Rectangle().fill(Koz.line.opacity(0.5)).frame(height: 0.5) }
+                            .opacity(tracker.scrolled ? 1 : 0)
                     }
                     .clipped()
                     .animation(.easeInOut(duration: 0.22), value: tracker.scrolled)
