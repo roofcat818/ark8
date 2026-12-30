@@ -120,7 +120,11 @@ extension AppModel {
             settings: settings,
             sessions: sessions,
             groups: groups,
-            alanlar: alanlar,
+            alanlar: alanlar.map { alan in
+                var copy = alan
+                if copy.coverObjectID != nil { copy.coverJPEG = nil }
+                return copy
+            },
             feedItems: validFeed,
             feedKeys: allFeedKeys,
             ownFeedKey: ownFeed,

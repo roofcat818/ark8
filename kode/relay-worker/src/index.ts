@@ -19,6 +19,7 @@ import {
   parseOembed,
 } from "./feeds";
 import { getFeedObject, listFeedByAuthor, listFeedChildren, putFeedObject, type FeedKind } from "./feedstore";
+import { dropAlanCover, getAlanCover, putAlanCover } from "./alancover";
 import { addScore, readScore } from "./score";
 import { purchaseItem, readStore, updateWishlist } from "./sparkstore";
 import { claimQuest, readQuestState, readSparkHistory, recordQuestEvent, recordReferralRegistration } from "./quests";
@@ -80,6 +81,7 @@ const PUBLIC_GET = new Set([
 ]);
 
 const FEED_PATHS = new Set(["/v1/feed/put", "/v1/feed/get", "/v1/feed/list", "/v1/score/add", "/v1/score/get", "/v1/store/inventory", "/v1/store/purchase", "/v1/store/history", "/v1/store/wishlist", "/v1/quests/state", "/v1/quests/event", "/v1/quests/claim"]);
+const ALAN_COVER_PATHS = new Set(["/v1/alan/cover/put", "/v1/alan/cover/get", "/v1/alan/cover/drop"]);
 
 const WORLD_PATHS = new Set(["/v1/world/put", "/v1/world/get", "/v1/world/list", "/v1/world/delete", "/v1/world/report", "/v1/world/block", "/v1/world/unblock", "/v1/world/blocks", "/v1/world/spark"]);
 
@@ -210,12 +212,13 @@ export default {
     const isKlipyKey = request.method === "POST" && path === "/v1/klipy/key";
     const isSfu = request.method === "POST" && SFU_PATHS.has(path);
     const isFeed = request.method === "POST" && FEED_PATHS.has(path);
+    const isAlanCover = request.method === "POST" && ALAN_COVER_PATHS.has(path);
     const isWorld = request.method === "POST" && WORLD_PATHS.has(path);
     const isHub = HUB_PATHS.has(path) || isWs;
     const isAccount = request.method === "POST" && (path === "/v1/account/lookup" || path === "/v1/account/password" || path === "/v1/account/delete" || path === "/v1/account/privacy" || path === "/v1/account/backup/put" || path === "/v1/account/backup/get" || path === "/v1/account/backup/delete");
     const isVoip = request.method === "POST" && (path === "/v1/voip/register" || path === "/v1/voip/wake");
     const isPush = request.method === "POST" && PUSH_PATHS.has(path);
-    if (!isHub && !isTurn && !isKlipyKey && !isSfu && !isFeed && !isWorld && !isAccount && !isVoip && !isPush) {
+    if (!isHub && !isTurn && !isKlipyKey && !isSfu && !isFeed && !isAlanCover && !isWorld && !isAccount && !isVoip && !isPush) {
       return new Response(null, { status: 404, headers: { "cache-control": "no-store" } });
     }
 
@@ -255,6 +258,11 @@ export default {
     if (isFeed) {
       if (!(await allowIdentity(env, auth.identity))) return json(429, { ok: false, c: "rate_limited" });
       return handleFeed(path, body, env, auth.identity);
+    }
+
+    if (isAlanCover) {
+      if (!(await allowIdentity(env, auth.identity))) return json(429, { ok: false, c: "rate_limited" });
+      return handleAlanCover(path, body, env, auth.identity);
     }
 
     if (isWorld) {
@@ -932,6 +940,37 @@ async function deleteAuthorFeed(env: Env, identity: string): Promise<void> {
     }
     cursor = listed.truncated ? listed.cursor : undefined;
   } while (cursor);
+}
+
+async function handleAlanCover(path: string, bodyBuf: ArrayBuffer, env: Env, identity: string): Promise<Response> {
+  const body = parseJson(bodyBuf);
+  const id = typeof body.id === "string" ? body.id : "";
+  if (path === "/v1/alan/cover/put") {
+    const b64 = typeof body.b === "string" ? body.b : "";
+    if (!b64) return json(400, { ok: false, c: "bad_cover" });
+    let bytes: Uint8Array;
+    try {
+      bytes = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
+    } catch {
+      return json(400, { ok: false, c: "bad_cover" });
+    }
+    const stored = await putAlanCover(env, id, bytes, identity);
+    if (!stored.ok) return json(stored.status, { ok: false, c: stored.c });
+    return json(200, { ok: true });
+  }
+  if (path === "/v1/alan/cover/get") {
+    const got = await getAlanCover(env, id);
+    if (!got.ok) return json(got.status, { ok: false, c: got.c });
+    let binary = "";
+    for (const byte of got.bytes) binary += String.fromCharCode(byte);
+    return jsonBody(200, { ok: true, b: btoa(binary) });
+  }
+  if (path === "/v1/alan/cover/drop") {
+    const dropped = await dropAlanCover(env, id);
+    if (!dropped.ok) return json(dropped.status, { ok: false, c: dropped.c });
+    return json(200, { ok: true });
+  }
+  return json(404, { ok: false, c: "missing" });
 }
 
 async function handleFeed(path: string, bodyBuf: ArrayBuffer, env: Env, identity: string): Promise<Response> {

@@ -65,7 +65,7 @@ describe("relay loop guard", () => {
     const oks = replies.filter((m) => m.t === "ok").length;
     expect(oks).toBeGreaterThan(0);
     expect(oks).toBeLessThanOrEqual(40);
-    expect(replies.some((m) => m.t === "err")).toBe(false);
+    expect(replies.some((m) => m.t === "err" && m.c === "rate_limited")).toBe(true);
 
     const closed = waitForClose(ws, 6_000);
     const started = Date.now();

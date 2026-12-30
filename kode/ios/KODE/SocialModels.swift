@@ -134,7 +134,10 @@ struct KodeAlan: Identifiable, Codable, Equatable {
     var detail: String = ""
     var iconJPEG: Data? = nil
     /// Optional Alan cover photo, synced with the Alan card like the avatar photo.
+    /// This stays a small preview so old clients and invite packets remain compatible.
     var coverJPEG: Data? = nil
+    /// Encrypted high-quality 2:1 cover object. Lives as long as the Alan.
+    var coverObjectID: String? = nil
     /// "mistik" when the Alan uses the animated Sparkle Mıstık Alan avatar.
     var iconStyle: String? = nil
     /// Optional Sparkle Mıstık circular frame style ID for the Alan avatar.
@@ -171,7 +174,7 @@ struct KodeAlan: Identifiable, Codable, Equatable {
     func canModerate(_ kodeID: String) -> Bool { role(of: kodeID).canModerateAlan }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, detail, iconJPEG, coverJPEG, iconStyle, iconFrameStyle, inviteCardStyle, key, inviteCode, members, rooms, createdAt, profileUpdatedAt, deletedRoomIDs
+        case id, name, detail, iconJPEG, coverJPEG, coverObjectID, iconStyle, iconFrameStyle, inviteCardStyle, key, inviteCode, members, rooms, createdAt, profileUpdatedAt, deletedRoomIDs
     }
 
     init(id: String, name: String, detail: String = "", iconJPEG: Data? = nil, key: Data, inviteCode: String, members: [GroupMember], rooms: [KodeAlanRoom], createdAt: Date) {
@@ -193,6 +196,7 @@ struct KodeAlan: Identifiable, Codable, Equatable {
         detail = try c.decodeIfPresent(String.self, forKey: .detail) ?? ""
         iconJPEG = try c.decodeIfPresent(Data.self, forKey: .iconJPEG)
         coverJPEG = try c.decodeIfPresent(Data.self, forKey: .coverJPEG)
+        coverObjectID = try c.decodeIfPresent(String.self, forKey: .coverObjectID)
         iconStyle = try c.decodeIfPresent(String.self, forKey: .iconStyle)
         iconFrameStyle = try c.decodeIfPresent(String.self, forKey: .iconFrameStyle)
         inviteCardStyle = try c.decodeIfPresent(String.self, forKey: .inviteCardStyle)
@@ -212,6 +216,7 @@ struct KodeAlan: Identifiable, Codable, Equatable {
         try c.encode(detail, forKey: .detail)
         try c.encodeIfPresent(iconJPEG, forKey: .iconJPEG)
         try c.encodeIfPresent(coverJPEG, forKey: .coverJPEG)
+        try c.encodeIfPresent(coverObjectID, forKey: .coverObjectID)
         try c.encodeIfPresent(iconStyle, forKey: .iconStyle)
         try c.encodeIfPresent(iconFrameStyle, forKey: .iconFrameStyle)
         try c.encodeIfPresent(inviteCardStyle, forKey: .inviteCardStyle)

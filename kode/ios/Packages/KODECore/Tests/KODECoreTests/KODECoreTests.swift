@@ -2043,6 +2043,18 @@ final class KODECoreTests: XCTestCase {
             SparkInviteCardStyle.resolvedForDisplay(cardStyle: nil, alanCharacter: .pera),
             .peraRibbon
         )
+        XCTAssertEqual(
+            SparkInviteCardStyle.resolvedForDisplay(cardStyle: "duman_ember", alanCharacter: .pera),
+            .dumanEmber
+        )
+        XCTAssertEqual(
+            SparkInviteCardStyle.resolvedForDisplay(cardStyle: nil, alanCharacter: .minder),
+            .minderCushion
+        )
+        XCTAssertEqual(
+            SparkInviteCardStyle.resolvedForDisplay(cardStyle: "minder_lips", alanCharacter: nil),
+            .minderLips
+        )
     }
 
     func testWorldStoryOwnershipAndSelfSparkBlock() {

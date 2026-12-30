@@ -112,7 +112,39 @@ enum MediaSanitizer {
 
     /// Downscales an Alan cover photo for the same sealed invite packet as the avatar.
     static func alanCoverJPEG(from imageData: Data) -> Data? {
-        alanIconJPEG(from: imageData, maxSide: 720, maxBytes: InviteCardDisplay.maxAlanCoverBytes)
+        alanCoverPreviewJPEG(from: imageData)
+    }
+
+    /// Small 2:1 preview kept inside invite packets for older clients.
+    static func alanCoverPreviewJPEG(from imageData: Data) -> Data? {
+        renderedAlanCover(from: imageData, width: 720, height: 360, maxBytes: InviteCardDisplay.maxAlanCoverBytes)
+    }
+
+    /// High-quality 2:1 cover stored as a separately encrypted object.
+    static func alanCoverHQJPEG(from imageData: Data) -> Data? {
+        renderedAlanCover(from: imageData, width: 1600, height: 800, maxBytes: 700_000)
+    }
+
+    static func renderedAlanCover(from imageData: Data, width: CGFloat, height: CGFloat, maxBytes: Int) -> Data? {
+        guard let image = UIImage(data: imageData) else { return nil }
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        format.opaque = true
+        let target = CGSize(width: width, height: height)
+        let rendered = UIGraphicsImageRenderer(size: target, format: format).image { _ in
+            let scale = max(width / max(image.size.width, 1), height / max(image.size.height, 1))
+            let draw = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+            let origin = CGPoint(x: (width - draw.width) / 2, y: (height - draw.height) / 2)
+            image.draw(in: CGRect(origin: origin, size: draw))
+        }
+        var quality: CGFloat = 0.86
+        var jpeg = rendered.jpegData(compressionQuality: quality)
+        while let data = jpeg, data.count > maxBytes, quality > 0.42 {
+            quality -= 0.08
+            jpeg = rendered.jpegData(compressionQuality: quality)
+        }
+        guard let jpeg, jpeg.count <= maxBytes else { return nil }
+        return stripEXIF(from: jpeg)
     }
 
     /// Downscales and recompresses an Alan icon so it stays well within SealedSender packet limits.

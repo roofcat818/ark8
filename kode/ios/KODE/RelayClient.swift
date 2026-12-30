@@ -631,6 +631,34 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         }
     }
 
+    func putAlanCover(id: String, blob: Data) async -> Bool {
+        await withCheckedContinuation { continuation in
+            postJSON(path: "/v1/alan/cover/put", body: ["id": id, "b": blob.base64EncodedString()]) { ok, _ in
+                continuation.resume(returning: ok)
+            }
+        }
+    }
+
+    func getAlanCover(id: String) async -> Data? {
+        await withCheckedContinuation { continuation in
+            postJSON(path: "/v1/alan/cover/get", body: ["id": id]) { ok, json in
+                guard ok, let b64 = json?["b"] as? String else {
+                    continuation.resume(returning: nil)
+                    return
+                }
+                continuation.resume(returning: Data(base64Encoded: b64))
+            }
+        }
+    }
+
+    func dropAlanCover(id: String) async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            postJSON(path: "/v1/alan/cover/drop", body: ["id": id]) { _, _ in
+                continuation.resume()
+            }
+        }
+    }
+
     func getFeed(id: String) async -> Data? {
         await withCheckedContinuation { continuation in
             postJSON(path: "/v1/feed/get", body: ["id": id]) { ok, json in
