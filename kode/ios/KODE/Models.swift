@@ -529,6 +529,8 @@ struct NudgeBurstState: Equatable {
     var spark: Bool = false
     var mistik: Bool = false
     var sparkCharacter: SparkCharacterID? = nil
+    /// Yalnızca gelen Lightning telefon flaşını yakar.
+    var received: Bool = false
 
     var effectiveCharacter: SparkCharacterID? {
         sparkCharacter ?? (mistik ? .mistik : nil)

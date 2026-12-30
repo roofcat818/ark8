@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import AVFoundation
 import KODECore
 
 enum KODESpace {
@@ -1637,6 +1638,169 @@ struct NudgeBurstOverlay: View {
         withAnimation(.easeOut(duration: 1.05)) { sparks = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.05) {
             withAnimation(.easeIn(duration: 0.45)) { flying = true }
+        }
+    }
+}
+
+/// Karakter animasyonunun üstündeki fırtına: çatallı yıldırımlar, flaş, sarsıntı.
+struct LightningStormOverlay: View {
+    @EnvironmentObject var model: AppModel
+    let burst: NudgeBurstState
+    var calmParticles: Bool
+    @State private var started = Date()
+    @State private var shake: CGFloat = 0
+
+    private var tint: Color {
+        burst.effectiveCharacter?.primaryColor ?? Color(hex: "D6E8FF")
+    }
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+            let t = context.date.timeIntervalSince(started)
+            let strike = strikeStrength(t)
+            GeometryReader { geo in
+                ZStack {
+                    LinearGradient(
+                        colors: [Color.black.opacity(0.55), Color.black.opacity(0.08), Color.clear],
+                        startPoint: .top,
+                        endPoint: .center
+                    )
+                    Canvas { canvas, size in
+                        drawBolts(canvas: &canvas, size: size, time: t)
+                        if !calmParticles {
+                            drawRain(canvas: &canvas, size: size, time: t)
+                        }
+                    }
+                    Color.white.opacity(strike * 0.72)
+                }
+                .frame(width: geo.size.width, height: geo.size.height)
+                .offset(x: shake)
+            }
+        }
+        .onAppear {
+            started = Date()
+            runShake()
+            if burst.received { LightningTorch.blink() }
+        }
+        .onDisappear { LightningTorch.off() }
+    }
+
+    private func strikeStrength(_ t: Double) -> Double {
+        var best = 0.0
+        for mark in [0.12, 0.82, 1.52] {
+            let d = t - mark
+            if d >= 0 && d < 0.16 { best = max(best, 1 - d / 0.16) }
+        }
+        return best
+    }
+
+    private func runShake() {
+        for delay in [0.12, 0.82, 1.52] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                withAnimation(.linear(duration: 0.05)) { shake = 7 }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                    withAnimation(.linear(duration: 0.06)) { shake = -5 }
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                    withAnimation(.easeOut(duration: 0.08)) { shake = 0 }
+                }
+            }
+        }
+    }
+
+    private func drawBolts(canvas: inout GraphicsContext, size: CGSize, time: Double) {
+        let marks = [0.12, 0.82, 1.52]
+        for (index, mark) in marks.enumerated() {
+            let age = time - mark
+            guard age >= 0, age < 0.28 else { continue }
+            let fade = 1 - age / 0.28
+            var rng = BoltRNG(seed: UInt64(burst.trigger * 17 + index * 91 + 3))
+            let start = CGPoint(x: size.width * (0.22 + CGFloat(index) * 0.26), y: -8)
+            let path = boltPath(from: start, height: size.height * 0.78, rng: &rng)
+            canvas.stroke(path, with: .color(tint.opacity(0.35 * fade)), style: StrokeStyle(lineWidth: 10, lineCap: .round, lineJoin: .round))
+            canvas.stroke(path, with: .color(Color.white.opacity(0.95 * fade)), style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round))
+        }
+    }
+
+    private func boltPath(from start: CGPoint, height: CGFloat, rng: inout BoltRNG) -> Path {
+        var path = Path()
+        var point = start
+        path.move(to: point)
+        let steps = 9
+        for step in 0..<steps {
+            point.x += rng.signed() * 28
+            point.y += height / CGFloat(steps)
+            path.addLine(to: point)
+            if step == 3 || step == 6 {
+                var branch = point
+                var twig = Path()
+                twig.move(to: branch)
+                for _ in 0..<3 {
+                    branch.x += rng.signed() * 22
+                    branch.y += 16
+                    twig.addLine(to: branch)
+                }
+                path.addPath(twig)
+                path.move(to: point)
+            }
+        }
+        return path
+    }
+
+    private func drawRain(canvas: inout GraphicsContext, size: CGSize, time: Double) {
+        for i in 0..<28 {
+            let x = CGFloat((i * 47) % 100) / 100 * size.width
+            let y = CGFloat((time * 420 + Double(i * 31)).truncatingRemainder(dividingBy: Double(size.height)))
+            var drop = Path()
+            drop.move(to: CGPoint(x: x, y: y))
+            drop.addLine(to: CGPoint(x: x - 3, y: y + 12))
+            canvas.stroke(drop, with: .color(Color.white.opacity(0.28)), lineWidth: 1)
+        }
+    }
+}
+
+private struct BoltRNG {
+    var seed: UInt64
+    mutating func signed() -> CGFloat {
+        seed = seed &* 6364136223846793005 &+ 1
+        let unit = Double(seed % 1000) / 1000
+        return CGFloat(unit * 2 - 1)
+    }
+}
+
+enum LightningTorch {
+    static func blink() {
+        guard UIApplication.shared.applicationState == .active else { return }
+        guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized else { return }
+        guard let device = AVCaptureDevice.default(for: .video), device.hasTorch, device.isTorchAvailable else { return }
+        for (index, delay) in [0.12, 0.82, 1.52].enumerated() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                set(device, on: true)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                    set(device, on: false)
+                    if index == 2 { off() }
+                }
+            }
+        }
+    }
+
+    static func off() {
+        guard let device = AVCaptureDevice.default(for: .video), device.hasTorch else { return }
+        set(device, on: false)
+    }
+
+    private static func set(_ device: AVCaptureDevice, on: Bool) {
+        guard device.isTorchAvailable || !on else { return }
+        do {
+            try device.lockForConfiguration()
+            if on, device.isTorchModeSupported(.on) {
+                try device.setTorchModeOn(level: 1)
+            } else if device.isTorchModeSupported(.off) {
+                device.torchMode = .off
+            }
+            device.unlockForConfiguration()
+        } catch {
+            device.unlockForConfiguration()
         }
     }
 }

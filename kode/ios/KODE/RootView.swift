@@ -98,10 +98,15 @@ struct RootView: View {
                     }
             }
 
-            if let burst = model.nudgeBurst, burst.spark {
-                NudgeBurstOverlay(burst: burst)
-                    .allowsHitTesting(false)
-                    .ignoresSafeArea()
+            if let burst = model.nudgeBurst {
+                ZStack {
+                    if burst.spark {
+                        NudgeBurstOverlay(burst: burst)
+                    }
+                    LightningStormOverlay(burst: burst, calmParticles: model.pausesAmbientMotion)
+                }
+                .allowsHitTesting(false)
+                .ignoresSafeArea()
             }
 
             if let toast = model.toast {

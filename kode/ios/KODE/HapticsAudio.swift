@@ -87,6 +87,25 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
         playEffectSound("fx-nudge")
     }
 
+    func playThunder() {
+        playEffectSound("fx-thunder")
+    }
+
+    /// Her çakmada ağır darbe, ardından kısa gümbürtü.
+    func thunderStrikes() {
+        guard KODEHaptics.enabled else { return }
+        for (index, delay) in [0.12, 0.82, 1.52].enumerated() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                let hit = UIImpactFeedbackGenerator(style: .heavy)
+                hit.impactOccurred(intensity: 1)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                    let rumble = UIImpactFeedbackGenerator(style: .rigid)
+                    rumble.impactOccurred(intensity: index == 2 ? 0.7 : 0.9)
+                }
+            }
+        }
+    }
+
     func playMistikEffectSound() {
         playEffectSound("fx-mistik")
     }

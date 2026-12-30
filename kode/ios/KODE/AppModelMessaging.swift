@@ -959,7 +959,7 @@ extension AppModel {
         }
     }
 
-    private func playClassicNudge(spark: Bool, mistik: Bool = false, character: SparkCharacterID? = nil, from contact: Contact? = nil) {
+    private func playClassicNudge(spark: Bool, mistik: Bool = false, character: SparkCharacterID? = nil, from contact: Contact? = nil, received: Bool = false) {
         let effectiveChar = character ?? (mistik ? .mistik : nil)
         let chatMuted = contact.map { isChatMuted($0.id) || isNudgeMuted($0.id) } ?? false
         if let ch = effectiveChar {
@@ -989,11 +989,15 @@ extension AppModel {
                 self.nudgeShake = false
             }
         }
-        guard (spark || effectiveChar != nil), let contact else {
+        guard let contact else {
             nudgeBurst = nil
             return
         }
-        let duration: TimeInterval = effectiveChar != nil ? 2.25 : 1.7
+        let duration: TimeInterval = 2.55
+        if !chatMuted {
+            haptics.playThunder()
+        }
+        haptics.thunderStrikes()
         let shownSender: String
         if let ch = effectiveChar {
             shownSender = contact.id != kodeID ? contact.shownName : (profile.displayName.isEmpty ? ch.displayName : profile.displayName)
@@ -1004,9 +1008,10 @@ extension AppModel {
             contactID: contact.id,
             name: shownSender,
             trigger: (nudgeBurst?.trigger ?? 0) + 1,
-            spark: true,
+            spark: spark || effectiveChar != nil,
             mistik: effectiveChar == .mistik,
-            sparkCharacter: effectiveChar
+            sparkCharacter: effectiveChar,
+            received: received
         )
         let currentTrigger = nudgeBurst?.trigger
         DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak self] in
@@ -1018,7 +1023,7 @@ extension AppModel {
 
     private func playNudgeBurst(from contact: Contact) {
         let ch = sparkCharacterAvatar(contact: contact)
-        playClassicNudge(spark: usesSparkAvatar(contact: contact), mistik: ch == .mistik, character: ch, from: contact)
+        playClassicNudge(spark: usesSparkAvatar(contact: contact), mistik: ch == .mistik, character: ch, from: contact, received: true)
     }
 
     /// Sender sees the same Spark Lightning show the receiver gets, using the local avatar.

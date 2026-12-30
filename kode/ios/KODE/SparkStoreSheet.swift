@@ -777,14 +777,21 @@ Alan Arması: \(ch.alanEmblemTitle)
                             model.haptics.sparkCharacterNudgeBurst(ch)
                             model.haptics.playSparkCharacterNudgeSound(ch)
                         }
+                        model.haptics.playThunder()
+                        model.haptics.thunderStrikes()
                         model.nudgeBurst = NudgeBurstState(
                             contactID: model.kodeID,
                             name: model.ownFeedAuthorName(),
                             trigger: (model.nudgeBurst?.trigger ?? 0) + 1,
                             spark: true,
                             mistik: ch == .mistik,
-                            sparkCharacter: ch
+                            sparkCharacter: ch,
+                            received: false
                         )
+                        let trigger = model.nudgeBurst?.trigger
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 2.55) {
+                            if model.nudgeBurst?.trigger == trigger { model.nudgeBurst = nil }
+                        }
                     } label: {
                         Label("Lightning", systemImage: "bolt.fill")
                             .lineLimit(1)

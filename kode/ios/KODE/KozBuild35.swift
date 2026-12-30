@@ -570,9 +570,11 @@ struct SparkPackDetailSheet: View {
                                 KozButton(title: "Lightning'i önizle", icon: "bolt.fill", ghost: true, expand: true) {
                                     model.haptics.sparkCharacterNudgeBurst(character)
                                     model.haptics.playSparkCharacterNudgeSound(character)
-                                    let next = NudgeBurstState(contactID: model.kodeID, name: model.ownFeedAuthorName(), trigger: (burst?.trigger ?? 0) + 1, spark: true, mistik: character == .mistik, sparkCharacter: character)
+                                    model.haptics.playThunder()
+                                    model.haptics.thunderStrikes()
+                                    let next = NudgeBurstState(contactID: model.kodeID, name: model.ownFeedAuthorName(), trigger: (burst?.trigger ?? 0) + 1, spark: true, mistik: character == .mistik, sparkCharacter: character, received: false)
                                     burst = next
-                                    DispatchQueue.main.asyncAfter(deadline: .now() + 2.25) {
+                                    DispatchQueue.main.asyncAfter(deadline: .now() + 2.55) {
                                         if burst?.trigger == next.trigger { burst = nil }
                                     }
                                 }
@@ -584,9 +586,12 @@ struct SparkPackDetailSheet: View {
                 footer
             }
             if let burst {
-                NudgeBurstOverlay(burst: burst)
-                    .id(burst.trigger)
-                    .allowsHitTesting(false)
+                ZStack {
+                    NudgeBurstOverlay(burst: burst)
+                    LightningStormOverlay(burst: burst, calmParticles: model.pausesAmbientMotion)
+                }
+                .id(burst.trigger)
+                .allowsHitTesting(false)
             }
         }
         .overlay(alignment: .topTrailing) {
