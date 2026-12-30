@@ -2476,7 +2476,12 @@ extension AppModel {
         if let alanID = CallChrome.alanRoomIDs(from: threadID)?.alanID {
             maybeAlanAutoReply(text: text, messageID: messageID, alanID: alanID, senderID: senderID)
         }
-        let meta = GroupSenderMeta(senderID: senderID ?? "", senderName: resolved.kodi ? AlanKodi.botName : resolvedName, alanKodi: resolved.kodi ? true : nil, alanLightning: kind == "alanLightning" ? true : nil)
+        var meta = GroupSenderMeta(senderID: senderID ?? "", senderName: resolved.kodi ? AlanKodi.botName : resolvedName, alanKodi: resolved.kodi ? true : nil, alanLightning: kind == "alanLightning" ? true : nil)
+        if messageID.hasPrefix("kodi-intro:") {
+            meta.alanKodi = true
+            meta.kodiScope = "intro"
+            meta.senderName = AlanKodi.botName
+        }
         messages.append(hydrateMediaMessage(ChatMessage(
             id: messageID,
             contactID: threadID,

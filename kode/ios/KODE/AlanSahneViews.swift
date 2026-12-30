@@ -99,7 +99,14 @@ struct AlanCanliSahneView: View {
             }
         }
         .kodeTabRoot()
-        .onAppear { syncSelection() }
+        .onAppear {
+            syncSelection()
+            if let id = model.pendingAlanInviteID {
+                selectedAlanID = id
+                showInvite = true
+                model.pendingAlanInviteID = nil
+            }
+        }
         .onChange(of: model.alanlar.map(\.id)) { old, new in
             syncSelection()
             if let added = new.first(where: { !old.contains($0) }), !old.isEmpty {
@@ -124,6 +131,12 @@ struct AlanCanliSahneView: View {
         .onChange(of: model.pendingOpenAlanID) { _, id in
             if let id { selectedAlanID = id }
         }
+        .onChange(of: model.pendingAlanInviteID) { _, id in
+            guard let id, id == selectedAlanID || selectedAlanID == nil else { return }
+            selectedAlanID = id
+            showInvite = true
+            model.pendingAlanInviteID = nil
+        }
         .onChange(of: model.pendingOpenRoomID) { _, id in
             if let id { selectedRoomID = id }
         }
@@ -147,6 +160,10 @@ struct AlanCanliSahneView: View {
             if model.pendingAlanSettingsID == id {
                 showOverview = true
                 model.pendingAlanSettingsID = nil
+            }
+            if model.pendingAlanInviteID == id {
+                showInvite = true
+                model.pendingAlanInviteID = nil
             }
         }
         .task {

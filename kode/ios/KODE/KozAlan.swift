@@ -102,6 +102,7 @@ struct KozAlanInviteView: View {
             header
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
+                    alanKodiInviteRow
                     banner
                     friendsSection
                     otherWays
@@ -162,6 +163,59 @@ struct KozAlanInviteView: View {
         }
         .padding(12)
         .kozCard(radius: 18, folded: true, stroke: Koz.water.opacity(0.4))
+    }
+
+    @ViewBuilder
+    private var alanKodiInviteRow: some View {
+        if model.canInviteAlanKodi(live) {
+            let joined = model.alanKodiEnabled(live.id)
+            Button {
+                guard !joined else { return }
+                KODEHaptics.selection()
+                model.inviteAlanKodi(live)
+            } label: {
+                HStack(spacing: 12) {
+                    KodeBotAvatar(size: 40)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(AlanKodi.botName)
+                                .font(KozFont.body(14.5, weight: .semibold))
+                                .foregroundStyle(Koz.paper)
+                            Text(AlanKodi.botLabel)
+                                .font(KozFont.mono(8.5, weight: .semibold))
+                                .foregroundStyle(Koz.apricot)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 2)
+                                .background(Capsule().fill(Koz.ember.opacity(0.16)))
+                        }
+                        Text(joined ? "Bu Alan'da ekli" : "Davet edilince hemen katılır")
+                            .font(KozFont.body(12, relativeTo: .caption))
+                            .foregroundStyle(Koz.muted)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 6)
+                    Text(joined ? "Eklendi" : "Davet et")
+                        .font(KozFont.body(12, weight: .bold, relativeTo: .caption))
+                        .foregroundStyle(joined ? Koz.muted : Koz.onEmber)
+                        .padding(.horizontal, 10)
+                        .frame(height: 32)
+                        .background(
+                            Capsule().fill(joined ? Koz.surface : Koz.ember)
+                        )
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(joined)
+            .opacity(joined ? 0.7 : 1)
+            .kozCard(radius: 20)
+            .accessibilityLabel(joined ? "Alan Kodi, bot. Bu Alan'da ekli" : "Alan Kodi, bot. Davet et")
+            .accessibilityHint(joined ? "Alan Kodi zaten katıldı" : "Alan Kodi hemen katılır")
+            .accessibilityAddTraits(joined ? [] : .isButton)
+        }
     }
 
     @ViewBuilder

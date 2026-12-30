@@ -2122,9 +2122,7 @@ extension AlanSettingsView {
             KODEGroupedCard(title: "Alan Kodi") {
                 VStack(alignment: .leading, spacing: 10) {
                     if isAdmin, !model.alanKodiEnabled(alan.id) {
-                        Button("Alan Kodi ekle") { model.setAlanKodiEnabled(alan, on: true) }
-                            .font(.subheadline.weight(.semibold))
-                        Text("Eklenince üye listesinde BOT olarak görünür. Yönetici ve moderatör kendi özel panelinden komut verir.")
+                        Text("Alan Kodi, Davet et listesinden eklenir. Eklenince üye listesinde BOT olarak görünür.")
                             .font(.caption)
                             .foregroundStyle(model.palette.secondary)
                     } else if model.alanKodiEnabled(alan.id) {

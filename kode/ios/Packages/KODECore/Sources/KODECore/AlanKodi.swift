@@ -12,6 +12,18 @@ public enum AlanKodi {
     /// Removal stays in the code path and is rejected until this is turned on.
     public static let removalEnabled = false
 
+    public static func introMessageID(alanID: String, join: Int) -> String {
+        "kodi-intro:\(alanID):\(join)"
+    }
+
+    public static func introCardText(alanName: String) -> String {
+        let place = alanName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if place.isEmpty {
+            return "Alan Kodi katıldı.\nKomutlar için /yardim yaz."
+        }
+        return "Alan Kodi \(place)\(dativeSuffix(place)) katıldı.\nKomutlar için /yardim yaz."
+    }
+
     public enum Command: Equatable, Sendable {
         case help
         case welcomeShow

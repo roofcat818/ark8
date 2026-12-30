@@ -37,6 +37,101 @@ final class AlanKodiChatTests: XCTestCase {
     }
 
     @MainActor
+    func testOnlyAdminCanInviteAlanKodi() {
+        let model = AppModel()
+        clearAlanKodiInviteDefaults(alanID: "alan-kodi-invite-perm")
+        let room = KodeAlanRoom(id: "room-genel", name: "genel", kind: "text")
+        var alan = KodeAlan(
+            id: "alan-kodi-invite-perm",
+            name: "Kıyı Alanı",
+            key: Data(repeating: 2, count: 32),
+            inviteCode: "kiyi",
+            members: [GroupMember(id: model.kodeID, role: .member, displayName: "Deniz", signingPub: model.identity.publicIdentity.signing)],
+            rooms: [room],
+            createdAt: Date()
+        )
+        model.alanlar = [alan]
+        XCTAssertFalse(model.canInviteAlanKodi(alan))
+        model.inviteAlanKodi(alan)
+        XCTAssertFalse(model.alanKodiEnabled(alan.id))
+        XCTAssertTrue(model.alanKodiIntroCards(alanID: alan.id).isEmpty)
+
+        alan.members = [GroupMember(id: model.kodeID, role: .moderator, displayName: "Deniz", signingPub: model.identity.publicIdentity.signing)]
+        model.alanlar = [alan]
+        XCTAssertFalse(model.canInviteAlanKodi(alan))
+        model.inviteAlanKodi(alan)
+        XCTAssertFalse(model.alanKodiEnabled(alan.id))
+
+        alan.members = [GroupMember(id: model.kodeID, role: .admin, displayName: "Kaan", signingPub: model.identity.publicIdentity.signing)]
+        model.alanlar = [alan]
+        XCTAssertTrue(model.canInviteAlanKodi(alan))
+        model.inviteAlanKodi(alan)
+        XCTAssertTrue(model.alanKodiEnabled(alan.id))
+        XCTAssertEqual(model.alanKodiIntroCards(alanID: alan.id).count, 1)
+        clearAlanKodiInviteDefaults(alanID: alan.id)
+    }
+
+    @MainActor
+    func testDuplicateAlanKodiInviteDoesNotJoinTwice() {
+        let model = AppModel()
+        let alan = makeInviteAlan(model: model, id: "alan-kodi-invite-dup")
+        clearAlanKodiInviteDefaults(alanID: alan.id)
+        model.alanlar = [alan]
+        model.inviteAlanKodi(alan)
+        model.inviteAlanKodi(alan)
+        model.setAlanKodiEnabled(alan, on: true)
+        XCTAssertTrue(model.alanKodiEnabled(alan.id))
+        XCTAssertEqual(model.alanKodiIntroCards(alanID: alan.id).count, 1)
+        clearAlanKodiInviteDefaults(alanID: alan.id)
+    }
+
+    @MainActor
+    func testAlanKodiIntroCardIsPostedOncePerJoin() {
+        let model = AppModel()
+        let alan = makeInviteAlan(model: model, id: "alan-kodi-invite-intro")
+        clearAlanKodiInviteDefaults(alanID: alan.id)
+        model.alanlar = [alan]
+        model.inviteAlanKodi(alan)
+        let first = model.alanKodiIntroCards(alanID: alan.id)
+        XCTAssertEqual(first.count, 1)
+        XCTAssertEqual(first[0].id, AlanKodi.introMessageID(alanID: alan.id, join: 1))
+        XCTAssertTrue(first[0].text.contains("Alan Kodi"))
+        XCTAssertEqual(model.alanKodiMeta(first[0])?.kodiScope, "intro")
+
+        model.applyAlanKodiSet(alan, on: true, welcome: nil)
+        model.applyAlanKodiNotices([])
+        XCTAssertEqual(model.alanKodiIntroCards(alanID: alan.id).count, 1)
+
+        let relaunched = AppModel()
+        relaunched.alanlar = [alan]
+        relaunched.messages = model.messages
+        relaunched.alanKodiOn = model.alanKodiOn
+        relaunched.applyAlanKodiSet(alan, on: true, welcome: nil)
+        XCTAssertEqual(relaunched.alanKodiIntroCards(alanID: alan.id).count, 1)
+        clearAlanKodiInviteDefaults(alanID: alan.id)
+    }
+
+    @MainActor
+    func testAlanKodiReinviteAfterRemovalPostsANewIntro() {
+        let model = AppModel()
+        let alan = makeInviteAlan(model: model, id: "alan-kodi-invite-rejoin")
+        clearAlanKodiInviteDefaults(alanID: alan.id)
+        model.alanlar = [alan]
+        model.inviteAlanKodi(alan)
+        XCTAssertEqual(model.alanKodiIntroCards(alanID: alan.id).count, 1)
+
+        model.alanKodiOn[alan.id] = false
+        model.inviteAlanKodi(alan)
+        let cards = model.alanKodiIntroCards(alanID: alan.id)
+        XCTAssertEqual(cards.count, 2)
+        XCTAssertEqual(Set(cards.map(\.id)), [
+            AlanKodi.introMessageID(alanID: alan.id, join: 1),
+            AlanKodi.introMessageID(alanID: alan.id, join: 2),
+        ])
+        clearAlanKodiInviteDefaults(alanID: alan.id)
+    }
+
+    @MainActor
     func testWelcomeWaitsForMemberNameAndDoesNotDuplicate() {
         let model = AppModel()
         UserDefaults.standard.removeObject(forKey: "kode.alanKodi.seen")
@@ -320,6 +415,24 @@ final class AlanKodiChatTests: XCTestCase {
         try ingest(id: "unseated", targets: [me], created: Date().timeIntervalSince1970, signature: nil, lightningSig: nil)
         XCTAssertEqual(model.messages.filter { $0.id == "unseated" }.count, 1)
         XCTAssertNil(model.nudgeBurst)
+    }
+
+    @MainActor
+    private func makeInviteAlan(model: AppModel, id: String) -> KodeAlan {
+        KodeAlan(
+            id: id,
+            name: "Kıyı Alanı",
+            key: Data(repeating: 6, count: 32),
+            inviteCode: "kiyi",
+            members: [GroupMember(id: model.kodeID, role: .admin, displayName: "Kaan", signingPub: model.identity.publicIdentity.signing)],
+            rooms: [KodeAlanRoom(id: "room-genel", name: "genel", kind: "text")],
+            createdAt: Date()
+        )
+    }
+
+    private func clearAlanKodiInviteDefaults(alanID: String) {
+        UserDefaults.standard.removeObject(forKey: "kode.alanKodi.joinSeq.\(alanID)")
+        UserDefaults.standard.removeObject(forKey: "kode.alanKodi.introPosted.\(alanID)")
     }
 
     private func signAlanWire(messageID: String, senderID: String, senderName: String, text: String, kind: String, key: Curve25519.Signing.PrivateKey) throws -> Data {

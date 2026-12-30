@@ -13,6 +13,12 @@ final class AlanKodiTests: XCTestCase {
         XCTAssertNil(SparkHelper.canonicalCommand("/sustur"))
     }
 
+    func testIntroCardNamesTheAlanOncePerJoin() {
+        XCTAssertEqual(AlanKodi.introMessageID(alanID: "alan-1", join: 2), "kodi-intro:alan-1:2")
+        XCTAssertTrue(AlanKodi.introCardText(alanName: "Kod Ekibi").contains("Kod Ekibi"))
+        XCTAssertTrue(AlanKodi.introCardText(alanName: "Kod Ekibi").contains("/yardim"))
+    }
+
     func testWelcomeMentionsTheNewcomer() {
         XCTAssertEqual(AlanKodi.renderWelcome("", name: "Ece"), "Hoş geldin @Ece!")
         XCTAssertEqual(AlanKodi.renderWelcome("Selam {ad}", name: "Ece"), "Selam @Ece")

@@ -57,7 +57,7 @@ extension AppModel {
 
     func showsAlanKodiCard(_ message: ChatMessage, alan: KodeAlan) -> Bool {
         let meta = alanKodiMeta(message)
-        let local = meta?.kodiScope == "welcome" || meta?.kodiScope == "private"
+        let local = meta?.kodiScope == "welcome" || meta?.kodiScope == "private" || meta?.kodiScope == "intro"
         let staff = alan.members.first(where: { $0.id == (meta?.senderID ?? "") })?.role.canModerateAlan == true
         return AlanKodi.showsCard(localOnly: local, claimedKodi: meta?.alanKodi == true, senderIsStaff: staff)
     }
@@ -96,6 +96,22 @@ extension AppModel {
         alanKodiLogs[alanID] ?? []
     }
 
+    func canInviteAlanKodi(_ alan: KodeAlan) -> Bool {
+        alan.canAdminister(kodeID)
+    }
+
+    func inviteAlanKodi(_ alan: KodeAlan) {
+        guard canInviteAlanKodi(alan) else {
+            toast = "Alan Kodi'yi yalnızca yönetici ekleyebilir"
+            return
+        }
+        if alanKodiEnabled(alan.id) {
+            toast = "Alan Kodi zaten bu Alan'da"
+            return
+        }
+        setAlanKodiEnabled(alan, on: true)
+    }
+
     func setAlanKodiEnabled(_ alan: KodeAlan, on: Bool) {
         guard alan.canAdminister(kodeID) else {
             toast = "Alan Kodi'yi yalnızca yönetici ekleyebilir"
@@ -105,17 +121,108 @@ extension AppModel {
             toast = "Alan Kodi kaldırma şimdilik kapalı"
             return
         }
+        if on, alanKodiEnabled(alan.id) {
+            toast = "Alan Kodi zaten bu Alan'da"
+            return
+        }
+        if on { pendingAlanKodiIntroIDs.insert(alan.id) }
+        if alanKodiUsesLocalApply {
+            applyAlanKodiSet(alan, on: on, welcome: nil)
+            return
+        }
         relay.alanKodi(id: alan.id, action: "set", on: on, welcome: nil) { [weak self] ok, json in
             guard let self else { return }
             guard ok else {
+                self.pendingAlanKodiIntroIDs.remove(alan.id)
                 self.toast = "Alan Kodi güncellenemedi"
                 return
             }
-            self.alanKodiOn[alan.id] = (json?["on"] as? Bool) ?? on
-            if let welcome = json?["welcome"] as? String { self.alanKodiWelcomes[alan.id] = welcome }
-            self.toast = on ? "Alan Kodi eklendi" : (AlanKodi.removalEnabled ? "Alan Kodi kaldırıldı" : "Alan Kodi kaldırma şimdilik kapalı")
+            let enabled = (json?["on"] as? Bool) ?? on
+            let welcome = json?["welcome"] as? String
+            self.applyAlanKodiSet(alan, on: enabled, welcome: welcome)
             self.syncAlanKodi()
         }
+    }
+
+    /// Applies a confirmed Kodi on/off change. Only the inviting device posts the intro card.
+    func applyAlanKodiSet(_ alan: KodeAlan, on: Bool, welcome: String?) {
+        alanKodiOn[alan.id] = on
+        if let welcome { alanKodiWelcomes[alan.id] = welcome }
+        toast = on ? "Alan Kodi eklendi" : (AlanKodi.removalEnabled ? "Alan Kodi kaldırıldı" : "Alan Kodi kaldırma şimdilik kapalı")
+        if on, pendingAlanKodiIntroIDs.remove(alan.id) != nil {
+            postAlanKodiIntro(alan, join: nextAlanKodiJoin(alan.id))
+        }
+        if !on {
+            pendingAlanKodiIntroIDs.remove(alan.id)
+            clearAlanKodiIntroPost(alan.id)
+        }
+    }
+
+    func alanKodiIntroCards(alanID: String) -> [ChatMessage] {
+        messages.filter { message in
+            guard message.id.hasPrefix("kodi-intro:\(alanID):") else { return false }
+            return alanKodiMeta(message)?.kodiScope == "intro" || alanKodiMeta(message)?.alanKodi == true
+        }
+    }
+
+    private var alanKodiUsesLocalApply: Bool {
+        NSClassFromString("XCTestCase") != nil
+            || ProcessInfo.processInfo.arguments.contains("-KODEAlanDemo")
+            || ProcessInfo.processInfo.arguments.contains("-KODEAlanChatDemo")
+            || ProcessInfo.processInfo.arguments.contains("-KODEAlanInviteDemo")
+            || ProcessInfo.processInfo.arguments.contains("-KODEAlanKodiIntroDemo")
+    }
+
+    private func postAlanKodiIntro(_ alan: KodeAlan, join: Int) {
+        let messageID = AlanKodi.introMessageID(alanID: alan.id, join: join)
+        if messages.contains(where: { $0.id == messageID }) {
+            rememberAlanKodiIntroPost(alan.id, join: join)
+            return
+        }
+        if alanKodiIntroPostedJoin(alan.id) >= join { return }
+        guard let room = alan.chatRooms.first ?? alan.rooms.first else { return }
+        let text = AlanKodi.introCardText(alanName: alan.name)
+        sendThreadPayload(
+            threadID: CallChrome.alanRoomContactID(alanID: alan.id, roomID: room.id),
+            mailbox: alanRoomMailbox(alan: alan, roomID: room.id),
+            key: GroupCrypto.alanRoomKey(alanKey: alan.key, roomID: room.id),
+            retention: room.retention,
+            text: text,
+            replyTo: nil,
+            kind: "alanKodi",
+            alanID: alan.id,
+            roomID: room.id,
+            customMessageID: messageID,
+            alanKodi: true
+        )
+        if let index = messages.firstIndex(where: { $0.id == messageID }) {
+            var meta = alanKodiMeta(messages[index]) ?? GroupSenderMeta(senderID: kodeID, senderName: AlanKodi.botName, alanKodi: true)
+            meta.alanKodi = true
+            meta.kodiScope = "intro"
+            meta.senderName = AlanKodi.botName
+            messages[index].payloadJSON = (try? JSONEncoder().encode(meta)).flatMap { String(data: $0, encoding: .utf8) }
+            persist()
+        }
+        rememberAlanKodiIntroPost(alan.id, join: join)
+    }
+
+    private func nextAlanKodiJoin(_ alanID: String) -> Int {
+        let key = "kode.alanKodi.joinSeq.\(alanID)"
+        let next = UserDefaults.standard.integer(forKey: key) + 1
+        UserDefaults.standard.set(next, forKey: key)
+        return next
+    }
+
+    private func alanKodiIntroPostedJoin(_ alanID: String) -> Int {
+        UserDefaults.standard.integer(forKey: "kode.alanKodi.introPosted.\(alanID)")
+    }
+
+    private func rememberAlanKodiIntroPost(_ alanID: String, join: Int) {
+        UserDefaults.standard.set(join, forKey: "kode.alanKodi.introPosted.\(alanID)")
+    }
+
+    private func clearAlanKodiIntroPost(_ alanID: String) {
+        UserDefaults.standard.removeObject(forKey: "kode.alanKodi.introPosted.\(alanID)")
     }
 
     func syncAlanKodi() {

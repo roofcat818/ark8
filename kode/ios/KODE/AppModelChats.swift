@@ -212,8 +212,15 @@ extension AppModel {
             if ProcessInfo.processInfo.arguments.contains("-KODEAlanSettingsDemo") {
                 pendingAlanSettingsID = pendingOpenAlanID
             }
+            if ProcessInfo.processInfo.arguments.contains("-KODEAlanInviteDemo") {
+                pendingAlanInviteID = pendingOpenAlanID
+            }
             if let alan = alanlar.first(where: { $0.name == "Kod Ekibi" }) {
                 seedAlanKodiScreenshotCards(alan: alan, thread: CallChrome.alanRoomContactID(alanID: alan.id, roomID: "room-genel"), now: Date())
+                if ProcessInfo.processInfo.arguments.contains("-KODEAlanKodiIntroDemo") {
+                    seedAlanKodiIntroCard(alan: alan, thread: CallChrome.alanRoomContactID(alanID: alan.id, roomID: "room-genel"), now: Date())
+                    pendingOpenRoomID = "room-genel"
+                }
             }
             return
         }
@@ -295,11 +302,43 @@ extension AppModel {
         if ProcessInfo.processInfo.arguments.contains("-KODEAlanSettingsDemo") {
             pendingAlanSettingsID = alan.id
         }
+        if ProcessInfo.processInfo.arguments.contains("-KODEAlanInviteDemo") {
+            pendingAlanInviteID = alan.id
+        }
         persist()
         seedAlanKodiScreenshotCards(alan: alan, thread: thread, now: now)
+        if ProcessInfo.processInfo.arguments.contains("-KODEAlanKodiIntroDemo") {
+            seedAlanKodiIntroCard(alan: alan, thread: thread, now: now)
+            pendingOpenRoomID = "room-genel"
+        }
+    }
+
+    func seedAlanKodiIntroCard(alan: KodeAlan, thread: String, now: Date) {
+        alanKodiOn[alan.id] = true
+        let messageID = AlanKodi.introMessageID(alanID: alan.id, join: 1)
+        if messages.contains(where: { $0.id == messageID }) { return }
+        let intro = GroupSenderMeta(senderID: AlanKodi.memberID, senderName: AlanKodi.botName, alanKodi: true, kodiScope: "intro")
+        messages.append(ChatMessage(
+            id: messageID,
+            contactID: thread,
+            kind: .text,
+            text: AlanKodi.introCardText(alanName: alan.name),
+            audioFile: nil, mediaFile: nil, outgoing: false,
+            createdAt: now.addingTimeInterval(-30),
+            expiresAt: now.addingTimeInterval(20 * 3600),
+            status: .delivered, replyTo: nil, reaction: nil, listened: true, collapsed: false,
+            payloadJSON: (try? JSONEncoder().encode(intro)).flatMap { String(data: $0, encoding: .utf8) }
+        ))
     }
 
     func seedAlanKodiScreenshotCards(alan: KodeAlan, thread: String, now: Date) {
+        let inviteOnly = ProcessInfo.processInfo.arguments.contains("-KODEAlanInviteDemo")
+            && !ProcessInfo.processInfo.arguments.contains("-KODEAlanChatDemo")
+            && !ProcessInfo.processInfo.arguments.contains("-KODEAlanKodiIntroDemo")
+        if inviteOnly {
+            alanKodiOn[alan.id] = false
+            return
+        }
         alanKodiOn[alan.id] = true
         if ProcessInfo.processInfo.arguments.contains("-KODEThemePaper") {
             settings.theme = .paper

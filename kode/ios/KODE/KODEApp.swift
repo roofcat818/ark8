@@ -187,7 +187,9 @@ struct KODEApp: App {
                     }
                     if ProcessInfo.processInfo.arguments.contains("-KODEAlanDemo")
                         || ProcessInfo.processInfo.arguments.contains("-KODEAlanChatDemo")
-                        || ProcessInfo.processInfo.arguments.contains("-KODEAlanSettingsDemo") {
+                        || ProcessInfo.processInfo.arguments.contains("-KODEAlanSettingsDemo")
+                        || ProcessInfo.processInfo.arguments.contains("-KODEAlanInviteDemo")
+                        || ProcessInfo.processInfo.arguments.contains("-KODEAlanKodiIntroDemo") {
                         model.ensureAlanScreenshotDemo()
                     }
                     if ProcessInfo.processInfo.arguments.contains("-KODEDestroyDemo") {
