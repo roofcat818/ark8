@@ -100,6 +100,18 @@ final class SpotifyAuth: NSObject, ASWebAuthenticationPresentationContextProvidi
         onTokensChanged?()
     }
 
+    /// Access token for friends. The refresh token never leaves this device.
+    func shareableAccess() -> (token: String, expiry: Double)? {
+        guard isLinked, let token = accessToken(), !token.isEmpty else { return nil }
+        let expiry = read("spotify.expiry").flatMap { String(data: $0, encoding: .utf8) }.flatMap(Double.init) ?? 0
+        guard expiry > Date().timeIntervalSince1970 + 30 else { return nil }
+        return (token, expiry)
+    }
+
+    func currentlyPlaying(accessToken token: String) async -> SpotifyPlaybackParse.Outcome {
+        await playback(token: token)
+    }
+
     func currentlyPlaying() async -> SpotifyPlaybackParse.Outcome {
         guard KodeSpotifyConfig.isConfigured, isLinked else { return .idle }
         if needsRefresh { _ = await refreshIfNeeded() }

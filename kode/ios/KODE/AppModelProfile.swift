@@ -230,7 +230,16 @@ extension AppModel {
             hideLastSeen: settings.hideLastSeen,
             ownedSparkItems: ownedSparkItems
         )
-        guard let data = try? JSONEncoder().encode(shared) else { return }
+        var outgoing = shared
+        if settings.spotifyFriendRefresh,
+           settings.nowPlayingSource == "spotify",
+           !settings.hideNowPlaying,
+           settings.shareAbout,
+           let grant = SpotifyAuth.shared.shareableAccess() {
+            outgoing.spotifyAccess = grant.token
+            outgoing.spotifyAccessExpiry = grant.expiry
+        }
+        guard let data = try? JSONEncoder().encode(outgoing) else { return }
         for contact in contacts where !contact.blocked {
             // Routine presence stays ephemeral so a long-offline mailbox is not filled with profile cards.
             // A forced card is stored once, so someone coming back still learns the latest presence.
@@ -377,6 +386,11 @@ extension AppModel {
             }
             contact.statusText = contact.presenceLine
             contact.nowPlaying = shared.nowPlaying
+            if let token = shared.spotifyAccess, let expiry = shared.spotifyAccessExpiry, expiry > Date().timeIntervalSince1970 {
+                friendSpotifyAccess[contact.id] = (token, expiry)
+            } else if shared.nowPlaying == nil || shared.spotifyAccess == nil {
+                friendSpotifyAccess[contact.id] = nil
+            }
             if settings.hideLastSeen {
                 contact.lastSeenAt = nil
             } else if let stamp = shared.lastSeen {

@@ -811,6 +811,13 @@ struct NowPlayingSettings: View {
             }
             if KodeSpotifyConfig.isConfigured {
                 if SpotifyAuth.shared.isLinked {
+                    Toggle("Arkadaşlar Spotify durumunu yenilesin", isOn: Binding(
+                        get: { model.settings.spotifyFriendRefresh },
+                        set: { value in
+                            model.updateSettings { $0.spotifyFriendRefresh = value }
+                            model.broadcastProfile(force: true)
+                        }
+                    ))
                     Button("Bağlantıyı kes") {
                         SpotifyAuth.shared.disconnect()
                         model.updateSettings { $0.nowPlayingSource = "off" }

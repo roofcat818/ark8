@@ -143,6 +143,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var alanKodiBans: [String: [String]] = [:]
     @Published var alanKodiMutes: [String: [String: Double]] = [:]
     @Published var alanKodiSaved: [String: [AlanKodiSavedItem]] = [:]
+    /// In-memory only. Friend Spotify access tokens are never written to the vault.
+    var friendSpotifyAccess: [String: (token: String, expiry: Double)] = [:]
     var alanKodiSavedDeletedIDs: [String] = []
     @Published var alanKodiPlay: [String: AlanKodiPlayState] = [:]
     @Published var pendingSettingsRoute: String?
@@ -875,6 +877,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 self.flushPersist()
                 if self.callScreenOn { ScreenShareIPC.beatHeartbeat() }
                 self.syncBackupInBackground()
+                self.nowPlayingManager.flushBeforeSuspend()
                 if self.settings.hideAppSwitcher { self.switcherShield = true }
             }
         }
@@ -896,6 +899,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 self.flushOutbox()
                 self.retryFailedSends()
                 self.broadcastProfile(force: true)
+                self.nowPlayingManager.refreshSoon()
                 self.retryPendingInvites()
                 guard self.enteredBackground else { return }
                 self.enteredBackground = false

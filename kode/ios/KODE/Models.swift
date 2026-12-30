@@ -955,6 +955,8 @@ struct KODESettings: Codable, Equatable {
     var shareAvatar: Bool = true
     var shareAbout: Bool = true
     var hideNowPlaying: Bool = false
+    /// Lets friends refresh this account's Spotify status with a short-lived access token.
+    var spotifyFriendRefresh: Bool = false
     var nowPlayingSource: String = "off"
     var lastFmUsername: String = ""
     var spotifyClientID: String = ""
@@ -999,7 +1001,7 @@ struct KODESettings: Codable, Equatable {
         case theme, accentHex, language, biometricLock, pinLock, lockTimeout
         case hideAppSwitcher, screenshotAlerts, readReceipts, hideLastSeen, typingIndicator
         case linkPreviews, mediaAutoDownload, radioAutoPlay, notifyLikes, notifyMentions, cameraDefaultOn, preferSpeaker
-        case shareAvatar, shareAbout, hideNowPlaying, nowPlayingSource, lastFmUsername, spotifyClientID, feedChannels
+        case shareAvatar, shareAbout, hideNowPlaying, spotifyFriendRefresh, nowPlayingSource, lastFmUsername, spotifyClientID, feedChannels
         case blockUnknownInvites, defaultDestruct, voiceRule
         case callLogRule, forceTURN, lowData, relayURL, demoMode, coverTraffic
         case nudgeEnabled, nudgeSpamGuard, shakeAnimation, hapticPattern
@@ -1035,6 +1037,7 @@ struct KODESettings: Codable, Equatable {
         shareAvatar = try c.decodeIfPresent(Bool.self, forKey: .shareAvatar) ?? true
         shareAbout = try c.decodeIfPresent(Bool.self, forKey: .shareAbout) ?? true
         hideNowPlaying = try c.decodeIfPresent(Bool.self, forKey: .hideNowPlaying) ?? false
+        spotifyFriendRefresh = try c.decodeIfPresent(Bool.self, forKey: .spotifyFriendRefresh) ?? false
         nowPlayingSource = try c.decodeIfPresent(String.self, forKey: .nowPlayingSource) ?? "off"
         lastFmUsername = try c.decodeIfPresent(String.self, forKey: .lastFmUsername) ?? ""
         spotifyClientID = try c.decodeIfPresent(String.self, forKey: .spotifyClientID) ?? ""

@@ -16,6 +16,9 @@ public struct SharedProfile: Codable, Equatable, Sendable {
     public var aboutHidden: Bool
     public var nowPlaying: NowPlayingTrack?
     public var lastSeen: Double?
+    /// Short-lived Spotify access token. Never a refresh token.
+    public var spotifyAccess: String? = nil
+    public var spotifyAccessExpiry: Double? = nil
     /// ÖZEL Spark karakterinin seçili profil pozu.
     public var avatarPose: Int? = nil
     /// Öne çıkan yüz: "avatar" ya da "photo".

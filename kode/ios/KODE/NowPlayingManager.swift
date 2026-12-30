@@ -56,6 +56,7 @@ final class NowPlayingManager: NSObject {
         } else {
             model.broadcastProfile()
         }
+        await refreshFriendSpotify()
         schedule(after: nextInterval(source: source, track: track))
     }
 
@@ -85,6 +86,7 @@ final class NowPlayingManager: NSObject {
             if track == nil { return idleSpotifyPolls > 2 ? 45 : 20 }
             return 15
         }
+        if source == "appleMusic" { return background ? 60 : 6 }
         return background ? 60 : 20
     }
 
@@ -125,10 +127,58 @@ final class NowPlayingManager: NSObject {
         }
     }
 
+    func refreshSoon() {
+        Task { await refresh() }
+    }
+
+    /// One last refresh while iOS still grants a short background task.
+    func flushBeforeSuspend() {
+        var task = UIBackgroundTaskIdentifier.invalid
+        task = UIApplication.shared.beginBackgroundTask(withName: "kode.nowplaying") {
+            if task != .invalid {
+                UIApplication.shared.endBackgroundTask(task)
+                task = .invalid
+            }
+        }
+        Task { @MainActor in
+            await refresh()
+            model?.broadcastProfile(force: true)
+            if task != .invalid {
+                UIApplication.shared.endBackgroundTask(task)
+                task = .invalid
+            }
+        }
+    }
+
     private func requestAppleMusicAccessIfNeeded() {
         let status = MPMediaLibrary.authorizationStatus()
         guard status == .notDetermined else { return }
-        MPMediaLibrary.requestAuthorization { _ in }
+        MPMediaLibrary.requestAuthorization { [weak self] _ in
+            Task { @MainActor in await self?.refresh() }
+        }
+    }
+
+    private func refreshFriendSpotify() async {
+        guard let model else { return }
+        let now = Date().timeIntervalSince1970
+        for contact in model.contacts where !contact.blocked {
+            guard let grant = model.friendSpotifyAccess[contact.id], grant.expiry > now + 15 else { continue }
+            let outcome = await SpotifyAuth.shared.currentlyPlaying(accessToken: grant.token)
+            switch outcome {
+            case .playing(let title, let artist, let url):
+                if let idx = model.contacts.firstIndex(where: { $0.id == contact.id }) {
+                    model.contacts[idx].nowPlaying = NowPlayingTrack(title: title, artist: artist, source: "spotify", url: url)
+                }
+            case .idle:
+                if let idx = model.contacts.firstIndex(where: { $0.id == contact.id }) {
+                    model.contacts[idx].nowPlaying = nil
+                }
+            case .unauthorized:
+                model.friendSpotifyAccess[contact.id] = nil
+            default:
+                break
+            }
+        }
     }
 
     /// Apple Music's playback state flickers. Keep the last real track through a
