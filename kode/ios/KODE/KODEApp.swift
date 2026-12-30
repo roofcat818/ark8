@@ -178,7 +178,8 @@ struct KODEApp: App {
                 .environment(\.locale, model.language.locale)
                 .environment(\.layoutDirection, model.layoutDirection)
                 .environment(\.colorScheme, model.settings.theme.isLight ? .light : .dark)
-                .id(model.settings.language)
+                // Tema kök kimliğinde kalır; (d) bütün ekranları taşıyana kadar eski Koz okumaları yenilenir.
+                .id("\(model.settings.language)-\(model.settings.theme.rawValue)")
                 .onAppear {
                     model.applyInterfaceStyle()
                     if ProcessInfo.processInfo.arguments.contains("-KODEScreenshotDemo") {
