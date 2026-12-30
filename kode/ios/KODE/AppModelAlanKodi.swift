@@ -38,6 +38,10 @@ extension AppModel {
             toast = "Alan Kodi'yi yalnızca yönetici ekleyebilir"
             return
         }
+        if !on && !AlanKodi.removalEnabled {
+            toast = "Alan Kodi kaldırma şimdilik kapalı"
+            return
+        }
         relay.alanKodi(id: alan.id, action: "set", on: on, welcome: nil) { [weak self] ok, json in
             guard let self else { return }
             guard ok else {
@@ -46,7 +50,7 @@ extension AppModel {
             }
             self.alanKodiOn[alan.id] = (json?["on"] as? Bool) ?? on
             if let welcome = json?["welcome"] as? String { self.alanKodiWelcomes[alan.id] = welcome }
-            self.toast = on ? "Alan Kodi eklendi" : "Alan Kodi kaldırıldı"
+            self.toast = on ? "Alan Kodi eklendi" : (AlanKodi.removalEnabled ? "Alan Kodi kaldırıldı" : "Alan Kodi kaldırma şimdilik kapalı")
             self.syncAlanKodi()
         }
     }
@@ -166,8 +170,11 @@ extension AppModel {
     }
 
     private func alanMemberList(_ alan: KodeAlan) -> String {
-        let lines = alan.members.map { member in
+        var lines = alan.members.map { member in
             "\(member.displayName) · \(member.role.turkishLabel)"
+        }
+        if alanKodiEnabled(alan.id) {
+            lines.append("\(AlanKodi.botName) · \(AlanKodi.botLabel)")
         }
         return lines.isEmpty ? "Üye yok." : lines.joined(separator: "\n")
     }

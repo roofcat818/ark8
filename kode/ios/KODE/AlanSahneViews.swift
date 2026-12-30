@@ -1380,6 +1380,12 @@ struct AlanSahneMembersSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
+                    if model.alanKodiEnabled(liveAlan.id) {
+                        AlanKodiMemberRow(compact: false)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 12)
+                            .kozListRowFrame()
+                    }
                     ForEach(liveAlan.members) { member in
                         HStack(spacing: 10) {
                             KozAvatarLink(personID: member.id, name: member.displayName) {
@@ -1747,6 +1753,20 @@ struct AlanGenelBakisSheet: View {
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 14) {
+                    if model.alanKodiEnabled(liveAlan.id) {
+                        VStack(spacing: 6) {
+                            KodeBotAvatar(size: 48)
+                            Text(AlanKodi.botName)
+                                .font(KozFont.body(11, weight: .medium, relativeTo: .caption2))
+                                .foregroundStyle(Koz.muted)
+                                .lineLimit(1)
+                            Text(AlanKodi.botLabel)
+                                .font(KozFont.mono(8, weight: .semibold))
+                                .foregroundStyle(Koz.apricot)
+                        }
+                        .frame(width: 56)
+                        .accessibilityLabel("\(AlanKodi.botName), bot")
+                    }
                     ForEach(members.prefix(12)) { member in
                         VStack(spacing: 6) {
                             KozAvatarLink(personID: member.id, name: member.displayName) {

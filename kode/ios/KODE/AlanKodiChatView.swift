@@ -1,6 +1,34 @@
 import SwiftUI
 import KODECore
 
+struct AlanKodiMemberRow: View {
+    @EnvironmentObject var model: AppModel
+    var compact: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            KodeBotAvatar(size: compact ? 34 : 40)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(AlanKodi.botName)
+                        .foregroundStyle(model.palette.text)
+                    Text(AlanKodi.botLabel)
+                        .font(KozFont.mono(8.5, weight: .semibold))
+                        .foregroundStyle(Koz.apricot)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Koz.ember.opacity(0.16)))
+                }
+                Text("Alan yardımcısı")
+                    .font(.caption)
+                    .foregroundStyle(model.palette.secondary)
+            }
+            Spacer()
+        }
+        .accessibilityLabel("\(AlanKodi.botName), bot")
+    }
+}
+
 struct AlanKodiChatView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss

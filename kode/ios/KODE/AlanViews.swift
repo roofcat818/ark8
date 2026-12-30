@@ -619,12 +619,16 @@ struct AlanDetailView: View {
                             memberRow(member, alan: alan)
                         }
                     }
+                    if model.alanKodiEnabled(alan.id) {
+                        dropdownSectionTitle("BOT")
+                        AlanKodiMemberRow(compact: true)
+                    }
                 }
                 .padding(.bottom, 6)
             }
         }
         .frame(width: min(320, UIScreen.main.bounds.width - 24))
-        .frame(height: min(membersDropdownHeight(admins: admins.count, members: members.count), min(UIScreen.main.bounds.height * 0.55, 440)))
+        .frame(height: min(membersDropdownHeight(admins: admins.count, members: members.count + (model.alanKodiEnabled(alan.id) ? 1 : 0)), min(UIScreen.main.bounds.height * 0.55, 440)))
         .background(model.palette.background)
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(
@@ -931,6 +935,13 @@ struct AlanMemberColumn: View {
                         ForEach(onlineMembers) { member in
                             memberLine(member)
                         }
+                    }
+                }
+                if model.alanKodiEnabled(liveAlan.id) {
+                    KODEGroupedCard(title: "Bot") {
+                        AlanKodiMemberRow(compact: false)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 6)
                     }
                 }
             }
@@ -1855,15 +1866,20 @@ struct AlanSettingsView: View {
         if isAdmin || (canModerate && model.alanKodiEnabled(alan.id)) {
             KODEGroupedCard(title: "Alan Kodi") {
                 VStack(alignment: .leading, spacing: 10) {
-                    if isAdmin {
-                        Toggle("Alan Kodi", isOn: Binding(
-                            get: { model.alanKodiEnabled(alan.id) },
-                            set: { model.setAlanKodiEnabled(alan, on: $0) }
-                        ))
-                        .tint(model.palette.accent)
-                        Text("Kapalıyken kimse kullanmaz. Açınca yönetici ve moderatör kendi özel panelinden komut verir.")
+                    if isAdmin, !model.alanKodiEnabled(alan.id) {
+                        Button("Alan Kodi ekle") { model.setAlanKodiEnabled(alan, on: true) }
+                            .font(.subheadline.weight(.semibold))
+                        Text("Eklenince üye listesinde BOT olarak görünür. Yönetici ve moderatör kendi özel panelinden komut verir.")
                             .font(.caption)
                             .foregroundStyle(model.palette.secondary)
+                    } else if model.alanKodiEnabled(alan.id) {
+                        Text("Alan Kodi bu Alan'da ekli.")
+                            .font(.caption)
+                            .foregroundStyle(model.palette.secondary)
+                    }
+                    if isAdmin, AlanKodi.removalEnabled, model.alanKodiEnabled(alan.id) {
+                        Button("Alan Kodi'yi kaldır") { model.setAlanKodiEnabled(alan, on: false) }
+                            .font(.subheadline.weight(.semibold))
                     }
                     if model.canUseAlanKodi(alan) {
                         Button("Alan Kodi panelini aç") { showAlanKodi = true }

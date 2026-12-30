@@ -5,18 +5,12 @@ import Foundation
 /// and the Alan roster the caller is already allowed to see.
 public enum AlanKodi {
     public static let botName = "Alan Kodi"
+    /// Display-only roster id. Never stored in `KodeAlan.members`, circle membership, or keys.
+    public static let memberID = "alan-kodi"
+    public static let botLabel = "BOT"
     public static let defaultWelcome = "Hoş geldin @{ad}!"
-
-    public static let commands: [(cmd: String, label: String)] = [
-        ("/yardim", "Yardım"),
-        ("/hosgeldin", "Hoş geldin"),
-        ("/uyeler", "Üyeler"),
-        ("/cevrimici", "Çevrimiçi"),
-        ("/davet", "Davet"),
-        ("/duyuru", "Duyuru"),
-        ("/at", "Üye çıkar"),
-        ("/sustur", "Sustur"),
-    ]
+    /// Removal stays in the code path and is rejected until this is turned on.
+    public static let removalEnabled = false
 
     public enum Command: Equatable, Sendable {
         case help
@@ -31,50 +25,65 @@ public enum AlanKodi {
         case unknown
     }
 
+    /// One registered slash command. Add a row here to expose a new Alan Kodi command.
+    public struct Spec: Equatable, Sendable {
+        public var names: [String]
+        public var usage: String
+        public var summary: String
+        public var adminOnly: Bool
+        public var argument: Argument
+
+        public enum Argument: Equatable, Sendable {
+            case none
+            case optional
+            case required
+        }
+    }
+
+    public static let registry: [Spec] = [
+        Spec(names: ["yardim", "komutlar", "help"], usage: "/yardim", summary: "bu liste", adminOnly: false, argument: .none),
+        Spec(names: ["hosgeldin", "hos-geldin", "welcome"], usage: "/hosgeldin", summary: "karşılama metni", adminOnly: false, argument: .optional),
+        Spec(names: ["uyeler", "uye", "members"], usage: "/uyeler", summary: "üye listesi", adminOnly: false, argument: .none),
+        Spec(names: ["cevrimici", "online", "kim-cevrimici"], usage: "/cevrimici", summary: "çevrimiçi üyeler", adminOnly: false, argument: .none),
+        Spec(names: ["davet", "davet-kodu", "invite"], usage: "/davet", summary: "davet kodu", adminOnly: true, argument: .none),
+        Spec(names: ["duyuru", "announce"], usage: "/duyuru <metin>", summary: "ana sohbete duyuru", adminOnly: false, argument: .required),
+        Spec(names: ["at", "cikar", "kick"], usage: "/at <ad>", summary: "üyeyi çıkar", adminOnly: false, argument: .required),
+        Spec(names: ["sustur", "mute"], usage: "/sustur <ad>", summary: "masadaki kişiyi sustur", adminOnly: false, argument: .required),
+    ]
+
+    public static var commands: [(cmd: String, label: String)] {
+        registry.map { ($0.usage, $0.summary) }
+    }
+
     public static func parse(_ raw: String) -> Command {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return .unknown }
         let folded = fold(trimmed)
         let body = folded.hasPrefix("/") ? String(folded.dropFirst()) : folded
-        let parts = body.split(separator: " ", maxSplits: 1, omittingEmptySubsequences: true).map(String.init)
-        let head = parts.first ?? ""
+        let head = body.split(separator: " ", maxSplits: 1, omittingEmptySubsequences: true).first.map(String.init) ?? ""
+        guard let spec = registry.first(where: { $0.names.contains(head) }) else { return .unknown }
         let rest = argument(after: head, in: trimmed)
-        switch head {
-        case "yardim", "komutlar", "help":
-            return .help
-        case "hosgeldin", "hos-geldin", "welcome":
-            return rest.isEmpty ? .welcomeShow : .welcomeSet(rest)
-        case "uyeler", "uye", "members":
-            return .members
-        case "cevrimici", "online", "kim-cevrimici":
-            return .online
-        case "davet", "davet-kodu", "invite":
-            return .invite
-        case "duyuru", "announce":
-            return rest.isEmpty ? .unknown : .announce(rest)
-        case "at", "cikar", "kick":
-            return rest.isEmpty ? .unknown : .kick(rest)
-        case "sustur", "mute":
-            return rest.isEmpty ? .unknown : .mute(rest)
-        default:
-            return .unknown
+        if spec.argument == .required && rest.isEmpty { return .unknown }
+        switch spec.names[0] {
+        case "yardim": return .help
+        case "hosgeldin": return rest.isEmpty ? .welcomeShow : .welcomeSet(rest)
+        case "uyeler": return .members
+        case "cevrimici": return .online
+        case "davet": return .invite
+        case "duyuru": return .announce(rest)
+        case "at": return .kick(rest)
+        case "sustur": return .mute(rest)
+        default: return .unknown
         }
     }
 
     public static func helpText(isAdmin: Bool) -> String {
-        var lines = [
-            "Alan Kodi komutları:",
-            "/yardim — bu liste",
-            "/hosgeldin — karşılama metni",
-            "/uyeler — üye listesi",
-            "/cevrimici — çevrimiçi üyeler",
-            "/duyuru <metin> — ana sohbete duyuru",
-            "/at <ad> — üyeyi çıkar",
-            "/sustur <ad> — masadaki kişiyi sustur",
-        ]
-        if isAdmin {
-            lines.insert("/hosgeldin <metin> — karşılamayı değiştir", at: 3)
-            lines.insert("/davet — davet kodu", at: 6)
+        var lines = ["Alan Kodi komutları:"]
+        for spec in registry where isAdmin || !spec.adminOnly {
+            lines.append("\(spec.usage) — \(spec.summary)")
+            if spec.names[0] == "hosgeldin", isAdmin {
+                lines.append("/hosgeldin <metin> — karşılamayı değiştir")
+            }
         }
         lines.append("Karşılamada {ad} yeni üyenin adıyla değişir.")
         return lines.joined(separator: "\n")

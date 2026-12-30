@@ -75,6 +75,8 @@ interface KodiNotice {
 const KODI_NOTICE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const KODI_NOTICE_CAP = 60;
 const KODI_WELCOME_DEFAULT = "Hoş geldin @{ad}!";
+/** Flip to true to allow admins to turn Alan Kodi off. */
+const KODI_REMOVAL_ENABLED = false;
 
 function cleanKodiWelcome(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
@@ -1224,6 +1226,9 @@ export class RelayHubV3 extends DurableObject<Env> {
     }
     if (action === "set") {
       if (role !== "admin") return json(403, { ok: false, c: "forbidden" });
+      if (body?.on !== true && circle.kodi === true && !KODI_REMOVAL_ENABLED) {
+        return json(409, { ok: false, c: "kodi_locked", on: true });
+      }
       circle.kodi = body?.on === true;
       this.circles.set(id, circle);
       await this.ctx.storage.put(`cir:${id}`, circle);

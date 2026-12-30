@@ -19,4 +19,13 @@ final class AlanKodiTests: XCTestCase {
         XCTAssertEqual(AlanKodi.sanitizedWelcome("  Hoş geldin {ad}  "), "Hoş geldin {ad}")
         XCTAssertNil(AlanKodi.sanitizedWelcome(""))
     }
+
+    func testRegistryAndRemovalStayClosed() {
+        XCTAssertFalse(AlanKodi.removalEnabled)
+        XCTAssertEqual(AlanKodi.registry.map(\.names.first), ["yardim", "hosgeldin", "uyeler", "cevrimici", "davet", "duyuru", "at", "sustur"])
+        XCTAssertEqual(AlanKodi.parse("hosgeldin"), .welcomeShow)
+        XCTAssertTrue(AlanKodi.helpText(isAdmin: false).contains("/duyuru"))
+        XCTAssertFalse(AlanKodi.helpText(isAdmin: false).contains("/davet"))
+        XCTAssertTrue(AlanKodi.helpText(isAdmin: true).contains("/davet"))
+    }
 }

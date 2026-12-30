@@ -83,5 +83,14 @@ describe("alan kodi", () => {
     expect((await signedJson(member, "/v1/alan/kodi", { id: alanID, action: "status" })).status).toBe(403);
     expect((await signedJson(mod, "/v1/alan/kodi", { id: alanID, action: "status" })).status).toBe(200);
     expect((await signedJson(member, "/v1/alan/kodi", { id: alanID, action: "set", on: false })).status).toBe(403);
+    const locked = await signedJson(owner, "/v1/alan/kodi", { id: alanID, action: "set", on: false });
+    expect(locked.status).toBe(409);
+    const lockedBody = await locked.json() as { c?: string; on?: boolean };
+    expect(lockedBody.c).toBe("kodi_locked");
+    expect(lockedBody.on).toBe(true);
+    const syncAfter = await signedJson(owner, "/v1/circle/sync", {});
+    const after = await syncAfter.json() as { kodi?: Record<string, { on: boolean }>; circleMembers?: Record<string, string[]> };
+    expect(after.kodi?.[alanID]?.on).toBe(true);
+    expect(after.circleMembers?.[alanID]).toHaveLength(3);
   });
 });
