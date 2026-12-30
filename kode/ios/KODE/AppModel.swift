@@ -72,6 +72,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var groups: [KodeGroup] = []
     @Published var alanlar: [KodeAlan] = []
     @Published var alanCoverHQ: [String: Data] = [:]
+    var alanCoverSaveGeneration: [String: Int] = [:]
     @Published var feedItems: [KodeFeedItem] = []
     @Published var regionBlocked = false
     @Published var groupRemoteVideoTracks: [RTCVideoTrack] = []
@@ -268,6 +269,11 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var chatSearch = ""
     @Published var chatDrafts: [String: String] = [:]
     var deletedMessageTombstones: [String: Double] = [:]
+    var plaintextSecretsMigrated = false
+    var vaultStoredChatDrafts = false
+    var vaultStoredAlanKodiSaved = false
+    var vaultStoredAlanKodiLogs = false
+    var vaultStoredAlanKodiSavedDeletedIDs = false
     @Published var feedLoading = false
     @Published var invite: InviteTicket?
     @Published var relayConnected = false
@@ -340,6 +346,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     let vault: SecureVault
     let haptics = HapticsAudio()
     let relay = RelayClient()
+    var coverTransport: AlanCoverTransport?
     let callsBridge = CallKitBridge.shared
     let callEngine = VoiceCallEngine()
     let callRelay = CallRelay()
@@ -550,6 +557,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
         if vault.storeUnreadable {
             toast = "Yerel kayıt açılamadı. Sohbetler silinmedi."
+        } else if vault.storeFilePresent && vault.load() == nil {
+            toast = "Yerel kayıt açılamadı. Sohbetler silinmedi."
         } else {
             persist()
         }
@@ -579,7 +588,16 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     static let liveRelayURL = RelayConfig.baseURL
 
     func restore() {
-        guard let snap = vault.load() else { return }
+        guard let snap = vault.load() else {
+            if !vault.storeFilePresent {
+                if let legacy = UserDefaults.standard.dictionary(forKey: "kode.drafts") as? [String: String], !legacy.isEmpty {
+                    chatDrafts = legacy
+                }
+                loadAlanKodiSaved()
+                loadAlanKodiLogs()
+            }
+            return
+        }
         contacts = snap.contacts
         let savedNames = UserDefaults.standard.dictionary(forKey: "kode.contactUsernames") as? [String: String] ?? [:]
         let hiddenNames = Set(UserDefaults.standard.stringArray(forKey: "kode.hiddenUsernames") ?? [])
@@ -588,10 +606,17 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             contacts[idx].hideUsername = hiddenNames.contains(contacts[idx].id)
         }
         deletedMessageTombstones = VaultBackupGuard.liveMessageTombstones(snap.deletedMessageTombstones)
+        plaintextSecretsMigrated = snap.plaintextSecretsMigrated
+        vaultStoredChatDrafts = snap.chatDraftsStored
+        vaultStoredAlanKodiSaved = snap.alanKodiSavedStored
+        vaultStoredAlanKodiLogs = snap.alanKodiLogsStored
+        vaultStoredAlanKodiSavedDeletedIDs = snap.alanKodiSavedDeletedIDsStored
         chatDrafts = snap.chatDrafts
-        if chatDrafts.isEmpty, let legacy = UserDefaults.standard.dictionary(forKey: "kode.drafts") as? [String: String], !legacy.isEmpty {
+        if !plaintextSecretsMigrated, !snap.chatDraftsStored, chatDrafts.isEmpty,
+           let legacy = UserDefaults.standard.dictionary(forKey: "kode.drafts") as? [String: String], !legacy.isEmpty {
             chatDrafts = legacy
         }
+        alanKodiSavedDeletedIDs = snap.alanKodiSavedDeletedIDs
         messages = snap.messages.map { message in
             var copy = message
             copy.expiresAt = MessageExpiry.clamped(
@@ -614,9 +639,10 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         outbox = snap.outbox
         onboarded = snap.onboarded
         restoreSocial(snap)
-        if !snap.alanKodiSaved.isEmpty { alanKodiSaved = snap.alanKodiSaved }
-        if !snap.alanKodiLogs.isEmpty { alanKodiLogs = snap.alanKodiLogs }
+        if snap.alanKodiSavedStored || !snap.alanKodiSaved.isEmpty { alanKodiSaved = snap.alanKodiSaved }
+        if snap.alanKodiLogsStored || !snap.alanKodiLogs.isEmpty { alanKodiLogs = snap.alanKodiLogs }
         loadAlanKodiSaved()
+        loadAlanKodiLogs()
         migratePlaintextSecretsIfNeeded()
         if onboarded && !profile.setupComplete && profile.displayName.isEmpty == false {
             profile.setupComplete = true
@@ -675,14 +701,41 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     func migratePlaintextSecretsIfNeeded() {
+        guard !vault.storeUnreadable else { return }
+        if vault.storeFilePresent {
+            guard let existing = vault.load() else { return }
+            if chatDrafts.isEmpty && !existing.chatDrafts.isEmpty { return }
+            if alanKodiSaved.isEmpty && !existing.alanKodiSaved.isEmpty { return }
+            if alanKodiLogs.isEmpty && !existing.alanKodiLogs.isEmpty { return }
+            if alanKodiSavedDeletedIDs.isEmpty && !existing.alanKodiSavedDeletedIDs.isEmpty { return }
+        }
+        if plaintextSecretsMigrated {
+            if vault.load()?.plaintextSecretsMigrated == true {
+                UserDefaults.standard.removeObject(forKey: "kode.drafts")
+                UserDefaults.standard.removeObject(forKey: "kode.alanKodi.saved.\(kodeID)")
+                UserDefaults.standard.removeObject(forKey: "kode.alanKodi.savedDeleted.\(kodeID)")
+                UserDefaults.standard.removeObject(forKey: "kode.alanKodi.logs.\(kodeID)")
+            }
+            return
+        }
+        plaintextSecretsMigrated = true
         persist()
         flushPersist()
-        guard let verified = vault.load() else { return }
+        guard let verified = vault.load(), verified.plaintextSecretsMigrated else {
+            plaintextSecretsMigrated = false
+            return
+        }
+        vaultStoredChatDrafts = true
+        vaultStoredAlanKodiSaved = true
+        vaultStoredAlanKodiLogs = true
+        vaultStoredAlanKodiSavedDeletedIDs = true
         if verified.chatDrafts == chatDrafts {
             UserDefaults.standard.removeObject(forKey: "kode.drafts")
         }
         if verified.alanKodiSaved == alanKodiSaved {
             UserDefaults.standard.removeObject(forKey: "kode.alanKodi.saved.\(kodeID)")
+        }
+        if verified.alanKodiSavedDeletedIDs == alanKodiSavedDeletedIDs {
             UserDefaults.standard.removeObject(forKey: "kode.alanKodi.savedDeleted.\(kodeID)")
         }
         if verified.alanKodiLogs == alanKodiLogs {
@@ -714,7 +767,9 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             chatDrafts: chatDrafts,
             alanKodiSaved: alanKodiSaved,
             alanKodiLogs: alanKodiLogs,
-            deletedMessageTombstones: VaultBackupGuard.liveMessageTombstones(deletedMessageTombstones)
+            deletedMessageTombstones: VaultBackupGuard.liveMessageTombstones(deletedMessageTombstones),
+            alanKodiSavedDeletedIDs: alanKodiSavedDeletedIDs,
+            plaintextSecretsMigrated: plaintextSecretsMigrated
         )
         persistWork?.cancel()
         let names = KodeDictionary.fromPairs(contacts.map { ($0.id, $0.username) })
@@ -749,7 +804,17 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             feedKeys: feedKeys,
             outbox: outbox,
             pendingInvites: pendingInvites,
-            feedActivity: feedActivity
+            feedActivity: feedActivity,
+            pinnedMessageIDs: pinnedMessageIDs,
+            threadPolls: threadPolls,
+            closeFriendIDs: Array(closeFriendIDs),
+            feedItemKeys: feedItemKeys,
+            chatDrafts: chatDrafts,
+            alanKodiSaved: alanKodiSaved,
+            alanKodiLogs: alanKodiLogs,
+            deletedMessageTombstones: VaultBackupGuard.liveMessageTombstones(deletedMessageTombstones),
+            alanKodiSavedDeletedIDs: alanKodiSavedDeletedIDs,
+            plaintextSecretsMigrated: plaintextSecretsMigrated
         )
         persistQueue.sync { vault.save(snapshot) }
     }

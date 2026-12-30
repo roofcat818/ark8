@@ -16,6 +16,7 @@ final class SecureVault {
     private var key: SymmetricKey
     private let lock = NSLock()
     private(set) var storeUnreadable = false
+    var storeFilePresent: Bool { FileManager.default.fileExists(atPath: fileURL.path) }
 
     init() {
         Hardening.applyProcessWide()
@@ -60,12 +61,19 @@ final class SecureVault {
         var alanKodiSaved: [String: [AlanKodiSavedItem]] = [:]
         var alanKodiLogs: [String: [AlanKodiLine]] = [:]
         var deletedMessageTombstones: [String: Double] = [:]
+        var alanKodiSavedDeletedIDs: [String] = []
+        var plaintextSecretsMigrated = false
+        var chatDraftsStored = false
+        var alanKodiSavedStored = false
+        var alanKodiLogsStored = false
+        var alanKodiSavedDeletedIDsStored = false
 
         enum CodingKeys: String, CodingKey {
             case contacts, messages, calls, profile, settings, sessions, onboarded
             case groups, alanlar, feedItems, feedKeys, outbox, pendingInvites, feedActivity
             case pinnedMessageIDs, threadPolls, closeFriendIDs, feedItemKeys
             case chatDrafts, alanKodiSaved, alanKodiLogs, deletedMessageTombstones
+            case alanKodiSavedDeletedIDs, plaintextSecretsMigrated
         }
 
         init(
@@ -90,7 +98,13 @@ final class SecureVault {
             chatDrafts: [String: String] = [:],
             alanKodiSaved: [String: [AlanKodiSavedItem]] = [:],
             alanKodiLogs: [String: [AlanKodiLine]] = [:],
-            deletedMessageTombstones: [String: Double] = [:]
+            deletedMessageTombstones: [String: Double] = [:],
+            alanKodiSavedDeletedIDs: [String] = [],
+            plaintextSecretsMigrated: Bool = false,
+            chatDraftsStored: Bool = true,
+            alanKodiSavedStored: Bool = true,
+            alanKodiLogsStored: Bool = true,
+            alanKodiSavedDeletedIDsStored: Bool = true
         ) {
             self.contacts = contacts
             self.messages = messages
@@ -114,6 +128,12 @@ final class SecureVault {
             self.alanKodiSaved = alanKodiSaved
             self.alanKodiLogs = alanKodiLogs
             self.deletedMessageTombstones = deletedMessageTombstones
+            self.alanKodiSavedDeletedIDs = alanKodiSavedDeletedIDs
+            self.plaintextSecretsMigrated = plaintextSecretsMigrated
+            self.chatDraftsStored = chatDraftsStored
+            self.alanKodiSavedStored = alanKodiSavedStored
+            self.alanKodiLogsStored = alanKodiLogsStored
+            self.alanKodiSavedDeletedIDsStored = alanKodiSavedDeletedIDsStored
         }
 
         init(from decoder: Decoder) throws {
@@ -136,10 +156,44 @@ final class SecureVault {
             threadPolls = try c.decodeIfPresent([String: KodePollState].self, forKey: .threadPolls) ?? [:]
             closeFriendIDs = try c.decodeIfPresent([String].self, forKey: .closeFriendIDs) ?? []
             feedItemKeys = try c.decodeIfPresent([String: Data].self, forKey: .feedItemKeys) ?? [:]
+            chatDraftsStored = c.contains(.chatDrafts)
+            alanKodiSavedStored = c.contains(.alanKodiSaved)
+            alanKodiLogsStored = c.contains(.alanKodiLogs)
+            alanKodiSavedDeletedIDsStored = c.contains(.alanKodiSavedDeletedIDs)
             chatDrafts = try c.decodeIfPresent([String: String].self, forKey: .chatDrafts) ?? [:]
             alanKodiSaved = try c.decodeIfPresent([String: [AlanKodiSavedItem]].self, forKey: .alanKodiSaved) ?? [:]
             alanKodiLogs = try c.decodeIfPresent([String: [AlanKodiLine]].self, forKey: .alanKodiLogs) ?? [:]
             deletedMessageTombstones = try c.decodeIfPresent([String: Double].self, forKey: .deletedMessageTombstones) ?? [:]
+            alanKodiSavedDeletedIDs = try c.decodeIfPresent([String].self, forKey: .alanKodiSavedDeletedIDs) ?? []
+            plaintextSecretsMigrated = try c.decodeIfPresent(Bool.self, forKey: .plaintextSecretsMigrated) ?? false
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(contacts, forKey: .contacts)
+            try c.encode(messages, forKey: .messages)
+            try c.encode(calls, forKey: .calls)
+            try c.encode(profile, forKey: .profile)
+            try c.encode(settings, forKey: .settings)
+            try c.encode(sessions, forKey: .sessions)
+            try c.encode(onboarded, forKey: .onboarded)
+            try c.encode(groups, forKey: .groups)
+            try c.encode(alanlar, forKey: .alanlar)
+            try c.encode(feedItems, forKey: .feedItems)
+            try c.encode(feedKeys, forKey: .feedKeys)
+            try c.encode(outbox, forKey: .outbox)
+            try c.encode(pendingInvites, forKey: .pendingInvites)
+            try c.encode(feedActivity, forKey: .feedActivity)
+            try c.encode(pinnedMessageIDs, forKey: .pinnedMessageIDs)
+            try c.encode(threadPolls, forKey: .threadPolls)
+            try c.encode(closeFriendIDs, forKey: .closeFriendIDs)
+            try c.encode(feedItemKeys, forKey: .feedItemKeys)
+            try c.encode(chatDrafts, forKey: .chatDrafts)
+            try c.encode(alanKodiSaved, forKey: .alanKodiSaved)
+            try c.encode(alanKodiLogs, forKey: .alanKodiLogs)
+            try c.encode(deletedMessageTombstones, forKey: .deletedMessageTombstones)
+            try c.encode(alanKodiSavedDeletedIDs, forKey: .alanKodiSavedDeletedIDs)
+            try c.encode(plaintextSecretsMigrated, forKey: .plaintextSecretsMigrated)
         }
     }
 

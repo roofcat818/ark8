@@ -221,17 +221,197 @@ final class KODEAppTests: XCTestCase {
         XCTAssertEqual(decoded?.epoch, 2)
     }
 
+    func testPendingCoverPreviewFollowsUnsavedEdit() {
+        let old = Data([1, 2, 3])
+        let hq = Data([9, 9, 9])
+        let next = Data([4, 5, 6])
+        XCTAssertEqual(AlanCoverEdit.unchanged.previewData(pending: old, storedHQ: hq, storedPreview: old), hq)
+        XCTAssertEqual(AlanCoverEdit.replace(next).previewData(pending: next, storedHQ: hq, storedPreview: old), next)
+        XCTAssertNil(AlanCoverEdit.remove.previewData(pending: nil, storedHQ: hq, storedPreview: old))
+    }
+
     @MainActor
-    func testAlanCoverSavePlanLeavesUntouchedCoverAlone() {
-        XCTAssertEqual(AlanCoverEdit.unchanged, .unchanged)
-        XCTAssertNotEqual(AlanCoverEdit.remove, .unchanged)
-        let source = Data([0xFF, 0xD8, 0xFF])
-        XCTAssertEqual(AlanCoverEdit.replace(source), .replace(source))
-        let first = AppModel.freshAlanCoverObjectID()
-        let second = AppModel.freshAlanCoverObjectID()
-        XCTAssertEqual(first.count, 48)
-        XCTAssertNotEqual(first, second)
-        XCTAssertFalse(first.contains("-"))
+    func testAlanCoverSaveBehaviour() async {
+        let model = AppModel()
+        let fake = FakeAlanCoverTransport()
+        model.coverTransport = fake
+        let preview = Data([1, 2, 3])
+        let objectID = "oldcoverobjectid000000000000000000000000000001"
+        let alan = makeAlan(model: model, preview: preview, objectID: objectID)
+        model.alanlar = [alan]
+        model.alanCoverHQ[objectID] = Data([9, 9, 9])
+
+        model.updateAlanProfile(alanID: alan.id, name: "Yeni ad", detail: "", iconJPEG: nil, coverEdit: .unchanged)
+        await model.syncAlanCoverObject(model.alanlar[0], previousID: objectID, previousPreview: preview, edit: .unchanged, generation: model.alanCoverSaveGeneration[alan.id] ?? 0)
+        XCTAssertEqual(model.alanlar[0].coverObjectID, objectID)
+        XCTAssertEqual(model.alanlar[0].coverJPEG, preview)
+        XCTAssertTrue(fake.puts.isEmpty)
+        XCTAssertTrue(fake.drops.isEmpty)
+
+        model.alanCoverHQ.removeAll()
+        model.updateAlanProfile(alanID: alan.id, name: "Yeni ad", detail: "", iconJPEG: nil, coverEdit: .unchanged)
+        await model.syncAlanCoverObject(model.alanlar[0], previousID: objectID, previousPreview: preview, edit: .unchanged, generation: model.alanCoverSaveGeneration[alan.id] ?? 0)
+        XCTAssertEqual(model.alanlar[0].coverObjectID, objectID)
+        XCTAssertEqual(model.alanlar[0].coverJPEG, preview)
+        XCTAssertTrue(fake.puts.isEmpty)
+
+        model.alanlar[0].coverJPEG = nil
+        model.updateAlanProfile(alanID: alan.id, name: "Yeni ad", detail: "", iconJPEG: nil, coverEdit: .unchanged)
+        await model.syncAlanCoverObject(model.alanlar[0], previousID: objectID, previousPreview: nil, edit: .unchanged, generation: model.alanCoverSaveGeneration[alan.id] ?? 0)
+        XCTAssertEqual(model.alanlar[0].coverObjectID, objectID)
+        XCTAssertNil(model.alanlar[0].coverJPEG)
+        XCTAssertTrue(fake.puts.isEmpty)
+
+        model.alanlar[0].coverJPEG = preview
+        let jpeg = Self.tinyJPEG()
+        fake.putOK = false
+        model.alanCoverSaveGeneration[alan.id] = 1
+        await model.syncAlanCoverObject(model.alanlar[0], previousID: objectID, previousPreview: preview, edit: .replace(jpeg), generation: 1)
+        XCTAssertEqual(model.alanlar[0].coverObjectID, objectID)
+        XCTAssertEqual(model.alanlar[0].coverJPEG, preview)
+        XCTAssertEqual(model.toast, "Kapak yüklenemedi. Eski kapak duruyor, yeniden deneyin.")
+
+        model.toast = nil
+        model.alanCoverSaveGeneration[alan.id] = 2
+        await model.syncAlanCoverObject(model.alanlar[0], previousID: objectID, previousPreview: preview, edit: .replace(Data([0, 1, 2])), generation: 2)
+        XCTAssertEqual(model.alanlar[0].coverObjectID, objectID)
+        XCTAssertEqual(model.alanlar[0].coverJPEG, preview)
+        XCTAssertEqual(model.toast, "Kapak yüklenemedi. Eski kapak duruyor, yeniden deneyin.")
+
+        fake.putOK = true
+        model.toast = nil
+        model.alanCoverSaveGeneration[alan.id] = 3
+        await model.syncAlanCoverObject(model.alanlar[0], previousID: objectID, previousPreview: preview, edit: .replace(jpeg), generation: 3)
+        XCTAssertNotEqual(model.alanlar[0].coverObjectID, objectID)
+        XCTAssertNotNil(model.alanlar[0].coverJPEG)
+        XCTAssertEqual(model.alanlar[0].coverJPEG, MediaSanitizer.alanCoverPreviewJPEG(from: jpeg))
+        XCTAssertEqual(fake.puts.count, 2)
+        XCTAssertTrue(fake.drops.contains(objectID))
+        let replacedID = model.alanlar[0].coverObjectID
+        let replacedPreview = model.alanlar[0].coverJPEG
+
+        fake.dropFails = true
+        model.updateAlanProfile(alanID: alan.id, name: "Yeni ad", detail: "", iconJPEG: nil, coverEdit: .remove)
+        XCTAssertNil(model.alanlar[0].coverObjectID)
+        XCTAssertNil(model.alanlar[0].coverJPEG)
+        await model.syncAlanCoverObject(model.alanlar[0], previousID: replacedID, previousPreview: replacedPreview, edit: .remove, generation: model.alanCoverSaveGeneration[alan.id] ?? 0)
+        XCTAssertNil(model.alanlar[0].coverObjectID)
+        XCTAssertNil(model.alanlar[0].coverJPEG)
+
+        model.alanlar[0].coverJPEG = preview
+        model.alanlar[0].coverObjectID = objectID
+        fake.putOK = true
+        fake.dropFails = false
+        fake.putDelayNs = 120_000_000
+        let first = Self.tinyJPEG(seed: 40)
+        let second = Self.tinyJPEG(seed: 180)
+        model.updateAlanProfile(alanID: alan.id, name: "Yeni ad", detail: "", iconJPEG: nil, coverEdit: .replace(first))
+        model.updateAlanProfile(alanID: alan.id, name: "Yeni ad", detail: "", iconJPEG: nil, coverEdit: .replace(second))
+        let deadline = Date().addingTimeInterval(3)
+        while Date() < deadline, model.alanlar[0].coverJPEG != MediaSanitizer.alanCoverPreviewJPEG(from: second) {
+            try? await Task.sleep(nanoseconds: 40_000_000)
+        }
+        XCTAssertEqual(model.alanlar[0].coverJPEG, MediaSanitizer.alanCoverPreviewJPEG(from: second))
+        XCTAssertNotEqual(model.alanlar[0].coverObjectID, objectID)
+    }
+
+    @MainActor
+    func testDraftAndKodiNoteMigrationSurvivesRestartAndMerge() {
+        let model = AppModel()
+        let note = AlanKodiSavedItem(id: "not-1", text: "eski not", savedAt: Date())
+        let deleted = AlanKodiSavedItem(id: "silinen-not", text: "silindi", savedAt: Date())
+        UserDefaults.standard.set(["sohbet": "taslak"], forKey: "kode.drafts")
+        UserDefaults.standard.set(try? JSONEncoder().encode(["alan-test": [note, deleted]]), forKey: "kode.alanKodi.saved.\(model.kodeID)")
+        UserDefaults.standard.set(["silinen-not"], forKey: "kode.alanKodi.savedDeleted.\(model.kodeID)")
+
+        model.plaintextSecretsMigrated = false
+        model.vaultStoredChatDrafts = false
+        model.vaultStoredAlanKodiSaved = false
+        model.vaultStoredAlanKodiSavedDeletedIDs = false
+        model.chatDrafts = [:]
+        model.alanKodiSaved = [:]
+        model.alanKodiSavedDeletedIDs = []
+        model.loadAlanKodiSaved()
+        if model.chatDrafts.isEmpty, let legacy = UserDefaults.standard.dictionary(forKey: "kode.drafts") as? [String: String] {
+            model.chatDrafts = legacy
+        }
+        XCTAssertEqual(model.chatDrafts["sohbet"], "taslak")
+        XCTAssertEqual(model.alanKodiSavedDeletedIDs, ["silinen-not"])
+        XCTAssertEqual(model.alanKodiSaved["alan-test"]?.map(\.id), ["not-1"])
+
+        model.migratePlaintextSecretsIfNeeded()
+        XCTAssertTrue(model.plaintextSecretsMigrated)
+        XCTAssertNil(UserDefaults.standard.object(forKey: "kode.drafts"))
+        XCTAssertNil(UserDefaults.standard.data(forKey: "kode.alanKodi.saved.\(model.kodeID)"))
+        XCTAssertNil(UserDefaults.standard.stringArray(forKey: "kode.alanKodi.savedDeleted.\(model.kodeID)"))
+        let stored = model.vault.load()
+        XCTAssertEqual(stored?.chatDrafts["sohbet"], "taslak")
+        XCTAssertEqual(stored?.alanKodiSavedDeletedIDs, ["silinen-not"])
+        XCTAssertEqual(stored?.alanKodiSaved["alan-test"]?.map(\.id), ["not-1"])
+
+        let vaultBeforeStale = model.vault.load()
+        model.chatDrafts = [:]
+        model.alanKodiSaved = [:]
+        model.alanKodiSavedDeletedIDs = []
+        model.plaintextSecretsMigrated = false
+        model.migratePlaintextSecretsIfNeeded()
+        XCTAssertEqual(model.vault.load()?.chatDrafts, vaultBeforeStale?.chatDrafts)
+        XCTAssertEqual(model.vault.load()?.alanKodiSaved["alan-test"]?.map(\.id), ["not-1"])
+        XCTAssertEqual(model.vault.load()?.alanKodiSavedDeletedIDs, ["silinen-not"])
+
+        model.restore()
+        model.chatDrafts = [:]
+        model.plaintextSecretsMigrated = true
+        model.persist()
+        model.flushPersist()
+        UserDefaults.standard.set(["sohbet": "geri gelmesin"], forKey: "kode.drafts")
+        let restarted = AppModel()
+        XCTAssertTrue(restarted.chatDrafts.isEmpty)
+        XCTAssertEqual(restarted.alanKodiSavedDeletedIDs, ["silinen-not"])
+        XCTAssertNil(restarted.alanKodiSaved["alan-test"]?.first(where: { $0.id == "silinen-not" }))
+
+        var local = SecureVault.CloudBackupPayload()
+        local.alanKodiSavedDeletedIDs = ["silinen-not"]
+        local.alanKodiSaved = ["alan-test": [note]]
+        var server = SecureVault.CloudBackupPayload()
+        server.alanKodiSavedDeletedIDs = ["baska-silinen"]
+        server.alanKodiSaved = ["alan-test": [note, deleted, AlanKodiSavedItem(id: "baska-silinen", text: "x", savedAt: Date())]]
+        let merged = SecureVault.CloudBackupPayload.merged(local: local, server: server)
+        XCTAssertEqual(Set(merged.alanKodiSavedDeletedIDs), Set(["silinen-not", "baska-silinen"]))
+        XCTAssertEqual(merged.alanKodiSaved["alan-test"]?.map(\.id), ["not-1"])
+
+        restarted.alanKodiSavedDeletedIDs = ["silinen-not"]
+        restarted.applyCloudBackup(merged, serverRev: 1)
+        XCTAssertEqual(Set(restarted.alanKodiSavedDeletedIDs), Set(["silinen-not", "baska-silinen"]))
+        XCTAssertEqual(restarted.alanKodiSaved["alan-test"]?.map(\.id), ["not-1"])
+
+        UserDefaults.standard.removeObject(forKey: "kode.drafts")
+        UserDefaults.standard.removeObject(forKey: "kode.alanKodi.saved.\(model.kodeID)")
+        UserDefaults.standard.removeObject(forKey: "kode.alanKodi.savedDeleted.\(model.kodeID)")
+    }
+
+    @MainActor
+    private func makeAlan(model: AppModel, preview: Data?, objectID: String?) -> KodeAlan {
+        var alan = KodeAlan(
+            id: "alan-test",
+            name: "Alan",
+            key: Data(repeating: 7, count: 32),
+            inviteCode: "abcdef",
+            members: [GroupMember(id: model.kodeID, role: .admin, displayName: "Ben")],
+            rooms: [],
+            createdAt: Date()
+        )
+        alan.coverJPEG = preview
+        alan.coverObjectID = objectID
+        return alan
+    }
+
+    private static func tinyJPEG(seed: UInt8 = 80) -> Data {
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 32, height: 16)).image { ctx in
+            UIColor(white: CGFloat(seed) / 255, alpha: 1).setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 32, height: 16))
+        }
+        return image.jpegData(compressionQuality: 0.8) ?? Data()
     }
 
     @MainActor
@@ -272,6 +452,29 @@ final class KODEAppTests: XCTestCase {
             XCTAssertEqual(image.size.width / image.size.height, 2, accuracy: 0.02)
             try? data.write(to: dir.appendingPathComponent("\(cover).jpg"))
         }
+    }
+
+    final class FakeAlanCoverTransport: AlanCoverTransport {
+        var putOK = true
+        var dropFails = false
+        var putDelayNs: UInt64 = 0
+        var puts: [String] = []
+        var drops: [String] = []
+
+        func putAlanCover(id: String, blob: Data) async -> Bool {
+            if putDelayNs > 0 {
+                try? await Task.sleep(nanoseconds: putDelayNs)
+            }
+            puts.append(id)
+            return putOK
+        }
+
+        func dropAlanCover(id: String) async {
+            drops.append(id)
+            _ = dropFails
+        }
+
+        func getAlanCover(id: String) async -> Data? { nil }
     }
 
     func testDuressDecision() {

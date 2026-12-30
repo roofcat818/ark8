@@ -2052,12 +2052,20 @@ extension AlanSettingsView {
         }
     }
 
+    private func pendingCoverPreview(_ alan: KodeAlan) -> Data? {
+        coverEdit.previewData(
+            pending: coverJPEG,
+            storedHQ: alan.coverObjectID.flatMap { model.alanCoverHQ[$0] },
+            storedPreview: coverJPEG
+        )
+    }
+
     private func identityPreview(_ alan: KodeAlan) -> some View {
         let preview = previewAlan(alan)
         return VStack(spacing: 0) {
             ZStack(alignment: .bottom) {
                 Group {
-                    if let coverJPEG = alan.coverObjectID.flatMap({ model.alanCoverHQ[$0] }) ?? coverJPEG, let image = UIImage(data: coverJPEG) {
+                    if let coverJPEG = pendingCoverPreview(alan), let image = UIImage(data: coverJPEG) {
                         Image(uiImage: image)
                             .resizable()
                             .scaledToFill()
@@ -2256,9 +2264,9 @@ extension AlanSettingsView {
                     detail: "Davet kartı önizlemesi",
                     initial: String((nameDraft.isEmpty ? alan.name : nameDraft).prefix(1)).uppercased(),
                     iconJPEG: iconJPEG,
-                        coverJPEG: model.alanCoverHQ[alan.coverObjectID ?? ""] ?? coverJPEG,
-                        coverObjectID: alan.coverObjectID,
-                        alanID: alan.id,
+                        coverJPEG: pendingCoverPreview(alan),
+                        coverObjectID: coverEdit == .unchanged ? alan.coverObjectID : nil,
+                        alanID: coverEdit == .unchanged ? alan.id : nil,
                     sparkAvatarCharacter: avatarCharacter,
                     sparkFrameStyle: avatarCharacter.map { SparkFrameStyle.resolved(frameStyleRaw, for: $0) },
                     sparkCardStyle: selected,

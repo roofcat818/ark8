@@ -9,6 +9,31 @@ enum AlanCoverEdit: Equatable {
     case unchanged
     case replace(Data)
     case remove
+
+    func previewData(pending: Data?, storedHQ: Data?, storedPreview: Data?) -> Data? {
+        switch self {
+        case .unchanged:
+            return storedHQ ?? storedPreview
+        case .replace:
+            return pending
+        case .remove:
+            return nil
+        }
+    }
+}
+
+protocol AlanCoverTransport: AnyObject {
+    func putAlanCover(id: String, blob: Data) async -> Bool
+    func dropAlanCover(id: String) async
+    func getAlanCover(id: String) async -> Data?
+}
+
+final class RelayAlanCoverTransport: AlanCoverTransport {
+    let relay: RelayClient
+    init(relay: RelayClient) { self.relay = relay }
+    func putAlanCover(id: String, blob: Data) async -> Bool { await relay.putAlanCover(id: id, blob: blob) }
+    func dropAlanCover(id: String) async { await relay.dropAlanCover(id: id) }
+    func getAlanCover(id: String) async -> Data? { await relay.getAlanCover(id: id) }
 }
 
 extension AppModel {
@@ -539,13 +564,10 @@ extension AppModel {
             alanlar[idx].iconJPEG = normalizedAlanIcon(iconJPEG)
         }
         let previousCoverID = alanlar[idx].coverObjectID
-        switch coverEdit {
-        case .unchanged:
-            break
-        case .replace(let source):
-            alanlar[idx].coverJPEG = MediaSanitizer.alanCoverPreviewJPEG(from: source) ?? normalizedAlanCover(source)
-        case .remove:
+        let previousPreview = alanlar[idx].coverJPEG
+        if case .remove = coverEdit {
             alanlar[idx].coverJPEG = nil
+            alanlar[idx].coverObjectID = nil
         }
         if let iconFrameStyle, let style = SparkFrameStyle(rawValue: iconFrameStyle), ownsSparkCharacter(style.character) {
             alanlar[idx].iconFrameStyle = style.rawValue
@@ -571,40 +593,65 @@ extension AppModel {
         publishAlanInvite(alanlar[idx])
         syncAlanCard(alanlar[idx])
         let saved = alanlar[idx]
-        Task { await self.syncAlanCoverObject(saved, previousID: previousCoverID, edit: coverEdit) }
+        alanCoverSaveGeneration[alanID, default: 0] += 1
+        let generation = alanCoverSaveGeneration[alanID] ?? 0
+        Task { await self.syncAlanCoverObject(saved, previousID: previousCoverID, previousPreview: previousPreview, edit: coverEdit, generation: generation) }
     }
 
-    func syncAlanCoverObject(_ alan: KodeAlan, previousID: String?, edit: AlanCoverEdit) async {
+    func syncAlanCoverObject(_ alan: KodeAlan, previousID: String?, previousPreview: Data?, edit: AlanCoverEdit, generation: Int) async {
         switch edit {
         case .unchanged:
             return
         case .remove:
-            if let previousID { _ = await relay.dropAlanCover(id: previousID) }
-            guard let live = alanlar.firstIndex(where: { $0.id == alan.id }) else { return }
+            if let previousID {
+                await coverCalls.dropAlanCover(id: previousID)
+                alanCoverHQ.removeValue(forKey: previousID)
+            }
+            guard alanCoverSaveGeneration[alan.id] == generation,
+                  let live = alanlar.firstIndex(where: { $0.id == alan.id }) else { return }
+            alanlar[live].coverJPEG = nil
             alanlar[live].coverObjectID = nil
-            if let previousID { alanCoverHQ.removeValue(forKey: previousID) }
             persist()
+            publishAlanInvite(alanlar[live])
             syncAlanCard(alanlar[live])
         case .replace(let source):
             guard let hq = MediaSanitizer.alanCoverHQJPEG(from: source),
-                  let sealed = try? GroupCrypto.seal(hq, groupKey: alan.key) else { return }
+                  let sealed = try? GroupCrypto.seal(hq, groupKey: alan.key) else {
+                if alanCoverSaveGeneration[alan.id] == generation {
+                    toast = "Kapak yüklenemedi. Eski kapak duruyor, yeniden deneyin."
+                }
+                return
+            }
             let objectID = Self.freshAlanCoverObjectID()
-            let uploaded = await relay.putAlanCover(id: objectID, blob: sealed)
-            guard uploaded, let live = alanlar.firstIndex(where: { $0.id == alan.id }) else { return }
+            let uploaded = await coverCalls.putAlanCover(id: objectID, blob: sealed)
+            guard alanCoverSaveGeneration[alan.id] == generation else {
+                if uploaded { await coverCalls.dropAlanCover(id: objectID) }
+                return
+            }
+            guard uploaded, let live = alanlar.firstIndex(where: { $0.id == alan.id }) else {
+                toast = "Kapak yüklenemedi. Eski kapak duruyor, yeniden deneyin."
+                return
+            }
+            alanlar[live].coverJPEG = MediaSanitizer.alanCoverPreviewJPEG(from: source) ?? previousPreview
             alanlar[live].coverObjectID = objectID
             rememberAlanCover(objectID, data: hq)
             persist()
+            publishAlanInvite(alanlar[live])
             syncAlanCard(alanlar[live])
             if let previousID, previousID != objectID {
-                _ = await relay.dropAlanCover(id: previousID)
+                await coverCalls.dropAlanCover(id: previousID)
                 alanCoverHQ.removeValue(forKey: previousID)
             }
         }
     }
 
+    private var coverCalls: AlanCoverTransport {
+        coverTransport ?? RelayAlanCoverTransport(relay: relay)
+    }
+
     func refreshAlanCover(_ alan: KodeAlan) async {
         guard let objectID = alan.coverObjectID, alanCoverHQ[objectID] == nil else { return }
-        guard let sealed = await relay.getAlanCover(id: objectID),
+        guard let sealed = await coverCalls.getAlanCover(id: objectID),
               let plain = try? GroupCrypto.open(sealed, groupKey: alan.key) else { return }
         rememberAlanCover(objectID, data: plain)
     }

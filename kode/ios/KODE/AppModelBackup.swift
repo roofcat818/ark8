@@ -362,7 +362,11 @@ extension AppModel {
         persist()
         sparkWishlist = payload.sparkWishlist
         alanKodiSaved = payload.alanKodiSaved
-        alanKodiSavedDeletedIDs = payload.alanKodiSavedDeletedIDs
+        alanKodiSavedDeletedIDs = Array(Set(alanKodiSavedDeletedIDs).union(payload.alanKodiSavedDeletedIDs)).sorted()
+        let deletedNotes = Set(alanKodiSavedDeletedIDs)
+        for alanID in alanKodiSaved.keys {
+            alanKodiSaved[alanID]?.removeAll { deletedNotes.contains($0.id) }
+        }
         persistAlanKodiSaved()
         UserDefaults.standard.set(pinnedAlanIDs, forKey: "kode.pinnedAlanIDs")
         persist()

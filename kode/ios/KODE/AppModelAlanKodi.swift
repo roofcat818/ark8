@@ -426,12 +426,12 @@ extension AppModel {
     }
 
     func loadAlanKodiSaved() {
-        if alanKodiSaved.isEmpty,
+        if !plaintextSecretsMigrated, !vaultStoredAlanKodiSaved, alanKodiSaved.isEmpty,
            let data = UserDefaults.standard.data(forKey: "kode.alanKodi.saved.\(kodeID)"),
            let saved = try? JSONDecoder().decode([String: [AlanKodiSavedItem]].self, from: data) {
             alanKodiSaved = saved
         }
-        if alanKodiSavedDeletedIDs.isEmpty {
+        if !plaintextSecretsMigrated, !vaultStoredAlanKodiSavedDeletedIDs, alanKodiSavedDeletedIDs.isEmpty {
             alanKodiSavedDeletedIDs = UserDefaults.standard.stringArray(forKey: "kode.alanKodi.savedDeleted.\(kodeID)") ?? alanKodiSavedDeletedIDs
         }
         let deleted = Set(alanKodiSavedDeletedIDs)
@@ -469,6 +469,7 @@ extension AppModel {
     }
 
     func loadAlanKodiLogs() {
+        if plaintextSecretsMigrated || vaultStoredAlanKodiLogs { return }
         if !alanKodiLogs.isEmpty { return }
         guard let data = UserDefaults.standard.data(forKey: alanKodiLogKey),
               let logs = try? JSONDecoder().decode([String: [AlanKodiLine]].self, from: data) else { return }
