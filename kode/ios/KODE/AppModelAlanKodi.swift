@@ -757,6 +757,10 @@ extension AppModel {
     }
 
     func sendAlanTableLightning(alan: KodeAlan, room: KodeAlanRoom) {
+        guard isSeatedAtMasa(alanID: alan.id) else {
+            toast = "Lightning için masada olmalısın"
+            return
+        }
         let targets = alanLightningTargets(alan)
         guard !targets.isEmpty else {
             toast = "Masada kimse yok"
@@ -819,17 +823,39 @@ extension AppModel {
         let seated = alanTableIdentities(alan)
         let selfIDs = Set([kodeID, localCallIdentity, ownRelayIdentity])
         guard seated.contains(where: { selfIDs.contains($0) || canonicalPersonID($0) == kodeID }) else { return true }
+        if !seated.isEmpty, let senderIdentity = alanLightningSenderIdentity(senderID: senderID, alan: alan) {
+            let senderSeated = seated.contains { $0 == senderIdentity || canonicalPersonID($0) == senderID }
+            guard senderSeated else { return true }
+        }
         let playedKey = "kode.alanLightning.played"
         var played = Set(UserDefaults.standard.stringArray(forKey: playedKey) ?? [])
         guard !played.contains(messageID) else { return true }
         let coolKey = "alan-lightning-in:\(senderID)"
-        let decision = NudgePolicy.evaluate(sentAt: nudgeSentAt[coolKey] ?? [], now: now)
+        let previous = lightningCooldownDates(for: coolKey)
+        let decision = NudgePolicy.evaluate(sentAt: previous, now: now)
         guard decision.allowed else { return true }
-        nudgeSentAt[coolKey, default: []].append(now)
+        rememberLightningCooldown(coolKey, at: now, previous: previous)
         played.insert(messageID)
         UserDefaults.standard.set(Array(played.suffix(200)), forKey: playedKey)
         playAlanTableLightning(senderID: senderID, senderName: senderName, alan: alan)
         return true
+    }
+
+    private func alanLightningSenderIdentity(senderID: String, alan: KodeAlan) -> String? {
+        guard let pub = alan.members.first(where: { $0.id == senderID })?.signingPub else { return nil }
+        return relayIdentity(for: pub)
+    }
+
+    private func lightningCooldownDates(for key: String) -> [Date] {
+        if let memory = nudgeSentAt[key], !memory.isEmpty { return memory }
+        let stored = UserDefaults.standard.array(forKey: "kode.\(key)") as? [Double] ?? []
+        return stored.map { Date(timeIntervalSince1970: $0) }
+    }
+
+    private func rememberLightningCooldown(_ key: String, at now: Date, previous: [Date]) {
+        let next = (previous + [now]).filter { now.timeIntervalSince($0) < NudgePolicy.window }
+        nudgeSentAt[key] = next
+        UserDefaults.standard.set(next.map(\.timeIntervalSince1970), forKey: "kode.\(key)")
     }
 
     private func alanLightningAddressed(_ targets: [String]) -> Bool {

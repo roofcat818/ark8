@@ -1539,6 +1539,9 @@ final class KODECoreTests: XCTestCase {
         XCTAssertFalse(HistorySync.accept(existingIDs: ["m1"], item: item, senderPublicKey: sender.publicKey.rawRepresentation))
         item.text = "sahte"
         XCTAssertFalse(HistorySync.accept(existingIDs: [], item: item, senderPublicKey: sender.publicKey.rawRepresentation))
+        XCTAssertTrue(RoomHistoryAuth.messageCanonical(item, targetID: "other") != RoomHistoryAuth.messageCanonical(item))
+        XCTAssertGreaterThan(PollBackoff.failureDelay(attempt: 3, jitter: 0), PollBackoff.failureDelay(attempt: 0, jitter: 0))
+        XCTAssertLessThanOrEqual(PollBackoff.failureDelay(attempt: 8, jitter: 0.4), 30)
 
         XCTAssertEqual(ActivitySignal.throttle, 3)
         XCTAssertEqual(ActivitySignal.expire, 5)

@@ -410,6 +410,7 @@ struct GroupSenderMeta: Codable {
     var alanKodi: Bool? = nil
     var kodiScope: String? = nil
     var alanLightning: Bool? = nil
+    var edited: Bool? = nil
 }
 
 struct FeedNotice: Codable {

@@ -60,8 +60,10 @@ struct GroupChatScreen: View {
             }
             .task {
                 while !Task.isCancelled {
-                    await model.refreshGroupVoice(group)
-                    try? await Task.sleep(nanoseconds: 4_000_000_000)
+                    if model.appIsActive, !RelayRegionGate.blocked {
+                        await model.refreshGroupVoice(group)
+                    }
+                    try? await Task.sleep(nanoseconds: 15_000_000_000)
                 }
             }
             .toolbar(.hidden, for: .tabBar)

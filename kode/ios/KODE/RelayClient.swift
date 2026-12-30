@@ -1,6 +1,10 @@
 import Foundation
 import KODECore
 
+enum RelayRegionGate {
+    static var blocked = false
+}
+
 protocol RelayClientDelegate: AnyObject {
     @discardableResult
     func relayDidReceive(mailbox: String, id: String, blob: Data) -> Bool
@@ -174,8 +178,14 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
 
     private func noteRegionBlock() {
         regionBlocked = true
+        RelayRegionGate.blocked = true
         connecting = false
         connected = false
+        pollTask?.cancel()
+        pollTask = nil
+        pollLoopRunning = false
+        reconnectWork?.cancel()
+        reconnectWork = nil
         delegate?.relayRegionBlocked()
         delegate?.relayDidChange(connected: false)
     }
@@ -742,7 +752,7 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
     }
 
     private func checkHealthThenPoll() {
-        guard let base = httpBase else { return }
+        guard let base = httpBase, !regionBlocked else { return }
         var request = URLRequest(url: base.appendingPathComponent("health"))
         request.httpMethod = "GET"
         RelayAuth.apply(to: &request)
@@ -761,6 +771,10 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
                     self.startInboxPoll()
                 } else {
                     self.noteFailure()
+                    let delay = PollBackoff.failureDelay(attempt: self.consecutiveFailures, jitter: Double.random(in: 0...0.4))
+                    DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                        self?.checkHealthThenPoll()
+                    }
                 }
             }
         }.resume()
@@ -778,20 +792,29 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
                     self?.pollTask = nil
                 }
             }
-            while let self, !Task.isCancelled, self.useHTTPS {
+            var failureAttempt = 0
+            while let self, !Task.isCancelled, self.useHTTPS, !self.regionBlocked {
                 let started = Date()
                 var outcome = PollBackoff.Outcome.empty
                 for box in self.watchedMailboxes() {
+                    if self.regionBlocked { break }
                     let next = await self.pollOnce(mailbox: box, wait: true)
                     outcome = Self.combine(outcome, next)
                 }
                 await MainActor.run { self.onPollCycle?() }
-                let longPoll = max(TimeInterval(self.pollWaitMs) / 1000, PollBackoff.minimumInterval)
-                let delay = PollBackoff.delayAfterCycle(
-                    outcome: outcome,
-                    elapsed: Date().timeIntervalSince(started),
-                    longPoll: longPoll
-                )
+                let delay: TimeInterval
+                if outcome == .failed {
+                    delay = PollBackoff.failureDelay(attempt: failureAttempt, jitter: Double.random(in: 0...0.4))
+                    failureAttempt += 1
+                } else {
+                    failureAttempt = 0
+                    let longPoll = max(TimeInterval(self.pollWaitMs) / 1000, PollBackoff.minimumInterval)
+                    delay = PollBackoff.delayAfterCycle(
+                        outcome: outcome,
+                        elapsed: Date().timeIntervalSince(started),
+                        longPoll: longPoll
+                    )
+                }
                 if delay > 0 {
                     try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
                 }
@@ -876,6 +899,10 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
             let code = (response as? HTTPURLResponse)?.statusCode ?? 0
             if code == 451 {
                 await MainActor.run { self.noteRegionBlock() }
+                return .failed
+            }
+            if code == 429 {
+                await MainActor.run { self.noteFailure() }
                 return .failed
             }
             guard code == 200,
@@ -1010,6 +1037,10 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
     }
 
     func postJSON(path: String, body: [String: Any], completion: @escaping (Bool, [String: Any]?) -> Void) {
+        if regionBlocked || RelayRegionGate.blocked {
+            completion(false, ["c": "region_not_allowed"])
+            return
+        }
         let base = httpBase ?? URL(string: RelayConfig.baseURL)
         guard let base else {
             completion(false, nil)
@@ -1035,6 +1066,10 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
             }
             let ok = code == 200
             var json = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+            if code == 429 {
+                json = json ?? [:]
+                json?["c"] = "rate_limited"
+            }
             if code == 413 {
                 var body = json ?? [:]
                 if body["c"] == nil { body["c"] = "too_large" }

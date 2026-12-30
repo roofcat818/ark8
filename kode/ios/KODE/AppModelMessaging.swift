@@ -726,7 +726,11 @@ extension AppModel {
         guard !trimmed.isEmpty, let idx = messages.firstIndex(where: { $0.id == message.id }) else { return }
         guard MessageEditAuth.canEdit(outgoing: message.outgoing, senderID: kodeID, localID: kodeID) || message.outgoing else { return }
         messages[idx].text = trimmed
-        messages[idx].payloadJSON = "{\"edited\":true}"
+        if message.contactID.hasPrefix("g:") || message.contactID.hasPrefix("a:") {
+            markMessageEdited(idx, senderID: kodeID, senderName: profile.displayName.isEmpty ? kodeID : profile.displayName)
+        } else {
+            messages[idx].payloadJSON = "{\"edited\":true}"
+        }
         persist()
         if let contact = contacts.first(where: { $0.id == message.contactID }) {
             if let body = MessageControl.encode(.init(op: "edit", id: message.id, text: trimmed)) {

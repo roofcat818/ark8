@@ -62,18 +62,35 @@ final class CallRelay: NSObject {
         session = KODEHTTP.session
         openCallSocket()
         pollTask = Task { [weak self] in
-            while let self, !Task.isCancelled, !self.room.isEmpty {
+            var failures = 0
+            while let self, !Task.isCancelled, !self.room.isEmpty, !RelayRegionGate.blocked {
                 if self.wsLive {
+                    failures = 0
                     try? await Task.sleep(nanoseconds: 400_000_000)
                     continue
                 }
-                await self.pollAudio()
+                let ok = await self.pollAudio()
+                if ok {
+                    failures = 0
+                } else {
+                    let delay = PollBackoff.failureDelay(attempt: failures, jitter: Double.random(in: 0...0.4))
+                    failures += 1
+                    try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                }
             }
         }
         signalPollTask = Task { [weak self] in
-            while let self, !Task.isCancelled, !self.room.isEmpty {
-                await self.pollSignal()
-                try? await Task.sleep(nanoseconds: 200_000_000)
+            var failures = 0
+            while let self, !Task.isCancelled, !self.room.isEmpty, !RelayRegionGate.blocked {
+                let ok = await self.pollSignal()
+                if ok {
+                    failures = 0
+                    try? await Task.sleep(nanoseconds: 200_000_000)
+                } else {
+                    let delay = PollBackoff.failureDelay(attempt: failures, jitter: Double.random(in: 0...0.4))
+                    failures += 1
+                    try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                }
             }
         }
     }
@@ -287,7 +304,7 @@ final class CallRelay: NSObject {
         }
     }
 
-    private func pollAudio() async {
+    private func pollAudio() async -> Bool {
         var components = URLComponents(string: "\(relayBase)/v1/call-audio")
         components?.queryItems = [
             URLQueryItem(name: "room", value: room),
@@ -295,13 +312,19 @@ final class CallRelay: NSObject {
             URLQueryItem(name: "after", value: String(lastSeq)),
             URLQueryItem(name: "wait", value: "10000"),
         ]
-        guard let url = components?.url, let session else { return }
+        guard let url = components?.url, let session else { return false }
         var request = URLRequest(url: url)
         request.timeoutInterval = 15
         RelayAuth.apply(to: &request)
-        guard let (data, _) = try? await session.data(for: request),
+        guard let (data, response) = try? await session.data(for: request),
+              let http = response as? HTTPURLResponse else { return false }
+        if http.statusCode == 451 {
+            RelayRegionGate.blocked = true
+            return false
+        }
+        guard http.statusCode == 200,
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let frames = json["frames"] as? [[String: Any]] else { return }
+              let frames = json["frames"] as? [[String: Any]] else { return false }
         for frame in frames {
             if let seq = frame["seq"] as? Int { lastSeq = max(lastSeq, seq) }
             let kind = frame["kind"] as? String ?? "audio"
@@ -317,9 +340,10 @@ final class CallRelay: NSObject {
                 }
             }
         }
+        return true
     }
 
-    private func pollSignal() async {
+    private func pollSignal() async -> Bool {
         var components = URLComponents(string: "\(relayBase)/v1/call-signal")
         components?.queryItems = [
             URLQueryItem(name: "room", value: room),
@@ -327,16 +351,20 @@ final class CallRelay: NSObject {
             URLQueryItem(name: "after", value: "-1"),
             URLQueryItem(name: "wait", value: "10000"),
         ]
-        guard let url = components?.url, let session else { return }
+        guard let url = components?.url, let session else { return false }
         var request = URLRequest(url: url)
         request.timeoutInterval = 15
         RelayAuth.apply(to: &request)
         guard let (data, response) = try? await session.data(for: request),
-              let http = response as? HTTPURLResponse, http.statusCode == 200,
+              let http = response as? HTTPURLResponse else { return false }
+        if http.statusCode == 451 {
+            RelayRegionGate.blocked = true
+            return false
+        }
+        guard http.statusCode == 200,
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let frames = json["frames"] as? [[String: Any]] else {
-            try? await Task.sleep(nanoseconds: 400_000_000)
-            return
+            return false
         }
         for frame in frames {
             let seq = frame["seq"] as? Int ?? -1
@@ -344,6 +372,7 @@ final class CallRelay: NSObject {
                 deliverSignal(blob, seq: seq)
             }
         }
+        return true
     }
 
     private func deliverSignal(_ blob: Data, seq: Int) {

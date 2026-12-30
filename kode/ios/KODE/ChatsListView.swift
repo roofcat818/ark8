@@ -292,8 +292,10 @@ struct ChatsListView: View {
             .onAppear { model.leaveConversationChrome("bot") }
             .task {
                 while !Task.isCancelled {
-                    for group in model.groups { await model.refreshGroupVoice(group) }
-                    try? await Task.sleep(nanoseconds: 5_000_000_000)
+                    if model.selectedTab == 0, model.appIsActive, !RelayRegionGate.blocked {
+                        for group in model.groups { await model.refreshGroupVoice(group) }
+                    }
+                    try? await Task.sleep(nanoseconds: 15_000_000_000)
                 }
             }
             .overlay(alignment: .bottomTrailing) {

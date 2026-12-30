@@ -154,9 +154,15 @@ enum SFUClient {
         let payload = (try? JSONSerialization.data(withJSONObject: body)) ?? Data("{}".utf8)
         request.httpBody = payload
         RelayAuth.apply(to: &request, body: payload)
+        if RelayRegionGate.blocked { return nil }
         guard let (data, response) = try? await KODEHTTP.session.data(for: request) else { return nil }
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        if code == 451 {
+            RelayRegionGate.blocked = true
+            return nil
+        }
+        if code == 429 { return ["ok": false, "c": "rate_limited"] }
         if code == 503 { return ["ok": false, "c": "sfu_unavailable"] }
         guard code == 200 else { return json }
         return json

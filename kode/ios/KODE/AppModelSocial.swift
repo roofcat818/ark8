@@ -372,7 +372,8 @@ extension AppModel {
             kind: kind,
             signature: Data()
         )
-        let signature = (try? RoomHistoryAuth.sign(RoomHistoryAuth.messageCanonical(item), privateKey: identity.identity.signingPrivate)) ?? Data()
+        let signedTarget = RoomHistoryAuth.bindsTarget(kind) ? targetID : nil
+        let signature = (try? RoomHistoryAuth.sign(RoomHistoryAuth.messageCanonical(item, targetID: signedTarget), privateKey: identity.identity.signingPrivate)) ?? Data()
         if storeLocal {
             let meta = GroupSenderMeta(senderID: kodeID, senderName: senderName, alanKodi: alanKodi ? true : nil, alanLightning: kind == "alanLightning" ? true : nil)
             messages.append(hydrateMediaMessage(ChatMessage(
@@ -2302,7 +2303,8 @@ extension AppModel {
         createdAt: Double?,
         replyTo: String?,
         kind: String?,
-        signature: Data?
+        signature: Data?,
+        targetID: String? = nil
     ) -> String? {
         guard let senderID, !senderID.isEmpty,
               let signature, !signature.isEmpty,
@@ -2310,6 +2312,7 @@ extension AppModel {
               let member = members.first(where: { $0.id == senderID }),
               let signingPub = member.signingPub,
               !signingPub.isEmpty else { return nil }
+        if RoomHistoryAuth.bindsTarget(kind), targetID == nil || targetID?.isEmpty == true { return nil }
         let item = SignedHistoryItem(
             messageID: messageID,
             senderID: senderID,
@@ -2320,8 +2323,26 @@ extension AppModel {
             kind: kind ?? "text",
             signature: signature
         )
-        guard RoomHistoryAuth.verifyMessage(item, senderPublicKey: signingPub) else { return nil }
+        let signedTarget = RoomHistoryAuth.bindsTarget(kind) ? targetID : nil
+        guard RoomHistoryAuth.verifyMessage(item, senderPublicKey: signingPub, targetID: signedTarget) else { return nil }
         return senderID
+    }
+
+    func markMessageEdited(_ index: Int, senderID: String, senderName: String) {
+        var meta = messages[index].payloadJSON
+            .flatMap { $0.data(using: .utf8) }
+            .flatMap { try? JSONDecoder().decode(GroupSenderMeta.self, from: $0) }
+            ?? GroupSenderMeta(senderID: senderID, senderName: senderName)
+        if meta.senderID.isEmpty { meta.senderID = senderID }
+        if meta.senderName.isEmpty { meta.senderName = senderName }
+        meta.edited = true
+        messages[index].payloadJSON = (try? JSONEncoder().encode(meta)).flatMap { String(data: $0, encoding: .utf8) }
+    }
+
+    func messageShowsEdited(_ message: ChatMessage) -> Bool {
+        guard let data = message.payloadJSON?.data(using: .utf8),
+              let meta = try? JSONDecoder().decode(GroupSenderMeta.self, from: data) else { return false }
+        return meta.edited == true
     }
 
     private func sharedMessageAuthor(_ message: ChatMessage) -> String? {
@@ -2360,7 +2381,7 @@ extension AppModel {
         lightningSig: Data? = nil
     ) {
         if kind == "pin" || kind == "unpin" {
-            guard let sender = verifiedSharedSender(members: members, messageID: messageID, senderName: senderName, senderID: senderID, text: text, createdAt: createdAt, replyTo: replyTo, kind: kind, signature: signature),
+            guard let sender = verifiedSharedSender(members: members, messageID: messageID, senderName: senderName, senderID: senderID, text: text, createdAt: createdAt, replyTo: replyTo, kind: kind, signature: signature, targetID: targetID),
                   canApplySharedPin(threadID: threadID, senderID: sender) else { return }
             if let targetID {
                 applyIncomingPin(conversationID: threadID, messageID: targetID, pinned: kind == "pin")
@@ -2372,7 +2393,7 @@ extension AppModel {
             return
         }
         if kind == "edit", let targetID = targetID ?? Optional(messageID) {
-            guard let sender = verifiedSharedSender(members: members, messageID: messageID, senderName: senderName, senderID: senderID, text: text, createdAt: createdAt, replyTo: replyTo, kind: kind, signature: signature) else { return }
+            guard let sender = verifiedSharedSender(members: members, messageID: messageID, senderName: senderName, senderID: senderID, text: text, createdAt: createdAt, replyTo: replyTo, kind: kind, signature: signature, targetID: targetID) else { return }
             if let idx = messages.firstIndex(where: { $0.id == (targetID) }) {
                 guard sharedMessageAuthor(messages[idx]) == sender else { return }
                 if let alanID = CallChrome.alanRoomIDs(from: threadID)?.alanID,
@@ -2382,6 +2403,7 @@ extension AppModel {
                     guard alanKodiWireAllowed(senderID: senderID, signature: signature, members: members, messageID: messageID, senderName: senderName, text: text, createdAt: stamp, replyTo: replyTo, kind: kind, staffOnly: true) else { return }
                 }
                 messages[idx].text = text
+                markMessageEdited(idx, senderID: sender, senderName: senderName)
                 persist()
             }
             return
@@ -2396,7 +2418,7 @@ extension AppModel {
             return
         }
         if kind == "reaction", let targetID {
-            guard let sender = verifiedSharedSender(members: members, messageID: messageID, senderName: senderName, senderID: senderID, text: text, createdAt: createdAt, replyTo: replyTo, kind: kind, signature: signature),
+            guard let sender = verifiedSharedSender(members: members, messageID: messageID, senderName: senderName, senderID: senderID, text: text, createdAt: createdAt, replyTo: replyTo, kind: kind, signature: signature, targetID: targetID),
                   members.contains(where: { $0.id == sender }) else { return }
             if let idx = messages.firstIndex(where: { $0.id == targetID }) {
                 messages[idx].reaction = text
@@ -2438,7 +2460,11 @@ extension AppModel {
         if CallChrome.alanRoomIDs(from: threadID) != nil,
            AlanKodi.claimsKodi(kind: kind, senderID: senderID, claimedKodi: claimedKodi) {
             guard alanKodiWireAllowed(senderID: senderID, signature: signature, members: members, messageID: messageID, senderName: senderName, text: text, createdAt: stamp, replyTo: replyTo, kind: kind) else { return }
-        } else if let senderID, let signature, let pub = members.first(where: { $0.id == senderID })?.signingPub {
+        } else {
+            guard let senderID, !senderID.isEmpty,
+                  let signature, !signature.isEmpty,
+                  let pub = members.first(where: { $0.id == senderID })?.signingPub,
+                  !pub.isEmpty else { return }
             let item = SignedHistoryItem(messageID: messageID, senderID: senderID, senderName: senderName, text: text, createdAt: stamp, replyTo: replyTo, kind: kind ?? "text", signature: signature)
             guard RoomHistoryAuth.verifyMessage(item, senderPublicKey: pub) else { return }
         }

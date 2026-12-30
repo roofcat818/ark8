@@ -38,6 +38,7 @@ struct ThreadChatScreen: View {
     @State private var showStickerDrawer = false
     @State private var showGIF = false
     @State private var actionMessage: ChatMessage?
+    @State private var editingMessage: ChatMessage?
     @State private var scroll = ChatScrollState()
     @State private var scrollPositionID: String?
     @State private var search = ""
@@ -236,6 +237,7 @@ struct ThreadChatScreen: View {
                     },
                     onDismiss: { self.actionMessage = nil },
                     onEdit: actionMessage.outgoing ? {
+                        editingMessage = actionMessage
                         draftBridge.replace(actionMessage.text)
                         composerEmpty = false
                         mentionDraft = actionMessage.text
@@ -366,7 +368,7 @@ struct ThreadChatScreen: View {
                         .background(model.palette.surface)
                         .clipShape(RoundedRectangle(cornerRadius: 12))
                 }
-                if message.payloadJSON?.contains("\"edited\":true") == true {
+                if model.messageShowsEdited(message) || message.payloadJSON?.contains("\"edited\":true") == true {
                     Text("düzenlendi").font(.caption2).foregroundStyle(model.palette.secondary)
                 }
                 if message.outgoing {
@@ -533,7 +535,12 @@ struct ThreadChatScreen: View {
                     TelsizInlineButton(session: telsizSession)
                 }
                 Button {
-                    onSend(draftBridge.text, replyTo?.id, false)
+                    if let editingMessage {
+                        model.editMessage(editingMessage, text: draftBridge.text)
+                        self.editingMessage = nil
+                    } else {
+                        onSend(draftBridge.text, replyTo?.id, false)
+                    }
                     draftBridge.replace("")
                     composerEmpty = true
                     mentionDraft = ""

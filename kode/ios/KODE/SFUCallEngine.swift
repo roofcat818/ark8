@@ -408,6 +408,7 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
                     await self.pullMissing(snapshot)
                 }
                 let sharing = self.screenEnabled || (self.latestRoster?.participants.contains(where: \.screenShare) ?? false)
+                if RelayRegionGate.blocked { break }
                 try? await Task.sleep(nanoseconds: sharing ? 1_000_000_000 : 4_000_000_000)
             }
         }

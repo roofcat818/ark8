@@ -63,7 +63,19 @@ public enum RoomHistoryAuth {
     }
 
     public static func messageCanonical(_ item: SignedHistoryItem) -> Data {
-        Data("\(item.messageID)|\(item.senderID)|\(item.senderName)|\(item.text)|\(item.createdAt)|\(item.replyTo ?? "")|\(item.kind)".utf8)
+        messageCanonical(item, targetID: nil)
+    }
+
+    /// Control events bind the target message. Ordinary text signs an empty target.
+    public static func messageCanonical(_ item: SignedHistoryItem, targetID: String?) -> Data {
+        Data("\(item.messageID)|\(item.senderID)|\(item.senderName)|\(item.text)|\(item.createdAt)|\(item.replyTo ?? "")|\(item.kind)|\(targetID ?? "")".utf8)
+    }
+
+    public static func bindsTarget(_ kind: String?) -> Bool {
+        switch kind {
+        case "edit", "pin", "unpin", "reaction": return true
+        default: return false
+        }
     }
 
     public static func sign(_ data: Data, privateKey: Curve25519.Signing.PrivateKey) throws -> Data {
@@ -81,7 +93,11 @@ public enum RoomHistoryAuth {
     }
 
     public static func verifyMessage(_ item: SignedHistoryItem, senderPublicKey: Data) -> Bool {
-        verify(messageCanonical(item), signature: item.signature, publicKey: senderPublicKey)
+        verifyMessage(item, senderPublicKey: senderPublicKey, targetID: nil)
+    }
+
+    public static func verifyMessage(_ item: SignedHistoryItem, senderPublicKey: Data, targetID: String?) -> Bool {
+        verify(messageCanonical(item, targetID: targetID), signature: item.signature, publicKey: senderPublicKey)
     }
 }
 

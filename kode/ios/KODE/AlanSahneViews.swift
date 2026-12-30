@@ -151,10 +151,10 @@ struct AlanCanliSahneView: View {
         }
         .task {
             while !Task.isCancelled {
-                if model.selectedTab == 3 {
+                if model.selectedTab == 3, model.appIsActive, !RelayRegionGate.blocked {
                     await refreshPresence()
                 }
-                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                try? await Task.sleep(nanoseconds: 15_000_000_000)
             }
         }
         .alert("Yeni alan", isPresented: $showCreate) {

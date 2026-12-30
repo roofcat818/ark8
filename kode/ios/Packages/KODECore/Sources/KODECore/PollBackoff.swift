@@ -35,4 +35,12 @@ public enum PollBackoff {
     public static func repollsImmediately(outcome: Outcome, elapsed: TimeInterval, longPoll: TimeInterval = defaultLongPoll) -> Bool {
         delayAfterCycle(outcome: outcome, elapsed: elapsed, longPoll: longPoll) < 0.001
     }
+
+    /// 429 and transport failures wait longer each time, with jitter, capped at 30 seconds.
+    public static func failureDelay(attempt: Int, jitter: Double = 0.2) -> TimeInterval {
+        let capped = min(max(attempt, 0), 4)
+        let base = min(30.0, pow(2.0, Double(capped)))
+        let spread = min(max(jitter, 0), 0.4)
+        return min(30, base + spread * base)
+    }
 }

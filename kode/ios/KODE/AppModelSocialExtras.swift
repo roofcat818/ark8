@@ -94,7 +94,7 @@ extension AppModel {
             sendThreadPayload(
                 threadID: conversationID,
                 mailbox: alanRoomMailbox(alan: alan, roomID: room.id),
-                key: alan.key,
+                key: GroupCrypto.alanRoomKey(alanKey: alan.key, roomID: room.id),
                 retention: room.retention,
                 text: pinned ? "📌 Mesaj sabitlendi" : "📌 Sabitleme kaldırıldı",
                 replyTo: nil,

@@ -229,6 +229,8 @@ final class AlanKodiChatTests: XCTestCase {
                 XCTAssertGreaterThanOrEqual(list, AlanKodiCommandListLayout.rowHeight * AlanKodiCommandListLayout.minRows, "\(screen) en az 3 satır")
             }
         }
+        XCTAssertEqual(AlanKodiCommandListLayout.listHeight(available: 120, table: 72), 0)
+        XCTAssertTrue(AlanKodiCommandListLayout.messagesRemainVisible(available: 280, table: 72, list: 0))
     }
 
     @MainActor
@@ -261,7 +263,7 @@ final class AlanKodiChatTests: XCTestCase {
             let text = "Deniz masaya Lightning gönderdi"
             let item = SignedHistoryItem(messageID: id, senderID: senderID, senderName: senderName, text: text, createdAt: created, replyTo: nil, kind: "alanLightning", signature: Data())
             let sig: Data
-            if let signature { sig = signature } else { sig = try RoomHistoryAuth.sign(RoomHistoryAuth.messageCanonical(item), privateKey: senderKey) }
+            if let signature { sig = signature } else { sig = try RoomHistoryAuth.sign(RoomHistoryAuth.messageCanonical(item, targetID: nil), privateKey: senderKey) }
             let targetSig: Data
             if let lightningSig { targetSig = lightningSig } else { targetSig = try RoomHistoryAuth.sign(AppModel.alanLightningCanonical(messageID: id, targets: targets), privateKey: senderKey) }
             let wire = AlanRoomWireMessage(alanID: alan.id, roomID: room.id, messageID: id, text: text, senderName: senderName, senderID: senderID, kind: "alanLightning", createdAt: created, signature: sig, lightningTo: targets, lightningSig: targetSig)
@@ -306,11 +308,23 @@ final class AlanKodiChatTests: XCTestCase {
         try ingest(id: "cool", targets: [me], created: Date().timeIntervalSince1970, signature: nil, lightningSig: nil)
         XCTAssertEqual(model.messages.filter { $0.id == "cool" }.count, 1)
         XCTAssertNil(model.nudgeBurst)
+
+        model.nudgeSentAt["alan-lightning-in:uye-deniz"] = []
+        UserDefaults.standard.set([Date().timeIntervalSince1970], forKey: "kode.alan-lightning-in:uye-deniz")
+        try ingest(id: "cool-disk", targets: [me], created: Date().timeIntervalSince1970, signature: nil, lightningSig: nil)
+        XCTAssertEqual(model.messages.filter { $0.id == "cool-disk" }.count, 1)
+        XCTAssertNil(model.nudgeBurst)
+
+        model.demoRoomOccupancy[model.alanRoomKey(alanID: alan.id, roomID: room.id)] = RosterSummary(room: room.id, count: 1, cameras: 0, identities: [me])
+        UserDefaults.standard.removeObject(forKey: "kode.alan-lightning-in:uye-deniz")
+        try ingest(id: "unseated", targets: [me], created: Date().timeIntervalSince1970, signature: nil, lightningSig: nil)
+        XCTAssertEqual(model.messages.filter { $0.id == "unseated" }.count, 1)
+        XCTAssertNil(model.nudgeBurst)
     }
 
     private func signAlanWire(messageID: String, senderID: String, senderName: String, text: String, kind: String, key: Curve25519.Signing.PrivateKey) throws -> Data {
         let item = SignedHistoryItem(messageID: messageID, senderID: senderID, senderName: senderName, text: text, createdAt: 1_700_000_000, replyTo: nil, kind: kind, signature: Data())
-        return try RoomHistoryAuth.sign(RoomHistoryAuth.messageCanonical(item), privateKey: key)
+        return try RoomHistoryAuth.sign(RoomHistoryAuth.messageCanonical(item, targetID: nil), privateKey: key)
     }
 
     private func sealedAlanWire(alan: KodeAlan, room: KodeAlanRoom, messageID: String, senderID: String, senderName: String, kind: String, signature: Data?, key: Curve25519.Signing.PrivateKey, text: String = "sahte") throws -> Data {

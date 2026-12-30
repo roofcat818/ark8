@@ -177,7 +177,7 @@ struct AlanKodiComposerAccessory: View {
         let access = model.alanKodiAccess(alan)
         let items = AlanKodi.suggestions(draft: draft, access: access)
         let slash = AlanKodi.looksLikeSlash(draft)
-        if model.canRunAlanKodi(alan), slash {
+        if model.canRunAlanKodi(alan), slash, maxHeight >= AlanKodiCommandListLayout.rowHeight {
             VStack(alignment: .leading, spacing: 0) {
                 if let hint = model.alanKodiComposerHint {
                     Text(hint)
@@ -224,7 +224,7 @@ struct AlanKodiComposerAccessory: View {
                             }
                         }
                     }
-                    .frame(maxHeight: max(AlanKodiCommandListLayout.rowHeight, maxHeight))
+                    .frame(maxHeight: maxHeight)
                 }
             }
             .background(AlanKodiRoomChrome.surface)

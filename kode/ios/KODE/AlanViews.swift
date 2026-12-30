@@ -395,8 +395,10 @@ struct AlanDetailView: View {
         .kodeScrollChrome()
         .task(id: alanID) {
             while !Task.isCancelled {
-                await refreshSummaries()
-                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                if model.appIsActive, !RelayRegionGate.blocked {
+                    await refreshSummaries()
+                }
+                try? await Task.sleep(nanoseconds: 15_000_000_000)
             }
         }
         .onAppear {
@@ -1055,6 +1057,7 @@ struct AlanRoomChatScreen: View {
     @ObservedObject private var alanKeyboard = KODEKeyboardGate.shared
     @State private var draftSaveTask: Task<Void, Never>?
     @State private var replyTo: ChatMessage?
+    @State private var alanEditingMessage: ChatMessage?
     @FocusState private var composerFocused: Bool
     @State private var alanKeyboardTick = 0
     @State private var scroll = ChatScrollState()
@@ -1204,7 +1207,7 @@ struct AlanRoomChatScreen: View {
                     }
                     voiceRoom = found?.0
                     voiceCount = found?.1 ?? 0
-                    try? await Task.sleep(nanoseconds: 4_000_000_000)
+                    try? await Task.sleep(nanoseconds: 15_000_000_000)
                 }
             }
             .onDisappear {
@@ -1319,8 +1322,7 @@ struct AlanRoomChatScreen: View {
     }
 
     private var pinnedStrip: some View {
-        let pins = model.pinnedThreadMessages[threadID] ?? []
-        let pinned = pins.compactMap { id in model.messages(for: threadID).first(where: { $0.id == id }) }
+        let pinned = model.pinnedMessage(for: threadID).map { [$0] } ?? []
         return Group {
             if let first = pinned.first {
                 HStack(spacing: 8) {
@@ -1504,6 +1506,9 @@ struct AlanRoomChatScreen: View {
                 if message.outgoing && message.status == .failed {
                     KozRetryButton { model.retryFailed(message) }
                 }
+                if model.messageShowsEdited(message) {
+                    Text("düzenlendi").font(.caption2).foregroundStyle(model.palette.secondary)
+                }
                 if let reaction = message.reaction, !ChatTimeline.isLightning(message) {
                     KODEEmojiReaction(reaction: reaction, id: message.id)
                         .padding(.horizontal, 8)
@@ -1521,8 +1526,16 @@ struct AlanRoomChatScreen: View {
         }
         .contextMenu {
             Button("Yanıtla") { replyTo = message }
+            if message.outgoing {
+                Button("Düzenle") {
+                    alanEditingMessage = message
+                    draftBridge.replace(message.text)
+                    alanComposerDraft = message.text
+                    composerEmpty = message.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                }
+            }
             if model.canPinThread(threadID) {
-                Button("Sabitle") { model.togglePinnedThreadMessage(message.id, threadID: threadID) }
+                Button(model.isMessagePinned(message) ? "Sabitlemeyi Kaldır" : "Sabitle") { model.togglePin(message: message) }
             }
             Button("Kopyala") { UIPasteboard.general.string = message.text }
             if !message.outgoing, model.canModerateThread(threadID) {
@@ -1668,8 +1681,13 @@ struct AlanRoomChatScreen: View {
                     let draft = draftBridge.text
                     let reply = replyTo?.id
                     Task { @MainActor in
-                        let consumed = await model.submitAlanRoomComposer(draft, alan: alan, room: room, replyTo: reply)
-                        guard consumed else { return }
+                        if let alanEditingMessage {
+                            model.editMessage(alanEditingMessage, text: draft)
+                            self.alanEditingMessage = nil
+                        } else {
+                            let consumed = await model.submitAlanRoomComposer(draft, alan: alan, room: room, replyTo: reply)
+                            guard consumed else { return }
+                        }
                         draftBridge.replace("")
                         alanComposerDraft = ""
                         composerEmpty = true
@@ -1726,18 +1744,21 @@ private struct AlanLightningComposerButton: View {
     let room: KodeAlanRoom
 
     var body: some View {
+        let seated = model.isSeatedAtMasa(alanID: alan.id)
         let targets = model.alanLightningTargets(alan)
         let empty = targets.isEmpty
-        Button {
-            model.sendAlanTableLightning(alan: alan, room: room)
-        } label: {
-            Image(systemName: "bolt.fill")
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(empty ? Koz.dim : Koz.spark)
-                .frame(width: 32, height: 32)
+        if seated {
+            Button {
+                model.sendAlanTableLightning(alan: alan, room: room)
+            } label: {
+                Image(systemName: "bolt.fill")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(empty ? Koz.dim : Koz.spark)
+                    .frame(width: 32, height: 32)
+            }
+            .disabled(empty)
+            .accessibilityLabel(empty ? "Masada kimse yok" : "Lightning")
         }
-        .disabled(empty)
-        .accessibilityLabel(empty ? "Masada kimse yok" : "Lightning")
     }
 }
 

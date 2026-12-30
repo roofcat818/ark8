@@ -650,6 +650,21 @@ final class KODEAppTests: XCTestCase {
 
         try ingestGroup(model: model, group: group, messageID: "edit-ok", senderID: "uye-yazar", senderName: "Deniz", text: "selam", kind: "edit", targetID: "m1", key: authorKey)
         XCTAssertEqual(model.messages.first(where: { $0.id == "m1" })?.text, "selam")
+        XCTAssertTrue(model.messageShowsEdited(model.messages.first(where: { $0.id == "m1" })!))
+        let editedMeta = model.messages.first(where: { $0.id == "m1" })?.payloadJSON?.data(using: .utf8).flatMap { try? JSONDecoder().decode(GroupSenderMeta.self, from: $0) }
+        XCTAssertEqual(editedMeta?.senderID, "uye-yazar")
+
+        let unsigned = GroupWireMessage(groupID: group.id, messageID: "plain-unsigned", text: "imzasiz", senderName: "Deniz", senderID: "uye-yazar", kind: "text", replyTo: nil, targetID: nil, createdAt: 1_700_000_000, signature: nil)
+        let unsignedBlob = try GroupCrypto.seal(try JSONEncoder().encode(unsigned), groupKey: group.key)
+        XCTAssertTrue(model.ingestGroupBlob(mailbox: group.mailbox, blob: unsignedBlob))
+        XCTAssertFalse(model.messages.contains(where: { $0.id == "plain-unsigned" }))
+
+        let item = SignedHistoryItem(messageID: "edit-retarget", senderID: "uye-yazar", senderName: "Deniz", text: "baska", createdAt: 1_700_000_000, replyTo: nil, kind: "edit", signature: Data())
+        let stolen = try RoomHistoryAuth.sign(RoomHistoryAuth.messageCanonical(item, targetID: "m1"), privateKey: authorKey)
+        let retarget = GroupWireMessage(groupID: group.id, messageID: "edit-retarget", text: "baska", senderName: "Deniz", senderID: "uye-yazar", kind: "edit", replyTo: nil, targetID: "missing", createdAt: 1_700_000_000, signature: stolen)
+        let retargetBlob = try GroupCrypto.seal(try JSONEncoder().encode(retarget), groupKey: group.key)
+        XCTAssertTrue(model.ingestGroupBlob(mailbox: group.mailbox, blob: retargetBlob))
+        XCTAssertEqual(model.messages.first(where: { $0.id == "m1" })?.text, "selam")
 
         try ingestGroup(model: model, group: group, messageID: "react-bad", senderID: "yabanci", senderName: "Yok", text: "👍", kind: "reaction", targetID: "m1", key: otherKey)
         XCTAssertNil(model.messages.first(where: { $0.id == "m1" })?.reaction)
@@ -722,7 +737,8 @@ final class KODEAppTests: XCTestCase {
     @MainActor
     private func ingestGroup(model: AppModel, group: KodeGroup, messageID: String, senderID: String, senderName: String, text: String, kind: String, targetID: String? = nil, key: Curve25519.Signing.PrivateKey) throws {
         let item = SignedHistoryItem(messageID: messageID, senderID: senderID, senderName: senderName, text: text, createdAt: 1_700_000_000, replyTo: nil, kind: kind, signature: Data())
-        let signature = try RoomHistoryAuth.sign(RoomHistoryAuth.messageCanonical(item), privateKey: key)
+        let signedTarget = RoomHistoryAuth.bindsTarget(kind) ? targetID : nil
+        let signature = try RoomHistoryAuth.sign(RoomHistoryAuth.messageCanonical(item, targetID: signedTarget), privateKey: key)
         let wire = GroupWireMessage(groupID: group.id, messageID: messageID, text: text, senderName: senderName, senderID: senderID, kind: kind, replyTo: nil, targetID: targetID, createdAt: 1_700_000_000, signature: signature)
         let blob = try GroupCrypto.seal(try JSONEncoder().encode(wire), groupKey: group.key)
         XCTAssertTrue(model.ingestGroupBlob(mailbox: group.mailbox, blob: blob))
@@ -731,7 +747,7 @@ final class KODEAppTests: XCTestCase {
     @MainActor
     private func ingestAlan(model: AppModel, alan: KodeAlan, room: KodeAlanRoom, messageID: String, senderID: String, senderName: String, text: String, kind: String, key: Curve25519.Signing.PrivateKey) throws {
         let item = SignedHistoryItem(messageID: messageID, senderID: senderID, senderName: senderName, text: text, createdAt: 1_700_000_000, replyTo: nil, kind: kind, signature: Data())
-        let signature = try RoomHistoryAuth.sign(RoomHistoryAuth.messageCanonical(item), privateKey: key)
+        let signature = try RoomHistoryAuth.sign(RoomHistoryAuth.messageCanonical(item, targetID: nil), privateKey: key)
         let wire = AlanRoomWireMessage(alanID: alan.id, roomID: room.id, messageID: messageID, text: text, senderName: senderName, senderID: senderID, kind: kind, replyTo: nil, targetID: nil, createdAt: 1_700_000_000, signature: signature)
         let blob = try GroupCrypto.seal(try JSONEncoder().encode(wire), groupKey: GroupCrypto.alanRoomKey(alanKey: alan.key, roomID: room.id))
         XCTAssertTrue(model.ingestAlanRoomBlob(mailbox: model.alanRoomMailbox(alan: alan, roomID: room.id), blob: blob))

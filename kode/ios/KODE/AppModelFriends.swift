@@ -88,7 +88,9 @@ extension AppModel {
                 self.toast = "Kişi eklendi"
                 return
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            guard !RelayRegionGate.blocked else { return }
+            let delay = PollBackoff.failureDelay(attempt: 1, jitter: Double.random(in: 0...0.4))
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
                 self.pollMeetClaim()
             }
         }
