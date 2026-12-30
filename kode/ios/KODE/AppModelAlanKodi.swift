@@ -200,7 +200,7 @@ extension AppModel {
         case .filter(let raw):
             reply = await setAlanFilter(raw, alan: alan)
         case .unknown:
-            reply = "Bu komutu bilmiyorum. /yardim yaz."
+            reply = "Bu komutu bilmiyorum. /yardim seç."
         }
         rememberAlanKodi(command, reply: reply, alanID: alan.id)
         return reply

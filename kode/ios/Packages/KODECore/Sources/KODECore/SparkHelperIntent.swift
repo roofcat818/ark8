@@ -115,6 +115,9 @@ public enum SparkHelperIntent {
         if has(["durum", "status", "notum", "notu"]) || isAny(["not"]) {
             return "/durum"
         }
+        if has(["arkadas"]) && has(["ekle", "istek"]) {
+            return "/arkadasekle"
+        }
         if has(["spark"]) {
             return "/spark-ipucu"
         }

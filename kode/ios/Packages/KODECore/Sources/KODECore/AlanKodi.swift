@@ -91,6 +91,13 @@ public enum AlanKodi {
         registry.map { ($0.usage, $0.summary) }
     }
 
+    /// Picker chips. The slash name is what the card runs; the label is the summary.
+    public static func pickerCommands(isAdmin: Bool) -> [(cmd: String, label: String, argument: Spec.Argument)] {
+        registry
+            .filter { isAdmin || !$0.adminOnly }
+            .map { ("/" + ($0.names.first ?? ""), $0.summary, $0.argument) }
+    }
+
     public static func parse(_ raw: String) -> Command {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return .unknown }

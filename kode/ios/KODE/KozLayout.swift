@@ -66,6 +66,7 @@ struct KozScrollScreen<Content: View>: View {
 
 /// Sohbet benzeri ekranlar: başlık, içerik ve yazma alanı üst üste binmeden dizilir.
 struct KozConversationScaffold<Header: View, Content: View, Composer: View>: View {
+    var showsComposer = true
     @ViewBuilder var header: () -> Header
     @ViewBuilder var content: () -> Content
     @ViewBuilder var composer: () -> Composer
@@ -76,7 +77,9 @@ struct KozConversationScaffold<Header: View, Content: View, Composer: View>: Vie
             content()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipped()
-            composer().kozChrome(.bottom)
+            if showsComposer {
+                composer().kozChrome(.bottom)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

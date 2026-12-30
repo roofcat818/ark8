@@ -6,6 +6,8 @@ private struct SparkHelperEntry: Identifiable {
     var cmd: String
     var reply: String
     var card: SparkHelperCardKind = .none
+    var resolved: String? = nil
+    var seed: String = ""
 }
 
 private enum SparkHelperCardKind: Equatable {
@@ -18,6 +20,7 @@ private enum SparkHelperCardKind: Equatable {
     case store(String)
     case stories
     case status
+    case friend
     case help
 }
 
@@ -28,9 +31,6 @@ private struct SparkHelperStoryTarget: Identifiable {
 struct SparkHelperChatView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
-    @State private var draftBridge = ChatDraftBridge()
-    @State private var composerEmpty = true
-    @State private var suggestionDraft = ""
     @State private var log: [SparkHelperEntry] = []
     @State private var pendingAdminCommand: String?
     @State private var showAlanPick = false
@@ -68,15 +68,12 @@ struct SparkHelperChatView: View {
     }
 
     var body: some View {
-        KozConversationScaffold {
+        KozConversationScaffold(showsComposer: false) {
             helperHeader
         } content: {
             transcript
         } composer: {
-            VStack(spacing: 0) {
-                suggestionBar
-                composer
-            }
+            EmptyView()
         }
         .background(KozBackdrop())
         .navigationBarBackButtonHidden(true)
@@ -220,7 +217,11 @@ struct SparkHelperChatView: View {
                 .font(KozFont.body(14.5, relativeTo: .subheadline))
                 .foregroundStyle(Koz.paper)
                 .fixedSize(horizontal: false, vertical: true)
-            cardView(entry.card)
+            if let resolved = entry.resolved {
+                SparkHelperResolvedNote(text: resolved)
+            } else {
+                cardView(entry.card, entryID: entry.id, seed: entry.seed)
+            }
         }
         .padding(13)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -228,7 +229,7 @@ struct SparkHelperChatView: View {
     }
 
     @ViewBuilder
-    private func cardView(_ card: SparkHelperCardKind) -> some View {
+    private func cardView(_ card: SparkHelperCardKind, entryID: UUID, seed: String) -> some View {
         switch card {
         case .none:
             EmptyView()
@@ -237,9 +238,13 @@ struct SparkHelperChatView: View {
         case .quests:
             SparkHelperQuestsCard()
         case .invite:
-            SparkHelperInviteCard()
+            SparkHelperInviteCard { name in
+                resolve(entryID, "\(name) için davet kartı açıldı.")
+            }
         case .tables(let tables):
-            SparkHelperTablesCard(tables: tables)
+            SparkHelperTablesCard(tables: tables) { note in
+                resolve(entryID, note)
+            }
         case .online:
             SparkHelperOnlineCard(onChat: { openChat($0.id) }, onProfile: { profileOpen = true; profileContact = $0 })
         case .store(let query):
@@ -247,64 +252,12 @@ struct SparkHelperChatView: View {
         case .stories:
             SparkHelperStoriesCard { storyTarget = SparkHelperStoryTarget(id: $0) }
         case .status:
-            SparkHelperStatusCard { saveStatus($0, cmd: SparkHelper.botName) }
+            SparkHelperStatusCard { saveStatus($0, entryID: entryID) }
+        case .friend:
+            SparkHelperFriendCard(seed: seed) { resolve(entryID, $0) }
         case .help:
             SparkHelperChipCloud(items: chipItems) { ask($0) }
         }
-    }
-
-    @ViewBuilder
-    private var suggestionBar: some View {
-        let items = SparkHelperIntent.suggestions(
-            for: suggestionDraft,
-            includeAdmin: isAdmin,
-            includeInvite: !model.invitableAlanlar().isEmpty
-        )
-        if !items.isEmpty {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(items, id: \.cmd) { item in
-                        SparkHelperChip(cmd: item.cmd, label: item.label) { ask(item.cmd) }
-                    }
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-            }
-        }
-    }
-
-    private var composer: some View {
-        let empty = composerEmpty
-        return HStack(spacing: 8) {
-            IsolatedChatTextField(
-                placeholder: "Bir şey sor ya da / yaz",
-                vertical: false,
-                seed: "",
-                bridge: draftBridge,
-                disablePredictive: true,
-                onChange: { value in
-                    let nextEmpty = value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                    if nextEmpty != composerEmpty { composerEmpty = nextEmpty }
-                    let oldCmds = SparkHelperIntent.suggestions(for: suggestionDraft, includeAdmin: isAdmin, includeInvite: !model.invitableAlanlar().isEmpty).map(\.cmd)
-                    let newCmds = SparkHelperIntent.suggestions(for: value, includeAdmin: isAdmin, includeInvite: !model.invitableAlanlar().isEmpty).map(\.cmd)
-                    if oldCmds != newCmds { suggestionDraft = value }
-                }
-            )
-                .font(KozFont.body(15))
-                .foregroundStyle(Koz.paper)
-                .tint(Koz.ember)
-                .submitLabel(.send)
-                .onSubmit { ask(draftBridge.text) }
-                .padding(.horizontal, 14)
-                .frame(minHeight: 42)
-                .background(Capsule().fill(Koz.layer))
-                .overlay(Capsule().stroke(Koz.line, lineWidth: 1))
-            KozIconButton(icon: "arrow.up", label: "Sor", side: 42, filled: true) { ask(draftBridge.text) }
-                .disabled(empty)
-                .opacity(empty ? 0.45 : 1)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
     }
 
     // MARK: Destinations
@@ -421,7 +374,7 @@ struct SparkHelperChatView: View {
         let after = model.alanlar.first(where: { $0.id == alan.id })?.rooms.count ?? before
         if after > before {
             model.toast = "\(roomName) açıldı"
-            append("/oda-ac", "\(alan.name) Alan'ında \(roomName) hazır!")
+            append("/oda-ac", "\(alan.name) Alan'ında \(roomName) hazır!", resolved: "\(roomName) açıldı.")
         } else {
             append("/oda-ac", model.toast ?? "Odayı açamadım.")
         }
@@ -434,7 +387,7 @@ struct SparkHelperChatView: View {
         let member = model.alanlar.first(where: { $0.id == alanID })?.members.first(where: { $0.id == memberID })
         if member?.role == .admin {
             model.toast = "\(member?.displayName ?? pendingMemberName) yönetici yapıldı"
-            append(SparkHelper.botName, "\(member?.displayName ?? "Üye") artık yönetici!")
+            append(SparkHelper.botName, "\(member?.displayName ?? "Üye") artık yönetici!", resolved: "\(member?.displayName ?? pendingMemberName) yönetici yapıldı.")
         } else {
             append(SparkHelper.botName, "Yönetici yapamadım, bir daha deneyelim mi?")
         }
@@ -446,8 +399,8 @@ struct SparkHelperChatView: View {
     // MARK: Commands
 
     @discardableResult
-    private func append(_ cmd: String, _ reply: String, card: SparkHelperCardKind = .none) -> UUID {
-        let entry = SparkHelperEntry(cmd: cmd, reply: reply, card: card)
+    private func append(_ cmd: String, _ reply: String, card: SparkHelperCardKind = .none, resolved: String? = nil, seed: String = "") -> UUID {
+        let entry = SparkHelperEntry(cmd: cmd, reply: reply, card: card, resolved: resolved, seed: seed)
         log.append(entry)
         return entry.id
     }
@@ -458,6 +411,13 @@ struct SparkHelperChatView: View {
         log[index].card = card
     }
 
+    private func resolve(_ id: UUID, _ note: String) {
+        guard let index = log.firstIndex(where: { $0.id == id }) else { return }
+        log[index].card = .none
+        log[index].resolved = note
+        log[index].reply = note
+    }
+
     private func replyText(_ command: String) -> String {
         SparkHelper.reply(for: command, voice: voice, context: model.sparkHelperSnapshot())
     }
@@ -465,9 +425,6 @@ struct SparkHelperChatView: View {
     private func ask(_ raw: String) {
         let cmd = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cmd.isEmpty else { return }
-        draftBridge.replace("")
-        composerEmpty = true
-        suggestionDraft = ""
         sparkStep = .commands
         scroll.follow = true
         scroll.pendingNew = 0
@@ -516,7 +473,27 @@ struct SparkHelperChatView: View {
             if request.argument.isEmpty {
                 append(cmd, replyText(request.command), card: .status)
             } else {
-                saveStatus(request.argument, cmd: cmd)
+                let id = append(cmd, replyText(request.command), card: .status)
+                saveStatus(request.argument, entryID: id)
+            }
+        case "/arkadasekle":
+            let id = append(cmd, replyText(request.command), card: .friend, seed: request.argument)
+            if !request.argument.isEmpty {
+                Task { @MainActor in
+                    let outcome = await model.performFriendRequest(username: request.argument, reportExisting: true)
+                    switch outcome {
+                    case .sent(let shown):
+                        resolve(id, "\(shown) kişisine arkadaşlık isteği gönderildi.")
+                    case .alreadyFriends(let shown):
+                        resolve(id, "\(shown) ile zaten arkadaşsınız.")
+                    case .alreadySent(let shown):
+                        resolve(id, "\(shown) kişisine istek zaten gönderilmiş.")
+                    case .incoming(let shown):
+                        resolve(id, "\(shown) sana zaten istek göndermiş. Kişiler’den kabul edebilirsin.")
+                    case .notFound, .invalid, .ownUsername, .failed:
+                        break
+                    }
+                }
             }
         case "/oda-ac":
             runAdmin(request, cmd: cmd, legacy: "yeni oda aç \(request.argument)", step: .roomAlans)
@@ -568,9 +545,9 @@ struct SparkHelperChatView: View {
         }
     }
 
-    private func saveStatus(_ note: String, cmd: String) {
+    private func saveStatus(_ note: String, entryID: UUID) {
         let saved = model.setSparkHelperStatus(note)
-        append(cmd, SparkHelper.statusSaved(saved, voice: voice))
+        resolve(entryID, SparkHelper.statusSaved(saved, voice: voice))
     }
 
     private func applyAdminCommand(_ cmd: String, alanID: String?) {

@@ -98,22 +98,51 @@ extension AppModel {
         identityRevealed ? kodeID : "••••-••••"
     }
 
+    enum FriendRequestOutcome: Equatable {
+        case sent(String)
+        case alreadyFriends(String)
+        case alreadySent(String)
+        case incoming(String)
+        case notFound
+        case invalid
+        case ownUsername
+        case failed
+    }
+
     func addFriend(username: String) async {
-        guard let normalized = AccountUsername.normalize(username) else {
+        let outcome = await performFriendRequest(username: username, reportExisting: false)
+        switch outcome {
+        case .sent:
+            toast = "Arkadaşlık isteği gönderildi"
+        case .alreadyFriends:
+            toast = "Sohbet yeniden açıldı"
+        case .alreadySent:
+            toast = "Arkadaşlık isteği zaten gönderildi"
+        case .incoming:
+            toast = "Bu kişi sana zaten istek göndermiş"
+        case .notFound:
+            toast = "KODE ADI bulunamadı"
+        case .invalid:
             toast = "KODE ADI geçersiz"
-            return
-        }
-        if normalized == UserDefaults.standard.string(forKey: "kode.username") {
+        case .ownUsername:
             toast = "Bu sizin KODE ADI’nız"
-            return
+        case .failed:
+            toast = "Arkadaşlık isteği gönderilemedi"
+        }
+    }
+
+    /// Same lookup and send path as `addFriend`, with explicit outcomes for Kodi.
+    func performFriendRequest(username: String, reportExisting: Bool) async -> FriendRequestOutcome {
+        guard let normalized = AccountUsername.normalize(username) else { return .invalid }
+        if normalized == UserDefaults.standard.string(forKey: "kode.username") {
+            return .ownUsername
         }
         guard let json = await AccountClient.lookup(username: normalized),
               let agreementB64 = json["agreementPub"] as? String,
               let signingB64 = json["signingPub"] as? String,
               let agreement = Data(base64Encoded: agreementB64),
               let signing = Data(base64Encoded: signingB64) else {
-            toast = "KODE ADI bulunamadı"
-            return
+            return .notFound
         }
         let card = HandshakeCard(
             kodeID: IdentityCode.derive(from: IdentityPublic(agreement: agreement, signing: signing)),
@@ -128,20 +157,26 @@ extension AppModel {
             avatarHidden: false,
             aboutHidden: false
         )
-        saveHandshakeContact(card)
-        if let idx = contacts.firstIndex(where: { $0.id == card.kodeID }) {
-            contacts[idx].username = normalized
-            if contacts[idx].friendship == "friends" {
-                contacts[idx].chatHidden = false
-                toast = "Sohbet yeniden açıldı"
-            } else {
-                contacts[idx].friendship = "pendingOut"
-                contacts[idx].chatHidden = true
-                sendFriendRequest(to: contacts[idx])
-                toast = "Arkadaşlık isteği gönderildi"
-            }
+        let existing = contacts.first(where: { $0.id == card.kodeID })
+        let shown = existing?.shownName ?? ((json["displayName"] as? String) ?? normalized)
+        if reportExisting, let existing {
+            if existing.friendship == "friends" { return .alreadyFriends(shown) }
+            if existing.friendship == "pendingOut" { return .alreadySent(shown) }
+            if existing.friendship == "pendingIn" { return .incoming(shown) }
         }
+        saveHandshakeContact(card)
+        guard let idx = contacts.firstIndex(where: { $0.id == card.kodeID }) else { return .failed }
+        contacts[idx].username = normalized
+        if contacts[idx].friendship == "friends" {
+            contacts[idx].chatHidden = false
+            persist()
+            return .alreadyFriends(contacts[idx].shownName)
+        }
+        contacts[idx].friendship = "pendingOut"
+        contacts[idx].chatHidden = true
+        sendFriendRequest(to: contacts[idx])
         persist()
+        return .sent(contacts[idx].shownName)
     }
 
     func acceptFriend(_ contact: Contact) {

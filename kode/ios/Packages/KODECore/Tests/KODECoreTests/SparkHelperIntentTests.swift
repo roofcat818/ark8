@@ -22,6 +22,8 @@ final class SparkHelperIntentTests: XCTestCase {
 
     func testSlashArgumentsAndUnknownSlash() {
         XCTAssertEqual(SparkHelperIntent.resolve("/durum Maçtayım"), SparkHelperRequest(command: "/durum", argument: "Maçtayım"))
+        XCTAssertEqual(SparkHelperIntent.resolve("/arkadasekle nubuntu"), SparkHelperRequest(command: "/arkadasekle", argument: "nubuntu"))
+        XCTAssertEqual(SparkHelperIntent.resolve("arkadaş ekle")?.command, "/arkadasekle")
         XCTAssertEqual(SparkHelperIntent.resolve("/görevler")?.command, "/gorevler")
         XCTAssertNil(SparkHelperIntent.resolve("/bilinmeyen"))
         XCTAssertNil(SparkHelperIntent.resolve("sohbet özeti"))

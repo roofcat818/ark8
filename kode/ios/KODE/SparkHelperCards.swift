@@ -174,6 +174,7 @@ private struct SparkHelperRowText: View {
 
 struct SparkHelperQuestsCard: View {
     @EnvironmentObject var model: AppModel
+    var onClaimed: (String) -> Void = { _ in }
     @State private var claimingID: String?
     @State private var celebratedReward: String?
 
@@ -263,6 +264,7 @@ struct SparkHelperQuestsCard: View {
             }
             claimingID = nil
             guard ok else { return }
+            onClaimed(reward)
             KODEHaptics.soft()
             withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { celebratedReward = reward }
             try? await Task.sleep(nanoseconds: 1_600_000_000)
@@ -273,10 +275,33 @@ struct SparkHelperQuestsCard: View {
     }
 }
 
+/// Collapsed result after an interactive Kodi card finishes.
+struct SparkHelperResolvedNote: View {
+    let text: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Color(hex: "3DDC97"))
+            Text(text)
+                .font(KozFont.body(14, weight: .semibold, relativeTo: .subheadline))
+                .foregroundStyle(Koz.paper)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(hex: "3DDC97").opacity(0.12))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .accessibilityLabel("Tamamlandı. \(text)")
+    }
+}
+
 // MARK: - Alan invite
 
 struct SparkHelperInviteCard: View {
     @EnvironmentObject var model: AppModel
+    var onPicked: (String) -> Void = { _ in }
 
     var body: some View {
         let alanlar = model.invitableAlanlar()
@@ -285,6 +310,7 @@ struct SparkHelperInviteCard: View {
                 ForEach(alanlar) { alan in
                     Button {
                         model.presentAlanInvite(alanID: alan.id)
+                        onPicked(alan.name)
                     } label: {
                         HStack(spacing: 10) {
                             SparkHelperRowText(title: alan.name, detail: "\(alan.members.count) üye · \(alan.rooms.count) oda")
@@ -306,6 +332,7 @@ struct SparkHelperInviteCard: View {
 struct SparkHelperTablesCard: View {
     @EnvironmentObject var model: AppModel
     let tables: [SparkHelperTable]
+    var onJoined: (String) -> Void = { _ in }
 
     var body: some View {
         if !tables.isEmpty {
@@ -326,6 +353,7 @@ struct SparkHelperTablesCard: View {
             SparkHelperButton(title: joined ? "Dön" : (full ? "Dolu" : "Otur"), primary: !joined && !full) {
                 KODEHaptics.light()
                 model.joinSparkHelperTable(table)
+                onJoined("\(table.alanName) masasına oturdun.")
             }
             .disabled(full && !joined)
         }
@@ -338,6 +366,7 @@ struct SparkHelperOnlineCard: View {
     @EnvironmentObject var model: AppModel
     let onChat: (Contact) -> Void
     let onProfile: (Contact) -> Void
+    var onOpened: (String) -> Void = { _ in }
 
     var body: some View {
         let friends = model.sparkHelperOnlineFriends()
@@ -362,7 +391,10 @@ struct SparkHelperOnlineCard: View {
             }
             .buttonStyle(KODEPressButtonStyle())
             .accessibilityLabel("\(friend.shownName) profili")
-            SparkHelperButton(title: "Mesaj", primary: false) { onChat(friend) }
+            SparkHelperButton(title: "Mesaj", primary: false) {
+                onChat(friend)
+                onOpened("\(friend.shownName) ile sohbet açıldı.")
+            }
         }
     }
 }
@@ -372,6 +404,7 @@ struct SparkHelperOnlineCard: View {
 struct SparkHelperStoreCard: View {
     @EnvironmentObject var model: AppModel
     let targetQuery: String
+    var onOpenedStore: () -> Void = {}
     @State private var pickedID: String?
 
     var body: some View {
@@ -393,7 +426,10 @@ struct SparkHelperStoreCard: View {
                 }
                 targetPicker(items, selected: summary.target?.id)
             }
-            SparkHelperButton(title: "Mağazayı Aç") { model.showSpark = true }
+            SparkHelperButton(title: "Mağazayı Aç") {
+                model.showSpark = true
+                onOpenedStore()
+            }
         }
     }
 
@@ -457,13 +493,17 @@ struct SparkHelperStoreCard: View {
 struct SparkHelperStoriesCard: View {
     @EnvironmentObject var model: AppModel
     let onOpen: (String) -> Void
+    var onOpened: (String) -> Void = { _ in }
 
     var body: some View {
         let groups = model.sparkHelperNewStories()
         if !groups.isEmpty {
             SparkHelperCard(title: "Yeni hikâyeler", icon: "circle.dashed") {
                 ForEach(groups) { group in
-                    Button { onOpen(group.startID) } label: {
+                    Button {
+                        onOpen(group.startID)
+                        onOpened("\(group.authorName) hikâyesi açıldı.")
+                    } label: {
                         HStack(spacing: 10) {
                             KAvatar(name: group.authorName, personID: group.authorID, size: 34, staticRender: true)
                                 .allowsHitTesting(false)
@@ -515,16 +555,90 @@ struct SparkHelperStatusCard: View {
     private var savedNotes: some View {
         SparkHelperFlowLayout(spacing: 6) {
             ForEach(model.sparkHelperSavedNotes(), id: \.self) { saved in
-                KozChip(title: saved.count > 28 ? String(saved.prefix(27)) + "…" : saved, selected: saved == model.ownNote) { onSave(saved) }
+                KozChip(title: saved.count > 28 ? String(saved.prefix(27)) + "…" : saved, selected: saved == model.ownNote) { commit(saved) }
             }
         }
     }
 
     private func save() {
-        let value = ProfileNotes.clamp(note)
+        commit(note)
+    }
+
+    private func commit(_ raw: String) {
+        let value = ProfileNotes.clamp(raw)
         guard !value.isEmpty else { return }
         note = ""
         KODEKeyboard.dismiss()
         onSave(value)
+    }
+}
+
+// MARK: - Friend request
+
+struct SparkHelperFriendCard: View {
+    @EnvironmentObject var model: AppModel
+    var seed: String = ""
+    let onDone: (String) -> Void
+    @State private var username = ""
+    @State private var busy = false
+    @State private var problem: String?
+
+    var body: some View {
+        SparkHelperCard(title: "Arkadaş ekle", icon: "person.badge.plus") {
+            HStack(spacing: 8) {
+                TextField("nubuntu", text: $username)
+                    .font(KozFont.body(14))
+                    .foregroundStyle(Koz.paper)
+                    .tint(Koz.ember)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .padding(10)
+                    .background(Koz.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Koz.line, lineWidth: 1))
+                    .submitLabel(.send)
+                    .onSubmit(send)
+                SparkHelperButton(title: "Gönder", busy: busy, action: send)
+                    .disabled(busy || username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            if let problem {
+                Text(problem)
+                    .font(KozFont.body(12, relativeTo: .caption))
+                    .foregroundStyle(Koz.danger)
+            }
+        }
+        .onAppear {
+            if username.isEmpty { username = seed }
+        }
+    }
+
+    private func send() {
+        let name = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, !busy else { return }
+        busy = true
+        problem = nil
+        KODEKeyboard.dismiss()
+        Task { @MainActor in
+            let outcome = await model.performFriendRequest(username: name, reportExisting: true)
+            busy = false
+            switch outcome {
+            case .sent(let shown):
+                onDone("\(shown) kişisine arkadaşlık isteği gönderildi.")
+            case .alreadyFriends(let shown):
+                onDone("\(shown) ile zaten arkadaşsınız.")
+            case .alreadySent(let shown):
+                onDone("\(shown) kişisine istek zaten gönderilmiş.")
+            case .incoming(let shown):
+                onDone("\(shown) sana zaten istek göndermiş. Kişiler’den kabul edebilirsin.")
+            case .notFound:
+                problem = "Bu KODE adı bulunamadı."
+            case .invalid:
+                problem = "KODE adı geçersiz."
+            case .ownUsername:
+                problem = "Bu senin KODE adın."
+            case .failed:
+                problem = "İstek gönderilemedi. Bir daha dene."
+            }
+        }
     }
 }

@@ -98,7 +98,9 @@ public enum SparkHelper {
         ("/magaza", "Mağaza"),
         ("/hikaye", "Hikâyeler"),
         ("/durum", "Durumum"),
+        ("/arkadasekle", "Arkadaş Ekle"),
         ("/spark-ipucu", "Spark İpucu"),
+        ("/yardim", "Yardım"),
     ]
 
     /// Commands that only make sense for Alan admins.
@@ -125,6 +127,7 @@ public enum SparkHelper {
         case "magaza", "market": return "/magaza"
         case "hikaye", "hikayeler", "story": return "/hikaye"
         case "durum", "durumum": return "/durum"
+        case "arkadasekle", "arkadas-ekle", "arkadas": return "/arkadasekle"
         case "oda-ac": return "/oda-ac"
         case "yonetici-yap": return "/yonetici-yap"
         case "yardim", "komutlar", "help": return "/yardim"
@@ -159,6 +162,8 @@ public enum SparkHelper {
         case "/magaza": return storeReply(voice, context)
         case "/hikaye": return storyReply(voice, context)
         case "/durum": return statusReply(voice, context)
+        case "/arkadasekle":
+            return say(voice, mistik: "Kimi ekleyelim? KODE adını yaz.", other: "Kimi ekleyelim? KODE adını yaz.")
         case "/oda-ac":
             return say(voice, mistik: "Yeni bir oda açalım. Hangi Alan'a ekleyeyim?", other: "Hangi Alan'a yeni oda açalım?")
         case "/yonetici-yap":
@@ -170,8 +175,8 @@ public enum SparkHelper {
 
     public static func welcome(_ voice: SparkHelperVoice) -> String {
         say(voice,
-            mistik: "Selam! Ben \(botName). Bir komuta dokun ya da aklındakini yaz.",
-            other: "Selam! Ben \(botName). Bir komuta dokun ya da aklındakini yaz.")
+            mistik: "Selam! Ben \(botName). Bir komuta dokun, gerisini kartın içinde hallederiz.",
+            other: "Selam! Ben \(botName). Bir komuta dokun, gerisini kartın içinde hallederiz.")
     }
 
     public static func statusSaved(_ note: String, voice: SparkHelperVoice) -> String {
