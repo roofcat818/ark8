@@ -382,6 +382,7 @@ struct AlanRoomWireMessage: Codable {
     var signature: Data? = nil
     var poll: KodePollWire? = nil
     var pollVote: KodePollVoteWire? = nil
+    var alanKodi: Bool? = nil
 }
 
 struct HistoryRequestWire: Codable {
@@ -406,6 +407,7 @@ struct GroupSenderMeta: Codable {
     var senderID: String
     var senderName: String
     var alanKodi: Bool? = nil
+    var kodiScope: String? = nil
 }
 
 struct FeedNotice: Codable {

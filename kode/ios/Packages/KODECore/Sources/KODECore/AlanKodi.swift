@@ -49,6 +49,7 @@ public enum AlanKodi {
         public var usage: String
         public var summary: String
         public var adminOnly: Bool
+        public var staffOnly: Bool
         public var argument: Argument
 
         public enum Argument: Equatable, Sendable {
@@ -58,43 +59,110 @@ public enum AlanKodi {
         }
     }
 
+    public static let unknownHint = "Bu komutu bilmiyorum. /yardim yaz."
+    public static let privateMark = "Yalnızca sen görürsün"
+    public static let defaultWelcomeLine = "Masada konuşabilir, burada yazışabilirsin."
+
     public static let registry: [Spec] = [
-        Spec(names: ["yardim", "komutlar", "help"], usage: "/yardim", summary: "bu liste", adminOnly: false, argument: .none),
-        Spec(names: ["hosgeldin", "hos-geldin", "welcome"], usage: "/hosgeldin", summary: "karşılama metni", adminOnly: false, argument: .optional),
-        Spec(names: ["uyeler", "uye", "members"], usage: "/uyeler", summary: "üye listesi", adminOnly: false, argument: .none),
-        Spec(names: ["cevrimici", "online", "kim-cevrimici"], usage: "/cevrimici", summary: "çevrimiçi üyeler", adminOnly: false, argument: .none),
-        Spec(names: ["davet", "davet-kodu", "invite"], usage: "/davet", summary: "davet kodu", adminOnly: true, argument: .none),
-        Spec(names: ["duyuru", "announce"], usage: "/duyuru <metin>", summary: "ana sohbete duyuru", adminOnly: false, argument: .required),
-        Spec(names: ["at", "cikar", "kick"], usage: "/at <ad>", summary: "üyeyi çıkar", adminOnly: false, argument: .required),
-        Spec(names: ["sustur", "mute"], usage: "/sustur <ad> <süre>", summary: "süreli sustur, örn. 10dk", adminOnly: false, argument: .required),
-        Spec(names: ["uyar", "warn"], usage: "/uyar <ad>", summary: "üyeyi uyar", adminOnly: false, argument: .required),
-        Spec(names: ["yasakla", "ban"], usage: "/yasakla <ad>", summary: "üyeyi yasakla", adminOnly: false, argument: .required),
-        Spec(names: ["yasak-kaldir", "unban"], usage: "/yasak-kaldir <ad veya kimlik>", summary: "yasağı kaldır", adminOnly: false, argument: .required),
-        Spec(names: ["yasaklar", "bans"], usage: "/yasaklar", summary: "yasak listesi", adminOnly: false, argument: .none),
-        Spec(names: ["anket", "poll"], usage: "/anket Soru | seçenek | seçenek", summary: "ana sohbete anket", adminOnly: false, argument: .required),
-        Spec(names: ["sakla", "save"], usage: "/sakla <metin>", summary: "özel panele kaydet", adminOnly: false, argument: .required),
-        Spec(names: ["saklananlar", "saved"], usage: "/saklananlar", summary: "kaydedilenler", adminOnly: false, argument: .none),
-        Spec(names: ["sil", "delete"], usage: "/sil <no>", summary: "kaydı sil", adminOnly: false, argument: .required),
-        Spec(names: ["cekilis", "giveaway"], usage: "/cekilis <ödül>", summary: "çekiliş başlat", adminOnly: false, argument: .required),
-        Spec(names: ["cekilis-bitir"], usage: "/cekilis-bitir", summary: "kazananı açıkla", adminOnly: false, argument: .none),
-        Spec(names: ["etkinlik", "event"], usage: "/etkinlik <süre> <başlık>", summary: "etkinlik hatırlatması", adminOnly: false, argument: .required),
-        Spec(names: ["seviye", "level"], usage: "/seviye", summary: "aktivite seviyesi", adminOnly: false, argument: .none),
-        Spec(names: ["siralama", "leaderboard"], usage: "/siralama", summary: "aktivite sıralaması", adminOnly: false, argument: .none),
-        Spec(names: ["kurallar", "rules"], usage: "/kurallar <metin>", summary: "kural kapısı", adminOnly: true, argument: .required),
-        Spec(names: ["yanit", "reply"], usage: "/yanit tetik | cevap", summary: "otomatik yanıt", adminOnly: true, argument: .required),
-        Spec(names: ["yanitlar"], usage: "/yanitlar", summary: "otomatik yanıtlar", adminOnly: true, argument: .none),
-        Spec(names: ["yanit-sil"], usage: "/yanit-sil <tetik>", summary: "otomatik yanıtı sil", adminOnly: true, argument: .required),
-        Spec(names: ["filtre", "filter"], usage: "/filtre ac|kapat|kelime", summary: "spam ve yasak kelime", adminOnly: true, argument: .required),
+        Spec(names: ["yardim", "komutlar", "help"], usage: "/yardim", summary: "bu liste", adminOnly: false, staffOnly: false, argument: .none),
+        Spec(names: ["hosgeldin", "hos-geldin", "welcome"], usage: "/hosgeldin", summary: "karşılama metni", adminOnly: false, staffOnly: false, argument: .optional),
+        Spec(names: ["uyeler", "uye", "members"], usage: "/uyeler", summary: "üye listesi", adminOnly: false, staffOnly: false, argument: .none),
+        Spec(names: ["cevrimici", "online", "kim-cevrimici"], usage: "/cevrimici", summary: "çevrimiçi üyeler", adminOnly: false, staffOnly: false, argument: .none),
+        Spec(names: ["davet", "davet-kodu", "invite"], usage: "/davet", summary: "davet kodu", adminOnly: true, staffOnly: true, argument: .none),
+        Spec(names: ["duyuru", "announce"], usage: "/duyuru <metin>", summary: "odaya duyuru", adminOnly: false, staffOnly: true, argument: .required),
+        Spec(names: ["at", "cikar", "kick"], usage: "/at <ad>", summary: "üyeyi çıkar", adminOnly: false, staffOnly: true, argument: .required),
+        Spec(names: ["sustur", "mute"], usage: "/sustur <ad> <süre>", summary: "süreli sustur, örn. 10dk", adminOnly: false, staffOnly: true, argument: .required),
+        Spec(names: ["uyar", "warn"], usage: "/uyar <ad>", summary: "üyeyi uyar", adminOnly: false, staffOnly: true, argument: .required),
+        Spec(names: ["yasakla", "ban"], usage: "/yasakla <ad>", summary: "üyeyi yasakla", adminOnly: false, staffOnly: true, argument: .required),
+        Spec(names: ["yasak-kaldir", "unban"], usage: "/yasak-kaldir <ad veya kimlik>", summary: "yasağı kaldır", adminOnly: false, staffOnly: true, argument: .required),
+        Spec(names: ["yasaklar", "bans"], usage: "/yasaklar", summary: "yasak listesi", adminOnly: false, staffOnly: true, argument: .none),
+        Spec(names: ["anket", "poll"], usage: "/anket Soru | seçenek | seçenek", summary: "odaya anket", adminOnly: false, staffOnly: true, argument: .required),
+        Spec(names: ["sakla", "save"], usage: "/sakla <metin>", summary: "özel not kaydet", adminOnly: false, staffOnly: false, argument: .required),
+        Spec(names: ["saklananlar", "saved"], usage: "/saklananlar", summary: "kaydedilenler", adminOnly: false, staffOnly: false, argument: .none),
+        Spec(names: ["sil", "delete"], usage: "/sil <no>", summary: "kaydı sil", adminOnly: false, staffOnly: false, argument: .required),
+        Spec(names: ["cekilis", "giveaway"], usage: "/cekilis <ödül>", summary: "çekiliş başlat", adminOnly: false, staffOnly: true, argument: .required),
+        Spec(names: ["cekilis-bitir"], usage: "/cekilis-bitir", summary: "kazananı açıkla", adminOnly: false, staffOnly: true, argument: .none),
+        Spec(names: ["etkinlik", "event"], usage: "/etkinlik <süre> <başlık>", summary: "etkinlik hatırlatması", adminOnly: false, staffOnly: true, argument: .required),
+        Spec(names: ["seviye", "level"], usage: "/seviye", summary: "aktivite seviyesi", adminOnly: false, staffOnly: false, argument: .none),
+        Spec(names: ["siralama", "leaderboard"], usage: "/siralama", summary: "aktivite sıralaması", adminOnly: false, staffOnly: false, argument: .none),
+        Spec(names: ["kurallar", "rules"], usage: "/kurallar", summary: "Alan kuralları", adminOnly: false, staffOnly: false, argument: .optional),
+        Spec(names: ["yanit", "reply"], usage: "/yanit tetik | cevap", summary: "otomatik yanıt", adminOnly: true, staffOnly: true, argument: .required),
+        Spec(names: ["yanitlar"], usage: "/yanitlar", summary: "otomatik yanıtlar", adminOnly: true, staffOnly: true, argument: .none),
+        Spec(names: ["yanit-sil"], usage: "/yanit-sil <tetik>", summary: "otomatik yanıtı sil", adminOnly: true, staffOnly: true, argument: .required),
+        Spec(names: ["filtre", "filter"], usage: "/filtre ac|kapat|kelime", summary: "spam ve yasak kelime", adminOnly: true, staffOnly: true, argument: .required),
     ]
 
     public static var commands: [(cmd: String, label: String)] {
         registry.map { ($0.usage, $0.summary) }
     }
 
+    public enum Access: Equatable, Sendable {
+        case member
+        case moderator
+        case admin
+
+        public var isAdmin: Bool { self == .admin }
+        public var isStaff: Bool { self == .admin || self == .moderator }
+    }
+
+    public static func access(isAdmin: Bool, isModerator: Bool) -> Access {
+        if isAdmin { return .admin }
+        if isModerator { return .moderator }
+        return .member
+    }
+
+    public static func allowed(_ spec: Spec, access: Access) -> Bool {
+        if spec.adminOnly { return access.isAdmin }
+        if spec.staffOnly { return access.isStaff }
+        return true
+    }
+
+    public static func spec(for raw: String) -> Spec? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let folded = fold(trimmed)
+        let body = folded.hasPrefix("/") ? String(folded.dropFirst()) : folded
+        let head = body.split(separator: " ", maxSplits: 1, omittingEmptySubsequences: true).first.map(String.init) ?? ""
+        return registry.first(where: { $0.names.contains(head) })
+    }
+
+    public static func looksLikeSlash(_ raw: String) -> Bool {
+        raw.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("/")
+    }
+
+    /// Commands this person may see while typing `/` in the Alan room.
+    public static func suggestions(draft: String, access: Access) -> [Spec] {
+        let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("/") else { return [] }
+        let folded = fold(trimmed)
+        let body = String(folded.dropFirst())
+        let head = body.split(separator: " ", maxSplits: 1, omittingEmptySubsequences: true).first.map(String.init) ?? ""
+        return registry.filter { spec in
+            guard allowed(spec, access: access) else { return false }
+            if head.isEmpty { return true }
+            return spec.names.contains(where: { $0.hasPrefix(head) })
+        }
+    }
+
+    public static func isPublic(_ command: Command) -> Bool {
+        switch command {
+        case .announce, .poll, .giveaway, .giveawayEnd, .event, .warn:
+            return true
+        case .rules(let text):
+            return !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        default:
+            return false
+        }
+    }
+
     /// Picker chips. The slash name is what the card runs; the label is the summary.
     public static func pickerCommands(isAdmin: Bool) -> [(cmd: String, label: String, argument: Spec.Argument)] {
+        pickerCommands(access: isAdmin ? .admin : .moderator)
+    }
+
+    public static func pickerCommands(access: Access) -> [(cmd: String, label: String, argument: Spec.Argument)] {
         registry
-            .filter { isAdmin || !$0.adminOnly }
+            .filter { allowed($0, access: access) }
             .map { ("/" + ($0.names.first ?? ""), $0.summary, $0.argument) }
     }
 
@@ -107,6 +175,7 @@ public enum AlanKodi {
         guard let spec = registry.first(where: { $0.names.contains(head) }) else { return .unknown }
         let rest = argument(after: head, in: trimmed)
         if spec.argument == .required && rest.isEmpty { return .unknown }
+        if spec.names[0] == "hosgeldin", !rest.isEmpty { return .welcomeSet(rest) }
         switch spec.names[0] {
         case "yardim": return .help
         case "hosgeldin": return rest.isEmpty ? .welcomeShow : .welcomeSet(rest)
@@ -193,15 +262,53 @@ public enum AlanKodi {
     }
 
     public static func helpText(isAdmin: Bool) -> String {
+        helpText(access: isAdmin ? .admin : .member)
+    }
+
+    public static func helpText(access: Access) -> String {
         var lines = ["Alan Kodi komutları:"]
-        for spec in registry where isAdmin || !spec.adminOnly {
+        for spec in registry where allowed(spec, access: access) {
             lines.append("\(spec.usage) — \(spec.summary)")
-            if spec.names[0] == "hosgeldin", isAdmin {
+            if spec.names[0] == "hosgeldin", access.isAdmin {
                 lines.append("/hosgeldin <metin> — karşılamayı değiştir")
+            }
+            if spec.names[0] == "kurallar", access.isAdmin {
+                lines.append("/kurallar <metin> — kural kapısı")
             }
         }
         lines.append("Karşılamada {ad} yeni üyenin adıyla değişir.")
         return lines.joined(separator: "\n")
+    }
+
+    public static func welcomeTitle(name: String) -> String {
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return clean.isEmpty ? "Hoş geldin!" : "Hoş geldin @\(clean)!"
+    }
+
+    public static func welcomeSubtitle(alanName: String, custom: String, name: String) -> String {
+        let rendered = renderWelcome(custom, name: name)
+        let fallback = renderWelcome("", name: name)
+        if custom.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || rendered == fallback {
+            let place = alanName.trimmingCharacters(in: .whitespacesAndNewlines)
+            if place.isEmpty { return defaultWelcomeLine }
+            return "\(place)\(dativeSuffix(place)) katıldın. \(defaultWelcomeLine)"
+        }
+        return rendered
+    }
+
+    public static func dativeSuffix(_ name: String) -> String {
+        let vowels = Array("aeıioöuüAEIİOÖUÜ")
+        let lastVowel = name.reversed().first(where: { vowels.contains($0) })
+        let front = lastVowel.map { "eiöüEİÖÜ".contains($0) } ?? false
+        let endsWithVowel = name.last.map { vowels.contains($0) } ?? false
+        if endsWithVowel { return front ? "'ne" : "'na" }
+        return front ? "'e" : "'a"
+    }
+
+    /// Local welcome cards use `alan-kodi`. A claimed Kodi card is shown only for staff.
+    public static func showsCard(senderID: String, claimedKodi: Bool, senderIsStaff: Bool) -> Bool {
+        if senderID == memberID { return true }
+        return claimedKodi && senderIsStaff
     }
 
     public static func renderWelcome(_ template: String, name: String) -> String {

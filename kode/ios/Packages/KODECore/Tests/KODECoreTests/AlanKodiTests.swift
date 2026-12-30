@@ -33,8 +33,50 @@ final class AlanKodiTests: XCTestCase {
         XCTAssertEqual(AlanKodi.matchedAutoReply("selam kodi", replies: [("kodi", "buradayım")]), "buradayım")
         XCTAssertTrue(AlanKodi.containsBannedWord("bu yasak", words: ["yasak"]))
         XCTAssertEqual(AlanKodi.parse("hosgeldin"), .welcomeShow)
-        XCTAssertTrue(AlanKodi.helpText(isAdmin: false).contains("/duyuru"))
+        XCTAssertFalse(AlanKodi.helpText(isAdmin: false).contains("/duyuru"))
         XCTAssertFalse(AlanKodi.helpText(isAdmin: false).contains("/davet"))
         XCTAssertTrue(AlanKodi.helpText(isAdmin: true).contains("/davet"))
+        XCTAssertTrue(AlanKodi.helpText(access: .moderator).contains("/duyuru"))
+        XCTAssertFalse(AlanKodi.helpText(access: .moderator).contains("/davet"))
+        XCTAssertEqual(AlanKodi.parse("/kurallar"), .rules(""))
+        XCTAssertEqual(AlanKodi.parse("/kurallar Nazik ol"), .rules("Nazik ol"))
+    }
+
+    func testMemberSeesOnlyHarmlessCommands() {
+        let member = AlanKodi.suggestions(draft: "/", access: .member).map(\.names.first)
+        XCTAssertTrue(member.contains("yardim"))
+        XCTAssertTrue(member.contains("kurallar"))
+        XCTAssertTrue(member.contains("seviye"))
+        XCTAssertTrue(member.contains("siralama"))
+        XCTAssertFalse(member.contains("at"))
+        XCTAssertFalse(member.contains("sustur"))
+        XCTAssertFalse(member.contains("uyar"))
+        XCTAssertFalse(member.contains("yasakla"))
+        XCTAssertFalse(member.contains("filtre"))
+        XCTAssertFalse(member.contains("davet"))
+        let filtered = AlanKodi.suggestions(draft: "/ya", access: .member).compactMap(\.names.first)
+        XCTAssertEqual(filtered, ["yardim"])
+        XCTAssertEqual(AlanKodi.suggestions(draft: "/at", access: .moderator).map(\.names.first), ["at"])
+        XCTAssertTrue(AlanKodi.allowed(AlanKodi.registry.first { $0.names[0] == "at" }!, access: .moderator))
+        XCTAssertFalse(AlanKodi.allowed(AlanKodi.registry.first { $0.names[0] == "at" }!, access: .member))
+        XCTAssertTrue(AlanKodi.isPublic(.announce("x")))
+        XCTAssertFalse(AlanKodi.isPublic(.invite))
+        XCTAssertFalse(AlanKodi.isPublic(.help))
+        XCTAssertEqual(AlanKodi.unknownHint, "Bu komutu bilmiyorum. /yardim yaz.")
+    }
+
+    func testKodiCardRequiresStaffOrLocalWelcome() {
+        XCTAssertTrue(AlanKodi.showsCard(senderID: AlanKodi.memberID, claimedKodi: true, senderIsStaff: false))
+        XCTAssertTrue(AlanKodi.showsCard(senderID: "admin-1", claimedKodi: true, senderIsStaff: true))
+        XCTAssertFalse(AlanKodi.showsCard(senderID: "member-1", claimedKodi: true, senderIsStaff: false))
+        XCTAssertFalse(AlanKodi.showsCard(senderID: "admin-1", claimedKodi: false, senderIsStaff: true))
+    }
+
+    func testWelcomeUsesNameAndAdminTextWins() {
+        XCTAssertEqual(AlanKodi.welcomeTitle(name: "Selin"), "Hoş geldin @Selin!")
+        XCTAssertTrue(AlanKodi.welcomeSubtitle(alanName: "Kıyı Alanı", custom: "", name: "Selin").contains("Selin") || AlanKodi.welcomeSubtitle(alanName: "Kıyı Alanı", custom: "", name: "Selin").contains("Kıyı Alanı"))
+        XCTAssertEqual(AlanKodi.welcomeSubtitle(alanName: "Kıyı Alanı", custom: "Selam {ad}", name: "Selin"), "Selam @Selin")
+        XCTAssertEqual(AlanKodi.dativeSuffix("Kıyı Alanı"), "'na")
+        XCTAssertEqual(AlanKodi.dativeSuffix("Kod Ekibi"), "'ne")
     }
 }

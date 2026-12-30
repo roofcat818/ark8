@@ -397,7 +397,7 @@ extension AppModel {
             let wire = GroupWireMessage(groupID: groupID, messageID: messageID, text: text, senderName: senderName, senderID: kodeID, kind: kind, replyTo: replyTo, targetID: targetID, createdAt: now.timeIntervalSince1970, signature: signature, poll: poll, pollVote: pollVote)
             blobPlain = try? JSONEncoder().encode(wire)
         } else {
-            let wire = AlanRoomWireMessage(alanID: alanID ?? "", roomID: roomID ?? "", messageID: messageID, text: text, senderName: senderName, senderID: kodeID, kind: kind, replyTo: replyTo, targetID: targetID, createdAt: now.timeIntervalSince1970, signature: signature, poll: poll, pollVote: pollVote)
+            let wire = AlanRoomWireMessage(alanID: alanID ?? "", roomID: roomID ?? "", messageID: messageID, text: text, senderName: senderName, senderID: kodeID, kind: kind, replyTo: replyTo, targetID: targetID, createdAt: now.timeIntervalSince1970, signature: signature, poll: poll, pollVote: pollVote, alanKodi: alanKodi ? true : nil)
             blobPlain = try? JSONEncoder().encode(wire)
         }
         guard let blobPlain, let sealed = try? GroupCrypto.seal(blobPlain, groupKey: key) else {
@@ -1096,6 +1096,7 @@ extension AppModel {
         pendingOpenAlanID = alan.id
         scheduleBackupSync(immediate: true)
         if announce { toast = "Alana katıldınız" }
+        retryPendingAlanKodiWelcomes()
     }
 
     func alanMembershipMailbox(_ alan: KodeAlan) -> String {
@@ -2153,6 +2154,7 @@ extension AppModel {
                     }
                     persist()
                     watchSocialMailboxes()
+                    retryPendingAlanKodiWelcomes()
                 }
                 return true
             }
@@ -2278,7 +2280,8 @@ extension AppModel {
                     createdAt: wire.createdAt,
                     signature: wire.signature,
                     poll: wire.poll,
-                    pollVote: wire.pollVote
+                    pollVote: wire.pollVote,
+                    claimedKodi: wire.alanKodi == true
                 )
                 return true
             }
@@ -2336,7 +2339,8 @@ extension AppModel {
         signature: Data?,
         poll: KodePollWire? = nil,
         pollVote: KodePollVoteWire? = nil,
-        notify: Bool = true
+        notify: Bool = true,
+        claimedKodi: Bool = false
     ) {
         if kind == "pin" || kind == "unpin" {
             if let targetID {
@@ -2389,14 +2393,12 @@ extension AppModel {
         if kind == "poll", let poll {
             ingestIncomingPoll(poll, threadID: threadID, creatorID: senderID ?? "", createdAt: created, retention: retention)
         }
-        if kind == "alanKodi" {
-            let role = members.first(where: { $0.id == senderID })?.role
-            guard role == .admin || role == .moderator else { return }
-        }
+        let resolved = resolveIncomingAlanKodi(kind: kind, senderID: senderID, senderName: senderName, members: members, claimedKodi: claimedKodi)
+        let resolvedName = resolved.senderName
         if let alanID = CallChrome.alanRoomIDs(from: threadID)?.alanID {
             maybeAlanAutoReply(text: text, messageID: messageID, alanID: alanID, senderID: senderID)
         }
-        let meta = GroupSenderMeta(senderID: senderID ?? "", senderName: kind == "alanKodi" ? AlanKodi.botName : senderName, alanKodi: kind == "alanKodi" ? true : nil)
+        let meta = GroupSenderMeta(senderID: senderID ?? "", senderName: resolved.kodi ? AlanKodi.botName : resolvedName, alanKodi: resolved.kodi ? true : nil)
         messages.append(hydrateMediaMessage(ChatMessage(
             id: messageID,
             contactID: threadID,
@@ -2552,7 +2554,7 @@ extension AppModel {
                 text: message.text,
                 createdAt: created,
                 replyTo: message.replyTo,
-                kind: "text",
+                kind: meta?.alanKodi == true ? "alanKodi" : "text",
                 signature: Data()
             )
             guard item.senderID == kodeID else { return nil }

@@ -1023,6 +1023,7 @@ struct AlanRoomChatScreen: View {
     @State private var showInfo = false
     @State private var draftBridge = ChatDraftBridge()
     @State private var composerEmpty = true
+    @State private var alanComposerDraft = ""
     @State private var draftSaveTask: Task<Void, Never>?
     @State private var replyTo: ChatMessage?
     @FocusState private var composerFocused: Bool
@@ -1100,6 +1101,11 @@ struct AlanRoomChatScreen: View {
                             replyTo = nil
                             showGIF = false
                         }
+                    }
+                    AlanKodiComposerAccessory(alan: alan, draft: alanComposerDraft) { command in
+                        draftBridge.replace(command)
+                        alanComposerDraft = command
+                        composerEmpty = command.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                     }
                     composer(room: room, alan: alan)
                 }
@@ -1378,17 +1384,19 @@ struct AlanRoomChatScreen: View {
         return meta?.senderID ?? message.id
     }
 
+    @ViewBuilder
     private func roomBubble(_ message: ChatMessage, alan: KodeAlan, collapsed: Bool) -> some View {
         let meta = message.payloadJSON.flatMap { $0.data(using: .utf8) }.flatMap { try? JSONDecoder().decode(GroupSenderMeta.self, from: $0) }
-        let kodi = meta?.alanKodi == true
-        let sender = kodi ? AlanKodi.botName : (message.outgoing ? (model.profile.displayName.isEmpty ? "Sen" : model.profile.displayName) : (meta?.senderName ?? "Üye"))
+        let kodi = model.showsAlanKodiCard(message, alan: alan)
+        if kodi {
+            AlanKodiRoomCardHost(message: message, time: Self.time(message.createdAt))
+        } else {
+        let sender = message.outgoing ? (model.profile.displayName.isEmpty ? "Sen" : model.profile.displayName) : (meta?.senderName ?? "Üye")
         let member = alan.members.first(where: { $0.id == (meta?.senderID ?? (message.outgoing ? model.kodeID : "")) })
-        let admin = !kodi && member?.role == .admin
-        return HStack(alignment: .top, spacing: 10) {
+        let admin = member?.role == .admin
+        HStack(alignment: .top, spacing: 10) {
             if collapsed {
                 Color.clear.frame(width: 36, height: 1)
-            } else if kodi {
-                KodeBotAvatar(size: 36)
             } else {
                 KozAvatarLink(personID: message.outgoing ? model.kodeID : senderID(message), name: sender) {
                     KAvatar(name: sender, personID: message.outgoing ? model.kodeID : senderID(message), size: 36)
@@ -1454,6 +1462,7 @@ struct AlanRoomChatScreen: View {
             if !message.outgoing, model.canModerateThread(threadID) {
                 Button("Herkesten sil", role: .destructive) { model.deleteMessageForEveryone(message) }
             }
+        }
         }
     }
 
@@ -1563,6 +1572,8 @@ struct AlanRoomChatScreen: View {
                     onChange: { value in
                         let empty = value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                         if empty != composerEmpty { composerEmpty = empty }
+                        if alanComposerDraft != value { alanComposerDraft = value }
+                        if model.alanKodiComposerHint != nil { model.alanKodiComposerHint = nil }
                         draftSaveTask?.cancel()
                         draftSaveTask = ChatDraftIO.scheduleSave {
                             model.saveDraft(value, threadID: threadID)
@@ -1581,13 +1592,19 @@ struct AlanRoomChatScreen: View {
                     TelsizInlineButton(session: telsizSession)
                 }
                 Button {
-                    model.sendAlanRoomText(draftBridge.text, alan: alan, room: room, replyTo: replyTo?.id)
-                    draftBridge.replace("")
-                    composerEmpty = true
-                    model.saveDraft("", threadID: threadID)
-                    replyTo = nil
-                    scroll.follow = true
-                    scroll.pendingNew = 0
+                    let draft = draftBridge.text
+                    let reply = replyTo?.id
+                    Task { @MainActor in
+                        let consumed = await model.submitAlanRoomComposer(draft, alan: alan, room: room, replyTo: reply)
+                        guard consumed else { return }
+                        draftBridge.replace("")
+                        alanComposerDraft = ""
+                        composerEmpty = true
+                        model.saveDraft("", threadID: threadID)
+                        replyTo = nil
+                        scroll.follow = true
+                        scroll.pendingNew = 0
+                    }
                 } label: {
                     Image(systemName: "paperplane.fill")
                         .foregroundStyle(model.palette.accent)

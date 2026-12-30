@@ -212,6 +212,9 @@ extension AppModel {
             if ProcessInfo.processInfo.arguments.contains("-KODEAlanSettingsDemo") {
                 pendingAlanSettingsID = pendingOpenAlanID
             }
+            if let alan = alanlar.first(where: { $0.name == "Kod Ekibi" }) {
+                seedAlanKodiScreenshotCards(alan: alan, thread: CallChrome.alanRoomContactID(alanID: alan.id, roomID: "room-genel"), now: Date())
+            }
             return
         }
         let members = [
@@ -293,6 +296,40 @@ extension AppModel {
             pendingAlanSettingsID = alan.id
         }
         persist()
+        seedAlanKodiScreenshotCards(alan: alan, thread: thread, now: now)
+    }
+
+    func seedAlanKodiScreenshotCards(alan: KodeAlan, thread: String, now: Date) {
+        alanKodiOn[alan.id] = true
+        if ProcessInfo.processInfo.arguments.contains("-KODEThemePaper") {
+            settings.theme = .paper
+            KozThemeStore.apply(.paper)
+        }
+        if messages.contains(where: { $0.id == "kodi-demo-welcome" }) { return }
+        let welcome = GroupSenderMeta(senderID: AlanKodi.memberID, senderName: AlanKodi.botName, alanKodi: true, kodiScope: "welcome")
+        let announce = GroupSenderMeta(senderID: kodeID, senderName: AlanKodi.botName, alanKodi: true)
+        messages.insert(ChatMessage(
+            id: "kodi-demo-welcome",
+            contactID: thread,
+            kind: .text,
+            text: "Hoş geldin @Selin!\n\(alan.name)\(AlanKodi.dativeSuffix(alan.name)) katıldın. Masada konuşabilir, burada yazışabilirsin.",
+            audioFile: nil, mediaFile: nil, outgoing: false,
+            createdAt: now.addingTimeInterval(-480),
+            expiresAt: now.addingTimeInterval(20 * 3600),
+            status: .delivered, replyTo: nil, reaction: nil, listened: true, collapsed: false,
+            payloadJSON: (try? JSONEncoder().encode(welcome)).flatMap { String(data: $0, encoding: .utf8) }
+        ), at: 0)
+        messages.append(ChatMessage(
+            id: "kodi-demo-announce",
+            contactID: thread,
+            kind: .text,
+            text: "Bu hafta sonu piknik için oylama açıldı. Oyun odasından oy verebilirsiniz.",
+            audioFile: nil, mediaFile: nil, outgoing: false,
+            createdAt: now.addingTimeInterval(-200),
+            expiresAt: now.addingTimeInterval(20 * 3600),
+            status: .delivered, replyTo: nil, reaction: nil, listened: true, collapsed: false,
+            payloadJSON: (try? JSONEncoder().encode(announce)).flatMap { String(data: $0, encoding: .utf8) }
+        ))
     }
 
     private func persistDemoPeer(_ peer: LocalIdentity) {

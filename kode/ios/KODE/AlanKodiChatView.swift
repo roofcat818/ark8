@@ -112,7 +112,7 @@ struct AlanKodiChatView: View {
     }
 
     private func chips(_ alan: KodeAlan) -> [(cmd: String, label: String)] {
-        AlanKodi.pickerCommands(isAdmin: alan.canAdminister(model.kodeID)).map { ($0.cmd, $0.label) }
+        AlanKodi.pickerCommands(access: model.alanKodiAccess(alan)).map { ($0.cmd, $0.label) }
     }
 
     private func entryCard(_ entry: AlanKodiPanelEntry, alan: KodeAlan) -> some View {
@@ -189,7 +189,7 @@ struct AlanKodiChatView: View {
     }
 
     private func pick(_ cmd: String, alan: KodeAlan) {
-        let spec = AlanKodi.pickerCommands(isAdmin: alan.canAdminister(model.kodeID)).first { $0.cmd == cmd }
+        let spec = AlanKodi.pickerCommands(access: model.alanKodiAccess(alan)).first { $0.cmd == cmd }
         guard let spec else { return }
         switch spec.argument {
         case .none:

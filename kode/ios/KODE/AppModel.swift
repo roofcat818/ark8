@@ -152,6 +152,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     var friendSpotifyAccess: [String: (token: String, expiry: Double)] = [:]
     var alanKodiSavedDeletedIDs: [String] = []
     @Published var alanKodiPlay: [String: AlanKodiPlayState] = [:]
+    var pendingAlanKodiNotices: [AlanKodiNotice] = []
+    @Published var alanKodiComposerHint: String?
     @Published var pendingSettingsRoute: String?
     @Published var remoteScreenShare = false
     @Published var showAlanScreenViewer = false
