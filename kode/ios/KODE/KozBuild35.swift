@@ -698,7 +698,7 @@ struct KozLevelBadge: View {
     var body: some View {
         let rank = tier.rawValue
         let metal = LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
-        let shape = Koz.fold(size * 0.34, sharp: size * 0.1)
+        let shape = CharacterLevelBadgeShape(character: character)
         let motion = animated && character != nil && rank >= 1
         TimelineView(.animation(minimumInterval: motion ? 1.0 / 24.0 : 10, paused: !motion)) { timeline in
             let t = motion ? timeline.date.timeIntervalSinceReferenceDate : 0
@@ -787,6 +787,79 @@ struct KozLevelBadge: View {
         let base = "Seviye \(level), \(ProfileLevelCalculator.title(for: level))"
         if let character { return "\(base), \(character.displayName)" }
         return base
+    }
+}
+
+/// Her karakterin seviye rozeti ayrı bir siluet kullanır.
+private struct CharacterLevelBadgeShape: InsettableShape {
+    var character: SparkCharacterID?
+    var insetAmount: CGFloat = 0
+
+    func path(in rect: CGRect) -> Path {
+        let rect = rect.insetBy(dx: insetAmount, dy: insetAmount)
+        switch character {
+        case .kaptan:
+            var path = Path()
+            path.move(to: CGPoint(x: rect.minX + rect.width * 0.08, y: rect.minY + rect.height * 0.28))
+            path.addLine(to: CGPoint(x: rect.midX, y: rect.minY))
+            path.addLine(to: CGPoint(x: rect.maxX - rect.width * 0.08, y: rect.minY + rect.height * 0.28))
+            path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - rect.height * 0.18))
+            path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+            path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY - rect.height * 0.18))
+            path.closeSubpath()
+            return path
+        case .yanki:
+            return Path(ellipseIn: rect)
+        case .lop:
+            var path = Path()
+            path.move(to: CGPoint(x: rect.midX, y: rect.minY))
+            path.addCurve(to: CGPoint(x: rect.maxX, y: rect.midY), control1: CGPoint(x: rect.maxX, y: rect.minY), control2: CGPoint(x: rect.maxX, y: rect.minY + rect.height * 0.2))
+            path.addCurve(to: CGPoint(x: rect.midX, y: rect.maxY), control1: CGPoint(x: rect.maxX, y: rect.maxY), control2: CGPoint(x: rect.midX + rect.width * 0.2, y: rect.maxY))
+            path.addCurve(to: CGPoint(x: rect.minX, y: rect.midY), control1: CGPoint(x: rect.minX, y: rect.maxY), control2: CGPoint(x: rect.minX, y: rect.maxY))
+            path.addCurve(to: CGPoint(x: rect.midX, y: rect.minY), control1: CGPoint(x: rect.minX, y: rect.minY), control2: CGPoint(x: rect.midX - rect.width * 0.15, y: rect.minY))
+            return path
+        case .minder:
+            return Path(roundedRect: rect, cornerRadius: rect.height * 0.42)
+        case .sakal:
+            var path = Path(ellipseIn: rect.insetBy(dx: rect.width * 0.04, dy: rect.height * 0.12))
+            path.addEllipse(in: CGRect(x: rect.midX - rect.width * 0.12, y: rect.minY, width: rect.width * 0.24, height: rect.height * 0.22))
+            return path
+        case .mistik:
+            var path = Path()
+            let center = CGPoint(x: rect.midX, y: rect.midY)
+            let outer = min(rect.width, rect.height) * 0.5
+            let inner = outer * 0.46
+            for index in 0..<8 {
+                let angle = Double(index) * .pi / 4 - .pi / 2
+                let radius = index.isMultiple(of: 2) ? outer : inner
+                let point = CGPoint(x: center.x + CGFloat(cos(angle)) * radius, y: center.y + CGFloat(sin(angle)) * radius)
+                if index == 0 { path.move(to: point) } else { path.addLine(to: point) }
+            }
+            path.closeSubpath()
+            return path
+        case .duman:
+            var path = Path()
+            path.move(to: CGPoint(x: rect.midX, y: rect.minY))
+            path.addQuadCurve(to: CGPoint(x: rect.maxX, y: rect.midY + rect.height * 0.08), control: CGPoint(x: rect.maxX, y: rect.minY + rect.height * 0.18))
+            path.addQuadCurve(to: CGPoint(x: rect.midX, y: rect.maxY), control: CGPoint(x: rect.maxX - rect.width * 0.08, y: rect.maxY))
+            path.addQuadCurve(to: CGPoint(x: rect.minX, y: rect.midY + rect.height * 0.08), control: CGPoint(x: rect.minX + rect.width * 0.08, y: rect.maxY))
+            path.addQuadCurve(to: CGPoint(x: rect.midX, y: rect.minY), control: CGPoint(x: rect.minX, y: rect.minY + rect.height * 0.18))
+            return path
+        case .pera:
+            var path = Path()
+            path.addArc(center: CGPoint(x: rect.midX, y: rect.midY), radius: min(rect.width, rect.height) * 0.48, startAngle: .degrees(90), endAngle: .degrees(270), clockwise: false)
+            path.addArc(center: CGPoint(x: rect.midX, y: rect.midY), radius: min(rect.width, rect.height) * 0.48, startAngle: .degrees(-90), endAngle: .degrees(90), clockwise: false)
+            path.closeSubpath()
+            return path
+        case nil:
+            return Koz.fold(rect.height * 0.34, sharp: rect.height * 0.1).path(in: rect)
+        }
+    }
+
+    func inset(by amount: CGFloat) -> CharacterLevelBadgeShape {
+        var copy = self
+        copy.insetAmount += amount
+        return copy
     }
 }
 
