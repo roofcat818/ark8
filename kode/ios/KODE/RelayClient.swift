@@ -9,6 +9,19 @@ protocol RelayClientDelegate: AnyObject {
     func relayDidCircle(event: String, id: String, kind: String, member: String?)
 }
 
+private final class ResumeOnce: @unchecked Sendable {
+    private let lock = NSLock()
+    private var done = false
+
+    func resume(_ body: () -> Void) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !done else { return }
+        done = true
+        body()
+    }
+}
+
 final class RelayClient: NSObject, URLSessionWebSocketDelegate {
     weak var delegate: RelayClientDelegate?
     private var task: URLSessionWebSocketTask?
@@ -646,16 +659,24 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
 
     func putAndWait(mailbox: String, id: String, blob: Data) async -> Bool {
         await withCheckedContinuation { continuation in
+            let gate = ResumeOnce()
             put(mailbox: mailbox, id: id, blob: blob) { ok in
-                continuation.resume(returning: ok)
+                gate.resume { continuation.resume(returning: ok) }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
+                gate.resume { continuation.resume(returning: false) }
             }
         }
     }
 
     func purgeAndWait(_ mailbox: String) async {
         await withCheckedContinuation { continuation in
+            let gate = ResumeOnce()
             purgeInbox(mailbox) {
-                continuation.resume()
+                gate.resume { continuation.resume() }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
+                gate.resume { continuation.resume() }
             }
         }
     }

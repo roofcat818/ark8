@@ -7,7 +7,7 @@ enum KODEHTTP {
         config.urlCache = URLCache(memoryCapacity: 0, diskCapacity: 0)
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
         config.httpCookieStorage = nil
-        config.waitsForConnectivity = true
+        config.waitsForConnectivity = false
         config.timeoutIntervalForRequest = 60
         config.timeoutIntervalForResource = 90
         config.httpMaximumConnectionsPerHost = 6

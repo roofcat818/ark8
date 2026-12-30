@@ -314,14 +314,21 @@ extension AppModel {
         let peers = contacts.filter { !$0.blocked }
         let inbox = ownInbox
         Task { @MainActor in
+            defer { withAnimation(KODEMotion.snap) { self.dissolving = false } }
+            let notifyUntil = Date().addingTimeInterval(8)
             for contact in peers {
+                if Date() > notifyUntil { break }
                 await self.transmitAndWait(kind: .accountDestroyed, body: Data("destroyed".utf8), to: contact)
             }
-            _ = await AccountClient.deleteAccount(mailbox: inbox)
+            let deleted = await AccountClient.deleteAccount(mailbox: inbox)
+            guard deleted else {
+                self.toast = "Hesap sunucudan silinemedi. Bağlantını kontrol edip tekrar dene."
+                return
+            }
             await self.relay.purgeAndWait(inbox)
             self.relay.disconnect()
             self.silentWipe(reinitialize: true)
-            withAnimation(KODEMotion.snap) { self.dissolving = false }
+            self.flushPersist()
         }
     }
 
