@@ -78,13 +78,15 @@ public struct SFURosterSnapshot: Codable, Equatable, Sendable {
     public var cameras: Int
     public var epoch: Int
     public var muted: [String]
+    public var selfMuted: [String]
 
-    public init(room: String, participants: [SFURosterParticipant], cameras: Int, epoch: Int, muted: [String] = []) {
+    public init(room: String, participants: [SFURosterParticipant], cameras: Int, epoch: Int, muted: [String] = [], selfMuted: [String] = []) {
         self.room = room
         self.participants = participants
         self.cameras = cameras
         self.epoch = epoch
         self.muted = muted
+        self.selfMuted = selfMuted
     }
 
     public init(from decoder: Decoder) throws {
@@ -94,6 +96,7 @@ public struct SFURosterSnapshot: Codable, Equatable, Sendable {
         cameras = try c.decode(Int.self, forKey: .cameras)
         epoch = try c.decode(Int.self, forKey: .epoch)
         muted = try c.decodeIfPresent([String].self, forKey: .muted) ?? []
+        selfMuted = try c.decodeIfPresent([String].self, forKey: .selfMuted) ?? []
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -103,10 +106,11 @@ public struct SFURosterSnapshot: Codable, Equatable, Sendable {
         try c.encode(cameras, forKey: .cameras)
         try c.encode(epoch, forKey: .epoch)
         try c.encode(muted, forKey: .muted)
+        try c.encode(selfMuted, forKey: .selfMuted)
     }
 
     private enum CodingKeys: String, CodingKey {
-        case room, participants, cameras, epoch, muted
+        case room, participants, cameras, epoch, muted, selfMuted
     }
 
     public func remoteTracks(excluding identity: String) -> [(sessionId: String, track: SFURosterTrack)] {

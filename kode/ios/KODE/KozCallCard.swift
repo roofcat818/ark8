@@ -268,6 +268,12 @@ struct KozActiveCallCard: View {
                 topRow
                 Spacer(minLength: 120)
                 identity
+                if model.remotePeerMuted {
+                    Image(systemName: "mic.slash.fill")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Color.red)
+                        .accessibilityLabel("Karşı taraf sessizde")
+                }
                 KozCallWave(active: remoteSpeaking || localSpeaking || ringing, quiet: model.pausesAmbientMotion)
                 if call.relayed || model.callPathStatus == "Relay üzerinden" {
                     Text("Relay üzerinden")
@@ -316,7 +322,7 @@ struct KozActiveCallCard: View {
 
     private var controls: some View {
         HStack(spacing: 0) {
-            KODECallControlButton(title: "Mikrofon", icon: muted ? "mic.slash.fill" : "mic", active: muted) {
+            KODECallControlButton(title: "Mikrofon", icon: muted ? "mic.slash.fill" : "mic", active: muted, iconColor: muted ? Color.red : nil) {
                 model.setCallMuted(!model.callMuted)
             }
             .frame(maxWidth: .infinity)

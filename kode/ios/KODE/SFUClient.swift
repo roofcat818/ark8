@@ -84,6 +84,11 @@ enum SFUClient {
         return parseRoster(json["roster"], room: room)
     }
 
+    static func setSelfMuted(room: String, muted: Bool) async -> SFURosterSnapshot? {
+        guard let json = await post(path: "/v1/sfu/self-mute", body: ["room": room, "muted": muted]) else { return nil }
+        return parseRoster(json["roster"], room: room)
+    }
+
     static func setCamera(room: String, on: Bool, screenShare: Bool) async -> Bool {
         guard let json = await post(path: "/v1/sfu/camera", body: [
             "room": room,

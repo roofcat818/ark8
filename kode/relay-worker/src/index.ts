@@ -98,6 +98,7 @@ const SFU_PATHS = new Set([
   "/v1/sfu/summary",
   "/v1/sfu/camera",
   "/v1/sfu/moderate",
+  "/v1/sfu/self-mute",
 ]);
 
 const HUB_PATHS = new Set([
@@ -531,6 +532,10 @@ async function handleSfu(
       }
     }
     return moderated;
+  }
+
+  if (path === "/v1/sfu/self-mute") {
+    return rosterFetch(env, room, identity, "/self-mute", { room, muted: body.muted === true });
   }
 
   if (path === "/v1/sfu/camera") {

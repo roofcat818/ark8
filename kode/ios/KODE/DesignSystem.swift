@@ -497,13 +497,14 @@ struct KODECallControlVisual: View {
     let icon: String
     var active: Bool = false
     var badgeCount: Int = 0
+    var iconColor: Color? = nil
 
     var body: some View {
         VStack(spacing: 6) {
             ZStack(alignment: .topTrailing) {
                 Image(systemName: icon)
                     .font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(active ? Koz.onPaper : model.palette.text)
+                    .foregroundStyle(iconColor ?? (active ? Koz.onPaper : model.palette.text))
                     .frame(width: 52, height: 52)
                     .background(
                         active
@@ -544,11 +545,12 @@ struct KODECallControlButton: View {
     let icon: String
     var active: Bool = false
     var badgeCount: Int = 0
+    var iconColor: Color? = nil
     var action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            KODECallControlVisual(title: title, icon: icon, active: active, badgeCount: badgeCount)
+            KODECallControlVisual(title: title, icon: icon, active: active, badgeCount: badgeCount, iconColor: iconColor)
         }
         .buttonStyle(KODEPressButtonStyle())
         .accessibilityLabel(title)

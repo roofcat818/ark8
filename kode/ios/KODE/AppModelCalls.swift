@@ -163,6 +163,29 @@ extension AppModel {
         callEngine.muted = muted
         webrtc.muted = muted
         sfu.muted = muted
+        publishSelfMute(muted)
+    }
+
+    func isParticipantMuted(_ identity: String) -> Bool {
+        if identity == localCallIdentity || identity == kodeID { return callMuted }
+        if sfuRoster?.selfMuted.contains(identity) == true || sfuRoster?.muted.contains(identity) == true { return true }
+        if remotePeerMuted, activeCall?.contactID.hasPrefix("g:") != true, activeCall?.contactID.hasPrefix("a:") != true {
+            return true
+        }
+        return false
+    }
+
+    private func publishSelfMute(_ muted: Bool) {
+        if !callRoom.isEmpty, sfuRoster != nil || usingSFU || isAlanHangout {
+            let room = callRoom
+            Task { @MainActor in
+                if let snapshot = await SFUClient.setSelfMuted(room: room, muted: muted) {
+                    self.sfuRoster = snapshot
+                }
+            }
+        } else if activeCall != nil {
+            sendWebRTCSignal(type: "mute", cameraOn: muted)
+        }
     }
 
     func setCallDeafened(_ deafened: Bool) {
@@ -279,9 +302,9 @@ extension AppModel {
     func noteCallVideoChanged() {
         guard activeCall != nil else { return }
         let shared = activeCall?.contactID.hasPrefix("g:") == true || activeCall?.contactID.hasPrefix("a:") == true
-        let screenActive = KODEFeatureFlags.screenSharingEnabled && callScreenOn
-        CallAudioController.shared.updateVideo(callCameraOn || screenActive || remoteWebRTCVideo, shared: shared)
-        restoreCallAudio()
+        // Screen share is video only. It must not flip the call into video-chat routing
+        // or re-apply the audio port; that blocked the main thread past the watchdog.
+        CallAudioController.shared.updateVideo(callCameraOn || remoteWebRTCVideo, shared: shared)
     }
 
     func flipCallCamera() {
@@ -807,6 +830,9 @@ extension AppModel {
                 let previous = self.sfuRoster?.participants.count ?? 0
                 let wasPresent = self.sfuRoster?.participants.contains(where: { $0.identity == self.localCallIdentity }) == true
                 self.sfuRoster = snapshot
+                if self.callMuted, snapshot.selfMuted.contains(self.localCallIdentity) == false {
+                    self.publishSelfMute(true)
+                }
                 if snapshot.muted.contains(where: { $0 == self.localCallIdentity || $0 == self.kodeID }) {
                     self.setCallMuted(true)
                 }
@@ -1157,6 +1183,8 @@ extension AppModel {
             case "fallback":
                 callSession.peerRequestedFallback()
                 enterRelayFallback(notifyPeer: false)
+            case "mute":
+                remotePeerMuted = message.cameraOn == true
             case "hangup":
                 endCall(localOnly: true, missed: callPhase != "active")
             default:
@@ -1182,6 +1210,9 @@ extension AppModel {
     func markCallMediaConnected() {
         if callPhase != "active" {
             callPhase = "active"
+        }
+        if !usingSFU, !isAlanHangout, callMuted {
+            sendWebRTCSignal(type: "mute", cameraOn: true)
         }
         if callConnectedAt == nil {
             callConnectedAt = Date()
@@ -1309,6 +1340,7 @@ extension AppModel {
         alanScreenTabOpen = false
         mediaEpoch = 1
         sfuRoster = nil
+        remotePeerMuted = false
         groupRemoteVideoTracks = []
         webrtcRemoteTrack = nil
         webrtcLocalTrack = nil

@@ -44,6 +44,13 @@ struct KozMasaFaces: View {
                 let id = Self.memberID(identity, alan: alan, model: model)
                 KozAvatarLink(personID: id, name: name, callIdentity: identity) {
                     KAvatar(name: name, personID: id, callIdentity: identity, size: side, speaking: model.speakingIDs.contains(identity), staticRender: true)
+                        .overlay(alignment: .bottomTrailing) {
+                            if model.isParticipantMuted(identity) {
+                                Image(systemName: "mic.slash.fill")
+                                    .font(.system(size: max(7, side * 0.28), weight: .bold))
+                                    .foregroundStyle(Color.red)
+                            }
+                        }
                 }
             }
         }

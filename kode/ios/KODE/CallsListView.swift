@@ -363,7 +363,7 @@ struct AlanHangoutBar: View {
             } label: {
                 Image(systemName: model.callMuted ? "mic.slash.fill" : "mic.fill")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(model.palette.text)
+                    .foregroundStyle(model.callMuted ? Color.red : model.palette.text)
                     .frame(width: 28, height: 28)
             }
             .buttonStyle(KODEPressButtonStyle())
@@ -516,6 +516,12 @@ struct VoiceCallView: View {
                                 animated: !model.pausesAmbientMotion
                             )
                         }
+                    }
+                    if !groupCall, model.remotePeerMuted {
+                        Image(systemName: "mic.slash.fill")
+                            .font(.title3.weight(.bold))
+                            .foregroundStyle(Color.red)
+                            .accessibilityLabel("Karşı taraf sessizde")
                     }
                     Text(call.contactName)
                         .font(.largeTitle.weight(.semibold))
@@ -770,6 +776,9 @@ struct VoiceCallView: View {
                         }
                         Text(model.callDisplayName(for: person.identity))
                         Spacer()
+                        if model.isParticipantMuted(person.identity) {
+                            Image(systemName: "mic.slash.fill").foregroundStyle(Color.red)
+                        }
                         if person.cameraOn { Image(systemName: "video.fill").foregroundStyle(model.palette.accent) }
                     }
                 }
@@ -802,7 +811,14 @@ struct VoiceCallView: View {
                                     speaking: model.speakingIDs.contains(person.identity)
                                 )
                             }
-                            if person.cameraOn {
+                            if model.isParticipantMuted(person.identity) {
+                                Image(systemName: "mic.slash.fill")
+                                    .font(.caption2)
+                                    .foregroundStyle(Color.red)
+                                    .padding(5)
+                                    .background(model.palette.elevated)
+                                    .clipShape(Circle())
+                            } else if person.cameraOn {
                                 Image(systemName: "video.fill")
                                     .font(.caption2)
                                     .foregroundStyle(model.palette.accent)
@@ -866,6 +882,11 @@ struct VoiceCallView: View {
                             speaking: model.speakingIDs.contains(person.identity)
                         )
                     }
+                    if model.isParticipantMuted(person.identity) {
+                        Image(systemName: "mic.slash.fill")
+                            .font(.caption2)
+                            .foregroundStyle(Color.red)
+                    }
                     Text(model.callDisplayName(for: person.identity))
                         .font(.caption.weight(.semibold))
                         .lineLimit(1)
@@ -880,7 +901,7 @@ struct VoiceCallView: View {
     }
 
     private func toggle(_ title: String, _ on: Bool, _ icon: String, action: @escaping () -> Void) -> some View {
-        KODECallControlButton(title: title, icon: icon, active: on, action: action)
+        KODECallControlButton(title: title, icon: icon, active: on, iconColor: title == "Mikrofon" && on ? Color.red : nil, action: action)
     }
 }
 

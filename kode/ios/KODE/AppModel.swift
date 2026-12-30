@@ -119,6 +119,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var showFeedActivity = false
     @Published var incomingBanner: IncomingBanner?
     @Published var callMuted = false
+    @Published var remotePeerMuted = false
     @Published var callDeafened = false
     var micMutedBeforeDeafen = false
     @Published var callSpeaker = false

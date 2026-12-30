@@ -678,10 +678,10 @@ struct AlanDetailView: View {
                 .font(.caption)
                 .foregroundStyle(model.palette.text)
                 .lineLimit(1)
-            if isSelf && model.callMuted {
+            if model.isParticipantMuted(identity) {
                 Image(systemName: "mic.slash.fill")
                     .font(.caption2)
-                    .foregroundStyle(model.palette.danger)
+                    .foregroundStyle(Color.red)
             }
             Spacer()
             if isSelf && joinedHere {
@@ -690,7 +690,7 @@ struct AlanDetailView: View {
                 } label: {
                     Image(systemName: model.callMuted ? "mic.slash.fill" : "mic.fill")
                         .font(.caption)
-                        .foregroundStyle(model.palette.text)
+                        .foregroundStyle(model.callMuted ? Color.red : model.palette.text)
                         .frame(width: 28, height: 28)
                 }
                 .buttonStyle(KODEPressButtonStyle())

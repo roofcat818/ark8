@@ -30,11 +30,13 @@ export interface RosterSnapshot {
   cameras: number;
   epoch: number;
   muted?: string[];
+  selfMuted?: string[];
 }
 
 export class CallRosterState {
   readonly participants = new Map<string, RosterParticipant>();
   readonly muted = new Set<string>();
+  readonly selfMuted = new Set<string>();
   epoch = 1;
 
   constructor(
@@ -48,6 +50,7 @@ export class CallRosterState {
     for (const [identity, participant] of this.participants) {
       if (participant.lastSeen < cutoff) {
         this.participants.delete(identity);
+        this.selfMuted.delete(identity);
         changed = true;
       }
     }
@@ -83,6 +86,7 @@ export class CallRosterState {
     this.sweep();
     const removed = this.participants.delete(identity);
     this.muted.delete(identity);
+    this.selfMuted.delete(identity);
     if (removed) this.epoch += 1;
     return removed;
   }
@@ -167,13 +171,16 @@ export class CallRosterState {
       cameras: this.cameraCount(),
       epoch: this.epoch,
       muted: [...this.muted],
+      selfMuted: [...this.selfMuted],
     };
   }
 
   restore(snapshot: RosterSnapshot): void {
     this.participants.clear();
     this.muted.clear();
+    this.selfMuted.clear();
     for (const identity of snapshot.muted ?? []) this.muted.add(identity);
+    for (const identity of snapshot.selfMuted ?? []) this.selfMuted.add(identity);
     this.epoch = snapshot.epoch || 1;
     for (const participant of snapshot.participants ?? []) {
       if (!participant?.identity || !participant.sessionId) continue;
@@ -254,6 +261,15 @@ export class CallRosterV3 extends DurableObject<Env> {
       }
       await this.persist(roster);
       return json(200, { ok: true, roster: roster.snapshot(), sessionId, tracks });
+    }
+    if (path.endsWith("/self-mute")) {
+      const participant = roster.touch(identity);
+      if (!participant) return json(409, { ok: false, c: "not_in_room" });
+      if (body.muted === true) roster.selfMuted.add(identity);
+      else roster.selfMuted.delete(identity);
+      roster.epoch += 1;
+      await this.persist(roster);
+      return json(200, { ok: true, roster: roster.snapshot() });
     }
     if (path.endsWith("/roster")) {
       roster.touch(identity);
