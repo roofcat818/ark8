@@ -87,8 +87,16 @@ final class HapticsAudio: NSObject, AVAudioPlayerDelegate {
         playEffectSound("fx-nudge")
     }
 
+    /// Gök gürültüsü ayrı oynatıcıda çalar; karakterin kendi Lightning sesini kesmez.
+    private var thunderPlayer: AVAudioPlayer?
+
     func playThunder() {
-        playEffectSound("fx-thunder")
+        guard !CallAudioController.sessionHeld else { return }
+        guard let url = Bundle.main.url(forResource: "fx-thunder", withExtension: "wav") else { return }
+        prepareMixableToneSession()
+        thunderPlayer = try? AVAudioPlayer(contentsOf: url)
+        thunderPlayer?.volume = 0.85
+        thunderPlayer?.play()
     }
 
     /// Her çakmada ağır darbe, ardından kısa gümbürtü.
