@@ -477,8 +477,8 @@ struct ThreadChatScreen: View {
                 }
                 .accessibilityLabel("Emoji")
                 Button { showStickerDrawer.toggle(); showDrawer = false; showGIF = false } label: {
-                    SparkEmblemView(size: 22, animated: false, showHalo: false)
-                        .opacity(showStickerDrawer ? 1 : 0.88)
+                    Image(systemName: "seal")
+                        .foregroundStyle(showStickerDrawer ? Koz.apricot : Koz.muted)
                 }
                 .accessibilityLabel("Çıkartma")
                 Button { showPollComposer = true } label: {

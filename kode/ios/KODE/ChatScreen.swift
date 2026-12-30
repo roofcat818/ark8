@@ -865,8 +865,9 @@ struct ChatScreen: View {
             }
             .accessibilityLabel("Emoji")
             Button { showStickerDrawer.toggle(); showDrawer = false; showGIF = false } label: {
-                SparkEmblemView(size: 22, animated: false, showHalo: false)
-                    .opacity(showStickerDrawer ? 1 : 0.88)
+                Image(systemName: "seal")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(showStickerDrawer ? Koz.apricot : Koz.muted)
                     .frame(width: 28, height: 36)
             }
             .accessibilityLabel("Çıkartma")
