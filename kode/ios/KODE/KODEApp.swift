@@ -152,7 +152,15 @@ final class KODEAppDelegate: NSObject, UIApplicationDelegate {
 @main
 struct KODEApp: App {
     @UIApplicationDelegateAdaptor(KODEAppDelegate.self) private var appDelegate
-    @StateObject private var model = AppModel()
+    @StateObject private var model: AppModel = {
+        let model = AppModel()
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            model.disableVaultWritesForUnitTests()
+        }
+        #endif
+        return model
+    }()
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -164,12 +172,13 @@ struct KODEApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(model)
+                .environmentObject(KODETheme.shared)
                 .environment(\.sakalReduceMotion, model.pausesAmbientMotion)
                 .environment(\.kodeEmoji, KODEEmojiPreferences(enabled: model.settings.kodeEmoji, motion: !model.pausesAmbientMotion))
                 .environment(\.locale, model.language.locale)
                 .environment(\.layoutDirection, model.layoutDirection)
                 .environment(\.colorScheme, model.settings.theme.isLight ? .light : .dark)
-                .id("\(model.settings.language)-\(model.settings.theme.rawValue)")
+                .id(model.settings.language)
                 .onAppear {
                     model.applyInterfaceStyle()
                     if ProcessInfo.processInfo.arguments.contains("-KODEScreenshotDemo") {

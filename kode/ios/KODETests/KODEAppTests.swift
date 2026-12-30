@@ -410,6 +410,19 @@ final class KODEAppTests: XCTestCase {
     }
 
     @MainActor
+    func testObservedThemeUpdatesSharedTokens() {
+        let theme = KODETheme.shared
+        let original = theme.kind
+        theme.apply(.paper)
+        XCTAssertEqual(theme.kind, .paper)
+        XCTAssertEqual(KozThemeStore.kind, .paper)
+        theme.apply(.graphite)
+        XCTAssertEqual(theme.kind, .graphite)
+        XCTAssertEqual(KozThemeStore.kind, .graphite)
+        theme.apply(original)
+    }
+
+    @MainActor
     func testAlanRoomKeepsTabBarVisible() {
         let model = AppModel()
         model.selectedTab = 3

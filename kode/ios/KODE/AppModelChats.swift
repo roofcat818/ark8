@@ -303,7 +303,7 @@ extension AppModel {
         alanKodiOn[alan.id] = true
         if ProcessInfo.processInfo.arguments.contains("-KODEThemePaper") {
             settings.theme = .paper
-            KozThemeStore.apply(.paper)
+            KODETheme.shared.apply(.paper)
         }
         if messages.contains(where: { $0.id == "kodi-demo-welcome" }) { return }
         let welcome = GroupSenderMeta(senderID: AlanKodi.memberID, senderName: AlanKodi.botName, alanKodi: true, kodiScope: "welcome")

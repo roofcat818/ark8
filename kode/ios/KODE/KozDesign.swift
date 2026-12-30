@@ -2,9 +2,48 @@ import SwiftUI
 import UIKit
 
 /// Köz: KODE'ye özel tasarım dili. Gece mürekkebi zemin, köz–kayısı vurgu, kâğıt tonu.
+/// Tek gözlenen tema. Ekranlar bunu okur; statik renk deposu kalmaz.
+@MainActor
+final class KODETheme: ObservableObject {
+    static let shared = KODETheme()
+    @Published private(set) var kind: AppThemeKind = .graphite
+
+    var tokens: KozTokens { KozTokens.make(kind) }
+
+    func apply(_ kind: AppThemeKind) {
+        KozThemeStore.kind = kind
+        guard self.kind != kind else { return }
+        self.kind = kind
+    }
+}
+
 enum KozThemeStore {
-    static var kind: AppThemeKind = .graphite
-    static func apply(_ kind: AppThemeKind) { self.kind = kind }
+    /// Koz renkleri görünüm gövdesinden okunur. Güncelleme KODETheme yayınından gelir.
+    nonisolated(unsafe) static var kind: AppThemeKind = .graphite
+    static func apply(_ kind: AppThemeKind) {
+        Self.kind = kind
+        if Thread.isMainThread {
+            MainActor.assumeIsolated { KODETheme.shared.apply(kind) }
+        } else {
+            DispatchQueue.main.sync { KODETheme.shared.apply(kind) }
+        }
+    }
+}
+
+/// Ekran, geçiş sırasında başka temayı göstermesin diye gözlenen temayı okur.
+struct KODEObservedTheme: ViewModifier {
+    @ObservedObject private var theme = KODETheme.shared
+
+    func body(content: Content) -> some View {
+        let _ = theme.kind
+        content
+    }
+}
+
+extension View {
+    func kodeObservedTheme() -> some View {
+        modifier(KODEObservedTheme())
+    }
 }
 
 struct KozTokens {
@@ -14,6 +53,11 @@ struct KozTokens {
     var bubbleMineStart, bubbleMineEnd, bubbleMineText: Color
     var bubbleTheirsStart, bubbleTheirsEnd, bubbleTheirsLine: Color
     var cardTop, cardBottom, glowWarm, glowCool: Color
+
+    var fill: Color { paper.opacity(0.06) }
+    var fillStrong: Color { paper.opacity(0.10) }
+    var separator: Color { paper.opacity(0.09) }
+    var hair: Color { paper.opacity(0.08) }
 
     static func make(_ kind: AppThemeKind) -> KozTokens {
         switch kind {
@@ -108,8 +152,15 @@ enum Koz {
         LinearGradient(colors: [apricot, ember], startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 
+    static var fill: Color { t.fill }
+    static var fillStrong: Color { t.fillStrong }
+    static var separator: Color { t.separator }
+    static var hair: Color { t.hair }
+    static var cardTop: Color { t.cardTop }
+    static var cardBottom: Color { t.cardBottom }
+
     static var cardGradient: LinearGradient {
-        LinearGradient(colors: [KozTokens.make(KozThemeStore.kind).cardTop, KozTokens.make(KozThemeStore.kind).cardBottom], startPoint: .top, endPoint: .bottom)
+        LinearGradient(colors: [Koz.cardTop, Koz.cardBottom], startPoint: .top, endPoint: .bottom)
     }
 
     static var mineGradient: LinearGradient {
@@ -175,21 +226,24 @@ enum KozFont {
 /// Mürekkep zemin ve köşelerde hafif köz / su ışıması.
 /// Işıma ekran koordinatlarına bağlıdır; iç içe sayfalar tek parça zemin gibi görünür.
 struct KozBackdrop: View {
+    @ObservedObject private var theme = KODETheme.shared
+
     var body: some View {
+        let tokens = theme.tokens
         GeometryReader { geo in
             let frame = geo.frame(in: .global)
             let screen = UIScreen.main.bounds.size
             ZStack(alignment: .topLeading) {
-                Koz.ink
+                tokens.ink
                 ZStack {
                     RadialGradient(
-                        colors: [KozTokens.make(KozThemeStore.kind).glowWarm, KozTokens.make(KozThemeStore.kind).glowWarm.opacity(0)],
+                        colors: [tokens.glowWarm, tokens.glowWarm.opacity(0)],
                         center: UnitPoint(x: 0.85, y: -0.05),
                         startRadius: 0,
                         endRadius: 420
                     )
                     RadialGradient(
-                        colors: [KozTokens.make(KozThemeStore.kind).glowCool, KozTokens.make(KozThemeStore.kind).glowCool.opacity(0)],
+                        colors: [tokens.glowCool, tokens.glowCool.opacity(0)],
                         center: UnitPoint(x: 0, y: 1),
                         startRadius: 0,
                         endRadius: 320
@@ -201,7 +255,7 @@ struct KozBackdrop: View {
             .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
             .clipped()
         }
-        .background(Koz.ink)
+        .background(theme.tokens.ink)
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .drawingGroup()
@@ -481,6 +535,146 @@ struct KozSearchField: View {
     }
 }
 
+/// Kısa alt çizgili metin sekmeleri. Çerçeve yok.
+struct KODETextTabs: View {
+    let titles: [String]
+    var badges: [Int] = []
+    var quietBadges: Set<Int> = []
+    @Binding var selection: Int
+
+    var body: some View {
+        HStack(spacing: 24) {
+            ForEach(titles.indices, id: \.self) { index in
+                Button {
+                    selection = index
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(titles[index])
+                            .font(KozFont.body(15, weight: .semibold))
+                        if badges.indices.contains(index), badges[index] > 0 {
+                            KODECountBadge(count: badges[index], quiet: quietBadges.contains(index))
+                        }
+                    }
+                    .foregroundStyle(selection == index ? Koz.paper : Koz.dim)
+                    .frame(height: 40)
+                    .overlay(alignment: .bottom) {
+                        if selection == index {
+                            Capsule()
+                                .fill(Koz.emberGradient)
+                                .frame(height: 2.5)
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+                .frame(minHeight: 44)
+            }
+            Spacer(minLength: 0)
+        }
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(Koz.separator).frame(height: 1)
+        }
+    }
+}
+
+/// Çerçevesiz metin süzgeçleri.
+struct KODETextFilters: View {
+    let titles: [String]
+    @Binding var selection: Int
+
+    var body: some View {
+        HStack(spacing: 20) {
+            ForEach(titles.indices, id: \.self) { index in
+                Button {
+                    selection = index
+                } label: {
+                    Text(titles[index])
+                        .font(KozFont.body(13.5, weight: .semibold))
+                        .foregroundStyle(selection == index ? Koz.apricot : Koz.dim)
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+}
+
+struct KODECountBadge: View {
+    let count: Int
+    var quiet = false
+
+    var body: some View {
+        Text(count > 99 ? "99+" : "\(count)")
+            .font(KozFont.body(10.5, weight: .bold))
+            .foregroundStyle(quiet ? Koz.muted : Koz.onEmber)
+            .padding(.horizontal, 4)
+            .frame(minWidth: 17, minHeight: 17)
+            .background(Capsule().fill(quiet ? Koz.fillStrong : Koz.ember))
+    }
+}
+
+/// Başlık simgesinin üstüne binmeyen rozet.
+struct KODEHeaderBadge: View {
+    let count: Int
+
+    var body: some View {
+        Text(count > 99 ? "99+" : "\(count)")
+            .font(KozFont.body(10, weight: .bold))
+            .foregroundStyle(Koz.onEmber)
+            .padding(.horizontal, 4)
+            .frame(minWidth: 17, minHeight: 17)
+            .background(Capsule().fill(Koz.ember))
+            .overlay(Capsule().stroke(Koz.ink, lineWidth: 2))
+            .offset(x: 10, y: -10)
+    }
+}
+
+struct KODEListSeparator: View {
+    var leading: CGFloat = 86
+
+    var body: some View {
+        Rectangle()
+            .fill(Koz.separator)
+            .frame(height: 1)
+            .padding(.leading, leading)
+            .padding(.trailing, 20)
+    }
+}
+
+struct KODEFoldCard<Content: View>: View {
+    var radius: CGFloat = 20
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        content
+            .background(Koz.cardGradient)
+            .clipShape(Koz.fold(radius, sharp: 6))
+    }
+}
+
+struct KODEHeaderButton: View {
+    let systemName: String
+    var badge: Int = 0
+    var label: String
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 20, weight: .medium))
+                .foregroundStyle(Koz.paper)
+                .frame(width: 44, height: 44)
+                .overlay(alignment: .topTrailing) {
+                    if badge > 0 {
+                        KODEHeaderBadge(count: badge)
+                    }
+                }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+}
+
 /// Özel Spark düğmesi: yalnızca simge, yazı yok.
 struct KozSparkOrb: View {
     var side: CGFloat = 48
@@ -533,5 +727,138 @@ struct KozBubble: ViewModifier {
             .clipShape(shape)
             .overlay(shape.stroke(highlighted ? Koz.spark : (outgoing ? Color.clear : Koz.bubbleTheirsLine), lineWidth: highlighted ? 2 : 1))
             .shadow(color: outgoing ? Koz.ember.opacity(0.16) : Color.black.opacity(0.22), radius: 6, y: 3)
+    }
+}
+
+/// Sohbet başlığı: geri, kimlik ve tek seferlik eylemler.
+struct KODEChatHeader<Trailing: View>: View {
+    var title: String
+    var subtitle: String
+    var online = false
+    var onBack: () -> Void
+    @ViewBuilder var trailing: Trailing
+
+    var body: some View {
+        HStack(spacing: 2) {
+            Button(action: onBack) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(Koz.paper)
+                    .frame(width: 44, height: 44)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Geri")
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(KozFont.display(17))
+                    .foregroundStyle(Koz.paper)
+                    .lineLimit(1)
+                HStack(spacing: 5) {
+                    if online {
+                        Circle().fill(Koz.ok).frame(width: 7, height: 7)
+                    }
+                    Text(subtitle)
+                        .font(KozFont.body(12.5, weight: .medium))
+                        .foregroundStyle(Koz.muted)
+                        .lineLimit(1)
+                }
+            }
+            .padding(.leading, 8)
+            Spacer(minLength: 8)
+            trailing
+        }
+        .padding(.horizontal, 4)
+        .frame(height: 58)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(Koz.separator).frame(height: 1)
+        }
+    }
+}
+
+/// Çıkartma simgesi dişliye benzemez: katlanmış köşeli kare.
+struct KODEStickerGlyph: View {
+    var body: some View {
+        Image(systemName: "seal")
+            .font(.system(size: 18, weight: .medium))
+            .accessibilityHidden(true)
+    }
+}
+
+struct KODEComposerBar<Field: View>: View {
+    var placeholder: String
+    var canSend: Bool
+    var onPlus: () -> Void
+    var onEmoji: () -> Void
+    var onSticker: () -> Void
+    var onGIF: () -> Void
+    var onSend: () -> Void
+    @ViewBuilder var field: Field
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            HStack(alignment: .center, spacing: 0) {
+                composerIcon("plus", label: "Ekle", action: onPlus)
+                composerIcon("face.smiling", label: "Emoji", action: onEmoji)
+                Button(action: onSticker) {
+                    KODEStickerGlyph()
+                        .foregroundStyle(Koz.muted)
+                        .frame(width: 36, height: 40)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Çıkartma")
+                field
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button(action: onGIF) {
+                    Text("GIF")
+                        .font(KozFont.mono(10.5, weight: .semibold))
+                        .foregroundStyle(Koz.muted)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 4)
+                        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Koz.fillStrong))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("GIF")
+                .padding(.trailing, 8)
+            }
+            .padding(.leading, 4)
+            .frame(minHeight: 48)
+            .background(Koz.fold(20, sharp: 6).fill(Koz.surface))
+
+            Button(action: onSend) {
+                Image(systemName: "paperplane.fill")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Koz.onEmber)
+                    .frame(width: 48, height: 48)
+                    .background(
+                        UnevenRoundedRectangle(
+                            topLeadingRadius: 17,
+                            bottomLeadingRadius: 17,
+                            bottomTrailingRadius: 6,
+                            topTrailingRadius: 17,
+                            style: .continuous
+                        )
+                        .fill(Koz.emberGradient)
+                    )
+            }
+            .buttonStyle(.plain)
+            .disabled(!canSend)
+            .opacity(canSend ? 1 : 0.45)
+            .accessibilityLabel("Gönder")
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 8)
+        .accessibilityElement(children: .contain)
+        .accessibilityHint(placeholder)
+    }
+
+    private func composerIcon(_ name: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: name)
+                .font(.system(size: 18, weight: .medium))
+                .foregroundStyle(Koz.muted)
+                .frame(width: 36, height: 40)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 }

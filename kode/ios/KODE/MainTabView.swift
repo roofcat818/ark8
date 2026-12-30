@@ -254,6 +254,7 @@ private struct MainTabChrome: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("tab-\(title)")
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
@@ -670,20 +671,73 @@ struct TabReselectHook: UIViewRepresentable {
     }
 }
 
-/// Hidden tab and hub pages stay mounted, but their UIKit hosts must not keep the edge swipe.
+/// Hidden tab and hub pages stay mounted. This gate disables only a container that holds this page alone.
 struct KODEPageInteraction: UIViewRepresentable {
     var enabled: Bool
 
-    func makeUIView(context: Context) -> UIView {
-        let view = UIView(frame: .zero)
+    func makeUIView(context: Context) -> GateView {
+        let view = GateView()
         view.isUserInteractionEnabled = false
         view.backgroundColor = .clear
+        view.isAccessibilityElement = false
         return view
     }
 
-    func updateUIView(_ uiView: UIView, context: Context) {
-        DispatchQueue.main.async {
-            uiView.superview?.isUserInteractionEnabled = enabled
+    func updateUIView(_ uiView: GateView, context: Context) {
+        uiView.enabled = enabled
+        uiView.apply()
+    }
+
+    static func dismantleUIView(_ uiView: GateView, coordinator: ()) {
+        uiView.releaseOwnedContainer()
+    }
+
+    final class GateView: UIView {
+        var enabled = true
+        private weak var owned: UIView?
+
+        override func didMoveToSuperview() {
+            super.didMoveToSuperview()
+            apply()
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            apply()
+        }
+
+        func apply() {
+            guard window != nil else { return }
+            let container = exclusiveContainer()
+            if let owned, owned !== container {
+                owned.isUserInteractionEnabled = true
+            }
+            owned = container
+            container?.isUserInteractionEnabled = enabled
+        }
+
+        func releaseOwnedContainer() {
+            owned?.isUserInteractionEnabled = true
+            owned = nil
+        }
+
+        /// Only the nearest container that holds this page alone may be switched.
+        /// Climbing higher can disable a host shared with the visible page.
+        private func exclusiveContainer() -> UIView? {
+            guard let parent = superview, !(parent is UIWindow) else { return nil }
+            let gates = Self.gates(in: parent)
+            guard gates.count == 1, gates[0] === self else { return nil }
+            return parent
+        }
+
+        private static func gates(in root: UIView) -> [GateView] {
+            var found: [GateView] = []
+            func walk(_ view: UIView) {
+                if let gate = view as? GateView { found.append(gate) }
+                view.subviews.forEach(walk)
+            }
+            walk(root)
+            return found
         }
     }
 }

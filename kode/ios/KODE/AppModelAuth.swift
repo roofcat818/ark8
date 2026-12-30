@@ -528,7 +528,7 @@ extension AppModel {
 
     func updateSettings(_ mutate: (inout KODESettings) -> Void) {
         mutate(&settings)
-        KozThemeStore.apply(settings.theme)
+        KODETheme.shared.apply(settings.theme)
         settings.reduceMotion = settings.powerSaving
         KODEHaptics.enabled = settings.hapticPattern
         settings.relayURL = Self.liveRelayURL

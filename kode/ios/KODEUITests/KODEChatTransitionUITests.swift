@@ -82,6 +82,27 @@ final class KODEChatTransitionUITests: XCTestCase {
         assertNoBlackSafeAreaStrips(XCUIScreen.main.screenshot().image)
     }
 
+    func testQuickTabSwitchKeepsVisiblePageTappableAndMesajlarSwipeBack() throws {
+        let tabs = ["Alanlar", "Ayarlar", "Spark", "Sohbetler", "Alanlar", "Sohbetler"]
+        for title in tabs {
+            let button = app.buttons["tab-\(title)"]
+            XCTAssertTrue(button.waitForExistence(timeout: 4), "\(title) sekmesi yok")
+            button.tap()
+        }
+        XCTAssertTrue(app.staticTexts["Kişi 0"].waitForExistence(timeout: 4))
+        let visibleRow = firstHittable(app.staticTexts.matching(identifier: "Kişi 0"))
+        XCTAssertTrue(visibleRow.isHittable, "Sekme değişiminden sonra görünen sayfa dokunuş almalı")
+        openChatRow("Kişi 0")
+        XCTAssertTrue(app.buttons["Medya ekle"].waitForExistence(timeout: 4) || app.textFields["Mesaj yaz..."].waitForExistence(timeout: 2))
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.45))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.72, dy: 0.45))
+        start.press(forDuration: 0.05, thenDragTo: end)
+        XCTAssertTrue(app.buttons["Medya ekle"].waitForNonExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts["Kişi 0"].waitForExistence(timeout: 4))
+        XCTAssertTrue(firstHittable(app.staticTexts.matching(identifier: "Kişi 0")).isHittable)
+        XCTAssertTrue(tabBarVisible())
+    }
+
     func testEdgeSwipeReturnsFromMesajlarChat() throws {
         if app.buttons["Sohbetler"].exists {
             app.buttons["Sohbetler"].tap()

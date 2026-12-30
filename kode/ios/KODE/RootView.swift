@@ -30,8 +30,10 @@ enum KODEPermissionPrompt {
 
 struct RootView: View {
     @EnvironmentObject var model: AppModel
+    @EnvironmentObject var theme: KODETheme
 
     var body: some View {
+        let _ = theme.kind
         ZStack {
             KozBackdrop()
             if !model.onboarded {
@@ -145,6 +147,7 @@ struct RootView: View {
                 }
             }
         }
+        .kodeObservedTheme()
         .tint(model.palette.accent)
         .onAppear { if model.onboarded { KODEPermissionPrompt.requestUndetermined() } }
         .onChange(of: model.onboarded) { _, ready in

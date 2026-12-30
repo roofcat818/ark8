@@ -428,7 +428,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     private var lastUserActivity = Date()
     var appIsActive = true
 
-    var palette: KODEPalette { KODEPalette.make(theme: settings.theme, accentHex: settings.accentHex) }
+    var palette: KODEPalette { KODEPalette.make(theme: KODETheme.shared.kind, accentHex: settings.accentHex) }
     var kodeID: String { identity.kodeID }
     var language: AppLanguage { AppLanguage(rawValue: settings.language) ?? .system }
     var layoutDirection: LayoutDirection { language.isRTL ? .rightToLeft : .leftToRight }
@@ -561,7 +561,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         watchOwnInbox()
         if onboarded { watchOwnInbox() }
         resetLegacyAlternateIconIfNeeded()
-        KozThemeStore.apply(settings.theme)
+        KODETheme.shared.apply(settings.theme)
         applyInterfaceStyle()
         if onboarded && !profile.setupComplete && !profile.displayName.isEmpty {
             profile.setupComplete = true
@@ -645,7 +645,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         settings = snap.settings
         settings.relayURL = Self.liveRelayURL
         settings.demoMode = false
-        KozThemeStore.apply(settings.theme)
+        KODETheme.shared.apply(settings.theme)
         migratePowerSavingPreference()
         sessions = snap.sessions
         outbox = snap.outbox
@@ -773,9 +773,31 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         flushPersist(sync: sync)
     }
 
+    /// Birim testleri uygulamayı aynı süreçte açar. Konak model kasayı yazmaz; testin kendi modeli yazar.
+    /// Release derlemesinde kapatılamaz.
+    #if DEBUG
+    var vaultWritesEnabled = true
+
+    func disableVaultWritesForUnitTests() {
+        vaultWritesEnabled = false
+        persistWork?.cancel()
+        persistWork = nil
+        draftPersistTask?.cancel()
+        draftPersistTask = nil
+    }
+    #endif
+
+    private var vaultWritesAllowed: Bool {
+        #if DEBUG
+        vaultWritesEnabled
+        #else
+        true
+        #endif
+    }
+
     func persist() {
         persistScheduleCount += 1
-        guard !vault.storeUnreadable else { return }
+        guard vaultWritesAllowed, !vault.storeUnreadable else { return }
         let snapshot = SecureVault.Snapshot(
             contacts: contacts,
             messages: messages,
@@ -820,7 +842,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     func flushPersist(sync: Bool = true) {
         persistWork?.cancel()
         persistWork = nil
-        guard !vault.storeUnreadable else { return }
+        guard vaultWritesAllowed, !vault.storeUnreadable else { return }
         persistEpoch += 1
         let epoch = persistEpoch
         let snapshot = SecureVault.Snapshot(
@@ -863,7 +885,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     }
 
     private func writeSnapshot(_ snapshot: SecureVault.Snapshot, epoch: Int, names: [String: String], hidden: [String]) {
-        guard epoch >= lastWrittenEpoch else { return }
+        guard vaultWritesAllowed, epoch >= lastWrittenEpoch else { return }
         vault.save(snapshot)
         lastWrittenEpoch = epoch
         persistWriteEpochs.append(epoch)
