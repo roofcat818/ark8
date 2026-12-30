@@ -942,7 +942,7 @@ struct SparkleMistikProfileSection: View {
     @State private var showLocalStore = false
 
     private var activeChar: SparkCharacterID? {
-        model.activeSparkCharacter ?? SparkCharacterID.allCases.first(where: { model.ownsSparkCharacter($0) })
+        model.activeSparkCharacter ?? SparkCharacterID.availableCases.first(where: { model.ownsSparkCharacter($0) })
     }
 
     var body: some View {
@@ -973,7 +973,7 @@ struct SparkleMistikProfileSection: View {
                         Text(
                             activeChar != nil
                                 ? "Büyük profil avatarı, özel profil kapağı, 6 çerçeve, ek özel Alan arması, Alan davet kartı çerçevesi, arama duvar kâğıdı, zil sesi ve 10 çıkartma ayarları Spark menüsünde."
-                                : "Nadir Kaptan Tuş ve Mavi Yankı dahil Spark karakter paketleriyle etkileşimli profil avatarları, kapaklar ve tüm özellikleri keşfet."
+                                : "Nadir Kaptan Tuş dahil Spark karakter paketleriyle etkileşimli profil avatarları, kapaklar ve tüm özellikleri keşfet."
                         )
                         .font(KODEType.caption)
                         .foregroundStyle(model.palette.secondary)

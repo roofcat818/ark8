@@ -1,5 +1,14 @@
 import Foundation
 
+/// One switch for a temporary store withdrawal. Ownership stays; the character simply stops appearing.
+public enum SparkRelease {
+    public static let maviYankiEnabled = false
+
+    public static func isEnabled(_ character: SparkCharacterID) -> Bool {
+        character != .yanki || maviYankiEnabled
+    }
+}
+
 /// Purchasable animated Spark character bundles in KODE.
 public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Sendable {
     case mistik = "mistik"
@@ -40,11 +49,15 @@ public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Senda
     }
 
     public static var rareCases: [SparkCharacterID] {
-        allCases.filter(\.isRare)
+        allCases.filter { $0.isRare && SparkRelease.isEnabled($0) }
     }
 
     public static var standardCases: [SparkCharacterID] {
         allCases.filter { !$0.isRare && !$0.isOzel }
+    }
+
+    public static var availableCases: [SparkCharacterID] {
+        allCases.filter(SparkRelease.isEnabled)
     }
 
     public var storeItemID: String {
@@ -362,7 +375,8 @@ public enum SparkStoreCatalog {
     }
 
     public static func character(forPreset raw: String?) -> SparkCharacterID? {
-        SparkCharacterID.from(presetRaw: raw)
+        guard let character = SparkCharacterID.from(presetRaw: raw), SparkRelease.isEnabled(character) else { return nil }
+        return character
     }
 
     public static func character(forItemID itemID: String) -> SparkCharacterID? {
@@ -538,7 +552,7 @@ public enum KODEStickerWire {
     }
 
     public static func canSend(pack: String, ownedItems: Set<String>) -> Bool {
-        guard let character = SparkCharacterID(rawValue: pack) else { return false }
+        guard let character = SparkCharacterID(rawValue: pack), SparkRelease.isEnabled(character) else { return false }
         return ownedItems.contains(character.storeItemID)
     }
 }
@@ -931,7 +945,12 @@ public enum SparkInviteCardStyle: String, CaseIterable, Codable, Identifiable, S
     ) -> SparkInviteCardStyle {
         if let cardStyle {
             let parsed = resolved(cardStyle)
-            if parsed.isPremium { return parsed }
+            if parsed.isPremium {
+                if let owner = parsed.ownerCharacter, !SparkRelease.isEnabled(owner) {
+                    return alanCharacter?.defaultInviteCardStyle ?? .classic
+                }
+                return parsed
+            }
             if cardStyle == SparkInviteCardStyle.classic.rawValue {
                 return alanCharacter?.defaultInviteCardStyle ?? .classic
             }

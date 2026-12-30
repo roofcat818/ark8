@@ -258,7 +258,7 @@ struct KODEPersistentTopBar: View {
     private var iconSide: CGFloat { width <= 320 ? 30 : (compact ? 33 : 36) }
     private var barHeight: CGFloat { UIDevice.current.userInterfaceIdiom == .pad ? 68 : (compact ? 58 : 62) }
     private var logoSide: CGFloat { width <= 320 ? 24 : (compact ? 27 : 30) }
-    private var headerAvatarSide: CGFloat { width <= 320 ? 28 : (compact ? 31 : 34) }
+    private var headerAvatarSide: CGFloat { width <= 320 ? 36 : (compact ? 40 : 44) }
 
     var body: some View {
         HStack(spacing: compact ? 6 : 8) {
@@ -340,16 +340,22 @@ struct KODEPersistentTopBar: View {
             }
             .frame(width: width <= 320 ? 30 : (compact ? 66 : 78))
             Button { openProfile() } label: {
-                KAvatar(name: model.ownFeedAuthorName(), personID: model.kodeID, size: headerAvatarSide, animated: true)
-                    .allowsHitTesting(false)
-                    .contentShape(Rectangle())
+                ZStack(alignment: .bottomTrailing) {
+                    KAvatar(name: model.ownFeedAuthorName(), personID: model.kodeID, size: headerAvatarSide, animated: true)
+                        .allowsHitTesting(false)
+                    KozLevelBadge(level: model.questState.level, size: 16, character: model.activeSparkCharacter, animated: false)
+                        .offset(x: 4, y: 3)
+                        .allowsHitTesting(false)
+                }
+                .frame(width: headerAvatarSide + 8, height: headerAvatarSide + 6)
+                .contentShape(Rectangle())
             }
-            .buttonStyle(KODEPressButtonStyle())
-            .accessibilityLabel("Profil kartım")
+            .buttonStyle(.plain)
+            .accessibilityLabel("Profil kartım, seviye \(model.questState.level)")
         }
         .padding(.leading, 10)
         .padding(.trailing, 5)
-        .frame(height: 46)
+        .frame(height: 52)
         .background(shape.fill(LinearGradient(colors: [status.semanticColor.opacity(0.16), Koz.layer], startPoint: .leading, endPoint: .trailing)))
         .overlay(shape.stroke(status.semanticColor.opacity(0.45), lineWidth: 1).allowsHitTesting(false))
         .fixedSize()
@@ -429,18 +435,17 @@ struct FeedCreateCenterButton: View {
             model.showFeedCreateSheet = true
         } label: {
             ZStack {
-                Koz.fold(18, sharp: 6)
+                Circle()
                     .fill(Koz.emberGradient)
-                    .frame(width: 56, height: 56)
-                    .overlay(
-                        Koz.fold(18, sharp: 6)
-                            .stroke(Color.white.opacity(0.28), lineWidth: 1)
-                    )
-                    .shadow(color: Koz.ember.opacity(0.45), radius: 12, y: 6)
-                KozCreateGlyph(size: 28)
+                    .frame(width: 58, height: 58)
+                    .overlay(Circle().stroke(Color.white.opacity(0.35), lineWidth: 1.2))
+                    .shadow(color: Koz.ember.opacity(0.5), radius: 10, y: 4)
+                Image(systemName: "square.and.pencil")
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(Koz.onEmber)
             }
             .frame(width: 64, height: 64)
-            .contentShape(Rectangle())
+            .contentShape(Circle())
         }
         .buttonStyle(KODEPressButtonStyle())
         .accessibilityLabel("Paylaş")

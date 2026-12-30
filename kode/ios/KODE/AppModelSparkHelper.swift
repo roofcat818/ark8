@@ -116,7 +116,7 @@ extension AppModel {
     }
 
     func sparkHelperStoreItems() -> [SparkHelperStoreItem] {
-        var ids = SparkCharacterID.allCases.map(\.storeItemID)
+        var ids = SparkCharacterID.availableCases.map(\.storeItemID)
         ids.append(SparkStoreCatalog.sparkAvatarItemID)
         for item in sparkCatalog where !ids.contains(item.id) { ids.append(item.id) }
         return ids.filter { !ownedSparkItems.contains($0) }.map { id in

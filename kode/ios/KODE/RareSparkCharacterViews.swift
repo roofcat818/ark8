@@ -1315,7 +1315,7 @@ struct RareSparkIntroBanner: View {
                     .blur(radius: 36)
                     .offset(x: -90, y: -15)
                 Circle()
-                    .fill(YankiPalette.cobalt.opacity(0.22))
+                    .fill(KaptanPalette.turquoise.opacity(0.22))
                     .frame(width: 140, height: 140)
                     .blur(radius: 36)
                     .offset(x: 90, y: 15)
@@ -1345,7 +1345,7 @@ struct RareSparkIntroBanner: View {
                         .background(
                             Capsule().fill(
                                 LinearGradient(
-                                    colors: [KaptanPalette.sunYellow, KaptanPalette.paperGold, YankiPalette.waterGlow],
+                                    colors: [KaptanPalette.sunYellow, KaptanPalette.paperGold, KaptanPalette.turquoise],
                                     startPoint: .leading,
                                     endPoint: .trailing
                                 )
@@ -1364,12 +1364,12 @@ struct RareSparkIntroBanner: View {
                     }
 
                     ZStack {
-                        Image("YankiScene_sit")
+                        Image("KaptanFull_piano")
                             .resizable()
                             .scaledToFill()
                             .frame(width: 50, height: 66, alignment: .top)
                             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(YankiPalette.cobalt.opacity(0.7), lineWidth: 1.2))
+                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(KaptanPalette.paperGold.opacity(0.7), lineWidth: 1.2))
                             .offset(y: reduceMotion ? 0 : CGFloat(cos(t * 2.2) * 4))
                             .scaleEffect(appeared ? 1.0 : 0.72)
                     }
@@ -1381,7 +1381,7 @@ struct RareSparkIntroBanner: View {
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
                     .stroke(
                         LinearGradient(
-                            colors: [KaptanPalette.paperGold.opacity(0.75), YankiPalette.cobalt.opacity(0.65), YankiPalette.roseHair.opacity(0.6)],
+                            colors: [KaptanPalette.paperGold.opacity(0.75), KaptanPalette.turquoise.opacity(0.65), KaptanPalette.sunYellow.opacity(0.6)],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         ),

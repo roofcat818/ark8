@@ -1050,6 +1050,7 @@ struct AlanRoomChatScreen: View {
             }
             .navigationBarBackButtonHidden(true)
             .toolbar(.hidden, for: .navigationBar)
+            .background(KODESwipeBack())
             .toolbar(embedded ? .visible : .hidden, for: .tabBar)
             .onAppear {
                 if !embedded { model.enterConversationChrome("alan:\(threadID)") }
@@ -1919,7 +1920,7 @@ struct AlanSettingsView: View {
                             }
                             .frame(width: 104)
 
-                            ForEach(SparkCharacterID.allCases.sorted { model.ownsSparkCharacter($0) && !model.ownsSparkCharacter($1) }) { ch in
+                            ForEach(SparkCharacterID.availableCases.sorted { model.ownsSparkCharacter($0) && !model.ownsSparkCharacter($1) }) { ch in
                                 let ownsChar = model.ownsSparkCharacter(ch)
                                 alanAvatarChoice(
                                     title: ch.displayName,

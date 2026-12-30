@@ -77,6 +77,7 @@ struct ChatsListView: View {
         NavigationStack {
             chatList
         }
+        .background(KODESwipeBack())
         .background(KozBackdrop().ignoresSafeArea())
         .toolbarBackground(.hidden, for: .navigationBar)
     }

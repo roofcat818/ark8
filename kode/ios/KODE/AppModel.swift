@@ -531,6 +531,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }
         calls = snap.calls
         profile = snap.profile
+        retireWithdrawnSparkAvatar()
         settings = snap.settings
         settings.relayURL = Self.liveRelayURL
         settings.demoMode = false
@@ -824,6 +825,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 self.relay.keepWarm()
                 self.watchSocialMailboxes()
                 self.flushOutbox()
+                self.retryFailedSends()
+                self.broadcastProfile(force: true)
                 self.retryPendingInvites()
                 guard self.enteredBackground else { return }
                 self.enteredBackground = false

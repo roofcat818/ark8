@@ -2014,7 +2014,11 @@ final class KODECoreTests: XCTestCase {
             // Owning only another character must NOT unlock this pack
             let others = Set(SparkCharacterID.allCases.filter { $0 != ch }.map(\.storeItemID))
             XCTAssertFalse(KODEStickerWire.canSend(pack: ch.rawValue, ownedItems: others))
-            XCTAssertTrue(KODEStickerWire.canSend(pack: ch.rawValue, ownedItems: [ch.storeItemID]))
+            if SparkRelease.isEnabled(ch) {
+                XCTAssertTrue(KODEStickerWire.canSend(pack: ch.rawValue, ownedItems: [ch.storeItemID]))
+            } else {
+                XCTAssertFalse(KODEStickerWire.canSend(pack: ch.rawValue, ownedItems: [ch.storeItemID]))
+            }
         }
 
         // 4 unique frames per character + 3 premium invite cards per character
@@ -2141,7 +2145,9 @@ final class KODECoreTests: XCTestCase {
     func testSparkFrameCatalogHasSixFramesPerCharacter() {
         XCTAssertEqual(SparkFrameStyle.allCases.count, 39)
         XCTAssertEqual(SparkCharacterID.allCases.count, 8)
-        XCTAssertEqual(SparkCharacterID.rareCases, [.kaptan, .yanki])
+        XCTAssertEqual(SparkCharacterID.rareCases, [.kaptan])
+        XCTAssertFalse(SparkRelease.maviYankiEnabled)
+        XCTAssertNil(SparkStoreCatalog.character(forPreset: "yanki"))
         XCTAssertEqual(SparkCharacterID.standardCases, [.mistik, .duman, .pera])
         for rare in SparkCharacterID.rareCases {
             XCTAssertTrue(rare.isRare)

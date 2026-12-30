@@ -649,7 +649,7 @@ extension AppModel {
         var copy = normalizedAlan(alan)
         let isAdmin = copy.members.contains(where: { $0.id == kodeID && $0.role == .admin })
         guard isAdmin else { return copy }
-        let preferredChar = copy.sparkAvatarCharacter ?? activeSparkCharacter ?? SparkCharacterID.allCases.first(where: { ownsSparkCharacter($0) })
+        let preferredChar = copy.sparkAvatarCharacter ?? activeSparkCharacter ?? SparkCharacterID.availableCases.first(where: { ownsSparkCharacter($0) })
         if let ch = preferredChar, ownsSparkCharacter(ch) {
             let selectedCard = profile.inviteCardStyle(for: ch).rawValue
             let card = SparkInviteCardStyle.effectiveForSender(

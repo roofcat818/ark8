@@ -62,6 +62,21 @@ describe("delivery loss cases", () => {
     expect(store.list(mailbox)[0]?.blob[0]).toBe(2);
   });
 
+  it("keeps accepting new mail when a mailbox is full by dropping the oldest envelope", () => {
+    const store = new RamStore();
+    const mailbox = "9".repeat(64);
+    for (let i = 0; i < 512; i++) {
+      const id = i.toString(16).padStart(32, "0");
+      expect(store.putEnvelope(mailbox, id, new Uint8Array(4096).fill(1))).not.toBeNull();
+    }
+    const newest = "f".repeat(32);
+    const placed = store.putEnvelopeDetailed(mailbox, newest, new Uint8Array(4096).fill(9));
+    expect(placed?.evicted?.id).toBe("0".repeat(32));
+    expect(store.list(mailbox)).toHaveLength(512);
+    expect(store.list(mailbox).at(-1)?.id).toBe(newest);
+    expect(store.list(mailbox, 24)).toHaveLength(24);
+  });
+
   it("expires restored ciphertext at 24 hours", async () => {
     const disk = new MemoryDisk();
     const durable = new DurableEnvelopeStore(disk);

@@ -156,7 +156,10 @@ struct KodeAlan: Identifiable, Codable, Equatable {
     /// Silinen odaların kimlikleri; eski kartlardan geri gelmelerini önler.
     var deletedRoomIDs: [String] = []
 
-    var sparkAvatarCharacter: SparkCharacterID? { SparkCharacterID.from(presetRaw: iconStyle) }
+    var sparkAvatarCharacter: SparkCharacterID? {
+        guard let character = SparkCharacterID.from(presetRaw: iconStyle), SparkRelease.isEnabled(character) else { return nil }
+        return character
+    }
     var usesMistikAvatar: Bool { iconStyle == "mistik" }
     var usesSparkCharacterAvatar: Bool { sparkAvatarCharacter != nil }
 

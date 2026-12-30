@@ -185,14 +185,27 @@ extension AppModel {
     }
 
     func messagingWorks(with contactID: String) -> Bool {
-        if lastPeerTrafficAt[contactID] != nil { return true }
+        if let seen = lastPeerTrafficAt[contactID], Date().timeIntervalSince(seen) < 6 * 60 * 60 {
+            return true
+        }
+        let cutoff = Date().addingTimeInterval(-6 * 60 * 60)
         if messages.contains(where: {
-            $0.contactID == contactID && (!$0.outgoing || $0.status == .delivered || $0.status == .read)
+            $0.contactID == contactID && $0.createdAt >= cutoff && (!$0.outgoing || $0.status == .delivered || $0.status == .read)
         }) {
             return true
         }
-        if calls.contains(where: { $0.contactID == contactID && !$0.missed }) { return true }
+        if calls.contains(where: { $0.contactID == contactID && !$0.missed && $0.startedAt >= cutoff }) { return true }
         return activeCall?.contactID == contactID || incomingCall?.contactID == contactID
+    }
+
+    /// A decrypted envelope means the contact is reachable now, even if their last presence card is stale.
+    func notePeerReachable(_ contactID: String) {
+        guard let idx = contacts.firstIndex(where: { $0.id == contactID }) else { return }
+        contacts[idx].lastSeenAt = Date()
+        if contacts[idx].presence == .offline {
+            contacts[idx].presence = .online
+            contacts[idx].statusText = contacts[idx].presenceLine
+        }
     }
 
     func notePeerTraffic(_ contactID: String) {

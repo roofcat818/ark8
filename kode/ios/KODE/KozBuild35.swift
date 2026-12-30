@@ -735,7 +735,14 @@ struct KozLevelBadge: View {
                                 .stroke(colors[min(1, colors.count - 1)].opacity(0.35 + 0.35 * pulse), lineWidth: 1.1)
                         }
                     }
-                    .frame(width: size * 1.18, height: size * 0.86)
+                    .frame(width: size * (character == nil ? 1.18 : 1.28), height: size * (character == nil ? 0.86 : 0.96))
+                    .overlay {
+                        if let character {
+                            SparkLevelMotif(character: character, rank: max(rank, 1), phase: t)
+                                .frame(width: size * 0.42, height: size * 0.42)
+                                .offset(x: size * 0.62, y: -size * 0.28)
+                        }
+                    }
                 HStack(spacing: 2) {
                     if let character {
                         SparkLevelMotif(character: character, rank: rank, phase: t)

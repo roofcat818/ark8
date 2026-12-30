@@ -65,9 +65,10 @@ struct RootView: View {
                         Text(model.relayGaveUp ? "Bağlantı yok · Yeniden dene" : "Bağlanıyor…")
                     }
                     .buttonStyle(KODEPillButtonStyle(role: .secondary))
-                    .padding(.top, 54)
+                    .padding(.top, model.hidesTabBar ? 108 : 54)
                     Spacer()
                 }
+                .allowsHitTesting(true)
             }
 
 

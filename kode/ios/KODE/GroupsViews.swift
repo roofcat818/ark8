@@ -66,6 +66,7 @@ struct GroupChatScreen: View {
             }
             .toolbar(.hidden, for: .tabBar)
             .toolbar(.hidden, for: .navigationBar)
+            .background(KODESwipeBack())
             .sheet(isPresented: $showMembers) { GroupInfoSheet(groupID: groupID) }
             .sheet(isPresented: $showFriendInvite) { GroupFriendInviteSheet(groupID: groupID) }
             .sheet(isPresented: $showInfo) { GroupInfoSheet(groupID: groupID) }
@@ -107,6 +108,7 @@ struct GroupChatScreen: View {
             }
             .background(KozBackdrop())
             .navigationBarBackButtonHidden(true)
+            .background(KODESwipeBack())
         }
     }
 

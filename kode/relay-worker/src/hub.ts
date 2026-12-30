@@ -13,6 +13,7 @@ import {
   CALL_SIGNAL_WAIT_MS,
   ENVELOPE_ID_HEX_LEN,
   INVITE_SLOT_HEX_LEN,
+  MAILBOX_DRAIN_PAGE,
   MAILBOX_HEX_LEN,
   MAX_JSON_BYTES,
   MAX_SUBSCRIPTIONS_PER_SOCKET,
@@ -222,9 +223,12 @@ export class RelayHubV3 extends DurableObject<Env> {
     }
     const parsed = parseClientMessage(message);
     const callMedia = parsed?.t === "call.audio" || parsed?.t === "call.signal";
-    if (!callMedia && !this.allowSocketMessage(ws, attach)) return;
+    if (!callMedia && !this.allowSocketMessage(ws, attach)) {
+      this.send(ws, { t: "err", c: "rate_limited", id: parsed?.t === "put" ? parsed.id : undefined });
+      return;
+    }
     if (!callMedia && !this.wsMsgWindow.allow(attach.identity)) {
-      this.send(ws, { t: "err", c: "rate_limited" });
+      this.send(ws, { t: "err", c: "rate_limited", id: parsed?.t === "put" ? parsed.id : undefined });
       return;
     }
     this.onSocketText(ws, attach, message);
@@ -382,9 +386,10 @@ export class RelayHubV3 extends DurableObject<Env> {
           this.wakePollers(item.mailbox);
           continue;
         }
-        const stored = this.store.putEnvelope(item.mailbox, item.id, item.blob);
-        if (!stored) return json(429, { ok: false, c: "queue_full" });
-        await this.durable.save(stored);
+        const placed = this.store.putEnvelopeDetailed(item.mailbox, item.id, item.blob);
+        if (!placed) return json(429, { ok: false, c: "queue_full" });
+        if (placed.evicted) await this.durable.remove(placed.evicted.mailbox, placed.evicted.id);
+        await this.durable.save(placed.stored);
         this.fanout(item.mailbox, item.id, item.blob);
         this.wakePollers(item.mailbox);
       }
@@ -600,6 +605,9 @@ export class RelayHubV3 extends DurableObject<Env> {
       for (const env of this.store.list(mailbox)) {
         this.send(ws, { t: "env", m: env.mailbox, id: env.id, b: encodeBlob(env.blob) });
       }
+      for (const item of this.takeEphemeral(mailbox)) {
+        this.send(ws, { t: "env", m: item.m, id: item.id, b: item.b });
+      }
     }
     attach.mailboxes = [...next];
     attach.subKey = [...next].sort().join(",");
@@ -668,7 +676,7 @@ export class RelayHubV3 extends DurableObject<Env> {
   private async handlePut(ws: WebSocket, mailbox: string, id: string, b64: string, ephemeral = false): Promise<void> {
     const blob = decodeEnvelopeBlob(b64);
     if (!blob) {
-      this.send(ws, { t: "err", c: "bad_bucket" });
+      this.send(ws, { t: "err", c: "bad_bucket", id });
       return;
     }
     if (ephemeral) {
@@ -680,12 +688,13 @@ export class RelayHubV3 extends DurableObject<Env> {
       this.send(ws, { t: "ok", id });
       return;
     }
-    const stored = this.store.putEnvelope(mailbox, id, blob);
-    if (!stored) {
-      this.send(ws, { t: "err", c: "queue_full" });
+    const placed = this.store.putEnvelopeDetailed(mailbox, id, blob);
+    if (!placed) {
+      this.send(ws, { t: "err", c: "queue_full", id });
       return;
     }
-    await this.durable.save(stored);
+    if (placed.evicted) await this.durable.remove(placed.evicted.mailbox, placed.evicted.id);
+    await this.durable.save(placed.stored);
     this.fanout(mailbox, id, blob, ws);
     this.wakePollers(mailbox);
     this.send(ws, { t: "ok", id });
@@ -858,7 +867,7 @@ export class RelayHubV3 extends DurableObject<Env> {
 
   private waitForMail(mailbox: string, waitMs: number): Promise<Array<{ m: string; id: string; b: string }>> {
     const drain = () =>
-      this.store.list(mailbox).map((env) => ({
+      this.store.list(mailbox, MAILBOX_DRAIN_PAGE).map((env) => ({
         m: env.mailbox,
         id: env.id,
         b: encodeBlob(env.blob),

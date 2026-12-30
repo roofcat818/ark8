@@ -156,6 +156,7 @@ extension AppModel {
         if connected && !was {
             watchOwnInbox()
             flushOutbox()
+            retryFailedSends()
             retryPendingInvites()
             syncCirclesFromServer()
             registerVoIPTokenIfNeeded()
@@ -204,7 +205,7 @@ extension AppModel {
         if friendRepairIDs.contains(contact.id) {
             sendFriendIntroIfNeeded(to: contact)
         }
-        let mailbox = mailboxOverride ?? contact.resolvedInbox
+        let mailbox = (mailboxOverride ?? contact.resolvedInbox).lowercased()
         let contactID = contact.id
         let demo = settings.demoMode
         let started = Date()
@@ -269,11 +270,11 @@ extension AppModel {
                 if ok {
                     self.markStatus(item.messageID, .sent)
                     self.scheduleRepairCheck(messageID: item.messageID)
-                } else if OutboxRetry.shouldRetry(attempt: attempt) || (item.messageID != nil && attempt < 8) {
+                } else if OutboxRetry.shouldRetry(attempt: attempt) || (item.messageID != nil && attempt < 12) {
                     self.outbox.append(item)
                     let delay = attempt < OutboxRetry.maxAttempts
                         ? OutboxRetry.delaySeconds(afterAttempt: attempt) * 2
-                        : min(20, Double(attempt) * 2.5)
+                        : min(30, Double(attempt) * 2.5)
                     self.outboxRetryAfter[item.envelopeID] = Date().addingTimeInterval(delay)
                     DispatchQueue.main.asyncAfter(deadline: .now() + delay + 0.05) {
                         self.flushOutbox()
@@ -281,8 +282,18 @@ extension AppModel {
                 } else {
                     if let id = item.messageID { self.failedOutbox[id] = item }
                     self.markStatus(item.messageID, .failed)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+                        self?.retryFailedSends()
+                    }
                 }
             }
+        }
+    }
+
+    func retryFailedSends() {
+        let failed = messages.filter { $0.outgoing && $0.status == .failed }
+        for message in failed {
+            retryFailed(message)
         }
     }
 
@@ -396,6 +407,7 @@ extension AppModel {
     func ingest(_ payload: InnerPayload, from contact: Contact, envelopeID: String? = nil) {
         if payload.kind == .dummy { return }
         if contacts.first(where: { $0.id == contact.id })?.blocked == true { return }
+        notePeerReachable(contact.id)
         let now = Date()
         var kind: MessageKind = .text
         var text = String(data: payload.body, encoding: .utf8) ?? ""

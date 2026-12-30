@@ -12,7 +12,9 @@ export const MAX_ENVELOPE_TTL_MS = 24 * 60 * 60 * 1000;
 export const INVITE_TTL_MS = 10 * 60 * 1000;
 export const HANDSHAKE_TTL_MS = 10 * 60 * 1000;
 export const SWEEP_INTERVAL_MS = 15_000;
-export const MAX_QUEUE_PER_MAILBOX = 256;
+export const MAX_QUEUE_PER_MAILBOX = 512;
+/** Poll and websocket replay send at most this many envelopes at once so a long-offline mailbox still drains. */
+export const MAILBOX_DRAIN_PAGE = 24;
 export const MAX_SUBSCRIPTIONS_PER_SOCKET = 64;
 export const MAX_INVITES = 10_000;
 

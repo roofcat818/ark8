@@ -169,6 +169,8 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
 
     func put(mailbox: String, id: String, blob: Data, ephemeral: Bool = false, completion: ((Bool) -> Void)? = nil) {
         let started = Date()
+        let mailbox = mailbox.lowercased()
+        let id = id.lowercased()
         var body: [String: Any] = [
             "mailbox": mailbox,
             "id": id,
@@ -184,7 +186,7 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         }
         var payload: [String: Any] = ["t": "put", "m": mailbox, "id": id, "b": blob.base64EncodedString()]
         if ephemeral { payload["e"] = true }
-        let envelopeID = id.lowercased()
+        let envelopeID = id
         pendingPuts[envelopeID] = { [weak self] ok in
             guard let self else {
                 completion?(ok)
@@ -728,7 +730,7 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
     }
 
     /// One-shot non-blocking drain across the user's inbox and all watched group/Alan mailboxes (used on background APNs wake).
-    func drainAllMailboxesOnce(fallbackURLString: String? = nil, maxPasses: Int = 2) async -> Bool {
+    func drainAllMailboxesOnce(fallbackURLString: String? = nil, maxPasses: Int = 24) async -> Bool {
         if httpBase == nil, let url = fallbackURLString, let endpoint = Self.normalized(url) {
             httpBase = endpoint.httpBase
         } else if httpBase == nil {
@@ -833,6 +835,10 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
                 }
             }
             if envelopes.isEmpty { return .empty }
+            if envelopes.count >= 24 {
+                // A full page means more mail may still be waiting from a long offline stretch.
+                _ = await self.pollOnce(mailbox: mailbox, wait: false)
+            }
             if sawNew { return .deliveredNew }
             if sawSeen { return .seenOnly }
             return .empty
@@ -1043,9 +1049,13 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
                     } else if t == "err" {
                         let code = json["c"] as? String ?? ""
                         if ["too_large", "rate_limited", "bad_msg", "queue_full", "bad_bucket"].contains(code) {
-                            let waiters = self.pendingPuts
-                            self.pendingPuts.removeAll()
-                            waiters.values.forEach { $0(false) }
+                            if let id = json["id"] as? String, let waiter = self.pendingPuts.removeValue(forKey: id.lowercased()) {
+                                waiter(false)
+                            } else if code != "rate_limited" {
+                                let waiters = self.pendingPuts
+                                self.pendingPuts.removeAll()
+                                waiters.values.forEach { $0(false) }
+                            }
                         }
                     }
                 }

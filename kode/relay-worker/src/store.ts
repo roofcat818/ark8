@@ -45,11 +45,22 @@ export class RamStore {
   constructor(private readonly clock: Clock = systemClock) {}
 
   putEnvelope(mailbox: string, id: string, blob: Uint8Array): StoredEnvelope | null {
+    return this.putEnvelopeDetailed(mailbox, id, blob)?.stored ?? null;
+  }
+
+  /** Stores mail even when the mailbox is full by dropping the oldest envelope, so a new send is never rejected. */
+  putEnvelopeDetailed(
+    mailbox: string,
+    id: string,
+    blob: Uint8Array,
+  ): { stored: StoredEnvelope; evicted: StoredEnvelope | null } | null {
     this.sweep();
     const queue = this.queues.get(mailbox) ?? [];
-    if (queue.length >= MAX_QUEUE_PER_MAILBOX) return null;
-    if (queue.some((e) => e.id === id)) {
-      return queue.find((e) => e.id === id) ?? null;
+    const existing = queue.find((e) => e.id === id);
+    if (existing) return { stored: existing, evicted: null };
+    let evicted: StoredEnvelope | null = null;
+    if (queue.length >= MAX_QUEUE_PER_MAILBOX) {
+      evicted = queue.shift() ?? null;
     }
     const now = this.clock.now();
     const env: StoredEnvelope = {
@@ -61,12 +72,14 @@ export class RamStore {
     };
     queue.push(env);
     this.queues.set(mailbox, queue);
-    return env;
+    return { stored: env, evicted };
   }
 
-  list(mailbox: string): StoredEnvelope[] {
+  list(mailbox: string, limit?: number): StoredEnvelope[] {
     this.sweep();
-    return [...(this.queues.get(mailbox) ?? [])];
+    const queue = this.queues.get(mailbox) ?? [];
+    if (limit == null || limit >= queue.length) return [...queue];
+    return queue.slice(0, Math.max(0, limit));
   }
 
   ack(mailbox: string, id: string): boolean {

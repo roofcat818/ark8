@@ -25,7 +25,7 @@ export type ServerMessage =
   | { t: "env"; m: string; id: string; b: string }
   | { t: "inv.ok" }
   | { t: "inv.blob"; b: string }
-  | { t: "err"; c: string }
+  | { t: "err"; c: string; id?: string }
   | { t: "pong" }
   | { t: "call.audio"; room: string; seq: number; kind: string; b: string; from: string }
   | { t: "call.signal"; room: string; seq: number; b: string; from: string }

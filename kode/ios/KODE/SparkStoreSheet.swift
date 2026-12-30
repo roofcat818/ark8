@@ -37,7 +37,7 @@ struct SparkStoreSheet: View {
     @State private var studioPreviewAnimated = true
 
     private var ownedCharacterCount: Int {
-        SparkCharacterID.allCases.filter { model.ownsSparkCharacter($0) }.count
+        SparkCharacterID.availableCases.filter { model.ownsSparkCharacter($0) }.count
             + (model.ownedSparkItems.contains(SparkStoreCatalog.sparkAvatarItemID) ? 1 : 0)
     }
 
@@ -112,7 +112,7 @@ struct SparkStoreSheet: View {
             .task {
                 if let active = model.activeSparkCharacter {
                     studioCharacter = active
-                } else if let firstOwned = SparkCharacterID.allCases.first(where: { model.ownsSparkCharacter($0) }) {
+                } else if let firstOwned = SparkCharacterID.availableCases.first(where: { model.ownsSparkCharacter($0) }) {
                     studioCharacter = firstOwned
                 }
                 await model.refreshSparkStore()
@@ -591,7 +591,7 @@ struct SparkStoreSheet: View {
 
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
-                        ForEach(ownedFirst(SparkCharacterID.allCases)) { item in
+                        ForEach(ownedFirst(SparkCharacterID.availableCases)) { item in
                             let itemOwned = model.ownsSparkCharacter(item)
                             let selected = studioCharacter == item
                             let activeProfile = itemOwned && model.profile.avatarPreset.sparkCharacter == item

@@ -78,6 +78,12 @@ struct ChatScreen: View {
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
         .background(KODESwipeBack())
+        .overlay(alignment: .leading) {
+            VStack(spacing: 0) {
+                Color.clear.frame(height: 56).allowsHitTesting(false)
+                KODEEdgeSwipeBackStrip(action: leaveChat)
+            }
+        }
         .animation(KODEMotion.snap, value: model.composerMode)
         .animation(KODEMotion.fade, value: model.typingContactID)
         .animation(KODEMotion.snap, value: showDrawer)
@@ -458,43 +464,32 @@ struct ChatScreen: View {
     }
 
     private var header: some View {
-        HStack(spacing: 10) {
-            KozIconButton(icon: "chevron.left", label: "Sohbetler") {
-                if model.pendingOpenChatID == contact.id { model.pendingOpenChatID = nil }
-                if model.activeChatID == contact.id { model.activeChatID = nil }
-                if let onLeave { onLeave() } else { dismiss() }
+        HStack(spacing: 8) {
+            Button(action: leaveChat) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Koz.paper)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Sohbetler")
             Button {
                 showPersonCard = true
             } label: {
                 HStack(spacing: 10) {
-                    ContactAvatarView(contact: liveContact, size: 40, isAnimated: !model.pausesAmbientMotion, showsOnlineDot: false)
+                    ContactAvatarView(contact: liveContact, size: 36, isAnimated: !model.pausesAmbientMotion, showsOnlineDot: false)
                         .allowsHitTesting(false)
                     VStack(alignment: .leading, spacing: 1) {
-                        HStack(spacing: 6) {
-                            Text(model.displayName(for: liveContact))
-                                .font(KozFont.display(17, relativeTo: .headline))
-                                .foregroundStyle(model.palette.text)
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                            if !liveContact.aboutHidden {
-                                Circle()
-                                    .fill(liveContact.displayedPresence == .offline ? Koz.dim : Koz.ok)
-                                    .frame(width: 8, height: 8)
-                                    .overlay(Circle().stroke(Color.white.opacity(0.35), lineWidth: 0.6))
-                                    .shadow(color: (liveContact.displayedPresence == .offline ? Color.clear : Koz.ok.opacity(0.8)), radius: 3)
-                                    .accessibilityLabel(liveContact.displayedPresence.pillLabel)
-                            }
-                        }
-                        .layoutPriority(1)
+                        Text(model.displayName(for: liveContact))
+                            .font(KozFont.display(16, relativeTo: .headline))
+                            .foregroundStyle(Koz.paper)
+                            .lineLimit(1)
                         if model.typingContactID == contact.id, model.settings.typingIndicator, model.typingState != .idle {
-                            HStack(spacing: 6) {
-                                KODEPulseDot(active: true, size: 7)
-                                Text("yazıyor…")
-                                    .font(.caption)
-                                    .foregroundStyle(model.palette.accent)
-                                    .lineLimit(1)
-                            }
+                            Text("yazıyor…")
+                                .font(KozFont.body(12, relativeTo: .caption))
+                                .foregroundStyle(Koz.apricot)
+                                .lineLimit(1)
                         } else {
                             HStack(spacing: 5) {
                                 if headerShowsLastSeen {
@@ -504,17 +499,14 @@ struct ChatScreen: View {
                                     .font(KozFont.body(12, relativeTo: .caption))
                                     .foregroundStyle(Koz.muted)
                                     .lineLimit(1)
-                                    .truncationMode(.tail)
                             }
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .layoutPriority(1)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(KODEPressButtonStyle())
+            .buttonStyle(.plain)
             .accessibilityLabel("\(model.displayName(for: liveContact)) profil kartı")
             chatCallButton(icon: "phone.fill", label: "Sesli arama") { model.startCall(with: contact) }
             chatCallButton(icon: "video.fill", label: "Görüntülü arama") {
@@ -522,32 +514,28 @@ struct ChatScreen: View {
                 model.toggleCallCamera()
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(
-            Koz.fold(18, sharp: 6)
-                .fill(LinearGradient(colors: [Color(hex: "1C2338"), Color(hex: "121624")], startPoint: .top, endPoint: .bottom))
-                .overlay(Koz.fold(18, sharp: 6).stroke(Color.white.opacity(0.08), lineWidth: 1))
-                .shadow(color: .black.opacity(0.35), radius: 0, y: 1)
-                .padding(.horizontal, 8)
-        )
-        .contentShape(Rectangle())
+        .padding(.horizontal, 6)
+        .padding(.vertical, 4)
         .zIndex(2)
+    }
+
+    private func leaveChat() {
+        if model.pendingOpenChatID == contact.id { model.pendingOpenChatID = nil }
+        if model.activeChatID == contact.id { model.activeChatID = nil }
+        model.leaveConversationChrome("chat:\(contact.id)")
+        if let onLeave { onLeave() }
+        dismiss()
     }
 
     private func chatCallButton(icon: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(.system(size: 14, weight: .bold))
+                .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Koz.paper)
-                .frame(width: 36, height: 36)
-                .background(
-                    Koz.fold(12, sharp: 4)
-                        .fill(Koz.raised)
-                        .overlay(Koz.fold(12, sharp: 4).stroke(Koz.lineStrong, lineWidth: 1))
-                )
+                .frame(width: 40, height: 40)
+                .contentShape(Rectangle())
         }
-        .buttonStyle(KODEPressButtonStyle())
+        .buttonStyle(.plain)
         .accessibilityLabel(label)
     }
 
@@ -784,6 +772,10 @@ struct ChatScreen: View {
                         .overlay(Capsule().stroke(Koz.lineStrong, lineWidth: 1))
                         .offset(y: -10)
                 }
+            }
+            .onTapGesture(count: 2) {
+                model.react(message, emoji: "❤️")
+                KODEHaptics.soft()
             }
             .onTapGesture {
                 revealedTimeID = revealedTimeID == message.id ? nil : message.id
@@ -1685,11 +1677,11 @@ struct SparkStickerPickerDrawer: View {
     @State private var previewingRingtone: SparkCharacterID?
 
     private var ownedPacks: [SparkCharacterID] {
-        SparkCharacterID.allCases.filter { model.ownsSparkCharacter($0) }
+        SparkCharacterID.availableCases.filter { model.ownsSparkCharacter($0) }
     }
 
     private var lockedPacks: [SparkCharacterID] {
-        SparkCharacterID.allCases.filter { !model.ownsSparkCharacter($0) }
+        SparkCharacterID.availableCases.filter { !model.ownsSparkCharacter($0) }
     }
 
     var body: some View {
@@ -2220,76 +2212,63 @@ struct MessageActionBar: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.35)
+            Color.black.opacity(0.55)
                 .ignoresSafeArea()
                 .onTapGesture(perform: onDismiss)
-            VStack(spacing: 12) {
-                HStack(spacing: 10) {
+            VStack(spacing: 10) {
+                HStack(spacing: 8) {
                     ForEach(reactions, id: \.self) { emoji in
                         Button { onReact(emoji) } label: {
-                            KODEEmojiGlyph(emoji: emoji, size: 22)
+                            KODEEmojiGlyph(emoji: emoji, size: 26)
+                                .frame(width: 36, height: 36)
                         }
                         .buttonStyle(.plain)
                     }
                     Button {
                         showReactionPicker = true
                     } label: {
-                        Image(systemName: "plus.circle.fill")
-                            .font(.title2)
+                        Image(systemName: "plus")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(Koz.paper)
+                            .frame(width: 32, height: 32)
+                            .background(Circle().fill(Koz.raised))
                     }
                     .accessibilityLabel("Başka emoji")
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background(model.palette.surface)
-                .clipShape(Capsule())
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(Capsule().fill(Koz.surface.opacity(0.96)))
+                .overlay(Capsule().stroke(Koz.lineStrong, lineWidth: 1))
+
+                highlightedMessage
 
                 VStack(spacing: 0) {
-                    Button("Yanıtla", action: onReply)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                    Divider()
-                    Button(model.isMessagePinned(message) ? "Sabitlemeyi Kaldır" : "Sabitle") {
+                    menuRow("Yanıtla", icon: "arrowshape.turn.up.left", action: onReply)
+                    menuRow(model.isMessagePinned(message) ? "Sabitlemeyi Kaldır" : "Sabitle", icon: "pin") {
                         model.togglePin(message: message)
                         onDismiss()
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
                     if message.kind == .text {
-                        Divider()
-                        Button("Kopyala", action: onCopy)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 12)
+                        menuRow("Kopyala", icon: "doc.on.doc", action: onCopy)
                     }
                     if let onForward {
-                        Divider()
-                        Button("İlet", action: onForward)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 12)
+                        menuRow("İlet", icon: "arrowshape.turn.up.right", action: onForward)
                     }
                     if let onEdit {
-                        Divider()
-                        Button("Düzenle", action: onEdit)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 12)
+                        menuRow("Düzenle", icon: "pencil", action: onEdit)
                     }
                     if let onDeleteMe {
-                        Divider()
-                        Button("Benden sil", action: onDeleteMe)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 12)
+                        menuRow("Benden sil", icon: "trash", destructive: true, action: onDeleteMe)
                     }
                     if let onDeleteAll {
-                        Divider()
-                        Button("Herkesten sil", role: .destructive, action: onDeleteAll)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 12)
+                        menuRow("Herkesten sil", icon: "trash.fill", destructive: true, action: onDeleteAll)
                     }
                 }
-                .background(model.palette.surface)
-                .clipShape(RoundedRectangle(cornerRadius: 14))
-                .frame(width: 220)
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Koz.surface.opacity(0.98)))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Koz.lineStrong, lineWidth: 1))
+                .frame(width: 248)
             }
+            .padding(.horizontal, 18)
         }
         .foregroundStyle(model.palette.text)
         .sheet(isPresented: $showReactionPicker) {
@@ -2299,6 +2278,39 @@ struct MessageActionBar: View {
             }
             .presentationDetents([.medium, .large])
         }
+    }
+
+    private var highlightedMessage: some View {
+        Text(ChatPreview.label(for: message))
+            .font(KozFont.body(15, weight: .medium))
+            .foregroundStyle(message.outgoing ? Koz.bubbleMineText : Koz.paper)
+            .lineLimit(4)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(message.outgoing ? Koz.ember.opacity(0.92) : Koz.raised)
+            )
+            .frame(maxWidth: 280, alignment: message.outgoing ? .trailing : .leading)
+            .shadow(color: .black.opacity(0.35), radius: 16, y: 8)
+    }
+
+    private func menuRow(_ title: String, icon: String, destructive: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.system(size: 15, weight: .semibold))
+                    .frame(width: 22)
+                Text(title)
+                    .font(KozFont.body(15, weight: .medium))
+                Spacer()
+            }
+            .foregroundStyle(destructive ? Koz.danger : Koz.paper)
+            .padding(.horizontal, 14)
+            .frame(height: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 

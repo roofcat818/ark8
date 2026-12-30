@@ -942,6 +942,8 @@ struct KODEReadableWidth: ViewModifier {
     }
 }
 
+/// Re-enables the system edge swipe after a screen hides the navigation bar.
+/// Kodi keeps the bar, so its swipe works. The one-to-one chat hides the bar, which turns the gesture off.
 struct KODESwipeBack: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIViewController { Controller() }
     func updateUIViewController(_ uiViewController: UIViewController, context: Context) {
@@ -949,6 +951,8 @@ struct KODESwipeBack: UIViewControllerRepresentable {
     }
 
     final class Controller: UIViewController, UIGestureRecognizerDelegate {
+        private static let edgeName = "kode.edgeSwipeBack"
+
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)
             enablePop()
@@ -959,20 +963,91 @@ struct KODESwipeBack: UIViewControllerRepresentable {
             enablePop()
         }
 
+        override func didMove(toParent parent: UIViewController?) {
+            super.didMove(toParent: parent)
+            enablePop()
+        }
+
         func enablePop() {
-            guard let nav = navigationController ?? parent?.navigationController else { return }
-            nav.interactivePopGestureRecognizer?.isEnabled = nav.viewControllers.count > 1
+            guard let nav = navigationController ?? parent?.navigationController ?? Self.visibleNavigationController(from: view.window) else { return }
+            nav.interactivePopGestureRecognizer?.isEnabled = true
             nav.interactivePopGestureRecognizer?.delegate = self
+            installEdgeFallback(on: nav)
         }
 
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-            let nav = navigationController ?? parent?.navigationController
-            return (nav?.viewControllers.count ?? 0) > 1
+            guard let nav = gestureRecognizer.view?.next as? UINavigationController
+                    ?? navigationController
+                    ?? Self.visibleNavigationController(from: view.window)
+            else { return true }
+            guard nav.transitionCoordinator == nil else { return false }
+            if nav.viewControllers.count > 1 { return true }
+            // A hidden bar still leaves a pushed SwiftUI destination on screen.
+            return navigationController != nil && nav.topViewController !== nav.viewControllers.first
         }
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
             false
         }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            gestureRecognizer is UIScreenEdgePanGestureRecognizer || gestureRecognizer === (gestureRecognizer.view?.next as? UINavigationController)?.interactivePopGestureRecognizer
+        }
+
+        private func installEdgeFallback(on nav: UINavigationController) {
+            if nav.view.gestureRecognizers?.contains(where: { $0.name == Self.edgeName }) == true { return }
+            let edge = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(handleEdge(_:)))
+            edge.edges = .left
+            edge.name = Self.edgeName
+            edge.delegate = self
+            nav.view.addGestureRecognizer(edge)
+        }
+
+        @objc private func handleEdge(_ gesture: UIScreenEdgePanGestureRecognizer) {
+            guard gesture.state == .ended else { return }
+            let translation = gesture.translation(in: gesture.view)
+            guard translation.x > 64, abs(translation.y) < 120 else { return }
+            guard let nav = gesture.view?.next as? UINavigationController ?? navigationController ?? Self.visibleNavigationController(from: view.window) else { return }
+            guard nav.transitionCoordinator == nil else { return }
+            if nav.viewControllers.count > 1 {
+                nav.popViewController(animated: true)
+            }
+        }
+
+        private static func visibleNavigationController(from root: UIView?) -> UINavigationController? {
+            guard let controller = root?.window?.rootViewController ?? root?.next as? UIViewController else { return nil }
+            return deepestNavigation(from: controller)
+        }
+
+        private static func deepestNavigation(from controller: UIViewController) -> UINavigationController? {
+            if let presented = controller.presentedViewController, let nav = deepestNavigation(from: presented) {
+                return nav
+            }
+            for child in controller.children.reversed() {
+                if let nav = deepestNavigation(from: child) { return nav }
+            }
+            return controller as? UINavigationController ?? controller.navigationController
+        }
+    }
+}
+
+/// Leading-edge strip used by chats that hide the navigation bar. Reply swipes start farther in, so they stay separate.
+struct KODEEdgeSwipeBackStrip: View {
+    var action: () -> Void
+
+    var body: some View {
+        Color.clear
+            .frame(width: 28)
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 16, coordinateSpace: .local)
+                    .onEnded { value in
+                        guard value.translation.width > 56, abs(value.translation.height) < 110 else { return }
+                        action()
+                    }
+            )
+            .accessibilityHidden(true)
     }
 }
 
@@ -997,7 +1072,7 @@ struct KODESwipeToReply: ViewModifier {
             .simultaneousGesture(
                 DragGesture(minimumDistance: 18, coordinateSpace: .local)
                     .onChanged { value in
-                        guard value.startLocation.x > 28 else { return }
+                        guard value.startLocation.x > 36 else { return }
                         let dx = value.translation.width
                         let dy = value.translation.height
                         guard dx > 0, abs(dx) > abs(dy) * 1.35 else {
@@ -1015,7 +1090,7 @@ struct KODESwipeToReply: ViewModifier {
                     .onEnded { value in
                         let dx = value.translation.width
                         let dy = value.translation.height
-                        let fire = value.startLocation.x > 28 && dx > 64 && abs(dx) > abs(dy) * 1.35
+                        let fire = value.startLocation.x > 36 && dx > 64 && abs(dx) > abs(dy) * 1.35
                         withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
                             offset = 0
                             armed = false
@@ -1394,7 +1469,7 @@ struct KozReplyPreview: View {
         HStack(spacing: 10) {
             RoundedRectangle(cornerRadius: 2, style: .continuous)
                 .fill(Koz.emberGradient)
-                .frame(width: 4)
+                .frame(width: 3, height: 28)
             previewGlyph
             VStack(alignment: .leading, spacing: 2) {
                 Text(sender)
@@ -1404,7 +1479,7 @@ struct KozReplyPreview: View {
                 Text(ChatPreview.label(for: message))
                     .font(KozFont.body(13, weight: .medium, relativeTo: .footnote))
                     .foregroundStyle(Koz.paper)
-                    .lineLimit(2)
+                    .lineLimit(1)
             }
             Spacer(minLength: 8)
             Button(action: onClose) {
@@ -1419,10 +1494,12 @@ struct KozReplyPreview: View {
             .accessibilityLabel("Yanıtı kapat")
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(Koz.fold(16, sharp: 5).fill(Koz.layer))
-        .overlay(Koz.fold(16, sharp: 5).stroke(Koz.lineStrong, lineWidth: 1))
+        .padding(.vertical, 6)
+        .frame(maxHeight: 52)
+        .background(Koz.fold(14, sharp: 5).fill(Koz.layer))
+        .overlay(Koz.fold(14, sharp: 5).stroke(Koz.lineStrong, lineWidth: 1))
         .contentShape(Rectangle())
+        .fixedSize(horizontal: false, vertical: true)
         .onTapGesture(perform: onJump)
         .accessibilityElement(children: .contain)
     }

@@ -594,8 +594,28 @@ struct InviteCard: View {
                 LinearGradient(colors: [Color(hex: "111E2D"), Color(hex: "1E1528"), Color(hex: "231A14")], startPoint: .topLeading, endPoint: .bottomTrailing)
             case .peraPorcelain:
                 LinearGradient(colors: [Color(hex: "241922"), Color(hex: "171C28"), Color(hex: "122026")], startPoint: .topLeading, endPoint: .bottomTrailing)
-            case .kaptanOrigami, .kaptanPiano, .kaptanTide, .yankiMirror, .yankiCat, .yankiPetals, .lopLagoon, .lopTongue, .lopZigzag, .minderCushion, .minderLips, .minderDusk, .sakalGrove, .sakalCoffee, .sakalPurple:
+            case .kaptanOrigami, .kaptanPiano, .kaptanTide:
                 OzelInviteCardBackground(style: effectiveCardStyle)
+            case .yankiMirror, .yankiCat, .yankiPetals:
+                LinearGradient(colors: [Color(hex: "102033"), Color(hex: "152033"), Color(hex: "101826")], startPoint: .topLeading, endPoint: .bottomTrailing)
+            case .lopLagoon:
+                LinearGradient(colors: [Color(hex: "102428"), Color(hex: "14202C"), Color(hex: "101820")], startPoint: .topLeading, endPoint: .bottomTrailing)
+            case .lopTongue:
+                LinearGradient(colors: [Color(hex: "241428"), Color(hex: "1A1830"), Color(hex: "121826")], startPoint: .topLeading, endPoint: .bottomTrailing)
+            case .lopZigzag:
+                LinearGradient(colors: [Color(hex: "1A1830"), Color(hex: "142433"), Color(hex: "101820")], startPoint: .topLeading, endPoint: .bottomTrailing)
+            case .minderCushion:
+                LinearGradient(colors: [Color(hex: "261820"), Color(hex: "1C1828"), Color(hex: "141820")], startPoint: .topLeading, endPoint: .bottomTrailing)
+            case .minderLips:
+                LinearGradient(colors: [Color(hex: "2A1420"), Color(hex: "1C1424"), Color(hex: "141820")], startPoint: .topLeading, endPoint: .bottomTrailing)
+            case .minderDusk:
+                LinearGradient(colors: [Color(hex: "1C1830"), Color(hex: "181828"), Color(hex: "121820")], startPoint: .topLeading, endPoint: .bottomTrailing)
+            case .sakalGrove:
+                LinearGradient(colors: [Color(hex: "1A2414"), Color(hex: "162018"), Color(hex: "121820")], startPoint: .topLeading, endPoint: .bottomTrailing)
+            case .sakalCoffee:
+                LinearGradient(colors: [Color(hex: "241C12"), Color(hex: "1C1814"), Color(hex: "141820")], startPoint: .topLeading, endPoint: .bottomTrailing)
+            case .sakalPurple:
+                LinearGradient(colors: [Color(hex: "221830"), Color(hex: "1A1828"), Color(hex: "121820")], startPoint: .topLeading, endPoint: .bottomTrailing)
             }
         }
     }
@@ -696,21 +716,85 @@ struct InviteCard: View {
         .frame(maxWidth: 276, alignment: .leading)
         .background(cardBackground)
         .clipShape(RoundedRectangle(cornerRadius: KODERadius.lg, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: KODERadius.lg, style: .continuous)
-                .stroke(borderStroke, lineWidth: cardStyle.isPremium ? 1.3 : 0.7)
-        )
+        .overlay(inviteOuterFrame)
         .shadow(
-            color: cardStyle.isPremium ? (accentColors.first ?? .clear).opacity(0.18) : .clear,
-            radius: 10,
-            y: 3
+            color: cardStyle.isPremium ? (accentColors.first ?? .clear).opacity(0.22) : .clear,
+            radius: 12,
+            y: 4
         )
     }
 
-    /// Cover fills the circle when present; otherwise the current Alan avatar. The ornate frame stays empty in the middle.
+    /// Kaptan keeps the rare card treatment. Every other premium card wears a grand outer frame and an empty interior.
+    @ViewBuilder
+    private var inviteOuterFrame: some View {
+        let rare = effectiveCardStyle == .kaptanOrigami || effectiveCardStyle == .kaptanPiano || effectiveCardStyle == .kaptanTide
+        if rare || !effectiveCardStyle.isPremium {
+            RoundedRectangle(cornerRadius: KODERadius.lg, style: .continuous)
+                .stroke(borderStroke, lineWidth: cardStyle.isPremium ? 1.3 : 0.7)
+        } else {
+            ZStack {
+                RoundedRectangle(cornerRadius: KODERadius.lg, style: .continuous)
+                    .stroke(
+                        LinearGradient(colors: accentColors, startPoint: .topLeading, endPoint: .bottomTrailing),
+                        lineWidth: 3.2
+                    )
+                RoundedRectangle(cornerRadius: KODERadius.lg - 3, style: .continuous)
+                    .stroke(Color.white.opacity(0.28), lineWidth: 0.8)
+                    .padding(3.5)
+                RoundedRectangle(cornerRadius: KODERadius.lg - 6, style: .continuous)
+                    .stroke((accentColors.last ?? Koz.apricot).opacity(0.55), style: StrokeStyle(lineWidth: 1, dash: outerDash))
+                    .padding(6)
+                inviteCornerOrnaments
+            }
+            .allowsHitTesting(false)
+        }
+    }
+
+    private var outerDash: [CGFloat] {
+        switch effectiveCardStyle {
+        case .dumanEmber, .dumanCabaret, .dumanVelvet: return [5, 3]
+        case .peraRibbon, .peraMirror, .peraPorcelain: return [2, 3]
+        case .lopLagoon, .lopTongue, .lopZigzag: return [7, 2, 2, 2]
+        case .minderCushion, .minderLips, .minderDusk: return [1, 3]
+        case .sakalGrove, .sakalCoffee, .sakalPurple: return [4, 2]
+        default: return [3, 3]
+        }
+    }
+
+    private var inviteCornerOrnaments: some View {
+        let symbol: String = {
+            switch effectiveCardStyle {
+            case .mistikPrism, .mistikAurora, .mistikStardust: return "sparkle"
+            case .dumanEmber, .dumanCabaret, .dumanVelvet: return "flame.fill"
+            case .peraRibbon, .peraMirror, .peraPorcelain: return "seal.fill"
+            case .lopLagoon, .lopTongue, .lopZigzag: return "drop.fill"
+            case .minderCushion, .minderLips, .minderDusk: return "heart.fill"
+            case .sakalGrove, .sakalCoffee, .sakalPurple: return "leaf.fill"
+            default: return "sparkle"
+            }
+        }()
+        return GeometryReader { geo in
+            let spots: [CGPoint] = [
+                CGPoint(x: 12, y: 12),
+                CGPoint(x: geo.size.width - 12, y: 12),
+                CGPoint(x: 12, y: geo.size.height - 12),
+                CGPoint(x: geo.size.width - 12, y: geo.size.height - 12),
+            ]
+            ForEach(Array(spots.enumerated()), id: \.offset) { index, point in
+                Image(systemName: index.isMultiple(of: 2) ? symbol : "sparkle")
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundStyle(accentColors[index % accentColors.count])
+                    .position(point)
+            }
+        }
+    }
+
+    /// Alan avatar stays plain. Ornament belongs on the card edge, not around the picture.
+    /// Kaptan Tuş keeps the rare framed avatar.
     private var inviteAvatar: some View {
-        let side: CGFloat = 58
-        let inner: CGFloat = 42
+        let rare = effectiveAvatarCharacter == .kaptan
+        let side: CGFloat = rare ? 58 : 46
+        let inner: CGFloat = rare ? 42 : 46
         return ZStack {
             Group {
                 if let coverJPEG, let image = UIImage(data: coverJPEG) {
@@ -718,7 +802,7 @@ struct InviteCard: View {
                         .resizable()
                         .scaledToFill()
                         .frame(width: inner, height: inner, alignment: .top)
-                } else if let ch = effectiveAvatarCharacter {
+                } else if let ch = effectiveAvatarCharacter, SparkRelease.isEnabled(ch) {
                     SparkAlanEmblemBadge(character: ch, size: inner, animated: !model.pausesAmbientMotion)
                 } else if let iconJPEG, let image = UIImage(data: iconJPEG) {
                     Image(uiImage: image)
@@ -735,23 +819,17 @@ struct InviteCard: View {
             }
             .frame(width: inner, height: inner)
             .clipShape(Circle())
+            .overlay(
+                Circle().stroke(Color.white.opacity(rare ? 0 : 0.18), lineWidth: 1)
+            )
 
-            if effectiveAvatarCharacter != nil || sparkFrameStyle != nil || effectiveCardStyle.isPremium {
+            if rare {
                 SparkAlanInviteFrame(
-                    character: effectiveAvatarCharacter,
-                    frameStyle: sparkFrameStyle ?? effectiveAvatarCharacter?.defaultFrameStyle,
+                    character: .kaptan,
+                    frameStyle: sparkFrameStyle ?? .kaptanPaperGold,
                     size: side,
                     animated: !model.pausesAmbientMotion
                 )
-            } else {
-                Circle()
-                    .stroke(
-                        cardStyle.isPremium
-                            ? AnyShapeStyle(LinearGradient(colors: accentColors, startPoint: .topLeading, endPoint: .bottomTrailing))
-                            : AnyShapeStyle(model.palette.accent.opacity(0.7)),
-                        lineWidth: cardStyle.isPremium ? 1.8 : 1.1
-                    )
-                    .frame(width: inner + 4, height: inner + 4)
             }
         }
         .frame(width: side, height: side)

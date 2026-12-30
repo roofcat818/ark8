@@ -232,6 +232,8 @@ extension AppModel {
         )
         guard let data = try? JSONEncoder().encode(shared) else { return }
         for contact in contacts where !contact.blocked {
+            // Routine presence stays ephemeral so a long-offline mailbox is not filled with profile cards.
+            // A forced card is stored once, so someone coming back still learns the latest presence.
             transmit(kind: .profile, body: data, to: contact, replyTo: nil, messageID: nil, ephemeral: !force)
         }
         publishMemberAvatars()
@@ -378,7 +380,11 @@ extension AppModel {
             if settings.hideLastSeen {
                 contact.lastSeenAt = nil
             } else if let stamp = shared.lastSeen {
-                contact.lastSeenAt = Date(timeIntervalSince1970: stamp)
+                let reported = Date(timeIntervalSince1970: stamp)
+                // A card that waited in the mailbox still proves the peer was reachable when it was sent.
+                // Keep the newer of the reported stamp and the moment this card arrived, so a delayed
+                // card cannot pin someone offline after they have already come back.
+                contact.lastSeenAt = max(contact.lastSeenAt ?? reported, reported, Date())
             } else {
                 contact.lastSeenAt = Date()
             }
@@ -390,7 +396,7 @@ extension AppModel {
         profile.nowPlaying = track
         persist()
         if previous != track {
-            broadcastProfile()
+            broadcastProfile(force: false)
         }
     }
 

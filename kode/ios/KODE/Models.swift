@@ -608,6 +608,9 @@ enum PresenceLifecycle {
     static func displayed(reported: PresenceStatus, lastSeen: Date?, now: Date) -> PresenceStatus {
         let visible = PresenceStatus(rawValue: PresenceRules.visibleToOthers(reported.kind).rawValue) ?? reported
         guard let lastSeen else { return visible }
+        // A reported online/away state stays visible. Stale last-seen only forces offline
+        // when the peer already reported offline, or when we have no fresher signal.
+        if visible != .offline, now.timeIntervalSince(lastSeen) < staleOffline { return visible }
         if now.timeIntervalSince(lastSeen) >= staleOffline { return .offline }
         return visible
     }
@@ -641,7 +644,7 @@ enum AvatarPreset: String, Codable, CaseIterable, Identifiable {
         case .duman: return .duman
         case .pera: return .pera
         case .kaptan: return .kaptan
-        case .yanki: return .yanki
+        case .yanki: return SparkRelease.isEnabled(.yanki) ? .yanki : nil
         case .lop: return .lop
         case .minder: return .minder
         case .sakal: return .sakal

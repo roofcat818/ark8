@@ -33,14 +33,38 @@ extension AppModel {
     }
 
     var ownsAnySparkCharacter: Bool {
-        SparkCharacterID.allCases.contains { ownsSparkCharacter($0) }
+        SparkCharacterID.availableCases.contains { ownsSparkCharacter($0) }
     }
 
     /// The Spark character actively shown on the local user's profile avatar, if owned.
     var activeSparkCharacter: SparkCharacterID? {
         guard let ch = profile.avatarPreset.sparkCharacter,
+              SparkRelease.isEnabled(ch),
               ownsSparkCharacter(ch) else { return nil }
         return ch
+    }
+
+    /// Mavi Yankı stays owned, but while withdrawn the worn avatar moves to another owned character.
+    func retireWithdrawnSparkAvatar() {
+        guard !SparkRelease.maviYankiEnabled else { return }
+        let wearingYanki = profile.avatarPreset == .yanki
+            || profile.profileCoverStyle?.contains("yanki") == true
+            || profile.callWallpaperStyle?.contains("yanki") == true
+        guard wearingYanki else { return }
+        let replacement = SparkCharacterID.availableCases.first(where: { ownsSparkCharacter($0) })
+        if let replacement, let preset = AvatarPreset(rawValue: replacement.rawValue) {
+            profile.avatarPreset = preset
+        } else {
+            profile.avatarPreset = .classicOne
+        }
+        if profile.profileCoverStyle?.localizedCaseInsensitiveContains("yanki") == true {
+            profile.profileCoverStyle = nil
+            profile.profileCoverEnabled = false
+        }
+        if profile.callWallpaperStyle?.localizedCaseInsensitiveContains("yanki") == true {
+            profile.callWallpaperStyle = nil
+            profile.callWallpaperEnabled = false
+        }
     }
 
     func setSparkFrameStyle(_ style: SparkFrameStyle, for character: SparkCharacterID) {
