@@ -594,7 +594,7 @@ struct ChatsListView: View {
         let typing = model.typingPreview(for: contact.id)
         let subtitle = typing ?? preview(for: contact)
         let last = model.messages(for: contact.id).last
-        return HStack(spacing: 10) {
+        return HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 5) {
                     Text(contact.shownName)

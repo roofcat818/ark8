@@ -395,8 +395,19 @@ extension AppModel {
         let previous = profile.nowPlaying
         profile.nowPlaying = track
         persist()
-        if previous != track {
-            broadcastProfile(force: false)
+        let sameSong = previous?.title == track?.title
+            && previous?.artist == track?.artist
+            && previous?.source == track?.source
+            && (previous == nil) == (track == nil)
+        if !sameSong {
+            // A stored card, so a friend who is briefly offline still receives the song.
+            broadcastProfile(force: true)
+            return
+        }
+        // Keep the friend's copy fresh. The 10 minute expiry otherwise hides a song
+        // that is still playing, because routine presence broadcasts are throttled.
+        if track != nil, Date().timeIntervalSince(lastProfileBroadcast) >= 120 {
+            broadcastProfile(force: true)
         }
     }
 

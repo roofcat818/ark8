@@ -42,24 +42,41 @@ enum SpotifyBrand {
 
 /// Official white Spotify full logo. Minimum width 70pt.
 struct SpotifyLogoMark: View {
+    @EnvironmentObject var model: AppModel
     var body: some View {
-        Image("SpotifyLogo")
+        let logo = Image("SpotifyLogo")
             .resizable()
             .scaledToFit()
             .frame(width: 72)
-            .accessibilityLabel("Spotify")
+        Group {
+            if model.settings.theme.isLight {
+                logo.colorMultiply(Color(hex: "1DB954"))
+            } else {
+                logo
+            }
+        }
+        .accessibilityLabel("Spotify")
     }
 }
 
-/// Official white Spotify icon for tight spaces. Minimum 21pt.
+/// Spotify icon. The asset is white, so light themes draw it in Spotify green.
 struct SpotifyIconMark: View {
+    @EnvironmentObject var model: AppModel
     var side: CGFloat = 21
     var body: some View {
-        Image("SpotifyIcon")
+        let glyph = Image("SpotifyIcon")
             .resizable()
             .scaledToFit()
-            .frame(width: max(21, side), height: max(21, side))
-            .accessibilityLabel("Spotify")
+            .frame(width: side, height: side)
+        Group {
+            if model.settings.theme.isLight {
+                glyph
+                    .colorMultiply(Color(hex: "1DB954"))
+            } else {
+                glyph
+            }
+        }
+        .accessibilityLabel("Spotify")
     }
 }
 
@@ -75,11 +92,11 @@ struct NowPlayingLine: View {
                 jump = true
             } label: {
                 if spotify {
-                    HStack(spacing: 8) {
-                        SpotifyIconMark()
+                    HStack(spacing: 5) {
+                        SpotifyIconMark(side: 14)
                         Text(SpotifyBrand.metadata(track))
                             .font(.caption2)
-                            .foregroundStyle(model.palette.text)
+                            .foregroundStyle(model.palette.secondary)
                             .lineLimit(1)
                     }
                 } else {
@@ -260,7 +277,8 @@ struct NowPlayingTopButton: View {
     private func loadArtwork() {
         artwork = nil
         guard let track, track.source == "appleMusic" else { return }
-        guard MPMediaLibrary.authorizationStatus() == .authorized else { return }
+        let status = MPMediaLibrary.authorizationStatus()
+        guard status == .authorized || status == .notDetermined else { return }
         artwork = MPMusicPlayerController.systemMusicPlayer.nowPlayingItem?.artwork?.image(at: CGSize(width: 84, height: 84))
     }
 }

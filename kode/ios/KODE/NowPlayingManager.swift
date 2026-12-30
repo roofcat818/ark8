@@ -9,6 +9,8 @@ final class NowPlayingManager: NSObject {
     private var timer: Timer?
     private var spotifyBackoffUntil = Date.distantPast
     private var idleSpotifyPolls = 0
+    private var appleMusicMisses = 0
+    private var lastAppleMusicTrack: NowPlayingTrack?
 
     func start() {
         bindSpotifyAccount()
@@ -41,7 +43,7 @@ final class NowPlayingManager: NSObject {
         switch source {
         case "appleMusic":
             requestAppleMusicAccessIfNeeded()
-            track = appleMusicTrack() ?? systemNowPlayingTrack()
+            track = stableAppleMusicTrack()
         case "spotify":
             track = await spotifyTrack()
         case "manual":
@@ -129,10 +131,30 @@ final class NowPlayingManager: NSObject {
         MPMediaLibrary.requestAuthorization { _ in }
     }
 
+    /// Apple Music's playback state flickers. Keep the last real track through a
+    /// short miss so friends are not sent a clear and then left waiting on the throttle.
+    private func stableAppleMusicTrack() -> NowPlayingTrack? {
+        if let fresh = appleMusicTrack() ?? systemNowPlayingTrack() {
+            appleMusicMisses = 0
+            lastAppleMusicTrack = fresh
+            return fresh
+        }
+        appleMusicMisses += 1
+        if appleMusicMisses < 3, let lastAppleMusicTrack, lastAppleMusicTrack.isFresh {
+            return lastAppleMusicTrack
+        }
+        lastAppleMusicTrack = nil
+        return nil
+    }
+
     private func appleMusicTrack() -> NowPlayingTrack? {
-        guard MPMediaLibrary.authorizationStatus() == .authorized else { return nil }
+        let status = MPMediaLibrary.authorizationStatus()
+        // notDetermined still allows a read after the prompt; denied does not.
+        guard status == .authorized || status == .notDetermined else { return nil }
         let player = MPMusicPlayerController.systemMusicPlayer
-        guard player.playbackState == .playing, let item = player.nowPlayingItem else { return nil }
+        guard let item = player.nowPlayingItem else { return nil }
+        let state = player.playbackState
+        guard state == .playing || state == .interrupted else { return nil }
         let title = item.title ?? ""
         guard !title.isEmpty else { return nil }
         let artist = item.artist ?? ""
