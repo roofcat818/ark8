@@ -30,6 +30,16 @@ public enum AlanKodi {
         case save(String)
         case saved
         case deleteSaved(String)
+        case giveaway(String)
+        case giveawayEnd
+        case event(String)
+        case level
+        case leaderboard
+        case rules(String)
+        case autoReply(String)
+        case autoReplies
+        case autoReplyDelete(String)
+        case filter(String)
         case unknown
     }
 
@@ -65,6 +75,16 @@ public enum AlanKodi {
         Spec(names: ["sakla", "save"], usage: "/sakla <metin>", summary: "özel panele kaydet", adminOnly: false, argument: .required),
         Spec(names: ["saklananlar", "saved"], usage: "/saklananlar", summary: "kaydedilenler", adminOnly: false, argument: .none),
         Spec(names: ["sil", "delete"], usage: "/sil <no>", summary: "kaydı sil", adminOnly: false, argument: .required),
+        Spec(names: ["cekilis", "giveaway"], usage: "/cekilis <ödül>", summary: "çekiliş başlat", adminOnly: false, argument: .required),
+        Spec(names: ["cekilis-bitir"], usage: "/cekilis-bitir", summary: "kazananı açıkla", adminOnly: false, argument: .none),
+        Spec(names: ["etkinlik", "event"], usage: "/etkinlik <süre> <başlık>", summary: "etkinlik hatırlatması", adminOnly: false, argument: .required),
+        Spec(names: ["seviye", "level"], usage: "/seviye", summary: "aktivite seviyesi", adminOnly: false, argument: .none),
+        Spec(names: ["siralama", "leaderboard"], usage: "/siralama", summary: "aktivite sıralaması", adminOnly: false, argument: .none),
+        Spec(names: ["kurallar", "rules"], usage: "/kurallar <metin>", summary: "kural kapısı", adminOnly: true, argument: .required),
+        Spec(names: ["yanit", "reply"], usage: "/yanit tetik | cevap", summary: "otomatik yanıt", adminOnly: true, argument: .required),
+        Spec(names: ["yanitlar"], usage: "/yanitlar", summary: "otomatik yanıtlar", adminOnly: true, argument: .none),
+        Spec(names: ["yanit-sil"], usage: "/yanit-sil <tetik>", summary: "otomatik yanıtı sil", adminOnly: true, argument: .required),
+        Spec(names: ["filtre", "filter"], usage: "/filtre ac|kapat|kelime", summary: "spam ve yasak kelime", adminOnly: true, argument: .required),
     ]
 
     public static var commands: [(cmd: String, label: String)] {
@@ -97,8 +117,45 @@ public enum AlanKodi {
         case "sakla": return .save(rest)
         case "saklananlar": return .saved
         case "sil": return .deleteSaved(rest)
+        case "cekilis": return .giveaway(rest)
+        case "cekilis-bitir": return .giveawayEnd
+        case "etkinlik": return .event(rest)
+        case "seviye": return .level
+        case "siralama": return .leaderboard
+        case "kurallar": return .rules(rest)
+        case "yanit": return .autoReply(rest)
+        case "yanitlar": return .autoReplies
+        case "yanit-sil": return .autoReplyDelete(rest)
+        case "filtre": return .filter(rest)
         default: return .unknown
         }
+    }
+
+    public static func activityLevel(count: Int) -> Int {
+        if count >= 80 { return 5 }
+        if count >= 40 { return 4 }
+        if count >= 20 { return 3 }
+        if count >= 8 { return 2 }
+        if count >= 1 { return 1 }
+        return 0
+    }
+
+    public static func looksLikeSpam(_ text: String, recent: [String]) -> Bool {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !clean.isEmpty else { return false }
+        if recent.filter({ $0 == clean }).count >= 2 { return true }
+        if clean.count >= 12, Set(clean).count <= 2 { return true }
+        return recent.count >= 6
+    }
+
+    public static func matchedAutoReply(_ text: String, replies: [(trigger: String, reply: String)]) -> String? {
+        let folded = text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "tr_TR")).lowercased()
+        return replies.first(where: { folded.contains($0.trigger.lowercased()) })?.reply
+    }
+
+    public static func containsBannedWord(_ text: String, words: [String]) -> Bool {
+        let folded = text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "tr_TR")).lowercased()
+        return words.contains { !$0.isEmpty && folded.contains($0.lowercased()) }
     }
 
     /// Splits `Ayşe 10dk` into a name and a mute length. Default is 10 minutes.

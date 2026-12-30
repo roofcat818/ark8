@@ -302,6 +302,15 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         }
     }
 
+    func alanKodiPlay(id: String, action: String, body: [String: Any] = [:], completion: @escaping (Bool, [String: Any]?) -> Void) {
+        var payload = body
+        payload["id"] = id
+        payload["action"] = action
+        postJSON(path: "/v1/alan/kodi", body: payload) { ok, json in
+            completion(ok && (json?["ok"] as? Bool ?? false), json)
+        }
+    }
+
     func alanKodiMailboxes(id: String, mailboxes: [String]) {
         postJSON(path: "/v1/alan/kodi", body: ["id": id, "action": "mailboxes", "mailboxes": mailboxes]) { _, _ in }
     }

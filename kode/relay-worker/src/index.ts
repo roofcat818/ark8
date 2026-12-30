@@ -379,6 +379,7 @@ export default {
           kodiNotices?: Array<{ id: string; alan: string; member: string; at: number; welcome: string }>;
           kodiBans?: Record<string, string[]>;
           kodiMutes?: Record<string, Record<string, number>>;
+          kodiPlay?: Record<string, unknown>;
         };
         const coMembers = new Set<string>();
         for (const members of Object.values(data.circleMembers ?? {})) {
@@ -412,6 +413,7 @@ export default {
           kodiNotices: data.kodiNotices ?? [],
           kodiBans: data.kodiBans ?? {},
           kodiMutes: data.kodiMutes ?? {},
+          kodiPlay: data.kodiPlay ?? {},
         });
       } catch {
         return hubResponse;

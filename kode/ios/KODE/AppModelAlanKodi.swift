@@ -84,6 +84,7 @@ extension AppModel {
             alanKodiMutes = mutes.mapValues { row in row.mapValues(Double.init) }
         }
         registerAlanKodiMailboxes()
+        applyAlanKodiPlay(json)
         let raw = json["kodiNotices"] as? [[String: Any]] ?? []
         let notices = raw.compactMap { row -> AlanKodiNotice? in
             guard let id = row["id"] as? String,
@@ -178,6 +179,26 @@ extension AppModel {
             reply = savedAlanKodiReply(alan.id)
         case .deleteSaved(let token):
             reply = deleteAlanKodiItem(token, alanID: alan.id)
+        case .giveaway(let prize):
+            reply = await startAlanGiveaway(prize, alan: alan)
+        case .giveawayEnd:
+            reply = await finishAlanGiveaway(alan)
+        case .event(let raw):
+            reply = await scheduleAlanEvent(raw, alan: alan)
+        case .level:
+            reply = alanLevelReply(alan)
+        case .leaderboard:
+            reply = alanLeaderboardReply(alan)
+        case .rules(let text):
+            reply = await setAlanRules(text, alan: alan)
+        case .autoReply(let raw):
+            reply = await setAlanAutoReply(raw, alan: alan)
+        case .autoReplies:
+            reply = alanAutoReplyList(alan)
+        case .autoReplyDelete(let trigger):
+            reply = await deleteAlanAutoReply(trigger, alan: alan)
+        case .filter(let raw):
+            reply = await setAlanFilter(raw, alan: alan)
         case .unknown:
             reply = "Bu komutu bilmiyorum. /yardim yaz."
         }

@@ -22,11 +22,16 @@ final class AlanKodiTests: XCTestCase {
 
     func testRegistryAndRemovalStayClosed() {
         XCTAssertFalse(AlanKodi.removalEnabled)
-        XCTAssertEqual(AlanKodi.registry.map(\.names.first), ["yardim", "hosgeldin", "uyeler", "cevrimici", "davet", "duyuru", "at", "sustur", "uyar", "yasakla", "yasak-kaldir", "yasaklar", "anket", "sakla", "saklananlar", "sil"])
+        XCTAssertEqual(AlanKodi.registry.map(\.names.first), ["yardim", "hosgeldin", "uyeler", "cevrimici", "davet", "duyuru", "at", "sustur", "uyar", "yasakla", "yasak-kaldir", "yasaklar", "anket", "sakla", "saklananlar", "sil", "cekilis", "cekilis-bitir", "etkinlik", "seviye", "siralama", "kurallar", "yanit", "yanitlar", "yanit-sil", "filtre"])
         XCTAssertEqual(AlanKodi.parse("/uyar Ece"), .warn("Ece"))
         XCTAssertEqual(AlanKodi.parse("/anket Renk | mavi | yeşil"), .poll("Renk | mavi | yeşil"))
         XCTAssertEqual(AlanKodi.splitMute("Ayşe 10dk").seconds, 600)
         XCTAssertEqual(AlanKodi.pollParts("Renk | mavi | yeşil")?.options, ["mavi", "yeşil"])
+        XCTAssertEqual(AlanKodi.parse("/cekilis kitap"), .giveaway("kitap"))
+        XCTAssertEqual(AlanKodi.activityLevel(count: 8), 2)
+        XCTAssertTrue(AlanKodi.looksLikeSpam("aaaaaaaabbbbbbbb", recent: []))
+        XCTAssertEqual(AlanKodi.matchedAutoReply("selam kodi", replies: [("kodi", "buradayım")]), "buradayım")
+        XCTAssertTrue(AlanKodi.containsBannedWord("bu yasak", words: ["yasak"]))
         XCTAssertEqual(AlanKodi.parse("hosgeldin"), .welcomeShow)
         XCTAssertTrue(AlanKodi.helpText(isAdmin: false).contains("/duyuru"))
         XCTAssertFalse(AlanKodi.helpText(isAdmin: false).contains("/davet"))

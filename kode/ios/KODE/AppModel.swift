@@ -142,6 +142,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var alanKodiBans: [String: [String]] = [:]
     @Published var alanKodiMutes: [String: [String: Double]] = [:]
     @Published var alanKodiSaved: [String: [AlanKodiSavedItem]] = [:]
+    @Published var alanKodiPlay: [String: AlanKodiPlayState] = [:]
     @Published var pendingSettingsRoute: String?
     @Published var remoteScreenShare = false
     @Published var showAlanScreenViewer = false

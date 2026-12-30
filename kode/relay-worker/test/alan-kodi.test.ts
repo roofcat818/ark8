@@ -110,5 +110,17 @@ describe("alan kodi", () => {
     });
     expect(rejoin.status).toBe(403);
     expect((await signedJson(owner, "/v1/alan/kodi", { id: alanID, action: "unban", target: memberId })).status).toBe(200);
+
+    const prize = "cHJpemU";
+    expect((await signedJson(owner, "/v1/alan/kodi", { id: alanID, action: "play-giveaway", cipher: prize })).status).toBe(200);
+    expect((await signedJson(mod, "/v1/alan/kodi", { id: alanID, action: "play-join" })).status).toBe(200);
+    const draw = await signedJson(owner, "/v1/alan/kodi", { id: alanID, action: "play-draw" });
+    expect(draw.status).toBe(200);
+    expect((await draw.json() as { winner?: string }).winner).toBe(modId);
+    expect((await signedJson(owner, "/v1/alan/kodi", { id: alanID, action: "play-rules", on: true, cipher: "cnVsZXM" })).status).toBe(200);
+    const claim = await signedJson(mod, "/v1/alan/kodi", { id: alanID, action: "claim", key: "reply:1" });
+    expect((await claim.json() as { claimed?: boolean }).claimed).toBe(true);
+    const againClaim = await signedJson(owner, "/v1/alan/kodi", { id: alanID, action: "claim", key: "reply:1" });
+    expect((await againClaim.json() as { claimed?: boolean }).claimed).toBe(false);
   });
 });

@@ -324,6 +324,7 @@ extension AppModel {
         alanKodi: Bool = false
     ) {
         if let alanID, alanSendBlocked(alanID) { return }
+        if let alanID, alanOutgoingBlocked(alanID, text: text, kind: kind) { return }
         let now = Date()
         let messageID = customMessageID ?? UUID().uuidString
         let senderName = alanKodi ? AlanKodi.botName : (profile.displayName.isEmpty ? kodeID : profile.displayName)
@@ -2214,6 +2215,9 @@ extension AppModel {
         if kind == "alanKodi" {
             let role = members.first(where: { $0.id == senderID })?.role
             guard role == .admin || role == .moderator else { return }
+        }
+        if let alanID = CallChrome.alanRoomIDs(from: threadID)?.alanID {
+            maybeAlanAutoReply(text: text, messageID: messageID, alanID: alanID, senderID: senderID)
         }
         let meta = GroupSenderMeta(senderID: senderID ?? "", senderName: kind == "alanKodi" ? AlanKodi.botName : senderName, alanKodi: kind == "alanKodi" ? true : nil)
         messages.append(hydrateMediaMessage(ChatMessage(

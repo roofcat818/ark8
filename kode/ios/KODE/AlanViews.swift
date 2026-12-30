@@ -1065,6 +1065,7 @@ struct AlanRoomChatScreen: View {
                     header(alan: alan, room: room)
                 }
                 pinnedStrip
+                alanPlayBanners(alan: alan, room: room)
                 if let voiceRoom, voiceCount > 0, !embedded || voiceRoom.id != model.masaRoom(for: alan)?.id {
                     voiceBanner(alan: alan, room: voiceRoom, count: voiceCount)
                 }
@@ -1346,6 +1347,33 @@ struct AlanRoomChatScreen: View {
             )
             .kodeScrollChrome(unread: scroll.pendingNew, chat: true, awayFromLatest: !scroll.follow)
             .clipped()
+        }
+    }
+
+    @ViewBuilder
+    private func alanPlayBanners(alan: KodeAlan, room: KodeAlanRoom) -> some View {
+        let state = model.alanKodiPlay[alan.id]
+        if state?.rulesOn == true, state?.rulesAccepted == false {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Alan kuralları")
+                    .font(.caption.weight(.bold))
+                Text(state?.rulesText ?? "")
+                    .font(.caption)
+                Button("Kuralları kabul ediyorum") { model.acceptAlanRules(alan) }
+                    .font(.caption.weight(.semibold))
+            }
+            .padding(12)
+        }
+        if room.id == (alan.chatRooms.first ?? alan.rooms.first)?.id, state?.giveawayOpen == true {
+            HStack {
+                Text(state?.giveawayPrize.isEmpty == false ? "Çekiliş: \(state?.giveawayPrize ?? "")" : "Çekiliş açık")
+                    .font(.caption)
+                Spacer()
+                Button("Katıl") { model.joinAlanGiveaway(alan) }
+                    .font(.caption.weight(.semibold))
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
         }
     }
 
