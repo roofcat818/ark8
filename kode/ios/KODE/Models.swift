@@ -477,6 +477,7 @@ enum AppThemeKind: String, Codable, CaseIterable {
     case graphite
     case slate
     case paper
+    case surprise
 
     var turkishName: String {
         switch self {
@@ -484,6 +485,7 @@ enum AppThemeKind: String, Codable, CaseIterable {
         case .graphite: return "Grafit Koyu"
         case .slate: return "Gece Taşı (Slate)"
         case .paper: return "Kağıt Açık"
+        case .surprise: return "Sürpriz"
         }
     }
 

@@ -661,6 +661,30 @@ struct AppearanceSettings: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
+                KODEGroupedCard(title: "Tema") {
+                    VStack(spacing: 0) {
+                        ForEach(AppThemeKind.allCases, id: \.self) { theme in
+                            Button {
+                                model.updateSettings { $0.theme = theme }
+                            } label: {
+                                HStack {
+                                    Text(theme.turkishName)
+                                        .foregroundStyle(model.palette.text)
+                                    Spacer()
+                                    if model.settings.theme == theme {
+                                        Image(systemName: "checkmark")
+                                            .foregroundStyle(model.palette.accent)
+                                    }
+                                }
+                                .padding(14)
+                            }
+                            .buttonStyle(.plain)
+                            if theme != AppThemeKind.allCases.last { KODEHairline() }
+                        }
+                    }
+                }
+                settingsFooter("Tema Ayarlar → Görünüm’den seçilir ve uygulamanın tamamına uygulanır.")
+
                 KODEGroupedCard(title: "Önizleme") {
                     AppearanceChatPreview()
                         .padding(12)

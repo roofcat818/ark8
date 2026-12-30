@@ -16,22 +16,22 @@ struct KODEPalette {
     var onAccent: Color
 
     static func make(theme: AppThemeKind, accentHex: String) -> KODEPalette {
-        let accent = Koz.ember
-        _ = theme
+        KozThemeStore.apply(theme)
+        let tokens = KozTokens.make(theme)
         _ = accentHex
         return KODEPalette(
-            background: Koz.ink,
-            surface: Koz.surface,
-            elevated: Koz.layer,
-            text: Koz.paper,
-            secondary: Koz.muted,
-            hairline: Koz.line,
-            danger: Koz.danger,
-            bubbleMine: Koz.bubbleMineEnd,
-            bubbleTheirs: Koz.bubbleTheirsEnd,
-            accent: accent,
-            accentPressed: Koz.apricot,
-            onAccent: Koz.onEmber
+            background: tokens.ink,
+            surface: tokens.surface,
+            elevated: tokens.layer,
+            text: tokens.paper,
+            secondary: tokens.muted,
+            hairline: tokens.line,
+            danger: tokens.danger,
+            bubbleMine: tokens.bubbleMineEnd,
+            bubbleTheirs: tokens.bubbleTheirsEnd,
+            accent: tokens.ember,
+            accentPressed: tokens.apricot,
+            onAccent: tokens.onEmber
         )
     }
 }

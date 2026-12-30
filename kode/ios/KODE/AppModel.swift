@@ -483,6 +483,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         if onboarded { watchOwnInbox() }
         refreshCoverTraffic()
         resetLegacyAlternateIconIfNeeded()
+        KozThemeStore.apply(settings.theme)
         applyInterfaceStyle()
         if onboarded && !profile.setupComplete && !profile.displayName.isEmpty {
             profile.setupComplete = true
@@ -535,6 +536,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         settings = snap.settings
         settings.relayURL = Self.liveRelayURL
         settings.demoMode = false
+        KozThemeStore.apply(settings.theme)
         migratePowerSavingPreference()
         sessions = snap.sessions
         outbox = snap.outbox

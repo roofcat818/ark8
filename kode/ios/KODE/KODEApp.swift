@@ -165,7 +165,7 @@ struct KODEApp: App {
                 .environment(\.locale, model.language.locale)
                 .environment(\.layoutDirection, model.layoutDirection)
                 .environment(\.colorScheme, model.settings.theme.isLight ? .light : .dark)
-                .id(model.settings.language)
+                .id("\(model.settings.language)-\(model.settings.theme.rawValue)")
                 .onAppear {
                     model.applyInterfaceStyle()
                     if ProcessInfo.processInfo.arguments.contains("-KODEScreenshotDemo") {

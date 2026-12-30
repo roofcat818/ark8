@@ -2,38 +2,113 @@ import SwiftUI
 import UIKit
 
 /// Köz: KODE'ye özel tasarım dili. Gece mürekkebi zemin, köz–kayısı vurgu, kâğıt tonu.
+enum KozThemeStore {
+    static var kind: AppThemeKind = .graphite
+    static func apply(_ kind: AppThemeKind) { self.kind = kind }
+}
+
+struct KozTokens {
+    var ink, surface, layer, raised, line, lineStrong: Color
+    var paper, muted, dim, ember, apricot, emberSoft: Color
+    var water, spark, ok, teal, danger, onEmber: Color
+    var bubbleMineStart, bubbleMineEnd, bubbleMineText: Color
+    var bubbleTheirsStart, bubbleTheirsEnd, bubbleTheirsLine: Color
+    var cardTop, cardBottom, glowWarm, glowCool: Color
+
+    static func make(_ kind: AppThemeKind) -> KozTokens {
+        switch kind {
+        case .oled:
+            return KozTokens(
+                ink: Color(hex: "000000"), surface: Color(hex: "0A0A0A"), layer: Color(hex: "141414"), raised: Color(hex: "1C1C1C"),
+                line: Color(hex: "2A2A2A"), lineStrong: Color(hex: "3A3A3A"), paper: Color(hex: "F4F1EA"), muted: Color(hex: "A3A3A3"), dim: Color(hex: "737373"),
+                ember: Color(hex: "FF7A6B"), apricot: Color(hex: "FFB36B"), emberSoft: Color(hex: "FFC2B5"),
+                water: Color(hex: "56B8EE"), spark: Color(hex: "F5B544"), ok: Color(hex: "6EE7A8"), teal: Color(hex: "2DD4BF"), danger: Color(hex: "FF5A6E"), onEmber: Color(hex: "1E1420"),
+                bubbleMineStart: Color(hex: "FFE2C4"), bubbleMineEnd: Color(hex: "FFB59A"), bubbleMineText: Color(hex: "2A1620"),
+                bubbleTheirsStart: Color(hex: "1A1A1A"), bubbleTheirsEnd: Color(hex: "121212"), bubbleTheirsLine: Color(hex: "333333"),
+                cardTop: Color(hex: "141414"), cardBottom: Color(hex: "0A0A0A"), glowWarm: Color(hex: "1A1214"), glowCool: Color(hex: "0C1218")
+            )
+        case .slate:
+            return KozTokens(
+                ink: Color(hex: "10141C"), surface: Color(hex: "171C27"), layer: Color(hex: "1E2533"), raised: Color(hex: "273044"),
+                line: Color(hex: "343E54"), lineStrong: Color(hex: "46536C"), paper: Color(hex: "EEF2F6"), muted: Color(hex: "A7B0C2"), dim: Color(hex: "7C879C"),
+                ember: Color(hex: "FF7A6B"), apricot: Color(hex: "FFB36B"), emberSoft: Color(hex: "FFC2B5"),
+                water: Color(hex: "56B8EE"), spark: Color(hex: "F5B544"), ok: Color(hex: "6EE7A8"), teal: Color(hex: "2DD4BF"), danger: Color(hex: "FF5A6E"), onEmber: Color(hex: "1E1420"),
+                bubbleMineStart: Color(hex: "FFE2C4"), bubbleMineEnd: Color(hex: "FFB59A"), bubbleMineText: Color(hex: "2A1620"),
+                bubbleTheirsStart: Color(hex: "243044"), bubbleTheirsEnd: Color(hex: "1C2636"), bubbleTheirsLine: Color(hex: "3C4A64"),
+                cardTop: Color(hex: "1C2433"), cardBottom: Color(hex: "171C27"), glowWarm: Color(hex: "1C2438"), glowCool: Color(hex: "122033")
+            )
+        case .paper:
+            return KozTokens(
+                ink: Color(hex: "F6F1E8"), surface: Color(hex: "FFFBF5"), layer: Color(hex: "F3EBE0"), raised: Color(hex: "E9DFD2"),
+                line: Color(hex: "D9CBBA"), lineStrong: Color(hex: "C4B3A0"), paper: Color(hex: "2A211C"), muted: Color(hex: "6F6258"), dim: Color(hex: "8A7B70"),
+                ember: Color(hex: "C4513F"), apricot: Color(hex: "C47A32"), emberSoft: Color(hex: "E7B2A6"),
+                water: Color(hex: "2F7EAE"), spark: Color(hex: "B8860B"), ok: Color(hex: "2F8A5B"), teal: Color(hex: "1F8A7A"), danger: Color(hex: "C43B4E"), onEmber: Color(hex: "FFF8F2"),
+                bubbleMineStart: Color(hex: "F3D2B0"), bubbleMineEnd: Color(hex: "E8B48A"), bubbleMineText: Color(hex: "2A1620"),
+                bubbleTheirsStart: Color(hex: "FFFBF5"), bubbleTheirsEnd: Color(hex: "F3EBE0"), bubbleTheirsLine: Color(hex: "D9CBBA"),
+                cardTop: Color(hex: "FFFBF5"), cardBottom: Color(hex: "F6F1E8"), glowWarm: Color(hex: "F0E2D4"), glowCool: Color(hex: "E4EAF0")
+            )
+        case .surprise:
+            return KozTokens.surprise
+        case .graphite:
+            return KozTokens.koz
+        }
+    }
+
+    static let koz = KozTokens(
+        ink: Color(hex: "0C0F1B"), surface: Color(hex: "151A2C"), layer: Color(hex: "1D2338"), raised: Color(hex: "272E47"),
+        line: Color(hex: "343C5C"), lineStrong: Color(hex: "46507A"), paper: Color(hex: "F5EDE1"), muted: Color(hex: "A9AFC8"), dim: Color(hex: "7D84A3"),
+        ember: Color(hex: "FF7A6B"), apricot: Color(hex: "FFB36B"), emberSoft: Color(hex: "FFC2B5"),
+        water: Color(hex: "56B8EE"), spark: Color(hex: "F5B544"), ok: Color(hex: "6EE7A8"), teal: Color(hex: "2DD4BF"), danger: Color(hex: "FF5A6E"), onEmber: Color(hex: "1E1420"),
+        bubbleMineStart: Color(hex: "FFE2C4"), bubbleMineEnd: Color(hex: "FFB59A"), bubbleMineText: Color(hex: "2A1620"),
+        bubbleTheirsStart: Color(hex: "2A3150"), bubbleTheirsEnd: Color(hex: "222841"), bubbleTheirsLine: Color(hex: "47517C"),
+        cardTop: Color(hex: "1A2034"), cardBottom: Color(hex: "151A2B"), glowWarm: Color(hex: "2A1D33"), glowCool: Color(hex: "12263A")
+    )
+
+    // Surprise palette lives only here so the rest of the app can stay theme-driven.
+    static let surprise = KozTokens(
+        ink: Color(hex: "1B1714"), surface: Color(hex: "241F1B"), layer: Color(hex: "2C2621"), raised: Color(hex: "38302A"),
+        line: Color(hex: "4A4038"), lineStrong: Color(hex: "5C5046"), paper: Color(hex: "F3EBE1"), muted: Color(hex: "C2B4A6"), dim: Color(hex: "8E8176"),
+        ember: Color(hex: "C46A4A"), apricot: Color(hex: "C9A27A"), emberSoft: Color(hex: "E2C2B0"),
+        water: Color(hex: "6E8B86"), spark: Color(hex: "C4A46A"), ok: Color(hex: "7D9A78"), teal: Color(hex: "6E8B86"), danger: Color(hex: "B85A52"), onEmber: Color(hex: "F7F1E8"),
+        bubbleMineStart: Color(hex: "E7D3BE"), bubbleMineEnd: Color(hex: "D7B89A"), bubbleMineText: Color(hex: "2A211C"),
+        bubbleTheirsStart: Color(hex: "322C27"), bubbleTheirsEnd: Color(hex: "2A2521"), bubbleTheirsLine: Color(hex: "4A4038"),
+        cardTop: Color(hex: "2C2621"), cardBottom: Color(hex: "241F1B"), glowWarm: Color(hex: "2A221C"), glowCool: Color(hex: "1C2220")
+    )
+}
+
 enum Koz {
-    static let ink = Color(hex: "0C0F1B")
-    static let surface = Color(hex: "151A2C")
-    static let layer = Color(hex: "1D2338")
-    static let raised = Color(hex: "272E47")
-    static let line = Color(hex: "343C5C")
-    static let lineStrong = Color(hex: "46507A")
-    static let paper = Color(hex: "F5EDE1")
-    static let muted = Color(hex: "A9AFC8")
-    static let dim = Color(hex: "7D84A3")
-    static let ember = Color(hex: "FF7A6B")
-    static let apricot = Color(hex: "FFB36B")
-    static let emberSoft = Color(hex: "FFC2B5")
-    static let water = Color(hex: "56B8EE")
-    static let spark = Color(hex: "F5B544")
-    static let ok = Color(hex: "6EE7A8")
-    static let teal = Color(hex: "2DD4BF")
-    static let danger = Color(hex: "FF5A6E")
-    static let onEmber = Color(hex: "1E1420")
-    static let bubbleMineStart = Color(hex: "FFE2C4")
-    static let bubbleMineEnd = Color(hex: "FFB59A")
-    static let bubbleMineText = Color(hex: "2A1620")
-    static let bubbleTheirsStart = Color(hex: "2A3150")
-    static let bubbleTheirsEnd = Color(hex: "222841")
-    static let bubbleTheirsLine = Color(hex: "47517C")
+    private static var t: KozTokens { KozTokens.make(KozThemeStore.kind) }
+    static var ink: Color { t.ink }
+    static var surface: Color { t.surface }
+    static var layer: Color { t.layer }
+    static var raised: Color { t.raised }
+    static var line: Color { t.line }
+    static var lineStrong: Color { t.lineStrong }
+    static var paper: Color { t.paper }
+    static var muted: Color { t.muted }
+    static var dim: Color { t.dim }
+    static var ember: Color { t.ember }
+    static var apricot: Color { t.apricot }
+    static var emberSoft: Color { t.emberSoft }
+    static var water: Color { t.water }
+    static var spark: Color { t.spark }
+    static var ok: Color { t.ok }
+    static var teal: Color { t.teal }
+    static var danger: Color { t.danger }
+    static var onEmber: Color { t.onEmber }
+    static var bubbleMineStart: Color { t.bubbleMineStart }
+    static var bubbleMineEnd: Color { t.bubbleMineEnd }
+    static var bubbleMineText: Color { t.bubbleMineText }
+    static var bubbleTheirsStart: Color { t.bubbleTheirsStart }
+    static var bubbleTheirsEnd: Color { t.bubbleTheirsEnd }
+    static var bubbleTheirsLine: Color { t.bubbleTheirsLine }
 
     static var emberGradient: LinearGradient {
         LinearGradient(colors: [apricot, ember], startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 
     static var cardGradient: LinearGradient {
-        LinearGradient(colors: [Color(hex: "1A2034"), Color(hex: "151A2B")], startPoint: .top, endPoint: .bottom)
+        LinearGradient(colors: [KozTokens.make(KozThemeStore.kind).cardTop, KozTokens.make(KozThemeStore.kind).cardBottom], startPoint: .top, endPoint: .bottom)
     }
 
     static var mineGradient: LinearGradient {
@@ -107,13 +182,13 @@ struct KozBackdrop: View {
                 Koz.ink
                 ZStack {
                     RadialGradient(
-                        colors: [Color(hex: "2A1D33"), Color(hex: "2A1D33").opacity(0)],
+                        colors: [KozTokens.make(KozThemeStore.kind).glowWarm, KozTokens.make(KozThemeStore.kind).glowWarm.opacity(0)],
                         center: UnitPoint(x: 0.85, y: -0.05),
                         startRadius: 0,
                         endRadius: 420
                     )
                     RadialGradient(
-                        colors: [Color(hex: "12263A"), Color(hex: "12263A").opacity(0)],
+                        colors: [KozTokens.make(KozThemeStore.kind).glowCool, KozTokens.make(KozThemeStore.kind).glowCool.opacity(0)],
                         center: UnitPoint(x: 0, y: 1),
                         startRadius: 0,
                         endRadius: 320
