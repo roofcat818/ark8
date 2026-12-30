@@ -46,8 +46,7 @@ public enum ChatKodeLink {
         if GIFProxy.isWorkerProxy(trimmed) { return true }
         let lower = trimmed.lowercased()
         guard lower.contains("://") else { return false }
-        return lower.contains("giphy.com")
-            || lower.contains("klipy.com")
+        return lower.contains("klipy.com")
             || lower.contains(".gif")
             || lower.contains(".mp4")
     }

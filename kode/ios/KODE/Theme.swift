@@ -51,42 +51,6 @@ extension Color {
     }
 }
 
-enum AccentChoice: String, CaseIterable, Identifiable {
-    case crimson = "C81E32"
-    case amber = "E5A03B"
-    case titanium = "D4D8E0"
-    case amethyst = "9B72F2"
-    case champagne = "D4B483"
-
-    var id: String { rawValue }
-    var title: String {
-        switch self {
-        case .crimson: return "KODE Kızıl"
-        case .amber: return "Kehribar"
-        case .titanium: return "Titanyum Gümüş"
-        case .amethyst: return "Ametist Mor"
-        case .champagne: return "Şampanya"
-        }
-    }
-
-    var pressedHex: String {
-        switch self {
-        case .crimson: return "A81628"
-        case .amber: return "C4842A"
-        case .titanium: return "B7BCC6"
-        case .amethyst: return "7E56D6"
-        case .champagne: return "B89568"
-        }
-    }
-
-    var prefersDarkLabel: Bool {
-        switch self {
-        case .amber, .titanium, .champagne: return true
-        case .crimson, .amethyst: return false
-        }
-    }
-}
-
 struct ThemePreviewCard: View {
     let theme: AppThemeKind
     let accentHex: String

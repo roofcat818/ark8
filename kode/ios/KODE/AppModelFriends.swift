@@ -224,18 +224,6 @@ extension AppModel {
         persist()
     }
 
-    func createInvite() {
-        let code = InviteCode.generate()
-        invite = InviteTicket(code: code, createdAt: Date(), expiresAt: Date().addingTimeInterval(600))
-        if !settings.demoMode {
-            let slot = Hex.encode(InviteCode.slotToken(for: code))
-            let handshake = identity.publicIdentity
-            if let blob = try? PacketPadding.pad((try? JSONEncoder().encode(handshake)) ?? Data()) {
-                relay.putInvite(slot: slot, blob: blob)
-            }
-        }
-    }
-
     func addContactFromInvite(_ raw: String) {
         claimMeetCode(raw)
     }

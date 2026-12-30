@@ -3,83 +3,6 @@ import UIKit
 import PhotosUI
 import KODECore
 
-struct SettingsRootView: View {
-    @EnvironmentObject var model: AppModel
-    @State private var confirmDestroy = false
-    @State private var showGuide = false
-
-    var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    Button { model.showSettings = true } label: {
-                        HStack(spacing: 14) {
-                            ZStack(alignment: .bottomTrailing) {
-                                ProfileAvatarView(size: 64)
-                                PresenceDot(status: model.profile.presence, size: 14)
-                            }
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(model.ownNickname)
-                                    .font(KODEType.title)
-                                    .foregroundStyle(model.palette.text)
-                                Text(model.profile.bio.isEmpty ? model.profile.presence.pillLabel : model.profile.bio)
-                                    .font(KODEType.caption)
-                                    .foregroundStyle(model.palette.secondary)
-                                    .lineLimit(1)
-                            }
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .foregroundStyle(model.palette.secondary)
-                        }
-                        .padding(.vertical, 6)
-                    }
-                    .buttonStyle(KODEPressButtonStyle())
-                }
-                .listRowBackground(model.palette.surface)
-
-                Section("Hesap") {
-                    NavigationLink(model.t("settings.profile")) { IdentityProfileSettings() }
-                    NavigationLink(model.t("tab.identity")) { IdentityView() }
-                    NavigationLink(model.t("settings.privacy")) { PrivacySettings() }
-                    NavigationLink(model.t("settings.destruct")) { DestructSettings() }
-                }
-                Section("Uygulama") {
-                    NavigationLink(model.t("settings.network")) { NetworkSettings() }
-                    NavigationLink(model.t("settings.haptics")) { HapticSettings() }
-                    NavigationLink(model.t("settings.chat")) { ChatSettings() }
-                    NavigationLink(model.t("settings.media")) { MediaSettings() }
-                    NavigationLink(model.t("settings.notifications")) { NotificationSettings() }
-                    NavigationLink(model.t("settings.appearance")) { AppearanceSettings() }
-                    Button(model.settings.language == "en" ? "How KODE Works" : "KODE Nasıl Çalışır?") {
-                        showGuide = true
-                    }
-                }
-
-                Section {
-                    Button(role: .destructive) {
-                        confirmDestroy = true
-                    } label: {
-                        Text(model.t("settings.destroy"))
-                            .font(.headline)
-                            .frame(maxWidth: .infinity, alignment: .center)
-                    }
-                }
-            }
-            .scrollContentBackground(.hidden)
-            .background(KozBackdrop())
-            .navigationTitle("Profil")
-            .navigationBarTitleDisplayMode(.large)
-            .kodeScrollChrome()
-            .sheet(isPresented: $showGuide) {
-                HowKODEWorksView { showGuide = false }
-            }
-            .sheet(isPresented: $confirmDestroy) {
-                DestroyAccountSheet()
-            }
-        }
-    }
-}
-
 struct IdentityProfileSettings: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
@@ -436,41 +359,6 @@ struct DestructSettings: View {
     }
 }
 
-struct NetworkSettings: View {
-    @EnvironmentObject var model: AppModel
-    var body: some View {
-        Form {
-            Toggle("Doğrudan bağlantı başarısızsa relay kullan", isOn: bind(\.forceTURN))
-            Toggle("Düşük veri modu", isOn: bind(\.lowData))
-            Toggle("Sahte Trafik / Gürültü Koruması", isOn: bind(\.coverTraffic))
-            Text("Açıkken uygulama, gerçek zarflarla aynı boyutta sahte şifreli paketleri rastgele aralıklarla gönderir.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-            if !model.blockedContacts.isEmpty {
-                Section("Engellenenler") {
-                    ForEach(model.blockedContacts) { contact in
-                        HStack {
-                            Text(contact.shownName)
-                            Spacer()
-                            Button("Engeli kaldır") { model.setBlocked(contact, false) }
-                        }
-                    }
-                }
-            }
-        }
-        .scrollContentBackground(.hidden)
-        .background(KozBackdrop())
-        .navigationTitle(model.t("settings.network"))
-    }
-
-    private func bind<T>(_ keyPath: WritableKeyPath<KODESettings, T>) -> Binding<T> {
-        Binding(
-            get: { model.settings[keyPath: keyPath] },
-            set: { value in model.updateSettings { $0[keyPath: keyPath] = value } }
-        )
-    }
-}
-
 struct HapticSettings: View {
     @EnvironmentObject var model: AppModel
     var body: some View {
@@ -522,8 +410,6 @@ struct ChatSettings: View {
                     }
                     .padding(14)
                     KODEHairline()
-                    Toggle("Canlı Ses İzi", isOn: bind(\.liveRadio)).padding(14)
-                    KODEHairline()
                     Toggle("Enter ile gönder", isOn: bind(\.enterToSend)).padding(14)
                     KODEHairline()
                     Toggle("Tahmini klavyeyi kapat", isOn: bind(\.disablePredictiveKeyboard)).padding(14)
@@ -535,12 +421,6 @@ struct ChatSettings: View {
                 settingsFooter("Kapatırsan emojiler iPhone’un kendi görünümüyle gösterilir.")
                 KODEGroupedCard(title: "Dinleme") {
                     Toggle("Yakınlık sensörüyle ahize", isOn: bind(\.proximityEarpiece)).padding(14)
-                    KODEHairline()
-                    Picker("Balon stili", selection: bind(\.bubbleStyle)) {
-                        Text("Yuvarlak").tag(BubbleStyle.rounded)
-                        Text("Sıkı").tag(BubbleStyle.compact)
-                    }
-                    .padding(14)
                 }
                 settingsFooter("Telefonu kulağa götürünce sesli not ahizeden çalar.")
             }

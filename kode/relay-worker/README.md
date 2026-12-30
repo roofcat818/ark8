@@ -4,14 +4,12 @@ Zero-log, RAM-only, E2EE-opaque relay on Cloudflare Workers + Durable Objects (f
 
 ## What clients use
 
-Same HTTPS routes as the Node relay:
+HTTPS routes:
 
 - `POST /v1/send`, `POST /v1/poll`, `POST /v1/ack`, `POST /v1/inbox/purge`
-- `POST /invite`, `POST /invite/take`
 - `POST /v1/handshake/create|claim|poll`
 - `POST/GET /v1/call-audio` (`kind=audio|video|video_off|hangup|decline`)
 - `POST/GET /v1/call-signal`
-- `POST /v1/call-frame`, `POST /v1/call-poll`
 - now-playing routes
 - `GET /health`
 

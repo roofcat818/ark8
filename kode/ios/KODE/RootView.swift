@@ -107,16 +107,6 @@ struct RootView: View {
                 }
             }
 
-            if let card = model.miniPlayer {
-                VStack {
-                    Spacer()
-                    HStack {
-                        Spacer()
-                        MiniPlayerOverlay(card: card)
-                    }
-                }
-            }
-
             if model.sparkCollectTick > 0 {
                 SparkCollectOverlay(trigger: model.sparkCollectTick)
                     .onAppear {

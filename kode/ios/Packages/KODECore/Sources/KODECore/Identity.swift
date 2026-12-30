@@ -65,27 +65,3 @@ public enum IdentityCode {
     }
 }
 
-public enum InviteCode {
-    /// Human invite such as `K7M2-9QPL-4XWA`. Single-use, 10 minute TTL on the relay.
-    public static func generate() -> String {
-        let alphabet = Array("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
-        var chars: [Character] = []
-        for _ in 0..<12 {
-            chars.append(alphabet[Int.random(in: 0..<alphabet.count)])
-        }
-        let raw = String(chars)
-        let i1 = raw.index(raw.startIndex, offsetBy: 4)
-        let i2 = raw.index(raw.startIndex, offsetBy: 8)
-        return "\(raw[..<i1])-\(raw[i1..<i2])-\(raw[i2...])"
-    }
-
-    public static func normalize(_ code: String) -> String {
-        code.uppercased().filter { $0.isLetter || $0.isNumber }
-    }
-
-    public static func slotToken(for code: String) -> Data {
-        let normalized = normalize(code)
-        let digest = SHA256.hash(data: Data("kode-invite-slot-v1|\(normalized)".utf8))
-        return Data(digest)
-    }
-}

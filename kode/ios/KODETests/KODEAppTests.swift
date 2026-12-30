@@ -8,10 +8,7 @@ final class KODEAppTests: XCTestCase {
         let settings = KODESettings()
         XCTAssertEqual(settings.theme, .graphite)
         XCTAssertEqual(settings.accentHex, "2DD4BF")
-        XCTAssertEqual(AccentChoice.crimson.rawValue, "C81E32")
-        XCTAssertEqual(AccentChoice.crimson.pressedHex, "A81628")
         XCTAssertEqual(AppThemeKind.allCases.count, 5)
-        XCTAssertEqual(AccentChoice.allCases.count, 5)
         XCTAssertEqual(settings.language, "system")
         XCTAssertEqual(settings.relayURL, RelayConfig.baseURL)
         XCTAssertEqual(KodeRelayConfig.baseURL, KodeRelayConfig.KODE_API_BASE)
@@ -61,17 +58,6 @@ final class KODEAppTests: XCTestCase {
         XCTAssertTrue(airpods.contains(.allowBluetoothHFP))
         XCTAssertTrue(airpods.contains(.allowBluetoothA2DP))
         XCTAssertFalse(airpods.contains(.defaultToSpeaker))
-    }
-
-    func testAccentPaletteAvoidsMessengerGreensAndBlues() {
-        let forbidden = ["25D366", "128C7E", "34B7F1", "2AABEE", "3A76F0", "2090EA"]
-        for accent in AccentChoice.allCases {
-            XCTAssertFalse(forbidden.contains(accent.rawValue))
-        }
-        XCTAssertTrue(AccentChoice.allCases.map(\.rawValue).contains("E5A03B"))
-        XCTAssertTrue(AccentChoice.allCases.map(\.rawValue).contains("D4D8E0"))
-        XCTAssertTrue(AccentChoice.allCases.map(\.rawValue).contains("9B72F2"))
-        XCTAssertTrue(AccentChoice.allCases.map(\.rawValue).contains("D4B483"))
     }
 
     func testLocalizationCoversTabsAndArabicRTL() {

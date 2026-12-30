@@ -116,7 +116,6 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var showSettings = false
     @Published var showIdentity = false
     @Published var showFeedActivity = false
-    @Published var miniPlayer: FeedVideoCard?
     @Published var incomingBanner: IncomingBanner?
     @Published var callMuted = false
     @Published var callDeafened = false
@@ -527,7 +526,6 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         relay.connect(urlString: Self.liveRelayURL)
         watchOwnInbox()
         if onboarded { watchOwnInbox() }
-        refreshCoverTraffic()
         resetLegacyAlternateIconIfNeeded()
         KozThemeStore.apply(settings.theme)
         applyInterfaceStyle()

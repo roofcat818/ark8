@@ -34,7 +34,6 @@ struct ChatScreen: View {
     @State private var showPersonCard = false
     @State private var showVideoNote = false
     @State private var actionMessage: ChatMessage?
-    @State private var playingFeed: FeedVideoCard?
     @State private var showGIF = false
     @State private var revealedTimeID: String?
     @State private var scroll = ChatScrollState()
@@ -204,18 +203,6 @@ struct ChatScreen: View {
         }
         .sheet(isPresented: $showVideoNote) {
             VideoNoteRecorderSheet(contact: contact, replyTo: replyTo?.id)
-        }
-        .sheet(item: $playingFeed) { card in
-            NavigationStack {
-                KodeVideoPlayerView(card: card)
-                    .navigationTitle(card.title)
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            KCloseButton { playingFeed = nil }
-                        }
-                    }
-            }
         }
     }
 
@@ -640,8 +627,9 @@ struct ChatScreen: View {
                     SparkStickerBubble(sticker: sticker, outgoing: message.outgoing)
                 } else if message.kind == .text, ChatKodeLink.isRemoteMediaMessage(message.text) {
                     GIFBubble(url: GIFProxy.displayURL(message.text))
-                } else if message.kind == .feedVideo, let card = message.feedCard {
-                    FeedVideoCardView(card: card) { playingFeed = card }
+                } else if message.kind == .feedVideo {
+                    Text(message.text.isEmpty ? "Video" : message.text)
+                        .foregroundStyle(model.palette.text)
                 } else if message.kind == .viewOncePhoto || message.kind == .viewOnceVideo {
                     ViewOnceCard(message: message, revealed: revealID == message.id) {
                         revealID = message.id

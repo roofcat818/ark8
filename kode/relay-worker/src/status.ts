@@ -26,8 +26,6 @@ export function statusPage(): string {
     <ul>
       <li>Durum: <code>GET /health</code></li>
       <li>Anlık kanal: <code>GET /v1/ws</code></li>
-      <li>Davet bırak: <code>POST /invite</code></li>
-      <li>Davet al: <code>POST /invite/take</code></li>
       <li>Şifreli arama sinyali: <code>POST/GET /v1/call-signal</code></li>
       <li>TURN: <code>POST /v1/turn-credentials</code></li>
     </ul>

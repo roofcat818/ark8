@@ -881,10 +881,7 @@ struct CallRadioSettings: View {
                     Toggle("Klipleri sırayla oynat", isOn: bind(\.radioAutoPlay)).padding(14)
                     KODEHairline()
                     Toggle("Yakınlık sensörüyle ahize", isOn: bind(\.proximityEarpiece)).padding(14)
-                    KODEHairline()
-                    Toggle("Canlı Ses İzi", isOn: bind(\.liveRadio)).padding(14)
                 }
-                settingsFooter("Canlı Ses İzi, basılı tutarken sesi karşı tarafa anlık iletir.")
             }
             .padding(.vertical, 12)
             .tint(model.palette.accent)

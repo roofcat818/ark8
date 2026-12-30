@@ -4,8 +4,6 @@ import {
   CALL_AUDIO_MAX_FRAMES,
   CALL_AUDIO_TTL_MS,
   CALL_AUDIO_WAIT_MS,
-  CALL_FRAME_MAX_B64,
-  CALL_FRAME_MAX_QUEUE,
   CALL_FRAMES_PER_SEC,
   CALL_SIGNAL_MAX_BYTES,
   CALL_SIGNAL_MAX_FRAMES,
@@ -121,7 +119,6 @@ export class RelayHubV3 extends DurableObject<Env> {
   readonly store = new RamStore();
   private readonly pollWaiters = new Map<string, Set<() => void>>();
   private readonly ephemeral = new Map<string, EphemeralEnvelope[]>();
-  private readonly callFrames = new Map<string, { frames: Array<{ from: string; b: string }>; waiters: Set<() => void> }>();
   private readonly callAudioRooms = new Map<string, CallAudioRoom>();
   private readonly callSignalRooms = new Map<string, CallSignalRoom>();
   private readonly alanInvites = new Map<string, { blob: Uint8Array; expiresAt: number }>();
@@ -286,28 +283,6 @@ export class RelayHubV3 extends DurableObject<Env> {
         diskWrites: this.store.diskWrites,
       });
     }
-    if (request.method === "POST" && path === "/invite") {
-      const body = await readJson(request);
-      const slot = typeof body?.s === "string" ? body.s.toLowerCase() : "";
-      const blob = typeof body?.b === "string" ? decodeBlob(body.b) : null;
-      if (!isHex(slot, INVITE_SLOT_HEX_LEN) || !blob) return json(400, { ok: false, c: "bad_invite" });
-      const stored = this.store.putInvite(slot, blob);
-      if (stored) {
-        const rec = this.store.inviteRecord(slot);
-        if (rec) await this.ctx.storage.put(`inv:${slot}`, rec);
-      }
-      this.ensureAwake();
-      return stored ? json(200, { ok: true }) : json(409, { ok: false, c: "invite_rejected" });
-    }
-    if (request.method === "POST" && path === "/invite/take") {
-      const body = await readJson(request);
-      const slot = typeof body?.s === "string" ? body.s.toLowerCase() : "";
-      if (!isHex(slot, INVITE_SLOT_HEX_LEN)) return json(400, { ok: false, c: "bad_invite" });
-      const blob = this.store.takeInvite(slot);
-      await this.ctx.storage.delete(`inv:${slot}`);
-      if (!blob) return json(404, { ok: false, c: "invite_missing" });
-      return json(200, { ok: true, b: encodeBlob(blob) });
-    }
     if (request.method === "POST" && path === "/v1/alan/put") {
       const body = await readJson(request);
       const slot = typeof body?.s === "string" ? body.s.toLowerCase() : "";
@@ -462,49 +437,6 @@ export class RelayHubV3 extends DurableObject<Env> {
       this.store.purgeInbox(mailbox);
       return json(200, { ok: true });
     }
-    if (request.method === "POST" && path === "/v1/call-frame") {
-      const body = await readJson(request);
-      const room = typeof body?.room === "string" ? body.room : "";
-      const from = typeof body?.from === "string" ? body.from : "";
-      const blob = typeof body?.b === "string" ? body.b : "";
-      if (!ROOM_RE.test(room) || !PEER_RE.test(from) || !blob || blob.length > CALL_FRAME_MAX_B64) {
-        return json(400, { ok: false, c: "bad_frame" });
-      }
-      const slot = this.callFrames.get(room) ?? { frames: [], waiters: new Set<() => void>() };
-      slot.frames.push({ from, b: blob });
-      if (slot.frames.length > CALL_FRAME_MAX_QUEUE) slot.frames.splice(0, slot.frames.length - CALL_FRAME_MAX_QUEUE);
-      this.callFrames.set(room, slot);
-      for (const wake of slot.waiters) wake();
-      slot.waiters.clear();
-      this.ensureAwake();
-      return json(200, { ok: true });
-    }
-    if (request.method === "POST" && path === "/v1/call-poll") {
-      const body = await readJson(request);
-      const room = typeof body?.room === "string" ? body.room : "";
-      const peer = typeof body?.peer === "string" ? body.peer : "";
-      const waitMs = Math.min(1500, Math.max(0, Number(body?.waitMs ?? 800)));
-      if (!ROOM_RE.test(room) || !PEER_RE.test(peer)) return json(400, { ok: false, c: "bad_poll" });
-      const slot = this.callFrames.get(room) ?? { frames: [], waiters: new Set<() => void>() };
-      this.callFrames.set(room, slot);
-      const take = () => {
-        const mine = slot.frames.filter((frame) => frame.from !== peer);
-        slot.frames = slot.frames.filter((frame) => frame.from === peer);
-        return mine;
-      };
-      let frames = take();
-      if (!frames.length && waitMs > 0) {
-        await new Promise<void>((resolve) => {
-          const timer = setTimeout(resolve, waitMs);
-          slot.waiters.add(() => {
-            clearTimeout(timer);
-            resolve();
-          });
-        });
-        frames = take();
-      }
-      return jsonBody(200, { ok: true, frames });
-    }
     if (request.method === "POST" && path === "/v1/call-audio") {
       return this.handleCallAudioPost(request, url);
     }
@@ -540,33 +472,6 @@ export class RelayHubV3 extends DurableObject<Env> {
         this.store.ack(msg.m, msg.id);
         void this.durable.remove(msg.m, msg.id);
         return;
-      case "inv.put": {
-        const blob = decodeBlob(msg.b);
-        if (!blob) {
-          this.send(ws, { t: "err", c: "bad_invite" });
-          return;
-        }
-        const stored = this.store.putInvite(msg.s, blob);
-        if (!stored) {
-          this.send(ws, { t: "err", c: "invite_rejected" });
-          return;
-        }
-        const rec = this.store.inviteRecord(msg.s);
-        if (rec) void this.ctx.storage.put(`inv:${msg.s}`, rec);
-        this.ensureAwake();
-        this.send(ws, { t: "inv.ok" });
-        return;
-      }
-      case "inv.take": {
-        const blob = this.store.takeInvite(msg.s);
-        void this.ctx.storage.delete(`inv:${msg.s}`);
-        if (!blob) {
-          this.send(ws, { t: "err", c: "invite_missing" });
-          return;
-        }
-        this.send(ws, { t: "inv.blob", b: encodeBlob(blob) });
-        return;
-      }
       case "call.sub":
         attach.room = msg.room;
         attach.peer = msg.peer;

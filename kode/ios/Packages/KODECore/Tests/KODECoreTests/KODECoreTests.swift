@@ -24,15 +24,6 @@ final class KODECoreTests: XCTestCase {
         XCTAssertEqual(id.kodeID, IdentityCode.derive(from: id.publicIdentity))
     }
 
-    func testInviteSlotIsOpaqueAndStable() {
-        let code = "K7M2-9QPL-4XWA"
-        let a = InviteCode.slotToken(for: code)
-        let b = InviteCode.slotToken(for: "k7m29qpl4xwa")
-        XCTAssertEqual(a, b)
-        XCTAssertEqual(a.count, 32)
-        XCTAssertNotEqual(a, InviteCode.slotToken(for: "AAAA-BBBB-CCCC"))
-    }
-
     func testPaddingBucketsAndRoundTrip() throws {
         let payload = Data("merhaba kode".utf8)
         let padded = try PacketPadding.pad(payload)
@@ -1277,7 +1268,7 @@ final class KODECoreTests: XCTestCase {
         XCTAssertFalse(ChatRenderRules.isLegacyNudge(kind: "text", text: "naber"))
         XCTAssertNil(ChatKodeLink.alanCode(in: "Hikayene Spark gönderdi"))
         XCTAssertNil(ChatKodeLink.profileUsername(in: "https://example.com/naber"))
-        XCTAssertTrue(ChatKodeLink.isRemoteMediaMessage("https://media.giphy.com/media/abc/giphy.gif"))
+        XCTAssertTrue(ChatKodeLink.isRemoteMediaMessage("https://static.klipy.com/a.gif"))
         let mediaKey = Data(repeating: 7, count: 32).base64EncodedString()
         let voiceCard = "kode-media:abc123:\(mediaKey):voice.m4a"
         let photoCard = "kode-media:abc123:\(mediaKey):photo.jpg"

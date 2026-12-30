@@ -119,20 +119,11 @@ public enum GIFProxy {
 
     public static func giphyID(in raw: String) -> String? { ref(in: raw)?.id }
 
-    /// Canonical display key. KLIPY stays an id-only reference. Legacy GIPHY becomes a direct media URL.
+    /// Canonical display key. KLIPY stays an id-only reference. Older GIF links stay as stored text.
     public static func displayURL(_ raw: String) -> String {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if let klipy = klipyRef(in: trimmed) { return klipy.messageText }
-        if let url = URL(string: trimmed), isDirectGiphyMedia(url) {
-            return trimmed.replacingOccurrences(of: ".mp4", with: ".gif")
-        }
-        if let giphy = ref(in: trimmed) { return giphy.fallbackMediaURL }
-        if let url = URL(string: trimmed), url.path == "/v1/gif", let source = legacySource(of: url),
-           source.scheme?.lowercased() == "https", isDirectProviderURL(source.absoluteString) {
-            return source.absoluteString
-        }
-        if isWorkerProxy(raw) { return raw }
-        return raw.replacingOccurrences(of: ".mp4", with: ".gif")
+        return trimmed
     }
 
     static func rendition(forFile file: String) -> String {

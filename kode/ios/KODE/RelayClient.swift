@@ -263,18 +263,6 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         }
     }
 
-    func putInvite(slot: String, blob: Data) {
-        if useHTTPS {
-            postJSON(path: "/invite", body: ["s": slot, "b": blob.base64EncodedString()]) { _, _ in }
-            return
-        }
-        send(["t": "inv.put", "s": slot, "b": blob.base64EncodedString()])
-    }
-
-    func takeInvite(slot: String) {
-        send(["t": "inv.take", "s": slot])
-    }
-
     func putAlanInvite(slot: String, blob: Data, completion: ((Bool) -> Void)? = nil) {
         postJSON(path: "/v1/alan/put", body: ["s": slot, "b": blob.base64EncodedString()]) { ok, _ in
             completion?(ok)

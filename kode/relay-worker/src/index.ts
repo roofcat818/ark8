@@ -16,7 +16,6 @@ import { MemoryCache } from "./cache";
 import {
   isAllowedMusicURL,
   oembedEndpoint,
-  parseLastFmNowPlaying,
   parseOembed,
 } from "./feeds";
 import { getFeedObject, listFeedByAuthor, listFeedChildren, putFeedObject, type FeedKind } from "./feedstore";
@@ -52,7 +51,6 @@ import {
   type PushPrefs,
 } from "./apns";
 import { regionAllowed } from "./geo";
-import { isRetiredGifRoute, retiredGifResponse } from "./gif";
 import { AccountDirectory } from "./accounts";
 import { RelayHubV3 } from "./hub";
 import { NonceCache, TokenBucket } from "./limits";
@@ -78,7 +76,6 @@ const nonces = new NonceCache();
 const PUBLIC_GET = new Set([
   "/",
   "/health",
-  "/v1/now-playing/lastfm",
   "/v1/now-playing/oembed",
 ]);
 
@@ -104,8 +101,6 @@ const SFU_PATHS = new Set([
 ]);
 
 const HUB_PATHS = new Set([
-  "/invite",
-  "/invite/take",
   "/v1/send",
   "/v1/poll",
   "/v1/ack",
@@ -113,8 +108,6 @@ const HUB_PATHS = new Set([
   "/v1/handshake/claim",
   "/v1/handshake/poll",
   "/v1/inbox/purge",
-  "/v1/call-frame",
-  "/v1/call-poll",
   "/v1/call-audio",
   "/v1/call-signal",
   "/v1/debug/stats",
@@ -167,8 +160,6 @@ export default {
     if (!regionAllowed(request, env)) {
       return json(451, { ok: false, c: "region_not_allowed" });
     }
-
-    if (request.method === "GET" && isRetiredGifRoute(path)) return retiredGifResponse();
 
     if (!(await allowIp(env, ipKey))) {
       return json(429, { ok: false, c: "rate_limited" });
@@ -240,7 +231,7 @@ export default {
       return json(401, { ok: false, c: "replay" });
     }
 
-    const callPath = path === "/v1/call-audio" || path === "/v1/call-signal" || path === "/v1/call-frame" || path === "/v1/call-poll";
+    const callPath = path === "/v1/call-audio" || path === "/v1/call-signal";
     if (isTurn) {
       if (!(await allowTurn(env, auth.identity, ipKey))) return json(429, { ok: false, c: "rate_limited" });
       const minted = await mintTurnCredentials(env);
@@ -423,7 +414,6 @@ export default {
 
 async function handlePublicGet(_request: Request, url: URL, _env: Env): Promise<Response> {
   const path = url.pathname;
-  if (path === "/v1/now-playing/lastfm") return handleLastFm(url);
   if (path === "/v1/now-playing/oembed") return handleOembed(url);
   return new Response(null, { status: 404 });
 }
@@ -1184,20 +1174,6 @@ async function handleWorld(path: string, bodyBuf: ArrayBuffer, env: Env, identit
     return jsonBody(200, { ok: true, blocked: listed.blocked });
   }
   return json(404, { ok: false, c: "not_found" });
-}
-
-async function handleLastFm(url: URL): Promise<Response> {
-  const user = (url.searchParams.get("user") ?? "").trim();
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(user)) return json(400, { ok: false, c: "bad_user" });
-  try {
-    const upstream = await fetch(`https://ws.audioscrobbler.com/1.0/user/${encodeURIComponent(user)}/recenttracks.rss`);
-    if (!upstream.ok) return json(404, { ok: false, c: "track_missing" });
-    const track = parseLastFmNowPlaying(await upstream.text());
-    if (!track) return json(404, { ok: false, c: "track_missing" });
-    return jsonBody(200, { ok: true, ...track, source: "lastfm" });
-  } catch {
-    return json(502, { ok: false, c: "lastfm_failed" });
-  }
 }
 
 async function handleOembed(url: URL): Promise<Response> {

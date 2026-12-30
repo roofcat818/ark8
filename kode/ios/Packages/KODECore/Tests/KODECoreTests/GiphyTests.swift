@@ -15,21 +15,11 @@ final class GiphyTests: XCTestCase {
         XCTAssertNil(GIFProxy.klipyRef(in: "https://klipy.com/gifs/\(slug)"))
     }
 
-    func testLegacyGiphyMessagesDegradeToDirectMedia() {
+    func testLegacyGiphyMessagesStayAsStoredText() {
         let ref = GiphyRef(id: id, rendition: "downsized_medium")
-        XCTAssertEqual(GIFProxy.ref(in: ref.messageText), ref)
-        XCTAssertEqual(GIFProxy.displayURL(ref.messageText), "https://media.giphy.com/media/\(id)/giphy.gif")
-        XCTAssertNil(GIFProxy.pendingRef(in: ref.messageText))
+        XCTAssertEqual(GIFProxy.displayURL(ref.messageText), ref.messageText)
         let stable = "https://kode-relay.kode-relay.workers.dev/v1/gif/giphy/\(id)/200.gif"
-        XCTAssertEqual(GIFProxy.displayURL(stable), "https://media.giphy.com/media/\(id)/giphy.gif")
-        XCTAssertEqual(GIFProxy.displayURL("https://media.giphy.com/media/\(id)/giphy.mp4"), "https://media.giphy.com/media/\(id)/giphy.gif")
-        XCTAssertTrue(ChatKodeLink.isRemoteMediaMessage(stable))
-        XCTAssertTrue(GIFProxy.isDirectProviderURL("https://media.giphy.com/media/x/giphy.gif"))
-    }
-
-    func testLegacyKlipyProxyLoadsSourceDirectly() {
-        let legacy = "https://kode-relay.kode-relay.workers.dev/v1/gif?src=https%3A%2F%2Fstatic.klipy.com%2Fa.gif&exp=1&sig=ab"
-        XCTAssertEqual(GIFProxy.displayURL(legacy), "https://static.klipy.com/a.gif")
+        XCTAssertEqual(GIFProxy.displayURL(stable), stable)
     }
 
     func testAPIRequestsUseSafeFilterAndSkipEmptyKeys() {

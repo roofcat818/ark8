@@ -264,47 +264,6 @@ struct NowPlayingTopButton: View {
     }
 }
 
-struct FeedVideoCardView: View {
-    @EnvironmentObject var model: AppModel
-    let card: FeedVideoCard
-    var onPlay: () -> Void
-
-    var body: some View {
-        Button(action: onPlay) {
-            VStack(alignment: .leading, spacing: 8) {
-                ZStack {
-                    AsyncImage(url: URL(string: card.thumbnailUrl)) { image in
-                        image.resizable().scaledToFill()
-                    } placeholder: {
-                        model.palette.elevated
-                    }
-                    .frame(height: 148)
-                    .clipped()
-                    Image(systemName: "play.circle.fill")
-                        .font(.system(size: 36))
-                        .foregroundStyle(model.palette.accent)
-                }
-                Text(card.title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(model.palette.text)
-                    .lineLimit(2)
-                Text(card.author)
-                    .font(.caption)
-                    .foregroundStyle(model.palette.secondary)
-            }
-            .padding(10)
-            .background(model.palette.surface)
-            .overlay(
-                RoundedRectangle(cornerRadius: 16)
-                    .stroke(model.palette.accent.opacity(0.45), lineWidth: 1)
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 16))
-        }
-        .buttonStyle(KODEPressButtonStyle())
-        .frame(maxWidth: 260)
-    }
-}
-
 extension ChatMessage {
     var feedCard: FeedVideoCard? {
         guard kind == .feedVideo, let payloadJSON, let data = payloadJSON.data(using: .utf8) else { return nil }

@@ -128,31 +128,6 @@ describe("KODE worker relay contract", () => {
     expect(((await third.json()) as { envelopes: unknown[] }).envelopes).toHaveLength(0);
   });
 
-  it("exchanges single-use invites over websocket", async () => {
-    const idn = await makeIdentity();
-    const ws = await openWs(idn);
-    const slot = inviteSlot();
-    const blob = paddedBlob(4096);
-    send(ws, { t: "inv.put", s: slot, b: b64(blob) });
-    await waitFor(ws, (m) => m.t === "inv.ok");
-    send(ws, { t: "inv.take", s: slot });
-    const taken = await waitFor(ws, (m) => m.t === "inv.blob");
-    expect(paddedBlobEquals(String(taken.b), blob)).toBe(true);
-    ws.close();
-  });
-
-  it("exchanges single-use invites over HTTP", async () => {
-    const idn = await makeIdentity();
-    const slot = inviteSlot();
-    const blob = paddedBlob(4096);
-    expect((await signedJson(idn, "/invite", { s: slot, b: b64(blob) })).status).toBe(200);
-    const take = await signedJson(idn, "/invite/take", { s: slot });
-    expect(take.status).toBe(200);
-    const taken = (await take.json()) as { b: string };
-    expect(paddedBlobEquals(taken.b, blob)).toBe(true);
-    expect((await signedJson(idn, "/invite/take", { s: slot })).status).toBe(404);
-  });
-
   it("completes a dead-drop handshake and deletes the slot after poll", async () => {
     const idn = await makeIdentity();
     const slot = mailbox();

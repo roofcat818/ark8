@@ -11,31 +11,6 @@ import KODECore
 import WebRTC
 
 extension AppModel {
-    func sendFeedVideo(_ card: FeedVideoCard, to contact: Contact) {
-        guard let data = try? JSONEncoder().encode(card), let json = String(data: data, encoding: .utf8) else { return }
-        let now = Date()
-        let message = ChatMessage(
-            id: UUID().uuidString,
-            contactID: contact.id,
-            kind: .feedVideo,
-            text: card.title,
-            audioFile: nil,
-            mediaFile: nil,
-            outgoing: true,
-            createdAt: now,
-            expiresAt: AutoDestructEngine.expiry(createdAt: now, interval: settings.defaultDestruct),
-            status: .sending,
-            replyTo: nil,
-            reaction: nil,
-            listened: true,
-            collapsed: false,
-            payloadJSON: json
-        )
-        messages.append(message)
-        persist()
-        transmit(kind: .feedVideo, body: data, to: contact, replyTo: nil, messageID: message.id)
-    }
-
     func togglePinnedThreadMessage(_ messageID: String, threadID: String) {
         guard canPinThread(threadID) else { return }
         var pins = pinnedThreadMessages[threadID] ?? []
@@ -1135,27 +1110,4 @@ extension AppModel {
         persist()
     }
 
-    func refreshCoverTraffic() {
-        coverTimer?.invalidate()
-        guard settings.coverTraffic else { return }
-        scheduleCover()
-    }
-
-    private func scheduleCover() {
-        let delay = CoverTraffic.nextDelay()
-        coverTimer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
-            Task { @MainActor in
-                self?.emitCover()
-                self?.scheduleCover()
-            }
-        }
-    }
-
-    private func emitCover() {
-        guard settings.coverTraffic, !settings.demoMode, let contact = contacts.first else { return }
-        guard let blob = try? SealedSender.dummyBlob() else { return }
-        let mailbox = contact.resolvedInbox
-        let id = Hex.encode(Data((0..<16).map { _ in UInt8.random(in: 0...255) }))
-        relay.put(mailbox: mailbox, id: id, blob: blob)
-    }
 }

@@ -535,7 +535,6 @@ extension AppModel {
         settings.demoMode = false
         composerMode = settings.defaultComposer
         persist()
-        refreshCoverTraffic()
         applyInterfaceStyle()
         syncPushPreferencesIfNeeded()
         if !relayConnected {
