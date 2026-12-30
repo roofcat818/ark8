@@ -1959,14 +1959,36 @@ struct StoryViewer: View {
             }
             .padding(.top, 80)
             .padding(.bottom, 90)
-            if let live, let code = live.alanInviteCode, !code.isEmpty,
-               let hotspot = StoryInviteHotspot.parse(storyID: live.id),
-               let data = live.imageJPEG, let image = UIImage(data: data) {
-                StoryInviteHotspotButton(hotspot: hotspot, imageSize: image.size, fill: false) {
-                    model.jumpToAlanInvite(code: code)
-                    dismiss()
+            if let live, let code = live.alanInviteCode, !code.isEmpty {
+                AlanLinkInviteCard(
+                    message: ChatMessage(
+                        id: live.id,
+                        contactID: live.authorID,
+                        kind: .text,
+                        text: live.alanInviteName ?? "Alan daveti",
+                        audioFile: nil,
+                        mediaFile: nil,
+                        outgoing: false,
+                        createdAt: live.createdAt,
+                        expiresAt: live.expiresAt,
+                        status: .delivered,
+                        replyTo: nil,
+                        reaction: nil,
+                        listened: true,
+                        collapsed: false
+                    ),
+                    code: code,
+                    persistStatus: false
+                )
+                .allowsHitTesting(true)
+                if let hotspot = StoryInviteHotspot.parse(storyID: live.id),
+                   let data = live.imageJPEG, let image = UIImage(data: data) {
+                    StoryInviteHotspotButton(hotspot: hotspot, imageSize: image.size, fill: false) {
+                        model.jumpToAlanInvite(code: code)
+                        dismiss()
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             VStack(spacing: 10) {
                 let authorStories = currentAuthorStories

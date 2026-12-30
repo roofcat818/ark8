@@ -507,7 +507,7 @@ extension AppModel {
         watchSocialMailboxes()
     }
 
-    func updateAlanProfile(alanID: String, name: String, detail: String, iconJPEG: Data?, iconStyle: String? = nil, coverJPEG: Data? = nil, iconFrameStyle: String? = nil) {
+    func updateAlanProfile(alanID: String, name: String, detail: String, iconJPEG: Data?, iconStyle: String? = nil, coverJPEG: Data? = nil, iconFrameStyle: String? = nil, inviteCardStyle: String? = nil) {
         guard let idx = alanlar.firstIndex(where: { $0.id == alanID }) else { return }
         guard alanlar[idx].members.first(where: { $0.id == kodeID })?.role == .admin else { return }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -529,6 +529,13 @@ extension AppModel {
         alanlar[idx].coverJPEG = normalizedAlanCover(coverJPEG)
         if let iconFrameStyle, let style = SparkFrameStyle(rawValue: iconFrameStyle), ownsSparkCharacter(style.character) {
             alanlar[idx].iconFrameStyle = style.rawValue
+        } else if iconFrameStyle == nil {
+            alanlar[idx].iconFrameStyle = nil
+        }
+        if let inviteCardStyle, let style = SparkInviteCardStyle(rawValue: inviteCardStyle) {
+            alanlar[idx].inviteCardStyle = style.isPremium ? style.rawValue : nil
+        } else if inviteCardStyle == nil {
+            alanlar[idx].inviteCardStyle = nil
         }
         alanlar[idx].profileUpdatedAt = Date()
         alanlar[idx] = styledAlanForOutgoing(alanlar[idx])
@@ -649,25 +656,19 @@ extension AppModel {
         var copy = normalizedAlan(alan)
         let isAdmin = copy.members.contains(where: { $0.id == kodeID && $0.role == .admin })
         guard isAdmin else { return copy }
-        let preferredChar = copy.sparkAvatarCharacter ?? activeSparkCharacter ?? SparkCharacterID.availableCases.first(where: { ownsSparkCharacter($0) })
-        if let ch = preferredChar, ownsSparkCharacter(ch) {
-            let selectedCard = profile.inviteCardStyle(for: ch).rawValue
-            let card = SparkInviteCardStyle.effectiveForSender(
-                selected: selectedCard,
-                ownedItems: ownedSparkItems,
-                alanCharacter: copy.sparkAvatarCharacter
-            )
-            copy.inviteCardStyle = card.isPremium ? card.rawValue : nil
-            if let raw = copy.iconFrameStyle, let style = SparkFrameStyle(rawValue: raw), ownsSparkCharacter(style.character) {
-                copy.iconFrameStyle = style.rawValue
-            } else if let alanChar = copy.sparkAvatarCharacter, ownsSparkCharacter(alanChar) {
-                copy.iconFrameStyle = profile.frameStyle(for: alanChar).rawValue
-            } else {
+        // Spark card and frame art stay off unless this Alan explicitly chose them.
+        guard let ch = copy.sparkAvatarCharacter, ownsSparkCharacter(ch) else {
+            if copy.sparkAvatarCharacter == nil {
+                copy.inviteCardStyle = nil
                 copy.iconFrameStyle = nil
             }
-        } else {
-            copy.inviteCardStyle = nil
-            copy.iconFrameStyle = nil
+            return copy
+        }
+        if let raw = copy.inviteCardStyle, let style = SparkInviteCardStyle(rawValue: raw), style.isPremium {
+            copy.inviteCardStyle = style.rawValue
+        }
+        if let raw = copy.iconFrameStyle, let style = SparkFrameStyle(rawValue: raw), ownsSparkCharacter(style.character) {
+            copy.iconFrameStyle = style.rawValue
         }
         return copy
     }
@@ -2824,6 +2825,12 @@ extension AppModel {
         for room in alan.rooms {
             clearThread(CallChrome.alanRoomContactID(alanID: alan.id, roomID: room.id))
         }
+        if hangoutAlanID == alan.id { endCall() }
+        if viewingAlanID == alan.id { viewingAlanID = nil }
+        pendingOpenAlanID = nil
+        pendingOpenRoomID = nil
+        showsAlanList = true
+        alanListResetTick += 1
         watchSocialMailboxes()
     }
 

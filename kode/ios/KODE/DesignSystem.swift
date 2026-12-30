@@ -1009,13 +1009,35 @@ struct KODESwipeBack: UIViewControllerRepresentable {
         }
 
         @objc private func handleEdge(_ gesture: UIScreenEdgePanGestureRecognizer) {
-            guard gesture.state == .ended else { return }
-            let translation = gesture.translation(in: gesture.view)
-            guard translation.x > 64, abs(translation.y) < 120 else { return }
             guard let nav = gesture.view?.next as? UINavigationController ?? navigationController ?? Self.visibleNavigationController(from: view.window) else { return }
-            guard nav.transitionCoordinator == nil else { return }
-            if nav.viewControllers.count > 1 {
-                nav.popViewController(animated: true)
+            guard nav.viewControllers.count > 1, let page = nav.topViewController?.view else { return }
+            let translation = gesture.translation(in: nav.view)
+            let width = max(nav.view.bounds.width, 1)
+            switch gesture.state {
+            case .changed:
+                let x = max(0, translation.x)
+                page.transform = CGAffineTransform(translationX: x, y: 0)
+                nav.viewControllers.dropLast().last?.view.transform = CGAffineTransform(translationX: (x - width) * 0.28, y: 0)
+            case .ended, .cancelled, .failed:
+                let velocity = gesture.velocity(in: nav.view).x
+                let shouldPop = gesture.state == .ended && (translation.x > width * 0.28 || velocity > 650) && abs(translation.y) < 160
+                if shouldPop {
+                    UIView.animate(withDuration: 0.22, delay: 0, options: .curveEaseOut) {
+                        page.transform = CGAffineTransform(translationX: width, y: 0)
+                        nav.viewControllers.dropLast().last?.view.transform = .identity
+                    } completion: { _ in
+                        page.transform = .identity
+                        nav.viewControllers.dropLast().last?.view.transform = .identity
+                        nav.popViewController(animated: false)
+                    }
+                } else {
+                    UIView.animate(withDuration: 0.22, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0.4) {
+                        page.transform = .identity
+                        nav.viewControllers.dropLast().last?.view.transform = .identity
+                    }
+                }
+            default:
+                break
             }
         }
 
@@ -1039,6 +1061,7 @@ struct KODESwipeBack: UIViewControllerRepresentable {
 /// Leading-edge strip used by chats that hide the navigation bar. Reply swipes start farther in, so they stay separate.
 struct KODEEdgeSwipeBackStrip: View {
     var action: () -> Void
+    var onDrag: ((CGFloat) -> Void)? = nil
 
     var body: some View {
         Color.clear
@@ -1046,10 +1069,20 @@ struct KODEEdgeSwipeBackStrip: View {
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
             .gesture(
-                DragGesture(minimumDistance: 16, coordinateSpace: .local)
+                DragGesture(minimumDistance: 8, coordinateSpace: .local)
+                    .onChanged { value in
+                        guard value.translation.width > 0, abs(value.translation.height) < 140 else { return }
+                        onDrag?(value.translation.width)
+                    }
                     .onEnded { value in
-                        guard value.translation.width > 56, abs(value.translation.height) < 110 else { return }
-                        action()
+                        let width = value.translation.width
+                        let flung = value.predictedEndTranslation.width > 140
+                        if (width > 72 || flung), abs(value.translation.height) < 140 {
+                            onDrag?(max(width, 120))
+                            action()
+                        } else {
+                            onDrag?(0)
+                        }
                     }
             )
             .accessibilityHidden(true)

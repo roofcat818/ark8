@@ -180,6 +180,7 @@ struct MainTabView: View {
             .opacity(model.selectedTab == index ? 1 : 0)
             .allowsHitTesting(model.selectedTab == index)
             .accessibilityHidden(model.selectedTab != index)
+            .environment(\.kodePauseMotion, keyboardOpen || model.selectedTab != index)
     }
 
     private func tabButton(_ index: Int, _ title: String, _ icon: String, badge: Int = 0) -> some View {

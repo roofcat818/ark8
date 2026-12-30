@@ -573,6 +573,26 @@ struct InviteCard: View {
 
     private var cardBackground: some View {
         Group {
+            if let coverJPEG, let image = UIImage(data: coverJPEG) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .overlay(Koz.ink.opacity(0.42))
+            } else if let character = effectiveAvatarCharacter {
+                let cover = SparkProfileCoverStyle.style(for: character)
+                Image(cover.assetName)
+                    .resizable()
+                    .scaledToFill()
+                    .sakalLife(cover.assetName)
+                    .overlay(Koz.ink.opacity(0.42))
+            } else {
+                styledCardBackground
+            }
+        }
+    }
+
+    private var styledCardBackground: some View {
+        Group {
             switch effectiveCardStyle {
             case .classic:
                 model.palette.surface

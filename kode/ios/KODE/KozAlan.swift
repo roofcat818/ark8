@@ -348,17 +348,19 @@ struct KozAlanStoryInviteView: View {
 
     private var card: KozStoryInviteCard {
         let styled = model.styledAlanForOutgoing(alan)
-        let style = SparkInviteCardStyle.resolvedForDisplay(cardStyle: styled.inviteCardStyle, alanCharacter: styled.sparkAvatarCharacter)
-        let character = style.ownerCharacter ?? styled.sparkAvatarCharacter ?? model.activeSparkCharacter
         return KozStoryInviteCard(
             name: alan.name,
             members: alan.members.count,
             rooms: alan.chatRooms.isEmpty ? alan.rooms.count : alan.chatRooms.count,
-            icon: alan.iconJPEG.flatMap { UIImage(data: $0) },
-            coverImage: alan.coverJPEG.flatMap { UIImage(data: $0) },
-            character: character,
+            icon: styled.iconJPEG.flatMap { UIImage(data: $0) },
+            coverImage: styled.coverJPEG.flatMap { UIImage(data: $0) },
+            coverJPEG: styled.coverJPEG,
+            iconJPEG: styled.iconJPEG,
+            character: styled.sparkAvatarCharacter,
+            cardStyle: SparkInviteCardStyle.resolvedForDisplay(cardStyle: styled.inviteCardStyle, alanCharacter: styled.sparkAvatarCharacter),
+            frameStyle: styled.sparkAvatarCharacter.map { SparkFrameStyle.resolved(styled.iconFrameStyle, for: $0) },
             note: note,
-            tileAsset: character.map { AppModel.sparkProfilePhotoAsset($0, kaptanPiano: $0 == .kaptan && model.profile.kaptanPianoScene, ozelPose: model.profile.ozelPose(for: $0)) }
+            tileAsset: nil
         )
     }
 
@@ -594,59 +596,32 @@ struct KozStoryInviteCard: View {
     let rooms: Int
     let icon: UIImage?
     var coverImage: UIImage? = nil
+    var coverJPEG: Data? = nil
+    var iconJPEG: Data? = nil
     let character: SparkCharacterID?
+    var cardStyle: SparkInviteCardStyle = .classic
+    var frameStyle: SparkFrameStyle? = nil
     var note: String = ""
     let tileAsset: String?
 
     static let height: CGFloat = 450
 
-    private var accent: Color { character?.primaryColor ?? Koz.apricot }
-
     var body: some View {
-        let shape = Koz.fold(30, sharp: 10)
-        VStack(spacing: 0) {
-            cover
-            VStack(spacing: 6) {
-                tile
-                    .padding(.top, -40)
-                if !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    Text(note)
-                        .font(KozFont.body(13, weight: .semibold, relativeTo: .caption))
-                        .foregroundStyle(Koz.paper)
-                        .multilineTextAlignment(.center)
-                        .lineLimit(2)
-                        .padding(.horizontal, 8)
-                        .padding(.top, 4)
-                }
-                Text("ALAN DAVETİ")
-                    .font(KozFont.mono(10.5, weight: .semibold))
-                    .tracking(1.6)
-                    .foregroundStyle(accent)
-                    .padding(.top, 4)
-                Text(name)
-                    .font(KozFont.display(24))
-                    .foregroundStyle(Koz.paper)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                Text("\(members)/\(KodeLimits.alanMembersMax) üye · \(rooms) oda")
-                    .font(KozFont.body(12.5, relativeTo: .caption))
-                    .foregroundStyle(Koz.muted)
-                Spacer(minLength: 4)
-                Text("Zıpla")
-                    .font(KozFont.body(14.5, weight: .bold))
-                    .foregroundStyle(Koz.onEmber)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 40)
-                    .background(Koz.fold(14, sharp: 5).fill(Koz.emberGradient))
-            }
-            .padding(.horizontal, 18)
-            .padding(.bottom, 18)
-        }
-        .frame(width: 300, height: Self.height)
-        .dynamicTypeSize(.large)
-        .background(Koz.surface)
-        .clipShape(shape)
-        .overlay(shape.stroke(LinearGradient(colors: [accent, Koz.ember, Koz.apricot], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 2))
+        InviteCard(
+            title: name,
+            detail: note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? "\(members)/\(KodeLimits.alanMembersMax) üye · \(rooms) oda"
+                : note,
+            initial: String(name.prefix(1)).uppercased(),
+            iconJPEG: iconJPEG ?? icon?.jpegData(compressionQuality: 0.85),
+            coverJPEG: coverJPEG ?? coverImage?.jpegData(compressionQuality: 0.85),
+            sparkAvatarCharacter: character,
+            sparkFrameStyle: frameStyle,
+            sparkCardStyle: cardStyle,
+            statusText: "Zıpla",
+            showsActions: false
+        )
+        .frame(width: 300)
         .shadow(color: .black.opacity(0.45), radius: 20, y: 10)
     }
 

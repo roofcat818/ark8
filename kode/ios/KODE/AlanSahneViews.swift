@@ -150,7 +150,9 @@ struct AlanCanliSahneView: View {
         }
         .task {
             while !Task.isCancelled {
-                await refreshPresence()
+                if model.selectedTab == 3 {
+                    await refreshPresence()
+                }
                 try? await Task.sleep(nanoseconds: 3_000_000_000)
             }
         }
@@ -268,12 +270,20 @@ struct AlanCanliSahneView: View {
                 HStack {
                     KozLabel(text: "\(items.count) alan")
                     Spacer()
-                    Button { showJoin = true } label: {
-                        Label("Bağlantı ile katıl", systemImage: "link")
-                            .font(KozFont.body(12.5, weight: .semibold, relativeTo: .caption))
-                            .foregroundStyle(Koz.apricot)
+                    HStack(spacing: 12) {
+                        Button { showCreate = true } label: {
+                            Label("Alan oluştur", systemImage: "plus.circle.fill")
+                                .font(KozFont.body(12.5, weight: .semibold, relativeTo: .caption))
+                                .foregroundStyle(Koz.apricot)
+                        }
+                        .buttonStyle(.plain)
+                        Button { showJoin = true } label: {
+                            Label("Bağlantı ile katıl", systemImage: "link")
+                                .font(KozFont.body(12.5, weight: .semibold, relativeTo: .caption))
+                                .foregroundStyle(Koz.apricot)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
                 .padding(.horizontal, 2)
                 ForEach(items) { item in

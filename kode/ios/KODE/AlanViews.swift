@@ -1708,6 +1708,7 @@ struct AlanSettingsView: View {
     @State private var coverJPEG: Data?
     @State private var iconStyle: String?
     @State private var frameStyleRaw: String?
+    @State private var inviteCardStyleRaw: String?
     @State private var pickerItem: PhotosPickerItem?
     @State private var coverPickerItem: PhotosPickerItem?
     @State private var roomName = ""
@@ -1752,7 +1753,7 @@ struct AlanSettingsView: View {
                 if isAdmin {
                     ToolbarItem(placement: .confirmationAction) {
                         KODESaveButton(saved: profileSaved) {
-                            model.updateAlanProfile(alanID: alanID, name: nameDraft, detail: detailDraft, iconJPEG: iconJPEG, iconStyle: iconStyle, coverJPEG: coverJPEG, iconFrameStyle: frameStyleRaw)
+                            model.updateAlanProfile(alanID: alanID, name: nameDraft, detail: detailDraft, iconJPEG: iconJPEG, iconStyle: iconStyle, coverJPEG: coverJPEG, iconFrameStyle: frameStyleRaw, inviteCardStyle: inviteCardStyleRaw)
                             profileSaved = true
                         }
                     }
@@ -1765,6 +1766,7 @@ struct AlanSettingsView: View {
             .onChange(of: iconStyle) { _, _ in profileSaved = false }
             .onChange(of: coverJPEG) { _, _ in profileSaved = false }
             .onChange(of: frameStyleRaw) { _, _ in profileSaved = false }
+            .onChange(of: inviteCardStyleRaw) { _, _ in profileSaved = false }
             .onChange(of: pickerItem) { _, item in
                 Task { await loadIcon(item) }
             }
@@ -2000,35 +2002,46 @@ struct AlanSettingsView: View {
     }
 
     private func alanFrameCard(_ alan: KodeAlan) -> some View {
-        let character = SparkCharacterID.from(presetRaw: iconStyle) ?? model.activeSparkCharacter
-        let styles = character.map { SparkFrameStyle.styles(for: $0) } ?? []
-        return KODEGroupedCard(title: "Davet kartı çerçevesi") {
+        let character = SparkCharacterID.from(presetRaw: iconStyle)
+        let styles = character.map { SparkInviteCardStyle.styles(for: $0) } ?? []
+        let selected = SparkInviteCardStyle.resolved(inviteCardStyleRaw)
+        return KODEGroupedCard(title: "Alan davet kartı çerçevesi") {
             VStack(alignment: .leading, spacing: 10) {
-                if styles.isEmpty {
-                    Text("Çerçeve için bir Spark Alan avatarı seç.")
-                        .font(KODEType.caption)
-                        .foregroundStyle(model.palette.secondary)
-                } else {
+                if let character, !styles.isEmpty {
+                    InviteCard(
+                        title: nameDraft.isEmpty ? alan.name : nameDraft,
+                        detail: "Davet kartı önizlemesi",
+                        initial: String((nameDraft.isEmpty ? alan.name : nameDraft).prefix(1)).uppercased(),
+                        iconJPEG: iconJPEG,
+                        coverJPEG: coverJPEG,
+                        sparkAvatarCharacter: character,
+                        sparkFrameStyle: SparkFrameStyle.resolved(frameStyleRaw, for: character),
+                        sparkCardStyle: selected,
+                        showsActions: false
+                    )
+                    .frame(maxWidth: .infinity)
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 10) {
-                            ForEach(styles.sorted { model.ownsSparkCharacter($0.character) && !model.ownsSparkCharacter($1.character) }) { style in
-                                let owned = model.ownsSparkCharacter(style.character)
+                            ForEach(styles) { style in
+                                let owned = !style.isPremium || model.ownsSparkCharacter(style.ownerCharacter ?? character)
                                 Button {
-                                    if owned { frameStyleRaw = style.rawValue } else { model.showSpark = true }
+                                    if owned { inviteCardStyleRaw = style.rawValue } else { model.showSpark = true }
                                 } label: {
                                     VStack(spacing: 6) {
-                                        ZStack {
-                                            Circle().fill(Koz.layer).frame(width: 42, height: 42)
-                                            SparkAlanInviteFrame(character: style.character, frameStyle: style, size: 58, animated: false)
-                                        }
-                                        .frame(width: 58, height: 58)
+                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                            .fill(Koz.layer)
+                                            .frame(width: 72, height: 48)
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                                    .stroke(style == selected ? model.palette.accent : Koz.line, lineWidth: style == selected ? 2 : 1)
+                                            )
                                         Text(style.title)
                                             .font(.caption2.weight(.semibold))
                                             .foregroundStyle(model.palette.text)
                                             .lineLimit(1)
                                     }
                                     .padding(8)
-                                    .background(frameStyleRaw == style.rawValue ? model.palette.accent.opacity(0.22) : model.palette.elevated)
+                                    .background(style.rawValue == inviteCardStyleRaw || (inviteCardStyleRaw == nil && style == .classic) ? model.palette.accent.opacity(0.22) : model.palette.elevated)
                                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                                     .opacity(owned ? 1 : 0.5)
                                 }
@@ -2036,6 +2049,10 @@ struct AlanSettingsView: View {
                             }
                         }
                     }
+                } else {
+                    Text("Davet kartı çerçevesi için önce bir Spark Alan avatarı seç.")
+                        .font(KODEType.caption)
+                        .foregroundStyle(model.palette.secondary)
                 }
             }
             .padding(14)
@@ -2320,6 +2337,7 @@ struct AlanSettingsView: View {
         copy.coverJPEG = coverJPEG
         copy.iconStyle = iconStyle
         copy.iconFrameStyle = frameStyleRaw
+        copy.inviteCardStyle = inviteCardStyleRaw
         return copy
     }
 
@@ -2331,6 +2349,7 @@ struct AlanSettingsView: View {
         coverJPEG = alan.coverJPEG
         iconStyle = alan.iconStyle
         frameStyleRaw = alan.iconFrameStyle
+        inviteCardStyleRaw = alan.inviteCardStyle
         profileSaved = true
     }
 

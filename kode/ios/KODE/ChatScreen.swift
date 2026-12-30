@@ -42,6 +42,7 @@ struct ChatScreen: View {
     @State private var showSearch = false
     @FocusState private var composerFocused: Bool
     @State private var keyboardScrollTick = 0
+    @State private var swipeBackOffset: CGFloat = 0
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -76,11 +77,16 @@ struct ChatScreen: View {
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
+        .offset(x: swipeBackOffset)
         .background(KODESwipeBack())
         .overlay(alignment: .leading) {
             VStack(spacing: 0) {
                 Color.clear.frame(height: 56).allowsHitTesting(false)
-                KODEEdgeSwipeBackStrip(action: leaveChat)
+                KODEEdgeSwipeBackStrip(action: leaveChat) { value in
+                    withAnimation(value == 0 ? .spring(response: 0.28, dampingFraction: 0.86) : nil) {
+                        swipeBackOffset = value
+                    }
+                }
             }
         }
         .animation(KODEMotion.snap, value: model.composerMode)

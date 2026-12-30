@@ -902,10 +902,8 @@ extension AppModel {
     }
 
     func consumePendingNudge(for chatID: String) {
-        guard pendingNudgeChatIDs.contains(chatID) else { return }
+        // The burst already played when the Lightning arrived. Opening the chat only clears the badge.
         pendingNudgeChatIDs.remove(chatID)
-        guard let contact = contacts.first(where: { $0.id == chatID }) else { return }
-        playNudgeBurst(from: contact)
     }
 
     func handleIncomingNudge(from contact: Contact) {

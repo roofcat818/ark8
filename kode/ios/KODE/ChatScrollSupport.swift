@@ -310,6 +310,7 @@ struct ChatBottomPinModifier: ViewModifier {
         content
             .scrollPosition(id: $positionID, anchor: .bottom)
             .defaultScrollAnchor(.bottom)
+            .background(ChatFollowProbe(follow: $follow, pendingNew: $pendingNew))
             .task(id: lastID ?? "chat-empty") {
                 if follow || !pinReady {
                     await ChatScroll.pinAfterLayout(proxy, lastID: lastID)
@@ -335,16 +336,94 @@ struct ChatBottomPinModifier: ViewModifier {
                 positionID = lastID ?? ChatScroll.bottomID
                 ChatScroll.pin(proxy, lastID: lastID, animated: false)
             }
-            .onChange(of: positionID) { _, newID in
-                guard pinReady else { return }
-                let atBottom = newID == nil || newID == lastID || newID == ChatScroll.bottomID
-                if atBottom {
-                    follow = true
-                    pendingNew = 0
-                } else if newID != nil {
-                    follow = false
-                }
+    }
+}
+
+/// Tracks whether the chat is parked at the latest message. `scrollPosition` reports
+/// an earlier row even while the bottom anchor is visible, which used to clear follow
+/// and stop incoming messages from scrolling into view.
+private struct ChatFollowProbe: UIViewRepresentable {
+    @Binding var follow: Bool
+    @Binding var pendingNew: Int
+
+    func makeUIView(context: Context) -> ProbeView {
+        let view = ProbeView()
+        view.isUserInteractionEnabled = false
+        view.backgroundColor = .clear
+        view.follow = follow
+        view.onChange = { next in
+            if follow != next { follow = next }
+            if next { pendingNew = 0 }
+        }
+        return view
+    }
+
+    func updateUIView(_ uiView: ProbeView, context: Context) {
+        uiView.follow = follow
+        uiView.onChange = { next in
+            if follow != next { follow = next }
+            if next { pendingNew = 0 }
+        }
+        uiView.attach()
+    }
+
+    final class ProbeView: UIView {
+        var follow = true
+        var onChange: ((Bool) -> Void)?
+        private weak var scrollView: UIScrollView?
+        private var observations: [NSKeyValueObservation] = []
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            attach()
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            attach()
+        }
+
+        func attach() {
+            guard window != nil, let found = findScrollView() else { return }
+            if found !== scrollView {
+                scrollView = found
+                observations = [
+                    found.observe(\.contentOffset, options: [.new]) { [weak self] scroll, _ in
+                        self?.refresh(scroll)
+                    },
+                    found.observe(\.contentSize, options: [.new]) { [weak self] scroll, _ in
+                        self?.refresh(scroll)
+                    },
+                ]
             }
+            refresh(found)
+        }
+
+        private func refresh(_ scroll: UIScrollView) {
+            let inset = scroll.adjustedContentInset
+            let visibleBottom = scroll.contentOffset.y + scroll.bounds.height - inset.bottom
+            let distance = scroll.contentSize.height - visibleBottom
+            let next = distance <= 72
+            let userScrolling = scroll.isDragging || scroll.isDecelerating || scroll.isTracking
+            if userScrolling {
+                if follow != next {
+                    follow = next
+                    DispatchQueue.main.async { self.onChange?(next) }
+                }
+            } else if next, !follow {
+                follow = true
+                DispatchQueue.main.async { self.onChange?(true) }
+            }
+        }
+
+        private func findScrollView() -> UIScrollView? {
+            var node: UIView? = self
+            while let current = node {
+                if let scroll = current as? UIScrollView, scroll.bounds.height > 40 { return scroll }
+                node = current.superview
+            }
+            return nil
+        }
     }
 }
 

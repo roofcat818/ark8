@@ -419,6 +419,10 @@ struct SettingsHubView: View {
 
             VStack(spacing: 11) {
                 ProfileFaceToggle()
+                if let sparkChar = activeSpark, !OzelSparkPose.all(for: sparkChar).isEmpty {
+                    OzelPosePicker(character: sparkChar)
+                        .padding(.horizontal, 16)
+                }
                 if editingName {
                     HStack(spacing: 8) {
                         TextField("Nick", text: $nameDraft)
