@@ -187,11 +187,12 @@ struct MainTabView: View {
         return Button {
             KODEHaptics.selection()
             model.showFeedActivity = false
-            if on {
+            if index == 3 {
+                model.showWorldViewer = false
+                model.returnToAlanlarList()
+            } else if on {
                 if model.showWorldViewer {
                     model.showWorldViewer = false
-                } else if index == 3 {
-                    model.showsAlanList = true
                 } else {
                     model.scrollToTopTick += 1
                 }

@@ -109,28 +109,32 @@ export class CallRosterState {
     if (this.muted.has(identity) && tracks.some((track) => track.kind === "audio")) {
       return { ok: false, c: "muted" };
     }
-    const wantsVideo = tracks.some((track) => track.kind === "video" || track.kind === "screen");
-    if (wantsVideo && !participant.cameraOn && !participant.screenShare) {
-      const cameras = this.cameraCount();
-      if (cameras >= SIMULTANEOUS_CAMERAS_MAX) return { ok: false, c: "camera_limit" };
+    const wantsCamera = tracks.some((track) => track.kind === "video");
+    const wantsScreen = tracks.some((track) => track.kind === "screen");
+    if (wantsCamera && !participant.cameraOn && this.cameraCount() >= SIMULTANEOUS_CAMERAS_MAX) {
+      return { ok: false, c: "camera_limit" };
+    }
+    if (wantsScreen && !participant.screenShare && this.screenShareCount() >= 1) {
+      return { ok: false, c: "screen_limit" };
     }
     participant.tracks = tracks;
-    participant.cameraOn = tracks.some((track) => track.kind === "video");
-    participant.screenShare = tracks.some((track) => track.kind === "screen");
+    participant.cameraOn = wantsCamera;
+    participant.screenShare = wantsScreen;
     return { ok: true };
   }
 
   setCamera(identity: string, on: boolean, screenShare: boolean): { ok: true } | { ok: false; c: string } {
     const participant = this.touch(identity);
     if (!participant) return { ok: false, c: "not_in_room" };
-    const currently = participant.cameraOn || participant.screenShare;
-    const next = on || screenShare;
-    if (next && !currently && this.cameraCount() >= SIMULTANEOUS_CAMERAS_MAX) {
+    if (on && !participant.cameraOn && this.cameraCount() >= SIMULTANEOUS_CAMERAS_MAX) {
       return { ok: false, c: "camera_limit" };
+    }
+    if (screenShare && !participant.screenShare && this.screenShareCount() >= 1) {
+      return { ok: false, c: "screen_limit" };
     }
     participant.cameraOn = on;
     participant.screenShare = screenShare;
-    if (!next) {
+    if (!on && !screenShare) {
       participant.tracks = participant.tracks.filter((track) => track.kind === "audio");
     }
     return { ok: true };
@@ -139,7 +143,15 @@ export class CallRosterState {
   cameraCount(): number {
     let count = 0;
     for (const participant of this.participants.values()) {
-      if (participant.cameraOn || participant.screenShare) count += 1;
+      if (participant.cameraOn) count += 1;
+    }
+    return count;
+  }
+
+  screenShareCount(): number {
+    let count = 0;
+    for (const participant of this.participants.values()) {
+      if (participant.screenShare) count += 1;
     }
     return count;
   }

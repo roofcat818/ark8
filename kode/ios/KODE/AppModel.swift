@@ -65,6 +65,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         set { objectWillChange.send(); navigation.showsAlanList = newValue }
     }
     @Published var alanCreateRequest = 0
+    @Published var alanListResetTick = 0
     @Published var viewingAlanID: String?
     @Published var viewingAlanDetail = false
     @Published var scrollToTopTick = 0
@@ -137,6 +138,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var pendingAlanSettingsID: String?
     @Published var pendingSettingsRoute: String?
     @Published var remoteScreenShare = false
+    @Published var showAlanScreenViewer = false
+    @Published var alanScreenTabOpen = false
     @Published var remoteCallJPEG: Data?
     @Published var callPathStatus = ""
     @Published var remoteWebRTCVideo = false

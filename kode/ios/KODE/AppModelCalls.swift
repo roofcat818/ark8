@@ -359,6 +359,10 @@ extension AppModel {
             remoteScreenShare = false
             return
         }
+        guard activeCall != nil else {
+            toast = "Ekran paylaşımı için önce ses odasına katıl"
+            return
+        }
         if callScreenOn {
             Task { @MainActor in
                 if self.usingSFU {
@@ -378,8 +382,10 @@ extension AppModel {
         }
         Task { @MainActor in
             if self.usingSFU {
-                if let roster = self.sfuRoster, !roster.cameraSlotsFree {
-                    self.toast = "Aynı anda en fazla 4 kamera açılabilir"
+                if self.sfuRoster?.participants.contains(where: {
+                    $0.screenShare && $0.identity != self.localCallIdentity && $0.identity != self.kodeID
+                }) == true {
+                    self.toast = "Şu anda başka biri ekran paylaşıyor"
                     return
                 }
                 self.sfu.onBroadcastStopped = { [weak self] in
@@ -398,6 +404,10 @@ extension AppModel {
                 } else {
                     self.toast = "Ekran paylaşımı başlatılamadı"
                 }
+                return
+            }
+            if self.isAlanHangout || self.activeCall?.contactID.hasPrefix("g:") == true {
+                self.toast = "Ekran paylaşımı için ses odası bağlantısı gerekli"
                 return
             }
             self.webrtc.setCameraEnabled(false)
@@ -804,7 +814,16 @@ extension AppModel {
                 let remoteSharing = KODEFeatureFlags.screenSharingEnabled && snapshot.participants.contains {
                     $0.screenShare && $0.identity != self.localCallIdentity && $0.identity != self.kodeID
                 }
+                let shareStarted = remoteSharing && !self.remoteScreenShare
                 self.remoteScreenShare = remoteSharing
+                if shareStarted, self.isAlanHangout {
+                    self.alanScreenTabOpen = true
+                    self.showAlanScreenViewer = true
+                }
+                if !remoteSharing {
+                    self.showAlanScreenViewer = false
+                    self.alanScreenTabOpen = false
+                }
                 self.reconcileRemoteVideoWithRoster()
                 if SFUPullPlan.shouldRotateMediaKey(
                     contactID: self.callContactID ?? "",
@@ -1020,8 +1039,30 @@ extension AppModel {
         _ = contact
     }
 
-    var activeRemoteVideoTrack: RTCVideoTrack? { webrtcRemoteTrack }
+    var activeRemoteVideoTrack: RTCVideoTrack? { remoteScreenTrack ?? webrtcRemoteTrack }
     var activeLocalVideoTrack: RTCVideoTrack? { webrtcLocalTrack }
+
+    var remoteScreenSharerName: String {
+        if let sharer = sfuRoster?.participants.first(where: {
+            $0.screenShare && $0.identity != localCallIdentity && $0.identity != kodeID
+        }) {
+            return callDisplayName(for: sharer.identity)
+        }
+        return activeCall?.contactName ?? "Katılımcı"
+    }
+
+    var remoteScreenTrack: RTCVideoTrack? {
+        guard remoteScreenShare else { return nil }
+        if let sharer = sfuRoster?.participants.first(where: {
+            $0.screenShare && $0.identity != localCallIdentity && $0.identity != kodeID
+        }) {
+            let names = Set(sharer.tracks.filter { $0.kind == "screen" }.map(\.trackName))
+            if let match = groupRemoteVideoTracks.first(where: { names.contains($0.trackId) }) {
+                return match
+            }
+        }
+        return webrtcRemoteTrack ?? groupRemoteVideoTracks.first
+    }
 
     private func rosterConfirmsRemoteVideo() -> Bool {
         guard let roster = sfuRoster else { return false }
@@ -1261,6 +1302,8 @@ extension AppModel {
         callScreenOn = false
         noteScreenShareSession()
         remoteScreenShare = false
+        showAlanScreenViewer = false
+        alanScreenTabOpen = false
         mediaEpoch = 1
         sfuRoster = nil
         groupRemoteVideoTracks = []

@@ -133,6 +133,26 @@ extension AppModel {
         restoreVisibleChrome()
     }
 
+    /// Alanlar sekmesine her dokunuş, açık Alan veya oda ne olursa olsun listeye döner.
+    func returnToAlanlarList() {
+        pendingOpenAlanID = nil
+        pendingOpenRoomID = nil
+        viewingAlanDetail = false
+        alanScreenTabOpen = false
+        showAlanScreenViewer = false
+        showsAlanList = true
+        if alanMasaPresentation == .buyuk {
+            if isAlanHangout {
+                alanMasaPresentation = .kucuk
+            } else {
+                previewAlanMasaID = nil
+                alanMasaPresentation = .orta
+            }
+        }
+        alanListResetTick += 1
+        restoreVisibleChrome()
+    }
+
     func minimizeAlanMasa() {
         if isAlanHangout {
             alanMasaPresentation = .kucuk

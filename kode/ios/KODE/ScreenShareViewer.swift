@@ -1,17 +1,43 @@
 import SwiftUI
+import UIKit
 import WebRTC
+
+enum ScreenShareOrientation {
+    static var viewerOpen = false
+
+    static var mask: UIInterfaceOrientationMask {
+        viewerOpen ? .allButUpsideDown : [.portrait, .landscapeLeft, .landscapeRight]
+    }
+
+    static func setViewerOpen(_ open: Bool, landscape: Bool = false) {
+        viewerOpen = open
+        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
+        let orientations: UIInterfaceOrientationMask
+        if open {
+            orientations = landscape ? .landscape : .allButUpsideDown
+        } else {
+            orientations = .portrait
+        }
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientations))
+        scene.windows.first?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+    }
+}
 
 /// Full-screen pinch-to-zoom viewer for a shared screen so text stays crisp and readable.
 struct ScreenShareViewer: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
     let peerName: String
+    var embedded = false
     var onClose: (() -> Void)? = nil
+    var onExpand: (() -> Void)? = nil
+    private var managesOrientation: Bool { !embedded }
     @State private var scale: CGFloat = 1
     @State private var lastScale: CGFloat = 1
     @State private var offset: CGSize = .zero
     @State private var lastOffset: CGSize = .zero
     @State private var fill = false
+    @State private var landscape = false
 
     var body: some View {
         ZStack {
@@ -69,11 +95,11 @@ struct ScreenShareViewer: View {
                         HStack(spacing: 6) {
                             Image(systemName: "chevron.down")
                                 .font(.system(size: 12, weight: .bold))
-                            Text("Küçült")
+                            Text(embedded ? "Sohbet" : "Küçült")
                         }
                     }
                     .buttonStyle(KODEPillButtonStyle(role: .secondary))
-                    .accessibilityLabel("Ekran paylaşımını küçült")
+                    .accessibilityLabel(embedded ? "Sohbete dön" : "Ekran paylaşımını küçült")
 
                     Spacer(minLength: 6)
 
@@ -92,6 +118,23 @@ struct ScreenShareViewer: View {
                         }
                         .buttonStyle(KODEPillButtonStyle(role: .accentTint))
                         .accessibilityLabel("Yakınlaştırmayı sıfırla")
+                    }
+
+                    if managesOrientation {
+                        Button {
+                            landscape.toggle()
+                            ScreenShareOrientation.setViewerOpen(true, landscape: landscape)
+                        } label: {
+                            Text(landscape ? "Dikey" : "Yatay")
+                        }
+                        .buttonStyle(KODEPillButtonStyle(role: .secondary))
+                        .accessibilityLabel(landscape ? "Dikey görünüme geç" : "Yatay görünüme geç")
+                    }
+
+                    if embedded, let onExpand {
+                        Button("Tam ekran", action: onExpand)
+                            .buttonStyle(KODEPillButtonStyle(role: .accentTint))
+                            .accessibilityLabel("Paylaşılan ekranı tam ekran aç")
                     }
 
                     Button {
@@ -123,7 +166,7 @@ struct ScreenShareViewer: View {
                 Spacer()
 
                 HStack(alignment: .bottom) {
-                    Text("Yakınlaştırmak için çift dokun")
+                    Text("Yakınlaştırmak için çift dokun veya sıkıştır")
                         .font(KODEType.micro)
                         .foregroundStyle(model.palette.secondary)
                         .padding(.horizontal, 10)
@@ -138,6 +181,17 @@ struct ScreenShareViewer: View {
             }
         }
         .accessibilityIdentifier("screenshare.viewer")
+        .onAppear {
+            if managesOrientation {
+                ScreenShareOrientation.setViewerOpen(true, landscape: landscape)
+            }
+        }
+        .onDisappear {
+            if managesOrientation {
+                ScreenShareOrientation.setViewerOpen(false)
+            }
+        }
+        .statusBarHidden(!embedded)
     }
 
     private func resetZoom() {
@@ -153,11 +207,17 @@ struct ScreenShareViewer: View {
 
     @ViewBuilder
     private var screenStage: some View {
-        if let track = model.activeRemoteVideoTrack {
+        if let track = model.remoteScreenTrack ?? model.activeRemoteVideoTrack {
             ScreenShareVideoView(track: track, fill: fill)
                 .ignoresSafeArea()
         } else {
-            Color(hex: "05080F")
+            VStack(spacing: 10) {
+                ProgressView()
+                    .tint(.white)
+                Text("Paylaşılan ekran bağlanıyor")
+                    .font(KODEType.micro.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.8))
+            }
         }
     }
 

@@ -411,7 +411,7 @@ struct VoiceCallView: View {
 
     var body: some View {
         let contact = model.contacts.first(where: { $0.id == call.contactID })
-        let remoteScreenActive = KODEFeatureFlags.screenSharingEnabled && model.remoteScreenShare && model.activeRemoteVideoTrack != nil
+        let remoteScreenActive = KODEFeatureFlags.screenSharingEnabled && model.remoteScreenShare && model.remoteScreenTrack != nil
         let remoteCameraActive = (model.remoteWebRTCVideo && !remoteScreenActive) || model.remoteCallJPEG != nil
         let videoActive = remoteCameraActive
         let groupCall = call.contactID.hasPrefix("g:")
@@ -615,7 +615,7 @@ struct VoiceCallView: View {
                 .allowsHitTesting(false)
             }
 
-            if remoteScreenActive, let screenTrack = model.activeRemoteVideoTrack {
+            if remoteScreenActive, let screenTrack = model.remoteScreenTrack {
                 VStack {
                     Spacer()
                     HStack {

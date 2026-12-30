@@ -61,16 +61,21 @@ struct AlanCanliSahneView: View {
             } else if let alan, let room {
                 VStack(spacing: 0) {
                     KozSegmented(
-                        items: [
-                            KozSegmentItem(id: true, title: "Alanlarım", icon: "hexagon", badge: model.showsAlanList ? 0 : max(0, model.alanUnreadTotal - model.alanUnreadCount(alan))),
-                            KozSegmentItem(id: false, title: segmentAlan(alan).name, icon: "text.bubble", isNew: showsNewBadge(segmentAlan(alan)))
-                        ],
+                        items: alanSegmentItems(alan),
                         selection: segmentSelection
                     )
                     .padding(.horizontal, 16)
                     .padding(.top, 6)
                     .padding(.bottom, 8)
-                    if model.showsAlanList {
+                    if model.alanScreenTabOpen, model.remoteScreenShare, model.isAlanHangout {
+                        ScreenShareViewer(
+                            peerName: model.remoteScreenSharerName,
+                            embedded: true,
+                            onClose: { model.alanScreenTabOpen = false },
+                            onExpand: { model.showAlanScreenViewer = true }
+                        )
+                        .environmentObject(model)
+                    } else if model.showsAlanList {
                         alanlarimList
                     } else {
                         sahne(alan: alan, room: room)
@@ -104,6 +109,17 @@ struct AlanCanliSahneView: View {
         }
         .onChange(of: model.alanCreateRequest) { _, _ in showCreate = true }
         .onChange(of: model.showsAlanList) { _, _ in KODEKeyboard.dismiss() }
+        .onChange(of: model.alanListResetTick) { _, _ in
+            showSettings = false
+            showMembers = false
+            showRooms = false
+            showInvite = false
+            showOverview = false
+            showCreate = false
+            showJoin = false
+            showAddRoom = false
+            KODEKeyboard.dismiss()
+        }
         .onChange(of: model.pendingOpenAlanID) { _, id in
             if let id { selectedAlanID = id }
         }
@@ -195,10 +211,31 @@ struct AlanCanliSahneView: View {
         model.latestAlanIsNew && model.latestAlanID == item.id
     }
 
-    private var segmentSelection: Binding<Bool> {
+    private func alanSegmentItems(_ alan: KodeAlan) -> [KozSegmentItem<String>] {
+        var items = [
+            KozSegmentItem(id: "list", title: "Alanlarım", icon: "hexagon", badge: model.showsAlanList ? 0 : max(0, model.alanUnreadTotal - model.alanUnreadCount(alan))),
+            KozSegmentItem(id: "alan", title: segmentAlan(alan).name, icon: "text.bubble", isNew: showsNewBadge(segmentAlan(alan)))
+        ]
+        if KODEFeatureFlags.screenSharingEnabled, model.remoteScreenShare, model.isAlanHangout {
+            items.append(KozSegmentItem(id: "screen", title: "Ekran", icon: "rectangle.on.rectangle"))
+        }
+        return items
+    }
+
+    private var segmentSelection: Binding<String> {
         Binding(
-            get: { model.showsAlanList },
-            set: { list in
+            get: {
+                if model.alanScreenTabOpen, model.remoteScreenShare, model.isAlanHangout { return "screen" }
+                return model.showsAlanList ? "list" : "alan"
+            },
+            set: { tab in
+                if tab == "screen" {
+                    model.alanScreenTabOpen = true
+                    model.showsAlanList = false
+                    return
+                }
+                model.alanScreenTabOpen = false
+                let list = tab == "list"
                 if !list, model.showsAlanList, let chosen = model.alanSelectorAlan {
                     if selectedAlanID != chosen.id {
                         selectedAlanID = chosen.id
@@ -723,17 +760,33 @@ struct CanliMasaOrtaCard: View {
     }
 
     private var sahneSlot: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "rectangle.on.rectangle")
-            Text(KODEFeatureFlags.screenSharingEnabled ? "Sahne · Ekran Paylaşımı" : "Sahne · yakında")
+        Button {
+            if model.remoteScreenShare {
+                model.alanScreenTabOpen = true
+                model.showAlanScreenViewer = true
+            } else {
+                model.toggleCallScreenShare()
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: model.callScreenOn || model.remoteScreenShare ? "rectangle.on.rectangle.fill" : "rectangle.on.rectangle")
+                Text(sahneSlotTitle)
+            }
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(model.remoteScreenShare ? Color.black : AlanSahneTheme.text)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+            .background(model.remoteScreenShare ? AlanSahneTheme.accent : AlanSahneTheme.elevated)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
-        .font(.caption2.weight(.semibold))
-        .foregroundStyle(AlanSahneTheme.secondary)
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 8)
-        .background(AlanSahneTheme.elevated)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .opacity(KODEFeatureFlags.screenSharingEnabled ? 1 : 0.7)
+        .buttonStyle(.plain)
+        .accessibilityLabel(sahneSlotTitle)
+    }
+
+    private var sahneSlotTitle: String {
+        if model.callScreenOn { return "Ekran paylaşılıyor · Durdur" }
+        if model.remoteScreenShare { return "\(model.remoteScreenSharerName) ekranını paylaşıyor" }
+        return "Ekran paylaş"
     }
 }
 
@@ -1053,6 +1106,9 @@ struct MasaLiveControls: View {
                     icon: model.callCameraOn ? .camera : .cameraOff,
                     active: model.callCameraOn
                 ) { model.toggleCallCamera() }
+                if KODEFeatureFlags.screenSharingEnabled {
+                    alanScreenShareLabeledButton
+                }
                 labeledButton(
                     title: "Masadan Ayrıl",
                     icon: .leave,
@@ -1074,6 +1130,9 @@ struct MasaLiveControls: View {
             }
             compactButton(icon: model.callCameraOn ? .camera : .cameraOff, label: "Kamera") {
                 model.toggleCallCamera()
+            }
+            if KODEFeatureFlags.screenSharingEnabled {
+                alanScreenShareCompactButton
             }
             compactButton(icon: .leave, label: "Masadan Ayrıl", destructive: true) {
                 model.endCall()
@@ -1101,11 +1160,74 @@ struct MasaLiveControls: View {
             compactButton(icon: model.callCameraOn ? .camera : .cameraOff, label: "Kamera") {
                 model.toggleCallCamera()
             }
+            if KODEFeatureFlags.screenSharingEnabled {
+                alanScreenShareCompactButton
+            }
             compactButton(icon: "arrow.up.left.and.arrow.down.right", label: "Büyüt") {
                 model.expandAlanMasa()
             }
             compactButton(icon: .leave, label: "Ayrıl", destructive: true) {
                 model.endCall()
+            }
+        }
+    }
+
+    private var alanScreenShareLabeledButton: some View {
+        let active = model.callScreenOn || model.remoteScreenShare
+        let title = model.callScreenOn ? "Paylaşımı durdur" : (model.remoteScreenShare ? "Ekranı izle" : "Ekran paylaş")
+        return ZStack {
+            Button {
+                if model.remoteScreenShare {
+                    model.alanScreenTabOpen = true
+                    model.showAlanScreenViewer = true
+                } else {
+                    model.toggleCallScreenShare()
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: active ? "rectangle.on.rectangle.fill" : "rectangle.on.rectangle")
+                    Text(title)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(active ? Color.black : AlanSahneTheme.text)
+                .frame(maxWidth: .infinity, minHeight: 40)
+                .background(active ? AlanSahneTheme.accent : AlanSahneTheme.elevated)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(AlanSahneTheme.hairline, lineWidth: active ? 0 : 1)
+                )
+            }
+            .buttonStyle(.plain)
+            if model.callScreenOn {
+                BroadcastPickerButton()
+                    .frame(maxWidth: .infinity, minHeight: 40)
+                    .opacity(0.02)
+            }
+        }
+    }
+
+    private var alanScreenShareCompactButton: some View {
+        ZStack {
+            compactButton(
+                icon: model.callScreenOn || model.remoteScreenShare ? "rectangle.on.rectangle.fill" : "rectangle.on.rectangle",
+                label: model.callScreenOn ? "Durdur" : (model.remoteScreenShare ? "İzle" : "Ekran")
+            ) {
+                if model.callScreenOn {
+                    model.toggleCallScreenShare()
+                } else if model.remoteScreenShare {
+                    model.alanScreenTabOpen = true
+                    model.showAlanScreenViewer = true
+                } else {
+                    model.toggleCallScreenShare()
+                }
+            }
+            if model.callScreenOn {
+                BroadcastPickerButton()
+                    .frame(width: 44, height: 40)
+                    .opacity(0.02)
             }
         }
     }
@@ -1180,6 +1302,20 @@ struct MiniMasaBar: View {
                             .lineLimit(1)
                     }
                     Spacer(minLength: 8)
+                    if model.remoteScreenShare {
+                        Button("Ekran") {
+                            model.selectedTab = 3
+                            model.showsAlanList = false
+                            model.alanScreenTabOpen = true
+                            model.showAlanScreenViewer = true
+                        }
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Color.black)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(AlanSahneTheme.accent)
+                        .clipShape(Capsule())
+                    }
                 }
                 MasaLiveControls(style: .compact)
             }

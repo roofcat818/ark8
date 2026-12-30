@@ -37,6 +37,8 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
     private var sessionId = ""
     private var localIdentity = ""
     private var pulled = Set<String>()
+    private var pullQueued = false
+    private var latestRoster: SFURosterSnapshot?
     private(set) var pushedTrackCount = 0
     var pulledTrackCount: Int { pulled.count }
     var sessionReady: Bool { !sessionId.isEmpty && peer != nil }
@@ -235,7 +237,15 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
             startScreenTrack()
             startScreenCapture()
             screenEnabled = true
-            try? await publishLocalTracks()
+            do {
+                try await publishLocalTracks()
+            } catch {
+                stopScreenCapture()
+                screenEnabled = false
+                videoTrack?.isEnabled = false
+                _ = await SFUClient.setCamera(room: room, on: false, screenShare: false)
+                return false
+            }
             attachSenderCryptors()
             return e2eeReady
         }
@@ -346,15 +356,27 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
                     await MainActor.run { self.onRoster?(snapshot) }
                     await self.pullMissing(snapshot)
                 }
-                try? await Task.sleep(nanoseconds: 4_000_000_000)
+                let sharing = self.screenEnabled || (self.latestRoster?.participants.contains(where: \.screenShare) ?? false)
+                try? await Task.sleep(nanoseconds: sharing ? 1_000_000_000 : 4_000_000_000)
             }
         }
     }
 
     private func pullMissing(_ snapshot: SFURosterSnapshot) async {
-        guard let peer, !sessionId.isEmpty, !mutating else { return }
+        latestRoster = snapshot
+        guard let peer, !sessionId.isEmpty else { return }
+        if mutating {
+            pullQueued = true
+            return
+        }
         mutating = true
-        defer { mutating = false }
+        defer {
+            mutating = false
+            if pullQueued, let queued = latestRoster {
+                pullQueued = false
+                Task { await self.pullMissing(queued) }
+            }
+        }
         let departed = SFUPullPlan.tracksToClose(snapshot: snapshot, localIdentity: localIdentity, alreadyPulled: pulled)
         if !departed.isEmpty {
             _ = await SFUClient.closeTracks(
@@ -496,8 +518,8 @@ final class SFUCallEngine: NSObject, RTCPeerConnectionDelegate {
 
     private func startScreenTrack() {
         guard let peer else { return }
-        if videoTrack == nil {
-            let source = Self.factory.videoSource()
+        if videoTrack == nil || videoTrack?.trackId != "kode-screen" {
+            let source = videoSource ?? Self.factory.videoSource()
             let track = Self.factory.videoTrack(with: source, trackId: "kode-screen")
             let videoInit = RTCRtpTransceiverInit()
             videoInit.direction = .sendOnly

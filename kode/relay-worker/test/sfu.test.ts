@@ -146,7 +146,7 @@ describe("roster summary", () => {
 });
 
 describe("call roster limits", () => {
-  it("caps a room at 8 participants and 4 cameras including screen share", () => {
+  it("caps a room at 8 participants and 4 cameras, and keeps one screen share available", () => {
     const roster = new CallRosterState(ROOM);
     for (let i = 0; i < VOICE_PARTICIPANTS_MAX; i++) {
       const joined = roster.join(`id-${i}`, `sess-${i}`);
@@ -158,10 +158,13 @@ describe("call roster limits", () => {
     for (let i = 0; i < SIMULTANEOUS_CAMERAS_MAX; i++) {
       expect(roster.setCamera(`id-${i}`, true, false).ok).toBe(true);
     }
-    expect(roster.setCamera("id-4", false, true)).toEqual({ ok: false, c: "camera_limit" });
-    expect(roster.cameraCount()).toBe(4);
-    roster.leave("id-0");
+    expect(roster.setCamera("id-4", true, false)).toEqual({ ok: false, c: "camera_limit" });
     expect(roster.setCamera("id-4", false, true).ok).toBe(true);
+    expect(roster.setCamera("id-5", false, true)).toEqual({ ok: false, c: "screen_limit" });
+    expect(roster.cameraCount()).toBe(4);
+    expect(roster.screenShareCount()).toBe(1);
+    roster.leave("id-4");
+    expect(roster.setCamera("id-5", false, true).ok).toBe(true);
     expect(roster.snapshot().participants).toHaveLength(VOICE_PARTICIPANTS_MAX - 1);
   });
 });

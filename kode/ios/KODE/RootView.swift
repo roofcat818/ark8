@@ -168,6 +168,12 @@ struct RootView: View {
         } message: {
             Text("KODE şifreli arama için mikrofon izni gerekli. Ayarlar’dan mikrofonu açabilirsiniz.")
         }
+        .fullScreenCover(isPresented: $model.showAlanScreenViewer) {
+            ScreenShareViewer(peerName: model.remoteScreenSharerName) {
+                model.showAlanScreenViewer = false
+            }
+            .environmentObject(model)
+        }
         .fullScreenCover(item: Binding(
             get: { (model.callMinimized || model.isAlanHangout) ? nil : model.activeCall },
             set: { newValue in
