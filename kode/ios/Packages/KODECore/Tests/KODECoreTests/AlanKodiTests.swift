@@ -66,10 +66,11 @@ final class AlanKodiTests: XCTestCase {
     }
 
     func testKodiCardRequiresStaffOrLocalWelcome() {
-        XCTAssertTrue(AlanKodi.showsCard(senderID: AlanKodi.memberID, claimedKodi: true, senderIsStaff: false))
-        XCTAssertTrue(AlanKodi.showsCard(senderID: "admin-1", claimedKodi: true, senderIsStaff: true))
-        XCTAssertFalse(AlanKodi.showsCard(senderID: "member-1", claimedKodi: true, senderIsStaff: false))
-        XCTAssertFalse(AlanKodi.showsCard(senderID: "admin-1", claimedKodi: false, senderIsStaff: true))
+        XCTAssertTrue(AlanKodi.showsCard(localOnly: true, claimedKodi: true, senderIsStaff: false))
+        XCTAssertFalse(AlanKodi.showsCard(localOnly: false, claimedKodi: true, senderIsStaff: false))
+        XCTAssertTrue(AlanKodi.showsCard(localOnly: false, claimedKodi: true, senderIsStaff: true))
+        XCTAssertFalse(AlanKodi.showsCard(localOnly: false, claimedKodi: false, senderIsStaff: true))
+        XCTAssertTrue(AlanKodi.claimsKodi(kind: "text", senderID: AlanKodi.memberID, claimedKodi: false))
     }
 
     func testWelcomeUsesNameAndAdminTextWins() {

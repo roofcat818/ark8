@@ -2354,6 +2354,12 @@ extension AppModel {
         }
         if kind == "edit", let targetID = targetID ?? Optional(messageID) {
             if let idx = messages.firstIndex(where: { $0.id == (targetID) }) {
+                if let alanID = CallChrome.alanRoomIDs(from: threadID)?.alanID,
+                   let alan = alanlar.first(where: { $0.id == alanID }),
+                   showsAlanKodiCard(messages[idx], alan: alan) {
+                    let stamp = createdAt ?? messages[idx].createdAt.timeIntervalSince1970
+                    guard alanKodiWireAllowed(senderID: senderID, signature: signature, members: members, messageID: messageID, senderName: senderName, text: text, createdAt: stamp, replyTo: replyTo, kind: kind, staffOnly: true) else { return }
+                }
                 messages[idx].text = text
                 messages[idx].payloadJSON = "{\"edited\":true}"
                 persist()
@@ -2386,7 +2392,10 @@ extension AppModel {
         }
         let stamp = createdAt ?? Date().timeIntervalSince1970
         let created = Date(timeIntervalSince1970: stamp)
-        if let senderID, let signature, let pub = members.first(where: { $0.id == senderID })?.signingPub {
+        if CallChrome.alanRoomIDs(from: threadID) != nil,
+           AlanKodi.claimsKodi(kind: kind, senderID: senderID, claimedKodi: claimedKodi) {
+            guard alanKodiWireAllowed(senderID: senderID, signature: signature, members: members, messageID: messageID, senderName: senderName, text: text, createdAt: stamp, replyTo: replyTo, kind: kind) else { return }
+        } else if let senderID, let signature, let pub = members.first(where: { $0.id == senderID })?.signingPub {
             let item = SignedHistoryItem(messageID: messageID, senderID: senderID, senderName: senderName, text: text, createdAt: stamp, replyTo: replyTo, kind: kind ?? "text", signature: signature)
             guard RoomHistoryAuth.verifyMessage(item, senderPublicKey: pub) else { return }
         }

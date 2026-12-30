@@ -21,6 +21,23 @@ struct AlanKodiSavedItem: Identifiable, Codable, Equatable {
     var savedAt: Date
 }
 
+struct AlanKodiResult: Equatable {
+    enum Audience: Equatable {
+        case publicPosted
+        case publicPending
+        case privateOnly
+        case failed
+    }
+
+    var text: String
+    var audience: Audience
+
+    static func publicPosted(_ text: String) -> AlanKodiResult { AlanKodiResult(text: text, audience: .publicPosted) }
+    static func publicPending(_ text: String) -> AlanKodiResult { AlanKodiResult(text: text, audience: .publicPending) }
+    static func `private`(_ text: String) -> AlanKodiResult { AlanKodiResult(text: text, audience: .privateOnly) }
+    static func failed(_ text: String) -> AlanKodiResult { AlanKodiResult(text: text, audience: .failed) }
+}
+
 extension AppModel {
     func alanKodiEnabled(_ alanID: String) -> Bool {
         alanKodiOn[alanID] == true
@@ -39,10 +56,31 @@ extension AppModel {
     }
 
     func showsAlanKodiCard(_ message: ChatMessage, alan: KodeAlan) -> Bool {
-        let meta = message.payloadJSON.flatMap { $0.data(using: .utf8) }.flatMap { try? JSONDecoder().decode(GroupSenderMeta.self, from: $0) }
-        let senderID = meta?.senderID ?? ""
-        let staff = alan.members.first(where: { $0.id == senderID })?.role.canModerateAlan == true
-        return AlanKodi.showsCard(senderID: senderID, claimedKodi: meta?.alanKodi == true, senderIsStaff: staff)
+        let meta = alanKodiMeta(message)
+        let local = meta?.kodiScope == "welcome" || meta?.kodiScope == "private"
+        let staff = alan.members.first(where: { $0.id == (meta?.senderID ?? "") })?.role.canModerateAlan == true
+        return AlanKodi.showsCard(localOnly: local, claimedKodi: meta?.alanKodi == true, senderIsStaff: staff)
+    }
+
+    func alanKodiWireAllowed(
+        senderID: String?,
+        signature: Data?,
+        members: [GroupMember],
+        messageID: String,
+        senderName: String,
+        text: String,
+        createdAt: Double,
+        replyTo: String?,
+        kind: String?,
+        staffOnly: Bool = false
+    ) -> Bool {
+        guard let senderID, senderID != AlanKodi.memberID, !senderID.isEmpty else { return false }
+        guard let signature, !signature.isEmpty else { return false }
+        guard let member = members.first(where: { $0.id == senderID }),
+              let pub = member.signingPub else { return false }
+        if staffOnly, !member.role.canModerateAlan { return false }
+        let item = SignedHistoryItem(messageID: messageID, senderID: senderID, senderName: senderName, text: text, createdAt: createdAt, replyTo: replyTo, kind: kind ?? "text", signature: signature)
+        return RoomHistoryAuth.verifyMessage(item, senderPublicKey: pub)
     }
 
     func alanKodiMeta(_ message: ChatMessage) -> GroupSenderMeta? {
@@ -203,85 +241,114 @@ extension AppModel {
     }
 
     func runAlanKodi(_ raw: String, alan: KodeAlan, room: KodeAlanRoom? = nil) async -> String {
-        guard canRunAlanKodi(alan) else { return "Alan Kodi bu Alan'da kapalı." }
+        await alanKodiRun(raw, alan: alan, room: room).text
+    }
+
+    func alanKodiRun(_ raw: String, alan: KodeAlan, room: KodeAlanRoom? = nil) async -> AlanKodiResult {
+        guard canRunAlanKodi(alan) else { return .failed("Alan Kodi bu Alan'da kapalı.") }
         let command = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         let parsed = AlanKodi.parse(command)
         if parsed != .unknown, let spec = AlanKodi.spec(for: command), !AlanKodi.allowed(spec, access: alanKodiAccess(alan)) {
-            let reply = "Bu komut yalnızca yönetici ve moderatör içindir."
-            rememberAlanKodi(command, reply: reply, alanID: alan.id)
-            return reply
+            let result = AlanKodiResult.failed("Bu komut yalnızca yönetici ve moderatör içindir.")
+            rememberAlanKodi(command, reply: result.text, alanID: alan.id)
+            return result
         }
         if case .welcomeSet = parsed, !alan.canAdminister(kodeID) {
-            let reply = "Karşılamayı yalnızca yönetici değiştirir."
-            rememberAlanKodi(command, reply: reply, alanID: alan.id)
-            return reply
+            let result = AlanKodiResult.failed("Karşılamayı yalnızca yönetici değiştirir.")
+            rememberAlanKodi(command, reply: result.text, alanID: alan.id)
+            return result
         }
         if case .rules(let text) = parsed, !text.isEmpty, !alan.canAdminister(kodeID) {
-            let reply = "Kuralları yalnızca yönetici koyar."
-            rememberAlanKodi(command, reply: reply, alanID: alan.id)
-            return reply
+            let result = AlanKodiResult.failed("Kuralları yalnızca yönetici koyar.")
+            rememberAlanKodi(command, reply: result.text, alanID: alan.id)
+            return result
         }
-        let reply: String
+        let result: AlanKodiResult
         switch parsed {
         case .help:
-            reply = AlanKodi.helpText(access: alanKodiAccess(alan))
+            result = .private(AlanKodi.helpText(access: alanKodiAccess(alan)))
         case .welcomeShow:
-            reply = "Karşılama: \(alanKodiWelcome(alan.id))"
+            result = .private("Karşılama: \(alanKodiWelcome(alan.id))")
         case .welcomeSet(let text):
-            reply = await setAlanKodiWelcome(text, alan: alan)
+            result = alanKodiStatus(await setAlanKodiWelcome(text, alan: alan), ok: "Karşılama kaydedildi:")
         case .members:
-            reply = alanMemberList(alan)
+            result = .private(alanMemberList(alan))
         case .online:
-            reply = await alanOnlineList(alan)
+            result = .private(await alanOnlineList(alan))
         case .invite:
-            reply = alanInviteReply(alan)
+            let reply = alanInviteReply(alan)
+            result = reply.hasPrefix("Davet kodu:") ? .private(reply) : .failed(reply)
         case .announce(let text):
-            reply = announceWithAlanKodi(text, alan: alan, room: room)
+            let reply = announceWithAlanKodi(text, alan: alan, room: room)
+            result = reply == "Duyuru odaya yazıldı." ? .publicPosted(reply) : .failed(reply)
         case .kick(let name):
-            reply = kickWithAlanKodi(name, alan: alan)
+            let reply = kickWithAlanKodi(name, alan: alan)
+            result = reply.hasSuffix("Alan'dan çıkarıldı.") ? .private(reply) : .failed(reply)
         case .mute(let name):
-            reply = await muteWithAlanKodi(name, alan: alan)
+            let reply = await muteWithAlanKodi(name, alan: alan)
+            result = reply.contains("dakika susturuldu.") ? .private(reply) : .failed(reply)
         case .warn(let name):
-            reply = warnWithAlanKodi(name, alan: alan, room: room)
+            let reply = warnWithAlanKodi(name, alan: alan, room: room)
+            result = reply == "Uyarı odaya yazıldı." ? .publicPosted(reply) : .failed(reply)
         case .ban(let name):
-            reply = await moderateAlanKodi(name, alan: alan, action: "ban")
+            let reply = await moderateAlanKodi(name, alan: alan, action: "ban")
+            result = reply.hasSuffix("yasaklandı.") ? .private(reply) : .failed(reply)
         case .unban(let token):
-            reply = await unbanWithAlanKodi(token, alan: alan)
+            let reply = await unbanWithAlanKodi(token, alan: alan)
+            result = reply == "Yasak kaldırıldı." ? .private(reply) : .failed(reply)
         case .bans:
-            reply = banListReply(alan)
+            let reply = banListReply(alan)
+            result = reply == "Bu komut yalnızca yönetici ve moderatör içindir." ? .failed(reply) : .private(reply)
         case .poll(let raw):
-            reply = pollWithAlanKodi(raw, alan: alan, room: room)
+            let reply = pollWithAlanKodi(raw, alan: alan, room: room)
+            result = reply.hasPrefix("Anket açıldı:") ? .publicPending(reply) : .failed(reply)
         case .save(let text):
-            reply = saveAlanKodiItem(text, alanID: alan.id)
+            let reply = saveAlanKodiItem(text, alanID: alan.id)
+            result = reply.hasPrefix("Kaydedildi.") ? .private(reply) : .failed(reply)
         case .saved:
-            reply = savedAlanKodiReply(alan.id)
+            result = .private(savedAlanKodiReply(alan.id))
         case .deleteSaved(let token):
-            reply = deleteAlanKodiItem(token, alanID: alan.id)
+            let reply = deleteAlanKodiItem(token, alanID: alan.id)
+            result = reply == "Kayıt silindi." ? .private(reply) : .failed(reply)
         case .giveaway(let prize):
-            reply = await startAlanGiveaway(prize, alan: alan)
+            let reply = await startAlanGiveaway(prize, alan: alan)
+            result = reply == "Çekiliş başladı." ? .publicPosted(reply) : .failed(reply)
         case .giveawayEnd:
-            reply = await finishAlanGiveaway(alan)
+            let reply = await finishAlanGiveaway(alan)
+            result = reply.hasPrefix("Kazanan:") ? .publicPosted(reply) : .failed(reply)
         case .event(let raw):
-            reply = await scheduleAlanEvent(raw, alan: alan)
+            let reply = await scheduleAlanEvent(raw, alan: alan)
+            result = reply == "Hatırlatma kuruldu." ? .publicPending(reply) : .failed(reply)
         case .level:
-            reply = alanLevelReply(alan)
+            result = .private(alanLevelReply(alan))
         case .leaderboard:
-            reply = alanLeaderboardReply(alan)
+            result = .private(alanLeaderboardReply(alan))
         case .rules(let text):
-            reply = text.isEmpty ? alanRulesReply(alan) : await setAlanRules(text, alan: alan)
+            if text.isEmpty {
+                result = .private(alanRulesReply(alan))
+            } else {
+                let reply = await setAlanRules(text, alan: alan)
+                let ok = reply == "Kural kapısı kapandı." || reply.hasPrefix("Yeni üyeler")
+                result = ok ? .publicPending(reply) : .failed(reply)
+            }
         case .autoReply(let raw):
-            reply = await setAlanAutoReply(raw, alan: alan)
+            result = alanKodiStatus(await setAlanAutoReply(raw, alan: alan), ok: "Otomatik yanıt kaydedildi")
         case .autoReplies:
-            reply = alanAutoReplyList(alan)
+            result = .private(alanAutoReplyList(alan))
         case .autoReplyDelete(let trigger):
-            reply = await deleteAlanAutoReply(trigger, alan: alan)
+            result = alanKodiStatus(await deleteAlanAutoReply(trigger, alan: alan), ok: "Otomatik yanıt silindi")
         case .filter(let raw):
-            reply = await setAlanFilter(raw, alan: alan)
+            let reply = await setAlanFilter(raw, alan: alan)
+            result = (reply.hasPrefix("Filtre açık") || reply == "Filtre kapalı.") ? .private(reply) : .failed(reply)
         case .unknown:
-            reply = "Bu komutu bilmiyorum. /yardim seç."
+            result = .failed("Bu komutu bilmiyorum. /yardim seç.")
         }
-        rememberAlanKodi(command, reply: reply, alanID: alan.id)
-        return reply
+        rememberAlanKodi(command, reply: result.text, alanID: alan.id)
+        return result
+    }
+
+    private func alanKodiStatus(_ reply: String, ok: String) -> AlanKodiResult {
+        reply.hasPrefix(ok) || reply.contains(ok) ? .private(reply) : .failed(reply)
     }
 
     /// Composer send. Returns true when the draft was consumed.
@@ -302,33 +369,20 @@ extension AppModel {
             }
             return false
         }
-        let reply = await runAlanKodi(trimmed, alan: alan, room: room)
-        if AlanKodi.isPublic(parsed), !alanKodiFailed(reply) {
-            if case .announce = parsed {
-                // announce already posted a Kodi card
-            } else if case .warn = parsed {
-                // warn already posted a Kodi card
-            } else if case .giveaway = parsed {
-                // giveaway already posted a Kodi card
-            } else if case .giveawayEnd = parsed {
-                // draw already posted a Kodi card
-            } else if case .poll = parsed {
-                postLocalOrPublicKodi(reply, alan: alan, room: room, publicRoom: true)
-            } else if case .event = parsed {
-                sendAlanKodiAnnouncement(reply, alan: alan, room: room)
-            } else if case .rules = parsed {
-                sendAlanKodiAnnouncement(reply, alan: alan, room: alan.chatRooms.first ?? room)
+        let result = await alanKodiRun(trimmed, alan: alan, room: room)
+        switch result.audience {
+        case .publicPosted:
+            break
+        case .publicPending:
+            if case .rules = parsed {
+                sendAlanKodiAnnouncement(result.text, alan: alan, room: alan.chatRooms.first ?? room)
+            } else {
+                sendAlanKodiAnnouncement(result.text, alan: alan, room: room)
             }
-        } else {
-            postLocalOrPublicKodi(reply, alan: alan, room: room, publicRoom: false)
+        case .privateOnly, .failed:
+            insertPrivateAlanKodi(result.text, alan: alan, room: room)
         }
         return true
-    }
-
-    private func alanKodiFailed(_ reply: String) -> Bool {
-        let folded = reply.lowercased()
-        let needles = ["kullanım:", "bilmiyorum", "bulunamadı", "uygulanamadı", "kaydedilemedi", "kaldırılamadı", "kurulamadı", "yazılamadı", "geçersiz", "bu adda", "bu numarada", "yalnızca", "kapalı", "değiştirir", "koyar"]
-        return needles.contains { folded.contains($0) }
     }
 
     private func alanRulesReply(_ alan: KodeAlan) -> String {

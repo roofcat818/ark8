@@ -1,4 +1,5 @@
 import XCTest
+import CryptoKit
 @testable import KODE
 import KODECore
 
@@ -118,11 +119,95 @@ final class AlanKodiChatTests: XCTestCase {
         model.alanKodiOn[alan.id] = true
         let reply = await model.runAlanKodi("/at Kaan", alan: alan, room: room)
         XCTAssertTrue(reply.contains("yönetici") || reply.contains("moderatör"))
+        let typed = await model.alanKodiRun("/at Kaan", alan: alan, room: room)
+        XCTAssertEqual(typed.audience, .failed)
         XCTAssertEqual(model.alanlar[0].members.count, 2)
 
         let consumed = await model.submitAlanRoomComposer("/gorevler", alan: alan, room: room, replyTo: nil)
         XCTAssertFalse(consumed)
         XCTAssertEqual(model.alanKodiComposerHint, AlanKodi.unknownHint)
         XCTAssertFalse(model.messages.contains(where: { $0.text == "/gorevler" }))
+    }
+
+    @MainActor
+    func testRulesTextWithOnlyAndClosedStaysPrivateNotFailed() async {
+        let model = AppModel()
+        let room = KodeAlanRoom(id: "room-genel", name: "Sohbet", kind: "text")
+        let alan = KodeAlan(
+            id: "alan-kodi-rules",
+            name: "Kıyı Alanı",
+            key: Data(repeating: 5, count: 32),
+            inviteCode: "kiyi",
+            members: [GroupMember(id: model.kodeID, role: .member, displayName: "Deniz", signingPub: model.identity.publicIdentity.signing)],
+            rooms: [room],
+            createdAt: Date()
+        )
+        model.alanlar = [alan]
+        model.alanKodiOn[alan.id] = true
+        model.alanKodiPlay[alan.id] = AlanKodiPlayState(rulesText: "Bu oda yalnızca üyelere açık. Kapı kapalı tutulur.")
+        let result = await model.alanKodiRun("/kurallar", alan: alan, room: room)
+        XCTAssertEqual(result.audience, .privateOnly)
+        XCTAssertTrue(result.text.contains("yalnızca"))
+        XCTAssertTrue(result.text.contains("kapalı"))
+    }
+
+    @MainActor
+    func testReservedKodiSenderIsDroppedUnlessStaffSigned() throws {
+        let model = AppModel()
+        let memberKey = Curve25519.Signing.PrivateKey()
+        let room = KodeAlanRoom(id: "room-genel", name: "Sohbet", kind: "text")
+        let alan = KodeAlan(
+            id: "alan-kodi-forge",
+            name: "Kıyı Alanı",
+            key: Data(repeating: 9, count: 32),
+            inviteCode: "kiyi",
+            members: [
+                GroupMember(id: model.kodeID, role: .admin, displayName: "Kaan", signingPub: model.identity.publicIdentity.signing),
+                GroupMember(id: "uye-deniz", role: .member, displayName: "Deniz", signingPub: memberKey.publicKey.rawRepresentation),
+            ],
+            rooms: [room],
+            createdAt: Date()
+        )
+        model.alanlar = [alan]
+        let thread = CallChrome.alanRoomContactID(alanID: alan.id, roomID: room.id)
+        let mailbox = model.alanRoomMailbox(alan: alan, roomID: room.id)
+
+        XCTAssertTrue(model.ingestAlanRoomBlob(mailbox: mailbox, blob: try sealedAlanWire(alan: alan, room: room, messageID: "forge-unsigned", senderID: AlanKodi.memberID, senderName: "Alan Kodi", kind: "alanKodi", signature: nil, key: memberKey)))
+        XCTAssertFalse(model.messages.contains(where: { $0.id == "forge-unsigned" }))
+
+        XCTAssertTrue(model.ingestAlanRoomBlob(mailbox: mailbox, blob: try sealedAlanWire(alan: alan, room: room, messageID: "forge-garbage", senderID: AlanKodi.memberID, senderName: "Alan Kodi", kind: "alanKodi", signature: Data(repeating: 7, count: 64), key: memberKey)))
+        XCTAssertFalse(model.messages.contains(where: { $0.id == "forge-garbage" }))
+
+        let history = HistoryChunkWire(threadID: thread, items: [
+            SignedHistoryItem(messageID: "forge-history", senderID: AlanKodi.memberID, senderName: "Alan Kodi", text: "sahte", createdAt: Date().timeIntervalSince1970, replyTo: nil, kind: "alanKodi", signature: Data(repeating: 3, count: 64))
+        ])
+        let historyPlain = try JSONEncoder().encode(history)
+        let historyBlob = try GroupCrypto.seal(historyPlain, groupKey: GroupCrypto.alanRoomKey(alanKey: alan.key, roomID: room.id))
+        XCTAssertTrue(model.ingestAlanRoomBlob(mailbox: mailbox, blob: historyBlob))
+        XCTAssertFalse(model.messages.contains(where: { $0.id == "forge-history" }))
+
+        let memberSig = try signAlanWire(messageID: "member-claim", senderID: "uye-deniz", senderName: "Deniz", text: "sahte kodi", kind: "alanKodi", key: memberKey)
+        XCTAssertTrue(model.ingestAlanRoomBlob(mailbox: mailbox, blob: try sealedAlanWire(alan: alan, room: room, messageID: "member-claim", senderID: "uye-deniz", senderName: "Deniz", kind: "alanKodi", signature: memberSig, key: memberKey, text: "sahte kodi")))
+        let memberMessage = model.messages.first(where: { $0.id == "member-claim" })
+        XCTAssertNotNil(memberMessage)
+        XCTAssertFalse(model.showsAlanKodiCard(memberMessage!, alan: alan))
+        XCTAssertEqual(model.alanKodiMeta(memberMessage!)?.senderName, "Deniz")
+
+        let adminKey = model.identity.identity.signingPrivate
+        let adminSig = try signAlanWire(messageID: "admin-kodi", senderID: model.kodeID, senderName: AlanKodi.botName, text: "duyuru", kind: "alanKodi", key: adminKey)
+        XCTAssertTrue(model.ingestAlanRoomBlob(mailbox: mailbox, blob: try sealedAlanWire(alan: alan, room: room, messageID: "admin-kodi", senderID: model.kodeID, senderName: AlanKodi.botName, kind: "alanKodi", signature: adminSig, key: adminKey, text: "duyuru")))
+        let adminMessage = model.messages.first(where: { $0.id == "admin-kodi" })
+        XCTAssertNotNil(adminMessage)
+        XCTAssertTrue(model.showsAlanKodiCard(adminMessage!, alan: alan))
+    }
+
+    private func signAlanWire(messageID: String, senderID: String, senderName: String, text: String, kind: String, key: Curve25519.Signing.PrivateKey) throws -> Data {
+        let item = SignedHistoryItem(messageID: messageID, senderID: senderID, senderName: senderName, text: text, createdAt: 1_700_000_000, replyTo: nil, kind: kind, signature: Data())
+        return try RoomHistoryAuth.sign(RoomHistoryAuth.messageCanonical(item), privateKey: key)
+    }
+
+    private func sealedAlanWire(alan: KodeAlan, room: KodeAlanRoom, messageID: String, senderID: String, senderName: String, kind: String, signature: Data?, key: Curve25519.Signing.PrivateKey, text: String = "sahte") throws -> Data {
+        let wire = AlanRoomWireMessage(alanID: alan.id, roomID: room.id, messageID: messageID, text: text, senderName: senderName, senderID: senderID, kind: kind, replyTo: nil, targetID: nil, createdAt: 1_700_000_000, signature: signature, alanKodi: kind == "alanKodi" ? true : nil)
+        return try GroupCrypto.seal(try JSONEncoder().encode(wire), groupKey: GroupCrypto.alanRoomKey(alanKey: alan.key, roomID: room.id))
     }
 }

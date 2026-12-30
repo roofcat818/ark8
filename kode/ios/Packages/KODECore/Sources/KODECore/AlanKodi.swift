@@ -305,10 +305,14 @@ public enum AlanKodi {
         return front ? "'e" : "'a"
     }
 
-    /// Local welcome cards use `alan-kodi`. A claimed Kodi card is shown only for staff.
-    public static func showsCard(senderID: String, claimedKodi: Bool, senderIsStaff: Bool) -> Bool {
-        if senderID == memberID { return true }
+    /// Local cards are marked only on this device. Wire messages never carry that mark.
+    public static func showsCard(localOnly: Bool, claimedKodi: Bool, senderIsStaff: Bool) -> Bool {
+        if localOnly { return true }
         return claimedKodi && senderIsStaff
+    }
+
+    public static func claimsKodi(kind: String?, senderID: String?, claimedKodi: Bool) -> Bool {
+        kind == "alanKodi" || claimedKodi || senderID == memberID
     }
 
     public static func renderWelcome(_ template: String, name: String) -> String {
