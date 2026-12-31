@@ -200,6 +200,9 @@ struct KODEApp: App {
                     if ProcessInfo.processInfo.arguments.contains(where: { $0.hasPrefix("-KODEIntegration") }) {
                         model.ensureIntegrationScreenshotDemo()
                     }
+                    if ProcessInfo.processInfo.arguments.contains("-KODEIntegrationCoverCombos") {
+                        model.ensureIntegrationScreenshotDemo()
+                    }
                     if let route = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix("-KODESettings=") }) {
                         model.ensureDestroyScreenshotDemo()
                         model.pendingSettingsRoute = String(route.dropFirst("-KODESettings=".count))

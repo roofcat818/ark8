@@ -69,6 +69,9 @@ struct RootView: View {
             } else if ProcessInfo.processInfo.arguments.contains("-KODEIntegrationFrames") {
                 SparkFrameScreenshotScreen()
                     .onAppear { model.ensureIntegrationScreenshotDemo() }
+            } else if ProcessInfo.processInfo.arguments.contains("-KODEIntegrationCoverCombos") {
+                SparkCoverComboScreenshotScreen()
+                    .onAppear { model.ensureIntegrationScreenshotDemo() }
             } else if ProcessInfo.processInfo.arguments.contains("-KODEIntegrationStickers") {
                 SparkStickerPickerDrawer(onSparkSticker: { _ in }, onMistikSticker: { _ in })
                     .onAppear { model.ensureIntegrationScreenshotDemo() }

@@ -122,6 +122,7 @@ struct OzelCharacterAvatar: View {
             Group {
                 if let resolved, let video = resolved.videoResource {
                     SparkLoopingVideoView(videoName: video, stillAsset: resolved.avatarAsset, circular: true, animated: animated)
+                        .id("\(video)-\(pose)")
                 } else {
                     Image(asset)
                         .resizable()

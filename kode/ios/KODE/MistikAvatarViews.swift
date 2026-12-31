@@ -148,16 +148,21 @@ private struct ConditionalTapModifier: ViewModifier {
 /// sparkles included, stays inside the given size, so the badge occupies exactly
 /// the same footprint as any other avatar of that size (feed bubbles, posts, lists).
 struct MistikProfileBadge: View {
+    @EnvironmentObject var model: AppModel
     var size: CGFloat
     var animated: Bool = true
     var interactive: Bool = false
     var frameStyle: MistikFrameStyle = .prismatic
     var pose: Int? = nil
     var level: Int? = nil
+    /// When set, the painted frame is drawn from this style so the fourth frame is not collapsed to a legacy id.
+    var paintedStyle: SparkFrameStyle? = nil
 
     var body: some View {
         let avatar = SparkFrameMetrics.avatarSide(canvas: size)
-        let resolved = SparkProfilePose.resolved(pose, for: .mistik)
+        let index = pose ?? model.profile.ozelPose(for: .mistik)
+        let resolved = SparkProfilePose.resolved(index, for: .mistik)
+        let frame = paintedStyle ?? SparkFrameStyle.resolved(frameStyle.rawValue, for: .mistik)
         ZStack {
             if let resolved, let video = resolved.videoResource {
                 SparkLoopingVideoView(
@@ -166,11 +171,12 @@ struct MistikProfileBadge: View {
                     circular: true,
                     animated: animated
                 )
+                .id("\(video)-\(index)")
                 .frame(width: avatar, height: avatar)
             } else {
                 MistikCharacterAvatar(size: avatar, animated: animated, interactive: interactive)
             }
-            SparkFrameArt(style: SparkFrameStyle.resolved(frameStyle.rawValue, for: .mistik), canvas: size, level: level)
+            SparkFrameArt(style: frame, canvas: size, level: level)
         }
         .frame(width: size, height: size)
         .allowsHitTesting(interactive)

@@ -65,9 +65,7 @@ struct KozProfileHero: View {
                 let cover = coverStyle(for: character)
                 if let cover {
                     SparkProfileCoverView(style: cover, height: 240, animated: motion, fadeToColor: Koz.ink)
-                        .overlay(alignment: .topLeading) {
-                            KozCharacterTag(character: character).padding(14)
-                        }
+                        .id(cover.rawValue)
                 }
                 ProfileCardAvatarButton(personID: personID ?? "", name: name, heroSize: 112) {
                     SparkHeroProfileAvatar(
@@ -76,26 +74,39 @@ struct KozProfileHero: View {
                         size: 112,
                         animated: motion,
                         showsSavedScene: personID == model.kodeID,
-                        ozelPose: model.avatarPose(for: character, personID: personID ?? "", name: name)
+                        ozelPose: model.avatarPose(for: character, personID: personID ?? "", name: name),
+                        level: nil
                     )
                 }
                 .padding(.top, cover != nil ? -84 : 12)
             } else {
-                ProfileCardAvatarButton(personID: personID ?? "", name: name, plainSize: 104) {
-                    KAvatar(name: name, personID: personID, size: 104)
+                let cover = peerCover
+                if let cover {
+                    SparkProfileCoverView(style: cover, height: 240, animated: motion, fadeToColor: Koz.ink)
+                        .id(cover.rawValue)
                 }
-                .padding(.top, 20)
+                ProfileCardAvatarButton(personID: personID ?? "", name: name, plainSize: 104) {
+                    BasicProfileFrameAvatar(assetName: "profile_basic", size: 104, level: 1, animated: false) {
+                        KAvatar(name: name, personID: personID, size: SparkFrameMetrics.avatarSide(canvas: 104))
+                    }
+                }
+                .padding(.top, cover != nil ? -84 : 20)
             }
         }
         .frame(maxWidth: .infinity)
     }
 
     private func coverStyle(for character: SparkCharacterID) -> SparkProfileCoverStyle? {
+        _ = character
+        return peerCover
+    }
+
+    private var peerCover: SparkProfileCoverStyle? {
         if personID == model.kodeID { return model.activeProfileCover }
         if let personID, let contact = model.contacts.first(where: { $0.id == personID }) {
             return contact.effectiveProfileCover
         }
-        return SparkProfileCoverStyle.style(for: character)
+        return nil
     }
 }
 

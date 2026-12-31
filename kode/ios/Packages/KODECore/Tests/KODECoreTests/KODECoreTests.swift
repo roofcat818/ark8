@@ -1979,7 +1979,7 @@ final class KODECoreTests: XCTestCase {
         }
 
         for ch in SparkCharacterID.allCases {
-            XCTAssertEqual(SparkFrameStyle.styles(for: ch).count, ch == .kaptan ? 6 : 3)
+            XCTAssertEqual(SparkFrameStyle.styles(for: ch).count, 4)
             XCTAssertEqual(SparkInviteCardStyle.styles(for: ch), [.classic])
             XCTAssertEqual(SparkFrameStyle.resolved("invalid_frame", for: ch), ch.defaultFrameStyle)
             XCTAssertEqual(SparkFrameStyle.resolved("duman_inferno", for: .duman), .dumanEmber)
@@ -2037,14 +2037,15 @@ final class KODECoreTests: XCTestCase {
 
 
     func testSparkProfileCoverRulesAndPeerResolution() throws {
-        // Non-Spark avatar users never get a cover even if enabled and owning items.
-        XCTAssertNil(
+        // A photo or non-Spark avatar can still wear an owned cover.
+        XCTAssertEqual(
             SparkProfileCoverStyle.effectiveForOwner(
                 selected: SparkProfileCoverStyle.mistikCosmos.rawValue,
                 enabled: true,
                 activeCharacter: nil,
                 ownedItems: [SparkStoreCatalog.mistikAvatarItemID]
-            )
+            ),
+            .mistikCosmos
         )
 
         // Turning off cover disables it even for an active Spark character owner.
@@ -2091,7 +2092,7 @@ final class KODECoreTests: XCTestCase {
         )
 
         // Peer resolution: nil for non-Spark peers, nil when explicitly disabled, default otherwise.
-        XCTAssertNil(SparkProfileCoverStyle.resolvedForPeer(selected: "mistik_cosmos", enabled: true, peerCharacter: nil))
+        XCTAssertEqual(SparkProfileCoverStyle.resolvedForPeer(selected: "mistik_cosmos", enabled: true, peerCharacter: nil), .mistikCosmos)
         XCTAssertNil(SparkProfileCoverStyle.resolvedForPeer(selected: "mistik_cosmos", enabled: false, peerCharacter: .mistik))
         XCTAssertEqual(SparkProfileCoverStyle.resolvedForPeer(selected: nil, enabled: nil, peerCharacter: .duman), .dumanCabaret)
         XCTAssertEqual(SparkProfileCoverStyle.resolvedForPeer(selected: "pera_mirror", enabled: true, peerCharacter: .mistik), .peraMirror)
@@ -2106,15 +2107,21 @@ final class KODECoreTests: XCTestCase {
 
 
     func testSparkPackCatalogIsSlimAndFallsBackSafely() {
-        XCTAssertEqual(SparkFrameStyle.allCases.count, 24)
-        XCTAssertEqual(SparkFrameStyle.styles(for: .kaptan).count, 6)
-        XCTAssertEqual(SparkCharacterID.kaptan.defaultFrameStyle, .kaptanPaperGold)
+        XCTAssertEqual(SparkFrameStyle.allCases.count, 31)
+        XCTAssertEqual(SparkFrameStyle.styles(for: .kaptan).count, 4)
+        for character in SparkCharacterID.allCases {
+            XCTAssertEqual(SparkFrameStyle.styles(for: character).count, 4, character.rawValue)
+            XCTAssertEqual(SparkFrameStyle.styles(for: character).filter { $0.poseTheme == 0 }.count, 2, character.rawValue)
+            XCTAssertEqual(SparkFrameStyle.styles(for: character).filter { $0.poseTheme == 1 }.count, 2, character.rawValue)
+        }
+        XCTAssertEqual(SparkCharacterID.kaptan.defaultFrameStyle, .kaptanPaperGoldYeni)
         XCTAssertFalse(SparkFrameStyle.kaptanPaperGold.usesPaintedFrame)
         XCTAssertTrue(SparkFrameStyle.kaptanPaperGoldYeni.usesPaintedFrame)
-        XCTAssertEqual(SparkFrameStyle.kaptanPaperGoldYeni.kaptanSleeveBase, .kaptanPaperGold)
-        XCTAssertEqual(SparkFrameStyle.kaptanPianoKeysYeni.kaptanSleeveBase, .kaptanPianoKeys)
-        XCTAssertEqual(SparkFrameStyle.kaptanMaestroYeni.kaptanSleeveBase, .kaptanMaestro)
+        XCTAssertNil(SparkFrameStyle.kaptanPaperGoldYeni.kaptanSleeveBase)
+        XCTAssertNil(SparkFrameStyle.kaptanPianoKeysYeni.kaptanSleeveBase)
+        XCTAssertNil(SparkFrameStyle.kaptanMaestroYeni.kaptanSleeveBase)
         XCTAssertNil(SparkFrameStyle.kaptanPaperGold.kaptanSleeveBase)
+        XCTAssertEqual(SparkFrameStyle.resolved("kaptan_paper_gold", for: .kaptan), .kaptanPaperGoldYeni)
         let kept = SparkStoreCatalog.mergedOwnedItems(
             local: [SparkStoreCatalog.kaptanAvatarItemID, SparkStoreCatalog.dumanAvatarItemID],
             serverOwned: [SparkStoreCatalog.dumanAvatarItemID],
@@ -2129,7 +2136,7 @@ final class KODECoreTests: XCTestCase {
         )
         XCTAssertFalse(dropped.contains(SparkStoreCatalog.kaptanAvatarItemID))
         XCTAssertTrue(dropped.contains(SparkStoreCatalog.dumanAvatarItemID))
-        XCTAssertTrue(SparkCharacterID.kaptan.bundleDetail.contains("6 çerçeve"))
+        XCTAssertTrue(SparkCharacterID.kaptan.bundleDetail.contains("4 çerçeve"))
         XCTAssertEqual(SparkCharacterID.allCases.count, 7)
         XCTAssertEqual(SparkCharacterID.rareCases, [.kaptan])
         XCTAssertTrue(SparkRelease.isRemovedItem("spark_avatar_yanki"))
@@ -2143,7 +2150,7 @@ final class KODECoreTests: XCTestCase {
 
         for ch in SparkCharacterID.allCases {
             XCTAssertEqual(SparkSticker.all(for: ch).count, 10)
-            XCTAssertEqual(SparkFrameStyle.styles(for: ch).count, ch == .kaptan ? 6 : 3)
+            XCTAssertEqual(SparkFrameStyle.styles(for: ch).count, 4)
             if ch == .kaptan {
                 XCTAssertEqual(SparkProfileCoverStyle.covers(for: ch).count, 1)
                 XCTAssertEqual(SparkProfilePose.all(for: ch).count, 2)

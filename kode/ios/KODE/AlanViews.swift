@@ -2151,7 +2151,7 @@ extension AlanSettingsView {
         coverEdit.previewData(
             pending: coverJPEG,
             storedHQ: alan.coverObjectID.flatMap { model.alanCoverHQ[$0] },
-            storedPreview: coverJPEG
+            storedPreview: model.displayedAlanCover(alan) ?? alan.coverJPEG
         )
     }
 
@@ -2303,7 +2303,7 @@ extension AlanSettingsView {
     private func alanCoverCard(_ alan: KodeAlan) -> some View {
         KODEGroupedCard(title: "Kapak fotoğrafı") {
             VStack(spacing: 12) {
-                AlanCoverFill(image: coverJPEG.flatMap { UIImage(data: $0) }) {
+                AlanCoverFill(image: (pendingCoverPreview(alan) ?? model.displayedAlanCover(alan)).flatMap { UIImage(data: $0) }) {
                     ZStack {
                         Koz.raised
                         Text("Kapak yok")
@@ -2314,7 +2314,7 @@ extension AlanSettingsView {
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 if isAdmin {
                     PhotosPicker(selection: $coverPickerItem, matching: .images) {
-                        Label(coverJPEG == nil ? "Kapak fotoğrafı ekle" : "Kapağı değiştir", systemImage: "photo.on.rectangle")
+                        Label((pendingCoverPreview(alan) ?? model.displayedAlanCover(alan)) == nil ? "Kapak fotoğrafı ekle" : "Kapağı değiştir", systemImage: "photo.on.rectangle")
                             .font(KODEType.caption.weight(.semibold))
                             .frame(maxWidth: .infinity, minHeight: 38)
                     }

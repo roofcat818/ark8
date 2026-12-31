@@ -821,7 +821,7 @@ final class KODEAppTests: XCTestCase {
     }
 
     func testKaptanFramesRoundTripThroughProfileAndSharedAvatar() throws {
-        XCTAssertEqual(SparkFrameStyle.styles(for: .kaptan).count, 6)
+        XCTAssertEqual(SparkFrameStyle.styles(for: .kaptan).count, 4)
         for frame in SparkFrameStyle.styles(for: .kaptan) {
             var profile = ProfileState()
             profile.avatarPreset = .kaptan
@@ -837,9 +837,9 @@ final class KODEAppTests: XCTestCase {
             XCTAssertEqual(shared.avatarFrame, frame.rawValue)
             XCTAssertEqual(SparkFrameStyle.resolved(shared.avatarFrame, for: .kaptan), frame)
         }
-        XCTAssertEqual(SparkFrameStyle.resolved("kaptan_hands", for: .kaptan), .kaptanPaperGold)
-        XCTAssertEqual(SparkFrameStyle.resolved("kaptan_tide", for: .kaptan), .kaptanPaperGold)
-        XCTAssertEqual(SparkFrameStyle.resolved("kaptan_origami", for: .kaptan), .kaptanPaperGold)
+        XCTAssertEqual(SparkFrameStyle.resolved("kaptan_hands", for: .kaptan), .kaptanPaperGoldYeni)
+        XCTAssertEqual(SparkFrameStyle.resolved("kaptan_tide", for: .kaptan), .kaptanPaperGoldYeni)
+        XCTAssertEqual(SparkFrameStyle.resolved("kaptan_origami", for: .kaptan), .kaptanPaperGoldYeni)
     }
 
     @MainActor
@@ -848,9 +848,9 @@ final class KODEAppTests: XCTestCase {
         model.disableVaultWritesForUnitTests()
         model.ownedSparkItems = []
         model.profile.avatarPreset = .classicOne
-        model.profile.kaptanFrameStyle = SparkFrameStyle.kaptanPaperGold.rawValue
+        model.profile.kaptanFrameStyle = SparkFrameStyle.kaptanPaperGoldYeni.rawValue
         model.setSparkFrameStyle(.kaptanPianoKeys, for: .kaptan)
-        XCTAssertEqual(model.profile.kaptanFrameStyle, SparkFrameStyle.kaptanPaperGold.rawValue)
+        XCTAssertEqual(model.profile.kaptanFrameStyle, SparkFrameStyle.kaptanPaperGoldYeni.rawValue)
         XCTAssertTrue(model.showSpark)
 
         model.showSpark = false
@@ -867,6 +867,12 @@ final class KODEAppTests: XCTestCase {
         model.profile.dumanFrameStyle = SparkFrameStyle.dumanEmber.rawValue
         model.setSparkFrameStyle(.dumanSmoke, for: .duman)
         XCTAssertEqual(model.profile.dumanFrameStyle, SparkFrameStyle.dumanSmoke.rawValue)
+        let lockedKaptanFrame = model.profile.kaptanFrameStyle
+        model.setSparkFrameStyle(.kaptanMaestro, for: .kaptan)
+        XCTAssertEqual(model.profile.kaptanFrameStyle, lockedKaptanFrame)
+        XCTAssertTrue(model.showSpark)
+        model.showSpark = false
+        model.ownedSparkItems = [SparkStoreCatalog.dumanAvatarItemID, SparkStoreCatalog.kaptanAvatarItemID]
         model.setSparkFrameStyle(.kaptanMaestro, for: .kaptan)
         XCTAssertEqual(model.profile.kaptanFrameStyle, SparkFrameStyle.kaptanMaestroYeni.rawValue)
 
@@ -875,7 +881,51 @@ final class KODEAppTests: XCTestCase {
         model.profile.kaptanFrameStyle = SparkFrameStyle.kaptanPianoKeys.rawValue
         model.retireWithdrawnSparkAvatar()
         XCTAssertEqual(model.profile.avatarPreset, .kaptan)
-        XCTAssertEqual(model.profile.frameStyle(for: .kaptan), .kaptanPianoKeys)
+        XCTAssertEqual(model.profile.frameStyle(for: .kaptan), .kaptanPianoKeysYeni)
+    }
+
+    @MainActor
+    func testEveryAvatarPoseCombinesWithEveryCoverAndKeepsItsOwnAnimation() {
+        let model = AppModel()
+        model.disableVaultWritesForUnitTests()
+        model.ownedSparkItems = Set(SparkCharacterID.allCases.map(\.storeItemID) + [SparkStoreCatalog.sparkAvatarItemID])
+
+        let avatars: [AvatarPreset] = [.classicOne, .spark] + SparkCharacterID.allCases.map { AvatarPreset.parse($0.avatarPresetRaw) }
+        var checked = 0
+        for avatar in avatars {
+            let poses: [Int?] = avatar.sparkCharacter.map { character in
+                SparkProfilePose.all(for: character).map(\.index)
+            } ?? [nil]
+            for pose in poses {
+                for cover in SparkProfileCoverStyle.allCases {
+                    model.profile.avatarPreset = avatar
+                    if let character = avatar.sparkCharacter, let pose {
+                        model.profile.ozelPoses[character.rawValue] = pose
+                    }
+                    model.setProfileCoverStyle(cover)
+                    XCTAssertEqual(model.profile.avatarPreset, avatar, "Kapak avatarı değiştirmemeli")
+                    XCTAssertEqual(model.activeProfileCover, cover, "\(avatar.rawValue) + \(cover.rawValue)")
+                    if let character = avatar.sparkCharacter, let pose {
+                        XCTAssertEqual(model.profile.ozelPose(for: character), pose)
+                        let poseVideo = SparkProfilePose.resolved(pose, for: character)?.videoResource
+                        if let poseVideo {
+                            XCTAssertNotNil(SparkVideoLocator.url(for: poseVideo), poseVideo)
+                        }
+                    }
+                    if let coverVideo = cover.videoResource {
+                        XCTAssertNotNil(SparkVideoLocator.url(for: coverVideo), coverVideo)
+                    }
+                    // Switching cover must not keep the previous cover identity.
+                    XCTAssertEqual(model.profile.profileCoverStyle, cover.rawValue)
+                    checked += 1
+                }
+            }
+        }
+        XCTAssertGreaterThan(checked, 200)
+        model.setProfileCoverEnabled(false)
+        XCTAssertNil(model.activeProfileCover)
+        model.setProfileCoverEnabled(true)
+        XCTAssertNotNil(model.activeProfileCover)
     }
 
     @MainActor

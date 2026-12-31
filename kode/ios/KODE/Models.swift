@@ -694,7 +694,7 @@ enum AvatarPreset: String, Codable, CaseIterable, Identifiable {
         case .mistik: return "mistik"
         case .duman: return SparkFrameStyle.dumanEmber.rawValue
         case .pera: return SparkFrameStyle.peraRibbon.rawValue
-        case .kaptan: return SparkFrameStyle.kaptanPaperGold.rawValue
+        case .kaptan: return SparkFrameStyle.kaptanPaperGoldYeni.rawValue
         case .lop: return SparkFrameStyle.lopTentacle.rawValue
         case .minder: return SparkFrameStyle.minderLips.rawValue
         case .sakal: return SparkFrameStyle.sakalMandarin.rawValue
@@ -754,7 +754,7 @@ struct ProfileState: Codable, Equatable {
     var dumanInviteCardStyle: String = SparkInviteCardStyle.classic.rawValue
     var peraFrameStyle: String = SparkFrameStyle.peraRibbon.rawValue
     var peraInviteCardStyle: String = SparkInviteCardStyle.classic.rawValue
-    var kaptanFrameStyle: String = SparkFrameStyle.kaptanPaperGold.rawValue
+    var kaptanFrameStyle: String = SparkFrameStyle.kaptanPaperGoldYeni.rawValue
     var kaptanInviteCardStyle: String = SparkInviteCardStyle.classic.rawValue
     /// Kaptan Tuş büyük profil avatarı: false = kayık sahnesi, true = piyano sahnesi.
     var kaptanPianoScene: Bool = false
@@ -808,11 +808,10 @@ struct ProfileState: Codable, Equatable {
     }
 
     func effectiveProfileCover(ownedItems: Set<String>) -> SparkProfileCoverStyle? {
-        guard let ch = avatarPreset.sparkCharacter else { return nil }
-        return SparkProfileCoverStyle.effectiveForOwner(
+        SparkProfileCoverStyle.effectiveForOwner(
             selected: profileCoverStyle,
             enabled: profileCoverEnabled,
-            activeCharacter: ch,
+            activeCharacter: avatarPreset.sparkCharacter,
             ownedItems: ownedItems
         )
     }
@@ -862,7 +861,7 @@ struct ProfileState: Codable, Equatable {
         dumanInviteCardStyle = SparkInviteCardStyle.classic.rawValue
         peraFrameStyle = try c.decodeIfPresent(String.self, forKey: .peraFrameStyle) ?? SparkFrameStyle.peraRibbon.rawValue
         peraInviteCardStyle = SparkInviteCardStyle.classic.rawValue
-        kaptanFrameStyle = try c.decodeIfPresent(String.self, forKey: .kaptanFrameStyle) ?? SparkFrameStyle.kaptanPaperGold.rawValue
+        kaptanFrameStyle = try c.decodeIfPresent(String.self, forKey: .kaptanFrameStyle) ?? SparkFrameStyle.kaptanPaperGoldYeni.rawValue
         kaptanInviteCardStyle = SparkInviteCardStyle.classic.rawValue
         kaptanPianoScene = try c.decodeIfPresent(Bool.self, forKey: .kaptanPianoScene) ?? false
         ozelPoses = try c.decodeIfPresent([String: Int].self, forKey: .ozelPoses) ?? [:]
@@ -899,7 +898,7 @@ struct ProfileState: Codable, Equatable {
             avatarFrame: effectiveAvatarFrame,
             avatarAnimated: avatarAnimated,
             profileCoverStyle: activeCover?.rawValue,
-            profileCoverEnabled: isSparkChar ? (activeCover != nil) : false,
+            profileCoverEnabled: activeCover != nil,
             callWallpaperStyle: nil,
             callWallpaperEnabled: false,
             photoJPEG: photoJPEG,

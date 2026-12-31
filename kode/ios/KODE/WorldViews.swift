@@ -458,12 +458,14 @@ struct WorldStoryViewer: View {
                     closeViewer()
                 } label: {
                     Text("Katıl")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(Koz.ink)
+                        .font(.headline.weight(.heavy))
+                        .foregroundStyle(Color.white)
                         .frame(maxWidth: .infinity)
                         .frame(height: KozStoryInviteMetrics.joinButtonHeight)
-                        .background(Color(hex: "FFB36B"))
+                        .background(Color(hex: "C81E32"))
                         .clipShape(Capsule())
+                        .overlay(Capsule().stroke(Color.white.opacity(0.85), lineWidth: 1.5))
+                        .shadow(color: Color.black.opacity(0.35), radius: 8, y: 3)
                 }
                 .accessibilityLabel("Alan'a katıl")
             }

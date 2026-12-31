@@ -730,8 +730,8 @@ struct KozStoryInviteCard: View {
                 .offset(x: -78, y: 118)
             Text("ALAN")
                 .font(KozFont.display(92))
-                .foregroundStyle(Color(hex: "1E1420").opacity(0.16))
-                .offset(x: 86, y: 548)
+                .foregroundStyle(Color(hex: "1E1420").opacity(0.10))
+                .offset(x: 86, y: 430)
         }
         .allowsHitTesting(false)
     }
@@ -760,6 +760,7 @@ struct KozStoryInviteCard: View {
                 )
             }
             .frame(width: KozStoryInviteMetrics.canvas.width, height: KozStoryInviteMetrics.coverHeight)
+            .clipped()
             avatar
                 .offset(y: KozStoryInviteMetrics.avatarOverlap)
         }
@@ -926,13 +927,14 @@ struct KozStoryInvitePreviewScreen: View {
                 .padding(.horizontal, 16)
                 Spacer()
                 Button {} label: {
-                    Text("Katıl")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(Koz.ink)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: KozStoryInviteMetrics.joinButtonHeight)
-                        .background(Color(hex: "FFB36B"))
-                        .clipShape(Capsule())
+                        Text("Katıl")
+                            .font(.headline.weight(.heavy))
+                            .foregroundStyle(Color.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: KozStoryInviteMetrics.joinButtonHeight)
+                            .background(Color(hex: "C81E32"))
+                            .clipShape(Capsule())
+                            .overlay(Capsule().stroke(Color.white.opacity(0.85), lineWidth: 1.5))
                 }
                 .padding(.horizontal, 16)
                 .accessibilityLabel("Alan'a katıl")
@@ -1010,11 +1012,12 @@ struct KaptanFrameScreenshotScreen: View {
                         VStack(spacing: 8) {
                             SparkCharacterBadge(
                                 character: .kaptan,
-                                size: frame.kaptanSleeveBase == nil ? 96 : 78,
-                                animated: false,
+                                size: 96,
+                                animated: true,
                                 frameStyle: frame,
                                 showsSavedScene: true,
-                                level: frame.kaptanSleeveBase == nil ? nil : 13
+                                ozelPose: frame.poseTheme,
+                                level: 13
                             )
                             Text(frame.title)
                                 .font(KozFont.body(12, weight: .semibold))
@@ -1033,14 +1036,14 @@ struct KaptanFrameScreenshotScreen: View {
 /// Frame gallery used for simulator screenshots.
 struct SparkFrameScreenshotScreen: View {
     private let samples: [(SparkCharacterID, SparkFrameStyle, Int)] = [
-        (.duman, .dumanEmber, 1),
-        (.duman, .dumanSmoke, 1),
-        (.mistik, .mistikSolarFlare, 0),
-        (.pera, .peraRibbon, 1),
-        (.kaptan, .kaptanPaperGold, 0),
-        (.sakal, .sakalCoffee, 0),
-        (.lop, .lopTentacle, 0),
-        (.minder, .minderLips, 0),
+        (.duman, .dumanNightClaw, 1),
+        (.mistik, .mistikHammock, 1),
+        (.pera, .peraSwing, 1),
+        (.kaptan, .kaptanHarborWave, 0),
+        (.sakal, .sakalLantern, 1),
+        (.lop, .lopNight, 1),
+        (.minder, .minderWave, 1),
+        (.duman, .dumanEmber, 0),
     ]
 
     var body: some View {
@@ -1056,10 +1059,10 @@ struct SparkFrameScreenshotScreen: View {
                             SparkCharacterBadge(
                                 character: sample.0,
                                 size: 108,
-                                animated: false,
+                                animated: true,
                                 frameStyle: sample.1,
                                 ozelPose: sample.2,
-                                level: sample.0 == .duman ? 13 : nil
+                                level: 13
                             )
                             Text(sample.1.title)
                                 .font(KozFont.body(12, weight: .semibold))
@@ -1068,6 +1071,58 @@ struct SparkFrameScreenshotScreen: View {
                     }
                 }
                 .padding(.horizontal, 16)
+            }
+        }
+    }
+}
+
+/// Live avatar × cover pairs. Each card plays the pose and the cover together.
+struct SparkCoverComboScreenshotScreen: View {
+    @EnvironmentObject var model: AppModel
+
+    private let pairs: [(SparkCharacterID, SparkProfileCoverStyle, Int)] = [
+        (.duman, .peraSalincak, 1),
+        (.pera, .dumanCanavar, 1),
+        (.mistik, .kaptanHarbor, 1),
+        (.kaptan, .mistikCosmos, 1),
+        (.lop, .sakalGrove, 1),
+        (.sakal, .lopLagoon, 0),
+    ]
+
+    var body: some View {
+        ZStack {
+            Koz.ink.ignoresSafeArea()
+            ScrollView {
+                VStack(spacing: 16) {
+                    Text("Avatar × kapak")
+                        .font(KozFont.display(22))
+                        .foregroundStyle(Koz.paper)
+                    Text("Poz ve kapak birlikte oynar")
+                        .font(KozFont.body(13, weight: .semibold))
+                        .foregroundStyle(Koz.paper.opacity(0.7))
+                    ForEach(Array(pairs.enumerated()), id: \.offset) { _, pair in
+                        ZStack(alignment: .bottom) {
+                            SparkProfileCoverView(style: pair.1, height: 132, animated: true, fadeToColor: Koz.ink)
+                                .id(pair.1.rawValue)
+                            SparkCharacterBadge(
+                                character: pair.0,
+                                size: 92,
+                                animated: true,
+                                frameStyle: model.profile.frameStyle(for: pair.0),
+                                ozelPose: pair.2,
+                                level: 13
+                            )
+                            .id("\(pair.0.rawValue)-\(pair.2)")
+                            .offset(y: 28)
+                        }
+                        .frame(height: 168)
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        Text("\(pair.0.displayName) · \(pair.1.title)")
+                            .font(KozFont.body(12, weight: .semibold))
+                            .foregroundStyle(Koz.paper)
+                    }
+                }
+                .padding(16)
             }
         }
     }

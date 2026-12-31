@@ -3,9 +3,11 @@ import SwiftUI
 import UIKit
 
 /// Caps simultaneous Spark pose/cover players so long lists stay on stills.
-/// A profile card needs two slots at once: the cover and the round avatar pose.
+/// A profile card needs the cover and the round avatar pose at the same time,
+/// and the studio preview can add more. Keep enough slots that a pose and a
+/// cover both keep playing when the selection changes.
 enum SparkVideoBudget {
-    static let maxPlayers = 4
+    static let maxPlayers = 12
     private static var holders: [ObjectIdentifier] = []
 
     static func acquire(_ id: ObjectIdentifier) -> Bool {
@@ -76,6 +78,12 @@ struct SparkLoopingVideoView: View {
         }
         .onChange(of: motionAllowed) { _, _ in refreshSlot() }
         .onChange(of: visible) { _, _ in refreshSlot() }
+        .onChange(of: videoName) { _, _ in
+            // Drop the previous clip immediately so a pose or cover switch cannot leave a stale frame.
+            releaseSlot()
+            refreshSlot()
+        }
+        .id(videoName)
         .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
             lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
         }

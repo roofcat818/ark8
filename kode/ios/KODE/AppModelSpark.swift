@@ -91,13 +91,14 @@ extension AppModel {
             showSpark = true
             return
         }
+        let live = style.liveEquivalent
         updateProfile {
             switch character {
-            case .mistik: $0.mistikFrameStyle = style.rawValue
-            case .duman: $0.dumanFrameStyle = style.rawValue
-            case .pera: $0.peraFrameStyle = style.rawValue
-            case .kaptan: $0.kaptanFrameStyle = style.rawValue
-            case .lop, .minder, .sakal: $0.ozelFrameStyles[character.rawValue] = style.rawValue
+            case .mistik: $0.mistikFrameStyle = live.rawValue
+            case .duman: $0.dumanFrameStyle = live.rawValue
+            case .pera: $0.peraFrameStyle = live.rawValue
+            case .kaptan: $0.kaptanFrameStyle = live.rawValue
+            case .lop, .minder, .sakal: $0.ozelFrameStyles[character.rawValue] = live.rawValue
             }
         }
         flushPersist()
@@ -151,11 +152,13 @@ extension AppModel {
     }
 
     func setProfileCoverEnabled(_ enabled: Bool) {
-        guard activeSparkCharacter != nil else {
-            toast = "Profil kapağı yalnızca Spark avatar kullanıcılarında aktiftir"
+        guard !ownedProfileCoverStyles.isEmpty else {
+            toast = "Profil kapağı için önce bir Spark paketi aç"
+            showSpark = true
             return
         }
         updateProfile { $0.profileCoverEnabled = enabled }
+        flushPersist()
         toast = enabled ? "Profil kapağı açıldı" : "Profil kapağı kapatıldı"
     }
 
@@ -165,14 +168,11 @@ extension AppModel {
             showSpark = true
             return
         }
-        guard activeSparkCharacter != nil else {
-            toast = "Profil kapağı için önce bir Spark avatarı seç"
-            return
-        }
         updateProfile {
             $0.profileCoverStyle = style.rawValue
             $0.profileCoverEnabled = true
         }
+        flushPersist()
         toast = "Profil kapağı: \(style.title)"
     }
 

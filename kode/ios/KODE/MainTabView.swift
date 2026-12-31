@@ -57,6 +57,7 @@ private struct MainTabChrome: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.top, showsChrome ? 58 : 0)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
@@ -70,7 +71,6 @@ private struct MainTabChrome: View {
                             HStack(spacing: 4) {
                                 tabButton(0, "Sohbetler", "bubble.left.and.text.bubble.right", badge: model.chatsUnreadTotal)
                                 tabButton(2, "Spark", "sparkles", badge: model.questState.claimableCount)
-                                Color.clear.frame(width: 58, height: 50)
                                 tabButton(3, "Alanlar", "hexagon", badge: model.alanUnreadTotal)
                                 tabButton(4, "Ayarlar", "gearshape")
                             }
@@ -78,11 +78,8 @@ private struct MainTabChrome: View {
                             .background(Koz.fold(KozLayout.radiusBar, sharp: 8).fill(Koz.surface.opacity(0.82)))
                             .overlay(Koz.fold(KozLayout.radiusBar, sharp: 8).stroke(Koz.line, lineWidth: 1))
                             .padding(.horizontal, 12)
-                            .padding(.top, 18)
+                            .padding(.top, 10)
                             .padding(.bottom, 4)
-
-                            FeedCreateCenterButton()
-                                .offset(y: -6)
                         }
                         .kozChrome(.bottom)
                     }
@@ -311,7 +308,11 @@ struct KODEPersistentTopBar: View {
             .fixedSize()
 
             Spacer(minLength: 2)
-            profileChip
+            topActions
+        }
+        .overlay(alignment: .bottomLeading) {
+            profileDock
+                .offset(x: compact ? 10 : 14, y: 54)
         }
         .padding(.horizontal, compact ? 10 : 14)
         .frame(maxWidth: .infinity)
@@ -319,88 +320,84 @@ struct KODEPersistentTopBar: View {
         .kozChrome(.top)
     }
 
-    private var profileChip: some View {
+    private var topActions: some View {
+        HStack(spacing: 8) {
+            Button {
+                KODEHaptics.tap()
+                model.showFeedActivity = false
+                model.showSpark = true
+            } label: {
+                SparkEmblemView(size: compact ? 22 : 24, animated: !model.pausesAmbientMotion, showHalo: true)
+                    .frame(width: 40, height: 40)
+                    .background(Circle().fill(Koz.layer))
+                    .overlay(Circle().stroke(Koz.spark.opacity(0.55), lineWidth: 1))
+            }
+            .buttonStyle(KODEPressButtonStyle())
+            .accessibilityLabel("Spark")
+
+            Button {
+                KODEHaptics.tap()
+                model.showFeedActivity = false
+                model.showFeedCreateSheet = true
+            } label: {
+                Image(systemName: "square.and.pencil")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(Koz.onEmber)
+                    .frame(width: 40, height: 40)
+                    .background(Circle().fill(Koz.emberGradient))
+                    .overlay(Circle().stroke(Color.white.opacity(0.35), lineWidth: 1))
+            }
+            .buttonStyle(KODEPressButtonStyle())
+            .accessibilityLabel("Gönderi veya hikâye paylaş")
+        }
+    }
+
+    private var profileDock: some View {
         let status = model.profile.presence
-        let shape = UnevenRoundedRectangle(topLeadingRadius: 22, bottomLeadingRadius: 22, bottomTrailingRadius: 7, topTrailingRadius: 22, style: .continuous)
-        return HStack(spacing: 6) {
-            VStack(alignment: .trailing, spacing: 1) {
-                if width > 320 {
-                    Button { openProfile() } label: {
-                        HStack(spacing: 4) {
-                            Text(model.ownNickname)
-                                .font(KozFont.body(12.5, weight: .bold, relativeTo: .subheadline))
-                                .foregroundStyle(Koz.paper)
-                                .lineLimit(1)
-                            KozLevelBadge(
-                                level: model.questState.level,
-                                size: 16,
-                                character: model.activeSparkCharacter,
-                                animated: false,
-                                themeIndependent: true
-                            )
-                        }
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Profil kartım, seviye \(model.questState.level)")
+        return HStack(spacing: 8) {
+            Button { openProfile() } label: {
+                ZStack(alignment: .bottomTrailing) {
+                    KAvatar(name: model.ownFeedAuthorName(), personID: model.kodeID, size: 52, animated: true)
+                        .allowsHitTesting(false)
+                    PresenceDot(status: status, size: 12)
+                        .padding(2)
+                        .background(Circle().fill(Koz.ink))
                 }
+            }
+            .buttonStyle(KODEPressButtonStyle())
+            .accessibilityLabel("Profil kartım")
+
+            VStack(alignment: .leading, spacing: 1) {
+                Button { openProfile() } label: {
+                    Text(model.ownNickname)
+                        .font(KozFont.body(12.5, weight: .bold, relativeTo: .subheadline))
+                        .foregroundStyle(Koz.paper)
+                        .lineLimit(1)
+                }
+                .buttonStyle(.plain)
                 Button {
                     KODEHaptics.tap()
                     withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) { statusMenuOpen.toggle() }
                 } label: {
                     HStack(spacing: 3) {
-                        PresenceDot(status: status, size: 10)
-                        if width > 320 {
-                            Text(status.pillLabel)
-                                .font(KozFont.body(10.5, weight: .semibold, relativeTo: .caption2))
-                                .foregroundStyle(status.semanticColor)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.7)
-                        }
+                        Text(status.pillLabel)
+                            .font(KozFont.body(10.5, weight: .semibold, relativeTo: .caption2))
+                            .foregroundStyle(status.semanticColor)
                         Image(systemName: "chevron.down")
                             .font(.system(size: 7, weight: .heavy))
                             .foregroundStyle(status.semanticColor)
-                            .rotationEffect(.degrees(statusMenuOpen ? 180 : 0))
                     }
-                    .padding(.vertical, 3)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Durum: \(status.pillLabel), değiştir")
             }
-            .frame(width: width <= 320 ? 36 : (compact ? 78 : 96))
-            ZStack(alignment: .topLeading) {
-                Button { openProfile() } label: {
-                    HStack(spacing: 4) {
-                        KAvatar(name: model.ownFeedAuthorName(), personID: model.kodeID, size: headerAvatarSide, animated: true)
-                            .allowsHitTesting(false)
-                        if width <= 320 {
-                            KozLevelBadge(
-                                level: model.questState.level,
-                                size: 16,
-                                character: model.activeSparkCharacter,
-                                animated: false,
-                                themeIndependent: true
-                            )
-                        }
-                    }
-                    .frame(height: headerAvatarSide + 4)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Profil kartım, seviye \(model.questState.level)")
-                OwnStorySparkButton(side: 13)
-                    .offset(x: -7, y: -5)
-            }
         }
-        .padding(.leading, 10)
-        .padding(.trailing, 5)
-        .frame(height: 52)
-        .background(shape.fill(LinearGradient(colors: [status.semanticColor.opacity(0.16), Koz.layer], startPoint: .leading, endPoint: .trailing)))
-        .overlay(shape.stroke(status.semanticColor.opacity(0.45), lineWidth: 1).allowsHitTesting(false))
-        .fixedSize()
+        .padding(.leading, 6)
+        .padding(.trailing, 10)
+        .padding(.vertical, 5)
+        .background(Capsule().fill(Koz.layer.opacity(0.94)))
+        .overlay(Capsule().stroke(status.semanticColor.opacity(0.4), lineWidth: 1))
+        .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
     }
 
     private func openProfile() {
