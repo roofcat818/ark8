@@ -39,8 +39,10 @@ struct KODEHeaderChrome: ViewModifier {
 }
 
 /// Single bottom clearance for the overlaid tab bar. Screens must not add their own 64/78/88 gaps.
+/// Profile bubble: 62 pt avatar / 0.626 hole, plus 8 pt, plus 10 pt top and 4 pt bottom padding ≈ 121.
+/// 122 pt keeps the Alan composer above that bubble. The inset sits above the home indicator.
 enum KODEChromeMetrics {
-    static let tabBarClearance: CGFloat = 84
+    static let tabBarClearance: CGFloat = 122
 }
 
 extension View {

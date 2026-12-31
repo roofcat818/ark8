@@ -904,9 +904,9 @@ struct MasaPersonCard: View {
                 let level = max(0, min(1, model.speakingLevel(for: identity)))
                 let pulse = speaking ? 0.45 + 0.55 * abs(sin(context.date.timeIntervalSinceReferenceDate * (4 + level * 8))) : 0
                 RoundedRectangle(cornerRadius: (size + 8) * (ringIsRound ? 0.5 : 0.34), style: .continuous)
-                    .stroke(Color(hex: "2DD4BF").opacity(speaking ? 0.35 + 0.65 * max(level, pulse) : (cameraOn ? 0.95 : 0.35)), lineWidth: speaking ? 2.2 + 2.4 * max(level, 0.25) : 2.4)
+                    .stroke(Koz.teal.opacity(speaking ? 0.35 + 0.65 * max(level, pulse) : (cameraOn ? 0.95 : 0.35)), lineWidth: speaking ? 2.2 + 2.4 * max(level, 0.25) : 2.4)
                     .frame(width: size + 8, height: size + 8)
-                    .shadow(color: speaking ? Color(hex: "2DD4BF").opacity(0.25 + 0.55 * max(level, pulse)) : .clear, radius: speaking ? 6 : 0)
+                    .shadow(color: speaking ? Koz.teal.opacity(0.25 + 0.55 * max(level, pulse)) : .clear, radius: speaking ? 6 : 0)
             }
             if cameraOn, let preview = cameraPreview {
                 preview

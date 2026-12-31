@@ -55,7 +55,7 @@ struct CloseFriendsPickerSheet: View {
                                     Spacer()
                                     Image(systemName: selected ? "star.circle.fill" : "circle")
                                         .font(.title3)
-                                        .foregroundStyle(selected ? Color(hex: "FF7A6B") : model.palette.secondary)
+                                        .foregroundStyle(selected ? Koz.ember : model.palette.secondary)
                                 }
                                 .contentShape(Rectangle())
                             }
@@ -92,7 +92,7 @@ struct StoryCloseFriendsBadge: View {
         .foregroundStyle(Koz.ink)
         .padding(.horizontal, 8)
         .padding(.vertical, 3)
-        .background(Color(hex: "FF7A6B"))
+        .background(Koz.ember)
         .clipShape(Capsule())
     }
 }
@@ -113,15 +113,15 @@ struct StoryEmojiSummaryStrip: View {
                                 KODEEmojiGlyph(emoji: item.emoji, size: 15)
                                 Text("\(item.count)")
                                     .font(.caption2.weight(.bold).monospacedDigit())
-                                    .foregroundStyle(item.reactedByMe ? Color(hex: "FFB36B") : .white)
+                                    .foregroundStyle(item.reactedByMe ? Koz.apricot : .white)
                             }
                             .padding(.horizontal, 9)
                             .padding(.vertical, 5)
-                            .background(item.reactedByMe ? Color(hex: "FF7A6B").opacity(0.28) : Color.black.opacity(0.45))
+                            .background(item.reactedByMe ? Koz.ember.opacity(0.28) : Color.black.opacity(0.45))
                             .clipShape(Capsule())
                             .overlay(
                                 Capsule().stroke(
-                                    item.reactedByMe ? Color(hex: "FFB36B").opacity(0.8) : Color.white.opacity(0.2),
+                                    item.reactedByMe ? Koz.apricot.opacity(0.8) : Color.white.opacity(0.2),
                                     lineWidth: 1
                                 )
                             )

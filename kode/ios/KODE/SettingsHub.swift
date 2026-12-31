@@ -75,9 +75,6 @@ struct BasicProfileFrameAvatar<Content: View>: View {
     var body: some View {
         let canvas = SparkFrameMetrics.canvasSide(avatar: size)
         let avatar = canvas * 0.619 * 1.02
-        let wellW = canvas * SparkFrameMetrics.wellWidth
-        let wellH = canvas * SparkFrameMetrics.wellHeight
-        let wellY: CGFloat = assetName == "spark_basic" ? 0.837 : 0.854
         ZStack {
             content()
                 .frame(width: avatar, height: avatar)
@@ -89,13 +86,7 @@ struct BasicProfileFrameAvatar<Content: View>: View {
                 .frame(width: canvas, height: canvas)
                 .zIndex(2)
             if let shown = KODELevelDisplay.badgeLevel(level) {
-                Text("\(shown)")
-                    .font(.system(size: max(7, wellH * 0.78), weight: .heavy, design: .rounded))
-                    .foregroundStyle(Color(hex: "FFF6DE"))
-                    .minimumScaleFactor(0.45)
-                    .lineLimit(1)
-                    .frame(width: wellW, height: wellH)
-                    .position(x: canvas * 0.5, y: canvas * wellY)
+                SparkLevelNumber(level: shown, canvas: canvas, well: SparkFrameMetrics.well(forAsset: assetName))
                     .zIndex(3)
             }
         }
@@ -633,9 +624,9 @@ struct SettingsHubView: View {
         HStack(spacing: 12) {
             Image(systemName: icon)
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(Color(hex: tone))
+                .foregroundStyle(hubTone(tone))
                 .frame(width: 30, height: 30)
-                .background(Color(hex: tone).opacity(0.16))
+                .background(hubTone(tone).opacity(0.16))
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             Text(title)
                 .font(KozFont.body(14.5, weight: .medium))
@@ -654,6 +645,17 @@ struct SettingsHubView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 11)
         .frame(minHeight: 54)
+    }
+
+    private func hubTone(_ tone: String) -> Color {
+        switch tone {
+        case "6EE7A8": return Koz.ok
+        case "38BDF8": return Koz.sky
+        case "F5B544": return Koz.spark
+        case "A78BFA": return Koz.hubViolet
+        case "94A3B8": return Koz.hubSlate
+        default: return Koz.muted
+        }
     }
 
     private var destroyAccountSection: some View {

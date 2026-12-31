@@ -24,7 +24,7 @@ struct WorldRulesSheet: View {
                 HStack(spacing: 10) {
                     ZStack {
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(Color(hex: "FF7A6B").opacity(0.16))
+                            .fill(Koz.ember.opacity(0.16))
                             .frame(width: 44, height: 44)
                         KODEWorldIcon(size: 28)
                     }
@@ -121,7 +121,7 @@ struct WorldStoryViewer: View {
 
     var body: some View {
         ZStack {
-            Color(hex: "05080F")
+            Koz.stageInk
                 .opacity(max(0.25, 1.0 - Double(dragDown / 420)))
                 .ignoresSafeArea()
 
@@ -212,10 +212,10 @@ struct WorldStoryViewer: View {
                         )
                         VStack(spacing: 12) {
                             KODEWorldIcon(size: 40)
-                            ProgressView().tint(Color(hex: "FFB36B"))
+                            ProgressView().tint(Koz.apricot)
                             Text("Hikâye yükleniyor…")
                                 .font(KozFont.body(12.5, relativeTo: .caption))
-                                .foregroundStyle(Color(hex: "A9AFC8"))
+                                .foregroundStyle(Koz.muted)
                         }
                     }
                     .frame(width: geo.size.width, height: geo.size.height)
@@ -342,7 +342,7 @@ struct WorldStoryViewer: View {
                         Capsule()
                             .fill(
                                 LinearGradient(
-                                    colors: [Color(hex: "FFB36B"), Color(hex: "FF7A6B")],
+                                    colors: [Koz.apricot, Koz.ember],
                                     startPoint: .leading,
                                     endPoint: .trailing
                                 )
@@ -382,7 +382,7 @@ struct WorldStoryViewer: View {
                 HStack(spacing: 6) {
                     Label { Text("KODE World hikâyesi") } icon: { KODEWorldStoryRing(size: 14) }
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Color(hex: "FFB36B"))
+                        .foregroundStyle(Koz.apricot)
                     Text("·")
                         .foregroundStyle(.white.opacity(0.45))
                     TimelineView(.periodic(from: .now, by: 30)) { context in
@@ -392,7 +392,7 @@ struct WorldStoryViewer: View {
                                 : FeedTTLLabel.text(kind: "story", expiresAt: story.expiresAt, now: context.date)
                         )
                         .font(.caption2.weight(.medium))
-                        .foregroundStyle(Color(hex: "F5B544"))
+                        .foregroundStyle(Koz.spark)
                     }
                 }
             }
@@ -461,12 +461,12 @@ struct WorldStoryViewer: View {
                 } label: {
                     Text("Katıl")
                         .font(.headline.weight(.heavy))
-                        .foregroundStyle(Color(hex: "1E1420"))
+                        .foregroundStyle(Koz.onEmber)
                         .frame(maxWidth: .infinity)
                         .frame(height: KozStoryInviteMetrics.joinButtonHeight)
                         .background(
                             LinearGradient(
-                                colors: [Color(hex: "FFD7A1"), Color(hex: "FFB36B"), Color(hex: "FF8A4C")],
+                                colors: [Color(hex: "FFD7A1"), Koz.apricot, Color(hex: "FF8A4C")],
                                 startPoint: .top,
                                 endPoint: .bottom
                             )
@@ -569,7 +569,7 @@ struct WorldStoryViewer: View {
             HStack {
                 Label { Text("KODE World hikâyeleri") } icon: { KODEWorldStoryRing(size: 22) }
                     .font(.headline)
-                    .foregroundStyle(Color(hex: "FFB36B"))
+                    .foregroundStyle(Koz.apricot)
                 Spacer()
                 KCloseButton { closeViewer() }
             }
@@ -580,7 +580,7 @@ struct WorldStoryViewer: View {
 
             ZStack {
                 Circle()
-                    .fill(Color(hex: "FF7A6B").opacity(0.15))
+                    .fill(Koz.ember.opacity(0.15))
                     .frame(width: 88, height: 88)
                 KODEWorldIcon(size: 50)
             }
@@ -589,12 +589,12 @@ struct WorldStoryViewer: View {
                 .foregroundStyle(.white)
             Text("Herkese açık 12 saatlik hikâyeni paylaş ve ilk anı başlat.")
                 .font(KODEType.caption)
-                .foregroundStyle(Color(hex: "A9AFC8"))
+                .foregroundStyle(Koz.muted)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 36)
 
             if model.worldLoading {
-                ProgressView().tint(Color(hex: "FFB36B"))
+                ProgressView().tint(Koz.apricot)
             } else {
                 HStack(spacing: 12) {
                     Button {

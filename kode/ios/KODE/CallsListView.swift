@@ -261,7 +261,7 @@ struct CallContactPickerSheet: View {
                                 model.palette.elevated
                             } else {
                                 LinearGradient(
-                                    colors: [Color(hex: "FFB36B"), model.palette.accent],
+                                    colors: [Koz.apricot, model.palette.accent],
                                     startPoint: .topLeading,
                                     endPoint: .bottomTrailing
                                 )
@@ -271,7 +271,7 @@ struct CallContactPickerSheet: View {
                     .clipShape(Circle())
                     .overlay(
                         Circle().stroke(
-                            offline ? model.palette.hairline : Color(hex: "FFB36B").opacity(0.42),
+                            offline ? model.palette.hairline : Koz.apricot.opacity(0.42),
                             lineWidth: 1
                         )
                     )
@@ -472,7 +472,7 @@ struct VoiceCallView: View {
                     HStack(spacing: 6) {
                         Image(systemName: "lock.fill")
                             .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(Color(hex: "6EE7A8"))
+                            .foregroundStyle(Koz.ok)
                         Text(model.callPhase == "ringing" ? model.t("call.ringing") : model.t("call.encrypted"))
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(usesMediaBackdrop ? Color.white.opacity(0.92) : model.palette.text.opacity(0.88))
@@ -516,8 +516,8 @@ struct VoiceCallView: View {
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(
                                 model.callMuted
-                                    ? Color(hex: "F87171")
-                                    : (localSpeaking ? Color(hex: "6EE7A8") : (usesMediaBackdrop ? Color.white.opacity(0.88) : model.palette.secondary))
+                                    ? Koz.alert
+                                    : (localSpeaking ? Koz.ok : (usesMediaBackdrop ? Color.white.opacity(0.88) : model.palette.secondary))
                             )
                     }
                     .padding(.horizontal, 12)
@@ -525,7 +525,7 @@ struct VoiceCallView: View {
                     .background(pillBg)
                     .clipShape(Capsule())
                     .overlay(
-                        Capsule().stroke(localSpeaking ? Color(hex: "2DD4BF") : pillStroke, lineWidth: localSpeaking ? 1.6 : 1)
+                        Capsule().stroke(localSpeaking ? Koz.teal : pillStroke, lineWidth: localSpeaking ? 1.6 : 1)
                     )
                 }
 
@@ -919,7 +919,7 @@ private struct FloatingScreenShareCard: View {
                     .padding(.vertical, 5)
                     .background(
                         LinearGradient(
-                            colors: [Color(hex: "FFB36B"), model.palette.accent],
+                            colors: [Koz.apricot, model.palette.accent],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )

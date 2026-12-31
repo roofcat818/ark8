@@ -26,7 +26,7 @@ struct IncomingCallView: View {
                     KozCallAction(title: "Reddet", icon: "phone.down.fill") {
                         model.declineIncomingCall()
                     }
-                    KozCallAction(title: "Kabul", icon: "phone.fill", fill: Color(hex: "2FBF71")) {
+                    KozCallAction(title: "Kabul", icon: "phone.fill", fill: Koz.callAccept) {
                         model.answerIncomingCall()
                     }
                 }
@@ -59,7 +59,7 @@ struct ScreenShareStopPill: View {
             }
         }
         .buttonStyle(KODEPillButtonStyle(role: .destructiveFilled))
-        .shadow(color: Color(hex: "F87171").opacity(0.32), radius: 10, y: 4)
+        .shadow(color: Koz.alert.opacity(0.32), radius: 10, y: 4)
         .accessibilityLabel("Ekran paylaşımını durdur")
         .accessibilityIdentifier("screenshare.stop")
     }

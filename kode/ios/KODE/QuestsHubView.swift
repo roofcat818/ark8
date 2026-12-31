@@ -115,18 +115,18 @@ struct QuestsHubView: View {
                     Circle()
                         .fill(
                             RadialGradient(
-                                colors: [Color(hex: "F5B544").opacity(0.32), Color(hex: "2DD4BF").opacity(0.12)],
+                                colors: [Koz.spark.opacity(0.32), Koz.teal.opacity(0.12)],
                                 center: .center,
                                 startRadius: 6,
                                 endRadius: 30
                             )
                         )
                         .frame(width: 56, height: 56)
-                        .overlay(Circle().stroke(Color(hex: "F5B544").opacity(0.55), lineWidth: 1.4))
+                        .overlay(Circle().stroke(Koz.spark.opacity(0.55), lineWidth: 1.4))
                     VStack(spacing: 0) {
                         Text("SEVİYE")
                             .font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(Color(hex: "F5B544"))
+                            .foregroundStyle(Koz.spark)
                         Text("\(s.level)")
                             .font(.system(size: 21, weight: .heavy, design: .rounded))
                             .foregroundStyle(model.palette.text)
@@ -155,7 +155,7 @@ struct QuestsHubView: View {
                     Capsule()
                         .fill(
                             LinearGradient(
-                                colors: [Color(hex: "2DD4BF"), Color(hex: "6EE7A8"), Color(hex: "F5B544")],
+                                colors: [Koz.teal, Koz.ok, Koz.spark],
                                 startPoint: .leading,
                                 endPoint: .trailing
                             )
@@ -173,7 +173,7 @@ struct QuestsHubView: View {
                             .foregroundStyle(model.palette.secondary)
                         Text("@\(kodeAdi)")
                             .font(.subheadline.weight(.bold))
-                            .foregroundStyle(Color(hex: "6EE7A8"))
+                            .foregroundStyle(Koz.ok)
                     }
                     Spacer()
                     Button {
@@ -194,7 +194,7 @@ struct QuestsHubView: View {
                         .foregroundStyle(Koz.onEmber)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
-                        .background(Color(hex: "6EE7A8"))
+                        .background(Koz.ok)
                         .clipShape(Capsule())
                     }
                     .buttonStyle(KODEPressButtonStyle())
@@ -217,7 +217,7 @@ struct QuestsHubView: View {
         HStack(spacing: 4) {
             Image(systemName: icon)
                 .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(Color(hex: "6EE7A8"))
+                .foregroundStyle(Koz.ok)
             Text(text)
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(model.palette.secondary)
@@ -263,10 +263,10 @@ struct QuestsHubView: View {
                         if quest.kind == .recurring {
                             Text("Aşama \(quest.tier)")
                                 .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(Color(hex: "6EE7A8"))
+                                .foregroundStyle(Koz.ok)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
-                                .background(Color(hex: "2DD4BF").opacity(0.16))
+                                .background(Koz.teal.opacity(0.16))
                                 .clipShape(Capsule())
                         }
                     }
@@ -283,7 +283,7 @@ struct QuestsHubView: View {
                     ZStack(alignment: .leading) {
                         Capsule().fill(model.palette.elevated).frame(height: 6)
                         Capsule()
-                            .fill(quest.claimed ? Color(hex: "6EE7A8") : (quest.claimable ? Color(hex: "2DD4BF") : Color(hex: "F5B544")))
+                            .fill(quest.claimed ? Koz.ok : (quest.claimable ? Koz.teal : Koz.spark))
                             .frame(width: max(6, geo.size.width * CGFloat(quest.clampedProgressFraction)), height: 6)
                     }
                 }
@@ -301,10 +301,10 @@ struct QuestsHubView: View {
                 HStack(spacing: 5) {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.caption)
-                        .foregroundStyle(Color(hex: "2DD4BF"))
+                        .foregroundStyle(Koz.teal)
                     Text("Tamamlandı")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(Color(hex: "2DD4BF"))
+                        .foregroundStyle(Koz.teal)
                 }
             } else if quest.claimable || busy {
                 KozClaimButton(
@@ -319,7 +319,7 @@ struct QuestsHubView: View {
             }
         }
         .padding(14)
-        .kozCard(radius: 18, stroke: busy ? Koz.spark.opacity(0.8) : (quest.claimable || celebratedQuestID == quest.id ? Color(hex: "2DD4BF").opacity(0.55) : model.palette.hairline))
+        .kozCard(radius: 18, stroke: busy ? Koz.spark.opacity(0.8) : (quest.claimable || celebratedQuestID == quest.id ? Koz.teal.opacity(0.55) : model.palette.hairline))
         .shadow(color: busy ? Koz.spark.opacity(0.25) : .clear, radius: 12)
         .overlay {
             if celebratedQuestID == quest.id {
@@ -362,21 +362,21 @@ struct QuestsHubView: View {
                     .foregroundStyle(Koz.onEmber)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3)
-                    .background(Color(hex: "F5B544"))
+                    .background(Koz.spark)
                     .clipShape(Capsule())
             } else if quest.rewardSparks > 0 {
                 Text("+\(quest.rewardSparks) Spark")
                     .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(Color(hex: "F5B544"))
+                    .foregroundStyle(Koz.spark)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3)
-                    .background(Color(hex: "F5B544").opacity(0.16))
+                    .background(Koz.spark.opacity(0.16))
                     .clipShape(Capsule())
             }
             if KODELevelDisplay.isVisible {
                 Text("+\(quest.rewardXP) XP")
                     .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(Color(hex: "6EE7A8"))
+                    .foregroundStyle(Koz.ok)
             }
         }
     }
@@ -432,7 +432,7 @@ struct QuestsHubView: View {
                             }
                             Text(owned ? "Sahipsin · Açık geliştirme: \(upgrades.filter { $0.isUnlocked(atLevel: model.questState.level) }.count)/\(upgrades.count)" : "Mağazadan alındığında geliştirmeler aktif olur")
                                 .font(KODEType.caption)
-                                .foregroundStyle(owned ? Color(hex: "6EE7A8") : model.palette.secondary)
+                                .foregroundStyle(owned ? Koz.ok : model.palette.secondary)
                         }
                         Spacer()
                     }
@@ -475,7 +475,7 @@ struct QuestsHubView: View {
                                         .foregroundStyle(active ? Koz.onEmber : model.palette.secondary)
                                         .padding(.horizontal, 10)
                                         .padding(.vertical, 6)
-                                        .background(active ? Color(hex: "2DD4BF") : model.palette.elevated)
+                                        .background(active ? Koz.teal : model.palette.elevated)
                                         .clipShape(Capsule())
                                 }
                                 .buttonStyle(KODEPressButtonStyle())
@@ -510,9 +510,9 @@ struct QuestsHubView: View {
     private var sparkHistoryAndWishlistSection: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
-                summaryTile(title: "Mevcut", value: "\(model.sparkCount)", accent: Color(hex: "F5B544"))
-                summaryTile(title: "Kazanılan", value: "+\(model.sparkEarnedTotal)", accent: Color(hex: "2DD4BF"))
-                summaryTile(title: "Harcanan", value: "-\(model.sparkSpentTotal)", accent: Color(hex: "F87171"))
+                summaryTile(title: "Mevcut", value: "\(model.sparkCount)", accent: Koz.spark)
+                summaryTile(title: "Kazanılan", value: "+\(model.sparkEarnedTotal)", accent: Koz.teal)
+                summaryTile(title: "Harcanan", value: "-\(model.sparkSpentTotal)", accent: Koz.alert)
             }
 
             sectionHeader("İstek Listesi", subtitle: "Beğendiğin ürünleri kaydet; puanın yetince hemen buradan alabilirsin.")
@@ -534,7 +534,7 @@ struct QuestsHubView: View {
                                 .foregroundStyle(model.palette.text)
                             Text(canAfford ? "Puanın yeterli! (\(price) Spark)" : "\(price) Spark gerekiyor")
                                 .font(.caption2.weight(.semibold))
-                                .foregroundStyle(canAfford ? Color(hex: "2DD4BF") : model.palette.secondary)
+                                .foregroundStyle(canAfford ? Koz.teal : model.palette.secondary)
                         }
                         Spacer()
                         if canAfford {
@@ -569,7 +569,7 @@ struct QuestsHubView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .overlay(
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .stroke(canAfford ? Color(hex: "2DD4BF").opacity(0.45) : model.palette.hairline, lineWidth: 1)
+                            .stroke(canAfford ? Koz.teal.opacity(0.45) : model.palette.hairline, lineWidth: 1)
                     )
                 }
             }
@@ -585,9 +585,9 @@ struct QuestsHubView: View {
                         HStack(spacing: 12) {
                             Image(systemName: historyIcon(for: entry.kind))
                                 .font(.system(size: 13, weight: .bold))
-                                .foregroundStyle(entry.isEarned ? Color(hex: "2DD4BF") : Color(hex: "F87171"))
+                                .foregroundStyle(entry.isEarned ? Koz.teal : Koz.alert)
                                 .frame(width: 32, height: 32)
-                                .background((entry.isEarned ? Color(hex: "2DD4BF") : Color(hex: "F87171")).opacity(0.14))
+                                .background((entry.isEarned ? Koz.teal : Koz.alert).opacity(0.14))
                                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 
                             VStack(alignment: .leading, spacing: 2) {
@@ -603,7 +603,7 @@ struct QuestsHubView: View {
                             VStack(alignment: .trailing, spacing: 2) {
                                 Text(entry.formattedDelta)
                                     .font(.caption.weight(.heavy))
-                                    .foregroundStyle(entry.isEarned ? Color(hex: "6EE7A8") : Color(hex: "F87171"))
+                                    .foregroundStyle(entry.isEarned ? Koz.ok : Koz.alert)
                                 Text(formattedDate(entry.at))
                                     .font(.system(size: 10))
                                     .foregroundStyle(model.palette.secondary)
@@ -730,7 +730,7 @@ struct SparkCharacterUpgradeOverlay: View {
                 .font(.system(size: max(12, size * 0.18), weight: .bold))
                 .foregroundStyle(
                     LinearGradient(
-                        colors: [Color(hex: "22D3EE"), Color(hex: "F5B544"), Color(hex: "F472B6")],
+                        colors: [Color(hex: "22D3EE"), Koz.spark, Color(hex: "F472B6")],
                         startPoint: .leading,
                         endPoint: .trailing
                     )
@@ -743,7 +743,7 @@ struct SparkCharacterUpgradeOverlay: View {
                 let phase = t * 3.2 + Double(i) * 2.1
                 Image(systemName: "sparkle")
                     .font(.system(size: max(8, size * 0.11), weight: .bold))
-                    .foregroundStyle(Color(hex: "6EE7A8"))
+                    .foregroundStyle(Koz.ok)
                     .offset(
                         x: CGFloat(cos(phase) * Double(size * 0.48)),
                         y: CGFloat(-abs(sin(phase)) * Double(size * 0.24) + Double(size * 0.34))
@@ -769,7 +769,7 @@ struct SparkCharacterUpgradeOverlay: View {
     private func dumanUpgrades(t: TimeInterval) -> some View {
         if activeUpgradeIDs.contains("duman_ember_monocle") {
             Circle()
-                .stroke(Color(hex: "F5B544"), lineWidth: 1.8)
+                .stroke(Koz.spark, lineWidth: 1.8)
                 .frame(width: size * 0.22, height: size * 0.22)
                 .shadow(color: Color(hex: "FF7A2F").opacity(0.8), radius: 4)
                 .offset(x: size * 0.16, y: -size * 0.08)
@@ -790,7 +790,7 @@ struct SparkCharacterUpgradeOverlay: View {
         if activeUpgradeIDs.contains("duman_match_badge") {
             Image(systemName: "bolt.circle.fill")
                 .font(.system(size: max(12, size * 0.18)))
-                .foregroundStyle(Color(hex: "F5B544"))
+                .foregroundStyle(Koz.spark)
                 .shadow(color: Color(hex: "FF7A2F").opacity(0.75), radius: 4)
                 .offset(x: -size * 0.42, y: -size * 0.42)
         }
@@ -830,9 +830,9 @@ struct SparkCharacterUpgradeOverlay: View {
         if activeUpgradeIDs.contains("kaptan_origami_cap") {
             Image(systemName: "paperplane.fill")
                 .font(.system(size: max(12, size * 0.18)))
-                .foregroundStyle(Color(hex: "F5B544"))
+                .foregroundStyle(Koz.spark)
                 .rotationEffect(.degrees(-25 + sin(t * 2.2) * 5))
-                .shadow(color: Color(hex: "F5B544").opacity(0.65), radius: 4)
+                .shadow(color: Koz.spark.opacity(0.65), radius: 4)
                 .offset(y: -size * 0.56)
         }
         if activeUpgradeIDs.contains("kaptan_piano_wave") {
@@ -850,7 +850,7 @@ struct SparkCharacterUpgradeOverlay: View {
         if activeUpgradeIDs.contains("kaptan_compass_helm") {
             Image(systemName: "safari.fill")
                 .font(.system(size: max(13, size * 0.19)))
-                .foregroundStyle(Color(hex: "F5B544"))
+                .foregroundStyle(Koz.spark)
                 .rotationEffect(.degrees(t * 36))
                 .offset(x: size * 0.44, y: size * 0.36)
         }

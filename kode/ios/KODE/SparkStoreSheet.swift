@@ -259,8 +259,8 @@ struct SparkStoreSheet: View {
                 storeSectionHeader(
                     title: "NADİR SPARK PAKETLERİ",
                     badge: "Özel Koleksiyon",
-                    titleColor: Color(hex: "F5B544"),
-                    badgeColor: Color(hex: "6EE7A8")
+                    titleColor: Koz.spark,
+                    badgeColor: Koz.ok
                 )
 
                 RareSparkIntroBanner(reduceMotion: model.pausesAmbientMotion)
@@ -274,8 +274,8 @@ struct SparkStoreSheet: View {
                 storeSectionHeader(
                     title: "ÖZEL SPARK PAKETLERİ",
                     badge: "\(SparkCharacterID.ozelCases.count) Paket",
-                    titleColor: Color(hex: "2DD4BF"),
-                    badgeColor: Color(hex: "2DD4BF")
+                    titleColor: Koz.teal,
+                    badgeColor: Koz.teal
                 )
                 .padding(.top, storeFilter == .all ? 4 : 0)
 
@@ -289,7 +289,7 @@ struct SparkStoreSheet: View {
                     title: "SPARK KARAKTER PAKETLERİ",
                     badge: "\(SparkCharacterID.standardCases.count) Paket",
                     titleColor: model.palette.secondary,
-                    badgeColor: Color(hex: "F5B544")
+                    badgeColor: Koz.spark
                 )
                 .padding(.top, storeFilter == .all ? 4 : 0)
 
@@ -355,7 +355,7 @@ struct SparkStoreSheet: View {
                                 .foregroundStyle(Koz.ink)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
-                                .background(Capsule().fill(character.isOzel ? Color(hex: "2DD4BF") : Color(hex: "F5B544")))
+                                .background(Capsule().fill(character.isOzel ? Koz.teal : Koz.spark))
                         }
                         if owned {
                             Text(using ? "Aktif" : "Sahipsin")
@@ -373,10 +373,10 @@ struct SparkStoreSheet: View {
                                 Text("\(catalogPrice)")
                                     .font(.subheadline.weight(.bold))
                             }
-                            .foregroundStyle(Color(hex: "F5B544"))
+                            .foregroundStyle(Koz.spark)
                             .padding(.horizontal, 9)
                             .padding(.vertical, 4)
-                            .background(Color(hex: "F5B544").opacity(0.14))
+                            .background(Koz.spark.opacity(0.14))
                             .clipShape(Capsule())
                         }
                     }
@@ -424,7 +424,7 @@ struct SparkStoreSheet: View {
                     } label: {
                         Image(systemName: model.isWishlisted(itemID) ? "heart.fill" : "heart")
                             .font(.caption.weight(.bold))
-                            .foregroundStyle(model.isWishlisted(itemID) ? Color(hex: "F87171") : model.palette.secondary)
+                            .foregroundStyle(model.isWishlisted(itemID) ? Koz.alert : model.palette.secondary)
                             .padding(10)
                             .background(model.palette.elevated)
                             .clipShape(Circle())
@@ -495,7 +495,7 @@ struct SparkStoreSheet: View {
                     } label: {
                         Image(systemName: model.isWishlisted(itemID) ? "heart.fill" : "heart")
                             .font(.caption.weight(.bold))
-                            .foregroundStyle(model.isWishlisted(itemID) ? Color(hex: "F87171") : model.palette.secondary)
+                            .foregroundStyle(model.isWishlisted(itemID) ? Koz.alert : model.palette.secondary)
                             .padding(8)
                             .background(model.palette.elevated)
                             .clipShape(Circle())
@@ -563,7 +563,7 @@ struct SparkStoreSheet: View {
                                             Circle()
                                                 .fill(Color.black.opacity(0.45))
                                                 .frame(width: 56, height: 56)
-                                                .overlay(Image(systemName: "lock.fill").foregroundStyle(Color(hex: "F5B544")))
+                                                .overlay(Image(systemName: "lock.fill").foregroundStyle(Koz.spark))
                                         } else if activeProfile {
                                             Image(systemName: "checkmark.circle.fill")
                                                 .font(.system(size: 16, weight: .bold))
@@ -761,7 +761,7 @@ struct SparkStoreSheet: View {
                                 if !owned {
                                     Image(systemName: "lock.fill")
                                         .font(.caption2)
-                                        .foregroundStyle(Color(hex: "F5B544"))
+                                        .foregroundStyle(Koz.spark)
                                 } else if active {
                                     Image(systemName: "checkmark.circle.fill")
                                         .font(.subheadline)

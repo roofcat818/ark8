@@ -170,6 +170,20 @@ enum Koz {
     static var danger: Color { t.danger }
     static var onEmber: Color { t.onEmber }
     static var onPaper: Color { t.onPaper }
+    /// Painted level wells stay dark in every theme, so the digits stay cream.
+    static var levelInk: Color { Color(hex: "FFF6DE") }
+    /// Soft error red used on failed sends, spend rows, and wishlist marks.
+    static var alert: Color { Color(hex: "F87171") }
+    static var alertDeep: Color { Color(hex: "DC4C4C") }
+    /// Always-dark stage behind World, calls, and screen share.
+    static var stageInk: Color { Color(hex: "05080F") }
+    static var callAccept: Color { Color(hex: "2FBF71") }
+    /// Link ink on the sender's peach bubble.
+    static var linkOnMine: Color { Color(hex: "8A2E2A") }
+    static var sky: Color { Color(hex: "38BDF8") }
+    static var hubViolet: Color { Color(hex: "A78BFA") }
+    static var hubSlate: Color { Color(hex: "94A3B8") }
+    static var onlineMint: Color { Color(hex: "3DDC97") }
     static var bubbleMineStart: Color { t.bubbleMineStart }
     static var bubbleMineEnd: Color { t.bubbleMineEnd }
     static var bubbleMineText: Color { t.bubbleMineText }

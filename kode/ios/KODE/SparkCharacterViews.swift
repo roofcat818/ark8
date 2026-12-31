@@ -13,6 +13,57 @@ enum SparkFrameMetrics {
     static let wellWidth: CGFloat = 166.0 / 1024.0
     static let wellHeight: CGFloat = 70.0 / 1024.0
 
+    /// Painted well interior, measured on each frame PNG as fractions of the canvas.
+    /// The level number is drawn in this box so it stays inside the rim at every avatar size.
+    struct LevelWell {
+        var centerX: CGFloat
+        var centerY: CGFloat
+        var width: CGFloat
+        var height: CGFloat
+    }
+
+    static func well(for style: SparkFrameStyle) -> LevelWell {
+        well(forAsset: style.rawValue)
+    }
+
+    static func well(forAsset name: String) -> LevelWell {
+        wells[name] ?? LevelWell(centerX: 0.5, centerY: wellCenterY, width: wellWidth, height: wellHeight)
+    }
+
+    /// Inner dark capsule of each painted level well. Fractions of the source PNG.
+    private static let wells: [String: LevelWell] = [
+        "mistik_orbit": .init(centerX: 0.4997, centerY: 0.8438, width: 0.1650, height: 0.0723),
+        "mistik_aurora": .init(centerX: 0.4997, centerY: 0.8438, width: 0.1650, height: 0.0723),
+        "mistik_solar": .init(centerX: 0.4997, centerY: 0.8438, width: 0.1650, height: 0.0723),
+        "mistik_hammock": .init(centerX: 0.4997, centerY: 0.8438, width: 0.1650, height: 0.0723),
+        "duman_ember": .init(centerX: 0.4996, centerY: 0.8374, width: 0.1660, height: 0.0723),
+        "duman_smoke": .init(centerX: 0.4996, centerY: 0.8374, width: 0.1660, height: 0.0723),
+        "duman_cabaret_gold": .init(centerX: 0.4996, centerY: 0.8374, width: 0.1660, height: 0.0723),
+        "duman_night_claw": .init(centerX: 0.4996, centerY: 0.8374, width: 0.1660, height: 0.0723),
+        "pera_ribbon": .init(centerX: 0.4997, centerY: 0.8439, width: 0.1650, height: 0.0713),
+        "pera_mirror": .init(centerX: 0.4997, centerY: 0.8439, width: 0.1650, height: 0.0713),
+        "pera_porcelain": .init(centerX: 0.4997, centerY: 0.8439, width: 0.1650, height: 0.0713),
+        "pera_swing": .init(centerX: 0.4973, centerY: 0.8330, width: 0.1660, height: 0.0723),
+        "kaptan_paper_gold_yeni": .init(centerX: 0.4994, centerY: 0.8374, width: 0.1650, height: 0.0707),
+        "kaptan_piano_keys_yeni": .init(centerX: 0.4994, centerY: 0.8374, width: 0.1650, height: 0.0707),
+        "kaptan_maestro_yeni": .init(centerX: 0.4994, centerY: 0.8374, width: 0.1650, height: 0.0707),
+        "kaptan_harbor_wave": .init(centerX: 0.4996, centerY: 0.8375, width: 0.1660, height: 0.0723),
+        "lop_tentacle": .init(centerX: 0.4997, centerY: 0.8455, width: 0.1650, height: 0.0723),
+        "lop_bubble": .init(centerX: 0.4997, centerY: 0.8455, width: 0.1650, height: 0.0723),
+        "lop_zigzag": .init(centerX: 0.4997, centerY: 0.8455, width: 0.1650, height: 0.0723),
+        "lop_night": .init(centerX: 0.5015, centerY: 0.8018, width: 0.1699, height: 0.0811),
+        "minder_lips": .init(centerX: 0.4996, centerY: 0.8375, width: 0.1660, height: 0.0723),
+        "minder_knit": .init(centerX: 0.4996, centerY: 0.8375, width: 0.1660, height: 0.0723),
+        "minder_ink": .init(centerX: 0.5000, centerY: 0.9080, width: 0.1580, height: 0.0560),
+        "minder_wave": .init(centerX: 0.4996, centerY: 0.8375, width: 0.1660, height: 0.0723),
+        "sakal_mandarin": .init(centerX: 0.4996, centerY: 0.8374, width: 0.1660, height: 0.0723),
+        "sakal_coffee": .init(centerX: 0.4996, centerY: 0.8374, width: 0.1660, height: 0.0723),
+        "sakal_beard": .init(centerX: 0.4996, centerY: 0.8374, width: 0.1660, height: 0.0723),
+        "sakal_lantern": .init(centerX: 0.4996, centerY: 0.8374, width: 0.1660, height: 0.0723),
+        "profile_basic": .init(centerX: 0.4996, centerY: 0.8375, width: 0.1660, height: 0.0723),
+        "spark_basic": .init(centerX: 0.4996, centerY: 0.8375, width: 0.1660, height: 0.0723),
+    ]
+
     /// Painted hole as a fraction of the canvas. Avatar art fills this so no dark rim shows.
     static func holeRatio(for style: SparkFrameStyle) -> CGFloat {
         switch style {
@@ -33,24 +84,7 @@ enum SparkFrameMetrics {
 
     /// Level well centre, measured per painted frame so the number sits in the badge.
     static func wellCenterY(for style: SparkFrameStyle) -> CGFloat {
-        switch style {
-        case .mistikAurora: return 0.848
-        case .mistikSolarFlare: return 0.843
-        case .mistikHammock: return 0.858
-        case .dumanNightClaw: return 0.839
-        case .peraMirror: return 0.876
-        case .peraSwing: return 0.858
-        case .kaptanHarborWave: return 0.875
-        case .lopTentacle: return 0.880
-        case .lopBubble: return 0.878
-        case .lopZigzag: return 0.867
-        case .lopNight: return 0.858
-        case .minderInk: return 0.858
-        case .minderWave: return 0.837
-        case .sakalBeard: return 0.880
-        case .sakalLantern: return 0.871
-        default: return wellCenterY
-        }
+        well(for: style).centerY
     }
 
     static func avatarSide(canvas: CGFloat) -> CGFloat {
@@ -74,6 +108,25 @@ enum SparkFrameMetrics {
     }
 }
 
+/// Level digits sit in the painted well. No extra capsule is drawn over the frame art.
+struct SparkLevelNumber: View {
+    var level: Int
+    var canvas: CGFloat
+    var well: SparkFrameMetrics.LevelWell
+
+    var body: some View {
+        let wellW = max(10, canvas * well.width)
+        let wellH = max(7, canvas * well.height)
+        Text("\(level)")
+            .font(.system(size: max(6, wellH * 0.62), weight: .heavy, design: .rounded))
+            .foregroundStyle(Koz.levelInk)
+            .minimumScaleFactor(0.4)
+            .lineLimit(1)
+            .frame(width: wellW * 0.72, height: wellH * 0.86)
+            .position(x: canvas * well.centerX, y: canvas * well.centerY)
+    }
+}
+
 /// Drawn frame art plus the live level number inside the empty badge well.
 struct SparkFrameArt: View {
     var style: SparkFrameStyle
@@ -88,17 +141,7 @@ struct SparkFrameArt: View {
                 .scaledToFit()
                 .frame(width: canvas, height: canvas)
             if let level = KODELevelDisplay.badgeLevel(level) {
-                let badgeW = max(16, canvas * 0.20)
-                let badgeH = max(11, canvas * 0.105)
-                Text("\(level)")
-                    .font(.system(size: max(8, badgeH * 0.62), weight: .heavy, design: .rounded))
-                    .foregroundStyle(Koz.onEmber)
-                    .minimumScaleFactor(0.5)
-                    .lineLimit(1)
-                    .frame(width: badgeW, height: badgeH)
-                    .background(Capsule().fill(Koz.spark))
-                    .overlay(Capsule().stroke(Koz.paper.opacity(0.9), lineWidth: max(0.6, canvas * 0.008)))
-                    .position(x: canvas * 0.5, y: canvas * SparkFrameMetrics.wellCenterY(for: style))
+                SparkLevelNumber(level: level, canvas: canvas, well: SparkFrameMetrics.well(for: style))
             }
         }
         .frame(width: canvas, height: canvas)
@@ -886,14 +929,14 @@ struct SparkCallStageView: View {
                 Circle()
                     .stroke(
                         LinearGradient(
-                            colors: [Color(hex: "6EE7A8"), Color(hex: "2DD4BF")],
+                            colors: [Koz.ok, Koz.teal],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         ),
                         lineWidth: 4.5
                     )
                     .frame(width: size + 14, height: size + 14)
-                    .shadow(color: Color(hex: "2DD4BF").opacity(0.9), radius: 18)
+                    .shadow(color: Koz.teal.opacity(0.9), radius: 18)
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
         }
@@ -1682,7 +1725,7 @@ struct SparkProfileCoverView: View {
                             Group {
                                 if idx.isMultiple(of: 2) {
                                     SparkEmblemShape(pinch: 0.15)
-                                        .fill(idx == 0 ? Color(hex: "F5B544") : accent)
+                                        .fill(idx == 0 ? Koz.spark : accent)
                                         .frame(width: pSize, height: pSize)
                                 } else {
                                     Circle()
@@ -1854,7 +1897,7 @@ struct SparkProfileCoverPickerStrip: View {
                                 } else if !owned {
                                     Image(systemName: "lock.fill")
                                         .font(.system(size: 11, weight: .bold))
-                                        .foregroundStyle(Color(hex: "F5B544"))
+                                        .foregroundStyle(Koz.spark)
                                         .padding(5)
                                         .background(Color(hex: "07080C").opacity(0.82))
                                         .clipShape(Circle())

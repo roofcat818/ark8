@@ -79,13 +79,13 @@ struct IdentityProfileSettings: View {
                                 .padding(.horizontal, 14)
                                 .background(
                                     LinearGradient(
-                                        colors: [Color(hex: "FFB36B"), model.palette.accent],
+                                        colors: [Koz.apricot, model.palette.accent],
                                         startPoint: .topLeading,
                                         endPoint: .bottomTrailing
                                     )
                                 )
                                 .clipShape(Capsule())
-                                .overlay(Capsule().stroke(Color(hex: "FFB36B").opacity(0.45), lineWidth: 1))
+                                .overlay(Capsule().stroke(Koz.apricot.opacity(0.45), lineWidth: 1))
                             }
                             Button {
                                 showCamera = true
@@ -701,7 +701,7 @@ struct ChatBackdrop: View {
                     for x in stride(from: 0, through: size.width, by: step) {
                         for y in stride(from: 0, through: size.height, by: step) {
                             let rect = CGRect(x: x, y: y, width: 1.4, height: 1.4)
-                            context.fill(Path(ellipseIn: rect), with: .color(Color(hex: "A9AFC8").opacity(0.22)))
+                            context.fill(Path(ellipseIn: rect), with: .color(Koz.muted.opacity(0.22)))
                         }
                     }
                 }
@@ -836,7 +836,7 @@ struct SparkleMistikProfileSection: View {
                     } else {
                         ZStack {
                             Circle()
-                                .fill(Color(hex: "F5B544").opacity(0.16))
+                                .fill(Koz.spark.opacity(0.16))
                                 .frame(width: 56, height: 56)
                             SparkEmblemView(size: 32, animated: !model.pausesAmbientMotion)
                         }

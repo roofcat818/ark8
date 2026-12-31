@@ -132,7 +132,7 @@ private struct MainTabChrome: View {
         }
         .background {
             if model.selectedTab == 2 && model.showWorldViewer {
-                Color(hex: "05080F").ignoresSafeArea()
+                Koz.stageInk.ignoresSafeArea()
             } else {
                 KozBackdrop()
             }
