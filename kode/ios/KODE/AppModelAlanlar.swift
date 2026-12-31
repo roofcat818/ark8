@@ -133,11 +133,53 @@ extension AppModel {
         pendingOpenAlanID = alan.id
         if !callSpeaker { setCallSpeaker(true) }
         restoreVisibleChrome()
+        if settings.demoMode {
+            seatDemoMasa(alan: alan, room: room)
+            return
+        }
+        if RelayRegionGate.blocked {
+            finishMasaConnect(success: false)
+            toast = "KODE şu an yalnızca Türkiye'de kullanılabilir."
+            return
+        }
         Task { @MainActor in
             async let history: Void = self.prefetchAlanRoom(alan: alan, room: room)
             self.startAlanRoomCall(alan: alan, room: room)
             await history
         }
+    }
+
+    /// Demo Masa has no relay. Seat the local user so Katıl and Masaya Otur
+    /// actually place them at the table.
+    private func seatDemoMasa(alan: KodeAlan, room: KodeAlanRoom) {
+        let contactID = CallChrome.alanRoomContactID(alanID: alan.id, roomID: room.id)
+        activeCall = CallRecord(
+            id: UUID().uuidString,
+            contactID: contactID,
+            contactName: "\(alan.name) · \(room.name)",
+            outgoing: true,
+            missed: false,
+            startedAt: Date(),
+            duration: 0,
+            relayed: false,
+            expiresAt: AutoDestructEngine.expiry(createdAt: Date(), interval: .twentyFourHours)
+        )
+        callMinimized = true
+        callPhase = "active"
+        callMuted = false
+        var identities = masaPreviewIdentities(for: alan)
+        if !identities.contains(localCallIdentity) {
+            identities.append(localCallIdentity)
+        }
+        sfuRoster = SFURosterSnapshot(
+            room: contactID,
+            participants: identities.map {
+                SFURosterParticipant(identity: $0, sessionId: $0, cameraOn: false, screenShare: false, tracks: [])
+            },
+            cameras: 0,
+            epoch: 1
+        )
+        finishMasaConnect(success: true)
     }
 
     func finishMasaConnect(success: Bool) {

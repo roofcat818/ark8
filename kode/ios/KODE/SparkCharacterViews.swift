@@ -89,7 +89,8 @@ struct SparkFrameArt: View {
                 .interpolation(.high)
                 .scaledToFit()
                 .frame(width: canvas, height: canvas)
-            if let level {
+                .modifier(KODELevelWellMask(canvas: canvas, wellY: SparkFrameMetrics.wellCenterY(for: style)))
+            if let level = KODELevelDisplay.badgeLevel(level) {
                 Text("\(level)")
                     .font(.system(size: max(7, wellH * 0.78), weight: .heavy, design: .rounded))
                     .foregroundStyle(Color(hex: "FFF6DE"))
@@ -102,7 +103,7 @@ struct SparkFrameArt: View {
         .frame(width: canvas, height: canvas)
         .allowsHitTesting(false)
         .zIndex(2)
-        .accessibilityLabel(level.map { "Seviye \($0)" } ?? style.title)
+        .accessibilityLabel(KODELevelDisplay.badgeLevel(level).map { "Seviye \($0)" } ?? style.title)
     }
 }
 

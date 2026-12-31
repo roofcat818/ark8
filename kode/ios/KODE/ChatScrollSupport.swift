@@ -389,6 +389,8 @@ private struct ChatTrueBottomPinner: UIViewRepresentable {
 
         func attach() {
             guard window != nil, let found = findScrollView() else { return }
+            found.clipsToBounds = true
+            found.layer.masksToBounds = true
             if found.refreshControl != nil {
                 found.refreshControl?.endRefreshing()
                 found.refreshControl = nil
@@ -414,20 +416,53 @@ private struct ChatTrueBottomPinner: UIViewRepresentable {
             guard !scroll.isDragging, !scroll.isTracking, !scroll.isDecelerating else { return }
             scroll.layoutIfNeeded()
             let inset = scroll.adjustedContentInset
-            let y = max(-inset.top, scroll.contentSize.height - scroll.bounds.height + inset.bottom)
+            let topY = -inset.top
+            let visibleHeight = scroll.bounds.height - inset.top - inset.bottom
+            // Short threads carry bottom padding for the jump button. That padding
+            // must not pin the list and clip the first message.
+            let overflow = scroll.contentSize.height - visibleHeight
+            let y = overflow <= 80 ? topY : max(topY, scroll.contentSize.height - scroll.bounds.height + inset.bottom)
             guard abs(scroll.contentOffset.y - y) > 0.5 else { return }
             scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: y), animated: false)
         }
 
         private func findScrollView() -> UIScrollView? {
-            var node: UIView? = self
-            while let current = node {
-                if let scroll = current as? UIScrollView, scroll.bounds.height > 40 { return scroll }
-                node = current.superview
-            }
-            return nil
+            kodeNearestScrollView(from: self)
         }
     }
+}
+
+/// The pin probe sits in a background, which is often a sibling of the scroll view.
+private func kodeNearestScrollView(from view: UIView) -> UIScrollView? {
+    var node: UIView? = view
+    while let current = node {
+        if let scroll = current as? UIScrollView, scroll.bounds.height > 40 { return scroll }
+        if let scroll = kodeScrollView(in: current, containing: view) { return scroll }
+        node = current.superview
+    }
+    return nil
+}
+
+private func kodeScrollView(in root: UIView, containing view: UIView) -> UIScrollView? {
+    let probe = view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+    var best: UIScrollView?
+    var bestArea = CGFloat.greatestFiniteMagnitude
+    func consider(_ scroll: UIScrollView) {
+        guard scroll.bounds.height > 40 else { return }
+        let frame = scroll.convert(scroll.bounds, to: nil)
+        guard probe == .zero || frame.contains(probe) else { return }
+        let area = frame.width * frame.height
+        if area < bestArea {
+            best = scroll
+            bestArea = area
+        }
+    }
+    func walk(_ node: UIView) {
+        if let scroll = node as? UIScrollView { consider(scroll) }
+        for sub in node.subviews { walk(sub) }
+    }
+    for sub in root.subviews { walk(sub) }
+    return best
 }
 
 /// Tracks whether the chat is parked at the latest message. `scrollPosition` reports
@@ -476,6 +511,8 @@ private struct ChatFollowProbe: UIViewRepresentable {
 
         func attach() {
             guard window != nil, let found = findScrollView() else { return }
+            found.clipsToBounds = true
+            found.layer.masksToBounds = true
             if found !== scrollView {
                 scrollView = found
                 observations = [
@@ -506,12 +543,7 @@ private struct ChatFollowProbe: UIViewRepresentable {
         }
 
         private func findScrollView() -> UIScrollView? {
-            var node: UIView? = self
-            while let current = node {
-                if let scroll = current as? UIScrollView, scroll.bounds.height > 40 { return scroll }
-                node = current.superview
-            }
-            return nil
+            kodeNearestScrollView(from: self)
         }
     }
 }

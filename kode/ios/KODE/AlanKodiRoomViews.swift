@@ -175,7 +175,7 @@ struct AlanKodiComposerAccessory: View {
 
     var body: some View {
         let access = model.alanKodiAccess(alan)
-        let items = AlanKodi.suggestions(draft: draft, access: access)
+        let items = AlanKodi.suggestions(draft: draft, access: access).filter { KODELevelDisplay.showsAlanCommand($0.names[0]) }
         let slash = AlanKodi.looksLikeSlash(draft)
         if model.canRunAlanKodi(alan), slash, maxHeight >= AlanKodiCommandListLayout.rowHeight {
             VStack(alignment: .leading, spacing: 0) {

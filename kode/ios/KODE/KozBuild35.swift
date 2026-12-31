@@ -500,7 +500,7 @@ struct SparkPackDetailSheet: View {
                     VStack(alignment: .leading, spacing: 14) {
                         header(cover)
                         section("Paket içeriği", icon: "shippingbox.fill") {
-                            Text(character.bundleDetail)
+                            Text(KODELevelDisplay.visibleCopy(character.bundleDetail))
                                 .font(KozFont.body(13.5))
                                 .foregroundStyle(Koz.paper)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -718,6 +718,15 @@ struct KozLevelBadge: View {
     }
 
     var body: some View {
+        if !KODELevelDisplay.isVisible {
+            EmptyView()
+        } else {
+            badgeBody
+        }
+    }
+
+    @ViewBuilder
+    private var badgeBody: some View {
         let rank = tier.rawValue
         let metal = LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
         let shape = CharacterLevelBadgeShape(character: character)

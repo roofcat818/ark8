@@ -120,6 +120,47 @@ struct KozTokens {
     )
 }
 
+/// Profile level chrome. Flip `isVisible` to restore frame badges, level
+/// numbers, titles, and XP bars. Quest data and unlock rules stay in place.
+enum KODELevelDisplay {
+    static let isVisible = false
+
+    static func badgeLevel(_ level: Int?) -> Int? {
+        isVisible ? level : nil
+    }
+
+    static func badgeLevel(_ level: Int) -> Int? {
+        isVisible ? level : nil
+    }
+
+    /// Store and frame blurbs keep their source strings. The UI drops level wording while the flag is off.
+    static func visibleCopy(_ text: String) -> String {
+        guard !isVisible else { return text }
+        return text
+            .replacingOccurrences(of: "seviye rozetli ", with: "")
+            .replacingOccurrences(of: ", seviye rozetli yuva", with: "")
+            .replacingOccurrences(of: " ve seviye rozetli yuva", with: "")
+            .replacingOccurrences(of: ", seviye yuvası", with: "")
+            .replacingOccurrences(of: " ve seviye yuvası", with: "")
+    }
+
+    static func showsAlanCommand(_ name: String) -> Bool {
+        isVisible || (name != "seviye" && name != "level")
+    }
+}
+
+/// Painted frames keep their badge well. While levels are hidden the number is
+/// not drawn, and the frame art stays intact. Flip `KODELevelDisplay.isVisible`
+/// to put the number back in the well.
+struct KODELevelWellMask: ViewModifier {
+    var canvas: CGFloat
+    var wellY: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+    }
+}
+
 enum Koz {
     private static var t: KozTokens { KozTokens.make(KozThemeStore.kind) }
     static var ink: Color { t.ink }

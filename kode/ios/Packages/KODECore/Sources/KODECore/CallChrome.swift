@@ -114,10 +114,9 @@ public enum KODEChromePolicy {
             return conversationIDs.contains { $0.hasPrefix("chat:") || $0.hasPrefix("thread:") || $0 == "bot" }
         }
         if selectedTab == 3 {
-            // Direction A: a room chat hides the tab bar so the composer stays usable.
-            // The Alan list keeps the bar. Back chevron returns to the list.
-            return conversationIDs.contains("alan-sahne")
-                || conversationIDs.contains { $0.hasPrefix("alan:") }
+            // Alan room keeps the tab bar so Sohbetler / Ayarlar stay reachable
+            // even if the in-room back chevron is missed. Expanded Masa still hides it.
+            return false
         }
         return false
     }

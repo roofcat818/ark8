@@ -51,16 +51,20 @@ struct QuestsHubView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                if !inHub {
+                if !inHub, KODELevelDisplay.isVisible {
                     levelBanner
+                } else if !inHub {
+                    levelHiddenSummary
                 }
 
                 if !inHub { tabStrip }
 
                 switch selectedTab {
                 case .quests:
-                    if inHub {
+                    if inHub, KODELevelDisplay.isVisible {
                         levelBanner
+                    } else if inHub {
+                        levelHiddenSummary
                     }
                     questsSection
                 case .characters:
@@ -82,6 +86,26 @@ struct QuestsHubView: View {
     }
 
     // MARK: - Level Banner
+
+    /// Invite and activity stay visible while level chrome is switched off.
+    private var levelHiddenSummary: some View {
+        let s = model.questState
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                statChip(icon: "person.badge.plus", text: "\(s.referralCount) davet")
+                statChip(icon: "waveform", text: "\(s.alanLiveSeconds / 60) dk Alan")
+                statChip(icon: "phone.fill", text: "\(s.voiceCallSeconds / 60) dk Arama")
+            }
+            if !kodeAdi.isEmpty {
+                Text("Davet kodun @\(kodeAdi)")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(model.palette.secondary)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .kozCard(radius: 18, stroke: model.palette.hairline)
+    }
 
     private var levelBanner: some View {
         let s = model.questState
@@ -204,7 +228,7 @@ struct QuestsHubView: View {
 
     private var questsSection: some View {
         VStack(alignment: .leading, spacing: 14) {
-            sectionHeader("Başlangıç Görevleri", subtitle: "Klasik Spark avatarını aç ve ilk XP'lerini kazan.")
+            sectionHeader("Başlangıç Görevleri", subtitle: KODELevelDisplay.isVisible ? "Klasik Spark avatarını aç ve ilk XP'lerini kazan." : "Klasik Spark avatarını aç.")
             if starterQuests.isEmpty {
                 emptyBox("Görevler yükleniyor…")
             } else {
@@ -213,7 +237,7 @@ struct QuestsHubView: View {
                 }
             }
 
-            sectionHeader("Büyüyen Görevler", subtitle: "Hedefler tamamlandıkça katlanarak büyür ve profil seviyeni artırır.")
+            sectionHeader("Büyüyen Görevler", subtitle: KODELevelDisplay.isVisible ? "Hedefler tamamlandıkça katlanarak büyür ve profil seviyeni artırır." : "Hedefler tamamlandıkça katlanarak büyür.")
                 .padding(.top, 6)
             if recurringQuests.isEmpty {
                 emptyBox("Büyüyen görevler yükleniyor…")
@@ -309,7 +333,7 @@ struct QuestsHubView: View {
         guard claimingQuestID == nil else { return }
         KODEHaptics.tap()
         claimingQuestID = quest.id
-        let reward = classic ? "Klasik Spark" : (quest.rewardSparks > 0 ? "+\(quest.rewardSparks) Spark" : "+\(quest.rewardXP) XP")
+        let reward = classic ? "Klasik Spark" : (quest.rewardSparks > 0 ? "+\(quest.rewardSparks) Spark" : (KODELevelDisplay.isVisible ? "+\(quest.rewardXP) XP" : "Ödül alındı"))
         Task {
             let started = Date()
             let ok = await model.claimQuestReward(quest)
@@ -349,9 +373,11 @@ struct QuestsHubView: View {
                     .background(Color(hex: "F5B544").opacity(0.16))
                     .clipShape(Capsule())
             }
-            Text("+\(quest.rewardXP) XP")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(Color(hex: "6EE7A8"))
+            if KODELevelDisplay.isVisible {
+                Text("+\(quest.rewardXP) XP")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Color(hex: "6EE7A8"))
+            }
         }
     }
 
@@ -362,7 +388,7 @@ struct QuestsHubView: View {
         return VStack(alignment: .leading, spacing: 14) {
             sectionHeader(
                 "Karakter Geliştirme",
-                subtitle: "Profil seviyen arttıkça her Spark karakteri kendine özgü aksesuarlar ve hareketler açar."
+                subtitle: KODELevelDisplay.isVisible ? "Profil seviyen arttıkça her Spark karakteri kendine özgü aksesuarlar ve hareketler açar." : "Sahip olduğun Spark karakterlerinin aksesuarları ve hareketleri."
             )
 
             ForEach(SparkCharacterID.availableCases.sorted { model.ownsSparkCharacter($0) && !model.ownsSparkCharacter($1) }) { character in
@@ -454,7 +480,7 @@ struct QuestsHubView: View {
                                 }
                                 .buttonStyle(KODEPressButtonStyle())
                             } else {
-                                Text("Sv. \(upgrade.requiredLevel)")
+                                Text(KODELevelDisplay.isVisible ? "Sv. \(upgrade.requiredLevel)" : "Kilitli")
                                     .font(.caption2.weight(.bold))
                                     .foregroundStyle(model.palette.secondary)
                                     .padding(.horizontal, 8)

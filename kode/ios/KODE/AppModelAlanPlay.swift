@@ -96,6 +96,10 @@ extension AppModel {
     }
 
     func joinAlanGiveaway(_ alan: KodeAlan) {
+        if settings.demoMode {
+            toast = "Çekilişe katıldın"
+            return
+        }
         relay.alanKodiPlay(id: alan.id, action: "play-join") { [weak self] ok, _ in
             self?.toast = ok ? "Çekilişe katıldın" : "Çekilişe katılınamadı"
             if ok { self?.syncAlanKodi() }
@@ -116,6 +120,16 @@ extension AppModel {
     }
 
     func startAlanGiveaway(_ prize: String, alan: KodeAlan) async -> String {
+        if settings.demoMode {
+            var state = alanKodiPlay[alan.id] ?? AlanKodiPlayState()
+            state.giveawayOpen = true
+            state.giveawayPrize = prize
+            alanKodiPlay[alan.id] = state
+            if let room = alan.chatRooms.first ?? alan.rooms.first {
+                sendAlanKodiAnnouncement("Çekiliş başladı: \(prize). Katılmak için ana sohbetteki düğmeyi kullan.", alan: alan, room: room)
+            }
+            return "Çekiliş başladı."
+        }
         guard let cipher = sealAlanText(prize, alan: alan) else { return "Ödül yazılamadı." }
         let ok = await playCall(alan.id, "play-giveaway", ["cipher": cipher])
         guard ok else { return "Çekiliş başlatılamadı." }
@@ -149,6 +163,9 @@ extension AppModel {
 
     func alanLevelReply(_ alan: KodeAlan) -> String {
         let count = alanKodiPlay[alan.id]?.activity[ownRelayIdentity] ?? 0
+        if !KODELevelDisplay.isVisible {
+            return "Aktivite: \(count) ileti"
+        }
         return "Seviye \(AlanKodi.activityLevel(count: count)) · \(count) ileti"
     }
 

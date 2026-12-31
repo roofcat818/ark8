@@ -212,7 +212,10 @@ struct SparkHelperQuestsCard: View {
     }
 
     private func rewardText(_ quest: QuestItem) -> String {
-        quest.rewardSparks > 0 ? "+\(quest.rewardSparks) Spark · +\(quest.rewardXP) XP" : "+\(quest.rewardXP) XP"
+        if !KODELevelDisplay.isVisible {
+            return quest.rewardSparks > 0 ? "+\(quest.rewardSparks) Spark" : "Görev ödülü"
+        }
+        return quest.rewardSparks > 0 ? "+\(quest.rewardSparks) Spark · +\(quest.rewardXP) XP" : "+\(quest.rewardXP) XP"
     }
 
     private func claimRow(_ quest: QuestItem) -> some View {
@@ -254,7 +257,7 @@ struct SparkHelperQuestsCard: View {
         guard claimingID == nil else { return }
         KODEHaptics.tap()
         claimingID = quest.id
-        let reward = quest.rewardSparks > 0 ? "+\(quest.rewardSparks) Spark" : "+\(quest.rewardXP) XP"
+        let reward = quest.rewardSparks > 0 ? "+\(quest.rewardSparks) Spark" : (KODELevelDisplay.isVisible ? "+\(quest.rewardXP) XP" : "Ödül alındı")
         Task { @MainActor in
             let started = Date()
             let ok = await model.claimQuestReward(quest)

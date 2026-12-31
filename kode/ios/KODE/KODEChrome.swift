@@ -82,7 +82,9 @@ private struct KODETabRootChromeBody<Content: View>: View {
             .background(KODESwipeBack())
             .safeAreaInset(edge: .top, spacing: 0) {
                 if !model.hidesTabBar {
-                    Koz.surface.frame(height: topInset)
+                    // Mini Masa sits above this page. Keep the persistent top bar
+                    // clearance so the Alan header never slides under it.
+                    Koz.surface.frame(height: model.showsMiniMasaBar ? 0 : topInset)
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
