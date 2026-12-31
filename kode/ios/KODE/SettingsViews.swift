@@ -884,7 +884,7 @@ struct SparkleMistikProfileSection: View {
                             .foregroundStyle(model.palette.text)
                         Text(
                             activeChar != nil
-                                ? "Büyük profil avatarı, özel profil kapağı, 3 çerçeve, 10 çıkartma ve Lightning ayarları Spark menüsünde."
+                                ? "Büyük profil avatarı, özel profil kapağı, \(SparkFrameStyle.styles(for: activeChar!).count) çerçeve, 10 çıkartma ve Lightning ayarları Spark menüsünde."
                                 : "Nadir Kaptan Tuş dahil Spark karakter paketleriyle etkileşimli profil avatarları, kapaklar ve tüm özellikleri keşfet."
                         )
                         .font(KODEType.caption)

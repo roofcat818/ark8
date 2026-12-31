@@ -1,6 +1,60 @@
 import SwiftUI
 import KODECore
 
+/// PNG frames are authored on a 1024 canvas. The transparent hole is 644 px,
+/// which matches avatar 0.83 / canvas 1.32. Callers pass the canvas size so
+/// list avatars keep their existing footprint.
+enum SparkFrameMetrics {
+    static let avatarRatio: CGFloat = 0.83
+    static let canvasRatio: CGFloat = 1.32
+    static let holeRatio: CGFloat = avatarRatio / canvasRatio
+    static let wellCenterY: CGFloat = 858.0 / 1024.0
+    static let wellWidth: CGFloat = 166.0 / 1024.0
+    static let wellHeight: CGFloat = 70.0 / 1024.0
+
+    static func avatarSide(canvas: CGFloat) -> CGFloat {
+        max(8, canvas * holeRatio)
+    }
+
+    /// PNG hole is 644/1024 of the canvas. A sleeve scaled to this canvas leaves a filled Tuş badge of `filled` fully visible.
+    static let kaptanHoleRatio: CGFloat = 644.0 / 1024.0
+
+    static func kaptanSleeveCanvas(filled size: CGFloat) -> CGFloat {
+        size / kaptanHoleRatio
+    }
+}
+
+/// Drawn frame art plus the live level number inside the empty badge well.
+struct SparkFrameArt: View {
+    var style: SparkFrameStyle
+    var canvas: CGFloat
+    var level: Int? = nil
+
+    var body: some View {
+        let wellW = canvas * SparkFrameMetrics.wellWidth
+        let wellH = canvas * SparkFrameMetrics.wellHeight
+        ZStack {
+            Image(style.rawValue)
+                .resizable()
+                .interpolation(.high)
+                .scaledToFit()
+                .frame(width: canvas, height: canvas)
+            if let level {
+                Text("\(level)")
+                    .font(.system(size: max(7, wellH * 0.78), weight: .heavy, design: .rounded))
+                    .foregroundStyle(Color(hex: "FFF6DE"))
+                    .minimumScaleFactor(0.45)
+                    .lineLimit(1)
+                    .frame(width: wellW, height: wellH)
+                    .position(x: canvas * 0.5, y: canvas * SparkFrameMetrics.wellCenterY)
+            }
+        }
+        .frame(width: canvas, height: canvas)
+        .allowsHitTesting(false)
+        .accessibilityLabel(level.map { "Seviye \($0)" } ?? style.title)
+    }
+}
+
 // MARK: - Character Palettes
 
 enum DumanPalette {
@@ -80,14 +134,16 @@ struct SparkCharacterBadge: View {
 
     var body: some View {
         let resolved = frameStyle ?? character.defaultFrameStyle
-        ZStack(alignment: .bottom) {
+        ZStack {
         switch character {
         case .mistik:
             MistikProfileBadge(
                 size: size,
                 animated: animated,
                 interactive: interactive,
-                frameStyle: resolved.asMistikStyle
+                frameStyle: resolved.asMistikStyle,
+                pose: ozelPose,
+                level: level
             )
         case .duman:
             DumanProfileBadge(
@@ -95,7 +151,8 @@ struct SparkCharacterBadge: View {
                 animated: animated,
                 interactive: interactive,
                 frameStyle: resolved,
-                pose: ozelPose
+                pose: ozelPose,
+                level: level
             )
         case .pera:
             PeraProfileBadge(
@@ -103,7 +160,8 @@ struct SparkCharacterBadge: View {
                 animated: animated,
                 interactive: interactive,
                 frameStyle: resolved,
-                pose: ozelPose
+                pose: ozelPose,
+                level: level
             )
         case .kaptan:
             KaptanProfileBadge(
@@ -111,17 +169,17 @@ struct SparkCharacterBadge: View {
                 animated: animated,
                 interactive: interactive,
                 frameStyle: resolved,
-                showsSavedScene: showsSavedScene
+                showsSavedScene: showsSavedScene,
+                level: level
             )
         case .lop, .minder, .sakal:
-            OzelProfileBadge(character: character, size: size, animated: animated, interactive: interactive, frameStyle: resolved, pose: ozelPose)
+            OzelProfileBadge(character: character, size: size, animated: animated, interactive: interactive, frameStyle: resolved, pose: ozelPose, level: level)
         }
-            if let level {
-                KozLevelBadge(level: level, size: max(12, size * 0.28), character: character, animated: false)
-                    .offset(y: size * 0.08)
-            }
         }
-        .frame(width: size, height: size)
+        .frame(
+            width: resolved.kaptanSleeveBase == nil ? size : SparkFrameMetrics.kaptanSleeveCanvas(filled: size),
+            height: resolved.kaptanSleeveBase == nil ? size : SparkFrameMetrics.kaptanSleeveCanvas(filled: size)
+        )
     }
 }
 
@@ -213,9 +271,10 @@ struct DumanProfileBadge: View {
     var interactive: Bool = false
     var frameStyle: SparkFrameStyle = .dumanEmber
     var pose: Int? = nil
+    var level: Int? = nil
 
     var body: some View {
-        let inset = max(3.0, size * 0.085)
+        let avatar = SparkFrameMetrics.avatarSide(canvas: size)
         let index = pose ?? model.profile.ozelPose(for: .duman)
         let resolved = SparkProfilePose.resolved(index, for: .duman)
         ZStack {
@@ -226,17 +285,28 @@ struct DumanProfileBadge: View {
                     circular: true,
                     animated: animated
                 )
-                .frame(width: max(12, size - inset * 2), height: max(12, size - inset * 2))
+                .frame(width: avatar, height: avatar)
             } else {
-                DumanCharacterAvatar(size: max(12, size - inset * 2), animated: animated, interactive: interactive)
+                DumanCharacterAvatar(size: avatar, animated: animated, interactive: interactive)
             }
-            DumanFrameRing(style: frameStyle, size: size, animated: animated)
+            DumanFrameRing(style: frameStyle, size: size, animated: animated, level: level)
         }
         .frame(width: size, height: size)
     }
 }
 
 struct DumanFrameRing: View {
+    var style: SparkFrameStyle
+    var size: CGFloat
+    var animated: Bool = true
+    var level: Int? = nil
+
+    var body: some View {
+        SparkFrameArt(style: style, canvas: size, level: level)
+    }
+}
+
+private struct DumanFrameRingLegacy: View {
     var style: SparkFrameStyle
     var size: CGFloat
     var animated: Bool = true
@@ -443,20 +513,27 @@ struct PeraProfileBadge: View {
     var interactive: Bool = false
     var frameStyle: SparkFrameStyle = .peraRibbon
     var pose: Int? = nil
+    var level: Int? = nil
 
     var body: some View {
-        let inset = max(3.0, size * 0.085)
-        let asset = SparkProfilePose.resolved(pose, for: .pera)?.avatarAsset ?? "PeraFull_swing"
+        let avatar = SparkFrameMetrics.avatarSide(canvas: size)
+        let resolved = SparkProfilePose.resolved(pose, for: .pera)
         ZStack {
-            TimelineView(.animation(minimumInterval: animated ? 1.0 / 24.0 : 12, paused: !animated)) { context in
-                let t = animated ? context.date.timeIntervalSinceReferenceDate : 0
-                Image(asset)
+            if let resolved, let video = resolved.videoResource {
+                SparkLoopingVideoView(
+                    videoName: video,
+                    stillAsset: resolved.avatarAsset,
+                    circular: true,
+                    animated: animated
+                )
+                .frame(width: avatar, height: avatar)
+            } else {
+                Image(resolved?.avatarAsset ?? "PeraFull_swing")
                     .resizable()
                     .scaledToFit()
-                    .frame(width: max(12, size - inset * 2), height: max(12, size - inset * 2))
-                    .offset(y: animated ? CGFloat(sin(t * 2.2)) * size * 0.015 : 0)
+                    .frame(width: avatar, height: avatar)
             }
-            PeraFrameRing(style: frameStyle, size: size, animated: animated)
+            PeraFrameRing(style: frameStyle, size: size, animated: animated, level: level)
         }
         .frame(width: size, height: size)
         .allowsHitTesting(interactive)
@@ -464,6 +541,17 @@ struct PeraProfileBadge: View {
 }
 
 struct PeraFrameRing: View {
+    var style: SparkFrameStyle
+    var size: CGFloat
+    var animated: Bool = true
+    var level: Int? = nil
+
+    var body: some View {
+        SparkFrameArt(style: style, canvas: size, level: level)
+    }
+}
+
+private struct PeraFrameRingLegacy: View {
     var style: SparkFrameStyle
     var size: CGFloat
     var animated: Bool = true
@@ -1041,7 +1129,7 @@ struct SparkCallStageView: View {
                         .rotationEffect(.degrees(sway))
                         .offset(y: bob)
 
-                    DumanFrameRing(style: .dumanEmber, size: size, animated: animate)
+                    SparkFrameArt(style: .dumanEmber, canvas: size)
                 }
                 .frame(width: size * 1.15, height: size * 1.15)
             }
@@ -1081,7 +1169,7 @@ struct SparkCallStageView: View {
                         .rotationEffect(.degrees(swingAngle), anchor: .top)
                         .offset(y: lift)
 
-                    PeraFrameRing(style: .peraRibbon, size: size, animated: animate)
+                    SparkFrameArt(style: .peraRibbon, canvas: size)
                 }
                 .frame(width: size * 1.15, height: size * 1.15)
             }
@@ -1631,7 +1719,8 @@ struct SparkAlanInviteFrame: View {
         case .mistikPrismatic, .mistikAurora, .mistikSolarFlare: return "sparkle"
         case .dumanEmber, .dumanSmoke, .dumanCabaretGold: return "flame.fill"
         case .peraRibbon, .peraMirror, .peraPorcelain: return "seal.fill"
-        case .kaptanPaperGold, .kaptanPianoKeys, .kaptanMaestro: return "music.note"
+        case .kaptanPaperGold, .kaptanPianoKeys, .kaptanMaestro,
+             .kaptanPaperGoldYeni, .kaptanPianoKeysYeni, .kaptanMaestroYeni: return "music.note"
         case .lopTentacle, .lopBubble, .lopZigzag: return "circle.fill"
         case .minderLips, .minderKnit, .minderInk: return "heart.fill"
         case .sakalMandarin, .sakalCoffee, .sakalBeard: return "leaf.fill"
@@ -1823,6 +1912,7 @@ struct SparkHeroProfileAvatar: View {
     var unlockedUpgradeIDs: Set<String> = []
     var showsSavedScene: Bool = false
     var ozelPose: Int? = nil
+    var level: Int? = nil
 
     var body: some View {
         let stageSize = size + 36
@@ -1911,7 +2001,8 @@ struct SparkHeroProfileAvatar: View {
                             size: size,
                             animated: animated,
                             interactive: interactive,
-                            showsSavedScene: showsSavedScene
+                            showsSavedScene: showsSavedScene,
+                            level: level
                         )
                     } else {
                         SparkCharacterBadge(
@@ -1920,7 +2011,8 @@ struct SparkHeroProfileAvatar: View {
                             animated: animated,
                             interactive: false,
                             frameStyle: frameStyle,
-                            ozelPose: ozelPose
+                            ozelPose: ozelPose,
+                            level: level
                         )
                     }
                 }

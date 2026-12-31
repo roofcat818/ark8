@@ -468,7 +468,7 @@ struct StoryInviteHotspotButton: View {
                 x: (geo.size.width - w) / 2 + w * CGFloat(hotspot.x),
                 y: (geo.size.height - h) / 2 + h * CGFloat(hotspot.y)
             )
-            .accessibilityLabel("Alan'a zıpla")
+            .accessibilityLabel("Alan'a katıl")
         }
     }
 }

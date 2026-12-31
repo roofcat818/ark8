@@ -38,7 +38,8 @@ public struct SparkProfilePose: Identifiable, Equatable, Hashable, Sendable {
         switch character {
         case .mistik:
             return [
-                SparkProfilePose(character: .mistik, index: 0, key: "idle", title: "Kıvılcım", avatarAsset: "MistikAvatar_static", fullAsset: "MistikAvatar_0", isTemporary: true),
+                SparkProfilePose(character: .mistik, index: 0, key: "disko", title: "Disko", avatarAsset: "MistikPoseStill_disko", fullAsset: "MistikPoseStill_disko", isTemporary: false, videoResource: "mistik-poz1"),
+                SparkProfilePose(character: .mistik, index: 1, key: "hamak", title: "Hamak", avatarAsset: "MistikPoseStill_hamak", fullAsset: "MistikPoseStill_hamak", isTemporary: false, videoResource: "mistik-poz2"),
             ]
         case .duman:
             return [
@@ -47,8 +48,8 @@ public struct SparkProfilePose: Identifiable, Equatable, Hashable, Sendable {
             ]
         case .pera:
             return [
-                SparkProfilePose(character: .pera, index: 0, key: "swing", title: "Salıncak", avatarAsset: "PeraFull_swing", fullAsset: "PeraFull_swing", isTemporary: true),
-                SparkProfilePose(character: .pera, index: 1, key: "handstand", title: "Tersyüz", avatarAsset: "PeraFull_handstand", fullAsset: "PeraFull_handstand", isTemporary: true),
+                SparkProfilePose(character: .pera, index: 0, key: "swing", title: "Salıncak", avatarAsset: "PeraPoseStill_salincak", fullAsset: "PeraPoseStill_salincak", isTemporary: false, videoResource: "pera-poz2"),
+                SparkProfilePose(character: .pera, index: 1, key: "handstand", title: "Tersyüz", avatarAsset: "PeraPoseStill_amut", fullAsset: "PeraPoseStill_amut", isTemporary: false, videoResource: "pera-poz1"),
             ]
         case .kaptan:
             return [
@@ -133,16 +134,16 @@ extension SparkSticker {
     ]
 
     public static let sakalAll: [SparkSticker] = [
-        SparkSticker(character: .sakal, stickerID: "kahve", caption: "Kahve keyfi", assetName: "SakalPose_kahve"),
-        SparkSticker(character: .sakal, stickerID: "mandalina", caption: "Mandalina?", assetName: "SakalPose_mandalina"),
-        SparkSticker(character: .sakal, stickerID: "super", caption: "Süper!", assetName: "SakalPose_super"),
-        SparkSticker(character: .sakal, stickerID: "sok", caption: "Bir dakika!", assetName: "SakalPose_sok"),
-        SparkSticker(character: .sakal, stickerID: "uyku", caption: "Sakalımı örüyorum", assetName: "SakalPose_uyku"),
-        SparkSticker(character: .sakal, stickerID: "kahkaha", caption: "Serinliyorum", assetName: "SakalPose_kahkaha"),
-        SparkSticker(character: .sakal, stickerID: "kizgin", caption: "Hıh!", assetName: "SakalPose_kizgin"),
-        SparkSticker(character: .sakal, stickerID: "jonglor", caption: "Hallederim!", assetName: "SakalPose_jonglor"),
-        SparkSticker(character: .sakal, stickerID: "selam", caption: "Hoş geldin!", assetName: "SakalPose_selam"),
-        SparkSticker(character: .sakal, stickerID: "dusun", caption: "Bir düşüneyim", assetName: "SakalPose_dusun"),
+        SparkSticker(character: .sakal, stickerID: "01-selam", caption: "Selam!", assetName: "SakalSticker_01-selam"),
+        SparkSticker(character: .sakal, stickerID: "02-kahkaha", caption: "Hahaha!", assetName: "SakalSticker_02-kahkaha"),
+        SparkSticker(character: .sakal, stickerID: "03-ask", caption: "Çok tatlı!", assetName: "SakalSticker_03-ask"),
+        SparkSticker(character: .sakal, stickerID: "04-sok", caption: "Yok artık!", assetName: "SakalSticker_04-sok"),
+        SparkSticker(character: .sakal, stickerID: "05-kizgin", caption: "Hıh!", assetName: "SakalSticker_05-kizgin"),
+        SparkSticker(character: .sakal, stickerID: "06-uzgun", caption: "Üzüldüm...", assetName: "SakalSticker_06-uzgun"),
+        SparkSticker(character: .sakal, stickerID: "07-tamam", caption: "Keyfim yerinde", assetName: "SakalSticker_07-tamam"),
+        SparkSticker(character: .sakal, stickerID: "08-uyku", caption: "Uykum geldi", assetName: "SakalSticker_08-uyku"),
+        SparkSticker(character: .sakal, stickerID: "09-kutlama", caption: "Yaşasın!", assetName: "SakalSticker_09-kutlama"),
+        SparkSticker(character: .sakal, stickerID: "10-gag", caption: "Bi' kahve?", assetName: "SakalSticker_10-gag"),
     ]
 
     /// Old Çorapzade and Löp sticker ids still resolve to a current drawing.
@@ -172,6 +173,53 @@ extension SparkSticker {
             case "tamam": return "07-tamam"
             case "uyku": return "08-uyku"
             case "cay": return "10-gag"
+            default: return nil
+            }
+        case .duman:
+            switch id {
+            case "selam": return "01-selam"
+            case "kahkaha": return "02-kahkaha"
+            case "ates", "havali": return "03-ask"
+            case "duman", "eyvah": return "04-sok"
+            case "kactim": return "05-kizgin"
+            case "bekle": return "06-uzgun"
+            case "keyif": return "07-tamam"
+            case "efsane": return "09-kutlama"
+            default: return nil
+            }
+        case .pera:
+            switch id {
+            case "selam": return "01-selam"
+            case "sallan", "bayildim": return "02-kahkaha"
+            case "tatli": return "03-ask"
+            case "dortgoz", "saka": return "04-sok"
+            case "hih": return "05-kizgin"
+            case "dusun": return "06-uzgun"
+            case "hazir": return "07-tamam"
+            case "tersyuz": return "10-gag"
+            default: return nil
+            }
+        case .sakal:
+            switch id {
+            case "selam": return "01-selam"
+            case "kahkaha": return "02-kahkaha"
+            case "super", "mandalina": return "03-ask"
+            case "sok": return "04-sok"
+            case "kizgin": return "05-kizgin"
+            case "dusun": return "06-uzgun"
+            case "kahve", "jonglor": return "07-tamam"
+            case "uyku": return "08-uyku"
+            default: return nil
+            }
+        case .mistik:
+            switch id {
+            case "selam", "naber": return "01-selam"
+            case "hahaha": return "02-kahkaha"
+            case "bayildim", "kahve": return "03-ask"
+            case "yokartik": return "04-sok"
+            case "geliyorum": return "05-kizgin"
+            case "tamamdir", "hazir": return "07-tamam"
+            case "oley": return "09-kutlama"
             default: return nil
             }
         default:

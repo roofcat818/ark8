@@ -1767,8 +1767,18 @@ extension AppModel {
         if let inventory = await relay.fetchStoreInventory() {
             sparkCount = FeedScore.sparkCount(from: inventory.balance)
             sparkBalanceFifths = inventory.balanceFifths ?? sparkCount * SparkPoints.fifthsPerPoint
-            ownedSparkItems = SparkStoreCatalog.sanitizedOwnedItems(inventory.owned)
-            UserDefaults.standard.set(Array(ownedSparkItems), forKey: "kode.ownedSparkItems")
+            ownedSparkItems = SparkStoreCatalog.mergedOwnedItems(
+                local: ownedSparkItems,
+                serverOwned: inventory.owned,
+                catalogIDs: inventory.catalog.map(\.id)
+            )
+            UserDefaults.standard.set(Array(ownedSparkItems).sorted(), forKey: "kode.ownedSparkItems")
+            if let required = profile.avatarPreset.requiredStoreItemID, !ownedSparkItems.contains(required) {
+                profile.avatarPreset = .classicOne
+                persist()
+            } else if profile.avatarPreset.sparkCharacter != nil {
+                persist()
+            }
             syncWishlistFromServer(inventory.wishlist)
             if !inventory.catalog.isEmpty {
                 let mapped = inventory.catalog.map { entry -> SparkStoreItem in

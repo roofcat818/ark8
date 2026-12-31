@@ -180,7 +180,16 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     @Published var sparkCount = 0
     /// Exact Spark balance in fifths of a point (KODE World Sparks add 1 fifth = 0,2 each).
     @Published var sparkBalanceFifths = 0
-    @Published var ownedSparkItems: Set<String> = SparkStoreCatalog.sanitizedOwnedItems(UserDefaults.standard.stringArray(forKey: "kode.ownedSparkItems") ?? [])
+    @Published var ownedSparkItems: Set<String> = SparkStoreCatalog.sanitizedOwnedItems(UserDefaults.standard.stringArray(forKey: "kode.ownedSparkItems") ?? []) {
+        didSet {
+            let clean = SparkStoreCatalog.sanitizedOwnedItems(ownedSparkItems)
+            if clean != ownedSparkItems {
+                ownedSparkItems = clean
+                return
+            }
+            UserDefaults.standard.set(Array(ownedSparkItems).sorted(), forKey: "kode.ownedSparkItems")
+        }
+    }
     @Published var questState: QuestStateSnapshot = .empty
     @Published var sparkHistory: [SparkHistoryEntry] = []
     @Published var sparkWishlist: [String] = UserDefaults.standard.stringArray(forKey: "kode.sparkWishlist") ?? []

@@ -62,7 +62,11 @@ extension AppModel {
             profile.avatarPreset = .classicOne
         }
         if let required = profile.avatarPreset.requiredStoreItemID, !ownedSparkItems.contains(required) {
-            profile.avatarPreset = .classicOne
+            // An empty local ownership list is "not loaded yet", not "owns nothing".
+            // Clearing the avatar here made a saved Kaptan Tuş frame disappear on the next launch.
+            if !ownedSparkItems.isEmpty {
+                profile.avatarPreset = .classicOne
+            }
         }
         if profile.profileCoverStyle.flatMap(SparkProfileCoverStyle.resolved) == nil {
             profile.profileCoverStyle = nil
@@ -81,6 +85,7 @@ extension AppModel {
     }
 
     func setSparkFrameStyle(_ style: SparkFrameStyle, for character: SparkCharacterID) {
+        guard style.character == character else { return }
         guard ownsSparkCharacter(character) else {
             toast = "Bu çerçeve \(character.displayName) paketiyle açılır"
             showSpark = true
@@ -95,6 +100,7 @@ extension AppModel {
             case .lop, .minder, .sakal: $0.ozelFrameStyles[character.rawValue] = style.rawValue
             }
         }
+        flushPersist()
         refreshAdminAlanMistikStyles()
         toast = "Çerçeve: \(style.title)"
     }

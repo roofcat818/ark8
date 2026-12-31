@@ -111,17 +111,58 @@ struct KaptanProfileBadge: View {
     var interactive: Bool = false
     var frameStyle: SparkFrameStyle = .kaptanPaperGold
     var showsSavedScene: Bool = false
+    var level: Int? = nil
 
     var body: some View {
-        ZStack {
-            KaptanCharacterAvatar(size: size, animated: animated, interactive: interactive, showsSavedScene: showsSavedScene, frameStyle: frameStyle)
-            KaptanFrameRing(style: frameStyle, size: size, animated: animated)
+        Group {
+            if let base = frameStyle.kaptanSleeveBase {
+                let sleeve = SparkFrameMetrics.kaptanSleeveCanvas(filled: size)
+                ZStack {
+                    KaptanCharacterAvatar(
+                        size: size,
+                        animated: animated,
+                        interactive: interactive,
+                        showsSavedScene: showsSavedScene,
+                        frameStyle: base
+                    )
+                    KaptanProceduralFrameRing(style: base, size: size, animated: animated)
+                    SparkFrameArt(style: frameStyle, canvas: sleeve, level: level)
+                }
+                .frame(width: sleeve, height: sleeve)
+            } else {
+                ZStack {
+                    KaptanCharacterAvatar(
+                        size: size,
+                        animated: animated,
+                        interactive: interactive,
+                        showsSavedScene: showsSavedScene,
+                        frameStyle: frameStyle
+                    )
+                    KaptanFrameRing(style: frameStyle, size: size, animated: animated, level: level)
+                }
+                .frame(width: size, height: size)
+            }
         }
-        .frame(width: size, height: size)
+        .allowsHitTesting(interactive)
     }
 }
 
 struct KaptanFrameRing: View {
+    var style: SparkFrameStyle
+    var size: CGFloat
+    var animated: Bool = true
+    var level: Int? = nil
+
+    var body: some View {
+        if style.usesPaintedFrame {
+            SparkFrameArt(style: style, canvas: size, level: level)
+        } else {
+            KaptanProceduralFrameRing(style: style, size: size, animated: animated)
+        }
+    }
+}
+
+struct KaptanProceduralFrameRing: View {
     var style: SparkFrameStyle
     var size: CGFloat
     var animated: Bool = true
@@ -225,6 +266,7 @@ struct RareHeroProfileScene: View {
     /// Kendi profilimizse kaydedilmiş piyano sahnesini gösterir (başkalarının profilinde kayık kalır).
     var showsSavedScene: Bool = false
     var showcase: Bool = false
+    var level: Int? = nil
 
     @State private var tapPulse = false
 
@@ -241,7 +283,18 @@ struct RareHeroProfileScene: View {
             .frame(width: size, height: size)
             .clipShape(Circle())
             .overlay {
-                KaptanFrameRing(style: frameStyle, size: size, animated: animated)
+                if let base = frameStyle.kaptanSleeveBase {
+                    ZStack {
+                        KaptanProceduralFrameRing(style: base, size: size, animated: animated)
+                        SparkFrameArt(
+                            style: frameStyle,
+                            canvas: SparkFrameMetrics.kaptanSleeveCanvas(filled: size),
+                            level: level
+                        )
+                    }
+                } else {
+                    KaptanFrameRing(style: frameStyle, size: size, animated: animated, level: level)
+                }
             }
             .overlay(alignment: .bottom) {
                 if interactive {
@@ -266,7 +319,10 @@ struct RareHeroProfileScene: View {
             .scaleEffect(tapPulse ? 1.05 : 1.0)
             .animation(.spring(response: 0.28, dampingFraction: 0.58), value: tapPulse)
         }
-        .frame(width: size, height: size)
+        .frame(
+            width: frameStyle.kaptanSleeveBase == nil ? size : SparkFrameMetrics.kaptanSleeveCanvas(filled: size),
+            height: frameStyle.kaptanSleeveBase == nil ? size : SparkFrameMetrics.kaptanSleeveCanvas(filled: size)
+        )
 
         if interactive {
             scene
@@ -606,7 +662,7 @@ struct RareSparkIntroBanner: View {
                             .foregroundStyle(Color(hex: "E6EDF7"))
                             .lineLimit(2)
 
-                        Text("Dokununca değişen profil sahnesi, 3 çerçeve ve tam ekran Lightning şovu")
+                        Text("Dokununca değişen profil sahnesi, \(SparkFrameStyle.styles(for: .kaptan).count) çerçeve ve tam ekran Lightning şovu")
                             .font(.caption2)
                             .foregroundStyle(Color(hex: "8A97AD"))
                             .lineLimit(2)

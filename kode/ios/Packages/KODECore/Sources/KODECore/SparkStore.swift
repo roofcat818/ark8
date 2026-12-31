@@ -108,7 +108,8 @@ public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Senda
         } else {
             coverText = "2 animasyonlu profil kapağı (şimdilik 1 geçici kapak)"
         }
-        return "10 çıkartma, \(poseText), seviye rozetli 3 çerçeve, \(coverText) ve Lightning animasyonu"
+        let frameCount = SparkFrameStyle.styles(for: self).count
+        return "10 çıkartma, \(poseText), seviye rozetli \(frameCount) çerçeve, \(coverText) ve Lightning animasyonu"
     }
 
     public var defaultProfileCoverStyle: SparkProfileCoverStyle {
@@ -258,6 +259,25 @@ public enum SparkStoreCatalog {
         Set(owned.filter(isLiveItem))
     }
 
+    /// Server ownership wins for every item the live catalog lists.
+    /// A locally owned live item stays owned when that catalog has not published the item yet,
+    /// so a stale store response cannot lock Kaptan Tuş frames the account already bought.
+    public static func mergedOwnedItems(
+        local: some Sequence<String>,
+        serverOwned: some Sequence<String>,
+        catalogIDs: some Sequence<String>
+    ) -> Set<String> {
+        let catalog = Set(catalogIDs)
+        var merged = sanitizedOwnedItems(serverOwned)
+        guard !catalog.isEmpty else {
+            return merged.union(sanitizedOwnedItems(local))
+        }
+        for item in sanitizedOwnedItems(local) where !catalog.contains(item) {
+            merged.insert(item)
+        }
+        return merged
+    }
+
     public static func requiredItemID(forAvatarPreset raw: String) -> String? {
         switch raw {
         case "spark": return sparkAvatarItemID
@@ -298,21 +318,17 @@ public enum SparkStoreCatalog {
 public enum SparkPackArt {
     public static func framesAreTemporary(for character: SparkCharacterID) -> Bool {
         _ = character
-        return true
+        return false
     }
 
     public static func coverIsTemporary(for character: SparkCharacterID) -> Bool {
-        switch character {
-        case .kaptan, .duman, .lop, .minder, .sakal: return false
-        case .mistik, .pera: return true
-        }
+        _ = character
+        return false
     }
 
     public static func posesAreTemporary(for character: SparkCharacterID) -> Bool {
-        switch character {
-        case .kaptan, .duman, .lop, .minder, .sakal: return false
-        case .mistik, .pera: return true
-        }
+        _ = character
+        return false
     }
 
     public static func missingPoseCount(for character: SparkCharacterID) -> Int {
@@ -343,20 +359,22 @@ public struct MistikSticker: Identifiable, Equatable, Hashable, Sendable {
     }
 
     public static let all: [MistikSticker] = [
-        MistikSticker(id: "selam", caption: "Selam!", assetName: "MistikPose_selam"),
-        MistikSticker(id: "naber", caption: "Naber?", assetName: "MistikPose_naber"),
-        MistikSticker(id: "kahve", caption: "Kahve?", assetName: "MistikPose_kahve"),
-        MistikSticker(id: "oley", caption: "Oley!", assetName: "MistikPose_oley"),
-        MistikSticker(id: "hahaha", caption: "Hahaha!", assetName: "MistikPose_hahaha"),
-        MistikSticker(id: "bayildim", caption: "Bayıldım!", assetName: "MistikPose_bayildim"),
-        MistikSticker(id: "yokartik", caption: "Yok artık!", assetName: "MistikPose_yokartik"),
-        MistikSticker(id: "tamamdir", caption: "Tamamdır!", assetName: "MistikPose_tamamdir"),
-        MistikSticker(id: "geliyorum", caption: "Geliyorum!", assetName: "MistikPose_geliyorum"),
-        MistikSticker(id: "hazir", caption: "Hazırım!", assetName: "MistikPose_hazir"),
+        MistikSticker(id: "01-selam", caption: "Selam!", assetName: "MistikSticker_01-selam"),
+        MistikSticker(id: "02-kahkaha", caption: "Hahaha!", assetName: "MistikSticker_02-kahkaha"),
+        MistikSticker(id: "03-ask", caption: "Kalbim eridi!", assetName: "MistikSticker_03-ask"),
+        MistikSticker(id: "04-sok", caption: "Hoop!", assetName: "MistikSticker_04-sok"),
+        MistikSticker(id: "05-kizgin", caption: "Küstüm!", assetName: "MistikSticker_05-kizgin"),
+        MistikSticker(id: "06-uzgun", caption: "Üzüldüm...", assetName: "MistikSticker_06-uzgun"),
+        MistikSticker(id: "07-tamam", caption: "Süper!", assetName: "MistikSticker_07-tamam"),
+        MistikSticker(id: "08-uyku", caption: "İyi geceler", assetName: "MistikSticker_08-uyku"),
+        MistikSticker(id: "09-kutlama", caption: "Dans vakti!", assetName: "MistikSticker_09-kutlama"),
+        MistikSticker(id: "10-gag", caption: "Kafam karıştı!", assetName: "MistikSticker_10-gag"),
     ]
 
     public static func find(id: String) -> MistikSticker? {
-        all.first(where: { $0.id == id })
+        if let hit = all.first(where: { $0.id == id }) { return hit }
+        guard let mapped = SparkSticker.legacyStickerID(character: .mistik, id: id) else { return nil }
+        return all.first(where: { $0.id == mapped })
     }
 }
 
@@ -386,29 +404,29 @@ public struct SparkSticker: Identifiable, Equatable, Hashable, Sendable {
     public static let mistikAll: [SparkSticker] = MistikSticker.all.map(SparkSticker.init(mistik:))
 
     public static let dumanAll: [SparkSticker] = [
-        SparkSticker(character: .duman, stickerID: "ates", caption: "Ateşin var mı?", assetName: "DumanPose_ates"),
-        SparkSticker(character: .duman, stickerID: "duman", caption: "Duman altı", assetName: "DumanPose_duman"),
-        SparkSticker(character: .duman, stickerID: "selam", caption: "Selam gençlik", assetName: "DumanPose_selam"),
-        SparkSticker(character: .duman, stickerID: "havali", caption: "Çok havalı", assetName: "DumanPose_havali"),
-        SparkSticker(character: .duman, stickerID: "eyvah", caption: "Yandık!", assetName: "DumanPose_eyvah"),
-        SparkSticker(character: .duman, stickerID: "kahkaha", caption: "Hahaha!", assetName: "DumanPose_kahkaha"),
-        SparkSticker(character: .duman, stickerID: "keyif", caption: "Keyfim yerinde", assetName: "DumanPose_keyif"),
-        SparkSticker(character: .duman, stickerID: "bekle", caption: "Az bekle", assetName: "DumanPose_bekle"),
-        SparkSticker(character: .duman, stickerID: "efsane", caption: "Efsane!", assetName: "DumanPose_efsane"),
-        SparkSticker(character: .duman, stickerID: "kactim", caption: "Kaçtım ben", assetName: "DumanPose_kactim"),
+        SparkSticker(character: .duman, stickerID: "01-selam", caption: "Selam!", assetName: "DumanSticker_01-selam"),
+        SparkSticker(character: .duman, stickerID: "02-kahkaha", caption: "Hahaha!", assetName: "DumanSticker_02-kahkaha"),
+        SparkSticker(character: .duman, stickerID: "03-ask", caption: "Alev alev!", assetName: "DumanSticker_03-ask"),
+        SparkSticker(character: .duman, stickerID: "04-sok", caption: "Dumanım çıktı!", assetName: "DumanSticker_04-sok"),
+        SparkSticker(character: .duman, stickerID: "05-kizgin", caption: "Yakacağım!", assetName: "DumanSticker_05-kizgin"),
+        SparkSticker(character: .duman, stickerID: "06-uzgun", caption: "Söndüm...", assetName: "DumanSticker_06-uzgun"),
+        SparkSticker(character: .duman, stickerID: "07-tamam", caption: "Aynen!", assetName: "DumanSticker_07-tamam"),
+        SparkSticker(character: .duman, stickerID: "08-uyku", caption: "Uykum geldi", assetName: "DumanSticker_08-uyku"),
+        SparkSticker(character: .duman, stickerID: "09-kutlama", caption: "Oley!", assetName: "DumanSticker_09-kutlama"),
+        SparkSticker(character: .duman, stickerID: "10-gag", caption: "Yandım!", assetName: "DumanSticker_10-gag"),
     ]
 
     public static let peraAll: [SparkSticker] = [
-        SparkSticker(character: .pera, stickerID: "tersyuz", caption: "Tersyüz oldum!", assetName: "PeraPose_tersyuz"),
-        SparkSticker(character: .pera, stickerID: "sallan", caption: "Sallanıyorum", assetName: "PeraPose_sallan"),
-        SparkSticker(character: .pera, stickerID: "dusun", caption: "Düşünüyorum…", assetName: "PeraPose_dusun"),
-        SparkSticker(character: .pera, stickerID: "selam", caption: "Selam!", assetName: "PeraPose_selam"),
-        SparkSticker(character: .pera, stickerID: "dortgoz", caption: "Dört gözle!", assetName: "PeraPose_dortgoz"),
-        SparkSticker(character: .pera, stickerID: "hih", caption: "Hıh!", assetName: "PeraPose_hih"),
-        SparkSticker(character: .pera, stickerID: "tatli", caption: "Çok tatlı!", assetName: "PeraPose_tatli"),
-        SparkSticker(character: .pera, stickerID: "hazir", caption: "Hazırım!", assetName: "PeraPose_hazir"),
-        SparkSticker(character: .pera, stickerID: "saka", caption: "Şaka mı?", assetName: "PeraPose_saka"),
-        SparkSticker(character: .pera, stickerID: "bayildim", caption: "Bayıldım!", assetName: "PeraPose_bayildim"),
+        SparkSticker(character: .pera, stickerID: "01-selam", caption: "Selam!", assetName: "PeraSticker_01-selam"),
+        SparkSticker(character: .pera, stickerID: "02-kahkaha", caption: "Hihihi!", assetName: "PeraSticker_02-kahkaha"),
+        SparkSticker(character: .pera, stickerID: "03-ask", caption: "Çok zarif!", assetName: "PeraSticker_03-ask"),
+        SparkSticker(character: .pera, stickerID: "04-sok", caption: "Aaa?!", assetName: "PeraSticker_04-sok"),
+        SparkSticker(character: .pera, stickerID: "05-kizgin", caption: "Kızdım!", assetName: "PeraSticker_05-kizgin"),
+        SparkSticker(character: .pera, stickerID: "06-uzgun", caption: "Üzüldüm...", assetName: "PeraSticker_06-uzgun"),
+        SparkSticker(character: .pera, stickerID: "07-tamam", caption: "Tamam!", assetName: "PeraSticker_07-tamam"),
+        SparkSticker(character: .pera, stickerID: "08-uyku", caption: "Uykum geldi", assetName: "PeraSticker_08-uyku"),
+        SparkSticker(character: .pera, stickerID: "09-kutlama", caption: "Yaşasın!", assetName: "PeraSticker_09-kutlama"),
+        SparkSticker(character: .pera, stickerID: "10-gag", caption: "Tepetaklak!", assetName: "PeraSticker_10-gag"),
     ]
 
     public static let kaptanAll: [SparkSticker] = [
@@ -543,6 +561,9 @@ public enum SparkFrameStyle: String, CaseIterable, Codable, Identifiable, Sendab
     case kaptanPaperGold = "kaptan_paper_gold"
     case kaptanPianoKeys = "kaptan_piano_keys"
     case kaptanMaestro = "kaptan_maestro"
+    case kaptanPaperGoldYeni = "kaptan_paper_gold_yeni"
+    case kaptanPianoKeysYeni = "kaptan_piano_keys_yeni"
+    case kaptanMaestroYeni = "kaptan_maestro_yeni"
 
     case lopTentacle = "lop_tentacle"
     case lopBubble = "lop_bubble"
@@ -561,7 +582,8 @@ public enum SparkFrameStyle: String, CaseIterable, Codable, Identifiable, Sendab
         case .mistikPrismatic, .mistikAurora, .mistikSolarFlare: return .mistik
         case .dumanEmber, .dumanSmoke, .dumanCabaretGold: return .duman
         case .peraRibbon, .peraMirror, .peraPorcelain: return .pera
-        case .kaptanPaperGold, .kaptanPianoKeys, .kaptanMaestro: return .kaptan
+        case .kaptanPaperGold, .kaptanPianoKeys, .kaptanMaestro,
+             .kaptanPaperGoldYeni, .kaptanPianoKeysYeni, .kaptanMaestroYeni: return .kaptan
         case .lopTentacle, .lopBubble, .lopZigzag: return .lop
         case .minderLips, .minderKnit, .minderInk: return .minder
         case .sakalMandarin, .sakalCoffee, .sakalBeard: return .sakal
@@ -582,6 +604,9 @@ public enum SparkFrameStyle: String, CaseIterable, Codable, Identifiable, Sendab
         case .kaptanPaperGold: return "Kâğıt Altın"
         case .kaptanPianoKeys: return "Piyano Tuşları"
         case .kaptanMaestro: return "Çılgın Maestro"
+        case .kaptanPaperGoldYeni: return "Origami Kayık"
+        case .kaptanPianoKeysYeni: return "Piyano Çemberi"
+        case .kaptanMaestroYeni: return "Maestro Çelengi"
         case .lopTentacle: return "Dokunaç Halkası"
         case .lopBubble: return "Kabarcık Akını"
         case .lopZigzag: return "Zikzak Göz"
@@ -608,6 +633,9 @@ public enum SparkFrameStyle: String, CaseIterable, Codable, Identifiable, Sendab
         case .kaptanPaperGold: return "Altın origami kayık kıvrımları, turkuaz su halkası ve yörüngeli notalar"
         case .kaptanPianoKeys: return "Siyah-beyaz piyano tuş çemberi ve vuran altın ritim dalgaları"
         case .kaptanMaestro: return "Bordo kravat, altın nota yayları ve çift dönen sahne halkası"
+        case .kaptanPaperGoldYeni: return "Çizilmiş altın kayık, turkuaz dalga ve seviye rozetli yuva"
+        case .kaptanPianoKeysYeni: return "Ahşap piyano tuş çemberi, nota yaprakları ve seviye rozetli yuva"
+        case .kaptanMaestroYeni: return "Bordo fiyonk, nota çelengi ve seviye rozetli yuva"
         case .lopTentacle: return "Dönen turkuaz-mor halka ve salınan dört dokunaç"
         case .lopBubble: return "Noktalı su halkası ve etrafında dönen kabarcıklar"
         case .lopZigzag: return "Pastel zikzak halka ve göz kırpan taç göz"
@@ -622,6 +650,24 @@ public enum SparkFrameStyle: String, CaseIterable, Codable, Identifiable, Sendab
 
     public var asMistikStyle: MistikFrameStyle {
         MistikFrameStyle.resolved(rawValue)
+    }
+
+    /// Original Kaptan rings stay procedural. The three new Kaptan frames, and every other Spark frame, are painted PNGs with a level well.
+    public var usesPaintedFrame: Bool {
+        switch self {
+        case .kaptanPaperGold, .kaptanPianoKeys, .kaptanMaestro: return false
+        default: return true
+        }
+    }
+
+    /// New Tuş PNGs wrap the matching filled original frame. Nil for every other style.
+    public var kaptanSleeveBase: SparkFrameStyle? {
+        switch self {
+        case .kaptanPaperGoldYeni: return .kaptanPaperGold
+        case .kaptanPianoKeysYeni: return .kaptanPianoKeys
+        case .kaptanMaestroYeni: return .kaptanMaestro
+        default: return nil
+        }
     }
 
     public static func styles(for character: SparkCharacterID) -> [SparkFrameStyle] {
@@ -710,9 +756,11 @@ public enum SparkInviteCardStyle: String, CaseIterable, Codable, Identifiable, S
 /// Character-specific profile cover art. Active only while an owned Spark avatar is worn.
 public enum SparkProfileCoverStyle: String, CaseIterable, Codable, Identifiable, Sendable {
     case mistikCosmos = "mistik_cosmos"
+    case mistikHamak = "mistik_hamak"
     case dumanCabaret = "duman_cabaret"
     case dumanCanavar = "duman_canavar"
     case peraMirror = "pera_mirror"
+    case peraSalincak = "pera_salincak"
     case kaptanHarbor = "kaptan_harbor"
     case lopLagoon = "lop_lagoon"
     case lopLagoonB = "lop_lagoon_b"
@@ -725,9 +773,9 @@ public enum SparkProfileCoverStyle: String, CaseIterable, Codable, Identifiable,
 
     public var character: SparkCharacterID {
         switch self {
-        case .mistikCosmos: return .mistik
+        case .mistikCosmos, .mistikHamak: return .mistik
         case .dumanCabaret, .dumanCanavar: return .duman
-        case .peraMirror: return .pera
+        case .peraMirror, .peraSalincak: return .pera
         case .kaptanHarbor: return .kaptan
         case .lopLagoon, .lopLagoonB: return .lop
         case .minderDusk, .minderDalga: return .minder
@@ -737,10 +785,12 @@ public enum SparkProfileCoverStyle: String, CaseIterable, Codable, Identifiable,
 
     public var title: String {
         switch self {
-        case .mistikCosmos: return "Kozmik Gece"
+        case .mistikCosmos: return "Disko"
+        case .mistikHamak: return "Hamak"
         case .dumanCabaret: return "İnsan"
         case .dumanCanavar: return "Canavar"
-        case .peraMirror: return "Ayna Rüyası"
+        case .peraMirror: return "Amut"
+        case .peraSalincak: return "Salıncak"
         case .kaptanHarbor: return "Kâğıt Liman"
         case .lopLagoon: return "Lagün"
         case .lopLagoonB: return "Derinlik"
@@ -753,10 +803,12 @@ public enum SparkProfileCoverStyle: String, CaseIterable, Codable, Identifiable,
 
     public var subtitle: String {
         switch self {
-        case .mistikCosmos: return "Turkuaz aurora, turuncu nebula ve yıldız kıvılcımları"
+        case .mistikCosmos: return "Sparkle Mıstık, disko"
+        case .mistikHamak: return "Sparkle Mıstık, hamak"
         case .dumanCabaret: return "Kibritçi Duman, insan pozu"
         case .dumanCanavar: return "Kibritçi Duman, canavar pozu"
-        case .peraMirror: return "Kızıl saten kurdele, pembe bulutlar ve porselen yıldızlar"
+        case .peraMirror: return "Tersyüz Pera, amut"
+        case .peraSalincak: return "Tersyüz Pera, salıncak"
         case .kaptanHarbor: return "Altın piyano ufku, kâğıt kayık ve turkuaz dalgalar"
         case .lopLagoon: return "Löp, su altı bakışı"
         case .lopLagoonB: return "Löp, ikinci kapak"
@@ -770,9 +822,11 @@ public enum SparkProfileCoverStyle: String, CaseIterable, Codable, Identifiable,
     public var assetName: String {
         switch self {
         case .mistikCosmos: return "MistikProfileCover"
+        case .mistikHamak: return "MistikProfileCoverHamak"
         case .dumanCabaret: return "DumanProfileCover"
         case .dumanCanavar: return "DumanProfileCoverCanavar"
         case .peraMirror: return "PeraProfileCover"
+        case .peraSalincak: return "PeraProfileCoverSalincak"
         case .kaptanHarbor: return "KaptanProfileCover"
         case .lopLagoon: return "LopProfileCover"
         case .lopLagoonB: return "LopProfileCoverB"
@@ -785,15 +839,19 @@ public enum SparkProfileCoverStyle: String, CaseIterable, Codable, Identifiable,
 
     public var videoResource: String? {
         switch self {
+        case .mistikCosmos: return "mistik-kapak1"
+        case .mistikHamak: return "mistik-kapak2"
         case .dumanCabaret: return "duman-kapak1"
         case .dumanCanavar: return "duman-kapak2"
+        case .peraMirror: return "pera-kapak1"
+        case .peraSalincak: return "pera-kapak2"
         case .lopLagoon: return "lop-kapak1"
         case .lopLagoonB: return "lop-kapak2"
         case .minderDusk: return "minder-kapak1"
         case .minderDalga: return "minder-kapak2"
         case .sakalGrove: return "sakal-kapak1"
         case .sakalMandalina: return "sakal-kapak2"
-        case .mistikCosmos, .peraMirror, .kaptanHarbor: return nil
+        case .kaptanHarbor: return nil
         }
     }
 

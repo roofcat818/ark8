@@ -60,6 +60,18 @@ struct RootView: View {
                 KozStoryInvitePreviewScreen(
                     withCover: ProcessInfo.processInfo.arguments.contains("-KODEStoryInviteCardPreviewCover")
                 )
+            } else if ProcessInfo.processInfo.arguments.contains("-KODEIntegrationTusFrames") {
+                KaptanFrameScreenshotScreen()
+                    .onAppear { model.ensureIntegrationScreenshotDemo() }
+            } else if ProcessInfo.processInfo.arguments.contains("-KODEIntegrationTusCloseup") {
+                KaptanSleeveCloseupScreen()
+                    .onAppear { model.ensureIntegrationScreenshotDemo() }
+            } else if ProcessInfo.processInfo.arguments.contains("-KODEIntegrationFrames") {
+                SparkFrameScreenshotScreen()
+                    .onAppear { model.ensureIntegrationScreenshotDemo() }
+            } else if ProcessInfo.processInfo.arguments.contains("-KODEIntegrationStickers") {
+                SparkStickerPickerDrawer(onSparkSticker: { _ in }, onMistikSticker: { _ in })
+                    .onAppear { model.ensureIntegrationScreenshotDemo() }
             } else if !model.onboarded {
                 OnboardingView()
                     .transition(.opacity)

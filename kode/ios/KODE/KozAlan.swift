@@ -395,17 +395,22 @@ enum KozStoryInviteMetrics {
     /// Invite renderer draws 360×640 pt at scale 3, matching the 1080×1920 story export.
     static let canvas = CGSize(width: 360, height: 640)
     static let exportPixels = CGSize(width: 1080, height: 1920)
-    /// Feed viewer tap zones reserve 80 pt above and 90 pt below; reply row is 46 pt + 18 pt.
+    /// Feed viewer tap zones reserve 80 pt above and 90 pt below.
+    /// Reply row is 46 pt + 18 pt. The viewer Katıl button sits above that row.
     static let safeTop: CGFloat = 84
-    static let safeBottom: CGFloat = 118
+    static let replyRowHeight: CGFloat = 46
+    static let replyRowBottom: CGFloat = 18
+    static let joinButtonHeight: CGFloat = 46
+    static let joinButtonGap: CGFloat = 10
+    /// Canvas points kept clear under the card copy so the viewer Katıl button and reply row do not cover it.
+    static let safeBottom: CGFloat = 168
+    static var viewerJoinCenterY: CGFloat { canvas.height - safeBottom + joinButtonHeight / 2 }
     static let side: CGFloat = 24
     /// AlanCoverFill is 2:1 across the story width.
     static let coverHeight: CGFloat = 180
     /// Profile uses AlanFramedAvatar 84 with offset -28; story uses 76 with the same overlap.
     static let avatarSize: CGFloat = 76
     static let avatarOverlap: CGFloat = 28
-    static let ctaHeight: CGFloat = 52
-    static var ctaCenterY: CGFloat { canvas.height - safeBottom - ctaHeight / 2 }
 }
 
 /// Hikâyede Alan davet kartı paylaşma ekranı.
@@ -578,7 +583,7 @@ struct KozAlanStoryInviteView: View {
         let canvas = KozStoryInviteMetrics.canvas
         return StoryInviteHotspot(
             x: 0.5,
-            y: Double(KozStoryInviteMetrics.ctaCenterY / canvas.height)
+            y: Double(KozStoryInviteMetrics.viewerJoinCenterY / canvas.height)
         )
     }
 
@@ -686,11 +691,6 @@ struct KozStoryInviteCard: View {
         return nil
     }
 
-    private var shownLink: String {
-        let raw = inviteLink.isEmpty ? KodeLink.alanURL(slug: inviteCode) : inviteLink
-        return raw.replacingOccurrences(of: "https://", with: "")
-    }
-
     private var trimmedNote: String {
         note.trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -713,11 +713,6 @@ struct KozStoryInviteCard: View {
                 identityBlock
                     .padding(.horizontal, KozStoryInviteMetrics.side)
                 Spacer(minLength: 8)
-                codeBlock
-                    .padding(.horizontal, KozStoryInviteMetrics.side)
-                cta
-                    .padding(.horizontal, KozStoryInviteMetrics.side)
-                    .padding(.top, 12)
                 Color.clear.frame(height: KozStoryInviteMetrics.safeBottom)
             }
         }
@@ -831,39 +826,6 @@ struct KozStoryInviteCard: View {
         }
     }
 
-    private var codeBlock: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Rectangle()
-                .fill(Color(hex: "1E1420").opacity(0.35))
-                .frame(height: 1.5)
-            Text("DAVET KODU")
-                .font(KozFont.mono(10, weight: .semibold))
-                .foregroundStyle(Color(hex: "4A2230"))
-            HStack(alignment: .firstTextBaseline) {
-                Text(inviteCode.isEmpty ? "—" : inviteCode.uppercased())
-                    .font(KozFont.mono(20, weight: .semibold))
-                    .foregroundStyle(Color(hex: "1E1420"))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                Spacer(minLength: 8)
-                Text(shownLink)
-                    .font(KozFont.mono(10))
-                    .foregroundStyle(Color(hex: "3A1A26"))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-            }
-        }
-    }
-
-    private var cta: some View {
-        Text("KODE'de katıl")
-            .font(KozFont.display(20))
-            .foregroundStyle(Color(hex: "F5EDE1"))
-            .frame(maxWidth: .infinity)
-            .frame(height: KozStoryInviteMetrics.ctaHeight)
-            .background(Koz.fold(22, sharp: 8).fill(Color(hex: "0C0F1B")))
-    }
-
     private var cover: some View {
         ZStack(alignment: .topLeading) {
             if let coverImage {
@@ -917,7 +879,7 @@ struct KozStoryInviteCard: View {
     }
 }
 
-/// Full-screen story-size preview used for simulator screenshots.
+/// Full-screen story viewer preview used for simulator screenshots.
 struct KozStoryInvitePreviewScreen: View {
     @EnvironmentObject var model: AppModel
     let withCover: Bool
@@ -943,6 +905,51 @@ struct KozStoryInvitePreviewScreen: View {
             )
             .aspectRatio(9.0 / 16.0, contentMode: .fit)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            VStack(spacing: 10) {
+                HStack(spacing: 4) {
+                    Capsule().fill(Color.white).frame(height: 3)
+                }
+                .padding(.horizontal, 12)
+                HStack(spacing: 10) {
+                    Circle().fill(Color(hex: "FFB36B")).frame(width: 36, height: 36)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Kaan")
+                            .font(.headline)
+                            .foregroundStyle(.white)
+                        Text("şimdi")
+                            .font(.caption2)
+                            .foregroundStyle(.white.opacity(0.72))
+                    }
+                    Spacer()
+                }
+                .padding(.horizontal, 16)
+                Spacer()
+                Button {} label: {
+                    Text("Katıl")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(Koz.ink)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: KozStoryInviteMetrics.joinButtonHeight)
+                        .background(Color(hex: "FFB36B"))
+                        .clipShape(Capsule())
+                }
+                .padding(.horizontal, 16)
+                .accessibilityLabel("Alan'a katıl")
+                HStack(spacing: 12) {
+                    Text("Yanıtla")
+                        .font(KozFont.body(14))
+                        .foregroundStyle(.white.opacity(0.7))
+                        .padding(.horizontal, 16)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(height: KozStoryInviteMetrics.replyRowHeight)
+                        .background(Capsule().fill(Koz.ink.opacity(0.55)))
+                        .overlay(Capsule().stroke(Color.white.opacity(0.22), lineWidth: 1))
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, KozStoryInviteMetrics.replyRowBottom)
+            }
+            .padding(.top, 10)
         }
     }
 
@@ -960,5 +967,108 @@ struct KozStoryInvitePreviewScreen: View {
             rooms: [KodeAlanRoom(id: "room", name: "genel", kind: "text")],
             createdAt: Date()
         )
+    }
+}
+
+/// Close-up of one sleeved Kaptan profile badge.
+struct KaptanSleeveCloseupScreen: View {
+    var body: some View {
+        ZStack {
+            Koz.ink.ignoresSafeArea()
+            VStack(spacing: 18) {
+                Text("Kılıflı Tuş")
+                    .font(KozFont.display(22))
+                    .foregroundStyle(Koz.paper)
+                SparkCharacterBadge(
+                    character: .kaptan,
+                    size: 168,
+                    animated: false,
+                    frameStyle: .kaptanPaperGoldYeni,
+                    showsSavedScene: true,
+                    level: 13
+                )
+                Text(SparkFrameStyle.kaptanPaperGoldYeni.title)
+                    .font(KozFont.body(15, weight: .semibold))
+                    .foregroundStyle(Koz.paper)
+            }
+        }
+    }
+}
+
+/// Kaptan Tuş frame gallery used for simulator screenshots.
+struct KaptanFrameScreenshotScreen: View {
+    var body: some View {
+        let frames = SparkFrameStyle.styles(for: .kaptan)
+        ZStack {
+            Koz.ink.ignoresSafeArea()
+            VStack(spacing: 16) {
+                Text("Kaptan Tuş çerçeveleri")
+                    .font(KozFont.display(22))
+                    .foregroundStyle(Koz.paper)
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 16) {
+                    ForEach(frames) { frame in
+                        VStack(spacing: 8) {
+                            SparkCharacterBadge(
+                                character: .kaptan,
+                                size: frame.kaptanSleeveBase == nil ? 96 : 78,
+                                animated: false,
+                                frameStyle: frame,
+                                showsSavedScene: true,
+                                level: frame.kaptanSleeveBase == nil ? nil : 13
+                            )
+                            Text(frame.title)
+                                .font(KozFont.body(12, weight: .semibold))
+                                .foregroundStyle(Koz.paper)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+        }
+    }
+}
+
+/// Frame gallery used for simulator screenshots.
+struct SparkFrameScreenshotScreen: View {
+    private let samples: [(SparkCharacterID, SparkFrameStyle, Int)] = [
+        (.duman, .dumanEmber, 1),
+        (.duman, .dumanSmoke, 1),
+        (.mistik, .mistikSolarFlare, 0),
+        (.pera, .peraRibbon, 1),
+        (.kaptan, .kaptanPaperGold, 0),
+        (.sakal, .sakalCoffee, 0),
+        (.lop, .lopTentacle, 0),
+        (.minder, .minderLips, 0),
+    ]
+
+    var body: some View {
+        ZStack {
+            Koz.ink.ignoresSafeArea()
+            VStack(spacing: 18) {
+                Text("Çerçeveler")
+                    .font(KozFont.display(22))
+                    .foregroundStyle(Koz.paper)
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 18) {
+                    ForEach(Array(samples.enumerated()), id: \.offset) { _, sample in
+                        VStack(spacing: 8) {
+                            SparkCharacterBadge(
+                                character: sample.0,
+                                size: 108,
+                                animated: false,
+                                frameStyle: sample.1,
+                                ozelPose: sample.2,
+                                level: sample.0 == .duman ? 13 : nil
+                            )
+                            Text(sample.1.title)
+                                .font(KozFont.body(12, weight: .semibold))
+                                .foregroundStyle(Koz.paper)
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+        }
     }
 }

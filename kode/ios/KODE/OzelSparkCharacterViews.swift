@@ -49,19 +49,20 @@ struct OzelProfileBadge: View {
     var frameStyle: SparkFrameStyle
     /// nil ise kendi kaydettiğimiz poz gösterilir.
     var pose: Int? = nil
+    var level: Int? = nil
 
     var body: some View {
-        let inset = max(3.0, size * 0.085)
+        let avatar = SparkFrameMetrics.avatarSide(canvas: size)
         let index = pose ?? model.profile.ozelPose(for: character)
         ZStack {
             OzelCharacterAvatar(
                 character: character,
                 pose: index,
-                size: max(12, size - inset * 2),
+                size: avatar,
                 animated: animated,
                 interactive: interactive
             )
-            OzelFrameRing(style: frameStyle, size: size, animated: animated)
+            OzelFrameRing(style: frameStyle, size: size, animated: animated, level: level)
         }
         .frame(width: size, height: size)
     }
@@ -220,19 +221,10 @@ struct OzelFrameRing: View {
     var style: SparkFrameStyle
     var size: CGFloat
     var animated: Bool = true
+    var level: Int? = nil
 
     var body: some View {
-        let pad = size * 0.16
-        TimelineView(.animation(minimumInterval: animated ? 1.0 / 24.0 : 10, paused: !animated)) { context in
-            let t = animated ? context.date.timeIntervalSinceReferenceDate : 0
-            Canvas { ctx, canvas in
-                let painter = OzelFramePainter(center: CGPoint(x: canvas.width / 2, y: canvas.height / 2), size: size, t: t)
-                painter.draw(style, in: &ctx)
-            }
-            .frame(width: size + pad * 2, height: size + pad * 2)
-        }
-        .frame(width: size, height: size)
-        .allowsHitTesting(false)
+        SparkFrameArt(style: style, canvas: size, level: level)
     }
 }
 
@@ -707,15 +699,15 @@ struct OzelCallStageView: View {
         return ZStack {
             Circle().fill(RadialGradient(colors: palette.background, center: .center, startRadius: 0, endRadius: size * 0.55))
                 .frame(width: size * 0.86, height: size * 0.86)
-            OzelFrameRing(style: frameStyle ?? character.defaultFrameStyle, size: size, animated: animate)
             Image(asset)
                 .resizable()
                 .interpolation(.high)
                 .scaledToFit()
                 .sakalLife(asset)
-                .frame(width: size * 0.78, height: size * 0.78)
+                .frame(width: SparkFrameMetrics.avatarSide(canvas: size), height: SparkFrameMetrics.avatarSide(canvas: size))
                 .offset(y: bob)
                 .shadow(color: palette.primary.opacity(0.5), radius: 10)
+            SparkFrameArt(style: frameStyle ?? character.defaultFrameStyle, canvas: size)
         }
     }
 }

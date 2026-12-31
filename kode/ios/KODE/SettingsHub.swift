@@ -357,7 +357,8 @@ struct SettingsHubView: View {
                             size: 124,
                             animated: motionAllowed,
                             unlockedUpgradeIDs: model.activeUpgradeIDs(for: sparkChar),
-                            showsSavedScene: true
+                            showsSavedScene: true,
+                            level: model.profile.frameStyle(for: sparkChar).usesPaintedFrame ? model.questState.level : nil
                         )
                     }
                     .overlay(alignment: .topLeading) {
@@ -382,14 +383,16 @@ struct SettingsHubView: View {
                     .offset(x: -6, y: -6)
                 }
                 .overlay(alignment: .bottom) {
-                    KozLevelBadge(level: model.questState.level, size: 40, character: sparkChar, animated: motionAllowed)
-                        .background(
-                            Capsule()
-                                .fill(sparkChar.primaryColor.opacity(0.22))
-                                .overlay(Capsule().stroke(sparkChar.primaryColor.opacity(0.7), lineWidth: 1.2))
-                                .padding(-3)
-                        )
-                        .offset(y: 16)
+                    if !model.profile.frameStyle(for: sparkChar).usesPaintedFrame {
+                        KozLevelBadge(level: model.questState.level, size: 40, character: sparkChar, animated: motionAllowed)
+                            .background(
+                                Capsule()
+                                    .fill(sparkChar.primaryColor.opacity(0.22))
+                                    .overlay(Capsule().stroke(sparkChar.primaryColor.opacity(0.7), lineWidth: 1.2))
+                                    .padding(-3)
+                            )
+                            .offset(y: 16)
+                    }
                 }
                 .padding(.bottom, 6)
                 .padding(.top, activeCover != nil ? -72 : -58)

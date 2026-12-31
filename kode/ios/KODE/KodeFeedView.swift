@@ -2086,20 +2086,21 @@ struct StoryViewer: View {
                         }
                     }
                 }
-                if let live, let code = live.alanInviteCode, !code.isEmpty, StoryInviteHotspot.parse(storyID: live.id) == nil {
+                if let live, let code = live.alanInviteCode, !code.isEmpty {
                     Button {
                         model.jumpToAlanInvite(code: code)
                         dismiss()
                     } label: {
-                        Text("Zıpla")
+                        Text("Katıl")
                             .font(.subheadline.weight(.bold))
                             .foregroundStyle(Koz.ink)
-                            .padding(.horizontal, 22)
-                            .padding(.vertical, 10)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: KozStoryInviteMetrics.joinButtonHeight)
                             .background(Color(hex: "FFB36B"))
                             .clipShape(Capsule())
                     }
-                    .accessibilityLabel(live.alanInviteName.map { "\($0) Alanına zıpla" } ?? "Alan'a zıpla")
+                    .padding(.horizontal, 16)
+                    .accessibilityLabel(live.alanInviteName.map { "\($0) Alanına katıl" } ?? "Alan'a katıl")
                 }
                 HStack(spacing: 12) {
                     TextField("Yanıtla", text: $reply)

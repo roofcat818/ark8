@@ -1979,7 +1979,7 @@ final class KODECoreTests: XCTestCase {
         }
 
         for ch in SparkCharacterID.allCases {
-            XCTAssertEqual(SparkFrameStyle.styles(for: ch).count, 3)
+            XCTAssertEqual(SparkFrameStyle.styles(for: ch).count, ch == .kaptan ? 6 : 3)
             XCTAssertEqual(SparkInviteCardStyle.styles(for: ch), [.classic])
             XCTAssertEqual(SparkFrameStyle.resolved("invalid_frame", for: ch), ch.defaultFrameStyle)
             XCTAssertEqual(SparkFrameStyle.resolved("duman_inferno", for: .duman), .dumanEmber)
@@ -2106,7 +2106,30 @@ final class KODECoreTests: XCTestCase {
 
 
     func testSparkPackCatalogIsSlimAndFallsBackSafely() {
-        XCTAssertEqual(SparkFrameStyle.allCases.count, 21)
+        XCTAssertEqual(SparkFrameStyle.allCases.count, 24)
+        XCTAssertEqual(SparkFrameStyle.styles(for: .kaptan).count, 6)
+        XCTAssertEqual(SparkCharacterID.kaptan.defaultFrameStyle, .kaptanPaperGold)
+        XCTAssertFalse(SparkFrameStyle.kaptanPaperGold.usesPaintedFrame)
+        XCTAssertTrue(SparkFrameStyle.kaptanPaperGoldYeni.usesPaintedFrame)
+        XCTAssertEqual(SparkFrameStyle.kaptanPaperGoldYeni.kaptanSleeveBase, .kaptanPaperGold)
+        XCTAssertEqual(SparkFrameStyle.kaptanPianoKeysYeni.kaptanSleeveBase, .kaptanPianoKeys)
+        XCTAssertEqual(SparkFrameStyle.kaptanMaestroYeni.kaptanSleeveBase, .kaptanMaestro)
+        XCTAssertNil(SparkFrameStyle.kaptanPaperGold.kaptanSleeveBase)
+        let kept = SparkStoreCatalog.mergedOwnedItems(
+            local: [SparkStoreCatalog.kaptanAvatarItemID, SparkStoreCatalog.dumanAvatarItemID],
+            serverOwned: [SparkStoreCatalog.dumanAvatarItemID],
+            catalogIDs: [SparkStoreCatalog.dumanAvatarItemID, SparkStoreCatalog.mistikAvatarItemID]
+        )
+        XCTAssertTrue(kept.contains(SparkStoreCatalog.kaptanAvatarItemID))
+        XCTAssertTrue(kept.contains(SparkStoreCatalog.dumanAvatarItemID))
+        let dropped = SparkStoreCatalog.mergedOwnedItems(
+            local: [SparkStoreCatalog.kaptanAvatarItemID],
+            serverOwned: [SparkStoreCatalog.dumanAvatarItemID],
+            catalogIDs: [SparkStoreCatalog.kaptanAvatarItemID, SparkStoreCatalog.dumanAvatarItemID]
+        )
+        XCTAssertFalse(dropped.contains(SparkStoreCatalog.kaptanAvatarItemID))
+        XCTAssertTrue(dropped.contains(SparkStoreCatalog.dumanAvatarItemID))
+        XCTAssertTrue(SparkCharacterID.kaptan.bundleDetail.contains("6 çerçeve"))
         XCTAssertEqual(SparkCharacterID.allCases.count, 7)
         XCTAssertEqual(SparkCharacterID.rareCases, [.kaptan])
         XCTAssertTrue(SparkRelease.isRemovedItem("spark_avatar_yanki"))
@@ -2120,7 +2143,7 @@ final class KODECoreTests: XCTestCase {
 
         for ch in SparkCharacterID.allCases {
             XCTAssertEqual(SparkSticker.all(for: ch).count, 10)
-            XCTAssertEqual(SparkFrameStyle.styles(for: ch).count, 3)
+            XCTAssertEqual(SparkFrameStyle.styles(for: ch).count, ch == .kaptan ? 6 : 3)
             if ch == .kaptan {
                 XCTAssertEqual(SparkProfileCoverStyle.covers(for: ch).count, 1)
                 XCTAssertEqual(SparkProfilePose.all(for: ch).count, 2)
@@ -2128,10 +2151,12 @@ final class KODECoreTests: XCTestCase {
                 XCTAssertFalse(SparkPackArt.coverIsTemporary(for: ch))
                 XCTAssertEqual(SparkPackArt.missingCoverCount(for: ch), 0)
             } else if ch == .mistik || ch == .pera {
-                XCTAssertEqual(SparkProfileCoverStyle.covers(for: ch).count, 1)
-                XCTAssertTrue(SparkPackArt.coverIsTemporary(for: ch))
-                XCTAssertEqual(SparkPackArt.coverSlotCount(for: ch), 2)
-                XCTAssertEqual(SparkPackArt.missingCoverCount(for: ch), 1)
+                XCTAssertEqual(SparkProfileCoverStyle.covers(for: ch).count, 2)
+                XCTAssertEqual(SparkProfilePose.all(for: ch).count, 2)
+                XCTAssertFalse(SparkPackArt.posesAreTemporary(for: ch))
+                XCTAssertFalse(SparkPackArt.coverIsTemporary(for: ch))
+                XCTAssertEqual(SparkPackArt.missingCoverCount(for: ch), 0)
+                XCTAssertTrue(SparkProfilePose.all(for: ch).allSatisfy { $0.videoResource != nil })
             } else {
                 XCTAssertEqual(SparkProfileCoverStyle.covers(for: ch).count, 2)
                 XCTAssertEqual(SparkProfilePose.all(for: ch).count, 2)
@@ -2140,8 +2165,13 @@ final class KODECoreTests: XCTestCase {
                 XCTAssertEqual(SparkPackArt.missingCoverCount(for: ch), 0)
             }
         }
-        XCTAssertEqual(SparkPackArt.missingPoseCount(for: .mistik), 1)
+        XCTAssertEqual(SparkPackArt.missingPoseCount(for: .mistik), 0)
         XCTAssertEqual(SparkPackArt.missingPoseCount(for: .duman), 0)
+        XCTAssertEqual(SparkSticker.all(for: .duman).map(\.caption), ["Selam!", "Hahaha!", "Alev alev!", "Dumanım çıktı!", "Yakacağım!", "Söndüm...", "Aynen!", "Uykum geldi", "Oley!", "Yandım!"])
+        XCTAssertEqual(SparkSticker.all(for: .mistik).map(\.caption), ["Selam!", "Hahaha!", "Kalbim eridi!", "Hoop!", "Küstüm!", "Üzüldüm...", "Süper!", "İyi geceler", "Dans vakti!", "Kafam karıştı!"])
+        XCTAssertEqual(KODEStickerWire.parseAny("[[kode:sticker:duman:selam]]")?.stickerID, "01-selam")
+        XCTAssertEqual(KODEStickerWire.parse("[[kode:sticker:mistik:hahaha]]")?.id, "02-kahkaha")
+        XCTAssertFalse(SparkPackArt.framesAreTemporary(for: .duman))
         XCTAssertEqual(SparkProfilePose.all(for: .duman).map(\.title), ["İnsan", "Canavar"])
         XCTAssertEqual(SparkProfilePose.all(for: .pera).map(\.title), ["Salıncak", "Tersyüz"])
         XCTAssertNil(SparkProfileCoverStyle.resolved("yanki_mirror"))

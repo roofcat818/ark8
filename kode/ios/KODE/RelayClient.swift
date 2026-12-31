@@ -496,10 +496,16 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
                     guard let id = row["id"] as? String else { return nil }
                     return StoreCatalogEntry(id: id, price: row["price"] as? Int ?? 0)
                 }
+                // A missing or non-string owned list is not "owns nothing".
+                // Treating it as empty used to wipe Kaptan Tuş and lock its frames.
+                guard let owned = json["owned"] as? [String] else {
+                    continuation.resume(returning: nil)
+                    return
+                }
                 continuation.resume(returning: StoreInventory(
                     balance: json["balance"] as? Int ?? 0,
                     balanceFifths: RelayClient.jsonInt(json["balanceFifths"]),
-                    owned: json["owned"] as? [String] ?? [],
+                    owned: owned,
                     wishlist: json["wishlist"] as? [String] ?? [],
                     catalog: catalog
                 ))

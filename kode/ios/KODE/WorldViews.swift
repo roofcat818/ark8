@@ -452,20 +452,20 @@ struct WorldStoryViewer: View {
     private func bottomOverlay(_ story: WorldStory) -> some View {
         let pos = globalStoryPosition
         return VStack(alignment: .leading, spacing: 10) {
-            if let code = model.storyInviteCode(in: story.caption), StoryInviteHotspot.parse(storyID: story.id) == nil {
+            if let code = model.storyInviteCode(in: story.caption), !code.isEmpty {
                 Button {
                     model.jumpToAlanInvite(code: code)
                     closeViewer()
                 } label: {
-                    Text("Zıpla")
+                    Text("Katıl")
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(Koz.ink)
-                        .padding(.horizontal, 22)
-                        .padding(.vertical, 10)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: KozStoryInviteMetrics.joinButtonHeight)
                         .background(Color(hex: "FFB36B"))
                         .clipShape(Capsule())
                 }
-                .accessibilityLabel("Alan'a zıpla")
+                .accessibilityLabel("Alan'a katıl")
             }
             let visibleCaption = model.visibleStoryCaption(story.caption)
             if !visibleCaption.isEmpty {

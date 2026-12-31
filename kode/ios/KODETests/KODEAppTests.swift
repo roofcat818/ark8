@@ -820,6 +820,64 @@ final class KODEAppTests: XCTestCase {
         XCTAssertGreaterThan(ChatPickerMetrics.jumbo, 46)
     }
 
+    func testKaptanFramesRoundTripThroughProfileAndSharedAvatar() throws {
+        XCTAssertEqual(SparkFrameStyle.styles(for: .kaptan).count, 6)
+        for frame in SparkFrameStyle.styles(for: .kaptan) {
+            var profile = ProfileState()
+            profile.avatarPreset = .kaptan
+            profile.kaptanFrameStyle = frame.rawValue
+            let data = try JSONEncoder().encode(profile)
+            let decoded = try JSONDecoder().decode(ProfileState.self, from: data)
+            XCTAssertEqual(decoded.avatarPreset, .kaptan)
+            XCTAssertEqual(decoded.kaptanFrameStyle, frame.rawValue)
+            XCTAssertEqual(decoded.frameStyle(for: .kaptan), frame)
+            XCTAssertEqual(decoded.effectiveAvatarFrame, frame.rawValue)
+            let shared = decoded.sharedProfile(photoJPEG: nil, shareAvatar: true, shareAbout: true, ownedSparkItems: [SparkStoreCatalog.kaptanAvatarItemID])
+            XCTAssertEqual(shared.avatarStyle, AvatarPreset.kaptan.rawValue)
+            XCTAssertEqual(shared.avatarFrame, frame.rawValue)
+            XCTAssertEqual(SparkFrameStyle.resolved(shared.avatarFrame, for: .kaptan), frame)
+        }
+        XCTAssertEqual(SparkFrameStyle.resolved("kaptan_hands", for: .kaptan), .kaptanPaperGold)
+        XCTAssertEqual(SparkFrameStyle.resolved("kaptan_tide", for: .kaptan), .kaptanPaperGold)
+        XCTAssertEqual(SparkFrameStyle.resolved("kaptan_origami", for: .kaptan), .kaptanPaperGold)
+    }
+
+    @MainActor
+    func testOwnedKaptanFrameSelectionPersistsAndLockMatchesOtherPacks() {
+        let model = AppModel()
+        model.disableVaultWritesForUnitTests()
+        model.ownedSparkItems = []
+        model.profile.avatarPreset = .classicOne
+        model.profile.kaptanFrameStyle = SparkFrameStyle.kaptanPaperGold.rawValue
+        model.setSparkFrameStyle(.kaptanPianoKeys, for: .kaptan)
+        XCTAssertEqual(model.profile.kaptanFrameStyle, SparkFrameStyle.kaptanPaperGold.rawValue)
+        XCTAssertTrue(model.showSpark)
+
+        model.showSpark = false
+        model.ownedSparkItems = [SparkStoreCatalog.kaptanAvatarItemID]
+        model.profile.avatarPreset = .kaptan
+        for frame in SparkFrameStyle.styles(for: .kaptan) {
+            model.setSparkFrameStyle(frame, for: .kaptan)
+            XCTAssertEqual(model.profile.frameStyle(for: .kaptan), frame)
+            XCTAssertEqual(model.profile.effectiveAvatarFrame, frame.rawValue)
+            XCTAssertFalse(model.showSpark)
+        }
+
+        model.ownedSparkItems = [SparkStoreCatalog.dumanAvatarItemID]
+        model.profile.dumanFrameStyle = SparkFrameStyle.dumanEmber.rawValue
+        model.setSparkFrameStyle(.dumanSmoke, for: .duman)
+        XCTAssertEqual(model.profile.dumanFrameStyle, SparkFrameStyle.dumanSmoke.rawValue)
+        model.setSparkFrameStyle(.kaptanMaestro, for: .kaptan)
+        XCTAssertEqual(model.profile.kaptanFrameStyle, SparkFrameStyle.kaptanMaestroYeni.rawValue)
+
+        model.ownedSparkItems = []
+        model.profile.avatarPreset = .kaptan
+        model.profile.kaptanFrameStyle = SparkFrameStyle.kaptanPianoKeys.rawValue
+        model.retireWithdrawnSparkAvatar()
+        XCTAssertEqual(model.profile.avatarPreset, .kaptan)
+        XCTAssertEqual(model.profile.frameStyle(for: .kaptan), .kaptanPianoKeys)
+    }
+
     @MainActor
     private func ingestGroup(model: AppModel, group: KodeGroup, messageID: String, senderID: String, senderName: String, text: String, kind: String, targetID: String? = nil, key: Curve25519.Signing.PrivateKey) throws {
         let item = SignedHistoryItem(messageID: messageID, senderID: senderID, senderName: senderName, text: text, createdAt: 1_700_000_000, replyTo: nil, kind: kind, signature: Data())

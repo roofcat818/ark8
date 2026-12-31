@@ -198,6 +198,58 @@ extension AppModel {
         selectedTab = 4
     }
 
+    /// Simulator screenshots for Spark store, profile card, stickers, and frames.
+    func ensureIntegrationScreenshotDemo() {
+        onboarded = true
+        locked = false
+        profile.displayName = "Kaan"
+        profile.setupComplete = true
+        ownedSparkItems.formUnion(SparkCharacterID.allCases.map(\.storeItemID))
+        UserDefaults.standard.set(Array(ownedSparkItems).sorted(), forKey: "kode.ownedSparkItems")
+        updateProfile {
+            $0.avatarPreset = .duman
+            $0.dumanFrameStyle = SparkFrameStyle.dumanEmber.rawValue
+            $0.ozelPoses[SparkCharacterID.duman.rawValue] = 1
+            $0.profileCoverStyle = SparkProfileCoverStyle.dumanCanavar.rawValue
+            $0.profileCoverEnabled = true
+        }
+        questState = QuestStateSnapshot(
+            level: 13,
+            xp: 1200,
+            currentLevelXP: 1000,
+            nextLevelXP: 1400,
+            progress: 0.5,
+            referralCount: 0,
+            alanLiveSeconds: 0,
+            voiceCallSeconds: 0,
+            claimableCount: 0,
+            quests: []
+        )
+        if ProcessInfo.processInfo.arguments.contains("-KODEIntegrationSpark") {
+            showSpark = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { self.showSpark = true }
+        }
+        if ProcessInfo.processInfo.arguments.contains("-KODEIntegrationProfile") {
+            showOwnProfileCard = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { self.showOwnProfileCard = true }
+        }
+        if ProcessInfo.processInfo.arguments.contains("-KODEIntegrationTusStudio") {
+            updateProfile {
+                $0.avatarPreset = .kaptan
+                $0.kaptanFrameStyle = SparkFrameStyle.kaptanPaperGold.rawValue
+                $0.profileCoverStyle = SparkProfileCoverStyle.kaptanHarbor.rawValue
+                $0.profileCoverEnabled = true
+            }
+            showSpark = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { self.showSpark = true }
+        }
+        if ProcessInfo.processInfo.arguments.contains("-KODEIntegrationStickers") {
+            ensureDemoPeer()
+            selectedTab = 0
+            pendingOpenChatID = contacts.first(where: { $0.isDemo })?.id
+        }
+    }
+
     func ensureAlanScreenshotDemo() {
         onboarded = true
         locked = false

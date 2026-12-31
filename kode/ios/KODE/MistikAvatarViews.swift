@@ -16,10 +16,10 @@ enum MistikPalette {
 
     static func accent(for stickerID: String) -> Color {
         switch stickerID {
-        case "selam", "bayildim": return turquoise
-        case "naber", "yokartik": return orange
-        case "kahve", "tamamdir": return gold
-        case "oley", "geliyorum": return hotPink
+        case "01-selam", "03-ask", "selam", "bayildim": return turquoise
+        case "04-sok", "naber", "yokartik": return orange
+        case "07-tamam", "08-uyku", "kahve", "tamamdir": return gold
+        case "09-kutlama", "02-kahkaha", "oley", "geliyorum": return hotPink
         default: return mint
         }
     }
@@ -152,17 +152,27 @@ struct MistikProfileBadge: View {
     var animated: Bool = true
     var interactive: Bool = false
     var frameStyle: MistikFrameStyle = .prismatic
+    var pose: Int? = nil
+    var level: Int? = nil
 
     var body: some View {
-        let ringWidth = max(1.6, size * 0.062)
-        let gap = max(0.8, size * 0.028)
-        let inner = max(4, size - 2 * (ringWidth + gap))
+        let avatar = SparkFrameMetrics.avatarSide(canvas: size)
+        let resolved = SparkProfilePose.resolved(pose, for: .mistik)
         ZStack {
-            MistikCharacterAvatar(size: inner, animated: animated, interactive: interactive)
-            MistikOrbitFrame(size: size, ringWidth: ringWidth, animated: animated, frameStyle: frameStyle)
+            if let resolved, let video = resolved.videoResource {
+                SparkLoopingVideoView(
+                    videoName: video,
+                    stillAsset: resolved.avatarAsset,
+                    circular: true,
+                    animated: animated
+                )
+                .frame(width: avatar, height: avatar)
+            } else {
+                MistikCharacterAvatar(size: avatar, animated: animated, interactive: interactive)
+            }
+            SparkFrameArt(style: SparkFrameStyle.resolved(frameStyle.rawValue, for: .mistik), canvas: size, level: level)
         }
         .frame(width: size, height: size)
-        .clipShape(Circle())
         .allowsHitTesting(interactive)
     }
 }
@@ -287,92 +297,7 @@ struct MistikFrameRing: View {
     var animated: Bool = true
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: animated ? 1.0 / 24.0 : 10, paused: !animated)) { context in
-            let t = context.date.timeIntervalSinceReferenceDate
-            let angle = animated ? t * 56 : 24
-            let pulse = animated ? 0.5 + 0.5 * sin(t * 3.2) : 0.65
-            let mainStroke = max(2.8, size * 0.088)
-
-            ZStack {
-                // Outer ambient glow halo
-                Circle()
-                    .stroke(
-                        AngularGradient(
-                            colors: [
-                                MistikPalette.turquoise.opacity(0.55),
-                                MistikPalette.orange.opacity(0.55),
-                                MistikPalette.hotPink.opacity(0.55),
-                                MistikPalette.gold.opacity(0.55),
-                                MistikPalette.turquoise.opacity(0.55),
-                            ],
-                            center: .center,
-                            angle: .degrees(angle)
-                        ),
-                        lineWidth: mainStroke + 2
-                    )
-                    .blur(radius: size >= 64 ? 5 : 2.5)
-                    .opacity(0.65 + 0.25 * pulse)
-                    .frame(width: size + 9, height: size + 9)
-
-                // Primary vivid prismatic ring
-                Circle()
-                    .stroke(
-                        AngularGradient(
-                            colors: [
-                                MistikPalette.turquoise,
-                                MistikPalette.skyBlue,
-                                MistikPalette.orange,
-                                MistikPalette.hotPink,
-                                MistikPalette.gold,
-                                MistikPalette.turquoise,
-                            ],
-                            center: .center,
-                            angle: .degrees(angle)
-                        ),
-                        lineWidth: mainStroke
-                    )
-                    .frame(width: size + 8, height: size + 8)
-
-                // Counter-rotating dashed energy orbit
-                Circle()
-                    .stroke(
-                        AngularGradient(
-                            colors: [MistikPalette.cream, MistikPalette.turquoise, MistikPalette.hotPink, MistikPalette.orange, MistikPalette.cream],
-                            center: .center,
-                            angle: .degrees(-angle * 0.7)
-                        ),
-                        style: StrokeStyle(lineWidth: max(1.2, size * 0.028), lineCap: .round, dash: [4, 6])
-                    )
-                    .frame(width: size + 14, height: size + 14)
-
-                // Decorative orbiting gems & stars (extra richness for collectible frame)
-                if size >= 40 {
-                    ForEach(0..<6, id: \.self) { index in
-                        let orbitAngle = Double(index) * 60.0 + (animated ? t * 34 : 30)
-                        let isStar = index.isMultiple(of: 2)
-                        let col: Color = index % 3 == 0 ? MistikPalette.turquoise
-                            : (index % 3 == 1 ? MistikPalette.orange : MistikPalette.hotPink)
-                        Group {
-                            if isStar {
-                                Image(systemName: "sparkle")
-                                    .font(.system(size: max(7, size * 0.145), weight: .bold))
-                                    .foregroundStyle(col)
-                                    .shadow(color: col.opacity(0.9), radius: 4)
-                            } else {
-                                Circle()
-                                    .fill(MistikPalette.cream)
-                                    .frame(width: max(3.5, size * 0.068), height: max(3.5, size * 0.068))
-                                    .overlay(Circle().stroke(col, lineWidth: 1.2))
-                            }
-                        }
-                        .offset(y: -(size * 0.5 + 7))
-                        .rotationEffect(.degrees(orbitAngle))
-                    }
-                }
-            }
-            .frame(width: size + 18, height: size + 18)
-        }
-        .frame(width: size + 18, height: size + 18)
+        SparkFrameArt(style: .mistikPrismatic, canvas: size)
     }
 }
 
