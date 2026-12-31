@@ -64,7 +64,7 @@ struct QuestsHubView: View {
                     }
                     questsSection
                 case .characters:
-                    characterProgressionSection
+                    parkedCharacterProgressionSection
                 case .sparkHistory:
                     sparkHistoryAndWishlistSection
                 }
@@ -355,7 +355,20 @@ struct QuestsHubView: View {
         }
     }
 
-    // MARK: - Tab 2: Character Progression
+    // MARK: - Tab 2: Character Progression (parked)
+
+    private var parkedCharacterProgressionSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            sectionHeader(
+                "Karakter Geliştirme",
+                subtitle: "Görevler Spark ödülü verir. Seviye Classic Spark açmaya devam eder. Eski aksesuar sistemi kodda duruyor, şu an kapalı."
+            )
+            characterProgressionSection
+                .hidden()
+                .frame(height: 0)
+                .accessibilityHidden(true)
+        }
+    }
 
     private var characterProgressionSection: some View {
         let motionAllowed = !model.pausesAmbientMotion

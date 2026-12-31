@@ -821,7 +821,7 @@ final class KODEAppTests: XCTestCase {
     }
 
     func testKaptanFramesRoundTripThroughProfileAndSharedAvatar() throws {
-        XCTAssertEqual(SparkFrameStyle.styles(for: .kaptan).count, 6)
+        XCTAssertEqual(SparkFrameStyle.styles(for: .kaptan).count, 4)
         for frame in SparkFrameStyle.styles(for: .kaptan) {
             var profile = ProfileState()
             profile.avatarPreset = .kaptan
@@ -837,9 +837,9 @@ final class KODEAppTests: XCTestCase {
             XCTAssertEqual(shared.avatarFrame, frame.rawValue)
             XCTAssertEqual(SparkFrameStyle.resolved(shared.avatarFrame, for: .kaptan), frame)
         }
-        XCTAssertEqual(SparkFrameStyle.resolved("kaptan_hands", for: .kaptan), .kaptanPaperGold)
-        XCTAssertEqual(SparkFrameStyle.resolved("kaptan_tide", for: .kaptan), .kaptanPaperGold)
-        XCTAssertEqual(SparkFrameStyle.resolved("kaptan_origami", for: .kaptan), .kaptanPaperGold)
+        XCTAssertEqual(SparkFrameStyle.resolved("kaptan_hands", for: .kaptan), .kaptanPaperGoldYeni)
+        XCTAssertEqual(SparkFrameStyle.resolved("kaptan_tide", for: .kaptan), .kaptanPaperGoldYeni)
+        XCTAssertEqual(SparkFrameStyle.resolved("kaptan_origami", for: .kaptan), .kaptanPaperGoldYeni)
     }
 
     @MainActor
@@ -868,14 +868,15 @@ final class KODEAppTests: XCTestCase {
         model.setSparkFrameStyle(.dumanSmoke, for: .duman)
         XCTAssertEqual(model.profile.dumanFrameStyle, SparkFrameStyle.dumanSmoke.rawValue)
         model.setSparkFrameStyle(.kaptanMaestro, for: .kaptan)
-        XCTAssertEqual(model.profile.kaptanFrameStyle, SparkFrameStyle.kaptanMaestroYeni.rawValue)
+        XCTAssertEqual(model.profile.kaptanFrameStyle, SparkFrameStyle.kaptanKayikYeni.rawValue)
+        XCTAssertTrue(model.showSpark)
 
         model.ownedSparkItems = []
         model.profile.avatarPreset = .kaptan
         model.profile.kaptanFrameStyle = SparkFrameStyle.kaptanPianoKeys.rawValue
         model.retireWithdrawnSparkAvatar()
         XCTAssertEqual(model.profile.avatarPreset, .kaptan)
-        XCTAssertEqual(model.profile.frameStyle(for: .kaptan), .kaptanPianoKeys)
+        XCTAssertEqual(model.profile.frameStyle(for: .kaptan), .kaptanPianoKeysYeni)
     }
 
     @MainActor

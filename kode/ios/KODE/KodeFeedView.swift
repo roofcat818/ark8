@@ -2093,11 +2093,12 @@ struct StoryViewer: View {
                     } label: {
                         Text("Katıl")
                             .font(.subheadline.weight(.bold))
-                            .foregroundStyle(Koz.ink)
+                            .foregroundStyle(Color.white)
                             .frame(maxWidth: .infinity)
                             .frame(height: KozStoryInviteMetrics.joinButtonHeight)
-                            .background(Color(hex: "FFB36B"))
+                            .background(Color(hex: "C81E32"))
                             .clipShape(Capsule())
+                            .overlay(Capsule().stroke(Color.white.opacity(0.35), lineWidth: 1))
                     }
                     .padding(.horizontal, 16)
                     .accessibilityLabel(live.alanInviteName.map { "\($0) Alanına katıl" } ?? "Alan'a katıl")

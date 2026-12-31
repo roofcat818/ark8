@@ -608,15 +608,6 @@ struct SparkStoreSheet: View {
                 // Animation & Profile Cover controls for active Spark profile avatar
                 if model.ownsAnySparkCharacter {
                     VStack(alignment: .leading, spacing: 10) {
-                        Picker("Önizleme", selection: $studioPreviewAnimated) {
-                            Text("Animasyonlu").tag(true)
-                            Text("Hareketsiz").tag(false)
-                        }
-                        .pickerStyle(.segmented)
-                        Text("Bu anahtar yalnızca Stüdyo önizlemesini değiştirir. Uygulamadaki hareket Güç tasarrufu ile yönetilir. Lightning her zaman oynar.")
-                            .font(.caption2)
-                            .foregroundStyle(model.palette.secondary)
-
                         if model.activeSparkCharacter != nil {
                             KODEHairline()
                             Toggle("Profil Kapağı", isOn: Binding(
@@ -654,7 +645,8 @@ struct SparkStoreSheet: View {
                                 size: 74,
                                 animated: studioPreviewAnimated,
                                 interactive: true,
-                                showcase: true
+                                showcase: true,
+                                level: model.questState.level
                             )
                         } else {
                             SparkCharacterBadge(
@@ -662,7 +654,9 @@ struct SparkStoreSheet: View {
                                 size: 68,
                                 animated: studioPreviewAnimated,
                                 interactive: true,
-                                frameStyle: selectedFrame
+                                frameStyle: selectedFrame,
+                                ozelPose: model.profile.ozelPose(for: ch),
+                                level: model.questState.level
                             )
                         }
                         Text("Profil Avatarı")
@@ -738,7 +732,7 @@ struct SparkStoreSheet: View {
                 OzelPosePicker(character: ch)
             }
 
-            // 3. Avatar Frame Picker (3 frames per character)
+            // 3. Avatar Frame Picker (4 frames per character)
             VStack(alignment: .leading, spacing: 10) {
                 Text("AVATAR ÇERÇEVESİ")
                     .font(KODEType.micro.weight(.bold))
@@ -752,13 +746,7 @@ struct SparkStoreSheet: View {
                             model.setSparkFrameStyle(frame, for: ch)
                         } label: {
                             HStack(spacing: 10) {
-                                SparkCharacterBadge(
-                                    character: ch,
-                                    size: 36,
-                                    animated: false,
-                                    interactive: false,
-                                    frameStyle: frame
-                                )
+                                StoreFramePreview(character: ch, frame: frame, size: 52)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(frame.title)
                                         .font(.caption.weight(.semibold))
@@ -871,6 +859,33 @@ struct SparkStoreSheet: View {
         Task {
             _ = await model.purchaseSparkItem(itemID)
             busyID = nil
+        }
+    }
+}
+
+/// Store frame preview uses the current pose or profile photo, plus the live level.
+struct StoreFramePreview: View {
+    @EnvironmentObject var model: AppModel
+    var character: SparkCharacterID
+    var frame: SparkFrameStyle
+    var size: CGFloat
+
+    var body: some View {
+        let photoFace = model.profileFace(personID: model.kodeID) == .photo
+        if photoFace, model.profile.photoFile != nil {
+            BasicProfileFrameBadge(size: size, level: model.questState.level, assetName: frame.rawValue) {
+                ProfileAvatarView(size: SparkFrameMetrics.avatarSide(canvas: size))
+            }
+        } else {
+            SparkCharacterBadge(
+                character: character,
+                size: size,
+                animated: false,
+                interactive: false,
+                frameStyle: frame,
+                ozelPose: model.profile.ozelPose(for: character),
+                level: model.questState.level
+            )
         }
     }
 }
