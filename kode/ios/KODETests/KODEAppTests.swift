@@ -550,7 +550,7 @@ final class KODEAppTests: XCTestCase {
     func testRenderInviteFramesAndAlanCovers() {
         let model = AppModel()
         let styles: [SparkInviteCardStyle] = [.classic]
-        let covers = ["MistikProfileCover", "DumanProfileCover", "PeraProfileCover", "KaptanProfileCover", "LopProfileCover", "MinderProfileCover", "SakalProfileCover"]
+        let covers = ["MistikProfileCover", "DumanProfileCover", "DumanProfileCoverCanavar", "PeraProfileCover", "KaptanProfileCover", "LopProfileCover", "LopProfileCoverB", "MinderProfileCover", "MinderProfileCoverDalga", "SakalProfileCover", "SakalProfileCoverMandalina"]
         let dir = URL(fileURLWithPath: "/tmp/kode-review/renders", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         for style in styles {

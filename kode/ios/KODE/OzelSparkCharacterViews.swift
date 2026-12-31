@@ -110,18 +110,25 @@ struct OzelCharacterAvatar: View {
         let palette = OzelPalette.of(character)
         let t = animated ? now.timeIntervalSinceReferenceDate : 0
         let p = progress(now)
-        let asset = OzelSparkPose.resolved(pose, for: character)?.avatarAsset ?? ""
+        let resolved = OzelSparkPose.resolved(pose, for: character)
+        let asset = resolved?.avatarAsset ?? ""
         let idle = animated ? CGFloat(sin(t * 2.0)) * size * 0.012 : 0
         let hop: CGFloat = (character == .minder && p != nil) ? -abs(CGFloat(sin((p ?? 0) * .pi * 2))) * size * 0.12 : 0
         let wobble: Double = (character == .lop && p != nil) ? sin((p ?? 0) * .pi * 4) * 5 : 0
         let pop: CGFloat = p.map { 1 + 0.08 * CGFloat(sin($0 * .pi)) } ?? 1
         return ZStack {
             Circle().fill(RadialGradient(colors: palette.background, center: .center, startRadius: 0, endRadius: size * 0.6))
-            Image(asset)
-                .resizable()
-                .interpolation(.high)
-                .scaledToFit()
-                .sakalLife(asset)
+            Group {
+                if let resolved, let video = resolved.videoResource {
+                    SparkLoopingVideoView(videoName: video, stillAsset: resolved.avatarAsset, circular: true, animated: animated)
+                } else {
+                    Image(asset)
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFit()
+                        .sakalLife(asset)
+                }
+            }
                 .frame(width: size, height: size)
                 .scaleEffect(pop)
                 .rotationEffect(.degrees(wobble))

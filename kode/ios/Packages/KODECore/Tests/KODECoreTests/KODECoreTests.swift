@@ -2114,20 +2114,28 @@ final class KODECoreTests: XCTestCase {
         for ch in SparkCharacterID.allCases {
             XCTAssertEqual(SparkSticker.all(for: ch).count, 10)
             XCTAssertEqual(SparkFrameStyle.styles(for: ch).count, 3)
-            XCTAssertEqual(SparkProfileCoverStyle.covers(for: ch).count, 1)
             if ch == .kaptan {
+                XCTAssertEqual(SparkProfileCoverStyle.covers(for: ch).count, 1)
                 XCTAssertEqual(SparkProfilePose.all(for: ch).count, 2)
                 XCTAssertFalse(SparkPackArt.posesAreTemporary(for: ch))
                 XCTAssertFalse(SparkPackArt.coverIsTemporary(for: ch))
                 XCTAssertEqual(SparkPackArt.missingCoverCount(for: ch), 0)
-            } else {
+            } else if ch == .mistik || ch == .pera {
+                XCTAssertEqual(SparkProfileCoverStyle.covers(for: ch).count, 1)
                 XCTAssertTrue(SparkPackArt.coverIsTemporary(for: ch))
                 XCTAssertEqual(SparkPackArt.coverSlotCount(for: ch), 2)
                 XCTAssertEqual(SparkPackArt.missingCoverCount(for: ch), 1)
+            } else {
+                XCTAssertEqual(SparkProfileCoverStyle.covers(for: ch).count, 2)
+                XCTAssertEqual(SparkProfilePose.all(for: ch).count, 2)
+                XCTAssertFalse(SparkPackArt.posesAreTemporary(for: ch))
+                XCTAssertFalse(SparkPackArt.coverIsTemporary(for: ch))
+                XCTAssertEqual(SparkPackArt.missingCoverCount(for: ch), 0)
             }
         }
         XCTAssertEqual(SparkPackArt.missingPoseCount(for: .mistik), 1)
-        XCTAssertEqual(SparkPackArt.missingPoseCount(for: .duman), 1)
+        XCTAssertEqual(SparkPackArt.missingPoseCount(for: .duman), 0)
+        XCTAssertEqual(SparkProfilePose.all(for: .duman).map(\.title), ["İnsan", "Canavar"])
         XCTAssertEqual(SparkProfilePose.all(for: .pera).map(\.title), ["Salıncak", "Tersyüz"])
         XCTAssertNil(SparkProfileCoverStyle.resolved("yanki_mirror"))
         XCTAssertNil(KODEStickerWire.parseAny("[[kode:sticker:yanki:selam]]"))

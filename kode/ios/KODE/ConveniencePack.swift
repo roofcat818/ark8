@@ -1245,7 +1245,7 @@ extension AppModel {
     static func sparkProfilePhotoAsset(_ character: SparkCharacterID, kaptanPiano: Bool, ozelPose: Int = 0) -> String {
         switch character {
         case .mistik: return "MistikAvatar_static"
-        case .duman: return "DumanAvatar_static"
+        case .duman: return SparkProfilePose.resolved(ozelPose, for: .duman)?.fullAsset ?? "DumanPoseStill_insan"
         case .pera: return SparkProfilePose.resolved(ozelPose, for: .pera)?.fullAsset ?? "PeraFull_swing"
         case .kaptan: return kaptanPiano ? "KaptanFull_piano" : "KaptanFull_boat"
         case .lop, .minder, .sakal: return SparkProfilePose.resolved(ozelPose, for: character)?.fullAsset ?? ""

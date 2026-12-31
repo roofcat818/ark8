@@ -510,10 +510,16 @@ struct SparkPackDetailSheet: View {
                                 HStack(spacing: 8) {
                                     ForEach(poses) { pose in
                                         VStack(spacing: 6) {
-                                            Image(pose.fullAsset)
-                                                .resizable()
-                                                .scaledToFit()
-                                                .sakalLife(pose.fullAsset)
+                                            Group {
+                                                if let video = pose.videoResource {
+                                                    SparkLoopingVideoView(videoName: video, stillAsset: pose.fullAsset, circular: false, animated: motion)
+                                                } else {
+                                                    Image(pose.fullAsset)
+                                                        .resizable()
+                                                        .scaledToFit()
+                                                        .sakalLife(pose.fullAsset)
+                                                }
+                                            }
                                                 .frame(height: 96)
                                             Text(pose.title)
                                                 .font(KozFont.body(11, weight: .semibold, relativeTo: .caption2))

@@ -94,7 +94,8 @@ struct SparkCharacterBadge: View {
                 size: size,
                 animated: animated,
                 interactive: interactive,
-                frameStyle: resolved
+                frameStyle: resolved,
+                pose: ozelPose
             )
         case .pera:
             PeraProfileBadge(
@@ -206,15 +207,29 @@ struct DumanCharacterAvatar: View {
 }
 
 struct DumanProfileBadge: View {
+    @EnvironmentObject var model: AppModel
     var size: CGFloat
     var animated: Bool = true
     var interactive: Bool = false
     var frameStyle: SparkFrameStyle = .dumanEmber
+    var pose: Int? = nil
 
     var body: some View {
         let inset = max(3.0, size * 0.085)
+        let index = pose ?? model.profile.ozelPose(for: .duman)
+        let resolved = SparkProfilePose.resolved(index, for: .duman)
         ZStack {
-            DumanCharacterAvatar(size: max(12, size - inset * 2), animated: animated, interactive: interactive)
+            if let resolved, let video = resolved.videoResource {
+                SparkLoopingVideoView(
+                    videoName: video,
+                    stillAsset: resolved.avatarAsset,
+                    circular: true,
+                    animated: animated
+                )
+                .frame(width: max(12, size - inset * 2), height: max(12, size - inset * 2))
+            } else {
+                DumanCharacterAvatar(size: max(12, size - inset * 2), animated: animated, interactive: interactive)
+            }
             DumanFrameRing(style: frameStyle, size: size, animated: animated)
         }
         .frame(width: size, height: size)
@@ -1679,13 +1694,34 @@ struct SparkProfileCoverView: View {
     var fit: Bool = false
 
     var body: some View {
-        switch style {
-        case .kaptanHarbor:
-            KaptanAnimatedProfileCoverView(height: height, animated: animated, fadeToColor: fadeToColor)
-        case .lopLagoon, .minderDusk, .sakalGrove:
-            OzelAnimatedProfileCoverView(style: style, height: height, animated: animated, fadeToColor: fadeToColor, fit: fit)
-        default:
-            standardCoverBody
+        if let video = style.videoResource {
+            SparkLoopingVideoView(
+                videoName: video,
+                stillAsset: style.assetName,
+                circular: false,
+                animated: animated
+            )
+            .frame(maxWidth: .infinity)
+            .frame(height: height)
+            .clipped()
+            .overlay(alignment: .bottom) {
+                LinearGradient(
+                    colors: [Color.clear, fadeToColor.opacity(0.55), fadeToColor],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: height * 0.42)
+            }
+            .allowsHitTesting(false)
+        } else {
+            switch style {
+            case .kaptanHarbor:
+                KaptanAnimatedProfileCoverView(height: height, animated: animated, fadeToColor: fadeToColor)
+            case .lopLagoon, .minderDusk, .sakalGrove:
+                OzelAnimatedProfileCoverView(style: style, height: height, animated: animated, fadeToColor: fadeToColor, fit: fit)
+            default:
+                standardCoverBody
+            }
         }
     }
 

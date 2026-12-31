@@ -138,7 +138,7 @@ struct AlanKodiRoomCard: View {
                 }
             }
             Spacer(minLength: 4)
-            Image("MinderPose_selam")
+            Image("MinderSticker_01-selam")
                 .resizable()
                 .scaledToFit()
                 .frame(height: 88)

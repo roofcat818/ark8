@@ -302,11 +302,17 @@ public enum SparkPackArt {
     }
 
     public static func coverIsTemporary(for character: SparkCharacterID) -> Bool {
-        character != .kaptan
+        switch character {
+        case .kaptan, .duman, .lop, .minder, .sakal: return false
+        case .mistik, .pera: return true
+        }
     }
 
     public static func posesAreTemporary(for character: SparkCharacterID) -> Bool {
-        character != .kaptan
+        switch character {
+        case .kaptan, .duman, .lop, .minder, .sakal: return false
+        case .mistik, .pera: return true
+        }
     }
 
     public static func missingPoseCount(for character: SparkCharacterID) -> Int {
@@ -432,7 +438,16 @@ public struct SparkSticker: Identifiable, Equatable, Hashable, Sendable {
 
     public static func find(pack: String, id: String) -> SparkSticker? {
         guard let character = SparkCharacterID(rawValue: pack) else { return nil }
-        return all(for: character).first(where: { $0.stickerID == id })
+        let packStickers = all(for: character)
+        if let hit = packStickers.first(where: { $0.stickerID == id }) { return hit }
+        if let mapped = legacyStickerID(character: character, id: id),
+           let hit = packStickers.first(where: { $0.stickerID == mapped }) {
+            return hit
+        }
+        if character == .lop || character == .minder {
+            return packStickers.first
+        }
+        return nil
     }
 }
 
@@ -696,47 +711,59 @@ public enum SparkInviteCardStyle: String, CaseIterable, Codable, Identifiable, S
 public enum SparkProfileCoverStyle: String, CaseIterable, Codable, Identifiable, Sendable {
     case mistikCosmos = "mistik_cosmos"
     case dumanCabaret = "duman_cabaret"
+    case dumanCanavar = "duman_canavar"
     case peraMirror = "pera_mirror"
     case kaptanHarbor = "kaptan_harbor"
     case lopLagoon = "lop_lagoon"
+    case lopLagoonB = "lop_lagoon_b"
     case minderDusk = "minder_dusk"
+    case minderDalga = "minder_dalga"
     case sakalGrove = "sakal_grove"
+    case sakalMandalina = "sakal_mandalina"
 
     public var id: String { rawValue }
 
     public var character: SparkCharacterID {
         switch self {
         case .mistikCosmos: return .mistik
-        case .dumanCabaret: return .duman
+        case .dumanCabaret, .dumanCanavar: return .duman
         case .peraMirror: return .pera
         case .kaptanHarbor: return .kaptan
-        case .lopLagoon: return .lop
-        case .minderDusk: return .minder
-        case .sakalGrove: return .sakal
+        case .lopLagoon, .lopLagoonB: return .lop
+        case .minderDusk, .minderDalga: return .minder
+        case .sakalGrove, .sakalMandalina: return .sakal
         }
     }
 
     public var title: String {
         switch self {
         case .mistikCosmos: return "Kozmik Gece"
-        case .dumanCabaret: return "Gece Kabaresi"
+        case .dumanCabaret: return "İnsan"
+        case .dumanCanavar: return "Canavar"
         case .peraMirror: return "Ayna Rüyası"
         case .kaptanHarbor: return "Kâğıt Liman"
-        case .lopLagoon: return "Mercan Lagünü"
-        case .minderDusk: return "Akşam Minderi"
-        case .sakalGrove: return "Mandalina Bahçesi"
+        case .lopLagoon: return "Lagün"
+        case .lopLagoonB: return "Derinlik"
+        case .minderDusk: return "Sıçrama"
+        case .minderDalga: return "Dalga"
+        case .sakalGrove: return "Kahve"
+        case .sakalMandalina: return "Mandalina"
         }
     }
 
     public var subtitle: String {
         switch self {
         case .mistikCosmos: return "Turkuaz aurora, turuncu nebula ve yıldız kıvılcımları"
-        case .dumanCabaret: return "Bordo kadife sahne, kibrit alevi ve yükselen mor duman"
+        case .dumanCabaret: return "Kibritçi Duman, insan pozu"
+        case .dumanCanavar: return "Kibritçi Duman, canavar pozu"
         case .peraMirror: return "Kızıl saten kurdele, pembe bulutlar ve porselen yıldızlar"
         case .kaptanHarbor: return "Altın piyano ufku, kâğıt kayık ve turkuaz dalgalar"
-        case .lopLagoon: return "Işıldayan mercanlar, yükselen kabarcıklar ve su altı ışıkları"
-        case .minderDusk: return "Hardal duvarlar, sıcak lamba ışığı ve gün batımı"
-        case .sakalGrove: return "Altın saat, mandalina ağaçları ve tüten kahve"
+        case .lopLagoon: return "Löp, su altı bakışı"
+        case .lopLagoonB: return "Löp, ikinci kapak"
+        case .minderDusk: return "Çorapzade, sarı sıçrama"
+        case .minderDalga: return "Çorapzade, lacivert dalga"
+        case .sakalGrove: return "Keyifçi Sakal, kahve"
+        case .sakalMandalina: return "Keyifçi Sakal, mandalina"
         }
     }
 
@@ -744,11 +771,29 @@ public enum SparkProfileCoverStyle: String, CaseIterable, Codable, Identifiable,
         switch self {
         case .mistikCosmos: return "MistikProfileCover"
         case .dumanCabaret: return "DumanProfileCover"
+        case .dumanCanavar: return "DumanProfileCoverCanavar"
         case .peraMirror: return "PeraProfileCover"
         case .kaptanHarbor: return "KaptanProfileCover"
         case .lopLagoon: return "LopProfileCover"
+        case .lopLagoonB: return "LopProfileCoverB"
         case .minderDusk: return "MinderProfileCover"
+        case .minderDalga: return "MinderProfileCoverDalga"
         case .sakalGrove: return "SakalProfileCover"
+        case .sakalMandalina: return "SakalProfileCoverMandalina"
+        }
+    }
+
+    public var videoResource: String? {
+        switch self {
+        case .dumanCabaret: return "duman-kapak1"
+        case .dumanCanavar: return "duman-kapak2"
+        case .lopLagoon: return "lop-kapak1"
+        case .lopLagoonB: return "lop-kapak2"
+        case .minderDusk: return "minder-kapak1"
+        case .minderDalga: return "minder-kapak2"
+        case .sakalGrove: return "sakal-kapak1"
+        case .sakalMandalina: return "sakal-kapak2"
+        case .mistikCosmos, .peraMirror, .kaptanHarbor: return nil
         }
     }
 

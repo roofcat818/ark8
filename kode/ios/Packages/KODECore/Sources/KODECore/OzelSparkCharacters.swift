@@ -9,8 +9,30 @@ public struct SparkProfilePose: Identifiable, Equatable, Hashable, Sendable {
     public let avatarAsset: String
     public let fullAsset: String
     public let isTemporary: Bool
+    /// Bundle file name without extension, inside `SparkVideo/`. Nil keeps the still drawing.
+    public let videoResource: String?
 
     public var id: String { "\(character.rawValue):\(key)" }
+
+    public init(
+        character: SparkCharacterID,
+        index: Int,
+        key: String,
+        title: String,
+        avatarAsset: String,
+        fullAsset: String,
+        isTemporary: Bool,
+        videoResource: String? = nil
+    ) {
+        self.character = character
+        self.index = index
+        self.key = key
+        self.title = title
+        self.avatarAsset = avatarAsset
+        self.fullAsset = fullAsset
+        self.isTemporary = isTemporary
+        self.videoResource = videoResource
+    }
 
     public static func all(for character: SparkCharacterID) -> [SparkProfilePose] {
         switch character {
@@ -20,7 +42,8 @@ public struct SparkProfilePose: Identifiable, Equatable, Hashable, Sendable {
             ]
         case .duman:
             return [
-                SparkProfilePose(character: .duman, index: 0, key: "match", title: "Kibrit", avatarAsset: "DumanAvatar_static", fullAsset: "DumanFull_0", isTemporary: true),
+                SparkProfilePose(character: .duman, index: 0, key: "insan", title: "İnsan", avatarAsset: "DumanPoseStill_insan", fullAsset: "DumanPoseStill_insan", isTemporary: false, videoResource: "duman-poz1"),
+                SparkProfilePose(character: .duman, index: 1, key: "canavar", title: "Canavar", avatarAsset: "DumanPoseStill_canavar", fullAsset: "DumanPoseStill_canavar", isTemporary: false, videoResource: "duman-poz2"),
             ]
         case .pera:
             return [
@@ -34,18 +57,18 @@ public struct SparkProfilePose: Identifiable, Equatable, Hashable, Sendable {
             ]
         case .lop:
             return [
-                SparkProfilePose(character: .lop, index: 0, key: "dil", title: "Dil Çıkar", avatarAsset: "LopAvatar_dil", fullAsset: "LopFull_dil", isTemporary: true),
-                SparkProfilePose(character: .lop, index: 1, key: "kahkaha", title: "Kahkaha", avatarAsset: "LopAvatar_kahkaha", fullAsset: "LopFull_kahkaha", isTemporary: true),
+                SparkProfilePose(character: .lop, index: 0, key: "bakis", title: "Bakış", avatarAsset: "LopPoseStill_1", fullAsset: "LopPoseStill_1", isTemporary: false, videoResource: "lop-poz1"),
+                SparkProfilePose(character: .lop, index: 1, key: "nese", title: "Neşe", avatarAsset: "LopPoseStill_2", fullAsset: "LopPoseStill_2", isTemporary: false, videoResource: "lop-poz2"),
             ]
         case .minder:
             return [
-                SparkProfilePose(character: .minder, index: 0, key: "otur", title: "Keyif", avatarAsset: "MinderAvatar_otur", fullAsset: "MinderFull_otur", isTemporary: true),
-                SparkProfilePose(character: .minder, index: 1, key: "selam", title: "Zıpla", avatarAsset: "MinderAvatar_selam", fullAsset: "MinderFull_selam", isTemporary: true),
+                SparkProfilePose(character: .minder, index: 0, key: "sari", title: "Sarı", avatarAsset: "MinderPoseStill_sari", fullAsset: "MinderPoseStill_sari", isTemporary: false, videoResource: "minder-poz1"),
+                SparkProfilePose(character: .minder, index: 1, key: "lacivert", title: "Lacivert", avatarAsset: "MinderPoseStill_lacivert", fullAsset: "MinderPoseStill_lacivert", isTemporary: false, videoResource: "minder-poz2"),
             ]
         case .sakal:
             return [
-                SparkProfilePose(character: .sakal, index: 0, key: "kahve", title: "Sakal Örgüsü", avatarAsset: "SakalAvatar_kahve", fullAsset: "SakalFull_kahve", isTemporary: true),
-                SparkProfilePose(character: .sakal, index: 1, key: "super", title: "Serinlik", avatarAsset: "SakalAvatar_super", fullAsset: "SakalFull_super", isTemporary: true),
+                SparkProfilePose(character: .sakal, index: 0, key: "kahve", title: "Kahve", avatarAsset: "SakalPoseStill_kahve", fullAsset: "SakalPoseStill_kahve", isTemporary: false, videoResource: "sakal-poz1"),
+                SparkProfilePose(character: .sakal, index: 1, key: "mandalina", title: "Mandalina", avatarAsset: "SakalPoseStill_mandalina", fullAsset: "SakalPoseStill_mandalina", isTemporary: false, videoResource: "sakal-poz2"),
             ]
         }
     }
@@ -84,29 +107,29 @@ public extension SparkCharacterID {
 
 extension SparkSticker {
     public static let lopAll: [SparkSticker] = [
-        SparkSticker(character: .lop, stickerID: "dil", caption: "Löp!", assetName: "LopPose_dil"),
-        SparkSticker(character: .lop, stickerID: "selam", caption: "Selam!", assetName: "LopPose_selam"),
-        SparkSticker(character: .lop, stickerID: "kahkaha", caption: "Hahaha!", assetName: "LopPose_kahkaha"),
-        SparkSticker(character: .lop, stickerID: "sok", caption: "Yok artık!", assetName: "LopPose_sok"),
-        SparkSticker(character: .lop, stickerID: "uyku", caption: "Uykum geldi", assetName: "LopPose_uyku"),
-        SparkSticker(character: .lop, stickerID: "ask", caption: "Bayıldım!", assetName: "LopPose_ask"),
-        SparkSticker(character: .lop, stickerID: "kizgin", caption: "Grrr!", assetName: "LopPose_kizgin"),
-        SparkSticker(character: .lop, stickerID: "tamam", caption: "Tamamdır!", assetName: "LopPose_tamam"),
-        SparkSticker(character: .lop, stickerID: "agla", caption: "Hı hıı...", assetName: "LopPose_agla"),
-        SparkSticker(character: .lop, stickerID: "dans", caption: "Parti zamanı!", assetName: "LopPose_dans"),
+        SparkSticker(character: .lop, stickerID: "01-selam", caption: "Selam!", assetName: "LopSticker_01-selam"),
+        SparkSticker(character: .lop, stickerID: "02-kahkaha", caption: "Hahaha!", assetName: "LopSticker_02-kahkaha"),
+        SparkSticker(character: .lop, stickerID: "03-ask", caption: "Bayıldım!", assetName: "LopSticker_03-ask"),
+        SparkSticker(character: .lop, stickerID: "04-sok", caption: "Yok artık!", assetName: "LopSticker_04-sok"),
+        SparkSticker(character: .lop, stickerID: "05-kizgin", caption: "Grrr!", assetName: "LopSticker_05-kizgin"),
+        SparkSticker(character: .lop, stickerID: "06-uzgun", caption: "Hı hıı...", assetName: "LopSticker_06-uzgun"),
+        SparkSticker(character: .lop, stickerID: "07-tamam", caption: "Tamamdır!", assetName: "LopSticker_07-tamam"),
+        SparkSticker(character: .lop, stickerID: "08-uyku", caption: "Uykum geldi", assetName: "LopSticker_08-uyku"),
+        SparkSticker(character: .lop, stickerID: "09-kutlama", caption: "Parti zamanı!", assetName: "LopSticker_09-kutlama"),
+        SparkSticker(character: .lop, stickerID: "10-gag", caption: "Dilim düğümlendi!", assetName: "LopSticker_10-gag"),
     ]
 
     public static let minderAll: [SparkSticker] = [
-        SparkSticker(character: .minder, stickerID: "keyif", caption: "Keyfim yerinde", assetName: "MinderPose_keyif"),
-        SparkSticker(character: .minder, stickerID: "selam", caption: "Merhaba!", assetName: "MinderPose_selam"),
-        SparkSticker(character: .minder, stickerID: "gozkirp", caption: "Sürükleniyorum", assetName: "MinderPose_gozkirp"),
-        SparkSticker(character: .minder, stickerID: "sok", caption: "Ne?!", assetName: "MinderPose_sok"),
-        SparkSticker(character: .minder, stickerID: "uyku", caption: "Esneme vakti", assetName: "MinderPose_uyku"),
-        SparkSticker(character: .minder, stickerID: "opucuk", caption: "Muck!", assetName: "MinderPose_opucuk"),
-        SparkSticker(character: .minder, stickerID: "kus", caption: "Küstüm", assetName: "MinderPose_kus"),
-        SparkSticker(character: .minder, stickerID: "tamam", caption: "Süpersin!", assetName: "MinderPose_tamam"),
-        SparkSticker(character: .minder, stickerID: "agla", caption: "Çok üzüldüm", assetName: "MinderPose_agla"),
-        SparkSticker(character: .minder, stickerID: "cay", caption: "Çay koyayım mı?", assetName: "MinderPose_cay"),
+        SparkSticker(character: .minder, stickerID: "01-selam", caption: "Selam!", assetName: "MinderSticker_01-selam"),
+        SparkSticker(character: .minder, stickerID: "02-kahkaha", caption: "Hahaha!", assetName: "MinderSticker_02-kahkaha"),
+        SparkSticker(character: .minder, stickerID: "03-ask", caption: "Öptüm seni", assetName: "MinderSticker_03-ask"),
+        SparkSticker(character: .minder, stickerID: "04-sok", caption: "Ne?!", assetName: "MinderSticker_04-sok"),
+        SparkSticker(character: .minder, stickerID: "05-kizgin", caption: "Grrr!", assetName: "MinderSticker_05-kizgin"),
+        SparkSticker(character: .minder, stickerID: "06-uzgun", caption: "Çok üzüldüm", assetName: "MinderSticker_06-uzgun"),
+        SparkSticker(character: .minder, stickerID: "07-tamam", caption: "Tamamdır!", assetName: "MinderSticker_07-tamam"),
+        SparkSticker(character: .minder, stickerID: "08-uyku", caption: "Uykum geldi", assetName: "MinderSticker_08-uyku"),
+        SparkSticker(character: .minder, stickerID: "09-kutlama", caption: "Oley!", assetName: "MinderSticker_09-kutlama"),
+        SparkSticker(character: .minder, stickerID: "10-gag", caption: "Buradan dinle!", assetName: "MinderSticker_10-gag"),
     ]
 
     public static let sakalAll: [SparkSticker] = [
@@ -121,4 +144,38 @@ extension SparkSticker {
         SparkSticker(character: .sakal, stickerID: "selam", caption: "Hoş geldin!", assetName: "SakalPose_selam"),
         SparkSticker(character: .sakal, stickerID: "dusun", caption: "Bir düşüneyim", assetName: "SakalPose_dusun"),
     ]
+
+    /// Old Çorapzade and Löp sticker ids still resolve to a current drawing.
+    public static func legacyStickerID(character: SparkCharacterID, id: String) -> String? {
+        switch character {
+        case .lop:
+            switch id {
+            case "selam": return "01-selam"
+            case "kahkaha": return "02-kahkaha"
+            case "ask": return "03-ask"
+            case "sok": return "04-sok"
+            case "kizgin": return "05-kizgin"
+            case "agla": return "06-uzgun"
+            case "tamam": return "07-tamam"
+            case "uyku": return "08-uyku"
+            case "dans": return "09-kutlama"
+            case "dil": return "10-gag"
+            default: return nil
+            }
+        case .minder:
+            switch id {
+            case "selam", "gozkirp", "keyif": return "01-selam"
+            case "opucuk": return "03-ask"
+            case "sok": return "04-sok"
+            case "kus": return "05-kizgin"
+            case "agla": return "06-uzgun"
+            case "tamam": return "07-tamam"
+            case "uyku": return "08-uyku"
+            case "cay": return "10-gag"
+            default: return nil
+            }
+        default:
+            return nil
+        }
+    }
 }
