@@ -28,6 +28,7 @@ struct IdentityProfileSettings: View {
                                         animated: !model.pausesAmbientMotion,
                                         fadeToColor: model.palette.surface
                                     )
+                                    .id(cover.rawValue)
                                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                                 }
                                 SparkHeroProfileAvatar(
@@ -36,7 +37,9 @@ struct IdentityProfileSettings: View {
                                     size: 102,
                                     animated: !model.pausesAmbientMotion,
                                     interactive: true,
-                                    showsSavedScene: true
+                                    showsSavedScene: true,
+                                    ozelPose: model.profile.ozelPose(for: activeChar),
+                                    level: model.questState.level
                                 )
                             }
                         } else {
@@ -111,9 +114,9 @@ struct IdentityProfileSettings: View {
                         AvatarPresetPicker { preset in
                             model.chooseAvatarPreset(preset)
                         }
-                        if model.activeSparkCharacter != nil {
+                        if !model.ownedProfileCoverStyles.isEmpty {
                             VStack(alignment: .leading, spacing: 10) {
-                                Text("Profil avatarı ve kapağı, Güç tasarrufu kapalıyken hareket eder. Lightning her zaman oynar.")
+                                Text("Kapak, seçili avatarın üstüne binmez. Fotoğraf, Klasik Spark ve her karakter pozu herhangi bir kapakla birlikte kullanılabilir.")
                                     .font(KODEType.caption)
                                     .foregroundStyle(model.palette.secondary)
 
@@ -132,7 +135,7 @@ struct IdentityProfileSettings: View {
                                         model.setProfileCoverStyle(style)
                                     }
                                 }
-                                Text("Karaktere özel profil kapağı yalnızca Spark avatar kullanıcılarında aktiftir ve profil kartında arkadaşlarınla paylaşılır.")
+                                Text("Seçilen kapak Stüdyo ve Profil Ayarları arasında aynı kalır ve profil kartında paylaşılır.")
                                     .font(KODEType.caption)
                                     .foregroundStyle(model.palette.secondary)
                             }

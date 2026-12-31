@@ -309,7 +309,15 @@ extension AppModel {
         return !disabledCharacterUpgrades.contains(upgrade.id)
     }
 
+    /// Parked progressive character rewards. Quests still grant Spark, and quest
+    /// progress still grants Classic Spark. The old overlay ids stay in code.
     func activeUpgradeIDs(for character: SparkCharacterID) -> Set<String> {
+        _ = character
+        return []
+    }
+
+    /// Kept so a later build can turn the parked progression overlays back on.
+    func parkedActiveUpgradeIDs(for character: SparkCharacterID) -> Set<String> {
         let unlocked = SparkCharacterUpgrade.unlockedUpgrades(for: character, level: questState.level)
         return Set(unlocked.map(\.id).filter { !disabledCharacterUpgrades.contains($0) })
     }

@@ -155,7 +155,7 @@ public enum SparkCharacterID: String, CaseIterable, Codable, Identifiable, Senda
         case .mistik: return .mistikPrismatic
         case .duman: return .dumanEmber
         case .pera: return .peraRibbon
-        case .kaptan: return .kaptanPaperGold
+        case .kaptan: return .kaptanPaperGoldYeni
         case .lop: return .lopTentacle
         case .minder: return .minderLips
         case .sakal: return .sakalMandarin
@@ -544,49 +544,58 @@ public enum MistikFrameStyle: String, CaseIterable, Codable, Identifiable, Senda
     }
 }
 
-/// Three circular avatar frames per remaining Spark character.
+/// Four circular avatar frames per Spark character: two for each profile pose.
+/// Parked Kaptan ids stay in the enum so old profiles still decode, then resolve to a live painted frame.
 public enum SparkFrameStyle: String, CaseIterable, Codable, Identifiable, Sendable {
     case mistikPrismatic = "mistik_orbit"
     case mistikAurora = "mistik_aurora"
     case mistikSolarFlare = "mistik_solar"
+    case mistikHammock = "mistik_hammock"
 
     case dumanEmber = "duman_ember"
     case dumanSmoke = "duman_smoke"
     case dumanCabaretGold = "duman_cabaret_gold"
+    case dumanNightClaw = "duman_night_claw"
 
     case peraRibbon = "pera_ribbon"
     case peraMirror = "pera_mirror"
     case peraPorcelain = "pera_porcelain"
+    case peraSwing = "pera_swing"
 
+    /// Parked filled Tuş frames. Kept for decode; live catalog uses the painted frames.
     case kaptanPaperGold = "kaptan_paper_gold"
     case kaptanPianoKeys = "kaptan_piano_keys"
     case kaptanMaestro = "kaptan_maestro"
     case kaptanPaperGoldYeni = "kaptan_paper_gold_yeni"
     case kaptanPianoKeysYeni = "kaptan_piano_keys_yeni"
     case kaptanMaestroYeni = "kaptan_maestro_yeni"
+    case kaptanHarborWave = "kaptan_harbor_wave"
 
     case lopTentacle = "lop_tentacle"
     case lopBubble = "lop_bubble"
     case lopZigzag = "lop_zigzag"
+    case lopNight = "lop_night"
     case minderLips = "minder_lips"
     case minderKnit = "minder_knit"
     case minderInk = "minder_ink"
+    case minderWave = "minder_wave"
     case sakalMandarin = "sakal_mandarin"
     case sakalCoffee = "sakal_coffee"
     case sakalBeard = "sakal_beard"
+    case sakalLantern = "sakal_lantern"
 
     public var id: String { rawValue }
 
     public var character: SparkCharacterID {
         switch self {
-        case .mistikPrismatic, .mistikAurora, .mistikSolarFlare: return .mistik
-        case .dumanEmber, .dumanSmoke, .dumanCabaretGold: return .duman
-        case .peraRibbon, .peraMirror, .peraPorcelain: return .pera
+        case .mistikPrismatic, .mistikAurora, .mistikSolarFlare, .mistikHammock: return .mistik
+        case .dumanEmber, .dumanSmoke, .dumanCabaretGold, .dumanNightClaw: return .duman
+        case .peraRibbon, .peraMirror, .peraPorcelain, .peraSwing: return .pera
         case .kaptanPaperGold, .kaptanPianoKeys, .kaptanMaestro,
-             .kaptanPaperGoldYeni, .kaptanPianoKeysYeni, .kaptanMaestroYeni: return .kaptan
-        case .lopTentacle, .lopBubble, .lopZigzag: return .lop
-        case .minderLips, .minderKnit, .minderInk: return .minder
-        case .sakalMandarin, .sakalCoffee, .sakalBeard: return .sakal
+             .kaptanPaperGoldYeni, .kaptanPianoKeysYeni, .kaptanMaestroYeni, .kaptanHarborWave: return .kaptan
+        case .lopTentacle, .lopBubble, .lopZigzag, .lopNight: return .lop
+        case .minderLips, .minderKnit, .minderInk, .minderWave: return .minder
+        case .sakalMandarin, .sakalCoffee, .sakalBeard, .sakalLantern: return .sakal
         }
     }
 
@@ -595,27 +604,34 @@ public enum SparkFrameStyle: String, CaseIterable, Codable, Identifiable, Sendab
         case .mistikPrismatic: return "Prizma Yörünge"
         case .mistikAurora: return "Gece Aurora"
         case .mistikSolarFlare: return "Güneş Tacı"
+        case .mistikHammock: return "Hamak Bahçesi"
         case .dumanEmber: return "Kibrit Alevi"
         case .dumanSmoke: return "Mor Duman"
         case .dumanCabaretGold: return "Sahne Işığı"
+        case .dumanNightClaw: return "Gece Pençesi"
         case .peraRibbon: return "Kızıl Kurdele"
         case .peraMirror: return "Tersyüz Ayna"
         case .peraPorcelain: return "Porselen İnci"
+        case .peraSwing: return "Salıncak Bahçesi"
         case .kaptanPaperGold: return "Kâğıt Altın"
         case .kaptanPianoKeys: return "Piyano Tuşları"
         case .kaptanMaestro: return "Çılgın Maestro"
         case .kaptanPaperGoldYeni: return "Origami Kayık"
         case .kaptanPianoKeysYeni: return "Piyano Çemberi"
         case .kaptanMaestroYeni: return "Maestro Çelengi"
+        case .kaptanHarborWave: return "Liman Dalgası"
         case .lopTentacle: return "Dokunaç Halkası"
         case .lopBubble: return "Kabarcık Akını"
         case .lopZigzag: return "Zikzak Göz"
+        case .lopNight: return "Gece Mercanı"
         case .minderLips: return "Ördek Dudak"
         case .minderKnit: return "Örgü Kazak"
         case .minderInk: return "Mürekkep Çizgi"
+        case .minderWave: return "Fırtına Dalgası"
         case .sakalMandarin: return "Mandalina Dilimi"
         case .sakalCoffee: return "Kahve Köpüğü"
         case .sakalBeard: return "Sakal Örgüsü"
+        case .sakalLantern: return "Fener Bahçesi"
         }
     }
 
@@ -624,27 +640,34 @@ public enum SparkFrameStyle: String, CaseIterable, Codable, Identifiable, Sendab
         case .mistikPrismatic: return "Gökkuşağı prizma halkası ve dönen kıvılcımlar"
         case .mistikAurora: return "KODE Gece zümrüt-nane aurora ışıltısı"
         case .mistikSolarFlare: return "Altın-mercan korona taç halkası ve kıvılcım parıltıları"
+        case .mistikHammock: return "Hamak pozu için bahçe yaprakları, çiçekler ve seviye yuvası"
         case .dumanEmber: return "Dans eden kehribar alev halkası ve kibrit kıvılcımları"
         case .dumanSmoke: return "Mor-turkuaz süzülen duman halkası ve çift sis izi"
         case .dumanCabaretGold: return "Altın kabare ampulleri, bordo kadife ve mor sahne sis halkası"
+        case .dumanNightClaw: return "Canavar pozu için dolunay, mor duman ve pençe izleri"
         case .peraRibbon: return "Kızıl saten kurdele, fiyonk ve pamuk şeker pembe halka"
         case .peraMirror: return "Gök mavisi ve kehribar çift göz ayna halkası"
         case .peraPorcelain: return "Porselen krem ve pembe altın inci taç çerçeve"
+        case .peraSwing: return "Salıncak pozu için turkuaz dallar, bordo kurdele ve güller"
         case .kaptanPaperGold: return "Altın origami kayık kıvrımları, turkuaz su halkası ve yörüngeli notalar"
         case .kaptanPianoKeys: return "Siyah-beyaz piyano tuş çemberi ve vuran altın ritim dalgaları"
         case .kaptanMaestro: return "Bordo kravat, altın nota yayları ve çift dönen sahne halkası"
         case .kaptanPaperGoldYeni: return "Çizilmiş altın kayık, turkuaz dalga ve seviye rozetli yuva"
         case .kaptanPianoKeysYeni: return "Ahşap piyano tuş çemberi, nota yaprakları ve seviye rozetli yuva"
         case .kaptanMaestroYeni: return "Bordo fiyonk, nota çelengi ve seviye rozetli yuva"
+        case .kaptanHarborWave: return "Kayık pozu için kâğıt kayık, pusula ve turkuaz liman dalgası"
         case .lopTentacle: return "Dönen turkuaz-mor halka ve salınan dört dokunaç"
         case .lopBubble: return "Noktalı su halkası ve etrafında dönen kabarcıklar"
         case .lopZigzag: return "Pastel zikzak halka ve göz kırpan taç göz"
+        case .lopNight: return "Gece pozu için hilal, yüzen adalar ve turkuaz mercan"
         case .minderLips: return "Parlak kırmızı dudak halkası ve kıpırdayan dudak arması"
         case .minderKnit: return "Hardal örgü halka, kırmızı kenarlar ve dönen düğmeler"
         case .minderInk: return "El çizimi mürekkep halka, salınan saç telleri ve minik gözler"
+        case .minderWave: return "Lacivert poz için mürekkep dalga, köpük ve martılar"
         case .sakalMandarin: return "Dönen mandalina dilimleri ve yeşil yaprak tacı"
         case .sakalCoffee: return "Krem köpük dalgası, yükselen buhar ve dönen kahve çekirdekleri"
         case .sakalBeard: return "Mor-yeşil zemin üzerinde örgülü turuncu sakal dalgaları"
+        case .sakalLantern: return "Mandalina pozu için fenerler, yapraklar ve seviye yuvası"
         }
     }
 
@@ -652,7 +675,8 @@ public enum SparkFrameStyle: String, CaseIterable, Codable, Identifiable, Sendab
         MistikFrameStyle.resolved(rawValue)
     }
 
-    /// Original Kaptan rings stay procedural. The three new Kaptan frames, and every other Spark frame, are painted PNGs with a level well.
+    /// Live frames are painted PNGs with a transparent centre and a level well.
+    /// Parked filled Tuş ids stay false so old drawing code can still be compiled aside.
     public var usesPaintedFrame: Bool {
         switch self {
         case .kaptanPaperGold, .kaptanPianoKeys, .kaptanMaestro: return false
@@ -660,25 +684,62 @@ public enum SparkFrameStyle: String, CaseIterable, Codable, Identifiable, Sendab
         }
     }
 
-    /// New Tuş PNGs wrap the matching filled original frame. Nil for every other style.
-    public var kaptanSleeveBase: SparkFrameStyle? {
+    public var isParkedKaptanFrame: Bool {
         switch self {
-        case .kaptanPaperGoldYeni: return .kaptanPaperGold
-        case .kaptanPianoKeysYeni: return .kaptanPianoKeys
-        case .kaptanMaestroYeni: return .kaptanMaestro
-        default: return nil
+        case .kaptanPaperGold, .kaptanPianoKeys, .kaptanMaestro: return true
+        default: return false
+        }
+    }
+
+    /// Sleeve wrapping is parked. Live Tuş frames are standalone transparent PNGs.
+    public var kaptanSleeveBase: SparkFrameStyle? {
+        _ = self
+        return nil
+    }
+
+    /// Pose theme: 0 = first profile pose, 1 = second profile pose.
+    public var poseTheme: Int {
+        switch self {
+        case .mistikPrismatic, .mistikSolarFlare: return 0
+        case .mistikAurora, .mistikHammock: return 1
+        case .dumanEmber, .dumanCabaretGold: return 0
+        case .dumanSmoke, .dumanNightClaw: return 1
+        case .peraRibbon, .peraPorcelain: return 0
+        case .peraMirror, .peraSwing: return 1
+        case .kaptanPaperGold, .kaptanPaperGoldYeni, .kaptanHarborWave: return 0
+        case .kaptanPianoKeys, .kaptanMaestro, .kaptanPianoKeysYeni, .kaptanMaestroYeni: return 1
+        case .lopTentacle, .lopZigzag: return 0
+        case .lopBubble, .lopNight: return 1
+        case .minderLips, .minderKnit: return 0
+        case .minderInk, .minderWave: return 1
+        case .sakalCoffee, .sakalBeard: return 0
+        case .sakalMandarin, .sakalLantern: return 1
         }
     }
 
     public static func styles(for character: SparkCharacterID) -> [SparkFrameStyle] {
-        allCases.filter { $0.character == character }
+        allCases.filter { $0.character == character && !$0.isParkedKaptanFrame }
     }
 
     public static func resolved(_ raw: String?, for character: SparkCharacterID) -> SparkFrameStyle {
         if let raw, let match = SparkFrameStyle(rawValue: raw), match.character == character {
-            return match
+            return match.liveEquivalent
         }
-        return character.defaultFrameStyle
+        switch raw {
+        case "kaptan_hands", "kaptan_tide", "kaptan_origami":
+            return character == .kaptan ? .kaptanPaperGoldYeni : character.defaultFrameStyle
+        default:
+            return character.defaultFrameStyle
+        }
+    }
+
+    public var liveEquivalent: SparkFrameStyle {
+        switch self {
+        case .kaptanPaperGold: return .kaptanPaperGoldYeni
+        case .kaptanPianoKeys: return .kaptanPianoKeysYeni
+        case .kaptanMaestro: return .kaptanMaestroYeni
+        default: return self
+        }
     }
 }
 
@@ -873,21 +934,22 @@ public enum SparkProfileCoverStyle: String, CaseIterable, Codable, Identifiable,
         return SparkProfileCoverStyle(rawValue: raw)
     }
 
+    /// Any owned cover can sit behind any avatar, including a plain profile photo.
+    /// The avatar, not the cover, decides which character is shown.
     public static func effectiveForOwner(
         selected: String?,
         enabled: Bool,
         activeCharacter: SparkCharacterID?,
         ownedItems: Set<String>
     ) -> SparkProfileCoverStyle? {
-        guard enabled,
-              let activeCharacter,
-              ownedItems.contains(activeCharacter.storeItemID) else {
-            return nil
-        }
+        guard enabled else { return nil }
         if let chosen = resolved(selected), ownedItems.contains(chosen.character.storeItemID) {
             return chosen
         }
-        return activeCharacter.defaultProfileCoverStyle
+        if let activeCharacter, ownedItems.contains(activeCharacter.storeItemID) {
+            return activeCharacter.defaultProfileCoverStyle
+        }
+        return nil
     }
 
     public static func resolvedForPeer(
@@ -895,11 +957,11 @@ public enum SparkProfileCoverStyle: String, CaseIterable, Codable, Identifiable,
         enabled: Bool?,
         peerCharacter: SparkCharacterID?
     ) -> SparkProfileCoverStyle? {
-        guard let peerCharacter else { return nil }
         if enabled == false { return nil }
         if let chosen = resolved(selected) {
             return chosen
         }
+        guard let peerCharacter else { return nil }
         return peerCharacter.defaultProfileCoverStyle
     }
 }

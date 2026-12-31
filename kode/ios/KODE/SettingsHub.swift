@@ -21,6 +21,85 @@ struct AccountAvatarButton: View {
     }
 }
 
+/// Cover on/off control. The two states use different fill, icon and label so a tap is obvious.
+struct ProfileCoverToggleButton: View {
+    var isOn: Bool
+    var accent: Color
+    var action: () -> Void
+
+    var body: some View {
+        Button {
+            KODEHaptics.selection()
+            action()
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: isOn ? "photo.fill" : "eye.slash.fill")
+                    .font(.system(size: 11, weight: .bold))
+                Text(isOn ? "Kapak Açık" : "Kapak Kapalı")
+                    .font(.system(size: 11, weight: .bold))
+                Capsule()
+                    .fill(isOn ? Color(hex: "6EE7A8") : Color.white.opacity(0.28))
+                    .frame(width: 22, height: 12)
+                    .overlay(alignment: isOn ? .trailing : .leading) {
+                        Circle()
+                            .fill(Color.white)
+                            .frame(width: 10, height: 10)
+                            .padding(1)
+                    }
+            }
+            .foregroundStyle(isOn ? Koz.paper : Color.white.opacity(0.72))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(isOn ? accent.opacity(0.92) : Koz.ink.opacity(0.78))
+            .clipShape(Capsule())
+            .overlay(
+                Capsule().stroke(isOn ? Color.white.opacity(0.55) : Color.white.opacity(0.22), lineWidth: 1)
+            )
+            .contentShape(Capsule())
+        }
+        .buttonStyle(KODEPressButtonStyle())
+        .accessibilityLabel(isOn ? "Profil kapağını kapat" : "Profil kapağını aç")
+        .accessibilityValue(isOn ? "Kapak Açık" : "Kapak Kapalı")
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// Painted level frame for Classic Spark and for photo / non-Spark profile cards.
+struct BasicProfileFrameAvatar<Content: View>: View {
+    var assetName: String
+    var size: CGFloat
+    var level: Int
+    var animated: Bool
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        let avatar = SparkFrameMetrics.avatarSide(canvas: size)
+        let wellW = size * SparkFrameMetrics.wellWidth
+        let wellH = size * SparkFrameMetrics.wellHeight
+        ZStack {
+            content()
+                .frame(width: avatar, height: avatar)
+                .clipShape(Circle())
+            Image(assetName)
+                .resizable()
+                .interpolation(.high)
+                .scaledToFit()
+                .frame(width: size, height: size)
+            Text("\(level)")
+                .font(.system(size: max(7, wellH * 0.78), weight: .heavy, design: .rounded))
+                .foregroundStyle(Color(hex: "FFF6DE"))
+                .minimumScaleFactor(0.45)
+                .lineLimit(1)
+                .frame(width: wellW, height: wellH)
+                .position(x: size * 0.5, y: size * SparkFrameMetrics.wellCenterY)
+        }
+        .frame(width: size, height: size)
+        .allowsHitTesting(false)
+        .accessibilityLabel("Seviye \(level)")
+        .opacity(animated ? 1 : 1)
+    }
+}
+
 struct SettingsHubView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
@@ -276,7 +355,8 @@ struct SettingsHubView: View {
         let motionAllowed = !model.pausesAmbientMotion
 
         return VStack(spacing: 0) {
-            if let sparkChar = activeSpark {
+            if activeSpark != nil || activeCover != nil || !model.ownedProfileCoverStyles.isEmpty {
+                let sparkChar = activeSpark
                 // Full-bleed header banner — fully visible by default without pulling down.
                 ZStack(alignment: .top) {
                     if let cover = activeCover {
@@ -286,11 +366,12 @@ struct SettingsHubView: View {
                             animated: motionAllowed,
                             fadeToColor: profileOnly ? Koz.ink : model.palette.surface
                         )
+                        .id(cover.rawValue)
                     } else {
                         LinearGradient(
                             colors: [
-                                sparkChar.primaryColor.opacity(0.22),
-                                sparkChar.secondaryColor.opacity(0.10),
+                                (sparkChar?.primaryColor ?? Koz.apricot).opacity(0.22),
+                                (sparkChar?.secondaryColor ?? Koz.ember).opacity(0.10),
                                 model.palette.surface
                             ],
                             startPoint: .top,
@@ -299,67 +380,50 @@ struct SettingsHubView: View {
                         .frame(height: 112)
                     }
 
-                    // Top bar inside cover: character tag (left) + Cover On/Off toggle button (right)
                     HStack(spacing: 8) {
-                        HStack(spacing: 5) {
-                            SparkEmblemView(size: 14, animated: false)
-                            Text(sparkChar.displayName)
-                                .font(.system(size: 11, weight: .bold))
-                                .foregroundStyle(Koz.paper)
-                                .lineLimit(1)
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(Koz.ink.opacity(0.68))
-                        .clipShape(Capsule())
-                        .overlay(Capsule().stroke(sparkChar.primaryColor.opacity(0.45), lineWidth: 1))
-
                         Spacer(minLength: 8)
-
-                        Button {
+                        ProfileCoverToggleButton(isOn: activeCover != nil, accent: sparkChar?.primaryColor ?? Koz.apricot) {
                             withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
-                                model.setProfileCoverEnabled(!model.profile.profileCoverEnabled)
+                                model.setProfileCoverEnabled(activeCover == nil)
                             }
-                        } label: {
-                            HStack(spacing: 5) {
-                                Image(systemName: activeCover != nil ? "photo.fill" : "eye.slash")
-                                    .font(.system(size: 11, weight: .semibold))
-                                Text(activeCover != nil ? "Kapak Açık" : "Kapak Kapalı")
-                                    .font(.system(size: 11, weight: .semibold))
-                            }
-                            .foregroundStyle(activeCover != nil ? Koz.paper : model.palette.secondary)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(Koz.ink.opacity(0.72))
-                            .clipShape(Capsule())
-                            .overlay(
-                                Capsule().stroke(
-                                    activeCover != nil ? sparkChar.primaryColor.opacity(0.55) : model.palette.hairline,
-                                    lineWidth: 1
-                                )
-                            )
-                            .contentShape(Capsule())
                         }
-                        .buttonStyle(KODEPressButtonStyle())
-                        .accessibilityLabel(activeCover != nil ? "Profil kapağını kapat" : "Profil kapağını aç")
                     }
                     .padding(.horizontal, 12)
                     .padding(.top, 12)
                 }
 
-                // Larger, magnificent Spark hero avatar overlapping the cover.
-                // Avatara dokunmak büyük profil fotoğrafını açar; düzenleme sağ alttaki kalem düğmesindedir.
+                // The active avatar decides the character. The cover is only the banner behind it.
                 ZStack(alignment: .bottomTrailing) {
-                    ProfileCardAvatarButton(personID: model.kodeID, heroSize: 124) {
-                        SparkHeroProfileAvatar(
-                            character: sparkChar,
-                            frameStyle: model.profile.frameStyle(for: sparkChar),
-                            size: 124,
-                            animated: motionAllowed,
-                            unlockedUpgradeIDs: model.activeUpgradeIDs(for: sparkChar),
-                            showsSavedScene: true,
-                            level: model.profile.frameStyle(for: sparkChar).usesPaintedFrame ? model.questState.level : nil
-                        )
+                    Group {
+                        if let sparkChar {
+                            ProfileCardAvatarButton(personID: model.kodeID, heroSize: 124) {
+                                SparkHeroProfileAvatar(
+                                    character: sparkChar,
+                                    frameStyle: model.profile.frameStyle(for: sparkChar),
+                                    size: 124,
+                                    animated: motionAllowed,
+                                    unlockedUpgradeIDs: model.activeUpgradeIDs(for: sparkChar),
+                                    showsSavedScene: true,
+                                    ozelPose: model.profile.ozelPose(for: sparkChar),
+                                    level: model.questState.level
+                                )
+                            }
+                        } else {
+                            ProfileCardAvatarButton(personID: model.kodeID, heroSize: 124) {
+                                BasicProfileFrameAvatar(
+                                    assetName: model.profile.avatarPreset == .spark ? "spark_basic" : "profile_basic",
+                                    size: 124,
+                                    level: model.questState.level,
+                                    animated: motionAllowed
+                                ) {
+                                    if model.profile.avatarPreset == .spark {
+                                        ProfileAvatarView(size: SparkFrameMetrics.avatarSide(canvas: 124))
+                                    } else {
+                                        ProfilePhotoFace(personID: model.kodeID, name: model.ownFeedAuthorName(), size: SparkFrameMetrics.avatarSide(canvas: 124))
+                                    }
+                                }
+                            }
+                        }
                     }
                     .overlay(alignment: .topLeading) {
                         OwnStorySparkButton(side: 18)
@@ -372,7 +436,7 @@ struct SettingsHubView: View {
                             .font(.system(size: 12, weight: .bold))
                             .foregroundStyle(Koz.onEmber)
                             .frame(width: 28, height: 28)
-                            .background(sparkChar.primaryColor)
+                            .background(sparkChar?.primaryColor ?? model.palette.accent)
                             .clipShape(Circle())
                             .overlay(Circle().stroke(model.palette.surface, lineWidth: 2.5))
                             .frame(width: 44, height: 44)
@@ -382,28 +446,21 @@ struct SettingsHubView: View {
                     .accessibilityLabel("Profili düzenle")
                     .offset(x: -6, y: -6)
                 }
-                .overlay(alignment: .bottom) {
-                    if !model.profile.frameStyle(for: sparkChar).usesPaintedFrame {
-                        KozLevelBadge(level: model.questState.level, size: 40, character: sparkChar, animated: motionAllowed)
-                            .background(
-                                Capsule()
-                                    .fill(sparkChar.primaryColor.opacity(0.22))
-                                    .overlay(Capsule().stroke(sparkChar.primaryColor.opacity(0.7), lineWidth: 1.2))
-                                    .padding(-3)
-                            )
-                            .offset(y: 16)
-                    }
-                }
                 .padding(.bottom, 6)
                 .padding(.top, activeCover != nil ? -72 : -58)
             } else {
-                // Normal (non-Spark) avatar or photo user: clean KODE Gece header, NO profile cover.
                 ZStack {
                     KODEAurora().frame(width: 180, height: 112)
-                    // Avatara dokunmak büyük profil fotoğrafını açar; düzenleme kalem düğmesindedir.
                     ZStack(alignment: .bottomTrailing) {
-                        ProfileCardAvatarButton(personID: model.kodeID, plainSize: 88) {
-                            ProfileAvatarView(size: 88)
+                        ProfileCardAvatarButton(personID: model.kodeID, plainSize: 96) {
+                            BasicProfileFrameAvatar(
+                                assetName: "profile_basic",
+                                size: 96,
+                                level: model.questState.level,
+                                animated: false
+                            ) {
+                                ProfileAvatarView(size: SparkFrameMetrics.avatarSide(canvas: 96))
+                            }
                         }
                         .overlay(alignment: .topLeading) {
                             OwnStorySparkButton(side: 16)
@@ -425,16 +482,6 @@ struct SettingsHubView: View {
                         .buttonStyle(KODEPressButtonStyle())
                         .accessibilityLabel("Profili düzenle")
                         .offset(x: 14, y: 14)
-                    }
-                    .overlay(alignment: .bottom) {
-                        KozLevelBadge(level: model.questState.level, size: 34, character: nil, animated: false)
-                            .background(
-                                Capsule()
-                                    .fill(Color(hex: "12141C").opacity(0.92))
-                                    .overlay(Capsule().stroke(Color(hex: "FFB36B").opacity(0.55), lineWidth: 1))
-                                    .padding(-3)
-                            )
-                            .offset(y: 20)
                     }
                 }
                 .padding(.bottom, 10)

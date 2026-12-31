@@ -352,7 +352,7 @@ extension AppModel {
             }
             if let coverStyle = shared.profileCoverStyle, !coverStyle.isEmpty {
                 contact.profileCoverStyle = coverStyle
-            } else if !SparkStoreCatalog.isSparkCharacterPreset(contact.avatarPreset) {
+            } else if shared.profileCoverEnabled == false {
                 contact.profileCoverStyle = nil
             }
             if let callEnabled = shared.callWallpaperEnabled {

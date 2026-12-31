@@ -550,7 +550,7 @@ struct SparkPackDetailSheet: View {
                             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 10) {
                                 ForEach(frames) { frame in
                                     VStack(spacing: 6) {
-                                        SparkCharacterBadge(character: character, size: 60, animated: false, interactive: false, frameStyle: frame, ozelPose: frames.firstIndex(of: frame))
+                                        SparkCharacterBadge(character: character, size: 60, animated: false, interactive: false, frameStyle: frame, ozelPose: model.profile.ozelPose(for: character), level: model.questState.level)
                                         Text(frame.title)
                                             .font(KozFont.body(11, weight: .semibold, relativeTo: .caption2))
                                             .foregroundStyle(Koz.paper)
@@ -626,7 +626,7 @@ struct SparkPackDetailSheet: View {
 
     private func header(_ cover: SparkProfileCoverStyle) -> some View {
         VStack(spacing: 8) {
-            SparkHeroProfileAvatar(character: character, frameStyle: character.defaultFrameStyle, size: 120, animated: motion, interactive: true)
+            SparkHeroProfileAvatar(character: character, frameStyle: model.ownsSparkCharacter(character) ? model.profile.frameStyle(for: character) : character.defaultFrameStyle, size: 120, animated: motion, interactive: true, ozelPose: model.profile.ozelPose(for: character), level: model.questState.level)
             HStack(spacing: 8) {
                 Text(character.displayName)
                     .font(KozFont.display(24))

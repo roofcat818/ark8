@@ -28,18 +28,32 @@ struct KaptanCharacterAvatar: View {
     var interactive: Bool = false
     /// Kendi avatarımızsa kaydedilmiş piyano sahnesini gösterir.
     var showsSavedScene: Bool = false
-    var frameStyle: SparkFrameStyle = .kaptanPaperGold
+    var frameStyle: SparkFrameStyle = .kaptanPaperGoldYeni
+    var pose: Int? = nil
 
     @State private var tapBounce = false
 
-    private var tapModePiano: Bool {
-        (interactive || showsSavedScene) && model.profile.kaptanPianoScene
+    private var selectedPose: Int {
+        pose ?? model.profile.ozelPose(for: .kaptan)
     }
 
-    private var frameAvatarName: String {
+    private var tapModePiano: Bool {
+        if interactive || showsSavedScene {
+            return selectedPose == 1 || ((pose == nil) && model.profile.kaptanPianoScene)
+        }
+        return selectedPose == 1
+    }
+
+    /// Parked filled-scene names. Live avatars use the selected pose, not the frame.
+    private var parkedFrameAvatarName: String {
         let styles = SparkFrameStyle.styles(for: .kaptan)
         let idx = styles.firstIndex(of: frameStyle) ?? 0
         return "KaptanFrameAvatar_\(max(0, min(5, idx)))"
+    }
+
+    private var poseAvatarName: String {
+        _ = parkedFrameAvatarName
+        return tapModePiano ? "KaptanFull_piano" : "KaptanFull_boat"
     }
 
     var body: some View {
@@ -70,10 +84,11 @@ struct KaptanCharacterAvatar: View {
                         .scaleEffect(0.84 + 0.05 * sin(t * 2.2))
                 }
 
-                Image(tapModePiano ? "KaptanAvatar_piano" : frameAvatarName)
+                Image(poseAvatarName)
                     .resizable()
                     .scaledToFit()
-                    .sakalLife(tapModePiano ? "KaptanAvatar_piano" : frameAvatarName)
+                    .sakalLife(poseAvatarName)
+                    .id(poseAvatarName)
                     .frame(width: size, height: size)
                     .offset(y: bob)
                     .rotationEffect(.degrees(sway))
@@ -109,41 +124,55 @@ struct KaptanProfileBadge: View {
     var size: CGFloat
     var animated: Bool = true
     var interactive: Bool = false
-    var frameStyle: SparkFrameStyle = .kaptanPaperGold
+    var frameStyle: SparkFrameStyle = .kaptanPaperGoldYeni
     var showsSavedScene: Bool = false
+    var pose: Int? = nil
     var level: Int? = nil
 
     var body: some View {
-        Group {
-            if let base = frameStyle.kaptanSleeveBase {
-                let sleeve = SparkFrameMetrics.kaptanSleeveCanvas(filled: size)
-                ZStack {
-                    KaptanCharacterAvatar(
-                        size: size,
-                        animated: animated,
-                        interactive: interactive,
-                        showsSavedScene: showsSavedScene,
-                        frameStyle: base
-                    )
-                    KaptanProceduralFrameRing(style: base, size: size, animated: animated)
-                    SparkFrameArt(style: frameStyle, canvas: sleeve, level: level)
-                }
-                .frame(width: sleeve, height: sleeve)
-            } else {
-                ZStack {
-                    KaptanCharacterAvatar(
-                        size: size,
-                        animated: animated,
-                        interactive: interactive,
-                        showsSavedScene: showsSavedScene,
-                        frameStyle: frameStyle
-                    )
-                    KaptanFrameRing(style: frameStyle, size: size, animated: animated, level: level)
-                }
-                .frame(width: size, height: size)
-            }
+        let live = frameStyle.liveEquivalent
+        let canvas = size
+        let avatar = SparkFrameMetrics.avatarSide(canvas: canvas)
+        ZStack {
+            KaptanCharacterAvatar(
+                size: avatar,
+                animated: animated,
+                interactive: interactive,
+                showsSavedScene: showsSavedScene,
+                frameStyle: live,
+                pose: pose
+            )
+            SparkFrameArt(style: live.usesPaintedFrame ? live : .kaptanPaperGoldYeni, canvas: canvas, level: level)
         }
+        .frame(width: canvas, height: canvas)
         .allowsHitTesting(interactive)
+    }
+}
+
+/// Parked Build 49 sleeve renderer. Kept so the old filled Tuş frames can be restored.
+struct KaptanParkedSleeveBadge: View {
+    var size: CGFloat
+    var animated: Bool = true
+    var frameStyle: SparkFrameStyle
+    var level: Int? = nil
+
+    var body: some View {
+        let base: SparkFrameStyle = {
+            switch frameStyle {
+            case .kaptanPaperGoldYeni: return .kaptanPaperGold
+            case .kaptanPianoKeysYeni: return .kaptanPianoKeys
+            case .kaptanMaestroYeni: return .kaptanMaestro
+            default: return .kaptanPaperGold
+            }
+        }()
+        let sleeve = SparkFrameMetrics.kaptanSleeveCanvas(filled: size)
+        ZStack {
+            KaptanCharacterAvatar(size: size, animated: animated, frameStyle: base)
+            KaptanProceduralFrameRing(style: base, size: size, animated: animated)
+            SparkFrameArt(style: frameStyle, canvas: sleeve, level: level)
+        }
+        .frame(width: sleeve, height: sleeve)
+        .allowsHitTesting(false)
     }
 }
 
@@ -283,18 +312,7 @@ struct RareHeroProfileScene: View {
             .frame(width: size, height: size)
             .clipShape(Circle())
             .overlay {
-                if let base = frameStyle.kaptanSleeveBase {
-                    ZStack {
-                        KaptanProceduralFrameRing(style: base, size: size, animated: animated)
-                        SparkFrameArt(
-                            style: frameStyle,
-                            canvas: SparkFrameMetrics.kaptanSleeveCanvas(filled: size),
-                            level: level
-                        )
-                    }
-                } else {
-                    KaptanFrameRing(style: frameStyle, size: size, animated: animated, level: level)
-                }
+                SparkFrameArt(style: frameStyle.liveEquivalent, canvas: size, level: level)
             }
             .overlay(alignment: .bottom) {
                 if interactive {
@@ -319,10 +337,7 @@ struct RareHeroProfileScene: View {
             .scaleEffect(tapPulse ? 1.05 : 1.0)
             .animation(.spring(response: 0.28, dampingFraction: 0.58), value: tapPulse)
         }
-        .frame(
-            width: frameStyle.kaptanSleeveBase == nil ? size : SparkFrameMetrics.kaptanSleeveCanvas(filled: size),
-            height: frameStyle.kaptanSleeveBase == nil ? size : SparkFrameMetrics.kaptanSleeveCanvas(filled: size)
-        )
+        .frame(width: size, height: size)
 
         if interactive {
             scene

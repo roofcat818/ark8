@@ -33,6 +33,7 @@ struct SparkStoreSheet: View {
     @State private var detailCharacter: SparkCharacterID?
     @State private var showSparkHistory = false
     @State private var studioPreviewAnimated = true
+    private var studioMotion: Bool { !model.pausesAmbientMotion }
 
     private var ownedCharacterCount: Int {
         SparkCharacterID.availableCases.filter { model.ownsSparkCharacter($0) }.count
@@ -324,7 +325,8 @@ struct SparkStoreSheet: View {
                         animated: !model.pausesAmbientMotion,
                         interactive: true,
                         frameStyle: owned ? model.profile.frameStyle(for: character) : character.defaultFrameStyle,
-                        ozelPose: model.profile.profilePose(for: character)
+                        ozelPose: model.profile.profilePose(for: character),
+                        level: model.questState.level
                     )
                     Text("Dokun ✨")
                         .font(.system(size: 10, weight: .semibold))
@@ -563,9 +565,11 @@ struct SparkStoreSheet: View {
                                         SparkCharacterBadge(
                                             character: item,
                                             size: 56,
-                                            animated: studioPreviewAnimated,
+                                            animated: studioMotion,
                                             interactive: false,
-                                            frameStyle: itemOwned ? model.profile.frameStyle(for: item) : item.defaultFrameStyle
+                                            frameStyle: itemOwned ? model.profile.frameStyle(for: item) : item.defaultFrameStyle,
+                                            ozelPose: model.profile.ozelPose(for: item),
+                                            level: model.questState.level
                                         )
                                         if !itemOwned {
                                             Circle()
@@ -605,37 +609,24 @@ struct SparkStoreSheet: View {
                     .padding(.vertical, 2)
                 }
 
-                // Animation & Profile Cover controls for active Spark profile avatar
-                if model.ownsAnySparkCharacter {
+                if !model.ownedProfileCoverStyles.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
-                        Picker("Önizleme", selection: $studioPreviewAnimated) {
-                            Text("Animasyonlu").tag(true)
-                            Text("Hareketsiz").tag(false)
+                        Toggle("Profil Kapağı", isOn: Binding(
+                            get: { model.profile.profileCoverEnabled },
+                            set: { model.setProfileCoverEnabled($0) }
+                        ))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(model.palette.text)
+                        .tint(model.palette.accent)
+
+                        if model.profile.profileCoverEnabled {
+                            SparkProfileCoverPickerStrip { style in
+                                model.setProfileCoverStyle(style)
+                            }
                         }
-                        .pickerStyle(.segmented)
-                        Text("Bu anahtar yalnızca Stüdyo önizlemesini değiştirir. Uygulamadaki hareket Güç tasarrufu ile yönetilir. Lightning her zaman oynar.")
+                        Text("Her kapak, fotoğraf ve her karakter pozuyla birlikte kullanılabilir. Avatar karakteri kapaktan bağımsız kalır.")
                             .font(.caption2)
                             .foregroundStyle(model.palette.secondary)
-
-                        if model.activeSparkCharacter != nil {
-                            KODEHairline()
-                            Toggle("Profil Kapağı", isOn: Binding(
-                                get: { model.profile.profileCoverEnabled },
-                                set: { model.setProfileCoverEnabled($0) }
-                            ))
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(model.palette.text)
-                            .tint(model.palette.accent)
-
-                            if model.profile.profileCoverEnabled {
-                                SparkProfileCoverPickerStrip { style in
-                                    model.setProfileCoverStyle(style)
-                                }
-                            }
-                            Text("Karaktere özel profil kapağı yalnızca Spark avatarı kullanırken profil kartında görünür.")
-                                .font(.caption2)
-                                .foregroundStyle(model.palette.secondary)
-                        }
                     }
                     .padding(12)
                     .background(model.palette.surface)
@@ -652,18 +643,23 @@ struct SparkStoreSheet: View {
                                 character: ch,
                                 frameStyle: selectedFrame,
                                 size: 74,
-                                animated: studioPreviewAnimated,
+                                animated: studioMotion,
                                 interactive: true,
-                                showcase: true
+                                showcase: true,
+                                level: model.questState.level
                             )
+                            .id("studio-\(ch.rawValue)-\(model.profile.ozelPose(for: ch))-\(selectedFrame.rawValue)")
                         } else {
                             SparkCharacterBadge(
                                 character: ch,
                                 size: 68,
-                                animated: studioPreviewAnimated,
+                                animated: studioMotion,
                                 interactive: true,
-                                frameStyle: selectedFrame
+                                frameStyle: selectedFrame,
+                                ozelPose: model.profile.ozelPose(for: ch),
+                                level: model.questState.level
                             )
+                            .id("studio-\(ch.rawValue)-\(model.profile.ozelPose(for: ch))-\(selectedFrame.rawValue)")
                         }
                         Text("Profil Avatarı")
                             .font(.system(size: 10, weight: .semibold))
@@ -757,7 +753,9 @@ struct SparkStoreSheet: View {
                                     size: 36,
                                     animated: false,
                                     interactive: false,
-                                    frameStyle: frame
+                                    frameStyle: frame,
+                                    ozelPose: model.profile.ozelPose(for: ch),
+                                    level: model.questState.level
                                 )
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(frame.title)
