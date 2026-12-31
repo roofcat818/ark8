@@ -459,11 +459,15 @@ final class KODEAppTests: XCTestCase {
     }
 
     @MainActor
-    func testAlanRoomKeepsTabBarVisible() {
+    func testAlanRoomHidesTabBarForComposer() {
         let model = AppModel()
         model.selectedTab = 3
-        model.enterConversationChrome("alan:a:alan-ui-0:room-0")
         XCTAssertFalse(model.hidesTabBar)
+        model.enterConversationChrome("alan-sahne")
+        XCTAssertTrue(model.hidesTabBar)
+        model.leaveConversationChrome("alan-sahne")
+        model.enterConversationChrome("alan:a:alan-ui-0:room-0")
+        XCTAssertTrue(model.hidesTabBar)
         model.previewAlanMasaID = "alan-ui-0"
         model.alanMasaPresentation = .buyuk
         XCTAssertTrue(model.hidesTabBar)

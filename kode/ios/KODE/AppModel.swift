@@ -48,8 +48,12 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             if newValue == 1 {
                 navigation.chatsHubSection = .people
                 navigation.selectedTab = 0
-            } else {
+            } else if [0, 2, 3, 4].contains(newValue) {
                 navigation.selectedTab = newValue
+            } else {
+                // Tabs 0, 2, 3, 4 are the only pages MainTabView draws.
+                // Any other value hides every page and leaves a blank screen.
+                navigation.selectedTab = 0
             }
         }
     }

@@ -107,6 +107,13 @@ private struct MainTabChrome: View {
         .onChange(of: model.selectedTab) { _, _ in
             statusMenuOpen = false
             keyboard.reconcile()
+            if model.selectedTab != 3 {
+                model.leaveConversationChrome("alan-sahne")
+            }
+            if model.activeChatID == nil, !model.conversationChromeIDs.isEmpty {
+                let keepAlanRoom = model.selectedTab == 3 && model.conversationChromeIDs.contains("alan-sahne")
+                model.conversationChromeIDs = keepAlanRoom ? ["alan-sahne"] : []
+            }
         }
         .sheet(isPresented: $showStatusSheet) { PresencePickerSheet() }
         .animation(KODEMotion.fade, value: model.selectedTab)
@@ -175,7 +182,7 @@ private struct MainTabChrome: View {
         }
         .animation(KODEMotion.fade, value: model.showFeedActivity)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if model.regionBlocked {
+            if model.regionBlocked, !model.settings.demoMode {
                 Text("KODE şu an yalnızca Türkiye'de kullanılabilir.")
                     .font(KODEType.caption.weight(.semibold))
                     .foregroundStyle(model.palette.text)

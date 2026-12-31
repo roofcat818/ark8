@@ -190,6 +190,7 @@ struct KODEApp: App {
                         || ProcessInfo.processInfo.arguments.contains("-KODEAlanSettingsDemo")
                         || ProcessInfo.processInfo.arguments.contains("-KODEAlanInviteDemo")
                         || ProcessInfo.processInfo.arguments.contains("-KODEAlanKodiIntroDemo")
+                        || ProcessInfo.processInfo.arguments.contains("-KODEAlanMasaJoinedDemo")
                         || ProcessInfo.processInfo.arguments.contains("-KODEStoryInviteCardPreview")
                         || ProcessInfo.processInfo.arguments.contains("-KODEStoryInviteCardPreviewCover")
                         || ProcessInfo.processInfo.arguments.contains("-KODEStoryInvitePublishedDemo")
@@ -199,8 +200,49 @@ struct KODEApp: App {
                     if ProcessInfo.processInfo.arguments.contains("-KODEDestroyDemo") {
                         model.ensureDestroyScreenshotDemo()
                     }
-                    if ProcessInfo.processInfo.arguments.contains(where: { $0.hasPrefix("-KODEIntegration") }) {
+                    if ProcessInfo.processInfo.arguments.contains(where: { $0.hasPrefix("-KODEIntegration") })
+                        || ProcessInfo.processInfo.arguments.contains("-KODEProfilePera")
+                        || ProcessInfo.processInfo.arguments.contains("-KODEProfileLop")
+                        || ProcessInfo.processInfo.arguments.contains(where: { $0.hasPrefix("-KODEProfileFrame=") }) {
                         model.ensureIntegrationScreenshotDemo()
+                    }
+                    if ProcessInfo.processInfo.arguments.contains("-KODEProfilePera") {
+                        model.updateProfile {
+                            $0.avatarPreset = .pera
+                            $0.peraFrameStyle = SparkFrameStyle.peraSwing.rawValue
+                            $0.ozelPoses[SparkCharacterID.pera.rawValue] = 0
+                            $0.profileCoverStyle = SparkProfileCoverStyle.peraSalincak.rawValue
+                            $0.profileCoverEnabled = true
+                        }
+                        model.showOwnProfileCard = true
+                    }
+                    if let frameArg = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix("-KODEProfileFrame=") }) {
+                        let raw = String(frameArg.dropFirst("-KODEProfileFrame=".count))
+                        if let style = SparkFrameStyle(rawValue: raw) {
+                            model.updateProfile {
+                                switch style.character {
+                                case .pera:
+                                    $0.avatarPreset = .pera
+                                    $0.peraFrameStyle = style.rawValue
+                                case .lop:
+                                    $0.avatarPreset = .lop
+                                    $0.ozelFrameStyles[SparkCharacterID.lop.rawValue] = style.rawValue
+                                default:
+                                    break
+                                }
+                                $0.profileCoverEnabled = true
+                            }
+                            model.showOwnProfileCard = true
+                        }
+                    }
+                    if ProcessInfo.processInfo.arguments.contains("-KODEProfileLop") {
+                        model.updateProfile {
+                            $0.avatarPreset = .lop
+                            $0.ozelFrameStyles[SparkCharacterID.lop.rawValue] = SparkFrameStyle.lopNight.rawValue
+                            $0.ozelPoses[SparkCharacterID.lop.rawValue] = 1
+                            $0.profileCoverEnabled = true
+                        }
+                        model.showOwnProfileCard = true
                     }
                     if ProcessInfo.processInfo.arguments.contains("-KODEIntegrationCoverCombos") {
                         model.ensureIntegrationScreenshotDemo()
@@ -221,7 +263,9 @@ struct KODEApp: App {
                 .onChange(of: scenePhase) { _, phase in
                     if phase != .active, model.settings.hideAppSwitcher {
                         model.switcherShield = true
-                    } else if phase == .active, !model.locked {
+                    } else if phase == .active {
+                        // Shield must drop on every return to active. Leaving it up
+                        // after a lock or a missed unlock paints a blank dark screen.
                         model.switcherShield = false
                     }
                     if phase == .active {

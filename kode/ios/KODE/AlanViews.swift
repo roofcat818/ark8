@@ -1451,7 +1451,12 @@ struct AlanRoomChatScreen: View {
     private func roomBubble(_ message: ChatMessage, alan: KodeAlan, collapsed: Bool) -> some View {
         let meta = message.payloadJSON.flatMap { $0.data(using: .utf8) }.flatMap { try? JSONDecoder().decode(GroupSenderMeta.self, from: $0) }
         let kodi = model.showsAlanKodiCard(message, alan: alan)
-        if kodi {
+        if let pollState = model.pollState(for: message.id) {
+            VStack(alignment: .leading, spacing: 6) {
+                PollBubbleCard(state: pollState)
+            }
+            .padding(.vertical, 4)
+        } else if kodi {
             AlanKodiRoomCardHost(message: message, time: Self.time(message.createdAt))
         } else if meta?.alanLightning == true {
             Text(message.text)
@@ -1548,7 +1553,9 @@ struct AlanRoomChatScreen: View {
 
     @ViewBuilder
     private func roomBody(_ message: ChatMessage) -> some View {
-        if message.kind == .destructedVoice {
+        if let pollState = model.pollState(for: message.id) {
+            PollBubbleCard(state: pollState)
+        } else if message.kind == .destructedVoice {
             Text(TelsizLifecycle.destroyedCopy)
                 .italic()
                 .foregroundStyle(model.palette.secondary)
@@ -1900,6 +1907,7 @@ struct AlanSettingsView: View {
     @State private var confirmDelete = false
     @State private var profileSaved = false
     @State private var showAlanKodi = false
+    @State private var showCoverEditor = false
     var embedded = false
     @Binding var photoEditorOpen: Bool
 
@@ -2005,6 +2013,17 @@ struct AlanSettingsView: View {
             .onDisappear { if embedded, isAdmin, !profileSaved { saveProfile() } }
             .sheet(isPresented: $photoEditorOpen) {
                 alanPhotoEditor
+            }
+            .sheet(isPresented: $showCoverEditor) {
+                NavigationStack {
+                    ScrollView {
+                        if let alan { alanCoverCard(alan) }
+                    }
+                    .background(KozBackdrop())
+                    .navigationTitle("Kapak")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { KCloseButton { showCoverEditor = false } } }
+                }
             }
     }
 
@@ -2177,6 +2196,24 @@ extension AlanSettingsView {
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 8)
+            if isAdmin {
+                HStack(spacing: 8) {
+                    Button { photoEditorOpen = true } label: {
+                        Label("Profil fotoğrafı", systemImage: "person.crop.circle")
+                            .font(KozFont.body(12, weight: .semibold, relativeTo: .caption))
+                            .frame(maxWidth: .infinity, minHeight: 36)
+                    }
+                    .buttonStyle(KODEPillButtonStyle(role: .secondary))
+                    Button { showCoverEditor = true } label: {
+                        Label("Kapak", systemImage: "photo")
+                            .font(KozFont.body(12, weight: .semibold, relativeTo: .caption))
+                            .frame(maxWidth: .infinity, minHeight: 36)
+                    }
+                    .buttonStyle(KODEPillButtonStyle(role: .primary))
+                }
+                .padding(.horizontal, 14)
+                .padding(.bottom, 12)
+            }
         }
         .background(Koz.surface)
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
@@ -2205,12 +2242,8 @@ extension AlanSettingsView {
 
     private func identityEditor(_ alan: KodeAlan) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            if !embedded { alanPhotoCard(alan) }
             if embedded {
-                DisclosureGroup("Kapak") { alanCoverCard(alan) }
-                    .padding(.horizontal, 16)
-            } else {
-                alanCoverCard(alan)
+                identityPreview(alan)
             }
         }
     }

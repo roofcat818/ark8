@@ -1443,7 +1443,8 @@ final class KODECoreTests: XCTestCase {
         ))
         XCTAssertTrue(KODEChromePolicy.hidesTabBar(selectedTab: 0, conversationIDs: ["chat:1"], expandedMasa: false))
         XCTAssertFalse(KODEChromePolicy.hidesTabBar(selectedTab: 3, conversationIDs: ["chat:1"], expandedMasa: false))
-        XCTAssertFalse(KODEChromePolicy.hidesTabBar(selectedTab: 3, conversationIDs: ["alan:a:1:room"], expandedMasa: false))
+        XCTAssertTrue(KODEChromePolicy.hidesTabBar(selectedTab: 3, conversationIDs: ["alan:a:1:room"], expandedMasa: false))
+        XCTAssertTrue(KODEChromePolicy.hidesTabBar(selectedTab: 3, conversationIDs: ["alan-sahne"], expandedMasa: false))
         XCTAssertTrue(KODEChromePolicy.hidesTabBar(selectedTab: 3, conversationIDs: [], expandedMasa: true))
         XCTAssertFalse(KODEChromePolicy.hidesTabBar(selectedTab: 3, conversationIDs: [], expandedMasa: false))
         XCTAssertTrue(CallChrome.showsCompactCallCard(

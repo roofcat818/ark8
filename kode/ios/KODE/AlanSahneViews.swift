@@ -59,15 +59,8 @@ struct AlanCanliSahneView: View {
             KozBackdrop()
             if model.alanlar.isEmpty {
                 emptyWelcome
-            } else if let alan, let room {
+            } else if let alan, let room, !model.showsAlanList {
                 VStack(spacing: 0) {
-                    KozSegmented(
-                        items: alanSegmentItems(alan),
-                        selection: segmentSelection
-                    )
-                    .padding(.horizontal, 16)
-                    .padding(.top, 6)
-                    .padding(.bottom, 8)
                     if model.alanScreenTabOpen, model.remoteScreenShare, model.isAlanHangout {
                         ScreenShareViewer(
                             peerName: model.remoteScreenSharerName,
@@ -76,12 +69,9 @@ struct AlanCanliSahneView: View {
                             onExpand: { model.showAlanScreenViewer = true }
                         )
                         .environmentObject(model)
-                    } else if model.showsAlanList {
-                        alanlarimList
                     } else {
                         sahne(alan: alan, room: room)
                             .task(id: alan.id) {
-                                // Rozet açıldıktan kısa süre sonra kalkar.
                                 guard showsNewBadge(alan) else { return }
                                 try? await Task.sleep(nanoseconds: 2_500_000_000)
                                 if !Task.isCancelled { model.rememberVisitedAlan(alan.id) }
@@ -90,22 +80,21 @@ struct AlanCanliSahneView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             } else {
-                emptyWelcome
-            }
-            if model.showsExpandedAlanMasa, let alan = expandedAlan {
-                CanliMasaExpandedView(alan: alan, summary: masaSummaries[model.masaRoom(for: alan)?.id ?? ""])
-                    .transition(.opacity)
-                    .zIndex(4)
+                alanlarimList
             }
         }
         .kodeTabRoot()
         .onAppear {
             syncSelection()
+            syncAlanRoomChrome()
             if let id = model.pendingAlanInviteID {
                 selectedAlanID = id
                 showInvite = true
                 model.pendingAlanInviteID = nil
             }
+        }
+        .onDisappear {
+            model.leaveConversationChrome("alan-sahne")
         }
         .onChange(of: model.alanlar.map(\.id)) { old, new in
             syncSelection()
@@ -114,9 +103,16 @@ struct AlanCanliSahneView: View {
                 selectedRoomID = model.alanlar.first(where: { $0.id == added })?.chatRooms.first?.id
                 model.showsAlanList = false
             }
+            syncAlanRoomChrome()
         }
         .onChange(of: model.alanCreateRequest) { _, _ in showCreate = true }
-        .onChange(of: model.showsAlanList) { _, _ in KODEKeyboard.dismiss() }
+        .onChange(of: model.showsAlanList) { _, _ in
+            KODEKeyboard.dismiss()
+            syncAlanRoomChrome()
+        }
+        .onChange(of: model.selectedTab) { _, _ in
+            syncAlanRoomChrome()
+        }
         .onChange(of: model.alanListResetTick) { _, _ in
             showSettings = false
             showMembers = false
@@ -129,7 +125,12 @@ struct AlanCanliSahneView: View {
             KODEKeyboard.dismiss()
         }
         .onChange(of: model.pendingOpenAlanID) { _, id in
-            if let id { selectedAlanID = id }
+            if let id {
+                selectedAlanID = id
+                selectedRoomID = rememberedRoom(for: id) ?? selectedRoomID
+                model.showsAlanList = false
+                syncAlanRoomChrome()
+            }
         }
         .onChange(of: model.pendingAlanInviteID) { _, id in
             guard let id, id == selectedAlanID || selectedAlanID == nil else { return }
@@ -138,10 +139,14 @@ struct AlanCanliSahneView: View {
             model.pendingAlanInviteID = nil
         }
         .onChange(of: model.pendingOpenRoomID) { _, id in
-            if let id { selectedRoomID = id }
+            if let id {
+                selectedRoomID = id
+                model.showsAlanList = false
+            }
         }
-        .onChange(of: selectedRoomID) { _, _ in
+        .onChange(of: selectedRoomID) { _, id in
             KODEKeyboard.dismiss()
+            if let id, let alanID = selectedAlanID { rememberRoom(alanID: alanID, roomID: id) }
         }
         .onChange(of: showSettings) { _, open in if open { KODEKeyboard.dismiss() } }
         .onChange(of: showMembers) { _, open in if open { KODEKeyboard.dismiss() } }
@@ -158,7 +163,7 @@ struct AlanCanliSahneView: View {
                 }
             }
             if model.pendingAlanSettingsID == id {
-                showOverview = true
+                showSettings = true
                 model.pendingAlanSettingsID = nil
             }
             if model.pendingAlanInviteID == id {
@@ -288,22 +293,21 @@ struct AlanCanliSahneView: View {
         return ScrollView {
             LazyVStack(spacing: 10) {
                 HStack {
-                    KozLabel(text: "\(items.count) alan")
+                    Text("Alanlar")
+                        .font(KozFont.display(28))
+                        .foregroundStyle(Koz.paper)
                     Spacer()
-                    HStack(spacing: 12) {
-                        Button { showCreate = true } label: {
-                            Label("Alan oluştur", systemImage: "plus.circle.fill")
-                                .font(KozFont.body(12.5, weight: .semibold, relativeTo: .caption))
-                                .foregroundStyle(Koz.apricot)
-                        }
-                        .buttonStyle(.plain)
-                        Button { showJoin = true } label: {
-                            Label("Bağlantı ile katıl", systemImage: "link")
-                                .font(KozFont.body(12.5, weight: .semibold, relativeTo: .caption))
-                                .foregroundStyle(Koz.apricot)
-                        }
-                        .buttonStyle(.plain)
+                    Menu {
+                        Button("Alan oluştur") { showCreate = true }
+                        Button("Bağlantı ile katıl") { showJoin = true }
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(Koz.onEmber)
+                            .frame(width: 34, height: 34)
+                            .background(Circle().fill(Koz.emberGradient))
                     }
+                    .accessibilityLabel("Alan oluştur veya katıl")
                 }
                 .padding(.horizontal, 2)
                 ForEach(items) { item in
@@ -317,30 +321,64 @@ struct AlanCanliSahneView: View {
 
     private func openAlan(_ item: KodeAlan) {
         KODEHaptics.tap()
-        if selectedAlanID != item.id {
-            selectedAlanID = item.id
-            selectedRoomID = item.chatRooms.first?.id ?? item.rooms.first?.id
-        }
+        selectedAlanID = item.id
+        selectedRoomID = rememberedRoom(for: item.id) ?? item.chatRooms.first?.id ?? item.rooms.first?.id
         model.showsAlanList = false
         model.rememberVisitedAlan(item.id)
+        syncAlanRoomChrome()
+    }
+
+    /// Room chat keeps the composer usable. The tab bar stays on the Alan list.
+    private func syncAlanRoomChrome() {
+        if model.selectedTab == 3, !model.showsAlanList, !model.alanlar.isEmpty {
+            model.enterConversationChrome("alan-sahne")
+        } else {
+            model.leaveConversationChrome("alan-sahne")
+        }
+    }
+
+    private func rememberedRoom(for alanID: String) -> String? {
+        let key = "kode.lastAlanRoom.\(alanID)"
+        guard let id = UserDefaults.standard.string(forKey: key) else { return nil }
+        guard let alan = model.alanlar.first(where: { $0.id == alanID }) else { return nil }
+        return alan.chatRooms.contains(where: { $0.id == id }) ? id : nil
+    }
+
+    private func rememberRoom(alanID: String, roomID: String) {
+        UserDefaults.standard.set(roomID, forKey: "kode.lastAlanRoom.\(alanID)")
+    }
+
+    private func alanPreview(_ item: KodeAlan) -> (text: String, time: String) {
+        let ids = Set(item.rooms.map { CallChrome.alanRoomContactID(alanID: item.id, roomID: $0.id) })
+        guard let last = model.messages.last(where: { ids.contains($0.contactID) }) else {
+            return ("Henüz mesaj yok", "")
+        }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "tr_TR")
+        formatter.dateFormat = Calendar.current.isDateInToday(last.createdAt) ? "HH:mm" : "d MMM"
+        return (last.text, formatter.string(from: last.createdAt))
     }
 
     private func alanCard(_ item: KodeAlan) -> some View {
         let unread = model.alanUnreadCount(item)
         let seated = seatedCount(item)
-        let rooms = item.chatRooms.isEmpty ? item.rooms.count : item.chatRooms.count
+        let preview = alanPreview(item)
         return VStack(spacing: 10) {
             Button { openAlan(item) } label: {
                 HStack(spacing: 12) {
-                    KozAlanTile(alan: item, size: 50)
+                    ZStack(alignment: .bottomTrailing) {
+                        KozAlanTile(alan: item, size: 50)
+                        if seated > 0 {
+                            Circle().fill(Koz.ok).frame(width: 12, height: 12)
+                                .overlay(Circle().stroke(Koz.ink, lineWidth: 2))
+                        }
+                    }
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 6) {
                             Text(item.name)
                                 .font(KozFont.heading(17))
                                 .foregroundStyle(Koz.paper)
-                                .lineLimit(2)
-                                .multilineTextAlignment(.leading)
-                                .fixedSize(horizontal: false, vertical: true)
+                                .lineLimit(1)
                             if showsNewBadge(item) { KozNewBadge() }
                             if model.isAlanPinned(item.id) {
                                 Image(systemName: "pin.fill")
@@ -353,43 +391,22 @@ struct AlanCanliSahneView: View {
                                     .foregroundStyle(Koz.dim)
                             }
                         }
-                        Text("\(item.members.count) üye · \(rooms) oda")
+                        Text(preview.text)
                             .font(KozFont.body(12.5, relativeTo: .caption))
                             .foregroundStyle(Koz.muted)
+                            .lineLimit(1)
                     }
                     Spacer(minLength: 6)
-                    if unread > 0 { KozCount(count: unread) }
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Koz.dim)
+                    VStack(alignment: .trailing, spacing: 6) {
+                        Text(preview.time)
+                            .font(KozFont.body(11, relativeTo: .caption2))
+                            .foregroundStyle(Koz.dim)
+                        if unread > 0 { KozCount(count: unread) }
+                    }
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(KODEPressButtonStyle())
-            if seated > 0 {
-                HStack(spacing: 10) {
-                    KozMasaFaces(alan: item, identities: masaIdentities(item))
-                    Text("Canlı Masa · \(seated)/\(KodeLimits.voiceParticipantsMax)")
-                        .font(KozFont.body(12.5, weight: .semibold, relativeTo: .caption))
-                        .foregroundStyle(Koz.paper)
-                        .lineLimit(1)
-                    Spacer(minLength: 4)
-                    if model.isSeatedAtMasa(alanID: item.id) {
-                        KozButton(title: "Masaya dön", compact: true) {
-                            openAlan(item)
-                            model.restoreAlanMasaOrta()
-                        }
-                    } else {
-                        KozButton(title: "Masaya Otur", compact: true) {
-                            openAlan(item)
-                            model.sitAtMasa(alan: item)
-                        }
-                    }
-                }
-                .padding(8)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Koz.ember.opacity(0.1)))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Koz.ember.opacity(0.3), lineWidth: 1))
-            }
         }
         .padding(12)
         .kozListRowFrame()
@@ -422,103 +439,87 @@ struct AlanCanliSahneView: View {
 
     private func sahne(alan: KodeAlan, room: KodeAlanRoom) -> some View {
         VStack(spacing: 8) {
-            alanHeader(alan)
+            alanHeader(alan, room: room)
                 .padding(.horizontal, 12)
-            roomChips(alan: alan, room: room)
+            if masaStageOpen(alan) {
+                CanliMasaOrtaCard(alan: alan, summary: currentMasaSummary(alan))
+                    .padding(.horizontal, 12)
+            }
             AlanRoomChatScreen(
                 alanID: alan.id,
                 roomID: room.id,
                 embedded: true,
                 selectedRoomID: $selectedRoomID,
                 onAddRoom: alan.canModerate(model.kodeID) ? { showAddRoom = true } : nil,
-                aboveComposer: AnyView(masaDock(alan))
+                aboveComposer: masaStageOpen(alan) ? nil : AnyView(masaDock(alan))
             )
             .id("\(alan.id)-\(room.id)")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
-    private func masaDock(_ alan: KodeAlan) -> some View {
+    private func masaStageOpen(_ alan: KodeAlan) -> Bool {
         let seatedHere = model.isSeatedAtMasa(alanID: alan.id)
-        return KozMasaDock(expanded: seatedHere && model.alanMasaPresentation != .kucuk) {
-            CanliMasaOrtaCard(alan: alan, summary: currentMasaSummary(alan))
-        } compact: {
-            CanliMasaIdleCard(
-                alan: alan,
-                summary: currentMasaSummary(alan),
-                seatedCount: seatedCount(alan),
-                alreadySeated: seatedHere,
-                identities: masaIdentities(alan)
-            )
-        }
+        let previewing = model.previewAlanMasaID == alan.id
+        return (seatedHere || previewing) && model.alanMasaPresentation != .kucuk
     }
 
-    private func alanHeader(_ alan: KodeAlan) -> some View {
-        let online = alan.members.filter { member in
-            member.id == model.kodeID || model.contacts.first(where: { $0.id == member.id }).map { $0.displayedPresence != .offline } == true
-        }.count
-        return HStack(spacing: 6) {
-            Button { showOverview = true } label: {
-                HStack(spacing: 7) {
-                    KozAlanTile(alan: alan, size: 34)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(alan.name)
-                            .font(KozFont.display(16, relativeTo: .headline))
-                            .foregroundStyle(Koz.paper)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                        HStack(spacing: 4) {
-                            PresenceDot(status: .online, size: 9)
-                            Text("\(alan.members.count) üye · \(online) çevrimiçi")
-                                .font(KozFont.body(11.5, relativeTo: .caption))
-                                .foregroundStyle(Koz.muted)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.75)
-                        }
-                    }
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(Koz.apricot)
-                }
-                .padding(.leading, 6)
-                .padding(.trailing, 10)
-                .padding(.vertical, 6)
-                .background(
-                    Koz.fold(18, sharp: 6).fill(
-                        LinearGradient(colors: [Koz.ember.opacity(0.20), Koz.apricot.opacity(0.08)], startPoint: .leading, endPoint: .trailing)
-                    )
-                )
-                .overlay(Koz.fold(18, sharp: 6).stroke(Koz.ember.opacity(0.45), lineWidth: 1))
-                .contentShape(Koz.fold(18, sharp: 6))
+    private func masaDock(_ alan: KodeAlan) -> some View {
+        let seatedHere = model.isSeatedAtMasa(alanID: alan.id)
+        return CanliMasaIdleCard(
+            alan: alan,
+            summary: currentMasaSummary(alan),
+            seatedCount: seatedCount(alan),
+            alreadySeated: seatedHere,
+            identities: masaIdentities(alan)
+        )
+    }
+
+    private func alanHeader(_ alan: KodeAlan, room: KodeAlanRoom) -> some View {
+        HStack(spacing: 8) {
+            Button {
+                model.showsAlanList = true
+            } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Koz.paper)
+                    .frame(width: 32, height: 36)
             }
             .buttonStyle(KODEPressButtonStyle())
-            .accessibilityLabel("\(alan.name), odalar ve üyeler")
-            Button { showMembers = true } label: {
-                KozIconTile(icon: "person.2", side: 34)
-            }
-            .buttonStyle(KODEPressButtonStyle())
-            .accessibilityLabel("Üyeler")
-            if isAdmin(alan) {
-                Button { showInvite = true } label: {
-                    Text("Davet et")
-                        .font(KozFont.body(12, weight: .bold, relativeTo: .caption))
-                        .foregroundStyle(Koz.onEmber)
+            .accessibilityLabel("Alan listesi")
+            VStack(alignment: .leading, spacing: 1) {
+                Button { showSettings = true } label: {
+                    Text(alan.name)
+                        .font(KozFont.display(16, relativeTo: .headline))
+                        .foregroundStyle(Koz.paper)
                         .lineLimit(1)
-                        .padding(.horizontal, 10)
-                        .frame(height: 34)
-                        .background(Koz.fold(12, sharp: 4).fill(Koz.emberGradient))
                 }
-                .buttonStyle(KODEPressButtonStyle())
-                .fixedSize()
-            }
-            if alan.canModerate(model.kodeID), model.alanKodiEnabled(alan.id) {
-                Button { showAlanKodi = true } label: {
-                    KodeBotAvatar(size: 34)
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(alan.name), ayarlar")
+                Button { showRooms = true } label: {
+                    HStack(spacing: 4) {
+                        Text(alanRoomDisplayName(room.name))
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 9, weight: .bold))
+                    }
+                    .font(KozFont.body(12, weight: .semibold, relativeTo: .caption))
+                    .foregroundStyle(Koz.apricot)
                 }
-                .buttonStyle(KODEPressButtonStyle())
-                .accessibilityLabel("Alan Kodi")
+                .buttonStyle(.plain)
+                .accessibilityLabel("Oda \(alanRoomDisplayName(room.name))")
             }
+            Spacer(minLength: 4)
+            Button { showMembers = true } label: {
+                Text("\(alan.members.count) üye")
+                    .font(KozFont.body(12, weight: .semibold, relativeTo: .caption))
+                    .foregroundStyle(Koz.paper)
+                    .padding(.horizontal, 10)
+                    .frame(height: 30)
+                    .background(Capsule().fill(Koz.layer))
+                    .overlay(Capsule().stroke(Koz.line, lineWidth: 1))
+            }
+            .buttonStyle(KODEPressButtonStyle())
+            .accessibilityLabel("Üyeler ve davet")
         }
     }
 
@@ -624,6 +625,13 @@ struct AlanCanliSahneView: View {
         if let pendingRoom = model.pendingOpenRoomID {
             selectedRoomID = pendingRoom
         }
+        if model.pendingOpenRoomID != nil || model.pendingAlanSettingsID != nil || model.pendingAlanInviteID != nil {
+            model.showsAlanList = false
+        }
+        if let id = selectedAlanID, model.pendingAlanSettingsID == id {
+            showSettings = true
+            model.pendingAlanSettingsID = nil
+        }
         model.viewingAlanID = selectedAlanID
         model.viewingAlanDetail = false
     }
@@ -633,7 +641,7 @@ struct AlanCanliSahneView: View {
         var summaries: [String: RosterSummary] = [:]
         for item in model.alanlar {
             var count = 0
-            let rooms = item.chatRooms.isEmpty ? item.rooms : item.chatRooms
+            let rooms = item.rooms.filter(\.isVoice)
             for room in rooms {
                 if let summary = await model.refreshRoomSummary(alanID: item.id, roomID: room.id) {
                     summaries[room.id] = summary
@@ -697,8 +705,8 @@ struct CanliMasaIdleCard: View {
             if alreadySeated {
                 KozButton(title: "Aç", ghost: true, compact: true) { model.restoreAlanMasaOrta() }
             } else {
-                KozButton(title: "Otur", compact: true) { model.sitAtMasa(alan: alan) }
-                    .accessibilityLabel("Masaya Otur")
+                KozButton(title: "Katıl", compact: true) { model.sitAtMasa(alan: alan) }
+                    .accessibilityLabel("Masaya katıl")
             }
         }
         .padding(.horizontal, 10)
@@ -740,9 +748,6 @@ struct CanliMasaOrtaCard: View {
                     Button("Küçült") { model.minimizeAlanMasa() }
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(AlanSahneTheme.text)
-                    Button("Büyüt") { model.expandAlanMasa() }
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(AlanSahneTheme.accent)
                 }
                 masaSeats(now: context.date)
                 MasaLiveControls(style: .expanded)
@@ -1365,6 +1370,7 @@ struct AlanSahneMembersSheet: View {
     let alan: KodeAlan
     @State private var pendingKick: GroupMember?
     @State private var roleTarget: GroupMember?
+    @State private var showInviteFromMembers = false
 
     private var liveAlan: KodeAlan {
         model.alanlar.first(where: { $0.id == alan.id }) ?? alan
@@ -1394,18 +1400,20 @@ struct AlanSahneMembersSheet: View {
                                     .foregroundStyle(AlanSahneTheme.secondary)
                             }
                             Spacer()
-                            if liveAlan.canAdminister(model.kodeID), member.id != model.kodeID, member.role != .admin {
-                                Button("Rol ver") { roleTarget = member }
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(Koz.apricot)
-                            }
-                            if canKick(member) {
-                                Button { pendingKick = member } label: {
-                                    Image(systemName: "person.fill.xmark")
-                                        .foregroundStyle(Koz.danger)
+                            if (liveAlan.canAdminister(model.kodeID) && member.id != model.kodeID && member.role != .admin) || canKick(member) {
+                                Menu {
+                                    if liveAlan.canAdminister(model.kodeID), member.id != model.kodeID, member.role != .admin {
+                                        Button("Rol ver") { roleTarget = member }
+                                    }
+                                    if canKick(member) {
+                                        Button("Çıkar", role: .destructive) { pendingKick = member }
+                                    }
+                                } label: {
+                                    Image(systemName: "ellipsis")
+                                        .foregroundStyle(Koz.muted)
                                         .frame(width: 36, height: 36)
                                 }
-                                .accessibilityLabel("\(member.displayName) kişisini çıkar")
+                                .accessibilityLabel("\(member.displayName) işlemleri")
                             }
                         }
                         .padding(.horizontal, 14)
@@ -1419,7 +1427,17 @@ struct AlanSahneMembersSheet: View {
             .background(KozBackdrop())
             .navigationTitle("Üyeler")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { KCloseButton { dismiss() } } }
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    if liveAlan.canAdminister(model.kodeID) {
+                        Button("Davet et") { showInviteFromMembers = true }
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) { KCloseButton { dismiss() } }
+            }
+            .sheet(isPresented: $showInviteFromMembers) {
+                KozAlanInviteView(alan: liveAlan)
+            }
             .confirmationDialog("Rol ver", isPresented: Binding(get: { roleTarget != nil }, set: { if !$0 { roleTarget = nil } }), titleVisibility: .visible) {
                 if let member = roleTarget {
                     Button("Yönetici") { model.setAlanMemberRole(member.id, alanID: liveAlan.id, role: .admin); roleTarget = nil }
@@ -1456,16 +1474,22 @@ struct AlanSahneRoomsSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 8) {
-                    ForEach(alan.chatRooms) { room in
+                    ForEach(alan.rooms) { room in
                         Button {
-                            selectedRoomID = room.id
+                            if room.isVoice {
+                                model.expandAlanMasa(alan: alan)
+                            } else {
+                                selectedRoomID = room.id
+                            }
                             dismiss()
                         } label: {
                             HStack {
+                                Image(systemName: room.isVoice ? "waveform" : "number")
+                                    .foregroundStyle(room.isVoice ? Koz.ok : AlanSahneTheme.secondary)
                                 Text(alanRoomDisplayName(room.name))
                                     .foregroundStyle(AlanSahneTheme.text)
                                 Spacer()
-                                if selectedRoomID == room.id {
+                                if !room.isVoice, selectedRoomID == room.id {
                                     Image(systemName: "checkmark")
                                         .foregroundStyle(AlanSahneTheme.accent)
                                 }

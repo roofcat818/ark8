@@ -159,11 +159,11 @@ struct MistikProfileBadge: View {
     var paintedStyle: SparkFrameStyle? = nil
 
     var body: some View {
-        let avatar = size
         let canvas = SparkFrameMetrics.canvasSide(avatar: size)
+        let frame = paintedStyle ?? SparkFrameStyle.resolved(frameStyle.rawValue, for: .mistik)
+        let avatar = SparkFrameMetrics.avatarSide(canvas: canvas, style: frame)
         let index = pose ?? model.profile.ozelPose(for: .mistik)
         let resolved = SparkProfilePose.resolved(index, for: .mistik)
-        let frame = paintedStyle ?? SparkFrameStyle.resolved(frameStyle.rawValue, for: .mistik)
         ZStack {
             if let resolved, let video = resolved.videoResource {
                 SparkLoopingVideoView(
