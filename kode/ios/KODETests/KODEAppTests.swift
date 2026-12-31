@@ -701,6 +701,24 @@ final class KODEAppTests: XCTestCase {
         XCTAssertEqual(thread, CallChrome.alanRoomContactID(alanID: alan.id, roomID: room.id))
     }
 
+    func testChatPickerMetricsStayRoomyAndAdaptive() {
+        XCTAssertGreaterThanOrEqual(ChatPickerMetrics.tap, 44)
+        XCTAssertEqual(ChatPickerMetrics.emojiColumns(width: 375), 6)
+        XCTAssertEqual(ChatPickerMetrics.emojiColumns(width: 440), 7)
+        XCTAssertEqual(ChatPickerMetrics.emojiColumns(width: 820), 8)
+        XCTAssertEqual(ChatPickerMetrics.stickerColumns(width: 375), 3)
+        XCTAssertEqual(ChatPickerMetrics.stickerColumns(width: 520), 4)
+        XCTAssertEqual(ChatPickerMetrics.stickerColumns(width: 820), 5)
+        let compact = ChatPickerMetrics.defaultHeight(screenHeight: 667, keyboardHeight: 0)
+        XCTAssertGreaterThanOrEqual(compact, 260)
+        XCTAssertLessThanOrEqual(compact, 667 - 220)
+        let keyboard = ChatPickerMetrics.defaultHeight(screenHeight: 874, keyboardHeight: 336)
+        XCTAssertEqual(keyboard, 336)
+        XCTAssertGreaterThan(ChatPickerMetrics.expandedHeight(screenHeight: 874), keyboard)
+        XCTAssertGreaterThan(ChatPickerMetrics.conversationSticker, 128)
+        XCTAssertGreaterThan(ChatPickerMetrics.jumbo, 46)
+    }
+
     @MainActor
     private func ingestGroup(model: AppModel, group: KodeGroup, messageID: String, senderID: String, senderName: String, text: String, kind: String, targetID: String? = nil, key: Curve25519.Signing.PrivateKey) throws {
         let item = SignedHistoryItem(messageID: messageID, senderID: senderID, senderName: senderName, text: text, createdAt: 1_700_000_000, replyTo: nil, kind: kind, signature: Data())

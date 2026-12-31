@@ -1269,14 +1269,14 @@ struct StoryCreatorView: View {
                         Text("Emojiler")
                             .font(KODEType.caption.weight(.semibold))
                             .foregroundStyle(model.palette.secondary)
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 52))], spacing: 10) {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 56))], spacing: 10) {
                             ForEach(quickEmojis, id: \.self) { emoji in
                                 Button {
                                     stickers.append(StorySticker(symbol: "", emoji: emoji))
                                     showStickers = false
                                 } label: {
-                                    KODEEmojiGlyph(emoji: emoji, size: 32)
-                                        .frame(width: 52, height: 52)
+                                    KODEEmojiGlyph(emoji: emoji, size: 34)
+                                        .frame(width: 56, height: 56)
                                         .background(model.palette.elevated)
                                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                                 }
@@ -1285,18 +1285,21 @@ struct StoryCreatorView: View {
                         Text("KODE Çıkartmaları")
                             .font(KODEType.caption.weight(.semibold))
                             .foregroundStyle(model.palette.secondary)
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 68))], spacing: 12) {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 88))], spacing: 12) {
                             ForEach(KODEStickers.all, id: \.1) { item in
                                 Button {
                                     stickers.append(StorySticker(symbol: item.1))
                                     showStickers = false
                                 } label: {
-                                    VStack(spacing: 4) {
-                                        Image(systemName: item.1).font(.title2)
-                                        Text(item.0).font(.caption2)
+                                    VStack(spacing: 6) {
+                                        Image(systemName: item.1).font(.title)
+                                        Text(item.0)
+                                            .font(KozFont.body(13, weight: .semibold, relativeTo: .caption))
+                                            .lineLimit(2)
+                                            .multilineTextAlignment(.center)
                                     }
                                     .foregroundStyle(model.palette.text)
-                                    .frame(width: 72, height: 72)
+                                    .frame(width: 92, height: 92)
                                     .background(model.palette.elevated)
                                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                                 }

@@ -1420,7 +1420,7 @@ struct SparkStickerBubble: View {
                 KODECachedAssetImage(name: sticker.assetName)
                     .scaledToFit()
                     .sakalLife(sticker.assetName)
-                    .frame(width: 128, height: 128)
+                    .frame(width: ChatPickerMetrics.conversationSticker, height: ChatPickerMetrics.conversationSticker)
                     .shadow(color: accent.opacity(0.35), radius: 10)
                 Text(sticker.caption)
                     .font(.caption.weight(.bold))
@@ -1453,23 +1453,26 @@ struct SparkStickerPackGrid: View {
 
     var body: some View {
         if owned {
-            let cols = [GridItem(.adaptive(minimum: 84), spacing: 10)]
-            LazyVGrid(columns: cols, spacing: 10) {
+            let cols = [GridItem(.adaptive(minimum: 104), spacing: 12)]
+            LazyVGrid(columns: cols, spacing: 12) {
                 ForEach(SparkSticker.all(for: character)) { sticker in
                     Button {
                         onSelect(sticker)
                     } label: {
-                        VStack(spacing: 4) {
+                        VStack(spacing: 6) {
                             Image(sticker.assetName)
                                 .resizable()
                                 .interpolation(.high)
                                 .scaledToFit()
                                 .sakalLife(sticker.assetName)
-                                .frame(width: 66, height: 66)
+                                .frame(width: 92, height: 92)
                             Text(sticker.caption)
-                                .font(.system(size: 10, weight: .semibold))
+                                .font(KozFont.body(13, weight: .semibold, relativeTo: .caption))
                                 .foregroundStyle(model.palette.text)
-                                .lineLimit(1)
+                                .multilineTextAlignment(.center)
+                                .lineLimit(2)
+                                .minimumScaleFactor(0.85)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)

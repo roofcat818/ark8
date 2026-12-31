@@ -388,7 +388,7 @@ struct ChatScreen: View {
         VStack(spacing: 0) {
             if showDrawer { EmojiStickerDrawer(onEmoji: { emoji in
                 draftBridge.append(emoji)
-            }) }
+            }, onClose: { showDrawer = false }) }
             if showStickerDrawer {
                 SparkStickerPickerDrawer(onSparkSticker: { sticker in
                     model.sendSparkSticker(sticker, to: contact, replyTo: replyTo?.id)
@@ -400,18 +400,28 @@ struct ChatScreen: View {
                     replyTo = nil
                     showStickerDrawer = false
                     scroll.follow = true
-                })
+                }, onClose: { showStickerDrawer = false })
             }
-            if showGIF { GIFDrawer { gif in
-                model.sendGIF(gif, to: contact)
-                showGIF = false
-                scroll.follow = true
-            } }
+            if showGIF {
+                ChatPickerChrome(title: "GIF", onClose: { showGIF = false }) {
+                    GIFDrawer { gif in
+                        model.sendGIF(gif, to: contact)
+                        showGIF = false
+                        scroll.follow = true
+                    }
+                }
+            }
             composer
         }
         .frame(maxWidth: .infinity)
         .background(Koz.surface)
         .kozChrome(.bottom)
+        .chatPickerKeyboardSwap(
+            showEmoji: $showDrawer,
+            showStickers: $showStickerDrawer,
+            showGIF: $showGIF,
+            composerFocused: $composerFocused
+        )
     }
 
     private func nearingExpiry(_ message: ChatMessage) -> Bool {
@@ -645,6 +655,7 @@ struct ChatScreen: View {
                     VideoNoteBubble(message: message)
                 } else if message.kind == .text, let sticker = KODEStickerWire.parseAny(message.text) {
                     SparkStickerBubble(sticker: sticker, outgoing: message.outgoing)
+                        .fixedSize()
                 } else if message.kind == .text, ChatKodeLink.isRemoteMediaMessage(message.text) {
                     GIFBubble(url: GIFProxy.displayURL(message.text))
                 } else if message.kind == .feedVideo {
@@ -723,7 +734,8 @@ struct ChatScreen: View {
                         LinkPreviewCard(card: preview.preview)
                     }
                 } else if message.kind == .text, message.payloadJSON.flatMap({ FeedQuoteWire.unpack(Data($0.utf8)) }) == nil, JumboEmoji.isJumbo(message.text) {
-                    KODEJumboEmoji(text: message.text, size: 46, id: message.id)
+                    KODEJumboEmoji(text: message.text, size: ChatPickerMetrics.jumbo, id: message.id)
+                        .fixedSize()
                         .padding(.horizontal, 2)
                         .background(Color.clear)
                 } else if !ChatRenderRules.showsAsPlainText(kind: message.kind.rawValue, text: message.text) {
@@ -866,16 +878,18 @@ struct ChatScreen: View {
             .accessibilityLabel("Medya ekle")
             Button { showDrawer.toggle(); showStickerDrawer = false; showGIF = false } label: {
                 Image(systemName: "face.smiling")
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(showDrawer ? Koz.apricot : Koz.muted)
-                    .frame(width: 28, height: 36)
+                    .frame(width: 36, height: 40)
+                    .contentShape(Rectangle())
             }
             .accessibilityLabel("Emoji")
             Button { showStickerDrawer.toggle(); showDrawer = false; showGIF = false } label: {
                 Image(systemName: "seal")
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(showStickerDrawer ? Koz.apricot : Koz.muted)
-                    .frame(width: 28, height: 36)
+                    .frame(width: 36, height: 40)
+                    .contentShape(Rectangle())
             }
             .accessibilityLabel("Çıkartma")
             IsolatedChatTextField(
@@ -889,12 +903,13 @@ struct ChatScreen: View {
             .font(KozFont.body(15))
             Button { showGIF.toggle(); showDrawer = false; showStickerDrawer = false } label: {
                 Text("GIF")
-                    .font(KozFont.mono(10.5, weight: .semibold))
+                    .font(KozFont.mono(11, weight: .semibold))
                     .foregroundStyle(showGIF ? Koz.apricot : Koz.paper)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 4)
+                    .padding(.horizontal, 8)
+                    .frame(minHeight: 36)
                     .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Koz.layer))
                     .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).stroke(Koz.lineStrong, lineWidth: 1))
+                    .contentShape(Rectangle())
             }
             .fixedSize()
             .accessibilityLabel("GIF")
@@ -1363,6 +1378,11 @@ struct GIFDrawer: View {
             TextField("Search KLIPY", text: $query)
                 .textInputAutocapitalization(.never)
                 .submitLabel(.search)
+                .font(KozFont.body(16))
+                .padding(.horizontal, 12)
+                .frame(minHeight: ChatPickerMetrics.tap)
+                .background(Koz.layer)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .onSubmit {
                     let q = query
                     Task { await search(q) }
@@ -1388,7 +1408,7 @@ struct GIFDrawer: View {
                     }
                 }
             }
-            .frame(maxHeight: 220)
+            .frame(maxHeight: .infinity)
             KlipyAttributionMark()
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }
@@ -1620,184 +1640,6 @@ struct AnimatedGIFView: View {
             loadedURL = url
         } else {
             failed = true
-        }
-    }
-}
-
-struct EmojiStickerDrawer: View {
-    @Environment(\.kodeEmoji) private var emojiPrefs
-    var onEmoji: (String) -> Void
-    @State private var query = ""
-    @State private var category = "Yüzler"
-    @State private var recents: [String] = UserDefaults.standard.stringArray(forKey: "kode.emoji.recents") ?? []
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            TextField("Emoji ara", text: $query)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-            if emojiPrefs.enabled {
-                Text("KODE Hareketli Emojiler").font(.caption.weight(.semibold))
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(KODEEmojiAnimation.emojis, id: \.self) { item in
-                            Button { onEmoji(item) } label: {
-                                KODEEmojiGlyph(emoji: item, size: 24)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-            }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack {
-                    chip("Son Kullanılanlar")
-                    ForEach(EmojiCatalog.categories, id: \.0) { item in
-                        chip(item.0)
-                    }
-                }
-            }
-            ScrollView {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 8), spacing: 8) {
-                    ForEach(visibleEmojis, id: \.self) { item in
-                        Button {
-                            remember(item)
-                            onEmoji(item)
-                        } label: {
-                            KODEEmojiGlyph(emoji: item, size: 22)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-            .frame(maxHeight: 230)
-        }
-        .padding(12)
-    }
-
-    private var visibleEmojis: [String] {
-        if !query.isEmpty { return EmojiCatalog.search(query) }
-        if category == "Son Kullanılanlar" { return recents }
-        return EmojiCatalog.categories.first(where: { $0.0 == category })?.1 ?? []
-    }
-
-    private func chip(_ title: String) -> some View {
-        Button(title) { category = title }
-            .font(.caption)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(category == title ? Color(hex: "FF7A6B").opacity(0.25) : Color.clear)
-            .clipShape(Capsule())
-    }
-
-    private func remember(_ emoji: String) {
-        recents.removeAll { $0 == emoji }
-        recents.insert(emoji, at: 0)
-        recents = Array(recents.prefix(24))
-        UserDefaults.standard.set(recents, forKey: "kode.emoji.recents")
-    }
-}
-
-struct SparkStickerPickerDrawer: View {
-    @EnvironmentObject var model: AppModel
-    var onSparkSticker: (SparkSticker) -> Void
-    var onMistikSticker: ((MistikSticker) -> Void)? = nil
-    @State private var detailCharacter: SparkCharacterID?
-    @State private var buying = false
-    private var ownedPacks: [SparkCharacterID] {
-        SparkCharacterID.availableCases.filter { model.ownsSparkCharacter($0) }
-    }
-
-    private var lockedPacks: [SparkCharacterID] {
-        SparkCharacterID.availableCases.filter { !model.ownsSparkCharacter($0) }
-    }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                if ownedPacks.isEmpty {
-                    Text("Sahip olduğun Spark paketi yok. Aşağıdan bir pakete dokunup mağaza detayını açabilirsin.")
-                        .font(KozFont.body(12, relativeTo: .caption))
-                        .foregroundStyle(Koz.muted)
-                }
-                ForEach(ownedPacks) { character in
-                    packBlock(character, locked: false)
-                }
-                if !lockedPacks.isEmpty {
-                    Text("Diğer paketler")
-                        .font(KozFont.body(12, weight: .bold, relativeTo: .caption))
-                        .foregroundStyle(Koz.muted)
-                    ForEach(lockedPacks) { character in
-                        packBlock(character, locked: true)
-                    }
-                }
-            }
-            .padding(12)
-        }
-        .frame(maxHeight: 280)
-        .sheet(item: $detailCharacter) { character in
-            SparkPackDetailSheet(
-                character: character,
-                busy: buying,
-                onBuy: {
-                    buying = true
-                    Task {
-                        _ = await model.purchaseSparkItem(character.storeItemID)
-                        buying = false
-                        detailCharacter = nil
-                    }
-                },
-                onStudio: {
-                    detailCharacter = nil
-                    model.showSpark = true
-                }
-            )
-            .environmentObject(model)
-        }
-    }
-
-    private func packBlock(_ character: SparkCharacterID, locked: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                SparkCharacterBadge(character: character, size: 28, animated: false)
-                Text(character.displayName)
-                    .font(KozFont.body(13, weight: .bold, relativeTo: .subheadline))
-                    .foregroundStyle(Koz.paper)
-                Spacer()
-                if locked {
-                    Text("Kilitli")
-                        .font(KozFont.body(11, weight: .semibold, relativeTo: .caption2))
-                        .foregroundStyle(Koz.spark)
-                }
-            }
-            if locked {
-                Button {
-                    detailCharacter = character
-                } label: {
-                    HStack(spacing: 8) {
-                        ForEach(Array(SparkSticker.all(for: character).prefix(4))) { sticker in
-                            Image(sticker.assetName)
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: 44, height: 44)
-                                .opacity(0.45)
-                        }
-                        Spacer()
-                        Image(systemName: "lock.fill")
-                            .foregroundStyle(Koz.muted)
-                    }
-                    .padding(10)
-                    .background(Koz.layer)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(KODEPressButtonStyle())
-                .accessibilityLabel("\(character.displayName) paket detayı")
-            } else if character == .mistik, let onMistikSticker {
-                MistikStickerPackGrid(onSelect: onMistikSticker)
-            } else {
-                SparkStickerPackGrid(character: character, onSelect: onSparkSticker)
-            }
         }
     }
 }
@@ -2233,8 +2075,8 @@ struct MessageActionBar: View {
                 HStack(spacing: 8) {
                     ForEach(reactions, id: \.self) { emoji in
                         Button { onReact(emoji) } label: {
-                            KODEEmojiGlyph(emoji: emoji, size: 26)
-                                .frame(width: 36, height: 36)
+                            KODEEmojiGlyph(emoji: emoji, size: 30)
+                                .frame(width: ChatPickerMetrics.tap, height: ChatPickerMetrics.tap)
                         }
                         .buttonStyle(.plain)
                     }
@@ -2244,7 +2086,7 @@ struct MessageActionBar: View {
                         Image(systemName: "plus")
                             .font(.system(size: 15, weight: .bold))
                             .foregroundStyle(Koz.paper)
-                            .frame(width: 32, height: 32)
+                            .frame(width: ChatPickerMetrics.tap, height: ChatPickerMetrics.tap)
                             .background(Circle().fill(Koz.raised))
                     }
                     .accessibilityLabel("Başka emoji")
@@ -2286,10 +2128,10 @@ struct MessageActionBar: View {
         }
         .foregroundStyle(model.palette.text)
         .sheet(isPresented: $showReactionPicker) {
-            EmojiStickerDrawer { emoji in
+            EmojiStickerDrawer(onEmoji: { emoji in
                 onReact(emoji)
                 showReactionPicker = false
-            }
+            }, onClose: { showReactionPicker = false })
             .presentationDetents([.medium, .large])
         }
     }

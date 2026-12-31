@@ -40,6 +40,21 @@ final class KODEChatTransitionUITests: XCTestCase {
         }
     }
 
+    func testEmojiAndStickerPanelsStayOpenWithComposerVisible() throws {
+        openChatRow("Kişi 0")
+        XCTAssertTrue(app.buttons["Emoji"].waitForExistence(timeout: 4))
+        app.buttons["Emoji"].tap()
+        XCTAssertTrue(app.textFields["Emoji ara"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["Kapat"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.buttons["Medya ekle"].exists || app.textFields["Mesaj yaz..."].exists)
+        app.buttons["Kapat"].tap()
+        XCTAssertTrue(app.textFields["Emoji ara"].waitForNonExistence(timeout: 3))
+        app.buttons["Çıkartma"].tap()
+        XCTAssertTrue(app.otherElements["chat.stickerPanel"].waitForExistence(timeout: 4) || app.buttons["Kapat"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.buttons["Medya ekle"].exists || app.textFields["Mesaj yaz..."].exists)
+        app.buttons["Kapat"].tap()
+    }
+
     func testOneToOneOpenAndReturnKeepsChromeAndComposer() throws {
         try exerciseOpenAndReturn(open: {
             openChatRow("Kişi 0")

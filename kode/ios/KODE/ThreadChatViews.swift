@@ -135,7 +135,7 @@ struct ThreadChatScreen: View {
                 if showDrawer {
                     EmojiStickerDrawer(onEmoji: { emoji in
                         draftBridge.append(emoji)
-                    })
+                    }, onClose: { showDrawer = false })
                 }
                 if showStickerDrawer {
                     SparkStickerPickerDrawer(onSparkSticker: { sticker in
@@ -158,19 +158,27 @@ struct ThreadChatScreen: View {
                         onSend(KODEStickerWire.encode(sticker), replyTo?.id, false)
                         replyTo = nil
                         showStickerDrawer = false
-                    })
+                    }, onClose: { showStickerDrawer = false })
                 }
                 if showGIF {
-                    GIFDrawer { gif in
-                        let url = gif.sendURL
-                        onSend(url, replyTo?.id, true)
-                        replyTo = nil
-                        showGIF = false
+                    ChatPickerChrome(title: "GIF", onClose: { showGIF = false }) {
+                        GIFDrawer { gif in
+                            let url = gif.sendURL
+                            onSend(url, replyTo?.id, true)
+                            replyTo = nil
+                            showGIF = false
+                        }
                     }
                 }
                 composer
             }
             .kozChrome(.bottom)
+            .chatPickerKeyboardSwap(
+                showEmoji: $showDrawer,
+                showStickers: $showStickerDrawer,
+                showGIF: $showGIF,
+                composerFocused: $composerFocused
+            )
         }
         .background(KozBackdrop().ignoresSafeArea())
         .navigationBarBackButtonHidden(true)
@@ -316,6 +324,7 @@ struct ThreadChatScreen: View {
                     ProfileLinkCard(username: username)
                 } else if let sticker = KODEStickerWire.parseAny(message.text) {
                     SparkStickerBubble(sticker: sticker, outgoing: message.outgoing)
+                        .fixedSize()
                 } else if let card = MediaCard.parse(message.text) {
                     MediaBubble(message: message)
                         .accessibilityLabel(card.name)
@@ -340,7 +349,8 @@ struct ThreadChatScreen: View {
                         AlanLinkInviteCard(message: message, code: code, persistStatus: false)
                     }
                 } else if message.kind == .text, JumboEmoji.isJumbo(message.text) {
-                    KODEJumboEmoji(text: message.text, size: 46, id: message.id)
+                    KODEJumboEmoji(text: message.text, size: ChatPickerMetrics.jumbo, id: message.id)
+                        .fixedSize()
                 } else if ChatRenderRules.showsAsPlainText(kind: message.kind.rawValue, text: message.text) {
                     MentionText(
                         text: message.text,
@@ -477,11 +487,15 @@ struct ThreadChatScreen: View {
                 Button { showDrawer.toggle(); showStickerDrawer = false; showGIF = false } label: {
                     Image(systemName: "face.smiling")
                         .font(.system(size: 18, weight: .semibold))
+                        .frame(width: 36, height: 40)
+                        .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Emoji")
                 Button { showStickerDrawer.toggle(); showDrawer = false; showGIF = false } label: {
                     Image(systemName: "seal")
                         .foregroundStyle(showStickerDrawer ? Koz.apricot : Koz.muted)
+                        .frame(width: 36, height: 40)
+                        .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Çıkartma")
                 Button { showPollComposer = true } label: {

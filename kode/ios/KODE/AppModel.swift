@@ -1127,6 +1127,25 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 ))
             }
         }
+        ownedSparkItems.insert(SparkStoreCatalog.mistikAvatarItemID)
+        if let mistik = MistikSticker.all.first {
+            seededMessages.append(ChatMessage(
+                id: "KODE-UI-0000-sticker",
+                contactID: "KODE-UI-0000",
+                kind: .text,
+                text: KODEStickerWire.encode(SparkSticker(mistik: mistik)),
+                audioFile: nil,
+                mediaFile: nil,
+                outgoing: false,
+                createdAt: now.addingTimeInterval(1),
+                expiresAt: expiry,
+                status: .read,
+                replyTo: nil,
+                reaction: nil,
+                listened: true,
+                collapsed: false
+            ))
+        }
         contacts = seededContacts
         let group = KodeGroup(
             id: "group-ui-0",

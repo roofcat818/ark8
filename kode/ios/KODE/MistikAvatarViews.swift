@@ -907,7 +907,7 @@ struct MistikStickerBubble: View {
                 .resizable()
                 .scaledToFit()
                 .sakalLife(sticker.assetName)
-                .frame(width: 146, height: 146)
+                .frame(width: ChatPickerMetrics.mistikConversationSticker, height: ChatPickerMetrics.mistikConversationSticker)
                 .shadow(color: accent.opacity(0.32), radius: 10, y: 4)
                 .scaleEffect(appeared ? (wiggle ? 1.12 : 1.0) : 0.65)
                 .rotationEffect(.degrees(wiggle ? (outgoing ? -6 : 6) : 0))
@@ -991,7 +991,7 @@ struct MistikStickerPackGrid: View {
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
 
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 10) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 12)], spacing: 12) {
                 ForEach(MistikSticker.all) { sticker in
                     let accent = MistikPalette.accent(for: sticker.id)
                     Button {
@@ -1008,7 +1008,7 @@ struct MistikStickerPackGrid: View {
                                     .resizable()
                                     .scaledToFit()
                                     .sakalLife(sticker.assetName)
-                                    .frame(width: 64, height: 64)
+                                    .frame(width: 92, height: 92)
                                     .opacity(owned ? 1 : 0.45)
                                 if !owned {
                                     Image(systemName: "lock.fill")
@@ -1020,9 +1020,12 @@ struct MistikStickerPackGrid: View {
                                 }
                             }
                             Text(sticker.caption)
-                                .font(.caption2.weight(.semibold))
+                                .font(KozFont.body(13, weight: .semibold, relativeTo: .caption))
                                 .foregroundStyle(owned ? model.palette.text : model.palette.secondary)
-                                .lineLimit(1)
+                                .multilineTextAlignment(.center)
+                                .lineLimit(2)
+                                .minimumScaleFactor(0.85)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)

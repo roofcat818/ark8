@@ -1101,7 +1101,7 @@ struct AlanRoomChatScreen: View {
                 }
                 messageList(alan: alan)
                 VStack(spacing: 0) {
-                    if let aboveComposer, !showDrawer, !showStickerDrawer, !showGIF {
+                    if let aboveComposer {
                         aboveComposer
                             .padding(.horizontal, 12)
                             .padding(.top, 8)
@@ -1125,7 +1125,7 @@ struct AlanRoomChatScreen: View {
                     if showDrawer {
                         EmojiStickerDrawer(onEmoji: { emoji in
                             draftBridge.append(emoji)
-                        })
+                        }, onClose: { showDrawer = false })
                     }
                     if showStickerDrawer {
                         SparkStickerPickerDrawer(onSparkSticker: { sticker in
@@ -1136,14 +1136,16 @@ struct AlanRoomChatScreen: View {
                             model.sendAlanMistikSticker(sticker, alan: alan, room: room, replyTo: replyTo?.id)
                             replyTo = nil
                             showStickerDrawer = false
-                        })
+                        }, onClose: { showStickerDrawer = false })
                     }
                     if showGIF {
-                        GIFDrawer { gif in
-                            let url = gif.sendURL
-                            model.sendAlanRoomText(url, alan: alan, room: room, replyTo: replyTo?.id, gif: true)
-                            replyTo = nil
-                            showGIF = false
+                        ChatPickerChrome(title: "GIF", onClose: { showGIF = false }) {
+                            GIFDrawer { gif in
+                                let url = gif.sendURL
+                                model.sendAlanRoomText(url, alan: alan, room: room, replyTo: replyTo?.id, gif: true)
+                                replyTo = nil
+                                showGIF = false
+                            }
                         }
                     }
                     AlanKodiComposerAccessory(alan: alan, draft: alanComposerDraft, maxHeight: alanCommandListHeight) { command in
@@ -1154,6 +1156,12 @@ struct AlanRoomChatScreen: View {
                     composer(room: room, alan: alan)
                 }
                 .kozChrome(.bottom)
+                .chatPickerKeyboardSwap(
+                    showEmoji: $showDrawer,
+                    showStickers: $showStickerDrawer,
+                    showGIF: $showGIF,
+                    composerFocused: $composerFocused
+                )
             }
             .background {
                 if embedded { Color.clear } else { KozBackdrop() }
@@ -1538,6 +1546,7 @@ struct AlanRoomChatScreen: View {
             VoiceNoteBubble(message: message)
         } else if let sticker = KODEStickerWire.parseAny(message.text) {
             SparkStickerBubble(sticker: sticker, outgoing: message.outgoing)
+                .fixedSize()
         } else if MediaCard.parse(message.text) != nil {
             MediaBubble(message: message)
         } else if ChatKodeLink.isRemoteMediaMessage(message.text) {
@@ -1557,7 +1566,8 @@ struct AlanRoomChatScreen: View {
                 AlanLinkInviteCard(message: message, code: code, persistStatus: false)
             }
         } else if JumboEmoji.isJumbo(message.text) {
-            KODEJumboEmoji(text: message.text, size: 42, id: message.id)
+            KODEJumboEmoji(text: message.text, size: ChatPickerMetrics.jumbo, id: message.id)
+                .fixedSize()
         } else if ChatRenderRules.showsAsPlainText(kind: message.kind.rawValue, text: message.text) {
             KODEEmojiText(message.text, size: CGFloat(model.settings.fontSize))
                 .font(KozFont.body(CGFloat(model.settings.fontSize)))
@@ -1615,11 +1625,15 @@ struct AlanRoomChatScreen: View {
                 .accessibilityLabel("Ekle")
                 Button { showDrawer.toggle(); showStickerDrawer = false; showGIF = false } label: {
                     Image(systemName: "face.smiling")
+                        .frame(width: 36, height: 40)
+                        .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Emoji")
                 Button { showStickerDrawer.toggle(); showDrawer = false; showGIF = false } label: {
                     Image(systemName: "seal")
                         .foregroundStyle(showStickerDrawer ? Koz.apricot : Koz.muted)
+                        .frame(width: 36, height: 40)
+                        .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Çıkartma")
                 IsolatedChatTextField(
