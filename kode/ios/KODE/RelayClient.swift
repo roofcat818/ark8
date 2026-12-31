@@ -631,7 +631,19 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         }
     }
 
-    func sendPushNotify(to recipients: [String], kind: String, eventId: String? = nil, threadId: String? = nil) async {
+    func sendPushNotify(
+        to recipients: [String],
+        kind: String,
+        eventId: String? = nil,
+        threadId: String? = nil,
+        previewCipher: String? = nil,
+        conversation: String? = nil,
+        targetType: String? = nil,
+        contactID: String? = nil,
+        groupID: String? = nil,
+        alanID: String? = nil,
+        roomID: String? = nil
+    ) async {
         guard !recipients.isEmpty else { return }
         var body: [String: Any] = ["to": recipients, "kind": kind]
         if let eventId, !eventId.isEmpty {
@@ -640,6 +652,13 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         if let threadId, !threadId.isEmpty {
             body["threadId"] = threadId
         }
+        if let previewCipher, !previewCipher.isEmpty { body["previewCipher"] = previewCipher }
+        if let conversation, !conversation.isEmpty { body["conversation"] = conversation }
+        if let targetType, !targetType.isEmpty { body["targetType"] = targetType }
+        if let contactID, !contactID.isEmpty { body["contactID"] = contactID }
+        if let groupID, !groupID.isEmpty { body["groupID"] = groupID }
+        if let alanID, !alanID.isEmpty { body["alanID"] = alanID }
+        if let roomID, !roomID.isEmpty { body["roomID"] = roomID }
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             postJSON(path: "/v1/push/notify", body: body) { _, _ in
                 continuation.resume()

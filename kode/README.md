@@ -22,8 +22,8 @@ Tüm zarflar şifrelemeden önce 4 KB / 16 KB / 64 KB kovalarına kriptografik r
 ### Hibrit PQ-hazır anahtar değişimi
 Faz 1 klasik X25519 kullanır. `HybridKEM` katmanı `X25519KEM` ile birlikte boş bir `PQKEMSlot` taşır. İleride ML-KEM-768 gibi bir KEM eklendiğinde kök anahtar `HKDF(X25519 || PQ)` ile türetilir; posta kutusu, dolgu ve mühürlü gönderici çerçevesi değişmez. Her kişi için ayrı oturum anahtarı ve her mesaj için simetrik ratchet vardır (ileri gizlilik + uzlaşma sonrası toparlanma).
 
-### Yerel kasa ve 24 saat imha
-Mesajlar ve arama kaydı Keychain korumalı simetrik anahtarla AES-GCM olarak saklanır. Dosyalar iCloud/iTunes yedeklerinden `isExcludedFromBackup` ile çıkarılır. `URLCache` bellek ve disk kapasitesi sıfırlanır. Süre dolunca veya dinlenmiş sesli nota yanıt verilince içerik RAM ve kasadan silinir.
+### Yerel kasa ve kalıcı sohbet
+Mesajlar ve arama kaydı Keychain korumalı simetrik anahtarla AES-GCM olarak saklanır. Dosyalar iCloud/iTunes yedeklerinden `isExcludedFromBackup` ile çıkarılır. `URLCache` bellek ve disk kapasitesi sıfırlanır. Sohbet geçmişi sunucuda yalnızca şifreli kayıt olarak durur; yeni cihaz veya yeniden kurulum bu kayıtlardan sayfalayarak yakalar. Arama kaydı kendi 24 saat kuralını korur. Teslim edilmemiş zarflar rölede yaklaşık 24 saat bekler.
 
 ### Tuzak PIN ve Hesabı İmha Et
 Kilit ekranında tuzak PIN girilirse anahtarlar, sohbetler ve arama kaydı sessizce silinir; uygulama boş bir KODE olarak açılır. `Ayarlar` ekranındaki **Hesabı İmha Et** aynı imhayı onay penceresinden sonra çalıştırır: Keychain, kimlik, profil fotoğrafı, mesajlar, arama kaydı silinir, kör posta kutusu aboneliği kapanır ve sıfır kayıt açılış ekranına dönülür.

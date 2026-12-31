@@ -84,6 +84,9 @@ export class AccountDirectory extends DurableObject<Env> {
     if (request.method === "POST" && url.pathname === "/apns/delete") return this.deleteApns(body);
     if (request.method === "POST" && url.pathname === "/apns/targets") return this.getApnsTargets(body);
     if (request.method === "POST" && url.pathname === "/resolve-members") return this.resolveMembers(body);
+    if (request.method === "POST" && url.pathname === "/chat-index") return this.chatIndex(body, request);
+    if (request.method === "POST" && url.pathname === "/chat-conversations") return this.chatConversations(request);
+    if (request.method === "POST" && url.pathname === "/chat-clear") return this.chatClear(request);
     return json(404, { ok: false, c: "not_found" });
   }
 
@@ -209,6 +212,36 @@ export class AccountDirectory extends DurableObject<Env> {
     if (!/^[0-9a-f]{64}$/.test(identity)) return json(400, { ok: false, c: "bad_identity" });
     const username = await this.ctx.storage.get<string>(`id:${identity}`);
     return json(200, { ok: true, exists: !!username });
+  }
+
+  private async chatIndex(body: Record<string, unknown>, request: Request): Promise<Response> {
+    const identity = (request.headers.get("x-kode-identity") ?? "").toLowerCase();
+    const conversation = typeof body.conversation === "string" ? body.conversation : "";
+    if (!/^[0-9a-f]{64}$/.test(identity) || !conversation || conversation.length > 180) {
+      return json(400, { ok: false, c: "bad_conversation" });
+    }
+    const key = `chat:${identity}`;
+    const current = (await this.ctx.storage.get<string[]>(key)) ?? [];
+    if (!current.includes(conversation)) {
+      current.push(conversation);
+      if (current.length > 400) current.splice(0, current.length - 400);
+      await this.ctx.storage.put(key, current);
+    }
+    return json(200, { ok: true });
+  }
+
+  private async chatConversations(request: Request): Promise<Response> {
+    const identity = (request.headers.get("x-kode-identity") ?? "").toLowerCase();
+    if (!/^[0-9a-f]{64}$/.test(identity)) return json(400, { ok: false, c: "bad_identity" });
+    const conversations = (await this.ctx.storage.get<string[]>(`chat:${identity}`)) ?? [];
+    return json(200, { ok: true, conversations });
+  }
+
+  private async chatClear(request: Request): Promise<Response> {
+    const identity = (request.headers.get("x-kode-identity") ?? "").toLowerCase();
+    if (!/^[0-9a-f]{64}$/.test(identity)) return json(400, { ok: false, c: "bad_identity" });
+    await this.ctx.storage.delete(`chat:${identity}`);
+    return json(200, { ok: true });
   }
 
   private async privacy(body: Record<string, unknown>, request: Request): Promise<Response> {

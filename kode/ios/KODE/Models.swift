@@ -293,8 +293,9 @@ struct ChatMessage: Identifiable, Codable, Equatable {
 
 enum MessageExpiry {
     static func clamped(createdAt: Date, expiresAt: Date, sharedThread: Bool = false) -> Date {
-        if sharedThread { return expiresAt }
-        return min(expiresAt, createdAt.addingTimeInterval(ConversationRetentionPolicy.directCeiling))
+        _ = createdAt
+        _ = sharedThread
+        return expiresAt
     }
 
     static func isExpired(createdAt: Date, expiresAt: Date, now: Date = Date(), sharedThread: Bool = false) -> Bool {

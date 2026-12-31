@@ -1012,7 +1012,7 @@ struct SettingsHelpView: View {
                     KODEHairline()
                     helpRow("Arkadaş ekle", "Karşı tarafı KODE ADI, davet bağlantısı veya Kimliğim QR ile eklersin.")
                     KODEHairline()
-                    helpRow("Sohbet", "Arkadaşlarınla yazış. Doğrudan sohbetler 24 saat sonra bu cihazdan kalkar.")
+                    helpRow("Sohbet", "Arkadaşlarınla yazış. Mesajlar şifreli olarak sunucuda kalır ve diğer cihazlarına gelir.")
                 }
                 settingsFooter("Kişiler listesi sohbet silinse de kalır. Arkadaşlıktan çıkmak ayrı bir işlemdir.")
                 KODEGroupedCard(title: "Alan ve arama") {

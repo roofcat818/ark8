@@ -34,6 +34,9 @@ targets:
       - target: KODEBroadcast
         embed: true
         codeSign: true
+      - target: KODENotificationService
+        embed: true
+        codeSign: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.kode.messenger.R2LHCCP78B
@@ -82,6 +85,29 @@ targets:
         CURRENT_PROJECT_VERSION: 49
         MARKETING_VERSION: 1.0.0
         LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks"
+  KODENotificationService:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: KODENotificationService
+      - path: Shared/NotificationKeyring.swift
+    dependencies:
+      - package: KODECore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.kode.messenger.R2LHCCP78B.notification
+        PRODUCT_NAME: KODENotificationService
+        INFOPLIST_FILE: KODENotificationService/Info.plist
+        CODE_SIGN_ENTITLEMENTS: KODENotificationService/KODENotificationService.entitlements
+        GENERATE_INFOPLIST_FILE: false
+        DEVELOPMENT_TEAM: R2LHCCP78B
+        TARGETED_DEVICE_FAMILY: "1"
+        SDKROOT: iphoneos
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        CURRENT_PROJECT_VERSION: 49
+        MARKETING_VERSION: 1.0.0
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks"
   KODETests:
     type: bundle.unit-test
     platform: iOS
@@ -109,6 +135,7 @@ schemes:
       targets:
         KODE: all
         KODEBroadcast: all
+        KODENotificationService: all
         KODETests: [test]
     test:
       targets:

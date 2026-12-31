@@ -1481,7 +1481,8 @@ final class KODECoreTests: XCTestCase {
 
         let created = Date(timeIntervalSince1970: 1_000)
         XCTAssertEqual(ConversationRetentionPolicy.expiry(createdAt: created, retention: .days7, sharedThread: true).timeIntervalSince(created), 7 * 24 * 3600)
-        XCTAssertEqual(ConversationRetentionPolicy.expiry(createdAt: created, retention: .forever, sharedThread: false, directTTL: 48 * 3600).timeIntervalSince(created), 24 * 3600)
+        XCTAssertEqual(ConversationRetentionPolicy.expiry(createdAt: created, retention: .forever, sharedThread: false, directTTL: 48 * 3600).timeIntervalSince(created), 48 * 3600)
+        XCTAssertEqual(ConversationRetentionPolicy.expiry(createdAt: created, retention: .forever, sharedThread: false), .distantFuture)
         XCTAssertTrue(ConversationRetentionPolicy.visibleToNewMember(messageAt: created, joinedAt: created.addingTimeInterval(10), shareHistory: false) == false)
         XCTAssertTrue(ConversationRetentionPolicy.needsHistorySync(lastLocalMessageAt: created, now: created.addingTimeInterval(25 * 3600)))
 

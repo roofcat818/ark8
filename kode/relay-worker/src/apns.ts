@@ -257,10 +257,38 @@ export async function sendVoipPush(
   return { ok: false, status: 502, c: "apns_rejected" };
 }
 
+export interface AlertPushPayload {
+  kind: PushKind;
+  eventId?: string;
+  threadId?: string;
+  previewCipher?: string;
+  conversation?: string;
+  targetType?: string;
+  contactID?: string;
+  groupID?: string;
+  alanID?: string;
+  roomID?: string;
+}
+
+const PREVIEW_CIPHER_RE = /^[A-Za-z0-9+/=]{16,3200}$/;
+const PREVIEW_ID_RE = /^[A-Za-z0-9:._-]{1,180}$/;
+
+export function normalizePreviewCipher(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const value = raw.trim();
+  return PREVIEW_CIPHER_RE.test(value) ? value : undefined;
+}
+
+export function normalizePreviewField(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const value = raw.trim();
+  return PREVIEW_ID_RE.test(value) ? value : undefined;
+}
+
 export async function sendAlertPush(
   env: Env,
   deviceToken: string,
-  payload: { kind: PushKind; eventId?: string },
+  payload: AlertPushPayload,
 ): Promise<{ ok: true } | { ok: false; status: number; c: string; invalidToken?: boolean }> {
   if (!apnsConfigured(env)) return { ok: false, status: 503, c: "apns_unconfigured" };
   const jwt = await apnsJwt(env);
@@ -279,21 +307,33 @@ export async function sendAlertPush(
   if (payload.eventId) {
     headers["apns-collapse-id"] = payload.eventId;
   }
-  const body: Record<string, unknown> = {
-    aps: {
-      alert: {
-        title: copy.title,
-        body: copy.body,
-      },
-      sound: "default",
-      "thread-id": copy.threadId,
-      "content-available": 1,
+  const aps: Record<string, unknown> = {
+    alert: {
+      title: copy.title,
+      body: copy.body,
     },
+    sound: "default",
+    "thread-id": payload.threadId || copy.threadId,
+    "content-available": 1,
+  };
+  if (payload.previewCipher) {
+    aps["mutable-content"] = 1;
+  }
+  const body: Record<string, unknown> = {
+    aps,
     kodeKind: payload.kind,
   };
   if (payload.eventId) {
     body.eventId = payload.eventId;
   }
+  if (payload.previewCipher) body.kodeCipher = payload.previewCipher;
+  if (payload.conversation) body.kodeConversation = payload.conversation;
+  if (payload.targetType) body.kodeTargetType = payload.targetType;
+  if (payload.contactID) body.kodeContactID = payload.contactID;
+  if (payload.groupID) body.kodeGroupID = payload.groupID;
+  if (payload.alanID) body.kodeAlanID = payload.alanID;
+  if (payload.roomID) body.kodeRoomID = payload.roomID;
+  if (payload.threadId) body.threadId = payload.threadId;
   const response = await fetch(`${host}/3/device/${deviceToken}`, {
     method: "POST",
     headers,

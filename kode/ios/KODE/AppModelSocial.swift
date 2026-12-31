@@ -334,6 +334,15 @@ extension AppModel {
             let retention = alan.rooms.first(where: { $0.id == ids.roomID })?.retention ?? .hours24
             sendThreadPayload(threadID: message.contactID, mailbox: alanRoomMailbox(alan: alan, roomID: ids.roomID), key: key, retention: retention, text: emoji, replyTo: nil, kind: "reaction", alanID: alan.id, roomID: ids.roomID, targetID: message.id, storeLocal: false)
         }
+        publishChatHistory(
+            threadID: message.contactID,
+            messageID: "\(message.id):react:\(kodeID)",
+            kind: ChatHistoryRecordKind.reaction,
+            text: emoji,
+            senderName: profile.displayName.isEmpty ? kodeID : profile.displayName,
+            targetID: message.id,
+            reaction: emoji
+        )
     }
 
     func sendThreadPayload(
@@ -416,6 +425,22 @@ extension AppModel {
                 if storeLocal { self?.markStatus(messageID, ok ? .sent : .failed) }
             }
         }
+        if storeLocal, kind == "text" || kind == "gif" || kind == "voice" {
+            publishChatHistory(
+                threadID: threadID,
+                messageID: messageID,
+                kind: ChatHistoryRecordKind.message,
+                text: text,
+                senderName: senderName,
+                replyTo: replyTo
+            )
+        }
+        if kind == "edit" {
+            publishChatHistoryEdit(threadID: threadID, messageID: targetID ?? messageID, text: text)
+        }
+        if kind == "delete" {
+            publishChatHistoryDelete(threadID: threadID, messageID: targetID ?? text)
+        }
         if kind != "pin" && kind != "unpin" && kind != "pollVote" && kind != "reaction" && kind != "edit" && kind != "delete" && kind != "voiceListened" && kind != "avatar" {
             notifyThreadPush(
                 threadID: threadID,
@@ -453,13 +478,35 @@ extension AppModel {
                 ?? self.contacts.first(where: { $0.id == member.id }).flatMap { self.relayIdentity(for: $0.signingPub) }
         }
         let baseKind = PushNotificationRules.threadKind(isGroup: groupID != nil, messageKind: messageKind, text: text)
+        let senderName = profile.displayName.isEmpty ? kodeID : profile.displayName
+        let threadTitle: String = {
+            if let groupID, let group = groups.first(where: { $0.id == groupID }) { return group.name }
+            if let alanID, let alan = alanlar.first(where: { $0.id == alanID }) { return alan.name }
+            return ""
+        }()
+        let target = groupID != nil ? "group" : "alan"
+        let preview = sealedPushPreview(
+            threadID: threadID,
+            senderName: senderName,
+            text: text,
+            target: target,
+            threadTitle: threadTitle
+        )
+        let conversation = conversationID(for: threadID)
+        let roomID = threadID.hasPrefix("a:") ? threadID.split(separator: ":").map(String.init).last : nil
         if !split.mentioned.isEmpty {
             Task {
                 await self.relay.sendPushNotify(
                     to: split.mentioned,
                     kind: PushNotificationKind.mention.rawValue,
                     eventId: "\(messageID):m",
-                    threadId: threadID
+                    threadId: threadID,
+                    previewCipher: preview,
+                    conversation: conversation,
+                    targetType: target,
+                    groupID: groupID,
+                    alanID: alanID,
+                    roomID: roomID
                 )
             }
         }
@@ -469,7 +516,13 @@ extension AppModel {
                     to: split.regular,
                     kind: baseKind.rawValue,
                     eventId: messageID,
-                    threadId: threadID
+                    threadId: threadID,
+                    previewCipher: preview,
+                    conversation: conversation,
+                    targetType: target,
+                    groupID: groupID,
+                    alanID: alanID,
+                    roomID: roomID
                 )
             }
         }

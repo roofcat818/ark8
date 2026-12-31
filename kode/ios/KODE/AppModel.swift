@@ -40,6 +40,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         didSet { messageQueryCache.removeAll(keepingCapacity: true) }
     }
     var messageQueryCache: [String: [ChatMessage]] = [:]
+    var chatHistoryRemoteIDs: [String: String] = [:]
+    var chatHistoryCursors: [String: ChatHistoryCursor] = [:]
     @Published var calls: [CallRecord] = []
     var selectedTab: Int {
         get { navigation.selectedTab }
@@ -544,6 +546,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         restore()
         migratePowerSavingPreference()
         migrateDiscordLikeDefaults()
+        migratePersistentChatRetention()
+        syncChatHistoryFromServer()
         retireDecoyPIN()
         NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.refreshLowPowerMode() }
@@ -806,6 +810,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
 
     func persist() {
         persistScheduleCount += 1
+        if onboarded { publishNotificationKeyring() }
         guard vaultWritesAllowed, !vault.storeUnreadable else { return }
         let snapshot = SecureVault.Snapshot(
             contacts: contacts,

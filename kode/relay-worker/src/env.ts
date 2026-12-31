@@ -2,7 +2,9 @@ export interface Env {
   RELAY_HUB: DurableObjectNamespace;
   CALL_ROSTER: DurableObjectNamespace;
   ACCOUNTS: DurableObjectNamespace;
+  CHAT_LOG?: DurableObjectNamespace;
   FEED_BUCKET?: R2Bucket;
+  CHAT_BUCKET?: R2Bucket;
   ALLOWED_COUNTRIES?: string;
   IP_LIMITER?: RateLimit;
   IDENTITY_LIMITER?: RateLimit;

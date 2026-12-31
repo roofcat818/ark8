@@ -247,7 +247,25 @@ extension AppModel {
                         let resolvedPushKind = pushKindOverride ?? PushNotificationRules.kind(for: kind, suppress: suppressPush)
                         if !suppressPush, let resolvedPushKind, let toIdentity = self.relayIdentity(for: contact.signingPub) {
                             let eventId = pushEventIDOverride ?? messageID ?? packet.envelopeID
-                            Task { await self.relay.sendPushNotify(to: [toIdentity], kind: resolvedPushKind.rawValue, eventId: eventId) }
+                            let preview = self.sealedPushPreview(
+                                threadID: contactID,
+                                senderName: self.profile.displayName.isEmpty ? self.kodeID : self.profile.displayName,
+                                text: String(data: payload.body, encoding: .utf8) ?? "Yeni mesaj",
+                                target: "dm"
+                            )
+                            let conversation = self.conversationID(for: contactID)
+                            Task {
+                                await self.relay.sendPushNotify(
+                                    to: [toIdentity],
+                                    kind: resolvedPushKind.rawValue,
+                                    eventId: eventId,
+                                    threadId: contactID,
+                                    previewCipher: preview,
+                                    conversation: conversation,
+                                    targetType: "dm",
+                                    contactID: contactID
+                                )
+                            }
                         }
                     }
                 }
@@ -529,7 +547,7 @@ extension AppModel {
                     mediaFile: nil,
                     outgoing: false,
                     createdAt: now,
-                    expiresAt: AutoDestructEngine.expiry(createdAt: now, interval: settings.defaultDestruct),
+                    expiresAt: ConversationRetentionPolicy.persistentChatExpiry(),
                     status: .delivered,
                     replyTo: payload.replyTo,
                     reaction: payload.reaction,
@@ -646,7 +664,7 @@ extension AppModel {
                 mediaFile: media,
                 outgoing: false,
                 createdAt: now,
-                expiresAt: AutoDestructEngine.expiry(createdAt: now, interval: settings.defaultDestruct),
+                expiresAt: ConversationRetentionPolicy.persistentChatExpiry(),
                 status: .delivered,
                 replyTo: payload.replyTo,
                 reaction: payload.reaction,

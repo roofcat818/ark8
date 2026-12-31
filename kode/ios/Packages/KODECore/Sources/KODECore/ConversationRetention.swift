@@ -26,7 +26,9 @@ public enum ConversationRetention: String, Codable, Sendable, CaseIterable {
 }
 
 public enum ConversationRetentionPolicy {
-    public static let directCeiling: TimeInterval = 24 * 60 * 60
+    /// Direct chats stay until the user deletes them. Call logs keep their own rule.
+    public static let directCeiling: TimeInterval = .greatestFiniteMagnitude
+    /// History lives on the server, so a device that was offline for a day still catches up.
     public static let serverHold: TimeInterval = 24 * 60 * 60
 
     public static func isSharedThread(_ contactID: String) -> Bool {
@@ -40,11 +42,18 @@ public enum ConversationRetentionPolicy {
         directTTL: TimeInterval = directCeiling
     ) -> Date {
         if !sharedThread {
-            let ttl = min(directTTL, directCeiling)
-            return createdAt.addingTimeInterval(ttl)
+            if directTTL.isFinite, directTTL > 0, directTTL < 50 * 365 * 24 * 3600 {
+                return createdAt.addingTimeInterval(directTTL)
+            }
+            return Date.distantFuture
         }
         guard let seconds = retention.seconds else { return Date.distantFuture }
         return createdAt.addingTimeInterval(seconds)
+    }
+
+    /// Chat messages persist. The old 24-hour device ceiling is no longer applied.
+    public static func persistentChatExpiry() -> Date {
+        .distantFuture
     }
 
     public static func isExpired(expiresAt: Date, now: Date = Date()) -> Bool {
@@ -52,8 +61,10 @@ public enum ConversationRetentionPolicy {
     }
 
     public static func needsHistorySync(lastLocalMessageAt: Date?, now: Date = Date()) -> Bool {
-        guard let lastLocalMessageAt else { return true }
-        return now.timeIntervalSince(lastLocalMessageAt) > serverHold
+        _ = lastLocalMessageAt
+        _ = now
+        // Server history is the source of truth after launch, reinstall, or a second device.
+        return true
     }
 
     public static func visibleToNewMember(
