@@ -191,7 +191,9 @@ struct KODEApp: App {
                         || ProcessInfo.processInfo.arguments.contains("-KODEAlanInviteDemo")
                         || ProcessInfo.processInfo.arguments.contains("-KODEAlanKodiIntroDemo")
                         || ProcessInfo.processInfo.arguments.contains("-KODEStoryInviteCardPreview")
-                        || ProcessInfo.processInfo.arguments.contains("-KODEStoryInviteCardPreviewCover") {
+                        || ProcessInfo.processInfo.arguments.contains("-KODEStoryInviteCardPreviewCover")
+                        || ProcessInfo.processInfo.arguments.contains("-KODEStoryInvitePublishedDemo")
+                        || ProcessInfo.processInfo.arguments.contains("-KODEAlanStoryShareDemo") {
                         model.ensureAlanScreenshotDemo()
                     }
                     if ProcessInfo.processInfo.arguments.contains("-KODEDestroyDemo") {

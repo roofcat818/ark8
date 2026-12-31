@@ -60,6 +60,10 @@ struct RootView: View {
                 KozStoryInvitePreviewScreen(
                     withCover: ProcessInfo.processInfo.arguments.contains("-KODEStoryInviteCardPreviewCover")
                 )
+            } else if ProcessInfo.processInfo.arguments.contains("-KODEStoryInvitePublishedDemo") {
+                KozStoryInvitePublishedDemoScreen()
+            } else if ProcessInfo.processInfo.arguments.contains("-KODEAlanStoryShareDemo") {
+                KozAlanStoryShareDemoScreen()
             } else if ProcessInfo.processInfo.arguments.contains("-KODEIntegrationTusFrames") {
                 KaptanFrameScreenshotScreen()
                     .onAppear { model.ensureIntegrationScreenshotDemo() }

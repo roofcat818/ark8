@@ -194,6 +194,41 @@ final class KODEAppTests: XCTestCase {
         XCTAssertNotNil(jpeg)
         XCTAssertGreaterThan(jpeg?.count ?? 0, 8_000)
         XCTAssertEqual(jpeg?.prefix(2), Data([0xFF, 0xD8]))
+        XCTAssertLessThan(KozStoryInviteMetrics.joinButtonBottomY, KozStoryInviteMetrics.replyBarTopY)
+        XCTAssertEqual(KozStoryInviteMetrics.avatarOverlap, 0)
+    }
+
+    @MainActor
+    func testStoryInviteJoinOpensAlanAndAddsMember() {
+        let model = AppModel()
+        model.disableVaultWritesForUnitTests()
+        let host = KodeAlan(
+            id: "alan-join-test",
+            name: "Davet Alanı",
+            detail: "",
+            key: Data(repeating: 7, count: 32),
+            inviteCode: "join42",
+            members: [GroupMember(id: "host-1", role: .admin, displayName: "Ev Sahibi")],
+            rooms: [KodeAlanRoom(id: "room", name: "genel", kind: "text")],
+            createdAt: Date()
+        )
+        model.alanlar = [host]
+        model.jumpToAlanInvite(code: host.inviteCode)
+        XCTAssertEqual(model.selectedTab, 3)
+        XCTAssertEqual(model.pendingOpenAlanID, host.id)
+
+        let outsider = AppModel()
+        outsider.disableVaultWritesForUnitTests()
+        outsider.acceptAlanInviteForTesting(host)
+        XCTAssertTrue(outsider.alanlar.contains(where: { $0.id == host.id }))
+        XCTAssertTrue(outsider.alanlar.first(where: { $0.id == host.id })?.members.contains(where: { $0.id == outsider.kodeID }) == true)
+        XCTAssertEqual(outsider.pendingOpenAlanID, host.id)
+        XCTAssertEqual(outsider.toast, "Alana katıldınız")
+
+        let tagged = StoryInviteHotspot(x: 0.5, y: Double(KozStoryInviteMetrics.viewerJoinCenterY / KozStoryInviteMetrics.canvas.height))
+            .tagged(String(repeating: "a", count: 32))
+        XCTAssertNotNil(StoryInviteHotspot.parse(storyID: tagged))
+        XCTAssertLessThanOrEqual(tagged.count, 80)
     }
 
     func testFailedRosterResponseIsNotTreatedAsEmptyRoom() {

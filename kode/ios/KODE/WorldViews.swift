@@ -197,9 +197,10 @@ struct WorldStoryViewer: View {
             ZStack {
                 // Full-bleed story image
                 if let data = story.imageJPEG, let image = UIImage(data: data) {
+                    let inviteStory = model.storyInviteCode(in: story.caption) != nil
                     Image(uiImage: image)
                         .resizable()
-                        .scaledToFill()
+                        .aspectRatio(contentMode: inviteStory ? .fit : .fill)
                         .frame(width: geo.size.width, height: geo.size.height)
                         .clipped()
                 } else {
@@ -286,7 +287,7 @@ struct WorldStoryViewer: View {
                 if let code = model.storyInviteCode(in: story.caption),
                    let hotspot = StoryInviteHotspot.parse(storyID: story.id),
                    let data = story.imageJPEG, let image = UIImage(data: data) {
-                    StoryInviteHotspotButton(hotspot: hotspot, imageSize: image.size, fill: true) {
+                    StoryInviteHotspotButton(hotspot: hotspot, imageSize: image.size, fill: false) {
                         model.jumpToAlanInvite(code: code)
                         closeViewer()
                     }
@@ -452,19 +453,26 @@ struct WorldStoryViewer: View {
     private func bottomOverlay(_ story: WorldStory) -> some View {
         let pos = globalStoryPosition
         return VStack(alignment: .leading, spacing: 10) {
-            if let code = model.storyInviteCode(in: story.caption), !code.isEmpty {
+            if let code = model.storyInviteCode(in: story.caption), !code.isEmpty,
+               StoryInviteHotspot.parse(storyID: story.id) == nil {
                 Button {
                     model.jumpToAlanInvite(code: code)
                     closeViewer()
                 } label: {
                     Text("Katıl")
                         .font(.headline.weight(.heavy))
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(Color(hex: "1E1420"))
                         .frame(maxWidth: .infinity)
                         .frame(height: KozStoryInviteMetrics.joinButtonHeight)
-                        .background(Color(hex: "C81E32"))
+                        .background(
+                            LinearGradient(
+                                colors: [Color(hex: "FFD7A1"), Color(hex: "FFB36B"), Color(hex: "FF8A4C")],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
                         .clipShape(Capsule())
-                        .overlay(Capsule().stroke(Color.white.opacity(0.85), lineWidth: 1.5))
+                        .overlay(Capsule().stroke(Color(hex: "FFF4E6"), lineWidth: 1.5))
                         .shadow(color: Color.black.opacity(0.35), radius: 8, y: 3)
                 }
                 .accessibilityLabel("Alan'a katıl")

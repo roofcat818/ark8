@@ -257,7 +257,9 @@ extension AppModel {
         profile.setupComplete = true
         selectedTab = 3
         if alanlar.contains(where: { $0.name == "Kod Ekibi" }) {
-            if ProcessInfo.processInfo.arguments.contains("-KODEStoryInviteCardPreviewCover"),
+            if (ProcessInfo.processInfo.arguments.contains("-KODEStoryInviteCardPreviewCover")
+                || ProcessInfo.processInfo.arguments.contains("-KODEStoryInvitePublishedDemo")
+                || ProcessInfo.processInfo.arguments.contains("-KODEAlanStoryShareDemo")),
                let idx = alanlar.firstIndex(where: { $0.name == "Kod Ekibi" }) {
                 alanlar[idx].coverJPEG = Self.storyInviteDemoJPEG(size: CGSize(width: 720, height: 360), hue: 0.58)
                 alanlar[idx].iconJPEG = Self.storyInviteDemoJPEG(size: CGSize(width: 240, height: 240), hue: 0.08)
@@ -309,7 +311,9 @@ extension AppModel {
             createdAt: Date()
         )
         var seeded = alan
-        if ProcessInfo.processInfo.arguments.contains("-KODEStoryInviteCardPreviewCover") {
+        if ProcessInfo.processInfo.arguments.contains("-KODEStoryInviteCardPreviewCover")
+            || ProcessInfo.processInfo.arguments.contains("-KODEStoryInvitePublishedDemo")
+            || ProcessInfo.processInfo.arguments.contains("-KODEAlanStoryShareDemo") {
             seeded.coverJPEG = Self.storyInviteDemoJPEG(size: CGSize(width: 720, height: 360), hue: 0.58)
             seeded.iconJPEG = Self.storyInviteDemoJPEG(size: CGSize(width: 240, height: 240), hue: 0.08)
         }
