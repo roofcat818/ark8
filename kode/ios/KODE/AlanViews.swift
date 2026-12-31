@@ -1104,6 +1104,7 @@ struct AlanRoomChatScreen: View {
                 }
                 messageList(alan: alan)
                 VStack(spacing: 0) {
+                    RelayConnectionBanner()
                     if let aboveComposer {
                         aboveComposer
                             .padding(.horizontal, 12)

@@ -71,6 +71,7 @@ struct ChatScreen: View {
                 .kodeScrollChrome(unread: scroll.pendingNew, chat: true, awayFromLatest: !scroll.follow)
                 .clipped()
             }
+            RelayConnectionBanner()
             composerDock
         }
         .background(ChatBackdrop(kind: model.settings.chatBackground).ignoresSafeArea())

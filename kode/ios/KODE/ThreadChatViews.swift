@@ -126,6 +126,7 @@ struct ThreadChatScreen: View {
                 }
             }
             VStack(spacing: 0) {
+                RelayConnectionBanner()
                 if let line = model.typingPreview(for: threadID) {
                     Text(line)
                         .font(KODEType.caption)

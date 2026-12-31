@@ -69,7 +69,10 @@ struct SparkHelperChatView: View {
 
     var body: some View {
         KozConversationScaffold(showsComposer: false) {
-            helperHeader
+            VStack(spacing: 0) {
+                helperHeader
+                RelayConnectionBanner()
+            }
         } content: {
             transcript
         } composer: {

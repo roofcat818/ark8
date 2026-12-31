@@ -28,6 +28,25 @@ enum KODEPermissionPrompt {
     }
 }
 
+/// Bağlantı bandı. Sohbette yazı alanının üstünde durur, üstüne binmez.
+struct RelayConnectionBanner: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        if model.onboarded, model.showsRelayBanner, !model.relayConnected, !model.settings.demoMode {
+            Button {
+                model.relay.ensureConnected()
+            } label: {
+                Text(model.relayGaveUp ? "Bağlantı yok · Yeniden dene" : "Bağlanıyor…")
+            }
+            .buttonStyle(KODEPillButtonStyle(role: .secondary))
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity)
+            .accessibilityIdentifier("relay.banner")
+        }
+    }
+}
+
 struct RootView: View {
     @EnvironmentObject var model: AppModel
     @EnvironmentObject var theme: KODETheme
@@ -86,17 +105,13 @@ struct RootView: View {
                 }
             }
 
-            if model.onboarded, model.showsRelayBanner, !model.relayConnected, !model.settings.demoMode {
+            if !model.hidesTabBar {
                 VStack {
-                    Button {
-                        model.relay.ensureConnected()
-                    } label: {
-                        Text(model.relayGaveUp ? "Bağlantı yok · Yeniden dene" : "Bağlanıyor…")
-                    }
-                    .buttonStyle(KODEPillButtonStyle(role: .secondary))
-                    .padding(.top, model.hidesTabBar ? 108 : 54)
+                    RelayConnectionBanner()
+                        .padding(.top, 54)
                     Spacer()
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .allowsHitTesting(true)
             }
 
