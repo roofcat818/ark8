@@ -7,13 +7,58 @@ import KODECore
 enum SparkFrameMetrics {
     static let avatarRatio: CGFloat = 0.83
     static let canvasRatio: CGFloat = 1.32
-    static let holeRatio: CGFloat = avatarRatio / canvasRatio
+    /// Shared footprint. Tuş frames measure a 0.626 hole; other live frames sit at 0.619.
+    static let holeRatio: CGFloat = 0.626
     static let wellCenterY: CGFloat = 858.0 / 1024.0
     static let wellWidth: CGFloat = 166.0 / 1024.0
     static let wellHeight: CGFloat = 70.0 / 1024.0
 
+    /// Painted hole as a fraction of the canvas. Avatar art fills this so no dark rim shows.
+    static func holeRatio(for style: SparkFrameStyle) -> CGFloat {
+        switch style {
+        case .kaptanPaperGoldYeni, .kaptanPianoKeysYeni, .kaptanMaestroYeni:
+            return 0.626
+        case .peraSwing:
+            return 0.637
+        case .mistikHammock:
+            return 0.633
+        case .lopNight, .mistikAurora:
+            return 0.629
+        case .minderInk:
+            return 0.672
+        default:
+            return 0.619
+        }
+    }
+
+    /// Level well centre, measured per painted frame so the number sits in the badge.
+    static func wellCenterY(for style: SparkFrameStyle) -> CGFloat {
+        switch style {
+        case .mistikAurora: return 0.848
+        case .mistikSolarFlare: return 0.843
+        case .mistikHammock: return 0.858
+        case .dumanNightClaw: return 0.839
+        case .peraMirror: return 0.876
+        case .peraSwing: return 0.858
+        case .kaptanHarborWave: return 0.875
+        case .lopTentacle: return 0.880
+        case .lopBubble: return 0.878
+        case .lopZigzag: return 0.867
+        case .lopNight: return 0.858
+        case .minderInk: return 0.858
+        case .minderWave: return 0.837
+        case .sakalBeard: return 0.880
+        case .sakalLantern: return 0.871
+        default: return wellCenterY
+        }
+    }
+
     static func avatarSide(canvas: CGFloat) -> CGFloat {
         max(8, canvas * holeRatio)
+    }
+
+    static func avatarSide(canvas: CGFloat, style: SparkFrameStyle) -> CGFloat {
+        max(8, canvas * holeRatio(for: style) * 1.02)
     }
 
     /// Callers pass the avatar circle. The painted frame canvas is larger so ornaments overflow that circle.
@@ -51,11 +96,12 @@ struct SparkFrameArt: View {
                     .minimumScaleFactor(0.45)
                     .lineLimit(1)
                     .frame(width: wellW, height: wellH)
-                    .position(x: canvas * 0.5, y: canvas * SparkFrameMetrics.wellCenterY)
+                    .position(x: canvas * 0.5, y: canvas * SparkFrameMetrics.wellCenterY(for: style))
             }
         }
         .frame(width: canvas, height: canvas)
         .allowsHitTesting(false)
+        .zIndex(2)
         .accessibilityLabel(level.map { "Seviye \($0)" } ?? style.title)
     }
 }
@@ -278,8 +324,8 @@ struct DumanProfileBadge: View {
     var level: Int? = nil
 
     var body: some View {
-        let avatar = size
         let canvas = SparkFrameMetrics.canvasSide(avatar: size)
+        let avatar = SparkFrameMetrics.avatarSide(canvas: canvas, style: frameStyle)
         let index = pose ?? model.profile.ozelPose(for: .duman)
         let resolved = SparkProfilePose.resolved(index, for: .duman)
         ZStack {
@@ -523,8 +569,8 @@ struct PeraProfileBadge: View {
     var level: Int? = nil
 
     var body: some View {
-        let avatar = size
         let canvas = SparkFrameMetrics.canvasSide(avatar: size)
+        let avatar = SparkFrameMetrics.avatarSide(canvas: canvas, style: frameStyle)
         let index = pose ?? model.profile.ozelPose(for: .pera)
         let resolved = SparkProfilePose.resolved(index, for: .pera)
         ZStack {
@@ -1964,7 +2010,7 @@ struct SparkHeroProfileAvatar: View {
                 // Elevated backdrop ring separating avatar cleanly from cover art
                 Circle()
                     .fill(Color(hex: "07080C"))
-                    .frame(width: size + 6, height: size + 6)
+                    .frame(width: size, height: size)
                     .shadow(color: Color.black.opacity(0.55), radius: 14, y: 6)
 
                 // Core Spark character circular badge at grand hero size

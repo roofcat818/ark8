@@ -131,8 +131,8 @@ struct KaptanProfileBadge: View {
 
     var body: some View {
         let live = frameStyle.liveEquivalent
-        let avatar = size
-        let canvas = SparkFrameMetrics.canvasSide(avatar: avatar)
+        let canvas = SparkFrameMetrics.canvasSide(avatar: size)
+        let avatar = SparkFrameMetrics.avatarSide(canvas: canvas, style: live)
         ZStack {
             KaptanCharacterAvatar(
                 size: avatar,

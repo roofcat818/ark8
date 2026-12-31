@@ -201,7 +201,9 @@ extension AppModel {
         } else {
             return
         }
-        alanMasaPresentation = .buyuk
+        // Seats stay above the chat. A full-screen Masa cover hid the conversation.
+        alanMasaPresentation = .orta
+        showsAlanList = false
         restoreVisibleChrome()
     }
 

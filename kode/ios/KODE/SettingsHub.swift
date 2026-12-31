@@ -73,10 +73,11 @@ struct BasicProfileFrameAvatar<Content: View>: View {
     @ViewBuilder var content: () -> Content
 
     var body: some View {
-        let avatar = size
         let canvas = SparkFrameMetrics.canvasSide(avatar: size)
+        let avatar = canvas * 0.619 * 1.02
         let wellW = canvas * SparkFrameMetrics.wellWidth
         let wellH = canvas * SparkFrameMetrics.wellHeight
+        let wellY: CGFloat = assetName == "spark_basic" ? 0.837 : 0.854
         ZStack {
             content()
                 .frame(width: avatar, height: avatar)
@@ -86,13 +87,15 @@ struct BasicProfileFrameAvatar<Content: View>: View {
                 .interpolation(.high)
                 .scaledToFit()
                 .frame(width: canvas, height: canvas)
+                .zIndex(2)
             Text("\(level)")
                 .font(.system(size: max(7, wellH * 0.78), weight: .heavy, design: .rounded))
                 .foregroundStyle(Color(hex: "FFF6DE"))
                 .minimumScaleFactor(0.45)
                 .lineLimit(1)
                 .frame(width: wellW, height: wellH)
-                .position(x: canvas * 0.5, y: canvas * SparkFrameMetrics.wellCenterY)
+                .position(x: canvas * 0.5, y: canvas * wellY)
+                .zIndex(3)
         }
         .frame(width: canvas, height: canvas)
         .allowsHitTesting(false)

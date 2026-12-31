@@ -255,6 +255,7 @@ extension AppModel {
         locked = false
         profile.displayName = "Kaan"
         profile.setupComplete = true
+        settings.demoMode = true
         selectedTab = 3
         if alanlar.contains(where: { $0.name == "Kod Ekibi" }) {
             if (ProcessInfo.processInfo.arguments.contains("-KODEStoryInviteCardPreviewCover")
@@ -267,8 +268,17 @@ extension AppModel {
                       let idx = alanlar.firstIndex(where: { $0.name == "Kod Ekibi" }) {
                 alanlar[idx].coverJPEG = nil
                 alanlar[idx].iconJPEG = nil
+            } else if ProcessInfo.processInfo.arguments.contains("-KODEAlanSettingsDemo"),
+                      let idx = alanlar.firstIndex(where: { $0.name == "Kod Ekibi" }) {
+                alanlar[idx].coverJPEG = Self.storyInviteDemoJPEG(size: CGSize(width: 720, height: 360), hue: 0.58)
+                alanlar[idx].iconJPEG = nil
             }
-            pendingOpenAlanID = alanlar.first(where: { $0.name == "Kod Ekibi" })?.id
+            if ProcessInfo.processInfo.arguments.contains("-KODEAlanChatDemo")
+                || ProcessInfo.processInfo.arguments.contains("-KODEAlanSettingsDemo")
+                || ProcessInfo.processInfo.arguments.contains("-KODEAlanInviteDemo")
+                || ProcessInfo.processInfo.arguments.contains("-KODEAlanKodiIntroDemo") {
+                pendingOpenAlanID = alanlar.first(where: { $0.name == "Kod Ekibi" })?.id
+            }
             if ProcessInfo.processInfo.arguments.contains("-KODEAlanChatDemo") {
                 pendingOpenRoomID = "room-genel"
             }
@@ -279,10 +289,20 @@ extension AppModel {
                 pendingAlanInviteID = pendingOpenAlanID
             }
             if let alan = alanlar.first(where: { $0.name == "Kod Ekibi" }) {
-                seedAlanKodiScreenshotCards(alan: alan, thread: CallChrome.alanRoomContactID(alanID: alan.id, roomID: "room-genel"), now: Date())
+                let thread = CallChrome.alanRoomContactID(alanID: alan.id, roomID: "room-genel")
+                seedAlanKodiScreenshotCards(alan: alan, thread: thread, now: Date())
+                seedAlanDemoOccupancy(alan: alan)
+                seedAlanDemoPoll(alan: alan, thread: thread)
                 if ProcessInfo.processInfo.arguments.contains("-KODEAlanKodiIntroDemo") {
-                    seedAlanKodiIntroCard(alan: alan, thread: CallChrome.alanRoomContactID(alanID: alan.id, roomID: "room-genel"), now: Date())
+                    seedAlanKodiIntroCard(alan: alan, thread: thread, now: Date())
                     pendingOpenRoomID = "room-genel"
+                }
+                if ProcessInfo.processInfo.arguments.contains("-KODEAlanMasaJoinedDemo") {
+                    pendingOpenAlanID = alan.id
+                    pendingOpenRoomID = "room-genel"
+                    previewAlanMasaID = alan.id
+                    alanMasaPresentation = .orta
+                    showsAlanList = false
                 }
             }
             return
@@ -316,6 +336,8 @@ extension AppModel {
             || ProcessInfo.processInfo.arguments.contains("-KODEAlanStoryShareDemo") {
             seeded.coverJPEG = Self.storyInviteDemoJPEG(size: CGSize(width: 720, height: 360), hue: 0.58)
             seeded.iconJPEG = Self.storyInviteDemoJPEG(size: CGSize(width: 240, height: 240), hue: 0.08)
+        } else if ProcessInfo.processInfo.arguments.contains("-KODEAlanSettingsDemo") {
+            seeded.coverJPEG = Self.storyInviteDemoJPEG(size: CGSize(width: 720, height: 360), hue: 0.58)
         }
         alanlar.insert(seeded, at: 0)
         let thread = CallChrome.alanRoomContactID(alanID: alan.id, roomID: "room-genel")
@@ -363,9 +385,21 @@ extension AppModel {
         }
         pinnedThreadMessages[thread] = ["m4"]
         threadTyping[thread] = [(id: "demo-deniz", name: "Deniz")]
-        let voiceKey = alanRoomKey(alanID: alan.id, roomID: "room-sohbet")
-        demoRoomOccupancy[voiceKey] = RosterSummary(room: voiceKey, count: 2, cameras: 0, identities: ["demo-mert", "demo-ece"])
-        pendingOpenAlanID = alan.id
+        seedAlanDemoOccupancy(alan: alan)
+        seedAlanDemoPoll(alan: alan, thread: thread)
+        if ProcessInfo.processInfo.arguments.contains("-KODEAlanMasaJoinedDemo") {
+            pendingOpenAlanID = alan.id
+            pendingOpenRoomID = "room-genel"
+            previewAlanMasaID = alan.id
+            alanMasaPresentation = .orta
+            showsAlanList = false
+        }
+        if ProcessInfo.processInfo.arguments.contains("-KODEAlanChatDemo")
+            || ProcessInfo.processInfo.arguments.contains("-KODEAlanSettingsDemo")
+            || ProcessInfo.processInfo.arguments.contains("-KODEAlanInviteDemo")
+            || ProcessInfo.processInfo.arguments.contains("-KODEAlanKodiIntroDemo") {
+            pendingOpenAlanID = alan.id
+        }
         if ProcessInfo.processInfo.arguments.contains("-KODEAlanChatDemo") {
             pendingOpenRoomID = "room-genel"
         }
@@ -409,6 +443,47 @@ extension AppModel {
             status: .delivered, replyTo: nil, reaction: nil, listened: true, collapsed: false,
             payloadJSON: (try? JSONEncoder().encode(intro)).flatMap { String(data: $0, encoding: .utf8) }
         ))
+    }
+
+    func seedAlanDemoOccupancy(alan: KodeAlan) {
+        let voiceKey = alanRoomKey(alanID: alan.id, roomID: "room-sohbet")
+        demoRoomOccupancy[voiceKey] = RosterSummary(room: voiceKey, count: 2, cameras: 0, identities: ["demo-mert", "demo-ece"])
+    }
+
+    func seedAlanDemoPoll(alan: KodeAlan, thread: String) {
+        let pollID = "kodi-demo-poll"
+        guard threadPolls[pollID] == nil else { return }
+        let poll = KodePollWire(
+            id: pollID,
+            question: "Bu hafta sonu piknik?",
+            options: [
+                KodePollOption(id: "evet", text: "Evet"),
+                KodePollOption(id: "hayir", text: "Hayır"),
+            ]
+        )
+        let now = Date()
+        threadPolls[pollID] = KodePollState(
+            poll: poll,
+            threadID: thread,
+            creatorID: kodeID,
+            createdAt: now.addingTimeInterval(-190),
+            expiresAt: now.addingTimeInterval(20 * 3600),
+            votes: ["demo-mert": ["evet"], "demo-ece": ["evet"], "demo-deniz": ["hayir"]]
+        )
+        if !messages.contains(where: { $0.id == pollID }) {
+            let meta = GroupSenderMeta(senderID: kodeID, senderName: AlanKodi.botName, alanKodi: true)
+            messages.append(ChatMessage(
+                id: pollID,
+                contactID: thread,
+                kind: .text,
+                text: poll.fallbackText(),
+                audioFile: nil, mediaFile: nil, outgoing: false,
+                createdAt: now.addingTimeInterval(-190),
+                expiresAt: now.addingTimeInterval(20 * 3600),
+                status: .delivered, replyTo: nil, reaction: nil, listened: true, collapsed: false,
+                payloadJSON: (try? JSONEncoder().encode(meta)).flatMap { String(data: $0, encoding: .utf8) }
+            ))
+        }
     }
 
     func seedAlanKodiScreenshotCards(alan: KodeAlan, thread: String, now: Date) {
