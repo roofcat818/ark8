@@ -1,6 +1,7 @@
 import type { Env } from "./env";
 
-export const ALAN_COVER_MAX_BYTES = 900_000;
+/** Sealed HQ covers pad a ≤700 KB JPEG into the 1 MB packet bucket (~1_048_604 bytes). */
+export const ALAN_COVER_MAX_BYTES = 1_200_000;
 export const ALAN_COVER_ID_RE = /^[A-Za-z0-9_-]{32,80}$/;
 
 export function alanCoverObjectKey(id: string): string {

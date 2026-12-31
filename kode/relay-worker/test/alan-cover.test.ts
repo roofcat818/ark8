@@ -34,7 +34,11 @@ describe("alan cover objects", () => {
     const short = await signedJson(idn, "/v1/alan/cover/put", { id: "alancoverobject0001", b: b64(new Uint8Array(32)) });
     expect(short.status).toBe(400);
 
-    const huge = new Uint8Array(900_001);
+    const paddedBucket = new Uint8Array(1_048_604);
+    paddedBucket[0] = 11;
+    expect((await signedJson(idn, "/v1/alan/cover/put", { id: "c".repeat(32), b: b64(paddedBucket) })).status).toBe(200);
+
+    const huge = new Uint8Array(1_200_001);
     const tooBig = await signedJson(idn, "/v1/alan/cover/put", { id: "b".repeat(32), b: b64(huge) });
     expect(tooBig.status).toBe(413);
 

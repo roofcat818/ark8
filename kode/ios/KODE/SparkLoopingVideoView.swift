@@ -3,8 +3,9 @@ import SwiftUI
 import UIKit
 
 /// Caps simultaneous Spark pose/cover players so long lists stay on stills.
+/// A profile card needs two slots at once: the cover and the round avatar pose.
 enum SparkVideoBudget {
-    static let maxPlayers = 2
+    static let maxPlayers = 4
     private static var holders: [ObjectIdentifier] = []
 
     static func acquire(_ id: ObjectIdentifier) -> Bool {
@@ -19,7 +20,15 @@ enum SparkVideoBudget {
     }
 }
 
+/// Shared cover geometry. H.264 profile covers are exported at 1200×676.
+enum SparkCoverMetrics {
+    static let pixelWidth: CGFloat = 1200
+    static let pixelHeight: CGFloat = 676
+    static var aspectRatio: CGFloat { pixelWidth / pixelHeight }
+}
+
 /// Muted looping Spark art. Never touches the audio session, so calls and music keep their route.
+/// Playback follows the in-app motion setting (`animated`). System Reduce Motion does not override that switch.
 struct SparkLoopingVideoView: View {
     var videoName: String
     var stillAsset: String
@@ -27,14 +36,13 @@ struct SparkLoopingVideoView: View {
     var animated: Bool = true
 
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var visible = false
+    @State private var visible = true
     @State private var holdsSlot = false
     @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
     @State private var token = SparkVideoToken()
 
     private var motionAllowed: Bool {
-        animated && !reduceMotion && !lowPower && scenePhase == .active
+        animated && !lowPower && scenePhase == .active
     }
 
     private var shouldPlay: Bool {
@@ -46,8 +54,10 @@ struct SparkLoopingVideoView: View {
             still
             if shouldPlay, SparkVideoLocator.url(for: videoName) != nil {
                 SparkPlayerLayerView(videoName: videoName, playing: shouldPlay, circular: circular)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .modifier(SparkVideoClip(circular: circular))
         .allowsHitTesting(false)
         .background(
@@ -56,7 +66,10 @@ struct SparkLoopingVideoView: View {
             }
         )
         .onPreferenceChange(SparkVideoVisibleKey.self) { visible = $0 }
-        .onAppear { refreshSlot() }
+        .onAppear {
+            visible = true
+            refreshSlot()
+        }
         .onDisappear {
             visible = false
             releaseSlot()
@@ -66,16 +79,14 @@ struct SparkLoopingVideoView: View {
         .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
             lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.reduceMotionStatusDidChangeNotification)) { _ in
-            refreshSlot()
-        }
     }
 
     private var still: some View {
         Image(stillAsset)
             .resizable()
             .interpolation(.high)
-            .aspectRatio(contentMode: circular ? .fill : .fill)
+            .aspectRatio(contentMode: circular ? .fill : .fit)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func refreshSlot() {
@@ -117,7 +128,7 @@ private struct SparkVideoClip: ViewModifier {
 }
 
 private struct SparkVideoVisibleKey: PreferenceKey {
-    static var defaultValue = false
+    static var defaultValue = true
     static func reduce(value: inout Bool, nextValue: () -> Bool) {
         value = nextValue()
     }
@@ -138,7 +149,7 @@ private struct SparkPlayerLayerView: UIViewRepresentable {
     func makeUIView(context: Context) -> SparkPlayerUIView {
         let view = SparkPlayerUIView()
         view.isUserInteractionEnabled = false
-        view.playerLayer.videoGravity = .resizeAspectFill
+        view.playerLayer.videoGravity = circular ? .resizeAspectFill : .resizeAspect
         view.backgroundColor = .clear
         context.coordinator.attach(videoName: videoName, to: view)
         context.coordinator.setPlaying(playing)
@@ -146,7 +157,7 @@ private struct SparkPlayerLayerView: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: SparkPlayerUIView, context: Context) {
-        uiView.playerLayer.videoGravity = .resizeAspectFill
+        uiView.playerLayer.videoGravity = circular ? .resizeAspectFill : .resizeAspect
         context.coordinator.attach(videoName: videoName, to: uiView)
         context.coordinator.setPlaying(playing)
     }
@@ -173,7 +184,7 @@ private struct SparkPlayerLayerView: UIViewRepresentable {
             queue.isMuted = true
             queue.volume = 0
             queue.preventsDisplaySleepDuringVideoPlayback = false
-            queue.automaticallyWaitsToMinimizeStalling = true
+            queue.automaticallyWaitsToMinimizeStalling = false
             looper = AVPlayerLooper(player: queue, templateItem: item)
             player = queue
             view.playerLayer.player = queue
@@ -184,7 +195,7 @@ private struct SparkPlayerLayerView: UIViewRepresentable {
             player.isMuted = true
             player.volume = 0
             if playing {
-                player.play()
+                player.playImmediately(atRate: 1)
             } else {
                 player.pause()
             }

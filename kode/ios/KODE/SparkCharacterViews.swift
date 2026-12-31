@@ -1694,6 +1694,21 @@ struct SparkProfileCoverView: View {
     var fit: Bool = false
 
     var body: some View {
+        Color.clear
+            .aspectRatio(SparkCoverMetrics.aspectRatio, contentMode: .fit)
+            .overlay {
+                GeometryReader { geo in
+                    coverBody(height: geo.size.height)
+                        .frame(width: geo.size.width, height: geo.size.height)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .clipped()
+            .allowsHitTesting(false)
+    }
+
+    @ViewBuilder
+    private func coverBody(height: CGFloat) -> some View {
         if let video = style.videoResource {
             SparkLoopingVideoView(
                 videoName: video,
@@ -1701,9 +1716,6 @@ struct SparkProfileCoverView: View {
                 circular: false,
                 animated: animated
             )
-            .frame(maxWidth: .infinity)
-            .frame(height: height)
-            .clipped()
             .overlay(alignment: .bottom) {
                 LinearGradient(
                     colors: [Color.clear, fadeToColor.opacity(0.55), fadeToColor],
@@ -1712,7 +1724,6 @@ struct SparkProfileCoverView: View {
                 )
                 .frame(height: height * 0.42)
             }
-            .allowsHitTesting(false)
         } else {
             switch style {
             case .kaptanHarbor:
@@ -1720,12 +1731,12 @@ struct SparkProfileCoverView: View {
             case .lopLagoon, .minderDusk, .sakalGrove:
                 OzelAnimatedProfileCoverView(style: style, height: height, animated: animated, fadeToColor: fadeToColor, fit: fit)
             default:
-                standardCoverBody
+                standardCoverBody(height: height)
             }
         }
     }
 
-    private var standardCoverBody: some View {
+    private func standardCoverBody(height: CGFloat) -> some View {
         let accent = style.character.primaryColor
         let secondary = style.character.secondaryColor
 
@@ -1738,9 +1749,9 @@ struct SparkProfileCoverView: View {
                 ZStack {
                     Image(style.assetName)
                         .resizable()
-                        .aspectRatio(contentMode: fit ? .fit : .fill)
+                        .aspectRatio(contentMode: .fit)
                         .sakalLife(style.assetName)
-                        .frame(width: geo.size.width + (fit ? 0 : 14), height: height + (fit ? 0 : 14))
+                        .frame(width: geo.size.width, height: height)
                         .offset(x: drift, y: -drift * 0.45)
                         .clipped()
 
@@ -1797,8 +1808,6 @@ struct SparkProfileCoverView: View {
                 .clipped()
             }
         }
-        .frame(height: height)
-        .clipped()
         .allowsHitTesting(false)
     }
 }

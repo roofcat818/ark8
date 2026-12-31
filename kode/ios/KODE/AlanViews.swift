@@ -2031,6 +2031,7 @@ struct AlanSettingsView: View {
                     coverJPEG = MediaSanitizer.alanCoverPreviewJPEG(from: cropped) ?? cropped
                     coverEdit = .replace(cropped)
                     coverCropItem = nil
+                    saveProfile()
                 } onCancel: {
                     coverCropItem = nil
                 }
@@ -2290,7 +2291,12 @@ extension AlanSettingsView {
                     }
                     .buttonStyle(KODEPillButtonStyle(role: .primary))
                     if coverJPEG != nil {
-                        Button(role: .destructive) { coverJPEG = nil; coverSourceJPEG = nil; coverEdit = .remove } label: {
+                        Button(role: .destructive) {
+                            coverJPEG = nil
+                            coverSourceJPEG = nil
+                            coverEdit = .remove
+                            saveProfile()
+                        } label: {
                             Label("Kapağı sil", systemImage: "trash")
                                 .frame(maxWidth: .infinity)
                         }

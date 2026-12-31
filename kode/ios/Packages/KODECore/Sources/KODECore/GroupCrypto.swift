@@ -52,7 +52,13 @@ public enum GroupCrypto {
 
     public static func seal(_ plain: Data, groupKey: Data) throws -> Data {
         let padded = try PacketPadding.pad(plain)
-        let box = try AES.GCM.seal(padded, using: SymmetricKey(data: groupKey))
+        return try sealRaw(padded, groupKey: groupKey)
+    }
+
+    /// AES-GCM without packet-bucket padding. Used for Alan cover objects stored in R2,
+    /// where a 700 KB JPEG would otherwise pad to 1 MB and miss the upload limit.
+    public static func sealRaw(_ plain: Data, groupKey: Data) throws -> Data {
+        let box = try AES.GCM.seal(plain, using: SymmetricKey(data: groupKey))
         guard let combined = box.combined else { throw KODECryptoError.decryptFailed }
         return combined
     }

@@ -566,6 +566,13 @@ extension AppModel {
             alanlar[idx].coverJPEG = nil
             alanlar[idx].coverObjectID = nil
         }
+        if case .replace(let source) = coverEdit {
+            alanlar[idx].coverJPEG = MediaSanitizer.alanCoverPreviewJPEG(from: source) ?? previousPreview
+            if let previousCoverID {
+                alanCoverHQ.removeValue(forKey: previousCoverID)
+                alanCoverImages.removeValue(forKey: previousCoverID)
+            }
+        }
         alanlar[idx].iconFrameStyle = nil
         _ = iconFrameStyle
         let previousCard = alanlar[idx].inviteCardStyle
@@ -604,8 +611,13 @@ extension AppModel {
             syncAlanCard(alanlar[live])
         case .replace(let source):
             guard let hq = MediaSanitizer.alanCoverHQJPEG(from: source),
-                  let sealed = try? GroupCrypto.seal(hq, groupKey: alan.key) else {
+                  let sealed = try? GroupCrypto.sealRaw(hq, groupKey: alan.key) else {
                 if alanCoverSaveGeneration[alan.id] == generation {
+                    if let live = alanlar.firstIndex(where: { $0.id == alan.id }) {
+                        alanlar[live].coverJPEG = previousPreview
+                        alanlar[live].coverObjectID = previousID
+                        persist()
+                    }
                     toast = "Kapak yüklenemedi. Eski kapak duruyor, yeniden deneyin."
                 }
                 return
@@ -617,6 +629,12 @@ extension AppModel {
                 return
             }
             guard uploaded, let live = alanlar.firstIndex(where: { $0.id == alan.id }) else {
+                if alanCoverSaveGeneration[alan.id] == generation,
+                   let live = alanlar.firstIndex(where: { $0.id == alan.id }) {
+                    alanlar[live].coverJPEG = previousPreview
+                    alanlar[live].coverObjectID = previousID
+                    persist()
+                }
                 toast = "Kapak yüklenemedi. Eski kapak duruyor, yeniden deneyin."
                 return
             }
