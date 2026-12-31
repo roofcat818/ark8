@@ -43,6 +43,8 @@ import {
   normalizeEventId,
   normalizePushPrefs,
   normalizePushToken,
+  normalizePreviewCipher,
+  normalizePreviewField,
   normalizeThreadId,
   normalizeVoipToken,
   sendAlertPush,
@@ -62,10 +64,13 @@ import { mintTurnCredentials } from "./turn";
 import { appleAppSiteAssociation, landingPage } from "./landing";
 import { normalizeUsername } from "./accounts";
 import { decodeBackupBlob, deleteVaultBackup, getVaultBackup, putVaultBackup } from "./vaultbackup";
+import { ChatLogV1 } from "./chatlog";
+import { chatHistoryEnabled, deleteAccountChats, handleChat } from "./chat";
 
 export class RelayHubV4 extends RelayHubV3 {}
 export class CallRosterV4 extends CallRosterV3 {}
 export class AccountDirectoryV2 extends AccountDirectory {}
+export { ChatLogV1 };
 
 const ipBuckets = new TokenBucket(8, 240);
 const identityBuckets = new TokenBucket(6, 180);
@@ -218,7 +223,8 @@ export default {
     const isAccount = request.method === "POST" && (path === "/v1/account/lookup" || path === "/v1/account/password" || path === "/v1/account/delete" || path === "/v1/account/privacy" || path === "/v1/account/backup/put" || path === "/v1/account/backup/get" || path === "/v1/account/backup/delete");
     const isVoip = request.method === "POST" && (path === "/v1/voip/register" || path === "/v1/voip/wake");
     const isPush = request.method === "POST" && PUSH_PATHS.has(path);
-    if (!isHub && !isTurn && !isKlipyKey && !isSfu && !isFeed && !isAlanCover && !isWorld && !isAccount && !isVoip && !isPush) {
+    const isChat = request.method === "POST" && path.startsWith("/v1/chat/");
+    if (!isHub && !isTurn && !isKlipyKey && !isSfu && !isFeed && !isAlanCover && !isWorld && !isAccount && !isVoip && !isPush && !isChat) {
       return new Response(null, { status: 404, headers: { "cache-control": "no-store" } });
     }
 
@@ -278,6 +284,11 @@ export default {
     if (isPush) {
       if (!(await allowIdentity(env, auth.identity))) return json(429, { ok: false, c: "rate_limited" });
       return handlePush(path, body, env, auth.identity, request);
+    }
+
+    if (isChat) {
+      if (!(await allowIdentity(env, auth.identity))) return json(429, { ok: false, c: "rate_limited" });
+      return handleChat(request, path, body, env, auth.identity);
     }
 
     if (isAccount) {
@@ -354,6 +365,9 @@ export default {
             headers: { "content-type": "application/json", "x-kode-identity": auth.identity },
             body: JSON.stringify({ identity: auth.identity }),
           });
+          if (chatHistoryEnabled(env)) {
+            await deleteAccountChats(env, auth.identity);
+          }
         } catch {
           // Account row is already gone. A hub purge failure must not turn that into a 404 on retry.
         }
@@ -789,6 +803,13 @@ async function handlePush(
     kind: rawKind,
     eventId,
     threadId,
+    previewCipher: normalizePreviewCipher(body.previewCipher),
+    conversation: normalizePreviewField(body.conversation),
+    targetType: normalizePreviewField(body.targetType),
+    contactID: normalizePreviewField(body.contactID),
+    groupID: normalizePreviewField(body.groupID),
+    alanID: normalizePreviewField(body.alanID),
+    roomID: normalizePreviewField(body.roomID),
   });
   return jsonBody(200, { ok: true, ...result });
 }
@@ -802,6 +823,13 @@ async function dispatchAlertPush(
     kind: PushKind;
     eventId?: string;
     threadId?: string;
+    previewCipher?: string;
+    conversation?: string;
+    targetType?: string;
+    contactID?: string;
+    groupID?: string;
+    alanID?: string;
+    roomID?: string;
   },
 ): Promise<{ sent: number; skipped: number; c?: string }> {
   if (!apnsConfigured(env)) {
@@ -882,6 +910,14 @@ async function dispatchAlertPush(
         const res = await sendAlertPush(env, target.token, {
           kind: input.kind,
           eventId: input.eventId,
+          threadId: input.threadId,
+          previewCipher: input.previewCipher,
+          conversation: input.conversation,
+          targetType: input.targetType,
+          contactID: input.contactID,
+          groupID: input.groupID,
+          alanID: input.alanID,
+          roomID: input.roomID,
         });
         if (!res.ok && res.invalidToken) {
           await accountFetch(env, request, "/apns/delete", jsonBytes({ identity: target.identity }), input.sender).catch(
@@ -1267,6 +1303,7 @@ function bodyLimit(path: string, method: string): number {
   if (path === "/v1/call-audio" && method === "POST") return CALL_AUDIO_MAX_BYTES;
   if (path === "/v1/call-signal" && method === "POST") return CALL_SIGNAL_MAX_BYTES;
   if (path.startsWith("/v1/sfu/")) return SFU_JSON_MAX_BYTES;
+  if (path === "/v1/chat/attach/put") return 11_000_000;
   return MAX_JSON_BYTES;
 }
 

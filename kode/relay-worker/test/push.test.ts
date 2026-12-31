@@ -158,16 +158,63 @@ describe("sendAlertPush APNs wire format", () => {
       expect(headers["apns-priority"]).toBe("10");
       expect(headers["apns-collapse-id"]).toBe("evt-42");
       expect(headers.authorization?.startsWith("bearer ")).toBe(true);
-      const sentBody = JSON.parse(String(calls[0]?.init?.body)) as { aps: { alert: { title: string; body: string }; sound: string; "content-available"?: number }; kodeKind: string };
+      const sentBody = JSON.parse(String(calls[0]?.init?.body)) as { aps: { alert: { title: string; body: string }; sound: string; "content-available"?: number; "mutable-content"?: number }; kodeKind: string };
       expect(sentBody.aps.alert.title).toBe("KODE");
       expect(sentBody.aps.alert.body).toContain("Lightning");
       expect(sentBody.aps.sound).toBe("default");
       expect(sentBody.aps["content-available"]).toBe(1);
+      expect(sentBody.aps["mutable-content"]).toBeUndefined();
       expect(sentBody.kodeKind).toBe("nudge");
 
       const gone = await sendAlertPush(fakeEnv, token, { kind: "dm" });
       expect(gone.ok).toBe(false);
       if (!gone.ok) expect(gone.invalidToken).toBe(true);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it("forwards a sealed preview and asks the notification extension to rewrite the banner", async () => {
+    const pair = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])) as CryptoKeyPair;
+    const pkcs8 = new Uint8Array((await crypto.subtle.exportKey("pkcs8", pair.privateKey)) as ArrayBuffer);
+    const pem = `-----BEGIN PRIVATE KEY-----\n${btoa(String.fromCharCode(...pkcs8))}\n-----END PRIVATE KEY-----`;
+    const fakeEnv = {
+      APNS_KEY_ID: "4P3XWV3KU9",
+      APNS_TEAM_ID: "R2LHCCP78B",
+      APNS_P8: pem,
+      APNS_HOST: "https://api.push.apple.com",
+    } as unknown as Env;
+
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      calls.push({ url: String(input), init });
+      return new Response(null, { status: 200 });
+    });
+
+    try {
+      const cipher = "c2VhbGVkLXByZXZpZXctY2lwaGVyLWJsb2I";
+      const ok = await sendAlertPush(fakeEnv, "ef".repeat(32), {
+        kind: "dm",
+        eventId: "msg-9",
+        previewCipher: cipher,
+        conversation: "d:aa_bb",
+        targetType: "dm",
+        contactID: "KODE-AAAA-BBBB",
+        threadId: "dm:KODE-AAAA-BBBB",
+      });
+      expect(ok).toEqual({ ok: true });
+      const sentBody = JSON.parse(String(calls[0]?.init?.body)) as {
+        aps: { alert: { title: string; body: string }; "mutable-content"?: number };
+        kodeCipher?: string;
+        kodeConversation?: string;
+        kodeKind: string;
+      };
+      expect(sentBody.aps["mutable-content"]).toBe(1);
+      expect(sentBody.aps.alert.body).toBe("Yeni mesajın var");
+      expect(sentBody.kodeCipher).toBe(cipher);
+      expect(sentBody.kodeConversation).toBe("d:aa_bb");
+      expect(JSON.stringify(sentBody)).not.toContain("selam");
+      expect(sentBody.kodeKind).toBe("dm");
     } finally {
       fetchSpy.mockRestore();
     }

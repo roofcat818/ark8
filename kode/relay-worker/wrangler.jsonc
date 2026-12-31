@@ -18,6 +18,10 @@
       {
         "name": "ACCOUNTS",
         "class_name": "AccountDirectoryV2"
+      },
+      {
+        "name": "CHAT_LOG",
+        "class_name": "ChatLogV1"
       }
     ]
   },
@@ -45,6 +49,10 @@
     {
       "tag": "v6-delete-v3",
       "deleted_classes": ["RelayHubV3", "CallRosterV3", "AccountDirectory"]
+    },
+    {
+      "tag": "v7-chat-log",
+      "new_sqlite_classes": ["ChatLogV1"]
     }
   ],
   "ratelimits": [
@@ -78,6 +86,10 @@
     {
       "binding": "FEED_BUCKET",
       "bucket_name": "kode-feed"
+    },
+    {
+      "binding": "CHAT_BUCKET",
+      "bucket_name": "kode-chat"
     }
   ],
   "vars": {

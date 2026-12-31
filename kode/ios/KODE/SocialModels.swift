@@ -18,7 +18,7 @@ struct KodeGroup: Identifiable, Codable, Equatable {
     var key: Data
     var members: [GroupMember]
     var createdAt: Date
-    var retention: ConversationRetention = .hours24
+    var retention: ConversationRetention = .forever
     var shareHistory: Bool = true
     var configEpoch: UInt64 = 0
     var inviteCode: String = ""
@@ -36,7 +36,7 @@ struct KodeGroup: Identifiable, Codable, Equatable {
         case id, name, key, members, createdAt, retention, shareHistory, configEpoch, inviteCode, inviteExpiresAt, archived
     }
 
-    init(id: String, name: String, key: Data, members: [GroupMember], createdAt: Date, retention: ConversationRetention = .hours24, shareHistory: Bool = true, configEpoch: UInt64 = 0, inviteCode: String = "", inviteExpiresAt: Date? = nil) {
+    init(id: String, name: String, key: Data, members: [GroupMember], createdAt: Date, retention: ConversationRetention = .forever, shareHistory: Bool = true, configEpoch: UInt64 = 0, inviteCode: String = "", inviteExpiresAt: Date? = nil) {
         self.id = id
         self.name = name
         self.key = key
@@ -56,7 +56,7 @@ struct KodeGroup: Identifiable, Codable, Equatable {
         key = try c.decode(Data.self, forKey: .key)
         members = try c.decode([GroupMember].self, forKey: .members)
         createdAt = try c.decode(Date.self, forKey: .createdAt)
-        retention = try c.decodeIfPresent(ConversationRetention.self, forKey: .retention) ?? .hours24
+        retention = try c.decodeIfPresent(ConversationRetention.self, forKey: .retention) ?? .forever
         shareHistory = try c.decodeIfPresent(Bool.self, forKey: .shareHistory) ?? true
         configEpoch = try c.decodeIfPresent(UInt64.self, forKey: .configEpoch) ?? 0
         inviteCode = try c.decodeIfPresent(String.self, forKey: .inviteCode) ?? ""
@@ -84,7 +84,7 @@ struct KodeAlanRoom: Identifiable, Codable, Equatable {
     var id: String
     var name: String
     var kind: String = "text"
-    var retention: ConversationRetention = .hours24
+    var retention: ConversationRetention = .forever
     var shareHistory: Bool = true
     var configEpoch: UInt64 = 0
     var joinedAt: Date = Date()
@@ -95,7 +95,7 @@ struct KodeAlanRoom: Identifiable, Codable, Equatable {
         case id, name, kind, retention, shareHistory, configEpoch, joinedAt
     }
 
-    init(id: String, name: String, kind: String = "text", retention: ConversationRetention = .hours24, shareHistory: Bool = true, configEpoch: UInt64 = 0, joinedAt: Date = Date()) {
+    init(id: String, name: String, kind: String = "text", retention: ConversationRetention = .forever, shareHistory: Bool = true, configEpoch: UInt64 = 0, joinedAt: Date = Date()) {
         self.id = id
         self.name = name
         self.kind = kind
@@ -110,7 +110,7 @@ struct KodeAlanRoom: Identifiable, Codable, Equatable {
         id = try c.decode(String.self, forKey: .id)
         name = try c.decode(String.self, forKey: .name)
         kind = try c.decodeIfPresent(String.self, forKey: .kind) ?? "text"
-        retention = try c.decodeIfPresent(ConversationRetention.self, forKey: .retention) ?? .hours24
+        retention = try c.decodeIfPresent(ConversationRetention.self, forKey: .retention) ?? .forever
         shareHistory = try c.decodeIfPresent(Bool.self, forKey: .shareHistory) ?? true
         configEpoch = try c.decodeIfPresent(UInt64.self, forKey: .configEpoch) ?? 0
         joinedAt = try c.decodeIfPresent(Date.self, forKey: .joinedAt) ?? Date()

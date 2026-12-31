@@ -296,6 +296,15 @@ struct ChatScreen: View {
     private var threadStack: some View {
         let thread = visibleThread
         return LazyVStack(spacing: 4) {
+            if model.chatHistoryHasOlder(contact.id) {
+                Button("Daha eski mesajlar") {
+                    model.loadOlderChatHistory(threadID: contact.id)
+                }
+                .font(KODEType.caption.weight(.semibold))
+                .foregroundStyle(model.palette.accent)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
+            }
             ForEach(Array(thread.enumerated()), id: \.element.id) { index, message in
                 if ChatTimeline.showsDivider(in: thread, at: index) {
                     timeDivider(message.createdAt)

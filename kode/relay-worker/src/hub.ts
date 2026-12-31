@@ -384,6 +384,39 @@ export class RelayHubV3 extends DurableObject<Env> {
     if (request.method === "POST" && path === "/v1/circle/sync") {
       return this.syncCircles(request);
     }
+    if (request.method === "POST" && path === "/internal/circle-members") {
+      const body = await readJson(request);
+      const id = typeof body?.id === "string" ? body.id : "";
+      const circle = this.circles.get(id);
+      if (!circle) return json(404, { ok: false, c: "not_found" });
+      return json(200, {
+        ok: true,
+        kind: circle.kind,
+        owner: circle.owner,
+        members: circle.members,
+        roles: circle.roles ?? {},
+      });
+    }
+    if (request.method === "POST" && path === "/internal/chat-fanout") {
+      const body = await readJson(request);
+      const identities = Array.isArray(body?.identities)
+        ? body.identities.filter((item): item is string => typeof item === "string")
+        : [];
+      const event = body?.event && typeof body.event === "object" ? (body.event as Record<string, unknown>) : null;
+      if (!event || event.t !== "chat") return json(400, { ok: false, c: "bad_fanout" });
+      const wanted = new Set(identities);
+      const message: ServerMessage = {
+        t: "chat",
+        conversation: typeof event.conversation === "string" ? event.conversation : "",
+        op: typeof event.op === "string" ? event.op : "",
+        id: typeof event.id === "string" ? event.id : null,
+      };
+      for (const socket of this.ctx.getWebSockets()) {
+        const attached = this.readAttach(socket)?.identity;
+        if (attached && wanted.has(attached)) this.send(socket, message);
+      }
+      return json(200, { ok: true });
+    }
     if (request.method === "POST" && path === "/v1/circle/cascade") {
       const identity = (request.headers.get("x-kode-identity") ?? "").toLowerCase();
       await this.cascadeIdentity(identity);

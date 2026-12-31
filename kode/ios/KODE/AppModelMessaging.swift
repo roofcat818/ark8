@@ -154,7 +154,7 @@ extension AppModel {
                 mediaFile: nil,
                 outgoing: false,
                 createdAt: now,
-                expiresAt: AutoDestructEngine.expiry(createdAt: now, interval: settings.defaultDestruct),
+                expiresAt: ConversationRetentionPolicy.persistentChatExpiry(),
                 status: .delivered,
                 replyTo: nil,
                 reaction: nil,
@@ -223,7 +223,7 @@ extension AppModel {
             mediaFile: nil,
             outgoing: true,
             createdAt: now,
-            expiresAt: AutoDestructEngine.expiry(createdAt: now, interval: settings.defaultDestruct),
+            expiresAt: ConversationRetentionPolicy.persistentChatExpiry(),
             status: .sending,
             replyTo: replyTo,
             reaction: nil,
@@ -238,6 +238,14 @@ extension AppModel {
         let sendStarted = Date()
         let body = payloadJSON.flatMap { Data($0.utf8) } ?? Data(trimmed.utf8)
         transmit(kind: .text, body: body, to: contact, replyTo: replyTo, messageID: message.id, suppressPush: suppressPush)
+        publishChatHistory(
+            threadID: contact.id,
+            messageID: message.id,
+            kind: ChatHistoryRecordKind.message,
+            text: trimmed,
+            senderName: profile.displayName.isEmpty ? kodeID : profile.displayName,
+            replyTo: replyTo
+        )
         DeliveryMetrics.mark("ui-send-text", startedAt: sendStarted, detail: relay.transportName)
         sendActivity(.idle, to: contact)
         if contact.isDemo {
@@ -263,7 +271,7 @@ extension AppModel {
             mediaFile: nil,
             outgoing: true,
             createdAt: now,
-            expiresAt: AutoDestructEngine.expiry(createdAt: now, interval: settings.defaultDestruct),
+            expiresAt: ConversationRetentionPolicy.persistentChatExpiry(),
             status: .sending,
             replyTo: replyTo,
             reaction: nil,
@@ -323,7 +331,7 @@ extension AppModel {
                 mediaFile: nil,
                 outgoing: true,
                 createdAt: now,
-                expiresAt: AutoDestructEngine.expiry(createdAt: now, interval: settings.defaultDestruct),
+                expiresAt: ConversationRetentionPolicy.persistentChatExpiry(),
                 status: .sending,
                 replyTo: nil,
                 reaction: nil,
@@ -360,7 +368,7 @@ extension AppModel {
             mediaFile: name,
             outgoing: true,
             createdAt: now,
-            expiresAt: AutoDestructEngine.expiry(createdAt: now, interval: settings.defaultDestruct),
+            expiresAt: ConversationRetentionPolicy.persistentChatExpiry(),
             status: .sending,
             replyTo: replyTo,
             reaction: nil,
@@ -455,7 +463,7 @@ extension AppModel {
             mediaFile: name,
             outgoing: true,
             createdAt: now,
-            expiresAt: AutoDestructEngine.expiry(createdAt: now, interval: settings.defaultDestruct),
+            expiresAt: ConversationRetentionPolicy.persistentChatExpiry(),
             status: .sending,
             replyTo: nil,
             reaction: nil,
@@ -616,6 +624,15 @@ extension AppModel {
         if let data = try? JSONEncoder().encode(signal) {
             transmit(kind: .reaction, body: data, to: contact, replyTo: nil, messageID: nil)
         }
+        publishChatHistory(
+            threadID: message.contactID,
+            messageID: "\(message.id):react:\(kodeID)",
+            kind: ChatHistoryRecordKind.reaction,
+            text: emoji,
+            senderName: profile.displayName.isEmpty ? kodeID : profile.displayName,
+            targetID: message.id,
+            reaction: emoji
+        )
     }
 
     func quotedPreview(for message: ChatMessage) -> String? {
@@ -734,6 +751,7 @@ extension AppModel {
         } else if message.contactID.hasPrefix("g:") || message.contactID.hasPrefix("a:") {
             reactOrEditThread(message, text: trimmed, kind: "edit")
         }
+        publishChatHistoryEdit(threadID: message.contactID, messageID: message.id, text: trimmed)
     }
 
     func deleteMessageLocal(_ message: ChatMessage) {
@@ -750,6 +768,7 @@ extension AppModel {
             reactOrEditThread(message, text: message.id, kind: "delete")
         }
         tombstone(message.id, contactID: message.contactID)
+        publishChatHistoryDelete(threadID: message.contactID, messageID: message.id)
     }
 
     func applyControl(_ control: MessageControl.Body, contactID: String) {
@@ -868,7 +887,7 @@ extension AppModel {
                 mediaFile: name,
                 outgoing: false,
                 createdAt: now,
-                expiresAt: AutoDestructEngine.expiry(createdAt: now, interval: settings.defaultDestruct),
+                expiresAt: ConversationRetentionPolicy.persistentChatExpiry(),
                 status: .delivered,
                 replyTo: nil,
                 reaction: nil,
@@ -1044,7 +1063,7 @@ extension AppModel {
                 mediaFile: nil,
                 outgoing: true,
                 createdAt: now,
-                expiresAt: AutoDestructEngine.expiry(createdAt: now, interval: settings.defaultDestruct),
+                expiresAt: ConversationRetentionPolicy.persistentChatExpiry(),
                 status: .delivered,
                 replyTo: nil,
                 reaction: nil,

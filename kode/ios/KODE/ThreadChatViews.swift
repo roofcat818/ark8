@@ -85,6 +85,14 @@ struct ThreadChatScreen: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: KODESpace.sm) {
+                        if model.chatHistoryHasOlder(threadID) {
+                            Button("Daha eski mesajlar") {
+                                model.loadOlderChatHistory(threadID: threadID)
+                            }
+                            .font(KODEType.caption.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                        }
                         if visibleMessages.isEmpty {
                             KODEEmptyState(
                                 icon: "bubble.left.and.bubble.right",
@@ -659,7 +667,7 @@ struct ThreadSettingsSheet: View {
                             selected = item
                         } label: {
                             HStack {
-                                Text(item == .hours24 ? "24 saat (varsayılan)" : item.turkishLabel)
+                                Text(item == .forever ? "Silinmesin (varsayılan)" : item.turkishLabel)
                                 Spacer()
                                 if selected == item { Image(systemName: "checkmark") }
                             }
@@ -667,7 +675,7 @@ struct ThreadSettingsSheet: View {
                     }
                 }
                 Toggle("Yeni üyeler eski mesajları görebilsin", isOn: $share)
-                Text("Sunucu mesajları en fazla 24 saat taşır, geçmiş yalnızca telefonlarda durur.")
+                Text("Mesajlar şifreli olarak sunucuda kalır ve üyelerin cihazlarına eşitlenir.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Section("Üyeler") {

@@ -30,7 +30,8 @@ export type ServerMessage =
   | { t: "call.audio"; room: string; seq: number; kind: string; b: string; from: string }
   | { t: "call.signal"; room: string; seq: number; b: string; from: string }
   | { t: "presence"; state: string }
-  | { t: "circle"; event: string; id: string; kind: string; member?: string };
+  | { t: "circle"; event: string; id: string; kind: string; member?: string }
+  | { t: "chat"; conversation: string; op: string; id: string | null };
 
 const CALL_KINDS = new Set(["audio", "video", "video_off", "hangup", "decline"]);
 const PRESENCE = new Set(["online", "available", "busy", "invisible", "offline"]);

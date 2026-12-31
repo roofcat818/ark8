@@ -310,7 +310,7 @@ struct DestructSettings: View {
                     }
                     .padding(14)
                 }
-                settingsFooter("Doğrudan sohbetlerde üst sınır 24 saattir.")
+                settingsFooter("Sohbetler sunucuda şifreli durur ve silinene kadar kalır. Arama kaydı ayrı kural kullanır.")
                 KODEGroupedCard(title: "Kurallar") {
                     Toggle("Doğrulanmamış davetleri alma", isOn: bind(\.blockUnknownInvites)).padding(14)
                     KODEHairline()
