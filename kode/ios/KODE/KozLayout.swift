@@ -101,9 +101,7 @@ struct KozStickyHeader<Header: View>: ViewModifier {
                 header(tracker.scrolled)
                     .frame(maxWidth: .infinity)
                     .background {
-                        Rectangle()
-                            .fill(.ultraThinMaterial)
-                            .overlay(Koz.ink.opacity(0.55))
+                        Koz.surface
                             .overlay(alignment: .bottom) { Rectangle().fill(Koz.line.opacity(0.5)).frame(height: 0.5) }
                             .opacity(tracker.scrolled ? 1 : 0)
                     }

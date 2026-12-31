@@ -73,9 +73,10 @@ struct BasicProfileFrameAvatar<Content: View>: View {
     @ViewBuilder var content: () -> Content
 
     var body: some View {
-        let avatar = SparkFrameMetrics.avatarSide(canvas: size)
-        let wellW = size * SparkFrameMetrics.wellWidth
-        let wellH = size * SparkFrameMetrics.wellHeight
+        let avatar = size
+        let canvas = SparkFrameMetrics.canvasSide(avatar: size)
+        let wellW = canvas * SparkFrameMetrics.wellWidth
+        let wellH = canvas * SparkFrameMetrics.wellHeight
         ZStack {
             content()
                 .frame(width: avatar, height: avatar)
@@ -84,16 +85,16 @@ struct BasicProfileFrameAvatar<Content: View>: View {
                 .resizable()
                 .interpolation(.high)
                 .scaledToFit()
-                .frame(width: size, height: size)
+                .frame(width: canvas, height: canvas)
             Text("\(level)")
                 .font(.system(size: max(7, wellH * 0.78), weight: .heavy, design: .rounded))
                 .foregroundStyle(Color(hex: "FFF6DE"))
                 .minimumScaleFactor(0.45)
                 .lineLimit(1)
                 .frame(width: wellW, height: wellH)
-                .position(x: size * 0.5, y: size * SparkFrameMetrics.wellCenterY)
+                .position(x: canvas * 0.5, y: canvas * SparkFrameMetrics.wellCenterY)
         }
-        .frame(width: size, height: size)
+        .frame(width: canvas, height: canvas)
         .allowsHitTesting(false)
         .accessibilityLabel("Seviye \(level)")
         .opacity(animated ? 1 : 1)
@@ -417,9 +418,9 @@ struct SettingsHubView: View {
                                     animated: motionAllowed
                                 ) {
                                     if model.profile.avatarPreset == .spark {
-                                        ProfileAvatarView(size: SparkFrameMetrics.avatarSide(canvas: 124))
+                                        ProfileAvatarView(size: 124)
                                     } else {
-                                        ProfilePhotoFace(personID: model.kodeID, name: model.ownFeedAuthorName(), size: SparkFrameMetrics.avatarSide(canvas: 124))
+                                        ProfilePhotoFace(personID: model.kodeID, name: model.ownFeedAuthorName(), size: 124)
                                     }
                                 }
                             }
@@ -459,7 +460,7 @@ struct SettingsHubView: View {
                                 level: model.questState.level,
                                 animated: false
                             ) {
-                                ProfileAvatarView(size: SparkFrameMetrics.avatarSide(canvas: 96))
+                                ProfileAvatarView(size: 96)
                             }
                         }
                         .overlay(alignment: .topLeading) {

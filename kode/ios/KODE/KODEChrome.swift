@@ -82,7 +82,7 @@ private struct KODETabRootChromeBody<Content: View>: View {
             .background(KODESwipeBack())
             .safeAreaInset(edge: .top, spacing: 0) {
                 if !model.hidesTabBar {
-                    Color.clear.frame(height: topInset)
+                    Koz.surface.frame(height: topInset)
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {

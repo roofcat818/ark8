@@ -159,7 +159,8 @@ struct MistikProfileBadge: View {
     var paintedStyle: SparkFrameStyle? = nil
 
     var body: some View {
-        let avatar = SparkFrameMetrics.avatarSide(canvas: size)
+        let avatar = size
+        let canvas = SparkFrameMetrics.canvasSide(avatar: size)
         let index = pose ?? model.profile.ozelPose(for: .mistik)
         let resolved = SparkProfilePose.resolved(index, for: .mistik)
         let frame = paintedStyle ?? SparkFrameStyle.resolved(frameStyle.rawValue, for: .mistik)
@@ -176,9 +177,9 @@ struct MistikProfileBadge: View {
             } else {
                 MistikCharacterAvatar(size: avatar, animated: animated, interactive: interactive)
             }
-            SparkFrameArt(style: frame, canvas: size, level: level)
+            SparkFrameArt(style: frame, canvas: canvas, level: level)
         }
-        .frame(width: size, height: size)
+        .frame(width: canvas, height: canvas)
         .allowsHitTesting(interactive)
     }
 }

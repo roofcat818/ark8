@@ -16,6 +16,11 @@ enum SparkFrameMetrics {
         max(8, canvas * holeRatio)
     }
 
+    /// Callers pass the avatar circle. The painted frame canvas is larger so ornaments overflow that circle.
+    static func canvasSide(avatar: CGFloat) -> CGFloat {
+        max(12, avatar / holeRatio)
+    }
+
     /// PNG hole is 644/1024 of the canvas. A sleeve scaled to this canvas leaves a filled Tuş badge of `filled` fully visible.
     static let kaptanHoleRatio: CGFloat = 644.0 / 1024.0
 
@@ -178,7 +183,7 @@ struct SparkCharacterBadge: View {
             OzelProfileBadge(character: character, size: size, animated: animated, interactive: interactive, frameStyle: resolved, pose: ozelPose, level: level)
         }
         }
-        .frame(width: size, height: size)
+        .frame(width: SparkFrameMetrics.canvasSide(avatar: size), height: SparkFrameMetrics.canvasSide(avatar: size))
     }
 }
 
@@ -273,7 +278,8 @@ struct DumanProfileBadge: View {
     var level: Int? = nil
 
     var body: some View {
-        let avatar = SparkFrameMetrics.avatarSide(canvas: size)
+        let avatar = size
+        let canvas = SparkFrameMetrics.canvasSide(avatar: size)
         let index = pose ?? model.profile.ozelPose(for: .duman)
         let resolved = SparkProfilePose.resolved(index, for: .duman)
         ZStack {
@@ -289,9 +295,9 @@ struct DumanProfileBadge: View {
             } else {
                 DumanCharacterAvatar(size: avatar, animated: animated, interactive: interactive)
             }
-            DumanFrameRing(style: frameStyle, size: size, animated: animated, level: level)
+            DumanFrameRing(style: frameStyle, size: canvas, animated: animated, level: level)
         }
-        .frame(width: size, height: size)
+        .frame(width: canvas, height: canvas)
     }
 }
 
@@ -517,7 +523,8 @@ struct PeraProfileBadge: View {
     var level: Int? = nil
 
     var body: some View {
-        let avatar = SparkFrameMetrics.avatarSide(canvas: size)
+        let avatar = size
+        let canvas = SparkFrameMetrics.canvasSide(avatar: size)
         let index = pose ?? model.profile.ozelPose(for: .pera)
         let resolved = SparkProfilePose.resolved(index, for: .pera)
         ZStack {
@@ -536,9 +543,9 @@ struct PeraProfileBadge: View {
                     .scaledToFit()
                     .frame(width: avatar, height: avatar)
             }
-            PeraFrameRing(style: frameStyle, size: size, animated: animated, level: level)
+            PeraFrameRing(style: frameStyle, size: canvas, animated: animated, level: level)
         }
-        .frame(width: size, height: size)
+        .frame(width: canvas, height: canvas)
         .allowsHitTesting(interactive)
     }
 }
@@ -1919,7 +1926,7 @@ struct SparkHeroProfileAvatar: View {
     var level: Int? = nil
 
     var body: some View {
-        let stageSize = size + 36
+        let stageSize = SparkFrameMetrics.canvasSide(avatar: size) + 16
         let colors = character.accentColors
         let primary = character.primaryColor
         let secondary = character.secondaryColor
