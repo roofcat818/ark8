@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { Env } from "../src/env";
 import {
   SPARK_AVATAR_DUMAN_ITEM,
   SPARK_AVATAR_DUMAN_PRICE,
@@ -185,7 +186,7 @@ describe("Spark store purchases", () => {
 
   it("ignores unknown owned items already stored for an account", async () => {
     const { env } = await import("cloudflare:test");
-    const bucket = env.FEED_BUCKET;
+    const bucket = (env as unknown as Env).FEED_BUCKET;
     if (!bucket) return;
     const author = await makeIdentity();
     const authorHex = await identityHex(author.publicKey);
