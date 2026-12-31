@@ -176,10 +176,7 @@ struct SparkCharacterBadge: View {
             OzelProfileBadge(character: character, size: size, animated: animated, interactive: interactive, frameStyle: resolved, pose: ozelPose, level: level)
         }
         }
-        .frame(
-            width: resolved.kaptanSleeveBase == nil ? size : SparkFrameMetrics.kaptanSleeveCanvas(filled: size),
-            height: resolved.kaptanSleeveBase == nil ? size : SparkFrameMetrics.kaptanSleeveCanvas(filled: size)
-        )
+        .frame(width: size, height: size)
     }
 }
 
@@ -508,6 +505,7 @@ struct PeraCharacterAvatar: View {
 }
 
 struct PeraProfileBadge: View {
+    @EnvironmentObject var model: AppModel
     var size: CGFloat
     var animated: Bool = true
     var interactive: Bool = false
@@ -517,7 +515,7 @@ struct PeraProfileBadge: View {
 
     var body: some View {
         let avatar = SparkFrameMetrics.avatarSide(canvas: size)
-        let resolved = SparkProfilePose.resolved(pose, for: .pera)
+        let resolved = SparkProfilePose.resolved(pose ?? model.profile.ozelPose(for: .pera), for: .pera)
         ZStack {
             if let resolved, let video = resolved.videoResource {
                 SparkLoopingVideoView(
@@ -1174,7 +1172,7 @@ struct SparkCallStageView: View {
                 .frame(width: size * 1.15, height: size * 1.15)
             }
         case .kaptan:
-            KaptanProfileBadge(size: size, animated: !quiet, interactive: false, frameStyle: .kaptanPaperGold, showsSavedScene: true)
+            KaptanProfileBadge(size: size, animated: !quiet, interactive: false, frameStyle: .kaptanPaperGoldYeni, showsSavedScene: true)
         case .lop, .minder, .sakal:
             OzelCallStageView(character: character, size: size, quiet: quiet, ringing: ringing, settled: settled, pose: ozelPose, frameStyle: ozelFrame)
         }
@@ -1716,14 +1714,14 @@ struct SparkAlanInviteFrame: View {
 
     private var ornament: String {
         switch frameStyle ?? character?.defaultFrameStyle {
-        case .mistikPrismatic, .mistikAurora, .mistikSolarFlare: return "sparkle"
-        case .dumanEmber, .dumanSmoke, .dumanCabaretGold: return "flame.fill"
-        case .peraRibbon, .peraMirror, .peraPorcelain: return "seal.fill"
+        case .mistikPrismatic, .mistikAurora, .mistikSolarFlare, .mistikHamakRing: return "sparkle"
+        case .dumanEmber, .dumanSmoke, .dumanCabaretGold, .dumanCanavarRing: return "flame.fill"
+        case .peraRibbon, .peraMirror, .peraPorcelain, .peraSalincakRing: return "seal.fill"
         case .kaptanPaperGold, .kaptanPianoKeys, .kaptanMaestro,
-             .kaptanPaperGoldYeni, .kaptanPianoKeysYeni, .kaptanMaestroYeni: return "music.note"
-        case .lopTentacle, .lopBubble, .lopZigzag: return "circle.fill"
-        case .minderLips, .minderKnit, .minderInk: return "heart.fill"
-        case .sakalMandarin, .sakalCoffee, .sakalBeard: return "leaf.fill"
+             .kaptanPaperGoldYeni, .kaptanPianoKeysYeni, .kaptanMaestroYeni, .kaptanKayikYeni: return "music.note"
+        case .lopTentacle, .lopBubble, .lopZigzag, .lopNeseRing: return "circle.fill"
+        case .minderLips, .minderKnit, .minderInk, .minderLacivertRing: return "heart.fill"
+        case .sakalMandarin, .sakalCoffee, .sakalBeard, .sakalMandalinaRing: return "leaf.fill"
         case .none: return "sparkle"
         }
     }
@@ -1805,6 +1803,7 @@ struct SparkProfileCoverView: View {
                 circular: false,
                 animated: animated
             )
+            .id(style.rawValue)
             .overlay(alignment: .bottom) {
                 LinearGradient(
                     colors: [Color.clear, fadeToColor.opacity(0.55), fadeToColor],
@@ -1916,7 +1915,6 @@ struct SparkHeroProfileAvatar: View {
 
     var body: some View {
         let stageSize = size + 36
-        let colors = character.accentColors
         let primary = character.primaryColor
         let secondary = character.secondaryColor
 
@@ -1925,9 +1923,6 @@ struct SparkHeroProfileAvatar: View {
             let breathe = animated ? (1.0 + 0.026 * sin(t * 2.1)) : 1.0
             let floatY = animated ? CGFloat(sin(t * 1.8) * 3.0) : 0
             let auraPulse = animated ? (0.42 + 0.14 * sin(t * 2.4)) : 0.30
-            let outerAngle = animated ? t * 22 : 18
-            let innerAngle = animated ? -t * 32 : -24
-
             ZStack {
                 // Deep radial spotlight halo
                 Circle()
@@ -1945,46 +1940,7 @@ struct SparkHeroProfileAvatar: View {
                     )
                     .frame(width: stageSize * 1.12, height: stageSize * 1.12)
 
-                // Outer rotating prismatic orbital ring
-                Circle()
-                    .strokeBorder(
-                        AngularGradient(
-                            colors: colors + [Color(hex: "F5B544"), colors[0]],
-                            center: .center,
-                            angle: .degrees(outerAngle)
-                        ),
-                        style: StrokeStyle(lineWidth: 2.0, dash: [14, 8, 4, 8])
-                    )
-                    .frame(width: size + 24, height: size + 24)
-                    .opacity(animated ? 0.78 : 0.45)
-
-                // Inner counter-rotating gossamer halo ring
-                Circle()
-                    .strokeBorder(
-                        AngularGradient(
-                            colors: [Color.white.opacity(0.65), primary.opacity(0.18), secondary.opacity(0.55), Color.white.opacity(0.65)],
-                            center: .center,
-                            angle: .degrees(innerAngle)
-                        ),
-                        lineWidth: 1.4
-                    )
-                    .frame(width: size + 12, height: size + 12)
-                    .opacity(0.82)
-
-                // Orbiting Spark constellation stars around the hero ring
-                ForEach(0..<6, id: \.self) { idx in
-                    let angleDeg = Double(idx) * 60.0 + (animated ? t * 26.0 : 15.0)
-                    let rad = angleDeg * .pi / 180.0
-                    let orbitR = (size + 26) * 0.5
-                    let twinkle = animated ? (0.55 + 0.45 * sin(t * 3.4 + Double(idx) * 1.2)) : 0.78
-                    let starSize: CGFloat = idx.isMultiple(of: 2) ? 10 : 6.5
-                    SparkEmblemShape(pinch: 0.15)
-                        .fill(idx.isMultiple(of: 3) ? Color(hex: "F5B544") : (idx.isMultiple(of: 2) ? primary : secondary))
-                        .frame(width: starSize, height: starSize)
-                        .shadow(color: primary.opacity(0.75), radius: 4)
-                        .offset(x: CGFloat(cos(rad)) * orbitR, y: CGFloat(sin(rad)) * orbitR)
-                        .opacity(twinkle)
-                }
+                // Parked theatrical rings stay in SparkHeroParkedRings and are not drawn.
 
                 // Elevated backdrop ring separating avatar cleanly from cover art
                 Circle()
@@ -2026,11 +1982,91 @@ struct SparkHeroProfileAvatar: View {
                     size: size,
                     animated: animated
                 )
+                .opacity(0)
+                .accessibilityHidden(true)
             }
             .frame(width: stageSize, height: stageSize)
         }
         .frame(width: stageSize, height: stageSize)
         .allowsHitTesting(interactive)
+    }
+}
+
+/// Parked Build 49 hero rings: dashed gold orbit, halo, constellation, hearts and diamonds from upgrades.
+struct SparkHeroParkedRings: View {
+    var character: SparkCharacterID
+    var size: CGFloat
+    var animated: Bool
+    var unlockedUpgradeIDs: Set<String>
+
+    var body: some View {
+        let colors = character.accentColors
+        let primary = character.primaryColor
+        let secondary = character.secondaryColor
+        TimelineView(.animation(minimumInterval: animated ? 1.0 / 20.0 : 60, paused: !animated)) { context in
+            let t = animated ? context.date.timeIntervalSinceReferenceDate : 0
+            let outerAngle = animated ? t * 22 : 18
+            let innerAngle = animated ? -t * 32 : -24
+            ZStack {
+                Circle()
+                    .strokeBorder(
+                        AngularGradient(
+                            colors: colors + [Color(hex: "F5B544"), colors[0]],
+                            center: .center,
+                            angle: .degrees(outerAngle)
+                        ),
+                        style: StrokeStyle(lineWidth: 2.0, dash: [14, 8, 4, 8])
+                    )
+                    .frame(width: size + 24, height: size + 24)
+                Circle()
+                    .strokeBorder(
+                        AngularGradient(
+                            colors: [Color.white.opacity(0.65), primary.opacity(0.18), secondary.opacity(0.55), Color.white.opacity(0.65)],
+                            center: .center,
+                            angle: .degrees(innerAngle)
+                        ),
+                        lineWidth: 1.4
+                    )
+                    .frame(width: size + 12, height: size + 12)
+                SparkCharacterUpgradeOverlay(
+                    character: character,
+                    activeUpgradeIDs: unlockedUpgradeIDs,
+                    size: size,
+                    animated: animated
+                )
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// Level-badged basic frame for Classic Spark and photo-only profile balloons.
+struct BasicProfileFrameBadge<Content: View>: View {
+    var size: CGFloat
+    var level: Int
+    var assetName: String
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        let avatar = SparkFrameMetrics.avatarSide(canvas: size)
+        ZStack {
+            content()
+                .frame(width: avatar, height: avatar)
+                .clipShape(Circle())
+            Image(assetName)
+                .resizable()
+                .interpolation(.high)
+                .scaledToFit()
+                .frame(width: size, height: size)
+            Text("\(level)")
+                .font(.system(size: max(7, size * SparkFrameMetrics.wellHeight * 0.78), weight: .heavy, design: .rounded))
+                .foregroundStyle(Color(hex: "FFF6DE"))
+                .minimumScaleFactor(0.45)
+                .lineLimit(1)
+                .frame(width: size * SparkFrameMetrics.wellWidth, height: size * SparkFrameMetrics.wellHeight)
+                .position(x: size * 0.5, y: size * SparkFrameMetrics.wellCenterY)
+        }
+        .frame(width: size, height: size)
     }
 }
 

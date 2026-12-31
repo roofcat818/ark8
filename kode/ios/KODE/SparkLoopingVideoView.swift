@@ -76,6 +76,7 @@ struct SparkLoopingVideoView: View {
         }
         .onChange(of: motionAllowed) { _, _ in refreshSlot() }
         .onChange(of: visible) { _, _ in refreshSlot() }
+        .id(videoName)
         .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
             lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
         }

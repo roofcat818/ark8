@@ -148,6 +148,7 @@ private struct ConditionalTapModifier: ViewModifier {
 /// sparkles included, stays inside the given size, so the badge occupies exactly
 /// the same footprint as any other avatar of that size (feed bubbles, posts, lists).
 struct MistikProfileBadge: View {
+    @EnvironmentObject var model: AppModel
     var size: CGFloat
     var animated: Bool = true
     var interactive: Bool = false
@@ -157,7 +158,7 @@ struct MistikProfileBadge: View {
 
     var body: some View {
         let avatar = SparkFrameMetrics.avatarSide(canvas: size)
-        let resolved = SparkProfilePose.resolved(pose, for: .mistik)
+        let resolved = SparkProfilePose.resolved(pose ?? model.profile.ozelPose(for: .mistik), for: .mistik)
         ZStack {
             if let resolved, let video = resolved.videoResource {
                 SparkLoopingVideoView(

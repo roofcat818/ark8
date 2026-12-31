@@ -85,6 +85,7 @@ extension AppModel {
     }
 
     func setSparkFrameStyle(_ style: SparkFrameStyle, for character: SparkCharacterID) {
+        let style = style.paintedReplacement
         guard style.character == character else { return }
         guard ownsSparkCharacter(character) else {
             toast = "Bu çerçeve \(character.displayName) paketiyle açılır"
@@ -128,6 +129,7 @@ extension AppModel {
                 $0.kaptanPianoScene = pose.index == 1
             }
         }
+        persist()
         toast = "Poz kaydedildi: \(pose.title)"
     }
 
@@ -173,6 +175,7 @@ extension AppModel {
             $0.profileCoverStyle = style.rawValue
             $0.profileCoverEnabled = true
         }
+        persist()
         toast = "Profil kapağı: \(style.title)"
     }
 

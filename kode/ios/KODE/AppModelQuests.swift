@@ -310,8 +310,9 @@ extension AppModel {
     }
 
     func activeUpgradeIDs(for character: SparkCharacterID) -> Set<String> {
-        let unlocked = SparkCharacterUpgrade.unlockedUpgrades(for: character, level: questState.level)
-        return Set(unlocked.map(\.id).filter { !disabledCharacterUpgrades.contains($0) })
+        // Parked progressive character rewards. Catalog and overlays stay in the project.
+        _ = character
+        return []
     }
 
     func toggleCharacterUpgrade(_ upgrade: SparkCharacterUpgrade) {

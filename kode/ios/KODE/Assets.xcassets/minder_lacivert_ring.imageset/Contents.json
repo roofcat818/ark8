@@ -1,0 +1,23 @@
+{
+  "images": [
+    {
+      "idiom": "universal",
+      "scale": "1x",
+      "filename": "minder_lacivert_ring.png"
+    },
+    {
+      "idiom": "universal",
+      "scale": "2x",
+      "filename": "minder_lacivert_ring@2x.png"
+    },
+    {
+      "idiom": "universal",
+      "scale": "3x",
+      "filename": "minder_lacivert_ring@3x.png"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}

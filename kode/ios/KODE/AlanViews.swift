@@ -6,6 +6,7 @@ import KODECore
 /// Kapak genişliği yerleşimi belirler. Görüntü 2:1 kutuyu doldurur ve kırpılır.
 struct AlanCoverFill<Placeholder: View>: View {
     var image: UIImage?
+    var fit: Bool = false
     @ViewBuilder var placeholder: () -> Placeholder
 
     var body: some View {
@@ -16,7 +17,7 @@ struct AlanCoverFill<Placeholder: View>: View {
                 if let image {
                     Image(uiImage: image)
                         .resizable()
-                        .scaledToFill()
+                        .aspectRatio(contentMode: fit ? .fit : .fill)
                 } else {
                     placeholder()
                 }
@@ -2303,7 +2304,7 @@ extension AlanSettingsView {
     private func alanCoverCard(_ alan: KodeAlan) -> some View {
         KODEGroupedCard(title: "Kapak fotoğrafı") {
             VStack(spacing: 12) {
-                AlanCoverFill(image: coverJPEG.flatMap { UIImage(data: $0) }) {
+                AlanCoverFill(image: (pendingCoverPreview(alan) ?? coverJPEG).flatMap { UIImage(data: $0) }) {
                     ZStack {
                         Koz.raised
                         Text("Kapak yok")
@@ -2524,10 +2525,16 @@ extension AlanSettingsView {
         nameDraft = alan.name
         detailDraft = alan.detail
         iconJPEG = alan.iconJPEG
-        coverJPEG = alan.coverJPEG
-        coverSourceJPEG = alan.coverObjectID.flatMap { model.alanCoverHQ[$0] } ?? alan.coverJPEG
+        coverJPEG = model.displayedAlanCover(alan) ?? alan.coverJPEG
+        coverSourceJPEG = alan.coverObjectID.flatMap { model.alanCoverHQ[$0] } ?? coverJPEG
         coverEdit = .unchanged
-        Task { await model.refreshAlanCover(alan) }
+        Task {
+            await model.refreshAlanCover(alan)
+            if coverEdit == .unchanged {
+                coverJPEG = model.displayedAlanCover(alan) ?? alan.coverJPEG
+                coverSourceJPEG = alan.coverObjectID.flatMap { model.alanCoverHQ[$0] } ?? coverJPEG
+            }
+        }
         iconStyle = alan.iconStyle
         frameStyleRaw = alan.iconFrameStyle
         inviteCardStyleRaw = alan.inviteCardStyle

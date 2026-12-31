@@ -236,7 +236,7 @@ extension AppModel {
         if ProcessInfo.processInfo.arguments.contains("-KODEIntegrationTusStudio") {
             updateProfile {
                 $0.avatarPreset = .kaptan
-                $0.kaptanFrameStyle = SparkFrameStyle.kaptanPaperGold.rawValue
+                $0.kaptanFrameStyle = SparkFrameStyle.kaptanPaperGoldYeni.rawValue
                 $0.profileCoverStyle = SparkProfileCoverStyle.kaptanHarbor.rawValue
                 $0.profileCoverEnabled = true
             }

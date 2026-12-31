@@ -36,10 +36,17 @@ struct KaptanCharacterAvatar: View {
         (interactive || showsSavedScene) && model.profile.kaptanPianoScene
     }
 
-    private var frameAvatarName: String {
-        let styles = SparkFrameStyle.styles(for: .kaptan)
+    /// Parked: filled scene art used to follow the selected Tuş frame.
+    private var parkedFrameAvatarName: String {
+        let styles = SparkFrameStyle.allCases.filter { $0.character == .kaptan }
         let idx = styles.firstIndex(of: frameStyle) ?? 0
         return "KaptanFrameAvatar_\(max(0, min(5, idx)))"
+    }
+
+    private var poseAvatarName: String {
+        if tapModePiano { return "KaptanAvatar_piano" }
+        let pose = model.profile.ozelPose(for: .kaptan)
+        return pose == 1 ? "KaptanFull_piano" : "KaptanFull_boat"
     }
 
     var body: some View {
@@ -70,10 +77,10 @@ struct KaptanCharacterAvatar: View {
                         .scaleEffect(0.84 + 0.05 * sin(t * 2.2))
                 }
 
-                Image(tapModePiano ? "KaptanAvatar_piano" : frameAvatarName)
+                Image(poseAvatarName)
                     .resizable()
                     .scaledToFit()
-                    .sakalLife(tapModePiano ? "KaptanAvatar_piano" : frameAvatarName)
+                    .sakalLife(poseAvatarName)
                     .frame(width: size, height: size)
                     .offset(y: bob)
                     .rotationEffect(.degrees(sway))
@@ -114,36 +121,51 @@ struct KaptanProfileBadge: View {
     var level: Int? = nil
 
     var body: some View {
-        Group {
-            if let base = frameStyle.kaptanSleeveBase {
-                let sleeve = SparkFrameMetrics.kaptanSleeveCanvas(filled: size)
-                ZStack {
-                    KaptanCharacterAvatar(
-                        size: size,
-                        animated: animated,
-                        interactive: interactive,
-                        showsSavedScene: showsSavedScene,
-                        frameStyle: base
-                    )
-                    KaptanProceduralFrameRing(style: base, size: size, animated: animated)
-                    SparkFrameArt(style: frameStyle, canvas: sleeve, level: level)
-                }
-                .frame(width: sleeve, height: sleeve)
-            } else {
-                ZStack {
-                    KaptanCharacterAvatar(
-                        size: size,
-                        animated: animated,
-                        interactive: interactive,
-                        showsSavedScene: showsSavedScene,
-                        frameStyle: frameStyle
-                    )
-                    KaptanFrameRing(style: frameStyle, size: size, animated: animated, level: level)
-                }
-                .frame(width: size, height: size)
-            }
+        let painted = frameStyle.paintedReplacement
+        let avatar = SparkFrameMetrics.avatarSide(canvas: size)
+        ZStack {
+            KaptanCharacterAvatar(
+                size: avatar,
+                animated: animated,
+                interactive: interactive,
+                showsSavedScene: showsSavedScene,
+                frameStyle: painted
+            )
+            SparkFrameArt(style: painted, canvas: size, level: level)
         }
+        .frame(width: size, height: size)
         .allowsHitTesting(interactive)
+    }
+}
+
+/// Parked Build 49 sleeve chrome: filled scene + procedural ring + painted kılıf.
+/// Kept for restore; live Tuş badges no longer call this.
+struct KaptanParkedSleeveBadge: View {
+    var size: CGFloat
+    var animated: Bool = true
+    var interactive: Bool = false
+    var frameStyle: SparkFrameStyle = .kaptanPaperGoldYeni
+    var showsSavedScene: Bool = false
+    var level: Int? = nil
+
+    var body: some View {
+        if let base = frameStyle.parkedKaptanSleeveBase {
+            let sleeve = SparkFrameMetrics.kaptanSleeveCanvas(filled: size)
+            ZStack {
+                KaptanCharacterAvatar(
+                    size: size,
+                    animated: animated,
+                    interactive: interactive,
+                    showsSavedScene: showsSavedScene,
+                    frameStyle: base
+                )
+                KaptanProceduralFrameRing(style: base, size: size, animated: animated)
+                SparkFrameArt(style: frameStyle, canvas: sleeve, level: level)
+            }
+            .frame(width: sleeve, height: sleeve)
+        } else {
+            KaptanProfileBadge(size: size, animated: animated, interactive: interactive, frameStyle: frameStyle, showsSavedScene: showsSavedScene, level: level)
+        }
     }
 }
 
@@ -283,18 +305,7 @@ struct RareHeroProfileScene: View {
             .frame(width: size, height: size)
             .clipShape(Circle())
             .overlay {
-                if let base = frameStyle.kaptanSleeveBase {
-                    ZStack {
-                        KaptanProceduralFrameRing(style: base, size: size, animated: animated)
-                        SparkFrameArt(
-                            style: frameStyle,
-                            canvas: SparkFrameMetrics.kaptanSleeveCanvas(filled: size),
-                            level: level
-                        )
-                    }
-                } else {
-                    KaptanFrameRing(style: frameStyle, size: size, animated: animated, level: level)
-                }
+                SparkFrameArt(style: frameStyle.paintedReplacement, canvas: size, level: level)
             }
             .overlay(alignment: .bottom) {
                 if interactive {
@@ -319,10 +330,7 @@ struct RareHeroProfileScene: View {
             .scaleEffect(tapPulse ? 1.05 : 1.0)
             .animation(.spring(response: 0.28, dampingFraction: 0.58), value: tapPulse)
         }
-        .frame(
-            width: frameStyle.kaptanSleeveBase == nil ? size : SparkFrameMetrics.kaptanSleeveCanvas(filled: size),
-            height: frameStyle.kaptanSleeveBase == nil ? size : SparkFrameMetrics.kaptanSleeveCanvas(filled: size)
-        )
+        .frame(width: size, height: size)
 
         if interactive {
             scene

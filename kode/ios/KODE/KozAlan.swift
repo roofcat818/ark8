@@ -407,10 +407,10 @@ enum KozStoryInviteMetrics {
     static var viewerJoinCenterY: CGFloat { canvas.height - safeBottom + joinButtonHeight / 2 }
     static let side: CGFloat = 24
     /// AlanCoverFill is 2:1 across the story width.
-    static let coverHeight: CGFloat = 180
+    static let coverHeight: CGFloat = 196
     /// Profile uses AlanFramedAvatar 84 with offset -28; story uses 76 with the same overlap.
-    static let avatarSize: CGFloat = 76
-    static let avatarOverlap: CGFloat = 28
+    static let avatarSize: CGFloat = 84
+    static let avatarOverlap: CGFloat = 22
 }
 
 /// Hikâyede Alan davet kartı paylaşma ekranı.
@@ -729,9 +729,9 @@ struct KozStoryInviteCard: View {
                 .foregroundStyle(Color(hex: "1E1420").opacity(0.16))
                 .offset(x: -78, y: 118)
             Text("ALAN")
-                .font(KozFont.display(92))
-                .foregroundStyle(Color(hex: "1E1420").opacity(0.16))
-                .offset(x: 86, y: 548)
+                .font(KozFont.display(72))
+                .foregroundStyle(Color(hex: "1E1420").opacity(0.12))
+                .offset(x: 72, y: 392)
         }
         .allowsHitTesting(false)
     }
@@ -752,7 +752,7 @@ struct KozStoryInviteCard: View {
 
     private var coverBand: some View {
         ZStack(alignment: .bottom) {
-            AlanCoverFill(image: coverUIImage) {
+            AlanCoverFill(image: coverUIImage, fit: true) {
                 LinearGradient(
                     colors: [Color(hex: "FF8A6E"), Color(hex: "FFB36B")],
                     startPoint: .topLeading,
@@ -760,10 +760,11 @@ struct KozStoryInviteCard: View {
                 )
             }
             .frame(width: KozStoryInviteMetrics.canvas.width, height: KozStoryInviteMetrics.coverHeight)
-            avatar
-                .offset(y: KozStoryInviteMetrics.avatarOverlap)
+            .overlay(
+                RoundedRectangle(cornerRadius: 0)
+                    .stroke(Color.white.opacity(0.28), lineWidth: 1)
+            )
         }
-        .padding(.bottom, KozStoryInviteMetrics.avatarOverlap)
     }
 
     private var avatar: some View {
@@ -782,11 +783,41 @@ struct KozStoryInviteCard: View {
         }
         .frame(width: KozStoryInviteMetrics.avatarSize, height: KozStoryInviteMetrics.avatarSize)
         .clipShape(Circle())
-        .overlay(Circle().stroke(Color(hex: "FFB36B"), lineWidth: 3))
+        .overlay(Circle().stroke(Color.white, lineWidth: 3))
         .overlay(Circle().stroke(Color(hex: "1E1420").opacity(0.18), lineWidth: 1))
+        .shadow(color: Color.black.opacity(0.18), radius: 8, y: 3)
     }
 
     private var identityBlock: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 12) {
+                avatar
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(name)
+                        .font(KozFont.display(26))
+                        .foregroundStyle(Color(hex: "1E1420"))
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.55)
+                    HStack(spacing: 10) {
+                        memberDots
+                        Text("\(members) üye  ·  \(rooms) oda")
+                            .font(KozFont.body(14, weight: .semibold))
+                            .foregroundStyle(Color(hex: "1E1420"))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                }
+            }
+            Text(trimmedNote.isEmpty ? "Seni aramıza bekliyoruz" : trimmedNote)
+                .font(KozFont.body(16, weight: .medium))
+                .foregroundStyle(Color(hex: "4A2230"))
+                .lineLimit(2)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 12)
+    }
+
+    private var parkedIdentityBlock: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 10) {
                 memberDots
@@ -928,10 +959,10 @@ struct KozStoryInvitePreviewScreen: View {
                 Button {} label: {
                     Text("Katıl")
                         .font(.subheadline.weight(.bold))
-                        .foregroundStyle(Koz.ink)
+                        .foregroundStyle(Color.white)
                         .frame(maxWidth: .infinity)
                         .frame(height: KozStoryInviteMetrics.joinButtonHeight)
-                        .background(Color(hex: "FFB36B"))
+                        .background(Color(hex: "C81E32"))
                         .clipShape(Capsule())
                 }
                 .padding(.horizontal, 16)
@@ -1010,11 +1041,11 @@ struct KaptanFrameScreenshotScreen: View {
                         VStack(spacing: 8) {
                             SparkCharacterBadge(
                                 character: .kaptan,
-                                size: frame.kaptanSleeveBase == nil ? 96 : 78,
+                                size: 96,
                                 animated: false,
                                 frameStyle: frame,
                                 showsSavedScene: true,
-                                level: frame.kaptanSleeveBase == nil ? nil : 13
+                                level: 13
                             )
                             Text(frame.title)
                                 .font(KozFont.body(12, weight: .semibold))
@@ -1037,7 +1068,7 @@ struct SparkFrameScreenshotScreen: View {
         (.duman, .dumanSmoke, 1),
         (.mistik, .mistikSolarFlare, 0),
         (.pera, .peraRibbon, 1),
-        (.kaptan, .kaptanPaperGold, 0),
+        (.kaptan, .kaptanPaperGoldYeni, 0),
         (.sakal, .sakalCoffee, 0),
         (.lop, .lopTentacle, 0),
         (.minder, .minderLips, 0),

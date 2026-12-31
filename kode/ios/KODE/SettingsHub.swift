@@ -286,6 +286,7 @@ struct SettingsHubView: View {
                             animated: motionAllowed,
                             fadeToColor: profileOnly ? Koz.ink : model.palette.surface
                         )
+                        .id(cover.rawValue)
                     } else {
                         LinearGradient(
                             colors: [
@@ -354,11 +355,12 @@ struct SettingsHubView: View {
                         SparkHeroProfileAvatar(
                             character: sparkChar,
                             frameStyle: model.profile.frameStyle(for: sparkChar),
-                            size: 124,
+                            size: 148,
                             animated: motionAllowed,
-                            unlockedUpgradeIDs: model.activeUpgradeIDs(for: sparkChar),
+                            unlockedUpgradeIDs: [],
                             showsSavedScene: true,
-                            level: model.profile.frameStyle(for: sparkChar).usesPaintedFrame ? model.questState.level : nil
+                            ozelPose: model.profile.ozelPose(for: sparkChar),
+                            level: model.questState.level
                         )
                     }
                     .overlay(alignment: .topLeading) {
@@ -395,15 +397,23 @@ struct SettingsHubView: View {
                     }
                 }
                 .padding(.bottom, 6)
-                .padding(.top, activeCover != nil ? -72 : -58)
+                .padding(.top, activeCover != nil ? -88 : -58)
             } else {
                 // Normal (non-Spark) avatar or photo user: clean KODE Gece header, NO profile cover.
                 ZStack {
                     KODEAurora().frame(width: 180, height: 112)
                     // Avatara dokunmak büyük profil fotoğrafını açar; düzenleme kalem düğmesindedir.
                     ZStack(alignment: .bottomTrailing) {
-                        ProfileCardAvatarButton(personID: model.kodeID, plainSize: 88) {
-                            ProfileAvatarView(size: 88)
+                        ProfileCardAvatarButton(personID: model.kodeID, plainSize: 112) {
+                            BasicProfileFrameBadge(
+                                size: 128,
+                                level: model.questState.level,
+                                assetName: model.ownedSparkItems.contains(SparkStoreCatalog.sparkAvatarItemID)
+                                    ? BasicSparkFrameArt.questRewardAsset
+                                    : BasicSparkFrameArt.photoUserAsset
+                            ) {
+                                ProfileAvatarView(size: SparkFrameMetrics.avatarSide(canvas: 128))
+                            }
                         }
                         .overlay(alignment: .topLeading) {
                             OwnStorySparkButton(side: 16)
@@ -426,16 +436,7 @@ struct SettingsHubView: View {
                         .accessibilityLabel("Profili düzenle")
                         .offset(x: 14, y: 14)
                     }
-                    .overlay(alignment: .bottom) {
-                        KozLevelBadge(level: model.questState.level, size: 34, character: nil, animated: false)
-                            .background(
-                                Capsule()
-                                    .fill(Color(hex: "12141C").opacity(0.92))
-                                    .overlay(Capsule().stroke(Color(hex: "FFB36B").opacity(0.55), lineWidth: 1))
-                                    .padding(-3)
-                            )
-                            .offset(y: 20)
-                    }
+                    .padding(.bottom, 8)
                 }
                 .padding(.bottom, 10)
                 .padding(.top, 18)

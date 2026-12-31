@@ -28,6 +28,7 @@ struct IdentityProfileSettings: View {
                                         animated: !model.pausesAmbientMotion,
                                         fadeToColor: model.palette.surface
                                     )
+                                    .id(cover.rawValue)
                                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                                 }
                                 SparkHeroProfileAvatar(
@@ -36,7 +37,9 @@ struct IdentityProfileSettings: View {
                                     size: 102,
                                     animated: !model.pausesAmbientMotion,
                                     interactive: true,
-                                    showsSavedScene: true
+                                    showsSavedScene: true,
+                                    ozelPose: model.profile.ozelPose(for: activeChar),
+                                    level: model.questState.level
                                 )
                             }
                         } else {

@@ -852,7 +852,7 @@ struct OzelPosePicker: View {
             model.setOzelPose(pose)
         } label: {
             VStack(spacing: 5) {
-                SparkCharacterBadge(character: character, size: 56, animated: false, interactive: false, frameStyle: frame, ozelPose: pose.index)
+                SparkCharacterBadge(character: character, size: 56, animated: false, interactive: false, frameStyle: frame, ozelPose: pose.index, level: model.questState.level)
                     .allowsHitTesting(false)
                 Text(pose.title)
                     .font(.caption2.weight(.semibold))

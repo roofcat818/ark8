@@ -1979,7 +1979,7 @@ final class KODECoreTests: XCTestCase {
         }
 
         for ch in SparkCharacterID.allCases {
-            XCTAssertEqual(SparkFrameStyle.styles(for: ch).count, ch == .kaptan ? 6 : 3)
+            XCTAssertEqual(SparkFrameStyle.styles(for: ch).count, 4)
             XCTAssertEqual(SparkInviteCardStyle.styles(for: ch), [.classic])
             XCTAssertEqual(SparkFrameStyle.resolved("invalid_frame", for: ch), ch.defaultFrameStyle)
             XCTAssertEqual(SparkFrameStyle.resolved("duman_inferno", for: .duman), .dumanEmber)
@@ -2106,14 +2106,16 @@ final class KODECoreTests: XCTestCase {
 
 
     func testSparkPackCatalogIsSlimAndFallsBackSafely() {
-        XCTAssertEqual(SparkFrameStyle.allCases.count, 24)
-        XCTAssertEqual(SparkFrameStyle.styles(for: .kaptan).count, 6)
-        XCTAssertEqual(SparkCharacterID.kaptan.defaultFrameStyle, .kaptanPaperGold)
+        XCTAssertEqual(SparkFrameStyle.allCases.count, 31)
+        XCTAssertEqual(SparkFrameStyle.styles(for: .kaptan).count, 4)
+        XCTAssertEqual(SparkCharacterID.kaptan.defaultFrameStyle, .kaptanPaperGoldYeni)
         XCTAssertFalse(SparkFrameStyle.kaptanPaperGold.usesPaintedFrame)
         XCTAssertTrue(SparkFrameStyle.kaptanPaperGoldYeni.usesPaintedFrame)
-        XCTAssertEqual(SparkFrameStyle.kaptanPaperGoldYeni.kaptanSleeveBase, .kaptanPaperGold)
-        XCTAssertEqual(SparkFrameStyle.kaptanPianoKeysYeni.kaptanSleeveBase, .kaptanPianoKeys)
-        XCTAssertEqual(SparkFrameStyle.kaptanMaestroYeni.kaptanSleeveBase, .kaptanMaestro)
+        XCTAssertNil(SparkFrameStyle.kaptanPaperGoldYeni.kaptanSleeveBase)
+        XCTAssertEqual(SparkFrameStyle.kaptanPaperGoldYeni.parkedKaptanSleeveBase, .kaptanPaperGold)
+        XCTAssertEqual(SparkFrameStyle.resolved("kaptan_paper_gold", for: .kaptan), .kaptanPaperGoldYeni)
+        XCTAssertEqual(SparkFrameStyle.resolved("kaptan_piano_keys", for: .kaptan), .kaptanPianoKeysYeni)
+        XCTAssertEqual(SparkFrameStyle.resolved("kaptan_maestro", for: .kaptan), .kaptanMaestroYeni)
         XCTAssertNil(SparkFrameStyle.kaptanPaperGold.kaptanSleeveBase)
         let kept = SparkStoreCatalog.mergedOwnedItems(
             local: [SparkStoreCatalog.kaptanAvatarItemID, SparkStoreCatalog.dumanAvatarItemID],
@@ -2129,7 +2131,7 @@ final class KODECoreTests: XCTestCase {
         )
         XCTAssertFalse(dropped.contains(SparkStoreCatalog.kaptanAvatarItemID))
         XCTAssertTrue(dropped.contains(SparkStoreCatalog.dumanAvatarItemID))
-        XCTAssertTrue(SparkCharacterID.kaptan.bundleDetail.contains("6 çerçeve"))
+        XCTAssertTrue(SparkCharacterID.kaptan.bundleDetail.contains("4 çerçeve"))
         XCTAssertEqual(SparkCharacterID.allCases.count, 7)
         XCTAssertEqual(SparkCharacterID.rareCases, [.kaptan])
         XCTAssertTrue(SparkRelease.isRemovedItem("spark_avatar_yanki"))
@@ -2138,12 +2140,13 @@ final class KODECoreTests: XCTestCase {
         XCTAssertEqual(SparkStoreCatalog.sanitizedOwnedItems(["spark_avatar_yanki", "spark_avatar_mistik", "nope"]), ["spark_avatar_mistik"])
         XCTAssertEqual(SparkCharacterID.standardCases, [.mistik, .duman, .pera])
         XCTAssertEqual(MistikFrameStyle.allCases.count, 3)
+        XCTAssertEqual(SparkFrameStyle.styles(for: .mistik).count, 4)
         XCTAssertEqual(SparkFrameStyle.mistikSolarFlare.asMistikStyle, .solarFlare)
         XCTAssertEqual(SparkFrameStyle.resolved("mistik_nebula", for: .mistik), .mistikPrismatic)
 
         for ch in SparkCharacterID.allCases {
             XCTAssertEqual(SparkSticker.all(for: ch).count, 10)
-            XCTAssertEqual(SparkFrameStyle.styles(for: ch).count, ch == .kaptan ? 6 : 3)
+            XCTAssertEqual(SparkFrameStyle.styles(for: ch).count, 4)
             if ch == .kaptan {
                 XCTAssertEqual(SparkProfileCoverStyle.covers(for: ch).count, 1)
                 XCTAssertEqual(SparkProfilePose.all(for: ch).count, 2)

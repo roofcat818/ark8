@@ -65,6 +65,7 @@ struct KozProfileHero: View {
                 let cover = coverStyle(for: character)
                 if let cover {
                     SparkProfileCoverView(style: cover, height: 240, animated: motion, fadeToColor: Koz.ink)
+                        .id(cover.rawValue)
                         .overlay(alignment: .topLeading) {
                             KozCharacterTag(character: character).padding(14)
                         }
@@ -73,16 +74,23 @@ struct KozProfileHero: View {
                     SparkHeroProfileAvatar(
                         character: character,
                         frameStyle: SparkFrameStyle.resolved(model.avatarFrame(personID: personID, name: name), for: character),
-                        size: 112,
+                        size: 132,
                         animated: motion,
                         showsSavedScene: personID == model.kodeID,
-                        ozelPose: model.avatarPose(for: character, personID: personID ?? "", name: name)
+                        ozelPose: model.avatarPose(for: character, personID: personID ?? "", name: name),
+                        level: personID == model.kodeID ? model.questState.level : nil
                     )
                 }
                 .padding(.top, cover != nil ? -84 : 12)
             } else {
-                ProfileCardAvatarButton(personID: personID ?? "", name: name, plainSize: 104) {
-                    KAvatar(name: name, personID: personID, size: 104)
+                ProfileCardAvatarButton(personID: personID ?? "", name: name, plainSize: 112) {
+                    BasicProfileFrameBadge(
+                        size: 128,
+                        level: personID == model.kodeID ? model.questState.level : 1,
+                        assetName: BasicSparkFrameArt.photoUserAsset
+                    ) {
+                        KAvatar(name: name, personID: personID, size: SparkFrameMetrics.avatarSide(canvas: 128))
+                    }
                 }
                 .padding(.top, 20)
             }
