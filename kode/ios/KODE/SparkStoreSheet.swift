@@ -748,15 +748,7 @@ struct SparkStoreSheet: View {
                             model.setSparkFrameStyle(frame, for: ch)
                         } label: {
                             HStack(spacing: 10) {
-                                SparkCharacterBadge(
-                                    character: ch,
-                                    size: 36,
-                                    animated: false,
-                                    interactive: false,
-                                    frameStyle: frame,
-                                    ozelPose: model.profile.ozelPose(for: ch),
-                                    level: model.questState.level
-                                )
+                                storeFramePreview(character: ch, frame: frame, side: 44)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(frame.title)
                                         .font(.caption.weight(.semibold))
@@ -821,6 +813,31 @@ struct SparkStoreSheet: View {
     }
 
     // MARK: - Helpers
+
+    @ViewBuilder
+    private func storeFramePreview(character: SparkCharacterID, frame: SparkFrameStyle, side: CGFloat) -> some View {
+        let face = model.profileFace(personID: model.kodeID, name: model.ownFeedAuthorName())
+        if face == .photo {
+            let canvas = SparkFrameMetrics.canvasSide(avatar: side)
+            ZStack {
+                ProfilePhotoFace(personID: model.kodeID, name: model.ownFeedAuthorName(), size: side)
+                    .frame(width: side, height: side)
+                    .clipShape(Circle())
+                SparkFrameArt(style: frame, canvas: canvas, level: model.questState.level)
+            }
+            .frame(width: canvas, height: canvas)
+        } else {
+            SparkCharacterBadge(
+                character: character,
+                size: side,
+                animated: false,
+                interactive: false,
+                frameStyle: frame,
+                ozelPose: model.profile.ozelPose(for: character),
+                level: model.questState.level
+            )
+        }
+    }
 
     private func featurePill(_ title: String, icon: String) -> some View {
         Label(title, systemImage: icon)

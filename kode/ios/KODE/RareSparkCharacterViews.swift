@@ -131,8 +131,8 @@ struct KaptanProfileBadge: View {
 
     var body: some View {
         let live = frameStyle.liveEquivalent
-        let canvas = size
-        let avatar = SparkFrameMetrics.avatarSide(canvas: canvas)
+        let avatar = size
+        let canvas = SparkFrameMetrics.canvasSide(avatar: avatar)
         ZStack {
             KaptanCharacterAvatar(
                 size: avatar,
@@ -306,14 +306,16 @@ struct RareHeroProfileScene: View {
     var body: some View {
         let scene = TimelineView(.animation(minimumInterval: animated ? 1.0 / 24.0 : 10, paused: !animated)) { context in
             let t = animated ? context.date.timeIntervalSinceReferenceDate : 0
+            let canvas = SparkFrameMetrics.canvasSide(avatar: size)
             ZStack {
                 kaptanHeroBody(t: t)
             }
             .frame(width: size, height: size)
             .clipShape(Circle())
             .overlay {
-                SparkFrameArt(style: frameStyle.liveEquivalent, canvas: size, level: level)
+                SparkFrameArt(style: frameStyle.liveEquivalent, canvas: canvas, level: level)
             }
+            .frame(width: canvas, height: canvas)
             .overlay(alignment: .bottom) {
                 if interactive {
                     Text(kaptanAtPiano ? "Piyano · Dokun" : "Kayık · Dokun")
@@ -337,7 +339,7 @@ struct RareHeroProfileScene: View {
             .scaleEffect(tapPulse ? 1.05 : 1.0)
             .animation(.spring(response: 0.28, dampingFraction: 0.58), value: tapPulse)
         }
-        .frame(width: size, height: size)
+        .frame(width: SparkFrameMetrics.canvasSide(avatar: size), height: SparkFrameMetrics.canvasSide(avatar: size))
 
         if interactive {
             scene

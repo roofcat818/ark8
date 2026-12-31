@@ -1943,6 +1943,11 @@ struct StoryViewer: View {
         return stories[index]
     }
 
+    private func storyInviteCode(_ item: KodeFeedItem) -> String? {
+        if let code = item.alanInviteCode, !code.isEmpty { return code }
+        return model.storyInviteCode(in: item.caption)
+    }
+
     private var currentAuthorStories: [KodeFeedItem] {
         guard let live else { return [] }
         return stories.filter { $0.authorID == live.authorID }
@@ -1968,7 +1973,7 @@ struct StoryViewer: View {
             }
             .padding(.top, 80)
             .padding(.bottom, 90)
-            if let live, let code = live.alanInviteCode, !code.isEmpty, StoryInviteHotspot.parse(storyID: live.id) == nil {
+            if let live, let code = storyInviteCode(live), StoryInviteHotspot.parse(storyID: live.id) == nil {
                 AlanLinkInviteCard(
                     message: ChatMessage(
                         id: live.id,
@@ -1991,7 +1996,7 @@ struct StoryViewer: View {
                 )
                 .allowsHitTesting(true)
             }
-            if let live, let code = live.alanInviteCode, !code.isEmpty,
+            if let live, let code = storyInviteCode(live),
                let hotspot = StoryInviteHotspot.parse(storyID: live.id),
                let data = live.imageJPEG, let image = UIImage(data: data) {
                 StoryInviteHotspotButton(hotspot: hotspot, imageSize: image.size, fill: false) {
@@ -2086,19 +2091,25 @@ struct StoryViewer: View {
                         }
                     }
                 }
-                if let live, let code = live.alanInviteCode, !code.isEmpty {
+                if let live, let code = storyInviteCode(live), StoryInviteHotspot.parse(storyID: live.id) == nil {
                     Button {
                         model.jumpToAlanInvite(code: code)
                         dismiss()
                     } label: {
                         Text("Katıl")
                             .font(.headline.weight(.heavy))
-                            .foregroundStyle(Color.white)
+                            .foregroundStyle(Color(hex: "1E1420"))
                             .frame(maxWidth: .infinity)
                             .frame(height: KozStoryInviteMetrics.joinButtonHeight)
-                            .background(Color(hex: "C81E32"))
+                            .background(
+                                LinearGradient(
+                                    colors: [Color(hex: "FFD7A1"), Color(hex: "FFB36B"), Color(hex: "FF8A4C")],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
                             .clipShape(Capsule())
-                            .overlay(Capsule().stroke(Color.white.opacity(0.85), lineWidth: 1.5))
+                            .overlay(Capsule().stroke(Color(hex: "FFF4E6"), lineWidth: 1.5))
                             .shadow(color: Color.black.opacity(0.35), radius: 8, y: 3)
                     }
                     .padding(.horizontal, 16)

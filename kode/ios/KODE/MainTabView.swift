@@ -57,7 +57,6 @@ private struct MainTabChrome: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.top, showsChrome ? 58 : 0)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
@@ -68,15 +67,17 @@ private struct MainTabChrome: View {
                         .allowsHitTesting(false)
                     if !keyboardOpen {
                         ZStack(alignment: .top) {
-                            HStack(spacing: 4) {
-                                tabButton(0, "Sohbetler", "bubble.left.and.text.bubble.right", badge: model.chatsUnreadTotal)
-                                tabButton(2, "Spark", "sparkles", badge: model.questState.claimableCount)
-                                tabButton(3, "Alanlar", "hexagon", badge: model.alanUnreadTotal)
-                                tabButton(4, "Ayarlar", "gearshape")
+                            HStack(alignment: .center, spacing: 10) {
+                                HStack(spacing: 4) {
+                                    tabButton(0, "Sohbetler", "bubble.left.and.text.bubble.right", badge: model.chatsUnreadTotal)
+                                    tabButton(3, "Alanlar", "hexagon", badge: model.alanUnreadTotal)
+                                    tabButton(4, "Ayarlar", "gearshape")
+                                }
+                                .padding(6)
+                                .background(Koz.fold(KozLayout.radiusBar, sharp: 8).fill(Koz.surface.opacity(0.94)))
+                                .overlay(Koz.fold(KozLayout.radiusBar, sharp: 8).stroke(Koz.line, lineWidth: 1))
+                                profileBubble
                             }
-                            .padding(6)
-                            .background(Koz.fold(KozLayout.radiusBar, sharp: 8).fill(Koz.surface.opacity(0.82)))
-                            .overlay(Koz.fold(KozLayout.radiusBar, sharp: 8).stroke(Koz.line, lineWidth: 1))
                             .padding(.horizontal, 12)
                             .padding(.top, 10)
                             .padding(.bottom, 4)
@@ -310,14 +311,11 @@ struct KODEPersistentTopBar: View {
             Spacer(minLength: 2)
             topActions
         }
-        .overlay(alignment: .bottomLeading) {
-            profileDock
-                .offset(x: compact ? 10 : 14, y: 54)
-        }
         .padding(.horizontal, compact ? 10 : 14)
         .frame(maxWidth: .infinity)
         .frame(height: barHeight)
-        .kozChrome(.top)
+        .background(Koz.surface)
+        .background(Koz.surface.ignoresSafeArea(edges: .top))
     }
 
     private var topActions: some View {
@@ -325,15 +323,18 @@ struct KODEPersistentTopBar: View {
             Button {
                 KODEHaptics.tap()
                 model.showFeedActivity = false
-                model.showSpark = true
+                model.showWorldViewer = false
+                model.worldHubSection = .feed
+                model.selectedTab = 2
             } label: {
                 SparkEmblemView(size: compact ? 22 : 24, animated: !model.pausesAmbientMotion, showHalo: true)
                     .frame(width: 40, height: 40)
                     .background(Circle().fill(Koz.layer))
-                    .overlay(Circle().stroke(Koz.spark.opacity(0.55), lineWidth: 1))
+                    .overlay(Circle().stroke(model.selectedTab == 2 ? Koz.apricot : Koz.spark.opacity(0.55), lineWidth: model.selectedTab == 2 ? 2 : 1))
             }
             .buttonStyle(KODEPressButtonStyle())
             .accessibilityLabel("Spark")
+            .accessibilityAddTraits(model.selectedTab == 2 ? .isSelected : [])
 
             Button {
                 KODEHaptics.tap()
@@ -352,57 +353,37 @@ struct KODEPersistentTopBar: View {
         }
     }
 
-    private var profileDock: some View {
-        let status = model.profile.presence
-        return HStack(spacing: 8) {
-            Button { openProfile() } label: {
-                ZStack(alignment: .bottomTrailing) {
-                    KAvatar(name: model.ownFeedAuthorName(), personID: model.kodeID, size: 52, animated: true)
-                        .allowsHitTesting(false)
-                    PresenceDot(status: status, size: 12)
-                        .padding(2)
-                        .background(Circle().fill(Koz.ink))
-                }
-            }
-            .buttonStyle(KODEPressButtonStyle())
-            .accessibilityLabel("Profil kartım")
+}
 
-            VStack(alignment: .leading, spacing: 1) {
-                Button { openProfile() } label: {
-                    Text(model.ownNickname)
-                        .font(KozFont.body(12.5, weight: .bold, relativeTo: .subheadline))
-                        .foregroundStyle(Koz.paper)
-                        .lineLimit(1)
-                }
-                .buttonStyle(.plain)
-                Button {
-                    KODEHaptics.tap()
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) { statusMenuOpen.toggle() }
-                } label: {
-                    HStack(spacing: 3) {
-                        Text(status.pillLabel)
-                            .font(KozFont.body(10.5, weight: .semibold, relativeTo: .caption2))
-                            .foregroundStyle(status.semanticColor)
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 7, weight: .heavy))
-                            .foregroundStyle(status.semanticColor)
+private extension MainTabChrome {
+    var profileBubble: some View {
+        let status = model.profile.presence
+        let side: CGFloat = 62
+        return Button {
+            model.showOwnProfileCard = true
+        } label: {
+            ZStack(alignment: .bottomTrailing) {
+                Group {
+                    if model.profileFace(personID: model.kodeID, name: model.ownFeedAuthorName()) == .photo {
+                        BasicProfileFrameAvatar(assetName: "profile_basic", size: side, level: model.questState.level, animated: false) {
+                            ProfilePhotoFace(personID: model.kodeID, name: model.ownFeedAuthorName(), size: side)
+                        }
+                    } else {
+                        KAvatar(name: model.ownFeedAuthorName(), personID: model.kodeID, size: side, animated: true)
                     }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Durum: \(status.pillLabel), değiştir")
+                .allowsHitTesting(false)
+                PresenceDot(status: status, size: max(12, side * 0.26))
+                    .padding(1.5)
+                    .background(Circle().fill(Koz.ink))
+                    .offset(x: 2, y: 2)
             }
+            .frame(width: SparkFrameMetrics.canvasSide(avatar: side) + 8, height: SparkFrameMetrics.canvasSide(avatar: side) + 8)
+            .contentShape(Rectangle())
         }
-        .padding(.leading, 6)
-        .padding(.trailing, 10)
-        .padding(.vertical, 5)
-        .background(Capsule().fill(Koz.layer.opacity(0.94)))
-        .overlay(Capsule().stroke(status.semanticColor.opacity(0.4), lineWidth: 1))
-        .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
-    }
-
-    private func openProfile() {
-        statusMenuOpen = false
-        model.showOwnProfileCard = true
+        .buttonStyle(.plain)
+        .accessibilityLabel("Profil kartım")
+        .accessibilityHint("Seviye \(model.questState.level)")
     }
 }
 

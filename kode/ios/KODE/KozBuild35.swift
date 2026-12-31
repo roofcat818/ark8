@@ -285,8 +285,8 @@ struct KozChromeSurface: View {
     var edge: VerticalEdge
 
     var body: some View {
-        Koz.surface.opacity(KozLayout.chromeOpacity)
-            .background(.ultraThinMaterial)
+        Koz.surface
+            .background(Koz.surface)
             .overlay(alignment: edge == .top ? .bottom : .top) {
                 LinearGradient(
                     colors: [Koz.line.opacity(0.2), Koz.ember.opacity(0.28), Koz.line.opacity(0.2)],

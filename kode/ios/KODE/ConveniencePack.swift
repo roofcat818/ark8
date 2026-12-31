@@ -1304,8 +1304,18 @@ struct ProfileCardAvatarButton<Content: View>: View {
             if shown == .avatar {
                 content()
             } else {
-                ProfilePhotoFace(personID: id, name: name, size: heroSize)
-                    .frame(width: heroSize + 36, height: heroSize + 36)
+                BasicProfileFrameAvatar(
+                    assetName: "profile_basic",
+                    size: heroSize,
+                    level: (id == nil || id == model.kodeID) ? model.questState.level : 1,
+                    animated: false
+                ) {
+                    ProfilePhotoFace(
+                        personID: id,
+                        name: name,
+                        size: heroSize
+                    )
+                }
             }
         } else {
             KAvatar(name: name.isEmpty ? fallbackName(id) : name, personID: id, size: plainSize, animated: true, face: shown)

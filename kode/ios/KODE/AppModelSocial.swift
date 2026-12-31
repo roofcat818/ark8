@@ -662,6 +662,16 @@ extension AppModel {
         rememberAlanCover(objectID, data: plain)
     }
 
+    /// Cover fetch must not stall story sharing. The preview cover is enough to publish.
+    func refreshAlanCoverForShare(_ alan: KodeAlan) async {
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await self.refreshAlanCover(alan) }
+            group.addTask { try? await Task.sleep(nanoseconds: 2_500_000_000) }
+            await group.next()
+            group.cancelAll()
+        }
+    }
+
     func displayedAlanCover(_ alan: KodeAlan) -> Data? {
         if let objectID = alan.coverObjectID, let hq = alanCoverHQ[objectID] { return hq }
         if alan.coverObjectID != nil {
@@ -1058,6 +1068,12 @@ extension AppModel {
         }
     }
 
+    #if DEBUG
+    func acceptAlanInviteForTesting(_ incoming: KodeAlan) {
+        acceptAlan(incoming, announce: true)
+    }
+    #endif
+
     private func acceptAlan(_ incoming: KodeAlan, announce: Bool) {
         var alan = normalizedAlan(incoming)
         if alan.members.count >= KodeLimits.alanMembersMax, !alan.members.contains(where: { $0.id == kodeID }) {
@@ -1283,12 +1299,21 @@ extension AppModel {
         }
         let kind = story ? "story" : "post"
         let baseID = UUID().uuidString.replacingOccurrences(of: "-", with: "")
+        var storyCaption = caption.trimmingCharacters(in: .whitespacesAndNewlines)
+        if story, let alanInvite {
+            let link = AlanInvite.link(for: alanInvite.inviteCode)
+            if storyCaption.isEmpty {
+                storyCaption = link
+            } else if !storyCaption.lowercased().contains("/a/") {
+                storyCaption = String((link + "\n" + storyCaption).prefix(280))
+            }
+        }
         let item = KodeFeedItem(
             id: inviteHotspot?.tagged(baseID) ?? baseID,
             authorID: kodeID,
             authorName: ownFeedAuthorName(),
             kind: kind,
-            caption: caption.trimmingCharacters(in: .whitespacesAndNewlines),
+            caption: storyCaption,
             imageJPEG: imageJPEG,
             createdAt: Date(),
             expiresAt: FeedTTL.expiry(kind: kind),
@@ -1379,7 +1404,11 @@ extension AppModel {
         if let alanInvite {
             publishAlanInvite(alanInvite)
             let link = AlanInvite.link(for: alanInvite.inviteCode)
-            worldCaption = worldCaption.isEmpty ? link : String((link + "\n" + worldCaption).prefix(280))
+            if worldCaption.isEmpty {
+                worldCaption = link
+            } else if !worldCaption.lowercased().contains("/a/") {
+                worldCaption = String((link + "\n" + worldCaption).prefix(280))
+            }
         }
         let result = await relay.putWorldStory(
             id: id,

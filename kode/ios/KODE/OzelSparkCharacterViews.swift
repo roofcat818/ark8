@@ -52,7 +52,8 @@ struct OzelProfileBadge: View {
     var level: Int? = nil
 
     var body: some View {
-        let avatar = SparkFrameMetrics.avatarSide(canvas: size)
+        let avatar = size
+        let canvas = SparkFrameMetrics.canvasSide(avatar: size)
         let index = pose ?? model.profile.ozelPose(for: character)
         ZStack {
             OzelCharacterAvatar(
@@ -62,9 +63,9 @@ struct OzelProfileBadge: View {
                 animated: animated,
                 interactive: interactive
             )
-            OzelFrameRing(style: frameStyle, size: size, animated: animated, level: level)
+            OzelFrameRing(style: frameStyle, size: canvas, animated: animated, level: level)
         }
-        .frame(width: size, height: size)
+        .frame(width: canvas, height: canvas)
     }
 }
 

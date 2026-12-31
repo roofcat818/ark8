@@ -790,7 +790,8 @@ struct KAvatar: View {
                     animated: sparkCharAnimated,
                     frameStyle: SparkFrameStyle.resolved(rawFrame, for: sparkChar),
                     showsSavedScene: personID == model.kodeID || (personID == nil && callIdentity != nil && callIdentity == model.localCallIdentity),
-                    ozelPose: SparkProfilePose.all(for: sparkChar).isEmpty ? nil : model.avatarPose(for: sparkChar, personID: personID, name: name, callIdentity: callIdentity)
+                    ozelPose: SparkProfilePose.all(for: sparkChar).isEmpty ? nil : model.avatarPose(for: sparkChar, personID: personID, name: name, callIdentity: callIdentity),
+                    level: (personID == nil || personID == model.kodeID) ? model.questState.level : nil
                 )
                 .overlay {
                     if speaking {
