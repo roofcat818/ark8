@@ -182,6 +182,7 @@ struct KODEApp: App {
                 .id("\(model.settings.language)-\(model.settings.theme.rawValue)")
                 .onAppear {
                     model.applyInterfaceStyle()
+                    #if DEBUG
                     if ProcessInfo.processInfo.arguments.contains("-KODEScreenshotDemo") {
                         model.ensureDemoPeer()
                     }
@@ -251,6 +252,7 @@ struct KODEApp: App {
                         model.ensureDestroyScreenshotDemo()
                         model.pendingSettingsRoute = String(route.dropFirst("-KODESettings=".count))
                     }
+                    #endif
                 }
                 .onOpenURL { url in
                     model.handleOpenURL(url)

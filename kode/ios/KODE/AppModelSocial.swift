@@ -1195,20 +1195,6 @@ extension AppModel {
         SHA256.hash(data: identity.publicIdentity.signing).map { String(format: "%02x", $0) }.joined()
     }
 
-    var showsVoiceDebug: Bool {
-        #if DEBUG
-        return true
-        #else
-        return Bundle.main.appStoreReceiptURL?.lastPathComponent == "sandboxReceipt"
-        #endif
-    }
-
-    var voiceDebugLine: String {
-        let session = sfu.sessionReady ? "SFU ok" : "SFU yok"
-        let route = CallAudioController.shared.output.rawValue
-        return "\(session) · yayın \(sfu.pushedTrackCount) · çekilen \(sfu.pulledTrackCount) · \(route)"
-    }
-
     func refreshRoomSummary(alanID: String, roomID: String) async -> RosterSummary? {
         let room = alanRoomKey(alanID: alanID, roomID: roomID)
         if let demo = demoRoomOccupancy[room] { return demo }

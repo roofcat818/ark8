@@ -87,7 +87,6 @@ struct BasicProfileFrameAvatar<Content: View>: View {
                 .interpolation(.high)
                 .scaledToFit()
                 .frame(width: canvas, height: canvas)
-                .modifier(KODELevelWellMask(canvas: canvas, wellY: wellY))
                 .zIndex(2)
             if let shown = KODELevelDisplay.badgeLevel(level) {
                 Text("\(shown)")
@@ -124,7 +123,6 @@ struct SettingsHubView: View {
     var embedded = false
     var profileOnly = false
     @State private var settingsQuery = ""
-    @State private var showStudio = false
     @State private var showOwnIdentity = false
 
     private var kodeAdi: String {
@@ -267,17 +265,6 @@ struct SettingsHubView: View {
             .sheet(isPresented: $showNotePicker) {
                 ProfileNotePickerSheet()
             }
-            .sheet(isPresented: Binding(
-                get: { showStudio || (profileOnly && model.showSpark) },
-                set: { open in
-                    if !open {
-                        showStudio = false
-                        if profileOnly { model.showSpark = false }
-                    }
-                }
-            )) {
-                SparkStoreSheet(startInStudio: showStudio)
-            }
             .sheet(isPresented: $showOwnIdentity) {
                 NavigationStack {
                     ScrollView { KimligimCard().padding(20) }
@@ -337,14 +324,8 @@ struct SettingsHubView: View {
             NavigationLink { IdentityProfileSettings() } label: {
                 KozProfileTile(icon: "person", title: "Profili düzenle", detail: "Fotoğraf, nick")
             }
-            NavigationLink { IdentityProfileSettings() } label: {
-                KozProfileTile(icon: "sparkles", title: "Spark avatarı", detail: spark?.displayName ?? "Avatar seç", tint: Koz.water)
-            }
-            Button { showStudio = true } label: {
-                KozProfileTile(icon: "circle.dashed", title: "Çerçeve", detail: spark.map { model.profile.frameStyle(for: $0).title } ?? "Stüdyom", tint: Koz.ember)
-            }
-            NavigationLink { IdentityProfileSettings() } label: {
-                KozProfileTile(icon: "photo", title: "Profil kapağı", detail: model.activeProfileCover?.title ?? (spark == nil ? "Spark avatarıyla" : "Kapalı"), tint: Koz.water)
+            Button { model.openSparkHub(studio: true) } label: {
+                KozProfileTile(icon: "sparkles", title: "Spark Stüdyo", detail: spark?.displayName ?? "Avatar, çerçeve, kapak", tint: Koz.water)
             }
             Button { showNotePicker = true } label: {
                 KozProfileTile(icon: "text.quote", title: "Profil notu", detail: model.ownNote, tint: Koz.spark)
@@ -497,10 +478,6 @@ struct SettingsHubView: View {
 
             VStack(spacing: 11) {
                 ProfileFaceToggle()
-                if let sparkChar = activeSpark, !OzelSparkPose.all(for: sparkChar).isEmpty {
-                    OzelPosePicker(character: sparkChar)
-                        .padding(.horizontal, 16)
-                }
                 if editingName {
                     HStack(spacing: 8) {
                         TextField("Nick", text: $nameDraft)
@@ -557,7 +534,7 @@ struct SettingsHubView: View {
                     .buttonStyle(KODEPillButtonStyle(role: .primary))
                 }
 
-                Button { showStudio = true } label: {
+                Button { model.openSparkHub(studio: true) } label: {
                     SparkCountBadge(count: model.sparkCount)
                 }
                 .buttonStyle(KODEPressButtonStyle())
@@ -879,27 +856,6 @@ private struct AccountAvatarPreview: View {
     }
 }
 
-struct IdentityKeyView: View {
-    @EnvironmentObject var model: AppModel
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Kimlik bu cihazda, anahtar zincirinde durur.")
-                .foregroundStyle(model.palette.secondary)
-            Text(model.kodeID)
-                .font(.system(.body, design: .monospaced))
-            Text("Özel anahtar dışa aktarılmaz.")
-                .font(KODEType.caption)
-                .foregroundStyle(model.palette.secondary)
-            Spacer()
-        }
-        .padding(KODESpace.lg)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(KozBackdrop())
-        .navigationTitle("Kimlik anahtarı")
-    }
-}
-
 struct BlockedContactsSettings: View {
     @EnvironmentObject var model: AppModel
 
@@ -921,29 +877,6 @@ struct BlockedContactsSettings: View {
         .scrollContentBackground(.hidden)
         .background(KozBackdrop())
         .navigationTitle("Engellenenler")
-    }
-}
-
-struct ArchivedChatsView: View {
-    @EnvironmentObject var model: AppModel
-
-    var body: some View {
-        List {
-            if model.archivedContacts.isEmpty {
-                KODEEmptyState(icon: "archivebox", title: "Arşiv boş", detail: "Bir sohbeti arşivlersen listeden çıkar, burada durur. Yeni mesaj gelince sohbet geri döner.")
-                    .listRowBackground(Color.clear)
-            }
-            ForEach(model.archivedContacts) { contact in
-                HStack {
-                    Text(contact.shownName)
-                    Spacer()
-                    Button("Çıkar") { model.setArchived(contact, false) }
-                }
-            }
-        }
-        .scrollContentBackground(.hidden)
-        .background(KozBackdrop())
-        .navigationTitle("Arşiv")
     }
 }
 

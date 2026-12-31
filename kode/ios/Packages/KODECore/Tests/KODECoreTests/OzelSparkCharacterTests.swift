@@ -15,7 +15,7 @@ final class OzelSparkCharacterTests: XCTestCase {
             XCTAssertEqual(ch.price, 3)
             XCTAssertEqual(SparkStoreCatalog.requiredItemID(forAvatarPreset: ch.rawValue), ch.storeItemID)
             XCTAssertEqual(SparkCharacterID.from(itemID: ch.storeItemID), ch)
-            XCTAssertEqual(SparkFrameStyle.styles(for: ch).count, 4)
+            XCTAssertEqual(SparkFrameStyle.styles(for: ch).count, ch == .minder ? 3 : 4)
             XCTAssertEqual(ch.defaultFrameStyle.character, ch)
             XCTAssertEqual(ch.defaultProfileCoverStyle.character, ch)
             XCTAssertEqual(SparkSticker.all(for: ch).count, 10)

@@ -184,119 +184,6 @@ struct MistikProfileBadge: View {
     }
 }
 
-/// Even circular frame for the Mıstık badge: supports the selectable Sparkle Mıstık frame styles.
-struct MistikOrbitFrame: View {
-    var size: CGFloat
-    var ringWidth: CGFloat
-    var animated: Bool = true
-    var frameStyle: MistikFrameStyle = .prismatic
-
-    private var glowColors: [Color] {
-        switch frameStyle {
-        case .prismatic:
-            return [MistikPalette.turquoise, MistikPalette.orange, MistikPalette.hotPink, MistikPalette.gold, MistikPalette.turquoise]
-        case .aurora:
-            return [Color(hex: "2DD4BF"), Color(hex: "6EE7A8"), Color(hex: "38BDF8"), Color(hex: "2DD4BF")]
-        case .solarFlare:
-            return [Color(hex: "FDE047"), Color(hex: "FB923C"), Color(hex: "F43F5E"), Color(hex: "FDE047")]
-        }
-    }
-
-    private var ringColors: [Color] {
-        switch frameStyle {
-        case .prismatic:
-            return [MistikPalette.turquoise, MistikPalette.skyBlue, MistikPalette.orange, MistikPalette.hotPink, MistikPalette.gold, MistikPalette.turquoise]
-        case .aurora:
-            return [Color(hex: "2DD4BF"), Color(hex: "6EE7A8"), Color(hex: "14B8A6"), Color(hex: "38BDF8"), Color(hex: "6EE7A8"), Color(hex: "2DD4BF")]
-        case .solarFlare:
-            return [Color(hex: "FEF08A"), Color(hex: "F59E0B"), Color(hex: "F97316"), Color(hex: "FB7185"), Color(hex: "FACC15"), Color(hex: "FEF08A")]
-        }
-    }
-
-    private var orbitColors: [Color] {
-        switch frameStyle {
-        case .prismatic:
-            return [MistikPalette.cream, MistikPalette.turquoise, MistikPalette.hotPink, MistikPalette.orange, MistikPalette.cream]
-        case .aurora:
-            return [Color(hex: "E6EDF7"), Color(hex: "6EE7A8"), Color(hex: "2DD4BF"), Color(hex: "38BDF8"), Color(hex: "E6EDF7")]
-        case .solarFlare:
-            return [Color(hex: "FEF9C3"), Color(hex: "FDE047"), Color(hex: "FB923C"), Color(hex: "F43F5E"), Color(hex: "FEF9C3")]
-        }
-    }
-
-    var body: some View {
-        TimelineView(.animation(minimumInterval: animated ? 1.0 / 24.0 : 10, paused: !animated)) { context in
-            let t = context.date.timeIntervalSinceReferenceDate
-            let speed: Double = 56
-            let angle = animated ? t * speed : 24
-            let pulse = animated ? 0.5 + 0.5 * sin(t * 3.2) : 0.65
-            let ringDiameter = size - ringWidth
-            let sparkleSide = max(3.5, size * 0.13)
-            let sparkleCount = size >= 30 ? 4 : 3
-
-            ZStack {
-                Circle()
-                    .stroke(
-                        AngularGradient(
-                            colors: glowColors,
-                            center: .center,
-                            angle: .degrees(angle)
-                        ),
-                        lineWidth: ringWidth * 1.6
-                    )
-                    .frame(width: ringDiameter, height: ringDiameter)
-                    .blur(radius: max(1, size * 0.035))
-                    .opacity(0.45 + 0.3 * pulse)
-
-                Circle()
-                    .stroke(
-                        AngularGradient(
-                            colors: ringColors,
-                            center: .center,
-                            angle: .degrees(angle)
-                        ),
-                        lineWidth: ringWidth
-                    )
-                    .frame(width: ringDiameter, height: ringDiameter)
-
-                Circle()
-                    .stroke(Color.white.opacity(0.55), lineWidth: max(0.5, ringWidth * 0.22))
-                    .frame(width: ringDiameter - ringWidth * 0.7, height: ringDiameter - ringWidth * 0.7)
-
-                Circle()
-                    .stroke(
-                        AngularGradient(
-                            colors: orbitColors,
-                            center: .center,
-                            angle: .degrees(-angle * 0.7)
-                        ),
-                        style: StrokeStyle(lineWidth: max(0.6, size * 0.014), lineCap: .round, dash: [max(1.5, size * 0.035), max(2, size * 0.05)])
-                    )
-                    .frame(width: max(2, size - 2 * ringWidth - max(1, size * 0.02)), height: max(2, size - 2 * ringWidth - max(1, size * 0.02)))
-                    .opacity(0.9)
-
-                ForEach(0..<sparkleCount, id: \.self) { index in
-                    let orbit = Double(index) * (360.0 / Double(sparkleCount)) + (animated ? t * 34 : 30)
-                    let twinkle = animated ? 0.75 + 0.25 * sin(t * 4.1 + Double(index) * 1.7) : 1
-                    let col: Color = index % 3 == 0 ? MistikPalette.cream
-                        : (index % 3 == 1 ? MistikPalette.gold : MistikPalette.hotPink)
-                    Image(systemName: "sparkle")
-                        .font(.system(size: sparkleSide, weight: .black))
-                        .foregroundStyle(col)
-                        .shadow(color: col.opacity(0.9), radius: max(1, size * 0.03))
-                        .scaleEffect(twinkle)
-                        // Keep the sparkle fully inside the badge footprint.
-                        .offset(y: -(size / 2 - sparkleSide * 0.62))
-                        .rotationEffect(.degrees(orbit))
-                }
-            }
-            .frame(width: size, height: size)
-        }
-        .frame(width: size, height: size)
-        .allowsHitTesting(false)
-    }
-}
-
 // MARK: - Rich, Eye-Catching Custom Mıstık Frame (Turquoise / Orange / Hot Pink / Gold)
 
 struct MistikFrameRing: View {
@@ -923,8 +810,18 @@ struct MistikStickerPackGrid: View {
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
 
+            stickerSection(title: "Yeni paket", stickers: MistikSticker.current, owned: owned)
+            stickerSection(title: "Eski paket", stickers: MistikSticker.legacy, owned: owned)
+        }
+    }
+
+    private func stickerSection(title: String, stickers: [MistikSticker], owned: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.caption.weight(.bold))
+                .foregroundStyle(model.palette.secondary)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 12)], spacing: 12) {
-                ForEach(MistikSticker.all) { sticker in
+                ForEach(stickers) { sticker in
                     let accent = MistikPalette.accent(for: sticker.id)
                     Button {
                         if owned {

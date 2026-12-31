@@ -1529,46 +1529,6 @@ struct SparkCountBadge: View {
     }
 }
 
-struct SparkTopButton: View {
-    @EnvironmentObject var model: AppModel
-    var side: CGFloat = 32
-
-    var body: some View {
-        let discSide = max(26, side - 4)
-        Button { model.showSpark = true } label: {
-            ZStack(alignment: .topTrailing) {
-                ZStack {
-                    Circle()
-                        .fill(KODESparkPalette.gradient)
-                        .frame(width: discSide, height: discSide)
-                        .overlay(
-                            Circle().stroke(Color.white.opacity(0.42), lineWidth: 1)
-                        )
-                        .shadow(color: KODESparkPalette.pink.opacity(0.38), radius: 4, y: 1)
-                    SparkGlowMark(size: discSide - 6)
-                }
-                .frame(width: side, height: side)
-
-                if model.sparkCount > 0 || model.sparkBalanceFifths > 0 {
-                    Text(model.sparkCount > 99 ? "99+" : (model.sparkCount == 0 ? SparkPoints.displayText(fifths: model.sparkBalanceFifths) : "\(model.sparkCount)"))
-                        .font(.system(size: 7.5, weight: .heavy))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 3.5)
-                        .padding(.vertical, 1)
-                        .background(Koz.ink.opacity(0.94))
-                        .clipShape(Capsule())
-                        .overlay(Capsule().stroke(KODESparkPalette.borderGradient, lineWidth: 0.85))
-                        .padding(1)
-                }
-            }
-            .frame(width: side, height: side)
-            .contentShape(Circle())
-        }
-        .buttonStyle(KODEPressButtonStyle())
-        .accessibilityLabel("Spark")
-    }
-}
-
 
 struct KozReplyPreview: View {
     let message: ChatMessage

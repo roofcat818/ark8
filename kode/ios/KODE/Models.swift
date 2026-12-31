@@ -778,7 +778,12 @@ struct ProfileState: Codable, Equatable {
         case .duman: return SparkFrameStyle.resolved(dumanFrameStyle, for: .duman)
         case .pera: return SparkFrameStyle.resolved(peraFrameStyle, for: .pera)
         case .kaptan: return SparkFrameStyle.resolved(kaptanFrameStyle, for: .kaptan)
-        case .lop, .minder, .sakal: return SparkFrameStyle.resolved(ozelFrameStyles[character.rawValue], for: character)
+        case .lop:
+            if ozelFrameStyles[character.rawValue] == nil, dumanFrameStyle == SparkFrameStyle.dumanSmoke.rawValue {
+                return .dumanSmoke
+            }
+            return SparkFrameStyle.resolved(ozelFrameStyles[character.rawValue], for: character)
+        case .minder, .sakal: return SparkFrameStyle.resolved(ozelFrameStyles[character.rawValue], for: character)
         }
     }
 

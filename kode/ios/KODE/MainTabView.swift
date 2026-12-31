@@ -167,11 +167,8 @@ private struct MainTabChrome: View {
         .sheet(isPresented: $model.showCallHistory) {
             CallsHistoryView()
         }
-        .sheet(isPresented: Binding(
-            get: { model.showSpark && !model.showOwnProfileCard },
-            set: { model.showSpark = $0 }
-        )) {
-            SparkStoreSheet()
+        .onChange(of: model.showSpark) { _, open in
+            if open { model.openSparkHub(studio: false) }
         }
         .sheet(isPresented: $model.showIdentity) {
             IdentityView()
@@ -193,7 +190,7 @@ private struct MainTabChrome: View {
                     .padding(.vertical, 8)
                     .background(model.palette.elevated)
                     .clipShape(Capsule())
-                    .padding(.bottom, model.hidesTabBar ? 8 : 78)
+                    .padding(.bottom, model.hidesTabBar ? 8 : KODEChromeMetrics.tabBarClearance)
             }
         }
     }
@@ -451,34 +448,6 @@ struct KozStatusDropdown: View {
         .background(Koz.fold(18, sharp: 6).fill(Koz.surface))
         .overlay(Koz.fold(18, sharp: 6).stroke(Koz.lineStrong, lineWidth: 1))
         .shadow(color: .black.opacity(0.5), radius: 18, y: 8)
-    }
-}
-
-/// Raised center create control. A folded Köz card with an ember spark, not a plus.
-struct FeedCreateCenterButton: View {
-    @EnvironmentObject var model: AppModel
-
-    var body: some View {
-        Button {
-            KODEHaptics.tap()
-            model.showFeedActivity = false
-            model.showFeedCreateSheet = true
-        } label: {
-            ZStack {
-                Circle()
-                    .fill(Koz.emberGradient)
-                    .frame(width: 58, height: 58)
-                    .overlay(Circle().stroke(Color.white.opacity(0.35), lineWidth: 1.2))
-                    .shadow(color: Koz.ember.opacity(0.5), radius: 10, y: 4)
-                Image(systemName: "square.and.pencil")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(Koz.onEmber)
-            }
-            .frame(width: 64, height: 64)
-            .contentShape(Circle())
-        }
-        .buttonStyle(KODEPressButtonStyle())
-        .accessibilityLabel("Paylaş")
     }
 }
 

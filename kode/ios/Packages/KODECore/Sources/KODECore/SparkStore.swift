@@ -358,7 +358,8 @@ public struct MistikSticker: Identifiable, Equatable, Hashable, Sendable {
         self.assetName = assetName
     }
 
-    public static let all: [MistikSticker] = [
+    /// Build 49 sonrası paket. Ayrı 10 dosya.
+    public static let current: [MistikSticker] = [
         MistikSticker(id: "01-selam", caption: "Selam!", assetName: "MistikSticker_01-selam"),
         MistikSticker(id: "02-kahkaha", caption: "Hahaha!", assetName: "MistikSticker_02-kahkaha"),
         MistikSticker(id: "03-ask", caption: "Kalbim eridi!", assetName: "MistikSticker_03-ask"),
@@ -371,10 +372,28 @@ public struct MistikSticker: Identifiable, Equatable, Hashable, Sendable {
         MistikSticker(id: "10-gag", caption: "Kafam karıştı!", assetName: "MistikSticker_10-gag"),
     ]
 
+    /// Build 46–48 paketi. Kaynak dosyalar birebir: MistikPose_*.png. Başka eski çıkartma yok.
+    public static let legacy: [MistikSticker] = [
+        MistikSticker(id: "selam", caption: "Selam!", assetName: "MistikPose_selam"),
+        MistikSticker(id: "naber", caption: "Naber?", assetName: "MistikPose_naber"),
+        MistikSticker(id: "kahve", caption: "Kahve?", assetName: "MistikPose_kahve"),
+        MistikSticker(id: "oley", caption: "Oley!", assetName: "MistikPose_oley"),
+        MistikSticker(id: "hahaha", caption: "Hahaha!", assetName: "MistikPose_hahaha"),
+        MistikSticker(id: "bayildim", caption: "Bayıldım!", assetName: "MistikPose_bayildim"),
+        MistikSticker(id: "yokartik", caption: "Yok artık!", assetName: "MistikPose_yokartik"),
+        MistikSticker(id: "tamamdir", caption: "Tamamdır!", assetName: "MistikPose_tamamdir"),
+        MistikSticker(id: "geliyorum", caption: "Geliyorum!", assetName: "MistikPose_geliyorum"),
+        MistikSticker(id: "hazir", caption: "Hazırım!", assetName: "MistikPose_hazir"),
+    ]
+
+    public static let all: [MistikSticker] = current + legacy
+
     public static func find(id: String) -> MistikSticker? {
         if let hit = all.first(where: { $0.id == id }) { return hit }
-        guard let mapped = SparkSticker.legacyStickerID(character: .mistik, id: id) else { return nil }
-        return all.first(where: { $0.id == mapped })
+        if id.hasPrefix("eski-") {
+            return legacy.first(where: { $0.id == String(id.dropFirst(5)) })
+        }
+        return nil
     }
 }
 
@@ -589,7 +608,8 @@ public enum SparkFrameStyle: String, CaseIterable, Codable, Identifiable, Sendab
     public var character: SparkCharacterID {
         switch self {
         case .mistikPrismatic, .mistikAurora, .mistikSolarFlare, .mistikHammock: return .mistik
-        case .dumanEmber, .dumanSmoke, .dumanCabaretGold, .dumanNightClaw: return .duman
+        case .dumanEmber, .dumanCabaretGold, .dumanNightClaw: return .duman
+        case .dumanSmoke: return .lop
         case .peraRibbon, .peraMirror, .peraPorcelain, .peraSwing: return .pera
         case .kaptanPaperGold, .kaptanPianoKeys, .kaptanMaestro,
              .kaptanPaperGoldYeni, .kaptanPianoKeysYeni, .kaptanMaestroYeni, .kaptanHarborWave: return .kaptan
@@ -606,7 +626,7 @@ public enum SparkFrameStyle: String, CaseIterable, Codable, Identifiable, Sendab
         case .mistikSolarFlare: return "Güneş Tacı"
         case .mistikHammock: return "Hamak Bahçesi"
         case .dumanEmber: return "Kibrit Alevi"
-        case .dumanSmoke: return "Mor Duman"
+        case .dumanSmoke: return "Mor Akıntı"
         case .dumanCabaretGold: return "Sahne Işığı"
         case .dumanNightClaw: return "Gece Pençesi"
         case .peraRibbon: return "Kızıl Kurdele"
@@ -691,19 +711,14 @@ public enum SparkFrameStyle: String, CaseIterable, Codable, Identifiable, Sendab
         }
     }
 
-    /// Sleeve wrapping is parked. Live Tuş frames are standalone transparent PNGs.
-    public var kaptanSleeveBase: SparkFrameStyle? {
-        _ = self
-        return nil
-    }
-
     /// Pose theme: 0 = first profile pose, 1 = second profile pose.
     public var poseTheme: Int {
         switch self {
         case .mistikPrismatic, .mistikSolarFlare: return 0
         case .mistikAurora, .mistikHammock: return 1
         case .dumanEmber, .dumanCabaretGold: return 0
-        case .dumanSmoke, .dumanNightClaw: return 1
+        case .dumanNightClaw: return 1
+        case .dumanSmoke: return 0
         case .peraRibbon, .peraPorcelain: return 0
         case .peraMirror, .peraSwing: return 1
         case .kaptanPaperGold, .kaptanPaperGoldYeni, .kaptanHarborWave: return 0
@@ -717,13 +732,24 @@ public enum SparkFrameStyle: String, CaseIterable, Codable, Identifiable, Sendab
         }
     }
 
+    /// Hidden from store and studio. Saved ids stay decodable and fall back to the character default.
+    public var isRetired: Bool {
+        switch self {
+        case .lopNight, .minderInk, .dumanNightClaw: return true
+        default: return false
+        }
+    }
+
     public static func styles(for character: SparkCharacterID) -> [SparkFrameStyle] {
-        allCases.filter { $0.character == character && !$0.isParkedKaptanFrame }
+        allCases.filter { $0.character == character && !$0.isParkedKaptanFrame && !$0.isRetired }
     }
 
     public static func resolved(_ raw: String?, for character: SparkCharacterID) -> SparkFrameStyle {
-        if let raw, let match = SparkFrameStyle(rawValue: raw), match.character == character {
-            return match.liveEquivalent
+        if let raw, let match = SparkFrameStyle(rawValue: raw) {
+            let live = match.liveEquivalent
+            if live.character == character, !live.isRetired {
+                return live
+            }
         }
         switch raw {
         case "kaptan_hands", "kaptan_tide", "kaptan_origami":
@@ -925,8 +951,10 @@ public enum SparkProfileCoverStyle: String, CaseIterable, Codable, Identifiable,
     }
 
     /// Covers that currently have art. A pack with one cover does not expose an empty second slot.
+    public var isRetired: Bool { self == .dumanCanavar }
+
     public static func covers(for character: SparkCharacterID) -> [SparkProfileCoverStyle] {
-        allCases.filter { $0.character == character }
+        allCases.filter { $0.character == character && !$0.isRetired }
     }
 
     public static func resolved(_ raw: String?) -> SparkProfileCoverStyle? {
@@ -943,7 +971,7 @@ public enum SparkProfileCoverStyle: String, CaseIterable, Codable, Identifiable,
         ownedItems: Set<String>
     ) -> SparkProfileCoverStyle? {
         guard enabled else { return nil }
-        if let chosen = resolved(selected), ownedItems.contains(chosen.character.storeItemID) {
+        if let chosen = resolved(selected), !chosen.isRetired, ownedItems.contains(chosen.character.storeItemID) {
             return chosen
         }
         if let activeCharacter, ownedItems.contains(activeCharacter.storeItemID) {
@@ -958,7 +986,7 @@ public enum SparkProfileCoverStyle: String, CaseIterable, Codable, Identifiable,
         peerCharacter: SparkCharacterID?
     ) -> SparkProfileCoverStyle? {
         if enabled == false { return nil }
-        if let chosen = resolved(selected) {
+        if let chosen = resolved(selected), !chosen.isRetired {
             return chosen
         }
         guard let peerCharacter else { return nil }

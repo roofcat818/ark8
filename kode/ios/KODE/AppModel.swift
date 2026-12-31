@@ -104,6 +104,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     var historyRequestedAt: [String: Date] = [:]
     @Published var showNowPlaying = false
     @Published var showSpark = false
+    /// Spark sekmesindeki Mağaza, Stüdyom ile açılsın.
+    @Published var sparkHubStartsInStudio = false
     @Published var showFeedCreateSheet = false
     @Published var showNewPost = false
     @Published var showStoryCreator = false

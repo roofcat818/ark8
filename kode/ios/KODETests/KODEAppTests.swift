@@ -753,6 +753,8 @@ final class KODEAppTests: XCTestCase {
     @MainActor
     func testSharedDeleteEditPinAndReactionRequireVerifiedSender() throws {
         let model = AppModel()
+        model.disableVaultWritesForUnitTests()
+        model.messages = []
         let authorKey = Curve25519.Signing.PrivateKey()
         let otherKey = Curve25519.Signing.PrivateKey()
         let group = KodeGroup(
@@ -902,10 +904,12 @@ final class KODEAppTests: XCTestCase {
             XCTAssertFalse(model.showSpark)
         }
 
-        model.ownedSparkItems = [SparkStoreCatalog.dumanAvatarItemID]
-        model.profile.dumanFrameStyle = SparkFrameStyle.dumanEmber.rawValue
-        model.setSparkFrameStyle(.dumanSmoke, for: .duman)
-        XCTAssertEqual(model.profile.dumanFrameStyle, SparkFrameStyle.dumanSmoke.rawValue)
+        model.ownedSparkItems = [SparkStoreCatalog.lopAvatarItemID]
+        model.setSparkFrameStyle(.dumanSmoke, for: .lop)
+        XCTAssertEqual(model.profile.frameStyle(for: .lop), .dumanSmoke)
+        XCTAssertEqual(SparkFrameStyle.dumanSmoke.title, "Mor Akıntı")
+        model.setSparkFrameStyle(.lopNight, for: .lop)
+        XCTAssertEqual(model.profile.frameStyle(for: .lop), .dumanSmoke)
         let lockedKaptanFrame = model.profile.kaptanFrameStyle
         model.setSparkFrameStyle(.kaptanMaestro, for: .kaptan)
         XCTAssertEqual(model.profile.kaptanFrameStyle, lockedKaptanFrame)
@@ -943,7 +947,11 @@ final class KODEAppTests: XCTestCase {
                     }
                     model.setProfileCoverStyle(cover)
                     XCTAssertEqual(model.profile.avatarPreset, avatar, "Kapak avatarı değiştirmemeli")
-                    XCTAssertEqual(model.activeProfileCover, cover, "\(avatar.rawValue) + \(cover.rawValue)")
+                    if cover.isRetired {
+                        XCTAssertNotEqual(model.activeProfileCover, cover, "Emekli kapak seçili kalmamalı")
+                    } else {
+                        XCTAssertEqual(model.activeProfileCover, cover, "\(avatar.rawValue) + \(cover.rawValue)")
+                    }
                     if let character = avatar.sparkCharacter, let pose {
                         XCTAssertEqual(model.profile.ozelPose(for: character), pose)
                         let poseVideo = SparkProfilePose.resolved(pose, for: character)?.videoResource
@@ -955,12 +963,14 @@ final class KODEAppTests: XCTestCase {
                         XCTAssertNotNil(SparkVideoLocator.url(for: coverVideo), coverVideo)
                     }
                     // Switching cover must not keep the previous cover identity.
-                    XCTAssertEqual(model.profile.profileCoverStyle, cover.rawValue)
+                    if !cover.isRetired {
+                        XCTAssertEqual(model.profile.profileCoverStyle, cover.rawValue)
+                    }
                     checked += 1
                 }
             }
         }
-        XCTAssertGreaterThan(checked, 200)
+        XCTAssertGreaterThan(checked, 180)
         model.setProfileCoverEnabled(false)
         XCTAssertNil(model.activeProfileCover)
         model.setProfileCoverEnabled(true)

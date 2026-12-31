@@ -38,6 +38,11 @@ struct KODEHeaderChrome: ViewModifier {
     }
 }
 
+/// Single bottom clearance for the overlaid tab bar. Screens must not add their own 64/78/88 gaps.
+enum KODEChromeMetrics {
+    static let tabBarClearance: CGFloat = 84
+}
+
 extension View {
     func kodeHeaderChrome(onFeedShare: (() -> Void)? = nil) -> some View {
         modifier(KODEHeaderChrome(onFeedShare: onFeedShare))
@@ -89,7 +94,7 @@ private struct KODETabRootChromeBody<Content: View>: View {
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if !model.hidesTabBar && !keyboard.isOpen {
-                    Color.clear.frame(height: 84)
+                    Color.clear.frame(height: KODEChromeMetrics.tabBarClearance)
                 }
             }
     }

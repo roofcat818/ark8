@@ -37,10 +37,6 @@ extension AppModel {
         return CallChrome.alanRoomIDs(from: contactID)?.roomID
     }
 
-    var showsAlanHangoutBar: Bool {
-        showsMiniMasaBar
-    }
-
     var showsExpandedAlanMasa: Bool {
         selectedTab == 3 && alanMasaPresentation == .buyuk && (isAlanHangout || previewAlanMasaID != nil)
     }

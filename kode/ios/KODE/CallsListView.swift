@@ -339,60 +339,6 @@ struct CallSystemLine: View {
     }
 }
 
-struct AlanHangoutBar: View {
-    @EnvironmentObject var model: AppModel
-    let title: String
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Button {
-                if let call = model.activeCall { model.openChat(forCall: call) }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "speaker.wave.2.fill")
-                    Text(title)
-                        .lineLimit(1)
-                }
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(model.palette.text)
-            }
-            .buttonStyle(KODEPressButtonStyle())
-            Spacer(minLength: 8)
-            Button {
-                model.setCallMuted(!model.callMuted)
-            } label: {
-                Image(systemName: model.callMuted ? "mic.slash.fill" : "mic.fill")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(model.callMuted ? Color.red : model.palette.text)
-                    .frame(width: 28, height: 28)
-            }
-            .buttonStyle(KODEPressButtonStyle())
-            .accessibilityLabel("Mikrofon")
-            CallAudioRouteButton(compact: true)
-            Button {
-                model.toggleCallDeafened()
-            } label: {
-                Image(systemName: model.callDeafened ? "speaker.slash.fill" : "speaker.wave.2")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(model.callDeafened ? model.palette.accent : model.palette.text)
-                    .frame(width: 28, height: 28)
-            }
-            .buttonStyle(KODEPressButtonStyle())
-            .accessibilityLabel("Sessiz")
-            Button("Ayrıl") { model.endCall() }
-                .buttonStyle(KODEPillButtonStyle(role: .destructive))
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .background(model.palette.elevated)
-        .clipShape(Capsule())
-        .overlay(Capsule().stroke(model.palette.hairline, lineWidth: 1))
-        .padding(.horizontal, 12)
-        .padding(.top, 4)
-        .padding(.bottom, 6)
-    }
-}
-
 struct VoiceCallView: View {
     @EnvironmentObject var model: AppModel
     let call: CallRecord
