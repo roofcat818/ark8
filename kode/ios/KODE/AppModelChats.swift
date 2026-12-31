@@ -293,6 +293,10 @@ extension AppModel {
                 seedAlanKodiScreenshotCards(alan: alan, thread: thread, now: Date())
                 seedAlanDemoOccupancy(alan: alan)
                 seedAlanDemoPoll(alan: alan, thread: thread)
+                var play = alanKodiPlay[alan.id] ?? AlanKodiPlayState()
+                play.giveawayOpen = true
+                play.giveawayPrize = "Spark avatar"
+                alanKodiPlay[alan.id] = play
                 if ProcessInfo.processInfo.arguments.contains("-KODEAlanKodiIntroDemo") {
                     seedAlanKodiIntroCard(alan: alan, thread: thread, now: Date())
                     pendingOpenRoomID = "room-genel"
@@ -411,6 +415,10 @@ extension AppModel {
         }
         persist()
         seedAlanKodiScreenshotCards(alan: alan, thread: thread, now: now)
+        var play = alanKodiPlay[alan.id] ?? AlanKodiPlayState()
+        play.giveawayOpen = true
+        play.giveawayPrize = "Spark avatar"
+        alanKodiPlay[alan.id] = play
         if ProcessInfo.processInfo.arguments.contains("-KODEAlanKodiIntroDemo") {
             seedAlanKodiIntroCard(alan: alan, thread: thread, now: now)
             pendingOpenRoomID = "room-genel"

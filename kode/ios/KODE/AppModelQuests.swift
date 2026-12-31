@@ -258,12 +258,12 @@ extension AppModel {
             return true
         }
         if let unlocked = result.unlockedItemID, unlocked == SparkStoreCatalog.sparkAvatarItemID {
-            toast = "Klasik Spark avatarı açıldı! (+\(result.rewardXP) XP)"
+            toast = KODELevelDisplay.isVisible ? "Klasik Spark avatarı açıldı! (+\(result.rewardXP) XP)" : "Klasik Spark avatarı açıldı!"
             broadcastProfile()
         } else if result.rewardSparks > 0 {
-            toast = "+\(result.rewardSparks) Spark ve +\(result.rewardXP) XP kazandın"
+            toast = KODELevelDisplay.isVisible ? "+\(result.rewardSparks) Spark ve +\(result.rewardXP) XP kazandın" : "+\(result.rewardSparks) Spark kazandın"
         } else {
-            toast = "+\(result.rewardXP) XP kazandın"
+            toast = KODELevelDisplay.isVisible ? "+\(result.rewardXP) XP kazandın" : "Görev ödülü alındı"
         }
         return true
     }

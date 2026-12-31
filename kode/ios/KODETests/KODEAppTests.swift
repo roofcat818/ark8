@@ -464,10 +464,10 @@ final class KODEAppTests: XCTestCase {
         model.selectedTab = 3
         XCTAssertFalse(model.hidesTabBar)
         model.enterConversationChrome("alan-sahne")
-        XCTAssertTrue(model.hidesTabBar)
+        XCTAssertFalse(model.hidesTabBar)
         model.leaveConversationChrome("alan-sahne")
         model.enterConversationChrome("alan:a:alan-ui-0:room-0")
-        XCTAssertTrue(model.hidesTabBar)
+        XCTAssertFalse(model.hidesTabBar)
         model.previewAlanMasaID = "alan-ui-0"
         model.alanMasaPresentation = .buyuk
         XCTAssertTrue(model.hidesTabBar)

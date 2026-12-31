@@ -275,12 +275,12 @@ struct KODEKeyboardDismissButton: View {
                     Text("Bitti")
                         .font(.caption.weight(.semibold))
                 }
-                .foregroundStyle(Color(hex: "FF7A6B"))
+                .foregroundStyle(Koz.ember)
                 .padding(.horizontal, 10)
                 .frame(height: 28)
-                .background(Color(hex: "1D2338"))
+                .background(Koz.layer)
                 .clipShape(Capsule())
-                .overlay(Capsule().stroke(Color(hex: "343C5C"), lineWidth: 1))
+                .overlay(Capsule().stroke(Koz.line, lineWidth: 1))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Klavyeyi kapat")

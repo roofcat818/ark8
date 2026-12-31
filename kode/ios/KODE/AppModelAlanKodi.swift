@@ -51,6 +51,15 @@ extension AppModel {
         AlanKodi.access(isAdmin: alan.canAdminister(kodeID), isModerator: alan.canModerate(kodeID))
     }
 
+    func alanKodiHelpText(_ alan: KodeAlan) -> String {
+        let text = AlanKodi.helpText(access: alanKodiAccess(alan))
+        guard !KODELevelDisplay.isVisible else { return text }
+        return text
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .filter { !$0.hasPrefix("/seviye") }
+            .joined(separator: "\n")
+    }
+
     func canRunAlanKodi(_ alan: KodeAlan) -> Bool {
         alanKodiEnabled(alan.id) && alan.members.contains(where: { $0.id == kodeID })
     }
@@ -373,7 +382,7 @@ extension AppModel {
         let result: AlanKodiResult
         switch parsed {
         case .help:
-            result = .private(AlanKodi.helpText(access: alanKodiAccess(alan)))
+            result = .private(alanKodiHelpText(alan))
         case .welcomeShow:
             result = .private("Karşılama: \(alanKodiWelcome(alan.id))")
         case .welcomeSet(let text):

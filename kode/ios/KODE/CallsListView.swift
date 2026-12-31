@@ -1066,7 +1066,7 @@ struct CallAudioRouteButton: View {
                             .minimumScaleFactor(0.8)
                     }
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(model.callAudioOutput == .speaker ? Color.black : AlanSahneTheme.text)
+                    .foregroundStyle(model.callAudioOutput == .speaker ? Koz.onEmber : AlanSahneTheme.text)
                     .frame(maxWidth: .infinity, minHeight: 40)
                     .background(model.callAudioOutput == .speaker ? AlanSahneTheme.accent : AlanSahneTheme.elevated)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))

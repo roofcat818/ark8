@@ -13,14 +13,14 @@ struct PinnedMessageBanner: View {
                 HStack(spacing: 10) {
                     Image(systemName: "pin.fill")
                         .font(.caption.weight(.bold))
-                        .foregroundStyle(Color(hex: "FFB36B"))
+                        .foregroundStyle(Koz.apricot)
                         .frame(width: 24, height: 24)
-                        .background(Color(hex: "FF7A6B").opacity(0.16))
+                        .background(Koz.ember.opacity(0.16))
                         .clipShape(Circle())
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Sabitlenmiş mesaj")
                             .font(.caption2.weight(.bold))
-                            .foregroundStyle(Color(hex: "FFB36B"))
+                            .foregroundStyle(Koz.apricot)
                         KODEEmojiText(PinnedMessageRules.preview(text: ChatPreview.label(for: message)), size: 12, relativeTo: .caption)
                             .font(.caption)
                             .foregroundStyle(model.palette.text)
@@ -63,10 +63,10 @@ struct PollBubbleCard: View {
             HStack(spacing: 6) {
                 Image(systemName: "chart.bar.xaxis")
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(Color(hex: "FFB36B"))
+                    .foregroundStyle(Koz.apricot)
                 Text(state.poll.closed ? "ANKET KAPANDI" : (state.poll.allowsMultiple ? "ÇOKLU ANKET" : "ANKET"))
                     .font(.caption2.weight(.bold))
-                    .foregroundStyle(state.poll.closed ? model.palette.secondary : Color(hex: "FFB36B"))
+                    .foregroundStyle(state.poll.closed ? model.palette.secondary : Koz.apricot)
                 Spacer()
                 Text("\(state.totalVoters) oy")
                     .font(.caption2.weight(.semibold).monospacedDigit())
@@ -92,14 +92,14 @@ struct PollBubbleCard: View {
                         ZStack(alignment: .leading) {
                             GeometryReader { geo in
                                 RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                    .fill(selected ? Color(hex: "FF7A6B").opacity(0.24) : Color(hex: "1D2338"))
+                                    .fill(selected ? Koz.ember.opacity(0.24) : Koz.layer)
                                     .frame(width: max(0, geo.size.width * fraction))
                                     .animation(KODEMotion.snap, value: fraction)
                             }
                             HStack(spacing: 8) {
                                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                                     .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(selected ? Color(hex: "FF7A6B") : model.palette.secondary)
+                                    .foregroundStyle(selected ? Koz.ember : model.palette.secondary)
                                 KODEEmojiText(option.text, size: 15, relativeTo: .subheadline)
                                     .font(.subheadline.weight(selected ? .semibold : .regular))
                                     .foregroundStyle(model.palette.text)
@@ -108,7 +108,7 @@ struct PollBubbleCard: View {
                                 if state.totalVoters > 0 {
                                     Text("\(pct)% (\(votes))")
                                         .font(.caption2.weight(.semibold).monospacedDigit())
-                                        .foregroundStyle(selected ? Color(hex: "FFB36B") : model.palette.secondary)
+                                        .foregroundStyle(selected ? Koz.apricot : model.palette.secondary)
                                 }
                             }
                             .padding(.horizontal, 11)
@@ -118,7 +118,7 @@ struct PollBubbleCard: View {
                         .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
                         .overlay(
                             RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                .stroke(selected ? Color(hex: "FF7A6B").opacity(0.7) : model.palette.hairline, lineWidth: 1)
+                                .stroke(selected ? Koz.ember.opacity(0.7) : model.palette.hairline, lineWidth: 1)
                         )
                     }
                     .buttonStyle(KODEPressButtonStyle())
@@ -133,7 +133,7 @@ struct PollBubbleCard: View {
                         model.closePoll(pollID: state.poll.id)
                     }
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Color(hex: "F5B544"))
+                    .foregroundStyle(Koz.spark)
                     .buttonStyle(.plain)
                 }
             }
@@ -184,7 +184,7 @@ struct PollComposerSheet: View {
                                     options.remove(at: idx)
                                 } label: {
                                     Image(systemName: "minus.circle.fill")
-                                        .foregroundStyle(Color(hex: "F87171"))
+                                        .foregroundStyle(Koz.danger)
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -196,7 +196,7 @@ struct PollComposerSheet: View {
                             options.append("")
                         } label: {
                             Label("Seçenek ekle", systemImage: "plus.circle.fill")
-                                .foregroundStyle(Color(hex: "FFB36B"))
+                                .foregroundStyle(Koz.apricot)
                         }
                         .listRowBackground(model.palette.surface)
                     }
@@ -204,7 +204,7 @@ struct PollComposerSheet: View {
 
                 Section {
                     Toggle("Birden fazla seçime izin ver", isOn: $allowsMultiple)
-                        .tint(Color(hex: "FF7A6B"))
+                        .tint(Koz.ember)
                         .listRowBackground(model.palette.surface)
                 }
 

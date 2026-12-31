@@ -522,10 +522,10 @@ struct AlanDetailView: View {
                 if unread > 0 {
                     Text(unread > 99 ? "99+" : "\(unread)")
                         .font(.caption2.weight(.bold))
-                        .foregroundStyle(Color.black)
+                        .foregroundStyle(Koz.onEmber)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 3)
-                        .background(Color(hex: "FF7A6B"))
+                        .background(Koz.ember)
                         .clipShape(Capsule())
                         .accessibilityLabel("\(unread) okunmamış")
                 }
@@ -1097,12 +1097,18 @@ struct AlanRoomChatScreen: View {
                 if !embedded {
                     header(alan: alan, room: room)
                 }
-                pinnedStrip
-                alanPlayBanners(alan: alan, room: room)
-                if let voiceRoom, voiceCount > 0, !embedded || voiceRoom.id != model.masaRoom(for: alan)?.id {
-                    voiceBanner(alan: alan, room: voiceRoom, count: voiceCount)
+                VStack(spacing: 0) {
+                    pinnedStrip
+                    alanPlayBanners(alan: alan, room: room)
+                    if let voiceRoom, voiceCount > 0, !embedded || voiceRoom.id != model.masaRoom(for: alan)?.id {
+                        voiceBanner(alan: alan, room: voiceRoom, count: voiceCount)
+                    }
                 }
+                .frame(maxWidth: .infinity)
+                .background(Koz.ink)
                 messageList(alan: alan)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipped()
                 VStack(spacing: 0) {
                     RelayConnectionBanner()
                     if let aboveComposer {
@@ -1159,6 +1165,8 @@ struct AlanRoomChatScreen: View {
                     }
                     composer(room: room, alan: alan)
                 }
+                .background(Koz.ink)
+                .layoutPriority(1)
                 .kozChrome(.bottom)
                 .chatPickerKeyboardSwap(
                     showEmoji: $showDrawer,
@@ -1167,6 +1175,8 @@ struct AlanRoomChatScreen: View {
                     composerFocused: $composerFocused
                 )
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .clipped()
             .background {
                 if embedded { Color.clear } else { KozBackdrop() }
             }
@@ -1218,6 +1228,12 @@ struct AlanRoomChatScreen: View {
                 model.markChatRead(threadID)
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                if scroll.follow { alanKeyboardTick += 1 }
+            }
+            .onChange(of: model.showsMiniMasaBar) { _, _ in
+                if scroll.follow { alanKeyboardTick += 1 }
+            }
+            .onChange(of: model.alanMasaPresentation) { _, _ in
                 if scroll.follow { alanKeyboardTick += 1 }
             }
             .sheet(isPresented: $showInfo) {
@@ -1389,8 +1405,36 @@ struct AlanRoomChatScreen: View {
                     ChatBottomAnchor()
                 }
                 .scrollTargetLayout()
-                .padding(12)
+                .padding(.horizontal, 12)
+                .padding(.top, 12)
+                // Last lines must clear the jump button. The Masa dock sits below this list.
+                .padding(.bottom, 72)
             }
+            .background(Koz.ink)
+            .overlay {
+                if thread.isEmpty {
+                    let duyuru = room?.name.localizedCaseInsensitiveContains("duyuru") == true
+                    VStack(spacing: 8) {
+                        Image(systemName: duyuru ? "megaphone" : "text.bubble")
+                            .font(.system(size: 28, weight: .semibold))
+                            .foregroundStyle(Koz.ember)
+                            .frame(width: 56, height: 56)
+                            .background(Koz.ember.opacity(0.12))
+                            .clipShape(Circle())
+                        Text(duyuru ? "Henüz duyuru yok" : "Bu odada henüz mesaj yok")
+                            .font(KODEType.headline)
+                            .foregroundStyle(Koz.paper)
+                        Text(duyuru ? "Yöneticiler duyuruları bu odaya yazar." : "İlk mesajı yazarak sohbeti başlat.")
+                            .font(KODEType.caption)
+                            .foregroundStyle(Koz.muted)
+                            .multilineTextAlignment(.center)
+                    }
+                    .padding(.horizontal, 24)
+                    .allowsHitTesting(false)
+                }
+            }
+            .clipped()
+            .layoutPriority(0)
             .kozChatKeyboardDismiss()
             .chatBottomPin(
                 lastID: thread.last?.id,
@@ -1414,23 +1458,32 @@ struct AlanRoomChatScreen: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Alan kuralları")
                     .font(.caption.weight(.bold))
+                    .foregroundStyle(Koz.paper)
                 Text(state?.rulesText ?? "")
                     .font(.caption)
+                    .foregroundStyle(Koz.muted)
                 Button("Kuralları kabul ediyorum") { model.acceptAlanRules(alan) }
                     .font(.caption.weight(.semibold))
+                    .foregroundStyle(Koz.ember)
             }
             .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Koz.surface)
         }
         if room.id == (alan.chatRooms.first ?? alan.rooms.first)?.id, state?.giveawayOpen == true {
             HStack {
                 Text(state?.giveawayPrize.isEmpty == false ? "Çekiliş: \(state?.giveawayPrize ?? "")" : "Çekiliş açık")
                     .font(.caption)
+                    .foregroundStyle(Koz.paper)
                 Spacer()
                 Button("Katıl") { model.joinAlanGiveaway(alan) }
                     .font(.caption.weight(.semibold))
+                    .foregroundStyle(Koz.ember)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
+            .frame(maxWidth: .infinity)
+            .background(Koz.surface)
         }
     }
 
@@ -1617,7 +1670,7 @@ struct AlanRoomChatScreen: View {
                         .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
                         .overlay(
                             RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                .stroke(item.id == room.id ? Color(hex: "E5E7EB") : model.palette.hairline, lineWidth: 1)
+                                .stroke(item.id == room.id ? Koz.ember.opacity(0.7) : Koz.line, lineWidth: 1)
                         )
                 }
                 .buttonStyle(.plain)
@@ -1908,13 +1961,20 @@ struct AlanSettingsView: View {
     @State private var profileSaved = false
     @State private var showAlanKodi = false
     @State private var showCoverEditor = false
+    @State private var localPhotoEditorOpen = false
     var embedded = false
     @Binding var photoEditorOpen: Bool
+    private let usesExternalPhotoEditor: Bool
 
-    init(alanID: String, embedded: Bool = false, photoEditorOpen: Binding<Bool> = .constant(false)) {
+    init(alanID: String, embedded: Bool = false, photoEditorOpen: Binding<Bool>? = nil) {
         self.alanID = alanID
         self.embedded = embedded
-        _photoEditorOpen = photoEditorOpen
+        self.usesExternalPhotoEditor = photoEditorOpen != nil
+        _photoEditorOpen = photoEditorOpen ?? .constant(false)
+    }
+
+    private var photoEditorPresented: Binding<Bool> {
+        usesExternalPhotoEditor ? $photoEditorOpen : $localPhotoEditorOpen
     }
 
     private var alan: KodeAlan? { model.alanlar.first(where: { $0.id == alanID }) }
@@ -1942,7 +2002,7 @@ struct AlanSettingsView: View {
                     KODESaveButton(saved: profileSaved) { saveProfile() }
                 }
                 ToolbarItem(placement: .cancellationAction) {
-                    KCloseButton { photoEditorOpen = false }
+                    KCloseButton { photoEditorPresented.wrappedValue = false }
                 }
             }
         }
@@ -1994,6 +2054,8 @@ struct AlanSettingsView: View {
             }
             .navigationTitle(embedded ? "" : "Alan ayarları")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Koz.surface, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 if !embedded {
                     ToolbarItem(placement: .topBarTrailing) { KCloseButton() }
@@ -2011,7 +2073,7 @@ struct AlanSettingsView: View {
                 model.syncAlanKodi()
             }
             .onDisappear { if embedded, isAdmin, !profileSaved { saveProfile() } }
-            .sheet(isPresented: $photoEditorOpen) {
+            .sheet(isPresented: photoEditorPresented) {
                 alanPhotoEditor
             }
             .sheet(isPresented: $showCoverEditor) {
@@ -2023,6 +2085,19 @@ struct AlanSettingsView: View {
                     .navigationTitle("Kapak")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar { ToolbarItem(placement: .cancellationAction) { KCloseButton { showCoverEditor = false } } }
+                }
+                // Crop must present from the cover sheet. A fullScreenCover on the
+                // settings sheet underneath never appears while this sheet is up.
+                .fullScreenCover(item: $coverCropItem) { item in
+                    AlanCoverCropSheet(source: item.data) { cropped in
+                        coverSourceJPEG = cropped
+                        coverJPEG = MediaSanitizer.alanCoverPreviewJPEG(from: cropped) ?? cropped
+                        coverEdit = .replace(cropped)
+                        coverCropItem = nil
+                        persistCoverChange()
+                    } onCancel: {
+                        coverCropItem = nil
+                    }
                 }
             }
     }
@@ -2043,17 +2118,6 @@ struct AlanSettingsView: View {
             }
             .onChange(of: coverPickerItem) { _, item in
                 Task { await loadCover(item) }
-            }
-            .sheet(item: $coverCropItem) { item in
-                AlanCoverCropSheet(source: item.data) { cropped in
-                    coverSourceJPEG = cropped
-                    coverJPEG = MediaSanitizer.alanCoverPreviewJPEG(from: cropped) ?? cropped
-                    coverEdit = .replace(cropped)
-                    coverCropItem = nil
-                    persistCoverChange()
-                } onCancel: {
-                    coverCropItem = nil
-                }
             }
     }
 
@@ -2198,7 +2262,7 @@ extension AlanSettingsView {
             .padding(.bottom, 8)
             if isAdmin {
                 HStack(spacing: 8) {
-                    Button { photoEditorOpen = true } label: {
+                    Button { photoEditorPresented.wrappedValue = true } label: {
                         Label("Profil fotoğrafı", systemImage: "person.crop.circle")
                             .font(KozFont.body(12, weight: .semibold, relativeTo: .caption))
                             .frame(maxWidth: .infinity, minHeight: 36)
@@ -2308,13 +2372,13 @@ extension AlanSettingsView {
                             .padding(.horizontal, 14)
                             .background(
                                 LinearGradient(
-                                    colors: [Color(hex: "FFB36B"), model.palette.accent],
+                                    colors: [Koz.apricot, model.palette.accent],
                                     startPoint: .topLeading,
                                     endPoint: .bottomTrailing
                                 )
                             )
                             .clipShape(Capsule())
-                            .overlay(Capsule().stroke(Color(hex: "FFB36B").opacity(0.45), lineWidth: 1))
+                            .overlay(Capsule().stroke(Koz.apricot.opacity(0.45), lineWidth: 1))
                         }
                     }
                     if iconJPEG != nil {
@@ -2378,7 +2442,7 @@ extension AlanSettingsView {
                         Image(systemName: room.isVoice ? "speaker.wave.2.fill" : "door.left.hand.open")
                             .foregroundStyle(model.palette.accent)
                             .frame(width: 22)
-                        Text(room.name).foregroundStyle(model.palette.text)
+                        Text(alanRoomDisplayName(room.name)).foregroundStyle(model.palette.text)
                         Spacer()
                         if canModerate {
                             Button {
@@ -2629,13 +2693,17 @@ private struct AlanCoverCropSheet: View {
                 .frame(height: 180)
                 Text("Fotoğrafı sürükleyerek kadrajı seç. Kayıtta kapak yaklaşık 1600×800 olarak sıkıştırılır.")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Koz.muted)
                     .multilineTextAlignment(.center)
                 Spacer()
             }
             .padding(16)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .background(KozBackdrop())
             .navigationTitle("Kapak kırp")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Koz.surface, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Vazgeç", action: onCancel)
@@ -2686,10 +2754,10 @@ struct AlanRoleBadge: View {
         } else if role == .moderator {
             Image(systemName: "shield.fill")
                 .font(.system(size: compact ? 8 : 9, weight: .bold))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(compact ? Koz.onEmber : Koz.water)
                 .frame(width: compact ? 16 : nil, height: compact ? 16 : nil)
                 .background {
-                    if compact { Circle().fill(Color(red: 0.22, green: 0.48, blue: 0.78)) }
+                    if compact { Circle().fill(Koz.water) }
                 }
                 .offset(x: compact ? 3 : 0, y: compact ? -3 : 0)
                 .accessibilityLabel("Moderatör")

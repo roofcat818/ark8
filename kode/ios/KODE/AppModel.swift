@@ -44,7 +44,6 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     var selectedTab: Int {
         get { navigation.selectedTab }
         set {
-            objectWillChange.send()
             if newValue == 1 {
                 navigation.chatsHubSection = .people
                 navigation.selectedTab = 0
@@ -55,18 +54,22 @@ final class AppModel: ObservableObject, RelayClientDelegate {
                 // Any other value hides every page and leaves a blank screen.
                 navigation.selectedTab = 0
             }
+            objectWillChange.send()
         }
     }
     var chatsHubSection: ChatsHubSection {
         get { navigation.chatsHubSection }
-        set { objectWillChange.send(); navigation.chatsHubSection = newValue }
+        set { navigation.chatsHubSection = newValue; objectWillChange.send() }
     }
     @Published var chatsHubQuery = ""
     @Published var worldHubSection: WorldHubSection = .feed
     @Published var showOwnProfileCard = false
     var showsAlanList: Bool {
         get { navigation.showsAlanList }
-        set { objectWillChange.send(); navigation.showsAlanList = newValue }
+        set {
+            navigation.showsAlanList = newValue
+            objectWillChange.send()
+        }
     }
     @Published var alanCreateRequest = 0
     @Published var alanListResetTick = 0
@@ -256,17 +259,17 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     var pendingOpenGroupID: String? {
         get { navigation.pendingOpenGroupID }
         set {
-            objectWillChange.send()
             navigation.pendingOpenGroupID = newValue
             if newValue != nil { navigation.chatsHubSection = .messages }
+            objectWillChange.send()
         }
     }
     var pendingOpenAlanID: String? {
         get { navigation.pendingOpenAlanID }
         set {
-            objectWillChange.send()
             navigation.pendingOpenAlanID = newValue
             if newValue != nil { navigation.showsAlanList = false }
+            objectWillChange.send()
         }
     }
     @Published var pendingOpenRoomID: String?

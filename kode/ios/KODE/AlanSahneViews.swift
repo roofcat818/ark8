@@ -22,6 +22,7 @@ func alanRoomDisplayName(_ name: String) -> String {
 
 struct AlanCanliSahneView: View {
     @EnvironmentObject var model: AppModel
+    @ObservedObject private var keyboard = KODEKeyboardGate.shared
     @State private var selectedAlanID: String?
     @State private var selectedRoomID: String?
     @State private var showCreate = false
@@ -38,6 +39,7 @@ struct AlanCanliSahneView: View {
     @State private var roomName = ""
     @State private var voicePresence: [String: Int] = [:]
     @State private var masaSummaries: [String: RosterSummary] = [:]
+    @State private var openedVoiceRoomID: String?
 
     private var alan: KodeAlan? {
         if let selectedAlanID {
@@ -213,7 +215,7 @@ struct AlanCanliSahneView: View {
             if let alan { AlanSahneMembersSheet(alan: alan) }
         }
         .sheet(isPresented: $showRooms) {
-            if let alan { AlanSahneRoomsSheet(alan: alan, selectedRoomID: $selectedRoomID) }
+            if let alan { AlanSahneRoomsSheet(alan: alan, selectedRoomID: $selectedRoomID, openedVoiceRoomID: $openedVoiceRoomID) }
         }
         .sheet(isPresented: $showInvite) {
             if let alan, isAdmin(alan) { KozAlanInviteView(alan: alan) }
@@ -328,7 +330,7 @@ struct AlanCanliSahneView: View {
         syncAlanRoomChrome()
     }
 
-    /// Room chat keeps the composer usable. The tab bar stays on the Alan list.
+    /// Room chat keeps the tab bar so Sohbetler and Ayarlar stay reachable.
     private func syncAlanRoomChrome() {
         if model.selectedTab == 3, !model.showsAlanList, !model.alanlar.isEmpty {
             model.enterConversationChrome("alan-sahne")
@@ -440,9 +442,12 @@ struct AlanCanliSahneView: View {
     private func sahne(alan: KodeAlan, room: KodeAlanRoom) -> some View {
         VStack(spacing: 8) {
             alanHeader(alan, room: room)
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(Koz.ink)
+                .zIndex(2)
             if masaStageOpen(alan) {
-                CanliMasaOrtaCard(alan: alan, summary: currentMasaSummary(alan))
+                CanliMasaOrtaCard(alan: alan, summary: currentMasaSummary(alan), title: masaTitle(alan: alan))
                     .padding(.horizontal, 12)
             }
             AlanRoomChatScreen(
@@ -454,8 +459,23 @@ struct AlanCanliSahneView: View {
                 aboveComposer: masaStageOpen(alan) ? nil : AnyView(masaDock(alan))
             )
             .id("\(alan.id)-\(room.id)")
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        // The Alan room draws above the tab bar. Keep the composer clear of it.
+        .padding(.bottom, model.hidesTabBar || keyboard.isOpen ? 0 : 88)
+    }
+
+    private func headerRoomName(alan: KodeAlan, room: KodeAlanRoom) -> String {
+        alanRoomDisplayName(room.name)
+    }
+
+    private func masaTitle(alan: KodeAlan) -> String {
+        if let openedVoiceRoomID, let voice = alan.rooms.first(where: { $0.id == openedVoiceRoomID }) {
+            return alanRoomDisplayName(voice.name)
+        }
+        return "Canlı Masa"
     }
 
     private func masaStageOpen(_ alan: KodeAlan) -> Bool {
@@ -478,12 +498,14 @@ struct AlanCanliSahneView: View {
     private func alanHeader(_ alan: KodeAlan, room: KodeAlanRoom) -> some View {
         HStack(spacing: 8) {
             Button {
-                model.showsAlanList = true
+                openedVoiceRoomID = nil
+                model.returnToAlanlarList()
             } label: {
                 Image(systemName: "chevron.left")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(Koz.paper)
-                    .frame(width: 32, height: 36)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(KODEPressButtonStyle())
             .accessibilityLabel("Alan listesi")
@@ -498,7 +520,7 @@ struct AlanCanliSahneView: View {
                 .accessibilityLabel("\(alan.name), ayarlar")
                 Button { showRooms = true } label: {
                     HStack(spacing: 4) {
-                        Text(alanRoomDisplayName(room.name))
+                        Text(headerRoomName(alan: alan, room: room))
                         Image(systemName: "chevron.down")
                             .font(.system(size: 9, weight: .bold))
                     }
@@ -506,7 +528,7 @@ struct AlanCanliSahneView: View {
                     .foregroundStyle(Koz.apricot)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Oda \(alanRoomDisplayName(room.name))")
+                .accessibilityLabel("Oda \(headerRoomName(alan: alan, room: room))")
             }
             Spacer(minLength: 4)
             Button { showMembers = true } label: {
@@ -573,7 +595,7 @@ struct AlanCanliSahneView: View {
                     .foregroundStyle(AlanSahneTheme.secondary)
                 Button("Alan Oluştur") { showCreate = true }
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color.black)
+                    .foregroundStyle(Koz.onEmber)
                     .frame(maxWidth: .infinity, minHeight: 46)
                     .background(AlanSahneTheme.accent)
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -711,7 +733,7 @@ struct CanliMasaIdleCard: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .background(Koz.fold(16, sharp: 5).fill(Koz.layer.opacity(0.85)))
+        .background(Koz.fold(16, sharp: 5).fill(Koz.layer))
         .overlay(Koz.fold(16, sharp: 5).stroke(seatedCount > 0 ? Koz.ember.opacity(0.45) : Koz.line, lineWidth: 1))
     }
 
@@ -731,13 +753,14 @@ struct CanliMasaOrtaCard: View {
     @EnvironmentObject var model: AppModel
     let alan: KodeAlan
     let summary: RosterSummary?
+    var title: String = "Canlı Masa"
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Canlı Masa")
+                        Text(title)
                             .font(KozFont.heading(15))
                             .foregroundStyle(AlanSahneTheme.text)
                         Text("\(seatedIdentities.count)/\(KodeLimits.voiceParticipantsMax) koltuk")
@@ -750,10 +773,20 @@ struct CanliMasaOrtaCard: View {
                         .foregroundStyle(AlanSahneTheme.text)
                 }
                 masaSeats(now: context.date)
-                MasaLiveControls(style: .expanded)
+                if model.isSeatedAtMasa(alanID: alan.id) {
+                    MasaLiveControls(style: .expanded)
+                } else {
+                    Button("Masaya katıl") { model.sitAtMasa(alan: alan) }
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(Koz.onEmber)
+                        .frame(maxWidth: .infinity, minHeight: 40)
+                        .background(AlanSahneTheme.accent)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .accessibilityLabel("Masaya katıl")
+                }
             }
             .padding(10)
-            .background(Koz.fold(18, sharp: 6).fill(Koz.layer.opacity(0.85)))
+            .background(Koz.fold(18, sharp: 6).fill(Koz.layer))
             .overlay(Koz.fold(18, sharp: 6).stroke(Koz.ember.opacity(0.45), lineWidth: 1))
         }
     }
@@ -783,22 +816,29 @@ struct CanliMasaOrtaCard: View {
     }
 
     private var emptySeat: some View {
-        VStack(spacing: 6) {
-            Image(systemName: "plus")
-                .font(.system(size: 16, weight: .bold))
-                .foregroundStyle(AlanSahneTheme.accent)
-                .frame(width: 56, height: 56)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
-                        .foregroundStyle(AlanSahneTheme.accent.opacity(0.7))
-                )
-            Text("Masaya Otur")
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(AlanSahneTheme.accent)
+        Button {
+            model.sitAtMasa(alan: alan, seat: model.firstOpenMasaSeat(identities: seatedIdentities))
+        } label: {
+            VStack(spacing: 6) {
+                Image(systemName: "plus")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(AlanSahneTheme.accent)
+                    .frame(width: 56, height: 56)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .stroke(style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
+                            .foregroundStyle(AlanSahneTheme.accent.opacity(0.7))
+                    )
+                Text("Masaya Otur")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(AlanSahneTheme.accent)
+            }
+            .frame(width: 88)
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
         }
-        .frame(width: 88)
-        .padding(.vertical, 8)
+        .buttonStyle(.plain)
+        .accessibilityLabel("Masaya Otur")
     }
 
 }
@@ -855,7 +895,7 @@ struct CanliMasaExpandedView: View {
                     model.sitAtMasa(alan: alan, seat: model.firstOpenMasaSeat(identities: seatedIdentities))
                 }
                 .font(.subheadline.weight(.bold))
-                .foregroundStyle(Color.black)
+                .foregroundStyle(Koz.onEmber)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .background(AlanSahneTheme.accent)
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -966,7 +1006,7 @@ struct MasaPersonCard: View {
                 if cameraOn {
                     Text("CAM")
                         .font(.system(size: 8, weight: .heavy))
-                        .foregroundStyle(Color.black)
+                        .foregroundStyle(Koz.onEmber)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 2)
                         .background(AlanSahneTheme.accent)
@@ -976,9 +1016,9 @@ struct MasaPersonCard: View {
                 if model.isParticipantMuted(identity) {
                     Image(systemName: "mic.slash.fill")
                         .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(Koz.paper)
                         .padding(4)
-                        .background(Color.red)
+                        .background(Koz.danger)
                         .clipShape(Circle())
                         .offset(x: 16, y: 8)
                 }
@@ -1214,7 +1254,7 @@ struct MasaLiveControls: View {
                         .minimumScaleFactor(0.8)
                 }
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(active ? Color.black : AlanSahneTheme.text)
+                .foregroundStyle(active ? Koz.onEmber : AlanSahneTheme.text)
                 .frame(maxWidth: .infinity, minHeight: 40)
                 .background(active ? AlanSahneTheme.accent : AlanSahneTheme.elevated)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -1264,9 +1304,9 @@ struct MasaLiveControls: View {
                     .minimumScaleFactor(0.8)
             }
             .font(.caption.weight(.semibold))
-            .foregroundStyle(destructive || muted ? Color.white : (active ? Color.black : AlanSahneTheme.text))
+            .foregroundStyle(destructive || muted ? Koz.paper : (active ? Koz.onEmber : AlanSahneTheme.text))
             .frame(maxWidth: .infinity, minHeight: 40)
-            .background(destructive || muted ? Color.red : (active ? AlanSahneTheme.accent : AlanSahneTheme.elevated))
+            .background(destructive || muted ? Koz.danger : (active ? AlanSahneTheme.accent : AlanSahneTheme.elevated))
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -1299,7 +1339,7 @@ struct MasaLiveControls: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
-            .foregroundStyle(muted ? Color.red : (destructive ? AlanSahneTheme.danger : AlanSahneTheme.text))
+            .foregroundStyle(muted ? Koz.danger : (destructive ? AlanSahneTheme.danger : AlanSahneTheme.text))
             .frame(maxWidth: .infinity, minHeight: 40)
         }
         .buttonStyle(.plain)
@@ -1333,7 +1373,7 @@ struct MiniMasaBar: View {
                             model.showAlanScreenViewer = true
                         }
                         .font(.caption.weight(.bold))
-                        .foregroundStyle(Color.black)
+                        .foregroundStyle(Koz.onEmber)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
                         .background(AlanSahneTheme.accent)
@@ -1469,6 +1509,7 @@ struct AlanSahneRoomsSheet: View {
     @Environment(\.dismiss) private var dismiss
     let alan: KodeAlan
     @Binding var selectedRoomID: String?
+    @Binding var openedVoiceRoomID: String?
 
     var body: some View {
         NavigationStack {
@@ -1477,8 +1518,10 @@ struct AlanSahneRoomsSheet: View {
                     ForEach(alan.rooms) { room in
                         Button {
                             if room.isVoice {
+                                openedVoiceRoomID = room.id
                                 model.expandAlanMasa(alan: alan)
                             } else {
+                                openedVoiceRoomID = nil
                                 selectedRoomID = room.id
                             }
                             dismiss()
@@ -1489,7 +1532,10 @@ struct AlanSahneRoomsSheet: View {
                                 Text(alanRoomDisplayName(room.name))
                                     .foregroundStyle(AlanSahneTheme.text)
                                 Spacer()
-                                if !room.isVoice, selectedRoomID == room.id {
+                                if room.isVoice, openedVoiceRoomID == room.id {
+                                    Image(systemName: "checkmark")
+                                        .foregroundStyle(AlanSahneTheme.accent)
+                                } else if !room.isVoice, openedVoiceRoomID == nil, selectedRoomID == room.id {
                                     Image(systemName: "checkmark")
                                         .foregroundStyle(AlanSahneTheme.accent)
                                 }

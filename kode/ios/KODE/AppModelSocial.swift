@@ -408,7 +408,11 @@ extension AppModel {
             return
         }
         let envelopeID = Hex.encode(Data((0..<16).map { _ in UInt8.random(in: 0...255) }))
-        if storeLocal && !settings.demoMode {
+        if settings.demoMode {
+            // Demo rooms stay on device. A live relay put fails outside the
+            // service region and leaves the bubble stuck on Tekrar dene.
+            if storeLocal { markStatus(messageID, .sent) }
+        } else if storeLocal {
             outbox.append(OutboxItem(messageID: messageID, mailbox: mailbox, envelopeID: envelopeID, blob: sealed, attempts: 0))
             flushOutbox()
         } else {

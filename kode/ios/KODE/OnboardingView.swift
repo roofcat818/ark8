@@ -257,7 +257,7 @@ struct AccountOnboardingView: View {
                     .padding(18)
                     .background(.ultraThinMaterial)
                     .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Koz.line, lineWidth: 1))
                 }
                 .padding(24)
             }
@@ -315,7 +315,11 @@ struct AccountOnboardingView: View {
             await MainActor.run {
                 if free == true { availability = "Kullanılabilir" }
                 else if free == false { availability = "Alınmış" }
-                else { availability = "Kontrol edilemedi" }
+                else if RelayRegionGate.blocked || AccountClient.lastError == "region_not_allowed" {
+                    availability = "KODE şu an yalnızca Türkiye'de kullanılabilir."
+                } else {
+                    availability = "Bağlantı kurulamadı. Biraz sonra yeniden dene."
+                }
             }
         }
     }

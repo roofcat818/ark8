@@ -71,7 +71,7 @@ struct ChatsListView: View {
                         .padding(.vertical, 2)
                         .background(Capsule().fill(Koz.ember.opacity(0.16)))
                 }
-                Text("Görevler, seviye ve Spark")
+                Text(KODELevelDisplay.isVisible ? "Görevler, seviye ve Spark" : "Görevler ve Spark")
                     .font(.caption)
                     .foregroundStyle(model.palette.secondary)
                     .lineLimit(1)
@@ -158,7 +158,7 @@ struct ChatsListView: View {
                         : AnyShapeStyle(model.palette.elevated)
                 )
                 .clipShape(Capsule())
-                .overlay(Capsule().stroke(selected ? Color(hex: "FFB36B").opacity(0.45) : model.palette.hairline, lineWidth: 1))
+                .overlay(Capsule().stroke(selected ? Koz.apricot.opacity(0.45) : model.palette.hairline, lineWidth: 1))
                 .contentShape(Capsule())
         }
         .buttonStyle(KODEPressButtonStyle())
@@ -307,13 +307,13 @@ struct ChatsListView: View {
                         .frame(width: 56, height: 56)
                         .background(
                             LinearGradient(
-                                colors: [Color(hex: "FFB36B"), model.palette.accent],
+                                colors: [Koz.apricot, model.palette.accent],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             )
                         )
                         .clipShape(Circle())
-                        .overlay(Circle().stroke(Color(hex: "FFB36B").opacity(0.45), lineWidth: 1))
+                        .overlay(Circle().stroke(Koz.apricot.opacity(0.45), lineWidth: 1))
                         .shadow(color: model.palette.accent.opacity(0.32), radius: 12, y: 4)
                 }
                 .buttonStyle(KODEPressButtonStyle())
@@ -751,7 +751,7 @@ struct ArchivedChatsList: View {
                             if unread > 0 {
                                 Text("\(unread)")
                                     .font(.caption2.weight(.bold))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(Koz.onEmber)
                                     .padding(.horizontal, 6)
                                     .background(model.palette.accent)
                                     .clipShape(Capsule())
@@ -811,7 +811,7 @@ struct ArchivedChatsList: View {
                             if unread > 0 {
                                 Text("\(unread)")
                                     .font(.caption2.weight(.bold))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(Koz.onEmber)
                                     .padding(.horizontal, 6)
                                     .background(model.palette.accent)
                                     .clipShape(Capsule())
@@ -947,13 +947,13 @@ struct ChatListSwipeRow<Content: View>: View {
         ZStack {
             HStack(spacing: 0) {
                 if offset > 6 {
-                    swipeLabel("Aç", tint: Color(hex: "38BDF8"))
+                    swipeLabel("Aç", tint: Koz.water)
                         .frame(width: max(offset, 0))
                     Spacer(minLength: 0)
                 } else if offset < -6 {
                     Spacer(minLength: 0)
                     Button(action: onArchive) {
-                        swipeLabel("Arşivle", tint: Color(hex: "FFB36B"))
+                        swipeLabel("Arşivle", tint: Koz.apricot)
                     }
                     .buttonStyle(.plain)
                     .frame(width: max(-offset, 0))
@@ -994,7 +994,7 @@ struct ChatListSwipeRow<Content: View>: View {
     private func swipeLabel(_ title: String, tint: Color) -> some View {
         Text(title)
             .font(.system(size: 13, weight: .bold))
-            .foregroundStyle(Color.white)
+            .foregroundStyle(Koz.onEmber)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(tint)
     }

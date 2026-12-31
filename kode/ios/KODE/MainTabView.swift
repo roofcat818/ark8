@@ -27,6 +27,9 @@ private struct MainTabChrome: View {
             VStack(spacing: 0) {
                 if model.showsMiniMasaBar {
                     MiniMasaBar()
+                        // Persistent top bar overlays this stack. Keep Masa controls below it.
+                        .padding(.top, UIDevice.current.userInterfaceIdiom == .pad ? 68 : (UIScreen.main.bounds.width <= 375 ? 58 : 62))
+                        .background(Koz.surface)
                 } else if model.callMinimized, let call = model.activeCall, !model.isAlanHangout {
                     CallMinimizedBar(call: call)
                 }
@@ -390,7 +393,7 @@ private extension MainTabChrome {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Profil kartım")
-        .accessibilityHint("Seviye \(model.questState.level)")
+        .accessibilityHint(KODELevelDisplay.isVisible ? "Seviye \(model.questState.level)" : "Profil kartını aç")
     }
 }
 

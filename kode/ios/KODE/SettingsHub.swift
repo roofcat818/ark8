@@ -38,22 +38,22 @@ struct ProfileCoverToggleButton: View {
                 Text(isOn ? "Kapak Açık" : "Kapak Kapalı")
                     .font(.system(size: 11, weight: .bold))
                 Capsule()
-                    .fill(isOn ? Color(hex: "6EE7A8") : Color.white.opacity(0.28))
+                    .fill(isOn ? Koz.ok : Koz.paper.opacity(0.28))
                     .frame(width: 22, height: 12)
                     .overlay(alignment: isOn ? .trailing : .leading) {
                         Circle()
-                            .fill(Color.white)
+                            .fill(isOn ? Koz.onEmber : Koz.paper)
                             .frame(width: 10, height: 10)
                             .padding(1)
                     }
             }
-            .foregroundStyle(isOn ? Koz.paper : Color.white.opacity(0.72))
+            .foregroundStyle(isOn ? Koz.onEmber : Koz.paper)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
-            .background(isOn ? accent.opacity(0.92) : Koz.ink.opacity(0.78))
+            .background(isOn ? accent.opacity(0.92) : Koz.surface)
             .clipShape(Capsule())
             .overlay(
-                Capsule().stroke(isOn ? Color.white.opacity(0.55) : Color.white.opacity(0.22), lineWidth: 1)
+                Capsule().stroke(isOn ? Koz.apricot.opacity(0.55) : Koz.line, lineWidth: 1)
             )
             .contentShape(Capsule())
         }
@@ -87,19 +87,22 @@ struct BasicProfileFrameAvatar<Content: View>: View {
                 .interpolation(.high)
                 .scaledToFit()
                 .frame(width: canvas, height: canvas)
+                .modifier(KODELevelWellMask(canvas: canvas, wellY: wellY))
                 .zIndex(2)
-            Text("\(level)")
-                .font(.system(size: max(7, wellH * 0.78), weight: .heavy, design: .rounded))
-                .foregroundStyle(Color(hex: "FFF6DE"))
-                .minimumScaleFactor(0.45)
-                .lineLimit(1)
-                .frame(width: wellW, height: wellH)
-                .position(x: canvas * 0.5, y: canvas * wellY)
-                .zIndex(3)
+            if let shown = KODELevelDisplay.badgeLevel(level) {
+                Text("\(shown)")
+                    .font(.system(size: max(7, wellH * 0.78), weight: .heavy, design: .rounded))
+                    .foregroundStyle(Color(hex: "FFF6DE"))
+                    .minimumScaleFactor(0.45)
+                    .lineLimit(1)
+                    .frame(width: wellW, height: wellH)
+                    .position(x: canvas * 0.5, y: canvas * wellY)
+                    .zIndex(3)
+            }
         }
         .frame(width: canvas, height: canvas)
         .allowsHitTesting(false)
-        .accessibilityLabel("Seviye \(level)")
+        .accessibilityLabel(KODELevelDisplay.isVisible ? "Seviye \(level)" : "Profil çerçevesi")
         .opacity(animated ? 1 : 1)
     }
 }
