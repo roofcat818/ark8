@@ -55,7 +55,9 @@ struct RootView: View {
         let _ = theme.kind
         ZStack {
             KozBackdrop()
-            if ProcessInfo.processInfo.arguments.contains("-KODEStoryInviteCardPreview")
+            if ProcessInfo.processInfo.arguments.contains("-KODEAlanlarTasarim") {
+                AlanlarTasarimPreviewScreen()
+            } else if ProcessInfo.processInfo.arguments.contains("-KODEStoryInviteCardPreview")
                 || ProcessInfo.processInfo.arguments.contains("-KODEStoryInviteCardPreviewCover") {
                 KozStoryInvitePreviewScreen(
                     withCover: ProcessInfo.processInfo.arguments.contains("-KODEStoryInviteCardPreviewCover")
@@ -129,7 +131,7 @@ struct RootView: View {
                 }
             }
 
-            if !model.hidesTabBar {
+            if !model.hidesTabBar && !ProcessInfo.processInfo.arguments.contains("-KODEAlanlarTasarim") {
                 VStack {
                     RelayConnectionBanner()
                         .padding(.top, 54)
@@ -168,7 +170,7 @@ struct RootView: View {
                 .ignoresSafeArea()
             }
 
-            if let toast = model.toast {
+            if let toast = model.toast, !ProcessInfo.processInfo.arguments.contains("-KODEAlanlarTasarim") {
                 VStack {
                     Spacer()
                     Text(toast)
@@ -188,9 +190,15 @@ struct RootView: View {
         }
         .kodeObservedTheme()
         .tint(model.palette.accent)
-        .onAppear { if model.onboarded { KODEPermissionPrompt.requestUndetermined() } }
-        .onChange(of: model.onboarded) { _, ready in
-            if ready { KODEPermissionPrompt.requestUndetermined() }
+        .onAppear {
+            if model.onboarded && !ProcessInfo.processInfo.arguments.contains("-KODEAlanlarTasarim") {
+                KODEPermissionPrompt.requestUndetermined()
+            }
+        }
+            .onChange(of: model.onboarded) { _, ready in
+            if ready && !ProcessInfo.processInfo.arguments.contains("-KODEAlanlarTasarim") {
+                KODEPermissionPrompt.requestUndetermined()
+            }
         }
         .animation(KODEMotion.snap, value: model.onboarded)
         .animation(KODEMotion.snap, value: model.locked)
