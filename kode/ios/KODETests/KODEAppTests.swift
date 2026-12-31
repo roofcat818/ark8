@@ -343,7 +343,7 @@ final class KODEAppTests: XCTestCase {
         model.updateAlanProfile(alanID: alan.id, name: "Yeni ad", detail: "", iconJPEG: nil, coverEdit: .replace(first))
         model.updateAlanProfile(alanID: alan.id, name: "Yeni ad", detail: "", iconJPEG: nil, coverEdit: .replace(second))
         let deadline = Date().addingTimeInterval(3)
-        while Date() < deadline, model.alanlar[0].coverJPEG != MediaSanitizer.alanCoverPreviewJPEG(from: second) {
+        while Date() < deadline, model.alanlar[0].coverObjectID == objectID || model.alanlar[0].coverJPEG != MediaSanitizer.alanCoverPreviewJPEG(from: second) {
             try? await Task.sleep(nanoseconds: 40_000_000)
         }
         XCTAssertEqual(model.alanlar[0].coverJPEG, MediaSanitizer.alanCoverPreviewJPEG(from: second))
@@ -364,7 +364,7 @@ final class KODEAppTests: XCTestCase {
         model.updateAlanProfile(alanID: alan.id, name: "Yeni ad", detail: "", iconJPEG: nil, coverEdit: .replace(jpeg))
         model.updateAlanProfile(alanID: alan.id, name: "Sadece ad", detail: "", iconJPEG: nil, coverEdit: .unchanged)
         let deadline = Date().addingTimeInterval(3)
-        while Date() < deadline, model.alanlar[0].coverJPEG != MediaSanitizer.alanCoverPreviewJPEG(from: jpeg) {
+        while Date() < deadline, model.alanlar[0].coverObjectID == objectID || model.alanlar[0].coverJPEG != MediaSanitizer.alanCoverPreviewJPEG(from: jpeg) {
             try? await Task.sleep(nanoseconds: 40_000_000)
         }
         XCTAssertEqual(model.alanlar[0].name, "Sadece ad")

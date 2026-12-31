@@ -390,6 +390,24 @@ struct KozAlanInviteView: View {
     }
 }
 
+/// Story canvas and viewer chrome, measured from KodeFeedView / KozStoryInviteRenderer.
+enum KozStoryInviteMetrics {
+    /// Invite renderer draws 360×640 pt at scale 3, matching the 1080×1920 story export.
+    static let canvas = CGSize(width: 360, height: 640)
+    static let exportPixels = CGSize(width: 1080, height: 1920)
+    /// Feed viewer tap zones reserve 80 pt above and 90 pt below; reply row is 46 pt + 18 pt.
+    static let safeTop: CGFloat = 84
+    static let safeBottom: CGFloat = 118
+    static let side: CGFloat = 24
+    /// AlanCoverFill is 2:1 across the story width.
+    static let coverHeight: CGFloat = 180
+    /// Profile uses AlanFramedAvatar 84 with offset -28; story uses 76 with the same overlap.
+    static let avatarSize: CGFloat = 76
+    static let avatarOverlap: CGFloat = 28
+    static let ctaHeight: CGFloat = 52
+    static var ctaCenterY: CGFloat { canvas.height - safeBottom - ctaHeight / 2 }
+}
+
 /// Hikâyede Alan davet kartı paylaşma ekranı.
 struct KozAlanStoryInviteView: View {
     @EnvironmentObject var model: AppModel
@@ -407,19 +425,23 @@ struct KozAlanStoryInviteView: View {
 
     private var card: KozStoryInviteCard {
         let styled = model.styledAlanForOutgoing(alan)
+        let coverData = model.displayedAlanCover(styled) ?? styled.coverJPEG
         return KozStoryInviteCard(
             name: alan.name,
             members: alan.members.count,
             rooms: alan.chatRooms.isEmpty ? alan.rooms.count : alan.chatRooms.count,
             icon: styled.iconJPEG.flatMap { UIImage(data: $0) },
-            coverImage: styled.coverJPEG.flatMap { UIImage(data: $0) },
-            coverJPEG: model.displayedAlanCover(styled) ?? styled.coverJPEG,
+            coverImage: coverData.flatMap { UIImage(data: $0) },
+            coverJPEG: coverData,
             iconJPEG: styled.iconJPEG,
             character: nil,
             cardStyle: .classic,
             frameStyle: nil,
             note: note,
-            tileAsset: nil
+            tileAsset: nil,
+            inviteCode: alan.inviteCode,
+            inviteLink: model.alanShareLink(alan),
+            memberNames: alan.members.map(\.displayName)
         )
     }
 
@@ -453,31 +475,18 @@ struct KozAlanStoryInviteView: View {
 
     private var stage: some View {
         GeometryReader { geo in
-            let scale = min(1, max(0.5, (geo.size.height - 40) / 470))
+            let scale = min(
+                (geo.size.width - 32) / KozStoryInviteMetrics.canvas.width,
+                max(0.35, (geo.size.height - 64) / KozStoryInviteMetrics.canvas.height)
+            )
             VStack(spacing: 14) {
                 card
-                    .rotationEffect(.degrees(-3))
+                    .frame(width: KozStoryInviteMetrics.canvas.width, height: KozStoryInviteMetrics.canvas.height)
                     .scaleEffect(scale)
-                    .frame(width: 300 * scale, height: KozStoryInviteCard.height * scale)
-                    .offset(offset)
-                    .gesture(
-                        DragGesture()
-                            .onChanged { value in
-                                let ratio = max(0.1, 360 / max(1, geo.size.width))
-                                let maxX = 30 / ratio
-                                let maxY = 90 / ratio
-                                offset = CGSize(
-                                    width: min(maxX, max(-maxX, dragStart.width + value.translation.width)),
-                                    height: min(maxY, max(-maxY, dragStart.height + value.translation.height))
-                                )
-                            }
-                            .onEnded { _ in dragStart = offset }
+                    .frame(
+                        width: KozStoryInviteMetrics.canvas.width * scale,
+                        height: KozStoryInviteMetrics.canvas.height * scale
                     )
-                Text("Konumu ayarlamak için sürükle")
-                    .font(KozFont.body(12, relativeTo: .caption))
-                    .foregroundStyle(Koz.muted)
-                    .opacity(offset == .zero ? 1 : 0)
-                    .allowsHitTesting(false)
                 TextField("Davetine bir not yaz…", text: $note)
                     .font(KozFont.body(14))
                     .foregroundStyle(Koz.paper)
@@ -557,37 +566,20 @@ struct KozAlanStoryInviteView: View {
 
     @MainActor
     private func render() -> Data? {
-        let canvas = CGSize(width: 360, height: 640)
-        let ratio = canvas.width / max(1, stageSize.width)
-        let shift = clampedShift(ratio: ratio, canvas: canvas)
-        return KozStoryInviteRenderer.jpeg(
+        KozStoryInviteRenderer.jpeg(
             card: card,
             model: model,
-            canvas: canvas,
-            shift: shift
-        )
-    }
-
-    private func clampedShift(ratio: CGFloat, canvas: CGSize) -> CGSize {
-        let maxX = max(0, (canvas.width - 300) / 2)
-        let maxY: CGFloat = 90
-        return CGSize(
-            width: min(maxX, max(-maxX, offset.width * ratio)),
-            height: min(maxY, max(-maxY, offset.height * ratio))
+            canvas: KozStoryInviteMetrics.canvas
         )
     }
 
     @MainActor
     private func inviteHotspot() -> StoryInviteHotspot {
-        let canvas = CGSize(width: 360, height: 640)
-        let shift = clampedShift(ratio: canvas.width / max(1, stageSize.width), canvas: canvas)
-        let height = KozStoryInviteCard.height
-        // Düğme merkezi kartın alt kenarından 38 pt yukarıda.
-        let dy = height / 2 - 38
-        let angle = -3 * CGFloat.pi / 180
-        let x = canvas.width / 2 + shift.width - dy * sin(angle)
-        let y = canvas.height / 2 + shift.height + dy * cos(angle)
-        return StoryInviteHotspot(x: Double(x / canvas.width), y: Double(y / canvas.height))
+        let canvas = KozStoryInviteMetrics.canvas
+        return StoryInviteHotspot(
+            x: 0.5,
+            y: Double(KozStoryInviteMetrics.ctaCenterY / canvas.height)
+        )
     }
 
     private func share() {
@@ -651,14 +643,9 @@ enum KozStoryInviteRenderer {
         canvas: CGSize = CGSize(width: 360, height: 640),
         shift: CGSize = .zero
     ) -> Data? {
-        let content = ZStack {
-            KozStoryInviteBackdrop(character: card.character)
-            card
-                .rotationEffect(.degrees(-3))
-                .offset(x: shift.width, y: shift.height)
-        }
-        .frame(width: canvas.width, height: canvas.height)
-        .clipped()
+        let content = card
+            .frame(width: canvas.width, height: canvas.height)
+            .clipped()
         .environment(\.sakalReduceMotion, true)
         .environmentObject(model)
         let renderer = ImageRenderer(content: content)
@@ -681,27 +668,200 @@ struct KozStoryInviteCard: View {
     var frameStyle: SparkFrameStyle? = nil
     var note: String = ""
     let tileAsset: String?
+    var inviteCode: String = ""
+    var inviteLink: String = ""
+    var memberNames: [String] = []
 
-    static let height: CGFloat = 450
+    static let height: CGFloat = 640
+
+    private var coverUIImage: UIImage? {
+        if let coverImage { return coverImage }
+        if let coverJPEG { return UIImage(data: coverJPEG) }
+        return nil
+    }
+
+    private var iconUIImage: UIImage? {
+        if let icon { return icon }
+        if let iconJPEG { return UIImage(data: iconJPEG) }
+        return nil
+    }
+
+    private var shownLink: String {
+        let raw = inviteLink.isEmpty ? KodeLink.alanURL(slug: inviteCode) : inviteLink
+        return raw.replacingOccurrences(of: "https://", with: "")
+    }
+
+    private var trimmedNote: String {
+        note.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 
     var body: some View {
-        InviteCard(
-            title: name,
-            detail: note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                ? "\(members)/\(KodeLimits.alanMembersMax) üye · \(rooms) oda"
-                : note,
-            initial: String(name.prefix(1)).uppercased(),
-            iconJPEG: iconJPEG ?? icon?.jpegData(compressionQuality: 0.85),
-            coverJPEG: coverJPEG ?? coverImage?.jpegData(compressionQuality: 0.85),
-            coverObjectID: nil,
-            sparkAvatarCharacter: character,
-            sparkFrameStyle: frameStyle,
-            sparkCardStyle: cardStyle,
-            statusText: "Zıpla",
-            showsActions: false
-        )
-        .frame(width: 300)
-        .shadow(color: .black.opacity(0.45), radius: 20, y: 10)
+        let canvas = KozStoryInviteMetrics.canvas
+        ZStack(alignment: .top) {
+            LinearGradient(
+                colors: [Color(hex: "FF8A6E"), Color(hex: "FFB36B")],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            alanTexture
+            VStack(spacing: 0) {
+                Color.clear.frame(height: KozStoryInviteMetrics.safeTop)
+                header
+                    .padding(.horizontal, KozStoryInviteMetrics.side)
+                    .padding(.bottom, 10)
+                coverBand
+                identityBlock
+                    .padding(.horizontal, KozStoryInviteMetrics.side)
+                Spacer(minLength: 8)
+                codeBlock
+                    .padding(.horizontal, KozStoryInviteMetrics.side)
+                cta
+                    .padding(.horizontal, KozStoryInviteMetrics.side)
+                    .padding(.top, 12)
+                Color.clear.frame(height: KozStoryInviteMetrics.safeBottom)
+            }
+        }
+        .frame(width: canvas.width, height: canvas.height)
+        .clipped()
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(name) Alan daveti")
+    }
+
+    private var alanTexture: some View {
+        ZStack {
+            Text("ALAN")
+                .font(KozFont.display(92))
+                .foregroundStyle(Color(hex: "1E1420").opacity(0.16))
+                .offset(x: -78, y: 118)
+            Text("ALAN")
+                .font(KozFont.display(92))
+                .foregroundStyle(Color(hex: "1E1420").opacity(0.16))
+                .offset(x: 86, y: 548)
+        }
+        .allowsHitTesting(false)
+    }
+
+    private var header: some View {
+        HStack {
+            Text("KODE")
+                .font(KozFont.display(16))
+                .tracking(1.2)
+                .foregroundStyle(Color(hex: "1E1420"))
+            Spacer()
+            Text("ALAN DAVETİ")
+                .font(KozFont.mono(11, weight: .semibold))
+                .tracking(2.2)
+                .foregroundStyle(Color(hex: "1E1420"))
+        }
+    }
+
+    private var coverBand: some View {
+        ZStack(alignment: .bottom) {
+            AlanCoverFill(image: coverUIImage) {
+                LinearGradient(
+                    colors: [Color(hex: "FF8A6E"), Color(hex: "FFB36B")],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            }
+            .frame(width: KozStoryInviteMetrics.canvas.width, height: KozStoryInviteMetrics.coverHeight)
+            avatar
+                .offset(y: KozStoryInviteMetrics.avatarOverlap)
+        }
+        .padding(.bottom, KozStoryInviteMetrics.avatarOverlap)
+    }
+
+    private var avatar: some View {
+        Group {
+            if let iconUIImage {
+                Image(uiImage: iconUIImage)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                Text(String(name.prefix(1)).uppercased())
+                    .font(KozFont.display(max(12, KozStoryInviteMetrics.avatarSize * 0.42)))
+                    .foregroundStyle(Koz.onEmber)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Koz.emberGradient)
+            }
+        }
+        .frame(width: KozStoryInviteMetrics.avatarSize, height: KozStoryInviteMetrics.avatarSize)
+        .clipShape(Circle())
+        .overlay(Circle().stroke(Color(hex: "FFB36B"), lineWidth: 3))
+        .overlay(Circle().stroke(Color(hex: "1E1420").opacity(0.18), lineWidth: 1))
+    }
+
+    private var identityBlock: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                memberDots
+                Text("\(members) üye  ·  \(rooms) oda")
+                    .font(KozFont.body(14, weight: .semibold))
+                    .foregroundStyle(Color(hex: "1E1420"))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            Text(trimmedNote.isEmpty ? "Seni aramıza bekliyoruz" : trimmedNote)
+                .font(KozFont.body(16, weight: .medium))
+                .foregroundStyle(Color(hex: "4A2230"))
+                .lineLimit(2)
+            Text(name)
+                .font(KozFont.display(34))
+                .foregroundStyle(Color(hex: "1E1420"))
+                .lineLimit(2)
+                .minimumScaleFactor(0.55)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 8)
+    }
+
+    private var memberDots: some View {
+        let names = Array(memberNames.prefix(4))
+        let colors = [Color(hex: "0C0F1B"), Color(hex: "FFF4E6"), Color(hex: "56B8EE"), Color(hex: "F5B544")]
+        return HStack(spacing: -10) {
+            ForEach(Array(names.enumerated()), id: \.offset) { index, member in
+                Text(String(member.prefix(1)).uppercased())
+                    .font(KozFont.body(11, weight: .bold))
+                    .foregroundStyle(index == 1 ? Color(hex: "1E1420") : Color.white)
+                    .frame(width: 26, height: 26)
+                    .background(Circle().fill(colors[index % colors.count]))
+                    .overlay(Circle().stroke(Color(hex: "FF9A72"), lineWidth: 2))
+            }
+        }
+    }
+
+    private var codeBlock: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Rectangle()
+                .fill(Color(hex: "1E1420").opacity(0.35))
+                .frame(height: 1.5)
+            Text("DAVET KODU")
+                .font(KozFont.mono(10, weight: .semibold))
+                .foregroundStyle(Color(hex: "4A2230"))
+            HStack(alignment: .firstTextBaseline) {
+                Text(inviteCode.isEmpty ? "—" : inviteCode.uppercased())
+                    .font(KozFont.mono(20, weight: .semibold))
+                    .foregroundStyle(Color(hex: "1E1420"))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                Spacer(minLength: 8)
+                Text(shownLink)
+                    .font(KozFont.mono(10))
+                    .foregroundStyle(Color(hex: "3A1A26"))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+            }
+        }
+    }
+
+    private var cta: some View {
+        Text("KODE'de katıl")
+            .font(KozFont.display(20))
+            .foregroundStyle(Color(hex: "F5EDE1"))
+            .frame(maxWidth: .infinity)
+            .frame(height: KozStoryInviteMetrics.ctaHeight)
+            .background(Koz.fold(22, sharp: 8).fill(Color(hex: "0C0F1B")))
     }
 
     private var cover: some View {
@@ -754,5 +914,51 @@ struct KozStoryInviteCard: View {
         .frame(width: 68, height: 68)
         .clipShape(shape)
         .overlay(shape.stroke(Koz.paper.opacity(0.8), lineWidth: 2))
+    }
+}
+
+/// Full-screen story-size preview used for simulator screenshots.
+struct KozStoryInvitePreviewScreen: View {
+    @EnvironmentObject var model: AppModel
+    let withCover: Bool
+
+    var body: some View {
+        let alan = previewAlan
+        let cover = withCover ? (model.displayedAlanCover(alan) ?? alan.coverJPEG) : nil
+        ZStack {
+            Color.black.ignoresSafeArea()
+            KozStoryInviteCard(
+                name: alan.name,
+                members: alan.members.count,
+                rooms: alan.chatRooms.isEmpty ? alan.rooms.count : alan.chatRooms.count,
+                icon: alan.iconJPEG.flatMap { UIImage(data: $0) },
+                coverImage: cover.flatMap { UIImage(data: $0) },
+                coverJPEG: cover,
+                iconJPEG: alan.iconJPEG,
+                character: nil,
+                tileAsset: nil,
+                inviteCode: alan.inviteCode,
+                inviteLink: model.alanShareLink(alan),
+                memberNames: alan.members.map(\.displayName)
+            )
+            .aspectRatio(9.0 / 16.0, contentMode: .fit)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private var previewAlan: KodeAlan {
+        if let live = model.alanlar.first(where: { $0.name == "Kod Ekibi" }) ?? model.alanlar.first {
+            return live
+        }
+        return KodeAlan(
+            id: "preview-alan",
+            name: "Kod Ekibi",
+            detail: "",
+            key: Data(),
+            inviteCode: "kod123",
+            members: [GroupMember(id: "preview", role: .admin, displayName: "Kaan")],
+            rooms: [KodeAlanRoom(id: "room", name: "genel", kind: "text")],
+            createdAt: Date()
+        )
     }
 }

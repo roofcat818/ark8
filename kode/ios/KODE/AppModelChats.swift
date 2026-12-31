@@ -205,6 +205,15 @@ extension AppModel {
         profile.setupComplete = true
         selectedTab = 3
         if alanlar.contains(where: { $0.name == "Kod Ekibi" }) {
+            if ProcessInfo.processInfo.arguments.contains("-KODEStoryInviteCardPreviewCover"),
+               let idx = alanlar.firstIndex(where: { $0.name == "Kod Ekibi" }) {
+                alanlar[idx].coverJPEG = Self.storyInviteDemoJPEG(size: CGSize(width: 720, height: 360), hue: 0.58)
+                alanlar[idx].iconJPEG = Self.storyInviteDemoJPEG(size: CGSize(width: 240, height: 240), hue: 0.08)
+            } else if ProcessInfo.processInfo.arguments.contains("-KODEStoryInviteCardPreview"),
+                      let idx = alanlar.firstIndex(where: { $0.name == "Kod Ekibi" }) {
+                alanlar[idx].coverJPEG = nil
+                alanlar[idx].iconJPEG = nil
+            }
             pendingOpenAlanID = alanlar.first(where: { $0.name == "Kod Ekibi" })?.id
             if ProcessInfo.processInfo.arguments.contains("-KODEAlanChatDemo") {
                 pendingOpenRoomID = "room-genel"
@@ -247,7 +256,12 @@ extension AppModel {
             rooms: rooms,
             createdAt: Date()
         )
-        alanlar.insert(alan, at: 0)
+        var seeded = alan
+        if ProcessInfo.processInfo.arguments.contains("-KODEStoryInviteCardPreviewCover") {
+            seeded.coverJPEG = Self.storyInviteDemoJPEG(size: CGSize(width: 720, height: 360), hue: 0.58)
+            seeded.iconJPEG = Self.storyInviteDemoJPEG(size: CGSize(width: 240, height: 240), hue: 0.08)
+        }
+        alanlar.insert(seeded, at: 0)
         let thread = CallChrome.alanRoomContactID(alanID: alan.id, roomID: "room-genel")
         let now = Date()
         func meta(_ id: String, _ name: String) -> String {
@@ -311,6 +325,16 @@ extension AppModel {
             seedAlanKodiIntroCard(alan: alan, thread: thread, now: now)
             pendingOpenRoomID = "room-genel"
         }
+    }
+
+    private static func storyInviteDemoJPEG(size: CGSize, hue: CGFloat) -> Data? {
+        let image = UIGraphicsImageRenderer(size: size).image { ctx in
+            UIColor(hue: hue, saturation: 0.55, brightness: 0.72, alpha: 1).setFill()
+            ctx.fill(CGRect(origin: .zero, size: size))
+            UIColor(hue: hue + 0.08, saturation: 0.4, brightness: 0.9, alpha: 1).setFill()
+            ctx.cgContext.fillEllipse(in: CGRect(x: size.width * 0.18, y: size.height * 0.16, width: size.width * 0.42, height: size.height * 0.62))
+        }
+        return image.jpegData(compressionQuality: 0.86)
     }
 
     func seedAlanKodiIntroCard(alan: KodeAlan, thread: String, now: Date) {

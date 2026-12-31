@@ -1968,7 +1968,7 @@ struct StoryViewer: View {
             }
             .padding(.top, 80)
             .padding(.bottom, 90)
-            if let live, let code = live.alanInviteCode, !code.isEmpty {
+            if let live, let code = live.alanInviteCode, !code.isEmpty, StoryInviteHotspot.parse(storyID: live.id) == nil {
                 AlanLinkInviteCard(
                     message: ChatMessage(
                         id: live.id,
@@ -1990,14 +1990,15 @@ struct StoryViewer: View {
                     persistStatus: false
                 )
                 .allowsHitTesting(true)
-                if let hotspot = StoryInviteHotspot.parse(storyID: live.id),
-                   let data = live.imageJPEG, let image = UIImage(data: data) {
-                    StoryInviteHotspotButton(hotspot: hotspot, imageSize: image.size, fill: false) {
-                        model.jumpToAlanInvite(code: code)
-                        dismiss()
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            if let live, let code = live.alanInviteCode, !code.isEmpty,
+               let hotspot = StoryInviteHotspot.parse(storyID: live.id),
+               let data = live.imageJPEG, let image = UIImage(data: data) {
+                StoryInviteHotspotButton(hotspot: hotspot, imageSize: image.size, fill: false) {
+                    model.jumpToAlanInvite(code: code)
+                    dismiss()
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             VStack(spacing: 10) {
                 let authorStories = currentAuthorStories

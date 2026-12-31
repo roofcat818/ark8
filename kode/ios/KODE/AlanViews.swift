@@ -2031,7 +2031,7 @@ struct AlanSettingsView: View {
                     coverJPEG = MediaSanitizer.alanCoverPreviewJPEG(from: cropped) ?? cropped
                     coverEdit = .replace(cropped)
                     coverCropItem = nil
-                    saveProfile()
+                    persistCoverChange()
                 } onCancel: {
                     coverCropItem = nil
                 }
@@ -2224,6 +2224,35 @@ extension AlanSettingsView {
         profileSaved = true
     }
 
+    /// Full settings save the cover immediately without publishing other drafts.
+    /// Embedded mode keeps the previous saveProfile() path.
+    private func persistCoverChange() {
+        if embedded {
+            saveProfile()
+            return
+        }
+        guard let alan else { return }
+        let othersDirty = nameDraft != alan.name
+            || detailDraft != alan.detail
+            || iconJPEG != alan.iconJPEG
+            || iconStyle != alan.iconStyle
+            || frameStyleRaw != alan.iconFrameStyle
+            || inviteCardStyleRaw != alan.inviteCardStyle
+        model.updateAlanProfile(
+            alanID: alanID,
+            name: alan.name,
+            detail: alan.detail,
+            iconJPEG: alan.iconJPEG,
+            iconStyle: alan.iconStyle,
+            coverJPEG: coverJPEG,
+            iconFrameStyle: alan.iconFrameStyle,
+            inviteCardStyle: alan.inviteCardStyle,
+            coverEdit: coverEdit
+        )
+        coverEdit = .unchanged
+        profileSaved = !othersDirty
+    }
+
     /// Alan photo + animated Alan avatar. Visible to every member; only admins can change it.
     private func alanPhotoCard(_ alan: KodeAlan) -> some View {
         let preview = previewAlan(alan)
@@ -2295,7 +2324,7 @@ extension AlanSettingsView {
                             coverJPEG = nil
                             coverSourceJPEG = nil
                             coverEdit = .remove
-                            saveProfile()
+                            persistCoverChange()
                         } label: {
                             Label("Kapağı sil", systemImage: "trash")
                                 .frame(maxWidth: .infinity)

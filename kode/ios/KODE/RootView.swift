@@ -55,7 +55,12 @@ struct RootView: View {
         let _ = theme.kind
         ZStack {
             KozBackdrop()
-            if !model.onboarded {
+            if ProcessInfo.processInfo.arguments.contains("-KODEStoryInviteCardPreview")
+                || ProcessInfo.processInfo.arguments.contains("-KODEStoryInviteCardPreviewCover") {
+                KozStoryInvitePreviewScreen(
+                    withCover: ProcessInfo.processInfo.arguments.contains("-KODEStoryInviteCardPreviewCover")
+                )
+            } else if !model.onboarded {
                 OnboardingView()
                     .transition(.opacity)
             } else if model.locked {

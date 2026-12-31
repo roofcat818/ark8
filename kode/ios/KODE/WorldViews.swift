@@ -261,7 +261,7 @@ struct WorldStoryViewer: View {
                     holdPaused = pressing
                 }, perform: {})
 
-                if let code = model.storyInviteCode(in: story.caption) {
+                if let code = model.storyInviteCode(in: story.caption), StoryInviteHotspot.parse(storyID: story.id) == nil {
                     AlanLinkInviteCard(
                         message: ChatMessage(
                             id: story.id,
@@ -282,14 +282,15 @@ struct WorldStoryViewer: View {
                         code: code,
                         persistStatus: false
                     )
-                    if let hotspot = StoryInviteHotspot.parse(storyID: story.id),
-                       let data = story.imageJPEG, let image = UIImage(data: data) {
-                        StoryInviteHotspotButton(hotspot: hotspot, imageSize: image.size, fill: true) {
-                            model.jumpToAlanInvite(code: code)
-                            closeViewer()
-                        }
-                        .frame(width: geo.size.width, height: geo.size.height)
+                }
+                if let code = model.storyInviteCode(in: story.caption),
+                   let hotspot = StoryInviteHotspot.parse(storyID: story.id),
+                   let data = story.imageJPEG, let image = UIImage(data: data) {
+                    StoryInviteHotspotButton(hotspot: hotspot, imageSize: image.size, fill: true) {
+                        model.jumpToAlanInvite(code: code)
+                        closeViewer()
                     }
+                    .frame(width: geo.size.width, height: geo.size.height)
                 }
 
                 // Top progress bars + author header
