@@ -346,7 +346,7 @@ struct SparkStickerPickerDrawer: View {
                 },
                 onStudio: {
                     detailCharacter = nil
-                    model.showSpark = true
+                    model.openSparkHub(studio: true)
                 }
             )
             .environmentObject(model)
@@ -361,7 +361,7 @@ struct SparkStickerPickerDrawer: View {
                 Text("\(character.displayName) çıkartmaları kilitli")
                     .font(KozFont.body(16, weight: .bold))
                     .foregroundStyle(Koz.paper)
-                Text("Bu 10 çıkartmayı göndermek için paketi Spark Mağazası’ndan açabilirsin.")
+                Text("Bu çıkartmaları göndermek için paketi Spark sekmesinden açabilirsin.")
                     .font(KozFont.body(14))
                     .foregroundStyle(Koz.muted)
                     .multilineTextAlignment(.center)

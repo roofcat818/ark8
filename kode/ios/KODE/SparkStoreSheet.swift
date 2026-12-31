@@ -108,12 +108,22 @@ struct SparkStoreSheet: View {
                 }
             }
             .task {
+                if model.sparkHubStartsInStudio {
+                    activeTab = .studio
+                    model.sparkHubStartsInStudio = false
+                }
                 if let active = model.activeSparkCharacter {
                     studioCharacter = active
                 } else if let firstOwned = SparkCharacterID.availableCases.first(where: { model.ownsSparkCharacter($0) }) {
                     studioCharacter = firstOwned
                 }
                 await model.refreshSparkStore()
+            }
+            .onChange(of: model.sparkHubStartsInStudio) { _, studio in
+                if studio {
+                    activeTab = .studio
+                    model.sparkHubStartsInStudio = false
+                }
             }
             .sheet(isPresented: $showSparkHistory) {
                 NavigationStack {
@@ -249,8 +259,8 @@ struct SparkStoreSheet: View {
                 storeSectionHeader(
                     title: "NADİR SPARK PAKETLERİ",
                     badge: "Özel Koleksiyon",
-                    titleColor: Color(hex: "F5B544"),
-                    badgeColor: Color(hex: "6EE7A8")
+                    titleColor: Koz.spark,
+                    badgeColor: Koz.ok
                 )
 
                 RareSparkIntroBanner(reduceMotion: model.pausesAmbientMotion)
@@ -264,8 +274,8 @@ struct SparkStoreSheet: View {
                 storeSectionHeader(
                     title: "ÖZEL SPARK PAKETLERİ",
                     badge: "\(SparkCharacterID.ozelCases.count) Paket",
-                    titleColor: Color(hex: "2DD4BF"),
-                    badgeColor: Color(hex: "2DD4BF")
+                    titleColor: Koz.teal,
+                    badgeColor: Koz.teal
                 )
                 .padding(.top, storeFilter == .all ? 4 : 0)
 
@@ -279,7 +289,7 @@ struct SparkStoreSheet: View {
                     title: "SPARK KARAKTER PAKETLERİ",
                     badge: "\(SparkCharacterID.standardCases.count) Paket",
                     titleColor: model.palette.secondary,
-                    badgeColor: Color(hex: "F5B544")
+                    badgeColor: Koz.spark
                 )
                 .padding(.top, storeFilter == .all ? 4 : 0)
 
@@ -345,7 +355,7 @@ struct SparkStoreSheet: View {
                                 .foregroundStyle(Koz.ink)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
-                                .background(Capsule().fill(character.isOzel ? Color(hex: "2DD4BF") : Color(hex: "F5B544")))
+                                .background(Capsule().fill(character.isOzel ? Koz.teal : Koz.spark))
                         }
                         if owned {
                             Text(using ? "Aktif" : "Sahipsin")
@@ -363,10 +373,10 @@ struct SparkStoreSheet: View {
                                 Text("\(catalogPrice)")
                                     .font(.subheadline.weight(.bold))
                             }
-                            .foregroundStyle(Color(hex: "F5B544"))
+                            .foregroundStyle(Koz.spark)
                             .padding(.horizontal, 9)
                             .padding(.vertical, 4)
-                            .background(Color(hex: "F5B544").opacity(0.14))
+                            .background(Koz.spark.opacity(0.14))
                             .clipShape(Capsule())
                         }
                     }
@@ -397,27 +407,16 @@ struct SparkStoreSheet: View {
 
             // Primary action row (clean, never cramped)
             if owned {
-                HStack(spacing: 8) {
-                    if !using {
-                        Button {
-                            model.equipSparkAvatar(itemID: itemID)
-                        } label: {
-                            Label("Avatarı Kullan", systemImage: "checkmark.circle")
-                                .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(KODEPillButtonStyle(role: .accentTint))
+                Button {
+                    studioCharacter = character
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                        activeTab = .studio
                     }
-                    Button {
-                        studioCharacter = character
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
-                            activeTab = .studio
-                        }
-                    } label: {
-                        Label("Stüdyoda Özelleştir", systemImage: "slider.horizontal.3")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(KODEPillButtonStyle(role: .primary))
+                } label: {
+                    Label("Stüdyoda Özelleştir", systemImage: "slider.horizontal.3")
+                        .frame(maxWidth: .infinity)
                 }
+                .buttonStyle(KODEPillButtonStyle(role: .primary))
             } else {
                 HStack(spacing: 8) {
                     Button {
@@ -425,7 +424,7 @@ struct SparkStoreSheet: View {
                     } label: {
                         Image(systemName: model.isWishlisted(itemID) ? "heart.fill" : "heart")
                             .font(.caption.weight(.bold))
-                            .foregroundStyle(model.isWishlisted(itemID) ? Color(hex: "F87171") : model.palette.secondary)
+                            .foregroundStyle(model.isWishlisted(itemID) ? Koz.alert : model.palette.secondary)
                             .padding(10)
                             .background(model.palette.elevated)
                             .clipShape(Circle())
@@ -486,20 +485,9 @@ struct SparkStoreSheet: View {
             }
             Spacer(minLength: 0)
             if owned {
-                Button {
-                    model.equipSparkAvatar(itemID: itemID)
-                } label: {
-                    Text(using ? "Kullanılıyor" : "Kullan")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(using ? model.palette.accent : Koz.onEmber)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(using ? model.palette.accent.opacity(0.16) : Color(hex: "F5B544"))
-                        .clipShape(Capsule())
-                        .contentShape(Capsule())
-                }
-                .disabled(using)
-                .buttonStyle(KODEPressButtonStyle())
+                Text(using ? "Stüdyoda" : "Alındı")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(model.palette.accent)
             } else {
                 HStack(spacing: 6) {
                     Button {
@@ -507,7 +495,7 @@ struct SparkStoreSheet: View {
                     } label: {
                         Image(systemName: model.isWishlisted(itemID) ? "heart.fill" : "heart")
                             .font(.caption.weight(.bold))
-                            .foregroundStyle(model.isWishlisted(itemID) ? Color(hex: "F87171") : model.palette.secondary)
+                            .foregroundStyle(model.isWishlisted(itemID) ? Koz.alert : model.palette.secondary)
                             .padding(8)
                             .background(model.palette.elevated)
                             .clipShape(Circle())
@@ -575,7 +563,7 @@ struct SparkStoreSheet: View {
                                             Circle()
                                                 .fill(Color.black.opacity(0.45))
                                                 .frame(width: 56, height: 56)
-                                                .overlay(Image(systemName: "lock.fill").foregroundStyle(Color(hex: "F5B544")))
+                                                .overlay(Image(systemName: "lock.fill").foregroundStyle(Koz.spark))
                                         } else if activeProfile {
                                             Image(systemName: "checkmark.circle.fill")
                                                 .font(.system(size: 16, weight: .bold))
@@ -607,6 +595,17 @@ struct SparkStoreSheet: View {
                         }
                     }
                     .padding(.vertical, 2)
+                }
+
+                if model.ownedSparkItems.contains(SparkStoreCatalog.sparkAvatarItemID) {
+                    Button {
+                        model.equipSparkAvatar(itemID: SparkStoreCatalog.sparkAvatarItemID)
+                    } label: {
+                        Text(model.profile.avatarPreset == .spark ? "Klasik Spark kullanılıyor" : "Klasik Spark avatarını kullan")
+                            .font(.caption.weight(.bold))
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(KODEPillButtonStyle(role: .secondary))
                 }
 
                 if !model.ownedProfileCoverStyles.isEmpty {
@@ -762,7 +761,7 @@ struct SparkStoreSheet: View {
                                 if !owned {
                                     Image(systemName: "lock.fill")
                                         .font(.caption2)
-                                        .foregroundStyle(Color(hex: "F5B544"))
+                                        .foregroundStyle(Koz.spark)
                                 } else if active {
                                     Image(systemName: "checkmark.circle.fill")
                                         .font(.subheadline)
@@ -785,7 +784,7 @@ struct SparkStoreSheet: View {
 
             // 5. 10-Sticker Gallery Preview
             VStack(alignment: .leading, spacing: 10) {
-                Text("10 ÖZGÜN ÇIKARTMA")
+                Text(ch == .mistik ? "20 ÇIKARTMA · YENİ VE ESKİ PAKET" : "10 ÖZGÜN ÇIKARTMA")
                     .font(KODEType.micro.weight(.bold))
                     .foregroundStyle(model.palette.secondary)
                     .tracking(0.8)

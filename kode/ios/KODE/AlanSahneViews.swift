@@ -463,8 +463,6 @@ struct AlanCanliSahneView: View {
             .clipped()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        // The Alan room draws above the tab bar. Keep the composer clear of it.
-        .padding(.bottom, model.hidesTabBar || keyboard.isOpen ? 0 : 88)
     }
 
     private func headerRoomName(alan: KodeAlan, room: KodeAlanRoom) -> String {
@@ -843,150 +841,6 @@ struct CanliMasaOrtaCard: View {
 
 }
 
-struct CanliMasaExpandedView: View {
-    @EnvironmentObject var model: AppModel
-    let alan: KodeAlan
-    let summary: RosterSummary?
-
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 30)) { context in
-            VStack(spacing: 12) {
-                HStack {
-                    Button("Orta") { model.restoreAlanMasaOrta() }
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(AlanSahneTheme.text)
-                    Spacer()
-                    Text("\(alan.name) · Canlı Masa")
-                        .font(.headline)
-                        .foregroundStyle(AlanSahneTheme.text)
-                        .lineLimit(1)
-                    Spacer()
-                    Button("Küçült") { model.minimizeAlanMasa() }
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(AlanSahneTheme.accent)
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 12)
-                ScrollView(showsIndicators: false) {
-                    expandedTables(now: context.date)
-                        .padding(.vertical, 4)
-                }
-                expandedFooter
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 18)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(KozBackdrop())
-        }
-    }
-
-    private var seated: Bool { model.isSeatedAtMasa(alanID: alan.id) }
-
-    @ViewBuilder
-    private var expandedFooter: some View {
-        if seated {
-            MasaLiveControls(style: .expanded)
-        } else {
-            VStack(spacing: 10) {
-                Text("Boş bir koltuğa dokun")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(AlanSahneTheme.secondary)
-                Button("Masaya Otur") {
-                    model.sitAtMasa(alan: alan, seat: model.firstOpenMasaSeat(identities: seatedIdentities))
-                }
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(Koz.onEmber)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .background(AlanSahneTheme.accent)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            }
-        }
-    }
-
-    private func expandedTables(now: Date) -> some View {
-        let seats = model.masaSeatAssignments(identities: seatedIdentities)
-        return VStack(spacing: 10) {
-            masaTable(title: "Masa 1", seatOffset: 0, seats: seats, now: now)
-            masaTable(title: "Masa 2", seatOffset: 4, seats: seats, now: now)
-        }
-        .padding(.horizontal, 16)
-        .frame(maxWidth: .infinity)
-    }
-
-    private func masaTable(title: String, seatOffset: Int, seats: [Int: String], now: Date) -> some View {
-        VStack(spacing: 8) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(AlanSahneTheme.elevated)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .stroke(AlanSahneTheme.hairline, lineWidth: 1)
-                    )
-                VStack(spacing: 8) {
-                    HStack(spacing: 8) {
-                        seatSlot(index: seatOffset, seats: seats, now: now)
-                        seatSlot(index: seatOffset + 1, seats: seats, now: now)
-                    }
-                    HStack {
-                        Rectangle()
-                            .fill(AlanSahneTheme.hairline)
-                            .frame(height: 1)
-                        Text(title)
-                            .font(.caption2.weight(.bold))
-                            .foregroundStyle(AlanSahneTheme.accent)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(AlanSahneTheme.surface)
-                            .clipShape(Capsule())
-                            .overlay(Capsule().stroke(AlanSahneTheme.hairline, lineWidth: 1))
-                        Rectangle()
-                            .fill(AlanSahneTheme.hairline)
-                            .frame(height: 1)
-                    }
-                    HStack(spacing: 8) {
-                        seatSlot(index: seatOffset + 2, seats: seats, now: now)
-                        seatSlot(index: seatOffset + 3, seats: seats, now: now)
-                    }
-                }
-                .padding(10)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func seatSlot(index: Int, seats: [Int: String], now: Date) -> some View {
-        if let identity = seats[index] {
-            MasaPersonCard(alan: alan, identity: identity, compact: true, dense: true, now: now)
-                .frame(maxWidth: .infinity)
-        } else {
-            Button {
-                model.tapMasaSeat(index, alan: alan)
-            } label: {
-                VStack(spacing: 6) {
-                    Image(systemName: "plus")
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(AlanSahneTheme.accent)
-                        .frame(width: 48, height: 48)
-                        .overlay(Circle().stroke(AlanSahneTheme.accent, lineWidth: 1.6))
-                    Text("Otur")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(AlanSahneTheme.accent)
-                }
-                .frame(maxWidth: .infinity, minHeight: 86)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Koltuk \(index + 1), Otur")
-        }
-    }
-
-    private var seatedIdentities: [String] {
-        if seated {
-            return model.currentMasaIdentities()
-        }
-        return Array((summary?.identities ?? model.masaPreviewIdentities(for: alan)).prefix(KodeLimits.voiceParticipantsMax))
-    }
-}
-
 struct MasaPersonCard: View {
     @EnvironmentObject var model: AppModel
     let alan: KodeAlan
@@ -1050,9 +904,9 @@ struct MasaPersonCard: View {
                 let level = max(0, min(1, model.speakingLevel(for: identity)))
                 let pulse = speaking ? 0.45 + 0.55 * abs(sin(context.date.timeIntervalSinceReferenceDate * (4 + level * 8))) : 0
                 RoundedRectangle(cornerRadius: (size + 8) * (ringIsRound ? 0.5 : 0.34), style: .continuous)
-                    .stroke(Color(hex: "2DD4BF").opacity(speaking ? 0.35 + 0.65 * max(level, pulse) : (cameraOn ? 0.95 : 0.35)), lineWidth: speaking ? 2.2 + 2.4 * max(level, 0.25) : 2.4)
+                    .stroke(Koz.teal.opacity(speaking ? 0.35 + 0.65 * max(level, pulse) : (cameraOn ? 0.95 : 0.35)), lineWidth: speaking ? 2.2 + 2.4 * max(level, 0.25) : 2.4)
                     .frame(width: size + 8, height: size + 8)
-                    .shadow(color: speaking ? Color(hex: "2DD4BF").opacity(0.25 + 0.55 * max(level, pulse)) : .clear, radius: speaking ? 6 : 0)
+                    .shadow(color: speaking ? Koz.teal.opacity(0.25 + 0.55 * max(level, pulse)) : .clear, radius: speaking ? 6 : 0)
             }
             if cameraOn, let preview = cameraPreview {
                 preview

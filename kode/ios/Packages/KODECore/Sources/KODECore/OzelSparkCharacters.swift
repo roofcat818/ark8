@@ -44,7 +44,6 @@ public struct SparkProfilePose: Identifiable, Equatable, Hashable, Sendable {
         case .duman:
             return [
                 SparkProfilePose(character: .duman, index: 0, key: "insan", title: "İnsan", avatarAsset: "DumanPoseStill_insan", fullAsset: "DumanPoseStill_insan", isTemporary: false, videoResource: "duman-poz1"),
-                SparkProfilePose(character: .duman, index: 1, key: "canavar", title: "Canavar", avatarAsset: "DumanPoseStill_canavar", fullAsset: "DumanPoseStill_canavar", isTemporary: false, videoResource: "duman-poz2"),
             ]
         case .pera:
             return [
@@ -212,14 +211,10 @@ extension SparkSticker {
             default: return nil
             }
         case .mistik:
+            // Eski paket kimlikleri kendi çıkartmalarına döner; yeni pakete eşlenmez.
             switch id {
-            case "selam", "naber": return "01-selam"
-            case "hahaha": return "02-kahkaha"
-            case "bayildim", "kahve": return "03-ask"
-            case "yokartik": return "04-sok"
-            case "geliyorum": return "05-kizgin"
-            case "tamamdir", "hazir": return "07-tamam"
-            case "oley": return "09-kutlama"
+            case "selam", "naber", "kahve", "oley", "hahaha", "bayildim", "yokartik", "tamamdir", "geliyorum", "hazir":
+                return id
             default: return nil
             }
         default:

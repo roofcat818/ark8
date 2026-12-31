@@ -175,11 +175,15 @@ extension AppModel {
     }
 
     private var alanKodiUsesLocalApply: Bool {
-        NSClassFromString("XCTestCase") != nil
-            || ProcessInfo.processInfo.arguments.contains("-KODEAlanDemo")
+        if NSClassFromString("XCTestCase") != nil { return true }
+        #if DEBUG
+        return ProcessInfo.processInfo.arguments.contains("-KODEAlanDemo")
             || ProcessInfo.processInfo.arguments.contains("-KODEAlanChatDemo")
             || ProcessInfo.processInfo.arguments.contains("-KODEAlanInviteDemo")
             || ProcessInfo.processInfo.arguments.contains("-KODEAlanKodiIntroDemo")
+        #else
+        return false
+        #endif
     }
 
     private func postAlanKodiIntro(_ alan: KodeAlan, join: Int) {

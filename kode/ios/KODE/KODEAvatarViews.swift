@@ -99,11 +99,11 @@ struct KODEMascotAvatar: View {
     private var colors: [Color] {
         switch style {
         case .classicOne:
-            return [Color(hex: "6EE7A8"), Color(hex: "0F766E"), Color(hex: "07080C")]
+            return [Koz.ok, Color(hex: "0F766E"), Color(hex: "07080C")]
         case .classicTwo:
             return [Color(hex: "93C5FD"), Color(hex: "1E3A8A"), Color(hex: "07080C")]
         case .spark:
-            return [Color(hex: "FFF4C2"), Color(hex: "F5B544"), Color(hex: "7C3AED")]
+            return [Color(hex: "FFF4C2"), Koz.spark, Color(hex: "7C3AED")]
         case .mistik:
             return [MistikPalette.turquoise, MistikPalette.stageBg, MistikPalette.deepBg]
         case .duman:
@@ -196,8 +196,8 @@ struct AvatarPresetPicker: View {
                             if locked {
                                 Circle().fill(Color.black.opacity(0.45)).frame(width: 54, height: 54)
                                 Image(systemName: "lock.fill")
-                                    .foregroundStyle(Color(hex: "F5B544"))
-                                    .shadow(color: Color(hex: "F5B544").opacity(0.8), radius: 6)
+                                    .foregroundStyle(Koz.spark)
+                                    .shadow(color: Koz.spark.opacity(0.8), radius: 6)
                             }
                         }
                         .allowsHitTesting(false)

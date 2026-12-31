@@ -43,7 +43,7 @@ struct ScreenShareViewer: View {
 
     var body: some View {
         ZStack {
-            Color(hex: "05080F").ignoresSafeArea()
+            Koz.stageInk.ignoresSafeArea()
             screenStage
                 .scaleEffect(scale)
                 .offset(offset)

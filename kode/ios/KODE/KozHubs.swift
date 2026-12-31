@@ -210,25 +210,6 @@ private struct SparkBalanceExplainSheet: View {
     }
 }
 
-struct KozSparkBalance: View {
-    @EnvironmentObject var model: AppModel
-
-    var body: some View {
-        HStack(spacing: 4) {
-            SparkEmblemView(size: 14, animated: false, showHalo: false)
-            Text(SparkPoints.displayText(fifths: model.sparkBalanceFifths))
-                .font(KozFont.mono(13, weight: .semibold))
-                .foregroundStyle(Koz.spark)
-                .contentTransition(.numericText())
-                .animation(.easeOut(duration: 0.3), value: model.sparkBalanceFifths)
-        }
-        .padding(.horizontal, 10)
-        .frame(minHeight: 32)
-        .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Koz.spark.opacity(0.14)))
-        .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).stroke(Koz.spark.opacity(0.4), lineWidth: 1))
-    }
-}
-
 /// Akışta hazır ödülü tek satırda hatırlatır.
 struct KozFeedNudge: View {
     @EnvironmentObject var model: AppModel

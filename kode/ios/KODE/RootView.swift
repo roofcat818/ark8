@@ -51,34 +51,60 @@ struct RootView: View {
     @EnvironmentObject var model: AppModel
     @EnvironmentObject var theme: KODETheme
 
+    private var debugScreenshotScreen: Bool {
+        #if DEBUG
+        let args = ProcessInfo.processInfo.arguments
+        return args.contains("-KODEStoryInviteCardPreview")
+            || args.contains("-KODEStoryInviteCardPreviewCover")
+            || args.contains("-KODEStoryInvitePublishedDemo")
+            || args.contains("-KODEAlanStoryShareDemo")
+            || args.contains("-KODEIntegrationTusFrames")
+            || args.contains("-KODEIntegrationTusCloseup")
+            || args.contains("-KODEIntegrationFrames")
+            || args.contains("-KODEIntegrationCoverCombos")
+            || args.contains("-KODEIntegrationStickers")
+        #else
+        return false
+        #endif
+    }
+
+    @ViewBuilder
+    private var debugScreenshotContent: some View {
+        #if DEBUG
+        let args = ProcessInfo.processInfo.arguments
+        if args.contains("-KODEStoryInviteCardPreview") || args.contains("-KODEStoryInviteCardPreviewCover") {
+            KozStoryInvitePreviewScreen(withCover: args.contains("-KODEStoryInviteCardPreviewCover"))
+        } else if args.contains("-KODEStoryInvitePublishedDemo") {
+            KozStoryInvitePublishedDemoScreen()
+        } else if args.contains("-KODEAlanStoryShareDemo") {
+            KozAlanStoryShareDemoScreen()
+        } else if args.contains("-KODEIntegrationTusFrames") {
+            KaptanFrameScreenshotScreen()
+                .onAppear { model.ensureIntegrationScreenshotDemo() }
+        } else if args.contains("-KODEIntegrationTusCloseup") {
+            KaptanSleeveCloseupScreen()
+                .onAppear { model.ensureIntegrationScreenshotDemo() }
+        } else if args.contains("-KODEIntegrationFrames") {
+            SparkFrameScreenshotScreen()
+                .onAppear { model.ensureIntegrationScreenshotDemo() }
+        } else if args.contains("-KODEIntegrationCoverCombos") {
+            SparkCoverComboScreenshotScreen()
+                .onAppear { model.ensureIntegrationScreenshotDemo() }
+        } else {
+            SparkStickerPickerDrawer(onSparkSticker: { _ in }, onMistikSticker: { _ in })
+                .onAppear { model.ensureIntegrationScreenshotDemo() }
+        }
+        #else
+        EmptyView()
+        #endif
+    }
+
     var body: some View {
         let _ = theme.kind
         ZStack {
             KozBackdrop()
-            if ProcessInfo.processInfo.arguments.contains("-KODEStoryInviteCardPreview")
-                || ProcessInfo.processInfo.arguments.contains("-KODEStoryInviteCardPreviewCover") {
-                KozStoryInvitePreviewScreen(
-                    withCover: ProcessInfo.processInfo.arguments.contains("-KODEStoryInviteCardPreviewCover")
-                )
-            } else if ProcessInfo.processInfo.arguments.contains("-KODEStoryInvitePublishedDemo") {
-                KozStoryInvitePublishedDemoScreen()
-            } else if ProcessInfo.processInfo.arguments.contains("-KODEAlanStoryShareDemo") {
-                KozAlanStoryShareDemoScreen()
-            } else if ProcessInfo.processInfo.arguments.contains("-KODEIntegrationTusFrames") {
-                KaptanFrameScreenshotScreen()
-                    .onAppear { model.ensureIntegrationScreenshotDemo() }
-            } else if ProcessInfo.processInfo.arguments.contains("-KODEIntegrationTusCloseup") {
-                KaptanSleeveCloseupScreen()
-                    .onAppear { model.ensureIntegrationScreenshotDemo() }
-            } else if ProcessInfo.processInfo.arguments.contains("-KODEIntegrationFrames") {
-                SparkFrameScreenshotScreen()
-                    .onAppear { model.ensureIntegrationScreenshotDemo() }
-            } else if ProcessInfo.processInfo.arguments.contains("-KODEIntegrationCoverCombos") {
-                SparkCoverComboScreenshotScreen()
-                    .onAppear { model.ensureIntegrationScreenshotDemo() }
-            } else if ProcessInfo.processInfo.arguments.contains("-KODEIntegrationStickers") {
-                SparkStickerPickerDrawer(onSparkSticker: { _ in }, onMistikSticker: { _ in })
-                    .onAppear { model.ensureIntegrationScreenshotDemo() }
+            if debugScreenshotScreen {
+                debugScreenshotContent
             } else if !model.onboarded {
                 OnboardingView()
                     .transition(.opacity)
@@ -177,7 +203,7 @@ struct RootView: View {
                         .padding(.vertical, 8)
                         .background(model.palette.elevated)
                         .clipShape(Capsule())
-                        .padding(.bottom, model.hidesTabBar ? 28 : 88)
+                        .padding(.bottom, model.hidesTabBar ? 28 : KODEChromeMetrics.tabBarClearance)
                 }
                 .onAppear {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 2) {

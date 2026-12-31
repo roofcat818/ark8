@@ -786,7 +786,7 @@ struct ChatScreen: View {
                         Button("Silinmesin") { model.keepMessage(message) }
                     }
                     .font(.caption2)
-                    .foregroundStyle(Color(hex: "F5B544"))
+                    .foregroundStyle(Koz.spark)
                 }
                 if let reaction = message.reaction, !ChatTimeline.isLightning(message) {
                     KODEEmojiReaction(reaction: reaction, id: message.id)

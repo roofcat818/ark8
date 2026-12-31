@@ -84,8 +84,18 @@ extension AppModel {
         }
     }
 
+    /// Mağaza yalnızca Spark sekmesinde açılır. Diğer ekranlar buraya yönlenir.
+    func openSparkHub(studio: Bool = false) {
+        sparkHubStartsInStudio = studio
+        worldHubSection = .store
+        selectedTab = 2
+        showSettings = false
+        showOwnProfileCard = false
+        showSpark = false
+    }
+
     func setSparkFrameStyle(_ style: SparkFrameStyle, for character: SparkCharacterID) {
-        guard style.character == character else { return }
+        guard style.character == character, !style.isRetired else { return }
         guard ownsSparkCharacter(character) else {
             toast = "Bu çerçeve \(character.displayName) paketiyle açılır"
             showSpark = true

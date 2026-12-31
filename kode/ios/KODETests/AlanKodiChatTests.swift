@@ -39,6 +39,8 @@ final class AlanKodiChatTests: XCTestCase {
     @MainActor
     func testOnlyAdminCanInviteAlanKodi() {
         let model = AppModel()
+        model.disableVaultWritesForUnitTests()
+        model.messages = []
         clearAlanKodiInviteDefaults(alanID: "alan-kodi-invite-perm")
         let room = KodeAlanRoom(id: "room-genel", name: "genel", kind: "text")
         var alan = KodeAlan(

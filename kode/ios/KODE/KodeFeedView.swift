@@ -291,7 +291,7 @@ struct KodeFeedView: View {
                     if group.items.contains(where: \.isCloseFriendsStory) {
                         Image(systemName: "star.fill")
                             .font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(Color(hex: "FF7A6B"))
+                            .foregroundStyle(Koz.ember)
                     }
                     Text(shownName)
                         .font(KODEType.micro.weight(hasUnseen ? .semibold : .regular))
@@ -316,11 +316,11 @@ struct KodeFeedView: View {
                         .font(.system(size: 9.5, weight: .semibold).monospacedDigit())
                         .lineLimit(1)
                 }
-                .foregroundStyle(hasUnseen ? Color(hex: "F5B544") : model.palette.secondary.opacity(0.8))
+                .foregroundStyle(hasUnseen ? Koz.spark : model.palette.secondary.opacity(0.8))
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
                 .background(
-                    Capsule().fill((hasUnseen ? Color(hex: "F5B544") : model.palette.secondary).opacity(0.12))
+                    Capsule().fill((hasUnseen ? Koz.spark : model.palette.secondary).opacity(0.12))
                 )
                 .accessibilityLabel("\(ttlText) sonra silinir")
             }
@@ -340,7 +340,7 @@ struct KodeFeedView: View {
                         Text(model.shownFeedName(authorID: item.authorID, stored: item.authorName)).font(KODEType.headline).foregroundStyle(model.palette.text)
                         Text(FeedTTLLabel.text(kind: item.kind, expiresAt: item.expiresAt))
                             .font(KODEType.micro)
-                            .foregroundStyle(Color(hex: "F5B544"))
+                            .foregroundStyle(Koz.spark)
                     }
                     Spacer()
                     Menu {
@@ -663,7 +663,7 @@ struct NewPostView: View {
                         PhotosPicker(selection: $pickerItem, matching: .images) {
                             Label(FeedShareCopy.photo, systemImage: "photo")
                                 .font(KODEType.caption.weight(.semibold))
-                                .foregroundStyle(Color(hex: "FFB36B"))
+                                .foregroundStyle(Koz.apricot)
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 8)
                                 .frame(minHeight: 36)
@@ -961,7 +961,7 @@ struct StoryCreatorView: View {
     private var brushColor: Color { colors[brushColorIndex] }
 
     private let fonts = ["AvenirNext-DemiBold", "Georgia-Bold", "Menlo-Bold", "Noteworthy-Bold", "HelveticaNeue-Medium"]
-    private let colors: [Color] = [.white, Color(hex: "6EE7A8"), Color(hex: "F5B544"), Color(hex: "F87171"), .cyan, .pink, .black]
+    private let colors: [Color] = [.white, Koz.ok, Koz.spark, Koz.alert, .cyan, .pink, .black]
     private let quickEmojis = ["🔥", "✨", "❤️", "😂", "😍", "🎉", "🌙", "⚡", "🇹🇷", "🎵", "📸", "💯", "👏", "🙌", "🥳", "😎", "🫶", "💫", "🌿", "☕️"]
 
     var body: some View {
@@ -1086,14 +1086,14 @@ struct StoryCreatorView: View {
                 VStack(spacing: KODESpace.md) {
                     ZStack {
                         Circle()
-                            .fill(Color(hex: "FF7A6B").opacity(0.16))
+                            .fill(Koz.ember.opacity(0.16))
                             .frame(width: 82, height: 82)
                         if model.storyAudienceWorld {
                             KODEWorldStoryRing(size: 52)
                         } else {
                             Image(systemName: "sparkles.rectangle.stack")
                                 .font(.system(size: 34, weight: .semibold))
-                                .foregroundStyle(Color(hex: "FFB36B"))
+                                .foregroundStyle(Koz.apricot)
                         }
                     }
                     Text(model.storyAudienceWorld ? "KODE World Hikâyesi" : "Hikâye Oluştur")
@@ -1116,13 +1116,13 @@ struct StoryCreatorView: View {
                                 .frame(minHeight: 40)
                                 .background(
                                     LinearGradient(
-                                        colors: [Color(hex: "FFB36B"), model.palette.accent],
+                                        colors: [Koz.apricot, model.palette.accent],
                                         startPoint: .topLeading,
                                         endPoint: .bottomTrailing
                                     )
                                 )
                                 .clipShape(Capsule())
-                                .overlay(Capsule().stroke(Color(hex: "FFB36B").opacity(0.45), lineWidth: 1))
+                                .overlay(Capsule().stroke(Koz.apricot.opacity(0.45), lineWidth: 1))
                         }
                         Button { showCamera = true } label: {
                             Label("Kamera", systemImage: "camera.fill")
@@ -1209,11 +1209,11 @@ struct StoryCreatorView: View {
                         HStack {
                             Text(publishError)
                                 .font(.caption)
-                                .foregroundStyle(Color(hex: "F87171"))
+                                .foregroundStyle(Koz.alert)
                             Spacer()
                             Button("Yeniden dene") { shareStory() }
                                 .font(.caption.weight(.bold))
-                                .foregroundStyle(Color(hex: "FFB36B"))
+                                .foregroundStyle(Koz.apricot)
                         }
                     }
                     HStack(spacing: 10) {
@@ -1231,7 +1231,7 @@ struct StoryCreatorView: View {
                             .padding(.vertical, 12)
                             .background(
                                 LinearGradient(
-                                    colors: [Color(hex: "FFB36B"), Color(hex: "FF7A6B")],
+                                    colors: [Koz.apricot, Koz.ember],
                                     startPoint: .topLeading,
                                     endPoint: .bottomTrailing
                                 )
@@ -1388,7 +1388,7 @@ struct StoryCreatorView: View {
                 .foregroundStyle(publishAlanInvite ? Koz.onEmber : .white)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
-                .background(publishAlanInvite ? Color(hex: "FFB36B") : Color(hex: "1D2338").opacity(0.92))
+                .background(publishAlanInvite ? Koz.apricot : Koz.layer.opacity(0.92))
                 .clipShape(Capsule())
             }
             .buttonStyle(KODEPressButtonStyle())
@@ -1425,14 +1425,14 @@ struct StoryCreatorView: View {
                     Text(model.storyAudienceWorld ? "KODE World" : (model.storyAudienceCloseFriends ? "Yakın (\(model.eligibleCloseFriends().count))" : "Arkadaşlar"))
                         .font(.caption.weight(.bold))
                 }
-                .foregroundStyle((model.storyAudienceWorld || model.storyAudienceCloseFriends) ? Color(hex: "FFB36B") : .white)
+                .foregroundStyle((model.storyAudienceWorld || model.storyAudienceCloseFriends) ? Koz.apricot : .white)
                 .padding(.horizontal, 11)
                 .padding(.vertical, 11)
-                .background(Color(hex: "1D2338").opacity(0.92))
+                .background(Koz.layer.opacity(0.92))
                 .clipShape(Capsule())
                 .overlay(
                     Capsule().stroke(
-                        (model.storyAudienceWorld || model.storyAudienceCloseFriends) ? Color(hex: "FF7A6B").opacity(0.75) : Color.white.opacity(0.2),
+                        (model.storyAudienceWorld || model.storyAudienceCloseFriends) ? Koz.ember.opacity(0.75) : Color.white.opacity(0.2),
                         lineWidth: 1
                     )
                 )
@@ -1445,11 +1445,11 @@ struct StoryCreatorView: View {
                 } label: {
                     Image(systemName: "person.badge.plus")
                         .font(.caption.weight(.bold))
-                        .foregroundStyle(Color(hex: "FFB36B"))
+                        .foregroundStyle(Koz.apricot)
                         .frame(width: 36, height: 36)
-                        .background(Color(hex: "1D2338").opacity(0.92))
+                        .background(Koz.layer.opacity(0.92))
                         .clipShape(Circle())
-                        .overlay(Circle().stroke(Color(hex: "FF7A6B").opacity(0.6), lineWidth: 1))
+                        .overlay(Circle().stroke(Koz.ember.opacity(0.6), lineWidth: 1))
                 }
                 .buttonStyle(KODEPressButtonStyle())
                 .accessibilityLabel("Yakın arkadaşları düzenle")
@@ -1465,7 +1465,7 @@ struct StoryCreatorView: View {
                         ForEach(fonts, id: \.self) { name in
                             Button(name.split(separator: "-").first.map(String.init) ?? name) { fontName = name }
                                 .font(.custom(name, size: 14))
-                                .foregroundStyle(fontName == name ? Color(hex: "FFB36B") : .white)
+                                .foregroundStyle(fontName == name ? Koz.apricot : .white)
                         }
                     }
                     .padding(.horizontal, 14)
@@ -1481,7 +1481,7 @@ struct StoryCreatorView: View {
                 .clipShape(Capsule())
                 Button("Bitti") { editingOverlay = false }
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(Color(hex: "FFB36B"))
+                    .foregroundStyle(Koz.apricot)
                     .padding(.trailing, 14)
             }
             HStack(spacing: 10) {
@@ -1492,7 +1492,7 @@ struct StoryCreatorView: View {
                     }
                 }
                 Slider(value: $textSize, in: 18...48)
-                    .tint(Color(hex: "FFB36B"))
+                    .tint(Koz.apricot)
             }
             .padding(.horizontal, 14)
         }
@@ -1524,11 +1524,11 @@ struct StoryCreatorView: View {
                 if !strokes.isEmpty {
                     Button("Temizle") { strokes.removeAll() }
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(Color(hex: "F87171"))
+                        .foregroundStyle(Koz.alert)
                 }
                 Button("Bitti") { drawingMode = false }
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(Color(hex: "FFB36B"))
+                    .foregroundStyle(Koz.apricot)
             }
             .padding(.horizontal, 14)
         }
@@ -1550,7 +1550,7 @@ struct StoryCreatorView: View {
                             .foregroundStyle(selectedFilter == filter ? Koz.ink : .white)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 7)
-                            .background(selectedFilter == filter ? Color(hex: "FFB36B") : Color.black.opacity(0.55))
+                            .background(selectedFilter == filter ? Koz.apricot : Color.black.opacity(0.55))
                             .clipShape(Capsule())
                     }
                 }
@@ -2036,7 +2036,7 @@ struct StoryViewer: View {
                                 if authorStories.count > 1 {
                                     Text("\(authorIdx + 1)/\(authorStories.count)")
                                         .font(.caption2.weight(.semibold).monospacedDigit())
-                                        .foregroundStyle(Color(hex: "FFB36B"))
+                                        .foregroundStyle(Koz.apricot)
                                         .padding(.horizontal, 6)
                                         .padding(.vertical, 2)
                                         .background(Color.white.opacity(0.14))
@@ -2048,7 +2048,7 @@ struct StoryViewer: View {
                                     TimelineView(.periodic(from: .now, by: 30)) { context in
                                         Text(FeedTTLLabel.authorRemaining(expiresAt: live.expiresAt, now: context.date))
                                             .font(.caption2.weight(.semibold))
-                                            .foregroundStyle(Color(hex: "F5B544"))
+                                            .foregroundStyle(Koz.spark)
                                     }
                                 } else {
                                     Text(WorldStories.relativeAgeTurkish(createdAt: live.createdAt))
@@ -2098,12 +2098,12 @@ struct StoryViewer: View {
                     } label: {
                         Text("Katıl")
                             .font(.headline.weight(.heavy))
-                            .foregroundStyle(Color(hex: "1E1420"))
+                            .foregroundStyle(Koz.onEmber)
                             .frame(maxWidth: .infinity)
                             .frame(height: KozStoryInviteMetrics.joinButtonHeight)
                             .background(
                                 LinearGradient(
-                                    colors: [Color(hex: "FFD7A1"), Color(hex: "FFB36B"), Color(hex: "FF8A4C")],
+                                    colors: [Color(hex: "FFD7A1"), Koz.apricot, Color(hex: "FF8A4C")],
                                     startPoint: .top,
                                     endPoint: .bottom
                                 )
@@ -2278,7 +2278,7 @@ struct StoryViewer: View {
                     KAvatar(name: model.ownFeedAuthorName(), personID: model.kodeID, size: 92, animated: true)
                     Image(systemName: "plus.circle.fill")
                         .font(.system(size: 28, weight: .bold))
-                        .foregroundStyle(Color(hex: "FF7A6B"))
+                        .foregroundStyle(Koz.ember)
                         .background(Circle().fill(Koz.ink).padding(3))
                         .offset(x: 4, y: 4)
                 }
@@ -2319,7 +2319,7 @@ struct StoryViewer: View {
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .stroke(Color(hex: "FFB36B").opacity(0.35), lineWidth: 1)
+                    .stroke(Koz.apricot.opacity(0.35), lineWidth: 1)
             )
             .padding(.horizontal, 28)
             VStack {

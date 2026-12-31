@@ -345,7 +345,7 @@ struct ThreadChatScreen: View {
                             MentionText(
                                 text: extra,
                                 color: message.outgoing ? Koz.bubbleMineText : model.palette.text,
-                                accent: message.outgoing ? Color(hex: "8A2E2A") : Koz.apricot
+                                accent: message.outgoing ? Koz.linkOnMine : Koz.apricot
                             )
                             .modifier(KozBubble(outgoing: message.outgoing, compact: model.settings.bubbleDensity == "compact"))
                         }
@@ -358,7 +358,7 @@ struct ThreadChatScreen: View {
                     MentionText(
                         text: message.text,
                         color: message.outgoing ? Koz.bubbleMineText : model.palette.text,
-                        accent: message.outgoing ? Color(hex: "8A2E2A") : Koz.apricot
+                        accent: message.outgoing ? Koz.linkOnMine : Koz.apricot
                     )
                         .modifier(KozBubble(outgoing: message.outgoing, compact: model.settings.bubbleDensity == "compact"))
                 } else {

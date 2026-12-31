@@ -158,7 +158,7 @@ struct AccountOnboardingView: View {
             ScrollView {
                 VStack(spacing: 16) {
                     KODELogo(size: 76)
-                        .shadow(color: Color(hex: "FFB36B").opacity(aurora ? 0.7 : 0.28), radius: aurora ? 18 : 8)
+                        .shadow(color: Koz.apricot.opacity(aurora ? 0.7 : 0.28), radius: aurora ? 18 : 8)
                     Text("KODE")
                         .font(KozFont.display(36))
                         .tracking(4)
@@ -244,13 +244,13 @@ struct AccountOnboardingView: View {
                         .padding(.vertical, 14)
                         .background(
                             LinearGradient(
-                                colors: [Color(hex: "FFB36B"), Color(hex: "FF7A6B"), Color(hex: "FF7A6B")],
+                                colors: [Koz.apricot, Koz.ember, Koz.ember],
                                 startPoint: .leading,
                                 endPoint: .trailing
                             )
                         )
                         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .shadow(color: Color(hex: "FF7A6B").opacity(0.45), radius: 12, y: 4)
+                        .shadow(color: Koz.ember.opacity(0.45), radius: 12, y: 4)
                         .disabled(busy || (mode == 1 && (!passwordReady || availability == "Alınmış")))
                         KodeLegalConsentLine()
                     }
@@ -343,7 +343,7 @@ struct KODEPrimaryButton: ButtonStyle {
             .padding(.horizontal, 18)
             .background(
                 LinearGradient(
-                    colors: [Color(hex: "FFB36B"), Color(hex: "FF7A6B")],
+                    colors: [Koz.apricot, Koz.ember],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
@@ -351,9 +351,9 @@ struct KODEPrimaryButton: ButtonStyle {
             .clipShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous)
-                    .stroke(Color(hex: "FFB36B").opacity(0.42), lineWidth: 1)
+                    .stroke(Koz.apricot.opacity(0.42), lineWidth: 1)
             )
-            .shadow(color: Color(hex: "FF7A6B").opacity(0.24), radius: 10, y: 4)
+            .shadow(color: Koz.ember.opacity(0.24), radius: 10, y: 4)
             .contentShape(RoundedRectangle(cornerRadius: KODERadius.md, style: .continuous))
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
             .opacity(configuration.isPressed ? 0.88 : 1)

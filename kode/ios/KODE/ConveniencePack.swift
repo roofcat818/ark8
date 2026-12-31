@@ -145,7 +145,7 @@ struct MediaSendPreview: View {
     @State private var sending = false
     @State private var viewOnce = false
 
-    private let colors: [Color] = [.white, Color(hex: "6EE7A8"), .black, Color(hex: "F9A8D4"), Color(hex: "67E8F9")]
+    private let colors: [Color] = [.white, Koz.ok, .black, Color(hex: "F9A8D4"), Color(hex: "67E8F9")]
 
     var body: some View {
         NavigationStack {
@@ -589,7 +589,7 @@ struct InviteCard: View {
 
     private var borderStroke: AnyShapeStyle {
         if statusIsError {
-            return AnyShapeStyle(Color(hex: "F87171").opacity(0.65))
+            return AnyShapeStyle(Koz.alert.opacity(0.65))
         }
         if effectiveCardStyle.isPremium {
             return AnyShapeStyle(
@@ -675,7 +675,7 @@ struct InviteCard: View {
                 } else if let statusText {
                     Text(statusText)
                         .font(KODEType.caption)
-                        .foregroundStyle(statusIsError ? Color(hex: "F87171") : cardDetailColor)
+                        .foregroundStyle(statusIsError ? Koz.alert : cardDetailColor)
                 }
             }
             .padding(effectiveCardStyle.isPremium ? 22 : 16)
@@ -940,7 +940,7 @@ struct ChatLinkedText: View {
     private var attributed: AttributedString {
         var result = AttributedString(text)
         let ink = baseColor ?? (outgoing ? Koz.bubbleMineText : model.palette.text)
-        let linkInk = linkColor ?? (outgoing ? Color(hex: "8A2E2A") : Koz.apricot)
+        let linkInk = linkColor ?? (outgoing ? Koz.linkOnMine : Koz.apricot)
         result.foregroundColor = ink
         if let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) {
             let full = NSRange(text.startIndex..., in: text)

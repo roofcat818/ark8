@@ -750,7 +750,7 @@ struct KozStoryInviteCard: View {
                 )
             }
             RadialGradient(
-                colors: [Color(hex: "FF7A6B").opacity(0.28), .clear],
+                colors: [Koz.ember.opacity(0.28), .clear],
                 center: UnitPoint(x: 0.78, y: 0.08),
                 startRadius: 0,
                 endRadius: 280
@@ -772,7 +772,7 @@ struct KozStoryInviteCard: View {
                 Text("KODE")
                     .font(KozFont.display(15))
                     .tracking(1.4)
-                    .foregroundStyle(Color(hex: "FFB36B"))
+                    .foregroundStyle(Koz.apricot)
                 Spacer()
                 Text("ALAN DAVETİ")
                     .font(KozFont.mono(10, weight: .semibold))
@@ -792,7 +792,7 @@ struct KozStoryInviteCard: View {
                         memberDots
                         Text("\(members) üye  ·  \(rooms) oda")
                             .font(KozFont.body(13, weight: .semibold))
-                            .foregroundStyle(Color(hex: "FFB36B"))
+                            .foregroundStyle(Koz.apricot)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
                     }
@@ -819,7 +819,7 @@ struct KozStoryInviteCard: View {
             RoundedRectangle(cornerRadius: 26, style: .continuous)
                 .stroke(
                     LinearGradient(
-                        colors: [Color(hex: "FFB36B").opacity(0.85), Color(hex: "FF7A6B").opacity(0.35), Color(hex: "F4F1EA").opacity(0.12)],
+                        colors: [Koz.apricot.opacity(0.85), Koz.ember.opacity(0.35), Color(hex: "F4F1EA").opacity(0.12)],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ),
@@ -858,7 +858,7 @@ struct KozStoryInviteCard: View {
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(Color(hex: "FFB36B").opacity(0.35), lineWidth: 1)
+                .stroke(Koz.apricot.opacity(0.35), lineWidth: 1)
         )
     }
 
@@ -871,11 +871,11 @@ struct KozStoryInviteCard: View {
             } else {
                 Text(String(name.prefix(1)).uppercased())
                     .font(KozFont.display(max(12, KozStoryInviteMetrics.avatarSize * 0.42)))
-                    .foregroundStyle(Color(hex: "1E1420"))
+                    .foregroundStyle(Koz.onEmber)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(
                         LinearGradient(
-                            colors: [Color(hex: "FFB36B"), Color(hex: "FF7A6B")],
+                            colors: [Koz.apricot, Koz.ember],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )
@@ -884,7 +884,7 @@ struct KozStoryInviteCard: View {
         }
         .frame(width: KozStoryInviteMetrics.avatarSize, height: KozStoryInviteMetrics.avatarSize)
         .clipShape(Circle())
-        .overlay(Circle().stroke(Color(hex: "FFB36B"), lineWidth: 2.5))
+        .overlay(Circle().stroke(Koz.apricot, lineWidth: 2.5))
         .overlay(Circle().stroke(Color(hex: "F4F1EA").opacity(0.35), lineWidth: 1).padding(3))
         .shadow(color: Color.black.opacity(0.35), radius: 6, y: 2)
     }
@@ -892,30 +892,30 @@ struct KozStoryInviteCard: View {
     private var joinMark: some View {
         Text("Katıl")
             .font(KozFont.body(18, weight: .heavy))
-            .foregroundStyle(Color(hex: "1E1420"))
+            .foregroundStyle(Koz.onEmber)
             .frame(maxWidth: .infinity)
             .frame(height: KozStoryInviteMetrics.joinButtonHeight)
             .background(
                 Capsule().fill(
                     LinearGradient(
-                        colors: [Color(hex: "FFD7A1"), Color(hex: "FFB36B"), Color(hex: "FF8A4C")],
+                        colors: [Color(hex: "FFD7A1"), Koz.apricot, Color(hex: "FF8A4C")],
                         startPoint: .top,
                         endPoint: .bottom
                     )
                 )
             )
             .overlay(Capsule().stroke(Color(hex: "FFF4E6"), lineWidth: 1.5))
-            .shadow(color: Color(hex: "FFB36B").opacity(0.45), radius: 10, y: 3)
+            .shadow(color: Koz.apricot.opacity(0.45), radius: 10, y: 3)
     }
 
     private var memberDots: some View {
         let names = Array(memberNames.prefix(4))
-        let colors = [Color(hex: "FF7A6B"), Color(hex: "FFF4E6"), Color(hex: "56B8EE"), Color(hex: "F5B544")]
+        let colors = [Koz.ember, Color(hex: "FFF4E6"), Koz.water, Koz.spark]
         return HStack(spacing: -8) {
             ForEach(Array(names.enumerated()), id: \.offset) { index, member in
                 Text(String(member.prefix(1)).uppercased())
                     .font(KozFont.body(10, weight: .bold))
-                    .foregroundStyle(index == 1 ? Color(hex: "1E1420") : Color.white)
+                    .foregroundStyle(index == 1 ? Koz.onEmber : Color.white)
                     .frame(width: 22, height: 22)
                     .background(Circle().fill(colors[index % colors.count]))
                     .overlay(Circle().stroke(Color(hex: "141018"), lineWidth: 1.5))
@@ -957,7 +957,7 @@ struct KozStoryInvitePreviewScreen: View {
                 }
                 .padding(.horizontal, 12)
                 HStack(spacing: 10) {
-                    Circle().fill(Color(hex: "FFB36B")).frame(width: 36, height: 36)
+                    Circle().fill(Koz.apricot).frame(width: 36, height: 36)
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Kaan")
                             .font(.headline)

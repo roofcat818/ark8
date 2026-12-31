@@ -79,13 +79,13 @@ struct IdentityProfileSettings: View {
                                 .padding(.horizontal, 14)
                                 .background(
                                     LinearGradient(
-                                        colors: [Color(hex: "FFB36B"), model.palette.accent],
+                                        colors: [Koz.apricot, model.palette.accent],
                                         startPoint: .topLeading,
                                         endPoint: .bottomTrailing
                                     )
                                 )
                                 .clipShape(Capsule())
-                                .overlay(Capsule().stroke(Color(hex: "FFB36B").opacity(0.45), lineWidth: 1))
+                                .overlay(Capsule().stroke(Koz.apricot.opacity(0.45), lineWidth: 1))
                             }
                             Button {
                                 showCamera = true
@@ -108,44 +108,6 @@ struct IdentityProfileSettings: View {
                     .frame(maxWidth: .infinity)
                 }
                 settingsFooter("Profil fotoğrafı ve avatar aynı anda kullanılabilir. Fotoğraf eklediğinde konum ve cihaz bilgileri (EXIF) otomatik silinir. İstediğin zaman değiştirebilir veya silebilirsin.")
-
-                KODEGroupedCard(title: "Avatar Seç") {
-                    VStack(spacing: 12) {
-                        AvatarPresetPicker { preset in
-                            model.chooseAvatarPreset(preset)
-                        }
-                        if !model.ownedProfileCoverStyles.isEmpty {
-                            VStack(alignment: .leading, spacing: 10) {
-                                Text("Kapak, seçili avatarın üstüne binmez. Fotoğraf, Klasik Spark ve her karakter pozu herhangi bir kapakla birlikte kullanılabilir.")
-                                    .font(KODEType.caption)
-                                    .foregroundStyle(model.palette.secondary)
-
-                                KODEHairline()
-
-                                Toggle("Profil kapağı", isOn: Binding(
-                                    get: { model.profile.profileCoverEnabled },
-                                    set: { model.setProfileCoverEnabled($0) }
-                                ))
-                                .font(KODEType.body.weight(.semibold))
-                                .foregroundStyle(model.palette.text)
-                                .tint(model.palette.accent)
-
-                                if model.profile.profileCoverEnabled {
-                                    SparkProfileCoverPickerStrip { style in
-                                        model.setProfileCoverStyle(style)
-                                    }
-                                }
-                                Text("Seçilen kapak Stüdyo ve Profil Ayarları arasında aynı kalır ve profil kartında paylaşılır.")
-                                    .font(KODEType.caption)
-                                    .foregroundStyle(model.palette.secondary)
-                            }
-                            .padding(.top, 4)
-                        }
-                    }
-                    .padding(14)
-                    .frame(maxWidth: .infinity)
-                }
-                settingsFooter("Fotoğraf yerine avatar kullanmak istersen buradan seçebilirsin.")
 
                 SparkleMistikProfileSection()
                 settingsFooter("Satın aldığın Spark karakterlerini, çerçevelerini ve profil kapaklarını üst çubuktaki Spark menüsünden (Stüdyom) yönetebilirsin.")
@@ -739,7 +701,7 @@ struct ChatBackdrop: View {
                     for x in stride(from: 0, through: size.width, by: step) {
                         for y in stride(from: 0, through: size.height, by: step) {
                             let rect = CGRect(x: x, y: y, width: 1.4, height: 1.4)
-                            context.fill(Path(ellipseIn: rect), with: .color(Color(hex: "A9AFC8").opacity(0.22)))
+                            context.fill(Path(ellipseIn: rect), with: .color(Koz.muted.opacity(0.22)))
                         }
                     }
                 }
@@ -854,7 +816,6 @@ struct NowPlayingSettings: View {
 
 struct SparkleMistikProfileSection: View {
     @EnvironmentObject var model: AppModel
-    @State private var showLocalStore = false
 
     private var activeChar: SparkCharacterID? {
         model.activeSparkCharacter ?? SparkCharacterID.availableCases.first(where: { model.ownsSparkCharacter($0) })
@@ -875,7 +836,7 @@ struct SparkleMistikProfileSection: View {
                     } else {
                         ZStack {
                             Circle()
-                                .fill(Color(hex: "F5B544").opacity(0.16))
+                                .fill(Koz.spark.opacity(0.16))
                                 .frame(width: 56, height: 56)
                             SparkEmblemView(size: 32, animated: !model.pausesAmbientMotion)
                         }
@@ -898,17 +859,14 @@ struct SparkleMistikProfileSection: View {
                 }
 
                 Button {
-                    showLocalStore = true
+                    model.openSparkHub(studio: model.ownsAnySparkCharacter)
                 } label: {
                     Label(
-                        model.ownsAnySparkCharacter ? "Spark Mağazası ve Stüdyom’u Aç" : "Spark Mağazası’nı Aç",
+                        model.ownsAnySparkCharacter ? "Spark sekmesinde Stüdyom’u aç" : "Spark sekmesinde Mağaza’yı aç",
                         systemImage: "sparkles"
                     )
                 }
                 .buttonStyle(KODESparkPrimaryButtonStyle())
-                .sheet(isPresented: $showLocalStore) {
-                    SparkStoreSheet(startInStudio: model.ownsAnySparkCharacter)
-                }
             }
             .padding(14)
         }

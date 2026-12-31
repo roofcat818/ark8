@@ -352,7 +352,7 @@ struct KODEPillButtonStyle: ButtonStyle {
         switch role {
         case .primary:
             LinearGradient(
-                colors: [Color(hex: "FFB36B"), model.palette.accent],
+                colors: [Koz.apricot, model.palette.accent],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
@@ -367,7 +367,7 @@ struct KODEPillButtonStyle: ButtonStyle {
             }
         case .destructiveFilled:
             LinearGradient(
-                colors: [Color(hex: "F87171"), Color(hex: "DC4C4C")],
+                colors: [Koz.alert, Koz.alertDeep],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
@@ -376,7 +376,7 @@ struct KODEPillButtonStyle: ButtonStyle {
 
     private var borderColor: Color {
         switch role {
-        case .primary: return Color(hex: "FFB36B").opacity(0.45)
+        case .primary: return Koz.apricot.opacity(0.45)
         case .secondary: return model.palette.hairline
         case .accentTint: return model.palette.accent.opacity(0.4)
         case .destructive: return model.palette.danger.opacity(0.45)
@@ -395,7 +395,7 @@ struct KODEPrimaryButtonStyle: ButtonStyle {
             .padding(.horizontal, 18)
             .background(
                 LinearGradient(
-                    colors: [Color(hex: "FFB36B"), model.palette.accent],
+                    colors: [Koz.apricot, model.palette.accent],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
@@ -403,7 +403,7 @@ struct KODEPrimaryButtonStyle: ButtonStyle {
             .clipShape(Koz.fold(15, sharp: 5))
             .overlay(
                 Koz.fold(15, sharp: 5)
-                    .stroke(Color(hex: "FFB36B").opacity(0.42), lineWidth: 1)
+                    .stroke(Koz.apricot.opacity(0.42), lineWidth: 1)
             )
             .shadow(color: model.palette.accent.opacity(0.24), radius: 10, y: 4)
             .contentShape(Koz.fold(15, sharp: 5))
@@ -574,7 +574,7 @@ struct KODECallHangupButton: View {
             .padding(.horizontal, 24)
             .background(
                 LinearGradient(
-                    colors: [Color(hex: "F87171"), Color(hex: "DC4C4C")],
+                    colors: [Koz.alert, Koz.alertDeep],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
@@ -583,7 +583,7 @@ struct KODECallHangupButton: View {
             .overlay(
                 Capsule().stroke(Color.white.opacity(0.22), lineWidth: 1)
             )
-            .shadow(color: Color(hex: "F87171").opacity(0.32), radius: 14, y: 6)
+            .shadow(color: Koz.alert.opacity(0.32), radius: 14, y: 6)
             .contentShape(Capsule())
         }
         .buttonStyle(KODEPressButtonStyle())
@@ -680,7 +680,7 @@ struct KButton: View {
         switch kind {
         case .primary:
             LinearGradient(
-                colors: [Color(hex: "FFB36B"), model.palette.accent],
+                colors: [Koz.apricot, model.palette.accent],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
@@ -696,7 +696,7 @@ struct KButton: View {
 
     private var borderColor: Color {
         switch kind {
-        case .primary: return Color(hex: "FFB36B").opacity(0.42)
+        case .primary: return Koz.apricot.opacity(0.42)
         case .secondary: return model.palette.hairline
         case .destructive: return model.palette.danger.opacity(0.45)
         }
@@ -798,7 +798,7 @@ struct KAvatar: View {
                         Circle()
                             .stroke(
                                 LinearGradient(
-                                    colors: [Color(hex: "FFB36B"), Color(hex: "FF7A6B")],
+                                    colors: [Koz.apricot, Koz.ember],
                                     startPoint: .topLeading,
                                     endPoint: .bottomTrailing
                                 ),
@@ -807,7 +807,7 @@ struct KAvatar: View {
                             .padding(-max(2, size * 0.05))
                     }
                 }
-                .shadow(color: speaking ? Color(hex: "2DD4BF").opacity(glow ? 0.92 : 0.62) : .clear, radius: speaking ? max(8, size * 0.24) : 0)
+                .shadow(color: speaking ? Koz.teal.opacity(glow ? 0.92 : 0.62) : .clear, radius: speaking ? max(8, size * 0.24) : 0)
             } else {
             if !staticRender, shownFace == .avatar {
                 AvatarFrameRing(frameID: model.avatarFrame(personID: personID, name: name, callIdentity: callIdentity), size: size, animated: shouldAnimateFrame)
@@ -840,12 +840,12 @@ struct KAvatar: View {
                     RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
                         .stroke(
                             speaking
-                                ? AnyShapeStyle(LinearGradient(colors: [Color(hex: "FFB36B"), Color(hex: "FF7A6B")], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                ? AnyShapeStyle(LinearGradient(colors: [Koz.apricot, Koz.ember], startPoint: .topLeading, endPoint: .bottomTrailing))
                                 : AnyShapeStyle(model.palette.accent.opacity(0.35)),
                             lineWidth: speaking ? max(2.8, size * 0.08) : 1.5
                         )
                 )
-                .shadow(color: speaking ? Color(hex: "2DD4BF").opacity(glow ? 0.9 : 0.55) : .clear, radius: speaking ? max(10, size * 0.24) : 0)
+                .shadow(color: speaking ? Koz.teal.opacity(glow ? 0.9 : 0.55) : .clear, radius: speaking ? max(10, size * 0.24) : 0)
             }
             if let online {
                 PresenceDot(status: online ? .online : .offline, size: max(9, size * 0.26))
@@ -1529,46 +1529,6 @@ struct SparkCountBadge: View {
     }
 }
 
-struct SparkTopButton: View {
-    @EnvironmentObject var model: AppModel
-    var side: CGFloat = 32
-
-    var body: some View {
-        let discSide = max(26, side - 4)
-        Button { model.showSpark = true } label: {
-            ZStack(alignment: .topTrailing) {
-                ZStack {
-                    Circle()
-                        .fill(KODESparkPalette.gradient)
-                        .frame(width: discSide, height: discSide)
-                        .overlay(
-                            Circle().stroke(Color.white.opacity(0.42), lineWidth: 1)
-                        )
-                        .shadow(color: KODESparkPalette.pink.opacity(0.38), radius: 4, y: 1)
-                    SparkGlowMark(size: discSide - 6)
-                }
-                .frame(width: side, height: side)
-
-                if model.sparkCount > 0 || model.sparkBalanceFifths > 0 {
-                    Text(model.sparkCount > 99 ? "99+" : (model.sparkCount == 0 ? SparkPoints.displayText(fifths: model.sparkBalanceFifths) : "\(model.sparkCount)"))
-                        .font(.system(size: 7.5, weight: .heavy))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 3.5)
-                        .padding(.vertical, 1)
-                        .background(Koz.ink.opacity(0.94))
-                        .clipShape(Capsule())
-                        .overlay(Capsule().stroke(KODESparkPalette.borderGradient, lineWidth: 0.85))
-                        .padding(1)
-                }
-            }
-            .frame(width: side, height: side)
-            .contentShape(Circle())
-        }
-        .buttonStyle(KODEPressButtonStyle())
-        .accessibilityLabel("Spark")
-    }
-}
-
 
 struct KozReplyPreview: View {
     let message: ChatMessage
@@ -1783,7 +1743,7 @@ struct NudgeBurstOverlay: View {
             let center = CGPoint(x: geo.size.width / 2, y: geo.size.height * 0.42)
             ZStack {
                 LinearGradient(
-                    colors: [Color(hex: "1A1208").opacity(0.72), Color(hex: "3B2410").opacity(0.55), Color(hex: "F5B544").opacity(0.28)],
+                    colors: [Color(hex: "1A1208").opacity(0.72), Color(hex: "3B2410").opacity(0.55), Koz.spark.opacity(0.28)],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
@@ -1791,7 +1751,7 @@ struct NudgeBurstOverlay: View {
                 if !quiet {
                     ForEach(0..<3, id: \.self) { index in
                         Circle()
-                            .stroke(Color(hex: "F5B544").opacity(ripple ? 0 : 0.75), lineWidth: 3)
+                            .stroke(Koz.spark.opacity(ripple ? 0 : 0.75), lineWidth: 3)
                             .frame(width: ripple ? 280 + CGFloat(index) * 36 : 70, height: ripple ? 280 + CGFloat(index) * 36 : 70)
                             .position(center)
                     }
@@ -1810,7 +1770,7 @@ struct NudgeBurstOverlay: View {
                     AvatarFrameRing(frameID: "spark", size: flying ? 36 : 132, animated: !quiet)
                     KAvatar(name: burst.name, personID: burst.contactID, size: flying ? 36 : 132, animated: !quiet)
                 }
-                .shadow(color: Color(hex: "F5B544").opacity(0.9), radius: quiet ? 8 : 28)
+                .shadow(color: Koz.spark.opacity(0.9), radius: quiet ? 8 : 28)
                 .scaleEffect(popped ? 1 : 0.2)
                 .opacity(popped ? (flying ? 0.15 : 1) : 0)
                 .position(center)
@@ -1846,7 +1806,7 @@ struct LightningStormOverlay: View {
         if let character = burst.effectiveCharacter {
             return [character.primaryColor, character.secondaryColor, character.accentColors.first ?? character.primaryColor]
         }
-        return [Color(hex: "FFE7A8"), Color(hex: "F5B544"), Color(hex: "C4B5FD")]
+        return [Color(hex: "FFE7A8"), Koz.spark, Color(hex: "C4B5FD")]
     }
 
     var body: some View {

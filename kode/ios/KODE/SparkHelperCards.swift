@@ -286,7 +286,7 @@ struct SparkHelperResolvedNote: View {
         HStack(alignment: .top, spacing: 8) {
             Image(systemName: "checkmark.circle.fill")
                 .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(Color(hex: "3DDC97"))
+                .foregroundStyle(Koz.onlineMint)
             Text(text)
                 .font(KozFont.body(14, weight: .semibold, relativeTo: .subheadline))
                 .foregroundStyle(Koz.paper)
@@ -294,7 +294,7 @@ struct SparkHelperResolvedNote: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(hex: "3DDC97").opacity(0.12))
+        .background(Koz.onlineMint.opacity(0.12))
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .accessibilityLabel("Tamamlandı. \(text)")
     }

@@ -261,7 +261,7 @@ struct CallContactPickerSheet: View {
                                 model.palette.elevated
                             } else {
                                 LinearGradient(
-                                    colors: [Color(hex: "FFB36B"), model.palette.accent],
+                                    colors: [Koz.apricot, model.palette.accent],
                                     startPoint: .topLeading,
                                     endPoint: .bottomTrailing
                                 )
@@ -271,7 +271,7 @@ struct CallContactPickerSheet: View {
                     .clipShape(Circle())
                     .overlay(
                         Circle().stroke(
-                            offline ? model.palette.hairline : Color(hex: "FFB36B").opacity(0.42),
+                            offline ? model.palette.hairline : Koz.apricot.opacity(0.42),
                             lineWidth: 1
                         )
                     )
@@ -336,60 +336,6 @@ struct CallSystemLine: View {
         .buttonStyle(KODEPressButtonStyle())
         .accessibilityLabel(CallTimelineCopy.line(missed: call.missed, outgoing: call.outgoing, duration: call.duration))
         .accessibilityHint("Geri ara")
-    }
-}
-
-struct AlanHangoutBar: View {
-    @EnvironmentObject var model: AppModel
-    let title: String
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Button {
-                if let call = model.activeCall { model.openChat(forCall: call) }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "speaker.wave.2.fill")
-                    Text(title)
-                        .lineLimit(1)
-                }
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(model.palette.text)
-            }
-            .buttonStyle(KODEPressButtonStyle())
-            Spacer(minLength: 8)
-            Button {
-                model.setCallMuted(!model.callMuted)
-            } label: {
-                Image(systemName: model.callMuted ? "mic.slash.fill" : "mic.fill")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(model.callMuted ? Color.red : model.palette.text)
-                    .frame(width: 28, height: 28)
-            }
-            .buttonStyle(KODEPressButtonStyle())
-            .accessibilityLabel("Mikrofon")
-            CallAudioRouteButton(compact: true)
-            Button {
-                model.toggleCallDeafened()
-            } label: {
-                Image(systemName: model.callDeafened ? "speaker.slash.fill" : "speaker.wave.2")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(model.callDeafened ? model.palette.accent : model.palette.text)
-                    .frame(width: 28, height: 28)
-            }
-            .buttonStyle(KODEPressButtonStyle())
-            .accessibilityLabel("Sessiz")
-            Button("Ayrıl") { model.endCall() }
-                .buttonStyle(KODEPillButtonStyle(role: .destructive))
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .background(model.palette.elevated)
-        .clipShape(Capsule())
-        .overlay(Capsule().stroke(model.palette.hairline, lineWidth: 1))
-        .padding(.horizontal, 12)
-        .padding(.top, 4)
-        .padding(.bottom, 6)
     }
 }
 
@@ -526,7 +472,7 @@ struct VoiceCallView: View {
                     HStack(spacing: 6) {
                         Image(systemName: "lock.fill")
                             .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(Color(hex: "6EE7A8"))
+                            .foregroundStyle(Koz.ok)
                         Text(model.callPhase == "ringing" ? model.t("call.ringing") : model.t("call.encrypted"))
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(usesMediaBackdrop ? Color.white.opacity(0.92) : model.palette.text.opacity(0.88))
@@ -570,8 +516,8 @@ struct VoiceCallView: View {
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(
                                 model.callMuted
-                                    ? Color(hex: "F87171")
-                                    : (localSpeaking ? Color(hex: "6EE7A8") : (usesMediaBackdrop ? Color.white.opacity(0.88) : model.palette.secondary))
+                                    ? Koz.alert
+                                    : (localSpeaking ? Koz.ok : (usesMediaBackdrop ? Color.white.opacity(0.88) : model.palette.secondary))
                             )
                     }
                     .padding(.horizontal, 12)
@@ -579,7 +525,7 @@ struct VoiceCallView: View {
                     .background(pillBg)
                     .clipShape(Capsule())
                     .overlay(
-                        Capsule().stroke(localSpeaking ? Color(hex: "2DD4BF") : pillStroke, lineWidth: localSpeaking ? 1.6 : 1)
+                        Capsule().stroke(localSpeaking ? Koz.teal : pillStroke, lineWidth: localSpeaking ? 1.6 : 1)
                     )
                 }
 
@@ -973,7 +919,7 @@ private struct FloatingScreenShareCard: View {
                     .padding(.vertical, 5)
                     .background(
                         LinearGradient(
-                            colors: [Color(hex: "FFB36B"), model.palette.accent],
+                            colors: [Koz.apricot, model.palette.accent],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )

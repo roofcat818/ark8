@@ -13,6 +13,57 @@ enum SparkFrameMetrics {
     static let wellWidth: CGFloat = 166.0 / 1024.0
     static let wellHeight: CGFloat = 70.0 / 1024.0
 
+    /// Painted well interior, measured on each frame PNG as fractions of the canvas.
+    /// The level number is drawn in this box so it stays inside the rim at every avatar size.
+    struct LevelWell {
+        var centerX: CGFloat
+        var centerY: CGFloat
+        var width: CGFloat
+        var height: CGFloat
+    }
+
+    static func well(for style: SparkFrameStyle) -> LevelWell {
+        well(forAsset: style.rawValue)
+    }
+
+    static func well(forAsset name: String) -> LevelWell {
+        wells[name] ?? LevelWell(centerX: 0.5, centerY: wellCenterY, width: wellWidth, height: wellHeight)
+    }
+
+    /// Inner dark capsule of each painted level well. Fractions of the source PNG.
+    private static let wells: [String: LevelWell] = [
+        "mistik_orbit": .init(centerX: 0.4997, centerY: 0.8438, width: 0.1650, height: 0.0723),
+        "mistik_aurora": .init(centerX: 0.4997, centerY: 0.8438, width: 0.1650, height: 0.0723),
+        "mistik_solar": .init(centerX: 0.4997, centerY: 0.8438, width: 0.1650, height: 0.0723),
+        "mistik_hammock": .init(centerX: 0.4997, centerY: 0.8438, width: 0.1650, height: 0.0723),
+        "duman_ember": .init(centerX: 0.4996, centerY: 0.8374, width: 0.1660, height: 0.0723),
+        "duman_smoke": .init(centerX: 0.4996, centerY: 0.8374, width: 0.1660, height: 0.0723),
+        "duman_cabaret_gold": .init(centerX: 0.4996, centerY: 0.8374, width: 0.1660, height: 0.0723),
+        "duman_night_claw": .init(centerX: 0.4996, centerY: 0.8374, width: 0.1660, height: 0.0723),
+        "pera_ribbon": .init(centerX: 0.4997, centerY: 0.8439, width: 0.1650, height: 0.0713),
+        "pera_mirror": .init(centerX: 0.4997, centerY: 0.8439, width: 0.1650, height: 0.0713),
+        "pera_porcelain": .init(centerX: 0.4997, centerY: 0.8439, width: 0.1650, height: 0.0713),
+        "pera_swing": .init(centerX: 0.4973, centerY: 0.8330, width: 0.1660, height: 0.0723),
+        "kaptan_paper_gold_yeni": .init(centerX: 0.4994, centerY: 0.8374, width: 0.1650, height: 0.0707),
+        "kaptan_piano_keys_yeni": .init(centerX: 0.4994, centerY: 0.8374, width: 0.1650, height: 0.0707),
+        "kaptan_maestro_yeni": .init(centerX: 0.4994, centerY: 0.8374, width: 0.1650, height: 0.0707),
+        "kaptan_harbor_wave": .init(centerX: 0.4996, centerY: 0.8375, width: 0.1660, height: 0.0723),
+        "lop_tentacle": .init(centerX: 0.4997, centerY: 0.8455, width: 0.1650, height: 0.0723),
+        "lop_bubble": .init(centerX: 0.4997, centerY: 0.8455, width: 0.1650, height: 0.0723),
+        "lop_zigzag": .init(centerX: 0.4997, centerY: 0.8455, width: 0.1650, height: 0.0723),
+        "lop_night": .init(centerX: 0.5015, centerY: 0.8018, width: 0.1699, height: 0.0811),
+        "minder_lips": .init(centerX: 0.4996, centerY: 0.8375, width: 0.1660, height: 0.0723),
+        "minder_knit": .init(centerX: 0.4996, centerY: 0.8375, width: 0.1660, height: 0.0723),
+        "minder_ink": .init(centerX: 0.5000, centerY: 0.9080, width: 0.1580, height: 0.0560),
+        "minder_wave": .init(centerX: 0.4996, centerY: 0.8375, width: 0.1660, height: 0.0723),
+        "sakal_mandarin": .init(centerX: 0.4996, centerY: 0.8374, width: 0.1660, height: 0.0723),
+        "sakal_coffee": .init(centerX: 0.4996, centerY: 0.8374, width: 0.1660, height: 0.0723),
+        "sakal_beard": .init(centerX: 0.4996, centerY: 0.8374, width: 0.1660, height: 0.0723),
+        "sakal_lantern": .init(centerX: 0.4996, centerY: 0.8374, width: 0.1660, height: 0.0723),
+        "profile_basic": .init(centerX: 0.4996, centerY: 0.8375, width: 0.1660, height: 0.0723),
+        "spark_basic": .init(centerX: 0.4996, centerY: 0.8375, width: 0.1660, height: 0.0723),
+    ]
+
     /// Painted hole as a fraction of the canvas. Avatar art fills this so no dark rim shows.
     static func holeRatio(for style: SparkFrameStyle) -> CGFloat {
         switch style {
@@ -33,24 +84,7 @@ enum SparkFrameMetrics {
 
     /// Level well centre, measured per painted frame so the number sits in the badge.
     static func wellCenterY(for style: SparkFrameStyle) -> CGFloat {
-        switch style {
-        case .mistikAurora: return 0.848
-        case .mistikSolarFlare: return 0.843
-        case .mistikHammock: return 0.858
-        case .dumanNightClaw: return 0.839
-        case .peraMirror: return 0.876
-        case .peraSwing: return 0.858
-        case .kaptanHarborWave: return 0.875
-        case .lopTentacle: return 0.880
-        case .lopBubble: return 0.878
-        case .lopZigzag: return 0.867
-        case .lopNight: return 0.858
-        case .minderInk: return 0.858
-        case .minderWave: return 0.837
-        case .sakalBeard: return 0.880
-        case .sakalLantern: return 0.871
-        default: return wellCenterY
-        }
+        well(for: style).centerY
     }
 
     static func avatarSide(canvas: CGFloat) -> CGFloat {
@@ -74,6 +108,25 @@ enum SparkFrameMetrics {
     }
 }
 
+/// Level digits sit in the painted well. No extra capsule is drawn over the frame art.
+struct SparkLevelNumber: View {
+    var level: Int
+    var canvas: CGFloat
+    var well: SparkFrameMetrics.LevelWell
+
+    var body: some View {
+        let wellW = max(10, canvas * well.width)
+        let wellH = max(7, canvas * well.height)
+        Text("\(level)")
+            .font(.system(size: max(6, wellH * 0.62), weight: .heavy, design: .rounded))
+            .foregroundStyle(Koz.levelInk)
+            .minimumScaleFactor(0.4)
+            .lineLimit(1)
+            .frame(width: wellW * 0.72, height: wellH * 0.86)
+            .position(x: canvas * well.centerX, y: canvas * well.centerY)
+    }
+}
+
 /// Drawn frame art plus the live level number inside the empty badge well.
 struct SparkFrameArt: View {
     var style: SparkFrameStyle
@@ -81,23 +134,14 @@ struct SparkFrameArt: View {
     var level: Int? = nil
 
     var body: some View {
-        let wellW = canvas * SparkFrameMetrics.wellWidth
-        let wellH = canvas * SparkFrameMetrics.wellHeight
         ZStack {
             Image(style.rawValue)
                 .resizable()
                 .interpolation(.high)
                 .scaledToFit()
                 .frame(width: canvas, height: canvas)
-                .modifier(KODELevelWellMask(canvas: canvas, wellY: SparkFrameMetrics.wellCenterY(for: style)))
             if let level = KODELevelDisplay.badgeLevel(level) {
-                Text("\(level)")
-                    .font(.system(size: max(7, wellH * 0.78), weight: .heavy, design: .rounded))
-                    .foregroundStyle(Color(hex: "FFF6DE"))
-                    .minimumScaleFactor(0.45)
-                    .lineLimit(1)
-                    .frame(width: wellW, height: wellH)
-                    .position(x: canvas * 0.5, y: canvas * SparkFrameMetrics.wellCenterY(for: style))
+                SparkLevelNumber(level: level, canvas: canvas, well: SparkFrameMetrics.well(for: style))
             }
         }
         .frame(width: canvas, height: canvas)
@@ -359,125 +403,6 @@ struct DumanFrameRing: View {
     }
 }
 
-private struct DumanFrameRingLegacy: View {
-    var style: SparkFrameStyle
-    var size: CGFloat
-    var animated: Bool = true
-
-    var body: some View {
-        let ringWidth = max(2.4, size * 0.062)
-        let innerDiameter = max(4, size - ringWidth * 1.9)
-        TimelineView(.animation(minimumInterval: animated ? 1.0 / 24.0 : 12, paused: !animated)) { context in
-            let t = context.date.timeIntervalSinceReferenceDate
-            let angle = animated ? (t * 62).truncatingRemainder(dividingBy: 360) : 22
-            let pulse = animated ? (0.76 + 0.24 * sin(t * 4.2)) : 0.88
-
-            ZStack {
-                switch style {
-                case .dumanSmoke:
-                    Circle()
-                        .stroke(
-                            AngularGradient(
-                                colors: [DumanPalette.violet, DumanPalette.teal, Color.white.opacity(0.65), DumanPalette.burgundy, DumanPalette.violet],
-                                center: .center,
-                                angle: .degrees(-angle * 0.7)
-                            ),
-                            lineWidth: ringWidth * 1.5
-                        )
-                        .blur(radius: max(1.2, size * 0.035))
-                        .opacity(0.45 * pulse)
-                    Circle()
-                        .stroke(
-                            AngularGradient(
-                                colors: [DumanPalette.violet, DumanPalette.teal, Color.white.opacity(0.75), DumanPalette.burgundy, DumanPalette.violet],
-                                center: .center,
-                                angle: .degrees(-angle * 0.7)
-                            ),
-                            lineWidth: ringWidth
-                        )
-                    Circle()
-                        .stroke(DumanPalette.teal.opacity(0.55), style: StrokeStyle(lineWidth: max(0.8, ringWidth * 0.28), lineCap: .round, dash: [max(3, size * 0.07), max(3, size * 0.07)]))
-                        .frame(width: innerDiameter, height: innerDiameter)
-                        .rotationEffect(.degrees(angle * 0.5))
-                    if size >= 30 {
-                        ForEach(0..<3, id: \.self) { i in
-                            Circle()
-                                .fill(i == 0 ? DumanPalette.teal : DumanPalette.violet)
-                                .frame(width: max(3, size * 0.085), height: max(3, size * 0.085))
-                                .shadow(color: DumanPalette.teal.opacity(0.85), radius: 3)
-                                .offset(y: -(size - ringWidth) * 0.5)
-                                .rotationEffect(.degrees(Double(i) * 120 - angle * 0.85))
-                        }
-                    }
-
-                case .dumanCabaretGold:
-                    Circle()
-                        .stroke(
-                            AngularGradient(
-                                colors: [DumanPalette.violet, DumanPalette.burgundy, Color(hex: "FDE68A"), DumanPalette.amber, DumanPalette.violet],
-                                center: .center,
-                                angle: .degrees(-angle * 0.6)
-                            ),
-                            lineWidth: ringWidth * 1.15
-                        )
-                        .shadow(color: DumanPalette.violet.opacity(0.55 * pulse), radius: max(3.5, size * 0.08))
-                    Circle()
-                        .stroke(DumanPalette.burgundy.opacity(0.85), lineWidth: max(1, ringWidth * 0.42))
-                        .frame(width: innerDiameter, height: innerDiameter)
-                    if size >= 30 {
-                        ForEach(0..<8, id: \.self) { i in
-                            let lit = !animated || Int(t * 4.5 + Double(i)) % 2 == 0
-                            Circle()
-                                .fill(lit ? Color(hex: "FEF9C3") : DumanPalette.amber.opacity(0.55))
-                                .frame(width: max(2.4, size * 0.072), height: max(2.4, size * 0.072))
-                                .shadow(color: lit ? DumanPalette.amber : .clear, radius: 3)
-                                .offset(y: -(size - ringWidth) * 0.5)
-                                .rotationEffect(.degrees(Double(i) * 45 + angle * 0.25))
-                        }
-                    }
-
-                default: // .dumanEmber
-                    Circle()
-                        .stroke(
-                            AngularGradient(
-                                colors: [DumanPalette.amber, DumanPalette.flame, DumanPalette.violet, DumanPalette.flame, DumanPalette.amber],
-                                center: .center,
-                                angle: .degrees(angle)
-                            ),
-                            lineWidth: ringWidth * 1.5
-                        )
-                        .blur(radius: max(1.2, size * 0.035))
-                        .opacity(0.5 * pulse)
-                    Circle()
-                        .stroke(
-                            AngularGradient(
-                                colors: [DumanPalette.amber, DumanPalette.flame, DumanPalette.violet, DumanPalette.flame, DumanPalette.amber],
-                                center: .center,
-                                angle: .degrees(angle)
-                            ),
-                            lineWidth: ringWidth
-                        )
-                    Circle()
-                        .stroke(Color.white.opacity(0.55), lineWidth: max(0.6, ringWidth * 0.22))
-                        .frame(width: innerDiameter, height: innerDiameter)
-                    if size >= 30 {
-                        ForEach(0..<3, id: \.self) { i in
-                            Circle()
-                                .fill(i == 0 ? Color.white : DumanPalette.amber)
-                                .frame(width: max(3.0, size * 0.085), height: max(3.0, size * 0.085))
-                                .shadow(color: DumanPalette.flame, radius: 4)
-                                .offset(y: -(size - ringWidth) * 0.5)
-                                .rotationEffect(.degrees(Double(i) * 120 + angle * 1.25))
-                        }
-                    }
-                }
-            }
-            .frame(width: size, height: size)
-            .allowsHitTesting(false)
-        }
-    }
-}
-
 // MARK: - Tersyüz Pera Avatar & 4 Exclusive Frames
 
 struct PeraCharacterAvatar: View {
@@ -605,132 +530,6 @@ struct PeraFrameRing: View {
 
     var body: some View {
         SparkFrameArt(style: style, canvas: size, level: level)
-    }
-}
-
-private struct PeraFrameRingLegacy: View {
-    var style: SparkFrameStyle
-    var size: CGFloat
-    var animated: Bool = true
-
-    var body: some View {
-        let ringWidth = max(2.4, size * 0.062)
-        let innerDiameter = max(4, size - ringWidth * 1.9)
-        TimelineView(.animation(minimumInterval: animated ? 1.0 / 24.0 : 12, paused: !animated)) { context in
-            let t = context.date.timeIntervalSinceReferenceDate
-            let angle = animated ? (t * 54).truncatingRemainder(dividingBy: 360) : 18
-            let sway = animated ? sin(t * 2.6) * 10.0 : 0
-            let pulse = animated ? (0.76 + 0.24 * sin(t * 3.8)) : 0.88
-
-            ZStack {
-                switch style {
-                case .peraMirror:
-                    Circle()
-                        .stroke(
-                            AngularGradient(
-                                colors: [PeraPalette.sky, PeraPalette.porcelain, PeraPalette.amber, PeraPalette.pink, PeraPalette.sky],
-                                center: .center,
-                                angle: .degrees(angle)
-                            ),
-                            lineWidth: ringWidth * 1.5
-                        )
-                        .blur(radius: max(1.2, size * 0.035))
-                        .opacity(0.48 * pulse)
-                    Circle()
-                        .stroke(
-                            AngularGradient(
-                                colors: [PeraPalette.sky, PeraPalette.porcelain, PeraPalette.amber, PeraPalette.pink, PeraPalette.sky],
-                                center: .center,
-                                angle: .degrees(angle)
-                            ),
-                            lineWidth: ringWidth
-                        )
-                    Circle()
-                        .stroke(PeraPalette.porcelain.opacity(0.6), lineWidth: max(0.7, ringWidth * 0.24))
-                        .frame(width: innerDiameter, height: innerDiameter)
-                    if size >= 30 {
-                        Circle()
-                            .fill(PeraPalette.sky)
-                            .frame(width: max(3.4, size * 0.09), height: max(3.4, size * 0.09))
-                            .shadow(color: PeraPalette.sky, radius: 4)
-                            .offset(y: -(size - ringWidth) * 0.5)
-                            .rotationEffect(.degrees(angle))
-                        Circle()
-                            .fill(PeraPalette.amber)
-                            .frame(width: max(3.4, size * 0.09), height: max(3.4, size * 0.09))
-                            .shadow(color: PeraPalette.amber, radius: 4)
-                            .offset(y: (size - ringWidth) * 0.5)
-                            .rotationEffect(.degrees(angle))
-                    }
-
-                case .peraPorcelain:
-                    Circle()
-                        .stroke(
-                            AngularGradient(
-                                colors: [PeraPalette.porcelain, PeraPalette.pastelPink, PeraPalette.amber, PeraPalette.porcelain],
-                                center: .center,
-                                angle: .degrees(-angle * 0.5)
-                            ),
-                            lineWidth: ringWidth * 1.1
-                        )
-                        .shadow(color: PeraPalette.pastelPink.opacity(0.55 * pulse), radius: max(3.5, size * 0.07))
-                    Circle()
-                        .stroke(PeraPalette.amber.opacity(0.55), lineWidth: max(0.7, ringWidth * 0.22))
-                        .frame(width: innerDiameter, height: innerDiameter)
-                    if size >= 30 {
-                        ForEach(0..<8, id: \.self) { i in
-                            Circle()
-                                .fill(i % 2 == 0 ? PeraPalette.porcelain : PeraPalette.pastelPink)
-                                .frame(width: max(2.6, size * 0.072), height: max(2.6, size * 0.072))
-                                .shadow(color: Color.white.opacity(0.7), radius: 2)
-                                .offset(y: -(size - ringWidth) * 0.5)
-                                .rotationEffect(.degrees(Double(i) * 45 + sway))
-                        }
-                    }
-
-                default: // .peraRibbon
-                    Circle()
-                        .stroke(
-                            AngularGradient(
-                                colors: [PeraPalette.crimson, PeraPalette.pink, PeraPalette.pastelPink, PeraPalette.crimson],
-                                center: .center,
-                                angle: .degrees(angle * 0.8)
-                            ),
-                            lineWidth: ringWidth * 1.45
-                        )
-                        .blur(radius: max(1.1, size * 0.032))
-                        .opacity(0.45 * pulse)
-                    Circle()
-                        .stroke(
-                            AngularGradient(
-                                colors: [PeraPalette.crimson, PeraPalette.pink, PeraPalette.pastelPink, PeraPalette.crimson],
-                                center: .center,
-                                angle: .degrees(angle * 0.8)
-                            ),
-                            lineWidth: ringWidth
-                        )
-                    Circle()
-                        .stroke(PeraPalette.porcelain.opacity(0.6), lineWidth: max(0.6, ringWidth * 0.22))
-                        .frame(width: innerDiameter, height: innerDiameter)
-                    if size >= 30 {
-                        Capsule()
-                            .fill(PeraPalette.crimson)
-                            .frame(width: max(6.5, size * 0.18), height: max(3.2, size * 0.072))
-                            .overlay(Capsule().stroke(PeraPalette.porcelain.opacity(0.65), lineWidth: 0.6))
-                            .offset(y: -(size - ringWidth) * 0.5)
-                            .rotationEffect(.degrees(sway))
-                        Capsule()
-                            .fill(PeraPalette.pink)
-                            .frame(width: max(6.5, size * 0.18), height: max(3.2, size * 0.072))
-                            .overlay(Capsule().stroke(PeraPalette.porcelain.opacity(0.65), lineWidth: 0.6))
-                            .offset(y: (size - ringWidth) * 0.5)
-                            .rotationEffect(.degrees(sway))
-                    }
-                }
-            }
-            .frame(width: size, height: size)
-            .allowsHitTesting(false)
-        }
     }
 }
 
@@ -1130,14 +929,14 @@ struct SparkCallStageView: View {
                 Circle()
                     .stroke(
                         LinearGradient(
-                            colors: [Color(hex: "6EE7A8"), Color(hex: "2DD4BF")],
+                            colors: [Koz.ok, Koz.teal],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         ),
                         lineWidth: 4.5
                     )
                     .frame(width: size + 14, height: size + 14)
-                    .shadow(color: Color(hex: "2DD4BF").opacity(0.9), radius: 18)
+                    .shadow(color: Koz.teal.opacity(0.9), radius: 18)
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
         }
@@ -1926,7 +1725,7 @@ struct SparkProfileCoverView: View {
                             Group {
                                 if idx.isMultiple(of: 2) {
                                     SparkEmblemShape(pinch: 0.15)
-                                        .fill(idx == 0 ? Color(hex: "F5B544") : accent)
+                                        .fill(idx == 0 ? Koz.spark : accent)
                                         .frame(width: pSize, height: pSize)
                                 } else {
                                     Circle()
@@ -2098,7 +1897,7 @@ struct SparkProfileCoverPickerStrip: View {
                                 } else if !owned {
                                     Image(systemName: "lock.fill")
                                         .font(.system(size: 11, weight: .bold))
-                                        .foregroundStyle(Color(hex: "F5B544"))
+                                        .foregroundStyle(Koz.spark)
                                         .padding(5)
                                         .background(Color(hex: "07080C").opacity(0.82))
                                         .clipShape(Circle())
